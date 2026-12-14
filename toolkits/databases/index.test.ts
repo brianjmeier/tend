@@ -259,6 +259,12 @@ const readyOne = async (needs: "db" | "auth" | "full") => {
   return planting
 }
 
+const startedIn = (g: Planted): readonly string[] =>
+  g.world.processes
+    .ran()
+    .filter((one) => one.args[0] === "start")
+    .map((one) => one.args[one.args.indexOf("--workdir") + 1]!)
+
 describe("database lease isolation", () => {
   test("the project used for health, release and sweep matches the label Supabase keeps for production-length IDs", () => {
     const tendy = "t-01234567-89ab-4abc-8def-001122334455"
@@ -438,6 +444,81 @@ describe("database lease isolation", () => {
     expect(stateOf(await holder.call("databases.held", {}))).toBe("ready")
     expect(seeds(g)).toHaveLength(1)
     expect(argsSince(g, 0).filter((one) => ["start", "rm", "stop"].includes(one[1]!)).map((one) => one[1])).toEqual(["start"])
+  })
+
+  test.each(["grant", "probe"])("one slot stays with a failed %s until its retry succeeds and the holder releases", async (step) => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    g.choose("databases.maxRunning", 1)
+    const other = g.wear("builder")
+    const second = await placed(g, other, PROJECT)
+    const command = ["exec", "-i", `supabase_db_${projectOf(tendy)}`]
+    const refused = ends(2, "", "not ready")
+    if (step === "grant") g.world.processes.scriptArgs("docker", [...command, "psql"], refused)
+    g.world.processes.scriptArgs("docker", [...command, "sh"], refused)
+    notUpOnce(g, tendy)
+    await tend.call("databases.lease", { needs: "db" })
+    const wait = { running: 1, kept: 0, ahead: 0, most: 1 }
+    await look(g, BUILD_LOOK_MS)
+    expect(leaseOf(await other.call("databases.lease", { needs: "db" }))).toMatchObject({ waits: wait })
+    await look(g, 2 * BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("failed")
+    g.restart()
+    const holder = g.tendOf(tendy)
+    const waiter = g.tendOf(second)
+    await look(g, BUILD_LOOK_MS)
+    expect(leaseOf(await waiter.call("databases.held", {}))).toMatchObject({ waits: wait })
+    expect(startedIn(g)).toEqual([workdirOf(tendy)])
+    g.world.processes.scriptArgs("docker", [...command, "psql"], ends(0, "", ""))
+    g.world.processes.scriptArgs("docker", [...command, "sh"], ends(0, "postgres\n", ""))
+    if (step === "grant") g.world.processes.scriptOnce("docker", [...command, "sh"], refused)
+    expect(leaseOf(await holder.call("databases.lease", { needs: "db" }))).toMatchObject({ kind: "building", waits: null })
+    expect(leaseOf(await waiter.call("databases.held", {}))).toMatchObject({ waits: wait })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await holder.call("databases.held", {}))).toBe("ready")
+    expect(leaseOf(await waiter.call("databases.held", {}))).toMatchObject({ waits: wait })
+    expect(startedIn(g)).toEqual([workdirOf(tendy)])
+    expect(argsSince(g, 0).some((one) => one.includes("rm"))).toBe(false)
+    await holder.call("databases.release", {})
+    notUpOnce(g, second)
+    await look(g, 2 * BUILD_LOOK_MS)
+    expect(stateOf(await waiter.call("databases.held", {}))).toBe("ready")
+    expect(startedIn(g)).toEqual([workdirOf(tendy), workdirOf(second)])
+  })
+
+  test("a watcher-confirmed shutdown keeps its volume eligible for resume without occupying the only slot", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    g.choose("databases.maxRunning", 1)
+    g.world.processes.scriptArgs("docker", published(tendy), ends(0, "", ""))
+    g.world.processes.scriptArgs("docker", ["exec"], ends(1, "", "no container"))
+    await look(g, IDLE_LOOK_MS * 2)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("failed")
+    const next = g.wear("builder")
+    const second = await placed(g, next, PROJECT)
+    serve(g, second, 35122)
+    notUpOnce(g, second)
+    await next.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await next.call("databases.held", {}))).toBe("ready")
+    expect(leaseOf(await tend.call("databases.lease", { needs: "db" }))).toMatchObject({ waits: { running: 1, ahead: 0, most: 1 } })
+  })
+
+  test("a confirmed idle stop frees the only slot, and a resume waits for the new holder", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    g.choose("databases.maxRunning", 1)
+    g.choose("databases.idleLimit", 3 * IDLE_LOOK_MS)
+    g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
+    await look(g, 4 * IDLE_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("stopped")
+    const next = g.wear("builder")
+    const second = await placed(g, next, PROJECT)
+    serve(g, second, 35122)
+    notUpOnce(g, second)
+    await next.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await next.call("databases.held", {}))).toBe("ready")
+    expect(leaseOf(await tend.call("databases.lease", { needs: "db" }))).toMatchObject({ waits: { running: 1, ahead: 0, most: 1 } })
+    await look(g, BUILD_LOOK_MS)
+    expect(startedIn(g)).toEqual([workdirOf(tendy), workdirOf(second)])
   })
 
   test("the same project prefix can never authorize a second Tendy to acquire the first stack", async () => {
@@ -1436,12 +1517,6 @@ describe("databases.releaseFor", () => {
 })
 
 describe("where a database is kept", () => {
-  const startedIn = (g: Planted): readonly string[] =>
-    g.world.processes
-      .ran()
-      .filter((one) => one.args[0] === "start")
-      .map((one) => one.args[one.args.indexOf("--workdir") + 1]!)
-
   test("with nothing set, a Tendy's database is built in a folder of its own inside the toolkit's folder on its machine", async () => {
     const { g, tend, tendy } = await readyOne("db")
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
