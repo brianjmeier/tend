@@ -5,7 +5,7 @@ import { z } from "zod"
 const root = resolve(import.meta.dir, "../..")
 const source = await Bun.file(root + "/.github/workflows/update.yml").text()
 const step = z.looseObject({ id: z.string().optional(), uses: z.string().optional(), run: z.string().optional(), env: z.record(z.string(), z.string()).optional() })
-const job = z.looseObject({ needs: z.array(z.string()).optional(), if: z.string().optional(), uses: z.string().optional(), environment: z.string().optional(), steps: z.array(step).optional() })
+const job = z.looseObject({ strategy: z.looseObject({ matrix: z.record(z.string(), z.unknown()) }).optional(), needs: z.array(z.string()).optional(), if: z.string().optional(), uses: z.string().optional(), environment: z.string().optional(), steps: z.array(step).optional() })
 const workflow = z.looseObject({ on: z.record(z.string(), z.unknown()), permissions: z.record(z.string(), z.string()), concurrency: z.looseObject({ "cancel-in-progress": z.boolean() }), jobs: z.record(z.string(), job) }).parse(Bun.YAML.parse(source))
 const { jobs } = workflow
 const runs = (name: string) => jobs[name]!.steps!.map((one) => one.run ?? "").join("\n")
@@ -97,4 +97,12 @@ test("a version tag can only make a request without credentials or checkout", as
   expect(tag).toContain("!github.event.forced")
   expect(tag).toContain("permissions: {}")
   expect(tag).not.toMatch(/uses:|secrets\.|environment:|upload-artifact|checkout/)
+})
+
+test("the Linux matrix requires Arch x64 alongside all dual-architecture distributions", () => {
+  const matrix = jobs.linux!.strategy!.matrix
+  expect(matrix.target).toEqual(["linux-x64", "linux-arm64"])
+  expect(matrix.distro).toEqual(["ubuntu-22.04", "ubuntu-24.04", "ubuntu-26.04", "debian-12", "debian-13", "fedora-43", "nix", "arch"])
+  expect(matrix.exclude).toEqual([{ distro: "arch", target: "linux-arm64" }])
+  expect(runs("linux")).toContain('linux-runtime.sh "${{ matrix.distro }}"')
 })

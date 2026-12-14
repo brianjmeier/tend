@@ -58,7 +58,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 describe("nothing runs until the request, the runner and the fixture are right", () => {
   test("an unknown distro, or none, is refused with the usage", () => {
-    for (const args of [[], ["arch"], ["ubuntu-24.04", "nix"]]) {
+    for (const args of [[], ["unknown"], ["ubuntu-24.04", "nix"]]) {
       const { code, said, ran } = run(args)
       expect([code, said.startsWith("linux-runtime refused: usage: bash tooling/release/linux-runtime.sh ubuntu-22.04|"), ran]).toEqual([2, true, ""])
     }
@@ -125,6 +125,21 @@ describe("a distro runs the real probe in its own non-root container", () => {
       expect(dockerfile).toContain(manager === "dnf" ? "webkit2gtk4.1" : "libwebkit2gtk-4.1-0")
       expect(dockerfile).toContain(manager === "dnf" ? "xorg-x11-server-Xvfb" : "xvfb")
     }
+  })
+
+  test("Arch uses its native x86_64 userland for the same desktop upgrade, never a substituted ARM image", () => {
+    const { code, ran } = run(["arch"])
+    expect(code).toBe(0)
+    const input = readFileSync(join(root, "dockerfile"), "utf8")
+    expect(input).toStartWith("FROM archlinux:base\n")
+    for (const pkg of ["pacman -Syu", "webkit2gtk-4.1", "xorg-server-xvfb", "xorg-xauth", "dbus", "python", "openssh"]) expect(input).toContain(pkg)
+    expect(ran).toContain("tend-linux-runtime:arch dbus-run-session -- xvfb-run -a python3 /probe/desktop-upgrade.py /fixture/old /fixture/new 0.1.77 0.1.78 /fixture/driver")
+    writeFileSync(calls, "")
+    machine({ ...runner, arch: "aarch64" })
+    fixture("linux-arm64")
+    const unsupported = run(["arch"], { TARGET: "linux-arm64" })
+    expect(unsupported.code).toBe(2)
+    expect(unsupported.ran).toBe("")
   })
 
   test("the run is the runner's uid with the fixture and the probe read-only, and the exact probe command", () => {

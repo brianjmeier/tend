@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 
-usage="usage: bash tooling/release/linux-runtime.sh ubuntu-22.04|ubuntu-24.04|ubuntu-26.04|debian-12|debian-13|fedora-43|nix (env TARGET, CURRENT, VERSION, RUNNER_TEMP)"
+usage="usage: bash tooling/release/linux-runtime.sh ubuntu-22.04|ubuntu-24.04|ubuntu-26.04|debian-12|debian-13|fedora-43|nix|arch (env TARGET, CURRENT, VERSION, RUNNER_TEMP)"
 here=$(cd "$(dirname "$0")" && pwd)
 probe=$here/desktop-upgrade.py
 
@@ -13,6 +13,7 @@ distro=$1
 case "$distro" in
   ubuntu-22.04 | ubuntu-24.04 | ubuntu-26.04 | debian-12 | debian-13) image=${distro/-/:} manager=apt ;;
   fedora-43) image=fedora:43 manager=dnf ;;
+  arch) image=archlinux:base manager=pacman ;;
   nix) image="" manager=nix ;;
   *) refuse "$usage" ;;
 esac
@@ -27,6 +28,8 @@ case "$(uname -m)" in
   *) refuse "the runner's architecture $(uname -m) is not supported" ;;
 esac
 [[ "${TARGET:-}" == "$native" ]] || refuse "TARGET ${TARGET:-} is not this runner's $native"
+
+if [[ "$distro" == arch && "$native" != linux-x64 ]]; then refuse "the Arch Linux base image requires x86_64"; fi
 
 current=${CURRENT:-} version=${VERSION:-}
 for name in CURRENT VERSION; do
@@ -49,12 +52,15 @@ for build in old new; do [[ -d "$fixture/$build" ]] || refuse "$fixture/$build i
 [[ -f "$fixture/driver" && -x "$fixture/driver" ]] || refuse "$fixture/driver is not an executable driver"
 
 apt_packages="ca-certificates openssh-client git dbus python3 xvfb xauth libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-common glib-networking fonts-dejavu-core"
+arch_packages="ca-certificates openssh git dbus python xorg-server-xvfb xorg-xauth webkit2gtk-4.1 gtk3 libayatana-appindicator librsvg glib-networking ttf-dejavu"
 dnf_packages="openssh-clients git-core python3 dbus-daemon xorg-x11-server-Xvfb xorg-x11-xauth util-linux webkit2gtk4.1 gtk3 libayatana-appindicator-gtk3 librsvg2 glib-networking dejavu-sans-fonts"
 
 dockerfile() {
   printf 'FROM %s\n' "$image"
   if [[ "$manager" == apt ]]; then
     printf 'RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends %s && rm -rf /var/lib/apt/lists/*\n' "$apt_packages"
+  elif [[ "$manager" == pacman ]]; then
+    printf 'RUN pacman -Syu --needed --noconfirm %s && pacman -Scc --noconfirm\n' "$arch_packages"
   else
     printf 'RUN dnf install --assumeyes --setopt=install_weak_deps=False %s && dnf clean all\n' "$dnf_packages"
   fi

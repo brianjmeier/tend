@@ -114,8 +114,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        distro: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04, debian-12, debian-13, fedora-43, nix]
+        distro: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04, debian-12, debian-13, fedora-43, nix, arch]
         target: [linux-x64, linux-arm64]
+        exclude:
+          - { distro: arch, target: linux-arm64 }
     runs-on: ${{ matrix.target == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 60
     env:
