@@ -16,7 +16,7 @@ const desktops = new WeakMap<World, Desktop>()
 
 type Action = "screen" | "click" | "move" | "drag" | "scroll" | "key" | "type"
 type Fields = { readonly [key: string]: Json }
-const fits = (value: unknown, size: number): boolean => typeof value === "number" && Number.isInteger(value) && value >= 0 && value < size
+const isWholeIn = (value: unknown, min: number, max: number): value is number => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
 
 const inputRefusal = (action: Exclude<Action, "screen">, input: Fields, view: Frame): string | null => {
   if (action === "type") {
@@ -24,13 +24,11 @@ const inputRefusal = (action: Exclude<Action, "screen">, input: Fields, view: Fr
     return null
   }
   if (action === "key") return null
-  const isInside = (x: unknown, y: unknown) => fits(x, view.width) && fits(y, view.height)
+  const isInside = (x: unknown, y: unknown) => isWholeIn(x, 0, view.width - 1) && isWholeIn(y, 0, view.height - 1)
   if (!isInside(input.x, input.y) || (action === "drag" && !isInside(input.toX, input.toY))) return `Use whole pixels from (0, 0) through (${view.width - 1}, ${view.height - 1}).`
-  if (action === "scroll" && (!fits(input.pixels, 2001) || input.pixels === 0)) return "Scroll between 1 and 2000 whole pixels."
+  if (action === "scroll" && !isWholeIn(input.pixels, 1, 2000)) return "Scroll between 1 and 2000 whole pixels."
   return null
 }
-
-const isSize = (size: unknown): size is number => typeof size === "number" && Number.isInteger(size) && size > 0 && size <= 1280
 
 const isJpeg = (image: unknown): image is string => {
   if (typeof image !== "string" || image.length > 2_000_000 || image.length % 4 !== 0 || !image.startsWith("/9j/")) return false
@@ -48,7 +46,7 @@ const captured = (world: World, stdout: string): Answer => {
   } catch {
     return refused("unreachable", "The Mac returned no readable screenshot.")
   }
-  if (!isRecord(shot) || !isSize(shot.width) || !isSize(shot.height) || !isJpeg(shot.image) || typeof shot.target !== "string" || !shot.target) {
+  if (!isRecord(shot) || !isWholeIn(shot.width, 1, 1280) || !isWholeIn(shot.height, 1, 1280) || !isJpeg(shot.image) || typeof shot.target !== "string" || !shot.target) {
     return refused("unreachable", "The Mac returned an incomplete screenshot.")
   }
   const size = { frame: world.ids.mint(), width: shot.width, height: shot.height }

@@ -158,9 +158,10 @@ struct Request: Decodable {
                 let count = try number(.count)
                 guard ["left", "right"].contains(button), (1...2).contains(count) else { throw Failure.invalid }
                 let left = button == "left"
+                let (mouseButton, down, up): (CGMouseButton, CGEventType, CGEventType) = left ? (.left, .leftMouseDown, .leftMouseUp) : (.right, .rightMouseDown, .rightMouseUp)
                 for i in 1...count {
-                    events.append(try mouse(left ? .leftMouseDown : .rightMouseDown, at: start, button: left ? .left : .right, count: Int64(i)))
-                    events.append(try mouse(left ? .leftMouseUp : .rightMouseUp, at: start, button: left ? .left : .right, count: Int64(i)))
+                    events.append(try mouse(down, at: start, button: mouseButton, count: Int64(i)))
+                    events.append(try mouse(up, at: start, button: mouseButton, count: Int64(i)))
                 }
             }
             if action == .scroll {
