@@ -56,6 +56,16 @@ const row = (tendy: TendyId): HTMLElement => document.querySelector(`[data-archi
 const search = (query: string) => fireEvent.change(within(document.body).getByRole("searchbox", { name: "Search the archive" }), { target: { value: query } })
 
 describe("the archive page", () => {
+  test("the row's own actions retain Enter and composing in the search opens nothing", async () => {
+    const { view, opened } = await page(archivedFixture(), {})
+    const buttons = within(row(CLOVER)).getAllByRole("button")
+    expect(buttons.map((button) => fireEvent.keyDown(button, { key: "Enter" }))).toEqual([true, true, true])
+    const box = view.getByRole("searchbox")
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true })
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 229 })
+    expect(opened).toEqual([])
+  })
+
   test("the search narrows the rows: a word of the name, of why it ended, or the exact name alone", async () => {
     const tawny = (id: string, name: string, why: string | null): ArchivedLine => ({ ...archivedFixture()[0]!, id: TendyId.spelled(id), name, why })
     await page([tawny("t-a", "tawny-puma", null), tawny("t-b", "tawny-pumas", "Waiting on the roles matrix"), ...archivedFixture()], {})

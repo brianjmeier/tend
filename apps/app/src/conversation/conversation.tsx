@@ -913,9 +913,9 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               </p>
             ) : null}
             <Widgets widgets={widgetsOf(hosting)} placement="above" folded={folded} />
+            {moving && movable !== null ? <MoveGarden key={movable.id} row={movable} act={onAct} close={() => setMoving(false)} /> : null}
           </div>
           <div className="mx-auto flex w-full max-w-[800px] flex-col">
-            {moving && movable !== null ? <MoveGarden key={movable.id} row={movable} act={onAct} close={() => setMoving(false)} /> : null}
             <Composer
               shared={shared}
               platform={platform}

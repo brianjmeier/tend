@@ -1239,6 +1239,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const homeStarted = async (by: Hand, initial: FirstHome | null): Promise<Answer> => {
     const blocked = homeBlocked()
     if (blocked !== null) return blocked
+    if (initial !== null && keptHomes().length > 0) return refused("invalid", "This computer remembers an existing Home. Review its machines before starting another.")
     const id = TendyId.spelled(`t-${world.ids.mint()}`)
     const home: Live = {
       kind: "live",

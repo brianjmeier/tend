@@ -466,6 +466,18 @@ describe("a board in a window of its own", () => {
     expect(panes().map(tabsIn)).toEqual([["Home"]])
   })
 
+  test("Split right from Jump sets a draft aside and splits the revealed workspace", async () => {
+    mounted(null)
+    await ready()
+    fireEvent.click(body().getByRole("button", { name: "New garden" }))
+    const field = body().getByRole("textbox", { name: "What it is for" })
+    fireEvent.input(field, { target: { value: "Check totals" } })
+    await press(field, cmd("k"))
+    fireEvent.click(body().getByRole("option", { name: /Split right/ }))
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["Home"]])
+    expect(body().getByRole("button", { name: /^Resume / })).toBeDefined()
+  })
+
   test("with one tab and no strip, the jump's Split right splits the pane, as ⌘\\ does", async () => {
     mounted(null)
     await ready()

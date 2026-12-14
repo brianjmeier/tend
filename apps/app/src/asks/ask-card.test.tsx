@@ -54,6 +54,7 @@ test("every option of a Tendy's question has its own words field, words typed un
   const view = render(<AskCard ask={eachOption} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
   const glyphs = () => ["Per endpoint", "Per plan"].map((label) => view.getByRole("radio", { name: new RegExp(label) }).querySelector("[data-glyph]")?.getAttribute("data-glyph"))
   expect(view.getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Your words on Per endpoint", "Your words on Per plan"])
+  expect(view.getAllByRole("textbox").every((box) => box.closest("[data-question]") !== null)).toBe(true)
   expect(glyphs()).toEqual(["circle", "circle"])
   fireEvent.change(view.getByRole("textbox", { name: "Your words on Per plan" }), { target: { value: "and the free plan gets half" } })
   expect(glyphs()).toEqual(["circle", "send"])

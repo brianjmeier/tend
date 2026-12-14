@@ -29,10 +29,11 @@ const PANE_ONLY: ReadonlySet<ShellCommand["kind"]> = new Set(["split", "new-tab"
 
 const ACTIONS_ONLY = ">"
 
-export type ShellRowScope = { readonly layout?: Layout; readonly offered?: Offered }
+export type ShellRowScope = { readonly layout?: Layout; readonly offered?: Offered; readonly draftingGarden?: boolean | undefined }
 
 const allowedCommand = (command: ShellCommand, scope: ShellRowScope): boolean => {
   if (!OFFERED.has(command.kind)) return false
+  if (scope.draftingGarden && !["split", "sidebar", "settings", "start", "close-tab", "out"].includes(command.kind)) return false
   if (command.kind === "composer" && command.command.kind === "mark") return false
   if (scope.layout !== undefined && scope.layout !== "panes" && PANE_ONLY.has(command.kind)) return false
   if (scope.offered !== undefined) {
@@ -133,6 +134,7 @@ const useDeviceSettings = (): DeviceSettings => {
 type Entry = { readonly kind: "row"; readonly row: PaletteRow } | { readonly kind: "command"; readonly row: CommandRow }
 
 export function JumpPalette({
+  draftingGarden,
   platform,
   layout,
   offered,
@@ -143,6 +145,7 @@ export function JumpPalette({
   onCommand,
   onClose,
 }: {
+  readonly draftingGarden?: boolean
   readonly platform: Platform
   readonly layout?: Layout
   readonly offered?: Offered
@@ -162,7 +165,7 @@ export function JumpPalette({
   const device = useDeviceSettings()
   const ordered = useOrderWhileOpen(withDeviceSettings(view, query, device).sections, query)
   const actions = new Set(ordered.flatMap((section) => section.rows.map((row) => row.label)))
-  const commands = shellRows(query, { layout, offered }).filter((row) => !actions.has(row.label))
+  const commands = shellRows(query, { layout, offered, draftingGarden }).filter((row) => !actions.has(row.label))
   const flat: readonly Entry[] = [...ordered.flatMap((section) => section.rows.map((row): Entry => ({ kind: "row", row }))), ...commands.map((row): Entry => ({ kind: "command", row }))]
   const found = cursor === null ? -1 : flat.findIndex((entry) => entry.row.id === cursor)
   const selected = flat.length === 0 ? -1 : Math.max(found, 0)

@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from "react"
+import { useId, useLayoutEffect, useState, type KeyboardEvent } from "react"
 
 import type { Picked, RoleId } from "../../../../packages/protocol/src/index"
 import type { Choice, Offered, RoleOn } from "../../../../packages/view/src/index"
@@ -16,7 +16,7 @@ import { useRoutePicks, type ReadPicks } from "./use-route-picks"
 
 export type Draft = { readonly role: RoleId | null; readonly machine: string; readonly name: string; readonly brief: string; readonly given: string; readonly choice: RouteChoice | null }
 
-export type Unstarted = { readonly draft: Draft; readonly notice: Notice }
+export type Unstarted = { readonly draft: Draft; readonly notice: Notice | null }
 
 export type { ReadPicks } from "./use-route-picks"
 
@@ -72,7 +72,7 @@ function RepositoryAsked({ asked, given, onChoose }: { readonly asked: Extract<S
 
 export function SpawnComposer({
   location,
-  onName,
+  onDraft,
   onHide,
   garden,
   rolesOf,
@@ -88,7 +88,7 @@ export function SpawnComposer({
   onCancel,
 }: {
   readonly location: DraftPlace | null
-  readonly onName: (name: string) => void
+  readonly onDraft: (draft: Draft) => void
   readonly onHide: () => void
   readonly garden: string
   readonly rolesOf: (machine: string) => Offered
@@ -125,6 +125,9 @@ export function SpawnComposer({
   const purpose = brief.trim()
   const asking = role?.value ?? null
   const { picks, choice, choose: setChoice } = useRoutePicks(readPicks, asking, on, kept?.choice ?? null)
+  useLayoutEffect(() => {
+    onDraft({ role: chosen, machine: on, name, brief, given, choice })
+  }, [chosen, on, name, brief, given, choice, onDraft])
   const repository: SpawnRepository = role === null ? { kind: "folder" } : repositoryOf({ machine: on, role: role.value })
   const submits = startWaits(role === null ? null : programsWait(picks), [
     { words: "a role", is: role === null },
@@ -138,13 +141,13 @@ export function SpawnComposer({
   }
   const words = choiceWords(choice, picks)
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
-    if (event.nativeEvent.isComposing || (event.defaultPrevented && event.key !== "Escape") || picking || choosing) return
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || (event.defaultPrevented && event.key !== "Escape") || picking || choosing) return
     if (event.key === "Escape") {
       event.preventDefault()
       event.stopPropagation()
       onHide()
     }
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey || (event.target instanceof HTMLTextAreaElement && !event.shiftKey && !event.altKey))) {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey || (event.target instanceof Element && event.target.tagName === "TEXTAREA" && !event.shiftKey && !event.altKey))) {
       event.preventDefault()
       event.stopPropagation()
       start()
@@ -170,10 +173,7 @@ export function SpawnComposer({
               title="Leave the name empty for Tend to choose one"
               placeholder="New Tendy"
               value={name}
-              onInput={(event) => {
-                setName(event.currentTarget.value)
-                onName(event.currentTarget.value)
-              }}
+              onInput={(event) => setName(event.currentTarget.value)}
               className={cx("h-12 min-w-0 rounded-press border-0 bg-transparent px-2 text-center text-garden-title font-semibold text-ink placeholder:text-ink hover:bg-hover focus:bg-surface", FOCUS_RING)}
             />
           </label>
@@ -281,7 +281,7 @@ export function SpawnComposer({
               </button>
             </div>
           </div>
-          {unstarted === null ? null : (
+          {unstarted === null || unstarted.notice === null ? null : (
             <div role={noticeRole(unstarted.notice.tone)} data-tone={unstarted.notice.tone} className={cx("mt-3 whitespace-pre-line text-ui", NOTICE_LOOK[unstarted.notice.tone])}>
               {unstarted.notice.words}
             </div>

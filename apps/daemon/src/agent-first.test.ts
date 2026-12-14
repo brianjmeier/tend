@@ -1,11 +1,11 @@
 import { afterEach, expect, test } from "bun:test"
 
 import { startedBy } from "../../../packages/protocol/src/index"
-import { cleanupScratch, composedAs, rpc, rpcAnswer, scratch, shaping, socketOf, UNTOLD } from "./test-support/compose-harness"
+import { ACCEPTANCE, cleanupScratch, composedAs, DEVBOX, firstData, imported, linkedThree, rpc, rpcAnswer, scratch, shaping, socketOf, until, UNTOLD } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
-const fresh = async () => {
+const withClaude = async <T>(create: (under: string) => Promise<T>): Promise<T> => {
   const under = await scratch()
   const was = shaping.world
   shaping.world = (world) => {
@@ -13,11 +13,50 @@ const fresh = async () => {
     return { ...world, env: { vars: () => vars, var: (name) => vars[name as keyof typeof vars] ?? null }, files: { ...world.files, isProgram: async (path) => path === "/example/bin/claude" } }
   }
   try {
-    return await socketOf(await composedAs(UNTOLD, under, []), under)
+    return await create(under)
   } finally {
     shaping.world = was
   }
 }
+
+const fresh = () => withClaude(async (under) => socketOf(await composedAs(UNTOLD, under, []), under))
+
+for (const mode of ["after confirmation", "during placement"] as const) {
+  test(`automatic Home cannot race a linked start ${mode} while listings are delayed`, async () => {
+    const three = await withClaude(() => linkedThree(ACCEPTANCE, () => imported))
+    const local = three.home()
+    try {
+      const ready = await until(async () => (await firstData(local)).data.machines.some((one) => one.kind === "here" && one.newHome.kind === "offered"), Boolean)
+      expect(ready).toBe(true)
+      three.holdListings()
+      three.holdListingsTo(DEVBOX)
+      const remote = rpcAnswer(local, "tendies.startHome", local.app, { machine: DEVBOX })
+      if (mode === "after confirmation") expect((await remote).kind).toBe("done")
+      const automatic = rpcAnswer(local, "tendies.startHome", local.app, { machine: "local", program: "claude-code" })
+      const results = await Promise.all([remote, automatic])
+      expect(results.map((result) => result.kind).sort()).toEqual(["done", "refused"])
+      const roots = await Promise.all([local, three.far(DEVBOX)].map(async (daemon) => (await rpcAnswer(daemon, "tendies.list", daemon.app, {})).filter((one) => one.parent === null)))
+      expect(roots.flat()).toHaveLength(1)
+    } finally {
+      three.letListingsGo()
+      three.letListingsToGo(DEVBOX)
+      await three.stop()
+    }
+  })
+}
+
+test("automatic Home discovers the program's models without another settings write", async () => {
+  const daemon = await fresh()
+  try {
+    daemon.program.offer({ kind: "listed", models: [] })
+    const id = startedBy(await rpcAnswer(daemon, "tendies.startHome", daemon.app, { machine: "local", program: "claude-code" }))
+    if (id === null) throw new Error("Home did not start")
+    const picks = await rpcAnswer(daemon, "tendies.picks", daemon.app, { kind: "garden", garden: id, machine: "local" })
+    expect(picks.entries[0]?.models?.listed?.models).toEqual([])
+  } finally {
+    await daemon.stop()
+  }
+})
 
 test("the first local Home is kept with the detected program, a reviewer and a real running session before the first message", async () => {
   const daemon = await fresh()

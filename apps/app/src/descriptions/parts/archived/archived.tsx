@@ -53,7 +53,7 @@ function Unfound({ found, onClear }: { readonly found: Found; readonly onClear: 
   if (found.kind === "rows") return null
   if (found.kind === "nothingArchived") return <EmptyState icon="archive">Nothing archived</EmptyState>
   return (
-    <div className="flex flex-col items-center gap-3 pb-10 [&>[data-empty-state]]:pb-0">
+    <div className="flex flex-col items-center gap-3 pb-10 wrap-anywhere [&>[data-empty-state]]:max-w-full [&>[data-empty-state]]:pb-0">
       <EmptyState icon="search">{found.words}</EmptyState>
       <Press kind="quiet" icon="x" onClick={onClear}>
         Clear search
@@ -82,7 +82,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
     page.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
   }
   const onKey = (event: KeyboardEvent<HTMLElement>, inSearch: boolean) => {
-    if (selected === undefined) return
+    if (selected === undefined || event.nativeEvent.isComposing || event.keyCode === 229 || (!inSearch && event.target !== event.currentTarget)) return
     if (event.key === "Enter") {
       event.preventDefault()
       onRead(selected.id, selected.name)

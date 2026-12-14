@@ -226,7 +226,7 @@ export const ownerOf = (target: EventTarget | null): Owner => {
 }
 
 const modalOpen = (): Owner => {
-  const modals = [...document.querySelectorAll('[aria-modal="true"]')]
+  const modals = [...document.querySelectorAll('[aria-modal="true"]')].filter((modal) => modal.closest("[hidden]") === null)
   if (modals.some((dialog) => dialog.closest("[data-palette]") === null)) return "dialog"
   return modals.length > 0 ? "palette" : "page"
 }

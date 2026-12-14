@@ -317,13 +317,27 @@ function Shell(props: ShellProps) {
   const offer = (notice: Notice, undo: Undo): void => setToast({ notice, undo })
   const downloads = useDownloadsFeed({ call: client.call, timers: clock, changed: data, reveal, told: setNotice, reads: offered.readDownloads })
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
-  const [starting, setStarting] = useState<{ readonly parent: TendyId; readonly unstarted: Unstarted | null; readonly name: string; readonly visible: boolean; readonly pending: Draft | null } | null>(null)
+  const [starting, setStarting] = useState<{ readonly parent: TendyId; readonly unstarted: Unstarted | null; readonly visible: boolean; readonly pending: Draft | null } | null>(null)
   const [archiveSearch] = useState(keptSearch)
   const startInFlight = useRef(false)
   const hideDraft = (): void => setStarting((held) => held === null || !held.visible ? held : { ...held, visible: false })
-  const openDraft = (parent: TendyId): void => {
-    setStarting((held) => held === null ? { parent, unstarted: null, name: "", visible: true, pending: null } : { ...held, visible: true })
+  const parents = data.tendies.filter((one) => isListed(one) && !isBackyard(data, one.id))
+  const openDraft = (requested: TendyId): void => {
+    const parent = parents.find((one) => one.id === requested)?.id ?? home.id
+    setStarting((held) => held === null ? { parent, unstarted: null, visible: true, pending: null } : { ...held, visible: true })
   }
+  const rememberDraft = useCallback((draft: Draft) => {
+    setStarting((held) => held === null || held.pending !== null ? held : { ...held, unstarted: { draft, notice: held.unstarted?.notice ?? null } })
+  }, [])
+  const moveDraft = (parent: TendyId) => setStarting((held) => {
+    if (held === null || held.parent === parent) return held
+    const prior = held.unstarted?.draft
+    const machine = parents.find((one) => one.id === parent)?.machine ?? home.machine
+    const offered = offeredOn(data, machine)
+    const role = offered.roles.find((one) => one.value === prior?.role)?.value ?? offered.first
+    const draft = prior === undefined ? null : { ...prior, machine, role, given: "", choice: null }
+    return { ...held, parent, unstarted: draft === null ? null : { draft, notice: null } }
+  })
   const [renaming, setRenaming] = useState<Renaming | null>(null)
   const sendingName = useRef(false)
   const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
@@ -419,10 +433,10 @@ function Shell(props: ShellProps) {
     }
     openFromNotice(arrived.tendy)
   }, [arrived])
-  const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting.parent) ?? null)
+  const startingIn = starting === null ? null : (parents.find((each) => each.id === starting.parent) ?? null)
   const draftingGarden = starting?.visible === true
   const showingSettings = !draftingGarden && (layout === "panes" ? panesOf(tabs.tabs.workspace.panes).some((leaf) => leaf.active.kind === "settings") : tabs.tabs.active.kind === "settings")
-  const draftTitle = starting?.name.trim() || NEW_TENDY
+  const draftTitle = starting?.unstarted?.draft.name.trim() || NEW_TENDY
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
 
@@ -745,10 +759,27 @@ function Shell(props: ShellProps) {
 
   const openFrom = (subject: Subject, opens: Opens): void => (opens === "beside" ? openBeside(subject) : tabs.open(subject))
 
-  const runPalette = (row: PaletteRow, opens: Opens): void => {
-    hideDraft()
-    remembered.record(row.id, jumping?.query ?? "")
+  type Jump = { readonly row: PaletteRow; readonly opens: Opens } | { readonly order: ShellCommand }
+  const afterDraft = useRef<Jump | null>(null)
+  const chooseJump = (choice: Jump): void => {
     setJumping(null)
+    if ("row" in choice) remembered.record(choice.row.id, jumping?.query ?? "")
+    if (draftingGarden && ("row" in choice ? choice.row.run.kind !== "spawn" : choice.order.kind === "split")) {
+      afterDraft.current = choice
+      hideDraft()
+      return
+    }
+    followJump(choice)
+  }
+  useLayoutEffect(() => {
+    const jump = afterDraft.current
+    if (draftingGarden || jump === null) return
+    afterDraft.current = null
+    followJump(jump)
+  }, [draftingGarden])
+  const followJump = (choice: Jump): void => {
+    if ("order" in choice) return command(choice.order, null)
+    const { row, opens } = choice
     const { run } = row
     if (run.kind === "open") return openFrom(run.subject, opens)
     if (run.kind === "spawn") return void onAct({ kind: "spawn", parent: run.parent })
@@ -887,7 +918,7 @@ function Shell(props: ShellProps) {
   }
 
   const draftPage = (): ReactNode => {
-    if (starting === null) return null
+    if (starting === null || !starting.visible) return null
     if (starting.pending !== null) return (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-paper px-5 py-6">
         <div className="mx-auto my-auto flex w-full max-w-reading flex-col gap-5">
@@ -899,17 +930,18 @@ function Shell(props: ShellProps) {
     if (startingIn === null) return (
       <div role="alert" className="m-auto flex flex-col items-center gap-3">
         That garden is no longer available.
-        <button type="button" className={pressClass("quiet")} onClick={() => setStarting({ ...starting, parent: home.id })}>Use Home</button>
+        <button type="button" className={pressClass("quiet")} onClick={() => moveDraft(home.id)}>Use Home</button>
       </div>
     )
     return (
       <SpawnComposer
+        key={startingIn.id}
         location={{
           parent: startingIn.id,
-          options: data.tendies.filter((one) => isListed(one) && !isBackyard(data, one.id)).map((one) => ({ value: one.id, label: nameIn(data, one.id) })),
-          change: (parent) => setStarting({ ...starting, parent, unstarted: null }),
+          options: parents.map((one) => ({ value: one.id, label: nameIn(data, one.id) })),
+          change: moveDraft,
         }}
-        onName={(name) => setStarting((held) => held === null ? null : { ...held, name })}
+        onDraft={rememberDraft}
         onHide={hideDraft}
         garden={startingIn.id === home.id ? HOME_NAME : startingIn.name}
         rolesOf={(machine) => offeredOn(data, machine)}
@@ -994,11 +1026,9 @@ function Shell(props: ShellProps) {
           view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered, arrange: arrangeOf(layout, focusedLeaf(tabs.tabs.workspace).active), settings: findable })}
           query={jumping.query}
           onQuery={(query) => setJumping({ query })}
-          onRun={runPalette}
-          onCommand={(order) => {
-            setJumping(null)
-            command(order, null)
-          }}
+          draftingGarden={draftingGarden}
+          onRun={(row, opens) => chooseJump({ row, opens })}
+          onCommand={(order) => chooseJump({ order })}
           onClose={() => setJumping(null)}
         />
       )}
@@ -1158,6 +1188,8 @@ export function GardenApp(props: GardenAppProps) {
   const pages = usePageBook(props.client.call, props.reach.pages, data === null ? NO_PAGES : data.pages)
   const [setUp, setUpBy] = useReducer(setUpAfter, "unseen")
   const firstWindow = useContext(FirstWindow)
+  const [reviewMachines, setReviewMachines] = useState(false)
+  const [unfinished, setUnfinished] = useState<TendyId | null>(null)
   const launch = useFirstHome(props.client)
   const { attempt } = launch
   const homeId = listed === null ? null : (homeOf(listed)?.id ?? null)
@@ -1168,15 +1200,18 @@ export function GardenApp(props: GardenAppProps) {
     if (returned && setUp === "again") setUpBy("left")
   }, [known?.kind, returned, setUp, props.reach.homeElsewhere, firstWindow])
   useEffect(() => {
-    if (firstWindow !== "manual" || homeId === null || setUp !== "unseen" || props.reach.homeElsewhere !== null) return
+    if (firstWindow === "board" || homeId === null || props.reach.homeElsewhere !== null) return
+    if (firstWindow === "manual" ? setUp !== "unseen" : setUp === "left" || attempt.kind === "starting" || attempt.kind === "kept" || known?.kind !== "home") return
     let live = true
     void homeNeedsSetUp(props.client).then((needs) => {
-      if (live && needs) setUpBy("needed")
+      if (!live) return
+      if (firstWindow === "main") setUnfinished(needs ? homeId : null)
+      else if (needs) setUpBy("needed")
     })
     return () => {
       live = false
     }
-  }, [homeId, setUp, props.client, props.reach.homeElsewhere, firstWindow])
+  }, [homeId, setUp, props.client, props.reach.homeElsewhere, firstWindow, attempt.kind, known?.kind])
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
     [],
@@ -1214,9 +1249,9 @@ export function GardenApp(props: GardenAppProps) {
     const first = <FirstPage client={props.client} data={data} now={now} every={props.every} onOpen={() => setUpBy("left")} />
     if (known.kind === "place" && firstWindow === "board") return <div className={WAITING_FRAME}>Open the main window to start Home.</div>
     const startingHere = known.kind === "place" || (known.kind === "home" && attempt.kind === "starting" && !returned)
-    if (firstWindow === "main" && props.reach.settings.kind === "every" && setUp === "unseen" && startingHere) {
+    if (firstWindow === "main" && props.reach.settings.kind === "every" && !reviewMachines && setUp === "unseen" && startingHere) {
       const offered = daemon.kind === "ready" && data.machines.some((one) => one.kind === "here" && one.machine === DIALING_MACHINE && one.newHome.kind === "offered")
-      return <FirstHome client={props.client} launch={launch} offered={offered} manual={() => setUpBy("needed")} />
+      return <FirstHome client={props.client} launch={launch} offered={offered} manual={() => setReviewMachines(true)} />
     }
     if (known.kind === "place") return first
     const shown = shownOf(known, data, tabs.tabs.active)
@@ -1236,7 +1271,8 @@ export function GardenApp(props: GardenAppProps) {
           onOpen={(tendy) => tabs.open({ kind: "tendy", tendy })}
         />
       )
-    if ((setUp === "shown" || setUp === "again") && !returned) return first
+    if (firstWindow === "main" && unfinished === shown.home.id && setUp !== "left") return first
+    if (firstWindow === "manual" && (setUp === "shown" || setUp === "again") && !returned) return first
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
     const fresh = attempt.kind === "kept" && attempt.home === shown.home.id && !returned ? attempt : null
     return (

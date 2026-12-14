@@ -135,7 +135,7 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
     holder: UNMARKED,
   })
   return (
-    <div data-ask-question={question.key} className="flex min-w-0 flex-col gap-1.5 py-2 first:pt-1 last:pb-0">
+    <div data-ask-question={question.key} data-question={at} className="flex min-w-0 flex-col gap-1.5 py-2 first:pt-1 last:pb-0">
       {head === null ? null : <p className="m-0 break-words text-ui font-medium text-ink">{head}</p>}
       {under === "" ? null : <p className="m-0 whitespace-pre-wrap break-words text-meta text-muted">{under}</p>}
       {question.settings === null || Rows === null ? null : <Rows settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} frame="boxed" />}

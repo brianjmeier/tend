@@ -57,7 +57,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
   const shown = (held: readonly Choice<RoleId>[]) => (
     <SpawnComposer
       location={null}
-      onName={() => {}}
+      onDraft={() => {}}
       onHide={() => cancelled.push("cancel")}
       garden="Home"
       rolesOf={() => ({ roles: held, first })}
@@ -165,6 +165,17 @@ describe("the new garden composer", () => {
     ])
   })
 
+  test("the Enter that confirms composition does not start a Tendy, the next plain Enter does", async () => {
+    const { started, dialog } = dialogWith(roles("Builder"), null)
+    await typed(dialog(), "Check the report")
+    const field = within(dialog()).getByRole("textbox", { name: "What it is for" })
+    fireEvent.keyDown(field, { key: "Enter", keyCode: 229, isComposing: false })
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true })
+    expect(started).toHaveLength(0)
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(started).toHaveLength(1)
+  })
+
   test("⌘↵ starts it from the words", async () => {
     const { started, dialog } = dialogWith(roles("Builder"), null)
     await typed(dialog(), "Tidy the README")
@@ -264,7 +275,7 @@ describe("the roles offered by the machine the new Tendy runs on", () => {
     const view = render(
       <SpawnComposer
         location={null}
-        onName={() => {}}
+        onDraft={() => {}}
         onHide={() => {}}
         garden="Home"
         rolesOf={(machine) => OFFERS[machine]!}

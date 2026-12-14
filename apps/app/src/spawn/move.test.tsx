@@ -15,6 +15,7 @@ test("the composer can request a new parent without a dialog or losing the curre
   fireEvent.click(body().getByRole("button", { name: "Move Moss to another garden" }))
   const move = within(body().getByRole("group", { name: "Move Moss" }))
   const target = move.getByRole("combobox", { name: "Garden" })
+  expect(target.closest(".overflow-y-auto")?.parentElement?.hasAttribute("data-composer-column")).toBe(true)
   expect(within(target).queryByRole("option", { name: "Linden" })).toBeNull()
   fireEvent.change(target, { target: { value: "t-fern" } })
   expect(callsTo(client, "tendies.move")).toEqual([])

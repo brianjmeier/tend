@@ -30,6 +30,8 @@ const bare = { ...fixture(), tendies: [], machines: [available], asks: [], homes
 const home = { ...bare, tendies: fixture().tendies.filter((one) => one.id === JUNIPER) }
 const pi = { kind: "found", adapter: "pi", called: "Pi", path: "/example/bin/pi" }
 const claude = { kind: "found", adapter: "claude-code", called: "Claude Code", path: "/example/bin/claude" }
+const keptAs = (id: string, value: unknown) => ({ setting: { id, path: [], label: id, value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: JUNIPER }, above: { kind: "default" }, critical: null, aboveValue: [], default: [], items: null })
+const firstRun = (answer: string) => answered([keptAs("first-run", answer), keptAs("programs", []), keptAs("gate.safety", "reviewing")])
 const kept = () => answered({ kind: "done", done: { started: JUNIPER } })
 const single: Script = { "machines.programs": () => answered([pi]), "tendies.startHome": kept }
 const live = { kind: "stand", epoch: "welcome", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] } as const
@@ -37,7 +39,7 @@ const live = { kind: "stand", epoch: "welcome", n: 0, page: { rows: [], older: n
 const start = (script: Script, stream = [bare] as readonly ReturnType<typeof fixture>[], mode: "main" | "board" | "phone" | "settings" = "main") => {
   const client = fakeClient({
     live: [live], reachable: true, stream,
-    script: { ...NO_TRANSCRIPT, "settings.list": () => answered([]), "machines.hosts": () => answered({ hosts: [], notes: [] }), "machines.links": () => answered([]), ...script },
+    script: { ...NO_TRANSCRIPT, "settings.list": () => firstRun("answered"), "machines.hosts": () => answered({ hosts: [], notes: [] }), "machines.links": () => answered([]), ...script },
   })
   const reach = mode === "phone" ? relayReach({ name: "phone", relay: "https://relay.test", words: phoneWordsFor("phone"), forget: async () => {} }) : WINDOW_REACH
   const opening = mode === "settings" ? openingOf([{ kind: "settings" }], { kind: "settings" }) : HOME_OPENING
@@ -152,4 +154,25 @@ test("a refused start can be retried, and each click asks once", async () => {
   fireEvent.click(app.getByRole("button", { name: "Try again" }))
   await app.findByText("Starting Home with Pi…")
   expect(starts()).toHaveLength(2)
+})
+
+test("reviewing machines never grants permission to change Safety on a configured Home that arrives later", async () => {
+  const pending = { ...bare, machines: [{ ...available, newHome: { kind: "waiting", machines: ["loft"] } as const }] }
+  const { app, client, inputs, starts } = start(single, [pending])
+  fireEvent.click(await app.findByRole("button", { name: "Review machines" }))
+  await act(async () => client.show(home))
+  expect(app.queryByText("Go on to Safety")).toBeNull()
+  expect(app.getByRole("tabpanel", { name: "Home" })).toBeDefined()
+  expect([starts(), inputs("settings.write"), inputs("machines.programs")]).toEqual([[], [], []])
+})
+
+test("the primary window recovers an unfinished manual Home, including one placed on a linked machine", async () => {
+  const linked = { ...home, tendies: home.tendies.map((tendy) => ({ ...tendy, machine: "loft" })), homesAway: [{ home: JUNIPER, to: { kind: "machine", machine: "loft" } as const }] }
+  for (const data of [home, linked]) {
+    const { app, inputs, starts } = start({ ...single, "settings.list": () => firstRun("asks") }, [data])
+    expect(await app.findByText("Go on to Safety")).toBeDefined()
+    expect(inputs("settings.list").length).toBeGreaterThan(0)
+    expect(starts()).toEqual([])
+    cleanup()
+  }
 })

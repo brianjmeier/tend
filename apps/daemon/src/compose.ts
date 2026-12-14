@@ -1351,6 +1351,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
           const answer = await roster.startHome(prepared.home, handOf(as))
           const id = startedBy(answer)
           if (id === null) return answer
+          keptCatalogs.heard()
           try {
             const ready = await roster.wake(id)
             return ready.kind === "awake" ? answer : doneAll({ started: id, launchFailure: ready.why })
@@ -1405,18 +1406,25 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ]
   const neverWritten = (name: KeptName, input: unknown): string | null => (name === "asks.answer" && hiddenAnswer(farListings.asks(), input as Answering) ? HIDDEN_ANSWER : null)
   const tableRoute: RouteOptions = { machine, host: showing.host, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten, readAfter: farListings.readAfter, keptFor: keptHere, moving: (tendy) => roster.homeStill(tendy), life: unrouting.signal }
+  let placingHome = false
   const homeKnownFirst = (handler: Handler): Handler => {
     if (handler.name !== "tendies.startHome") return handler
     return {
       ...handler,
       run: async (input, as, signal) => {
-        const blocked = roster.homeBlocked()
-        if (blocked !== null) return answered(blocked)
-        const ran = await handler.run(input, as, signal)
-        const asked = (input as { readonly machine: string }).machine
-        const started = ran.kind === "read" ? startedBy(ran.answer as Answer) : null
-        if (started !== null && asked !== machine) await roster.homeStartedOn(started, asked)
-        return ran
+        if (placingHome) return answered(refused("invalid", "Home is already starting. Wait for it to finish before trying again."))
+        placingHome = true
+        try {
+          const blocked = roster.homeBlocked()
+          if (blocked !== null) return answered(blocked)
+          const ran = await handler.run(input, as, signal)
+          const asked = (input as { readonly machine: string }).machine
+          const started = ran.kind === "read" ? startedBy(ran.answer as Answer) : null
+          if (started !== null && asked !== machine) await roster.homeStartedOn(started, asked)
+          return ran
+        } finally {
+          placingHome = false
+        }
       },
     }
   }
