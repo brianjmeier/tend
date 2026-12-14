@@ -20,7 +20,7 @@ cp "$archive.sig" "$dir/signed/signature"
 cp "$out/latest.json" "$dir/signed/"
 bun tooling/release/desktop.ts verify "$archive"
 tar -xzf "$archive" -C "$dir/signed"
-cp tooling/release/desktop-upgrade.py "$dir/"
+cp tooling/release/desktop-upgrade.py tooling/release/personal_upgrade.py "$dir/"
 bun build tooling/release/linked-upgrade.ts --target=bun --outfile "$dir/linked.js"
 bun build tests/tracer/stand-in.ts --target=bun --outfile "$dir/stand-in.ts"
 tmp=$(mktemp -d "$RUNNER_TEMP/ssh.XXXXXXXX")
@@ -39,7 +39,7 @@ printf '%s\n' "$REMOTE_KEY" > "$tmp/key"
 unset REMOTE_KEY REMOTE_KNOWN_HOSTS
 remote=$(ssh_remote 'umask 077; mktemp -d /tmp/tend-gate.XXXXXXXX')
 [[ "$remote" =~ ^/tmp/tend-gate\.[a-zA-Z0-9]{8}$ ]] || exit 1
-COPYFILE_DISABLE=1 tar -cf - -C "$dir" old signed driver desktop-upgrade.py linked.js stand-in.ts | ssh_remote "cd $remote && tar -xf -"
+COPYFILE_DISABLE=1 tar -cf - -C "$dir" old signed driver desktop-upgrade.py personal_upgrade.py linked.js stand-in.ts | ssh_remote "cd $remote && tar -xf -"
 ssh_remote "cd $remote && bash -se -- '$TARGET' '$CURRENT' '$VERSION'" <<'REMOTE'
 set -euo pipefail
 cd -P .
@@ -49,12 +49,14 @@ case "$(uname -sm)" in
   'Linux aarch64') target=linux-arm64 ;;
   *) exit 1 ;;
 esac
-[[ "$target" == "$1" ]] || exit 1
+[[ "$target" == "$1" && "$(id -u)" != 0 ]] || exit 1
 runner=(python3 desktop-upgrade.py "$PWD/old" "$PWD/signed" "$2" "$3" "$PWD/driver")
 if [[ "$target" == macos-arm64 ]]; then
   "${runner[@]}"
 else
-  dbus-run-session -- xvfb-run -a "${runner[@]}"
+  [[ "${XDG_RUNTIME_DIR:?}" == "/run/user/$(id -u)" && -S "$XDG_RUNTIME_DIR/bus" ]] || exit 1
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+  xvfb-run -a "${runner[@]}" --systemd
 fi
 bun linked.js "$PWD/old" "$PWD/signed" --transport ssh
 REMOTE

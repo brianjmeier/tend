@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+from personal_upgrade import edit_toolkit, require_edited_toolkit
 
 MAC = sys.platform == 'darwin'
 APP = 'Tend.app' if MAC else 'Tend'
@@ -116,15 +117,76 @@ def bridge(client, data, ready):
         forward(upstream, client, received)
 
 
+def systemctl(args):
+    return subprocess.check_output(args, text=True, timeout=30)
+
+
 @contextlib.contextmanager
-def supervisor(root):
-    app = root / APP
-    data = root / 'data'
-    binary = app / BIN
-    resources = app / SHARE
-    command = [binary / 'tend-daemon', '--under', data, '--worktrees', root / 'worktrees',
-               '--code', resources / 'code', '--ships', resources / 'ships']
-    # Match the service's restart-on-exit rule without registering a user service.
+def user_service(root, command, profile, execute, readlink, wait):
+    if (not re.fullmatch(r'/tmp/tend-upgrade-[a-z0-9_]+', str(root)) or profile['HOME'] != str(root)
+            or command[0] != root / 'Tend/bin/tend-daemon'):
+        raise ValueError('Expected a disposable Linux fixture')
+    unit = root.name + '.service'
+    properties = 'Transient,WorkingDirectory,MainPID,Restart,NRestarts,SubState,ExecMainCode,ExecMainStatus'
+
+    def status():
+        text = execute(['systemctl', '--user', 'show', '--no-pager', '--property=' + properties, unit])
+        state = dict(line.split('=', 1) for line in text.splitlines())
+        if state.get('Transient') != 'yes' or state.get('WorkingDirectory') != str(root):
+            raise RuntimeError('Refusing to control an unrelated user service')
+        return state
+
+    class Daemon:
+        def __init__(self, state, restarts):
+            self.pid = int(state['MainPID'])
+            self.restarts = restarts
+            self.verify(state)
+
+        def verify(self, state):
+            if (state['Restart'] != 'always' or state['SubState'] != 'running' or
+                    int(state['NRestarts']) != self.restarts or self.pid <= 0 or int(state['MainPID']) != self.pid):
+                raise RuntimeError(f'Unexpected service restart in {unit}: {state}')
+            if readlink(f'/proc/{self.pid}/exe') != str(command[0]):
+                raise RuntimeError(f'{unit} is running a different executable')
+
+        def poll(self):
+            self.verify(status())
+
+    def restarted(window):
+        exited = False
+        def ready():
+            nonlocal exited
+            state = status()
+            if state['SubState'] == 'auto-restart':
+                if state['ExecMainCode'] != '1' or state['ExecMainStatus'] != '0':
+                    raise RuntimeError('The previous daemon did not exit cleanly')
+                exited = True
+            if state['SubState'] != 'running' or state['NRestarts'] == '0':
+                return False
+            if not exited or int(state['MainPID']) == first.pid:
+                raise RuntimeError('Did not observe a clean automatic restart')
+            return True
+        wait(ready, 'systemd restart of ' + unit, window)
+        second = Daemon(status(), 1)
+        print(f'{unit} restarted once from PID {first.pid} to PID {second.pid}.', flush=True)
+        return second
+
+    # A lost SSH session must not leave a Restart=always unit running indefinitely.
+    execute(['systemd-run', '--user', '--collect', '--unit=' + unit, '--service-type=exec',
+             '--property=Restart=always', '--property=RestartSec=2', '--property=RuntimeMaxSec=10min',
+             '--property=StartLimitIntervalSec=30min', '--property=StartLimitBurst=2',
+             '--working-directory=' + str(root),
+             *['--setenv=' + key + '=' + value for key, value in profile.items()], '--', *command])
+    try:
+        first = Daemon(status(), 0)
+        yield first, restarted
+    finally:
+        status()
+        execute(['systemctl', '--user', 'stop', unit])
+
+
+@contextlib.contextmanager
+def supervisor(root, command):
     with contextlib.ExitStack() as stack:
         first = stack.enter_context(running(command, root))
         stopped = threading.Event()
@@ -133,8 +195,14 @@ def supervisor(root):
             if not stopped.is_set():
                 return stack.enter_context(running(command, root))
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(restart)
+            def restarted(_window):
+                daemon = future.result(timeout=60)
+                if first.returncode != 0 or daemon is None or daemon.pid == first.pid:
+                    raise RuntimeError('The service did not retire and restart cleanly')
+                return daemon
             try:
-                yield first, pool.submit(restart)
+                yield first, restarted
             finally:
                 stopped.set()
                 if first.poll() is None:
@@ -210,16 +278,21 @@ def feed(archive, target, manifest):
             thread.join()
 
 
-def exercise(root, old, new, previous, version_name, driver):
-    os.environ.update(HOME=str(root), TMPDIR=str(root), XDG_CONFIG_HOME=str(root / 'config'),
-                      XDG_DATA_HOME=str(root / 'share'), XDG_CACHE_HOME=str(root / 'cache'))
+def exercise(root, old, new, previous, version_name, driver, systemd):
+    profile = dict(HOME=str(root), TMPDIR=str(root), XDG_CONFIG_HOME=str(root / 'config'),
+                   XDG_DATA_HOME=str(root / 'share'), XDG_CACHE_HOME=str(root / 'cache'),
+                   XDG_STATE_HOME=str(root / 'state'), PATH=os.environ['PATH'])
+    os.environ.update(profile)
     (root / 'disposable').touch()
     target = 'darwin-aarch64' if MAC else 'linux-' + platform.machine()
     shutil.copytree(old / APP, root / APP, symlinks=True)
     before = build(root / APP, previous)
     after = build(new / APP, version_name)
     archive = new / 'update.tar.gz'
-    if (new / 'signature').is_file():
+    signed = (new / 'signature').is_file()
+    if systemd != (signed and not MAC):
+        raise ValueError('The signed Linux rehearsal requires a real systemd user service')
+    if signed:
         key = (old / 'pubkey').read_text().strip()
         manifest = json.loads((new / 'latest.json').read_text())
         offered = manifest['platforms'][target]
@@ -232,37 +305,45 @@ def exercise(root, old, new, previous, version_name, driver):
         manifest = {'version': version_name, 'notes': after, 'platforms': {target: {'signature': signature}}}
     data = root / 'data'
     marker = {'key': 'upgrade probe', 'value': secrets.token_hex(24)}
-    with supervisor(root) as (first, restarted):
+    app = root / APP
+    resources = app / SHARE
+    command = [app / BIN / 'tend-daemon', '--under', data, '--worktrees', root / 'worktrees',
+               '--code', resources / 'code', '--ships', resources / 'ships']
+    service = user_service(root, command, profile, systemctl, os.readlink, until) if systemd else supervisor(root, command)
+    with service as (first, restarted):
         with desktop(root, before, first) as window:
             saved = request(data, 'POST', '/v1/rpc/stored.write', marker)
             if saved['kind'] != 'done':
                 raise RuntimeError('old daemon did not persist the test value')
+            edited = edit_toolkit(root, data, request, until, first)
             with feed(archive, target, manifest) as port:
-                subprocess.run([driver, root, previous, after, port, key], check=True, timeout=420)
+                proof = '--systemd' if systemd else str(first.pid)
+                subprocess.run([driver, root, previous, after, port, key, proof], check=True, timeout=420)
+                daemon = restarted(window)
             if window.poll() is not None:
                 raise RuntimeError('the original window crashed during the update')
-            daemon = restarted.result(timeout=60)
-            if first.returncode != 0 or daemon is None or daemon.pid == first.pid:
-                raise RuntimeError('The service did not retire and restart cleanly')
         if build(root / APP, version_name) != after:
             raise RuntimeError('installed the wrong build')
         with desktop(root, after, daemon) as window:
             restored = request(data, 'POST', '/v1/rpc/stored.read', {'key': marker['key']})
             if restored['value'] != marker['value'] or window.poll() is not None or daemon.poll() is not None:
                 raise RuntimeError('the application did not preserve the original profile')
+            require_edited_toolkit(edited, data, request, until, daemon)
     if not MAC and build(root / (APP + '.previous'), previous) != before:
         raise RuntimeError('The previous Linux app did not survive the new launch')
     print(f'Upgraded {before} to {after} on {target} and read back the previous value.')
 
 
-def main(old, new, previous, version_name, driver):
+def main(old, new, previous, version_name, driver, *args):
+    if args not in ((), ('--systemd',)):
+        raise ValueError('Unexpected desktop upgrade options')
     if version(previous) >= version(version_name):
         raise ValueError('The proposed version must advance')
     for path in (Path(old) / APP, Path(new) / APP, Path(new) / 'update.tar.gz', Path(driver)):
         if not path.is_absolute() or not path.exists():
             raise ValueError(f'missing fixture: {path}')
     with tempfile.TemporaryDirectory(prefix='tend-upgrade-', dir='/tmp') as folder:
-        exercise(Path(folder).resolve(), Path(old).resolve(), Path(new).resolve(), previous, version_name, Path(driver).resolve())
+        exercise(Path(folder).resolve(), Path(old).resolve(), Path(new).resolve(), previous, version_name, Path(driver).resolve(), bool(args))
 
 
 if __name__ == '__main__':
