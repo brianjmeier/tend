@@ -138,9 +138,9 @@ const restoreKeptDatabase = async (files: Files, plan: Plan, say: Said): Promise
     await files.remove(aside)
     throw error
   }
+  say("out", `Restored the state database ${plan.conf.name} ${plan.target} kept; the one ${plan.conf.name} ${plan.from} wrote is beside it in ${aside}.`)
   await files.flushFolder(state)
   await files.remove(slot)
-  say("out", `Restored the state database ${plan.conf.name} ${plan.target} kept; the one ${plan.conf.name} ${plan.from} wrote is beside it in ${aside}.`)
 }
 
 const rolledBack = async (files: Files, plan: Plan | Change, say: Said): Promise<number> => {
