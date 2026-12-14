@@ -26,7 +26,7 @@ const asksOnClock = (tend: Tend, tended: Tended, facts: PrFacts, record: PrRecor
 
 const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
   const found = await fresh(client(tend), tended)
-  if (found.kind !== "found") return { kind: "failed", refusal: refusal(found.refusing, found.why) }
+  if (found.kind !== "found") return found.missingPull ? SETTLED : { kind: "failed", refusal: refusal(found.refusing, found.why) }
   const kept = await readRecord(tend, tended)
   if (kept.kind === "refused") return { kind: "failed", refusal: refusal(kept.refusing, kept.why) }
   const ruled = rulingsOf(tend)

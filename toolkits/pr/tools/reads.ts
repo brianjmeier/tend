@@ -18,7 +18,7 @@ const judged = async (tend: Tend, ref: PrRef, judge: (found: Extract<Found, { re
   if (read.kind === "refused") return { kind: "refused", refusal: read.refusal }
   const [kept, found] = await Promise.all([readRecord(tend, ref), fresh(client(tend), ref, history)])
   if (kept.kind === "refused") return refusing(kept)
-  if (found.kind !== "found") return refusing(found)
+  if (found.kind !== "found") return history === "open" && found.missingPull ? doneAll({ absent: true }) : refusing(found)
   return judge(found, read.rulings, kept.record, waitsShownTo(tend, kept.record, await waitsNow(tend, ref, found.facts, kept.record, read.rulings)))
 }
 

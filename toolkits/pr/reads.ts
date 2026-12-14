@@ -6,7 +6,7 @@ import { pull } from "../github/pulls"
 
 export type PrRef = { readonly owner: string; readonly repo: string; readonly number: number }
 
-export type Refused = { readonly kind: "refused"; readonly refusing: "invalid" | "unreachable" | "gone" | "denied"; readonly why: string }
+export type Refused = { readonly kind: "refused"; readonly missingPull?: true; readonly refusing: "invalid" | "unreachable" | "gone" | "denied"; readonly why: string }
 
 export type Found = { readonly kind: "found"; readonly facts: PrFacts } | Refused
 
@@ -22,7 +22,7 @@ const bytesOf = (value: string): number => encoder.encode(value).length
 
 export const faultRefusal = (fault: Fault): Refused => ({ kind: "refused", refusing: isSignInFault(fault) ? "invalid" : "unreachable", why: faultWords(fault) })
 
-export const missing = (ref: PrRef): Refused => ({ kind: "refused", refusing: "gone", why: `${ref.owner}/${ref.repo} has no pull request #${ref.number}` })
+export const missing = (ref: PrRef): Refused => ({ kind: "refused", refusing: "gone", missingPull: true, why: `${ref.owner}/${ref.repo} has no pull request #${ref.number}` })
 
 export const notOpen = (ref: PrRef, state: PullState, so: string): Refused | null => (state === "open" ? null : { kind: "refused", refusing: "gone", why: `#${ref.number} is ${state}, so ${so}` })
 

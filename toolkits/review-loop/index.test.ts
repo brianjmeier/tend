@@ -1292,6 +1292,34 @@ describe("the plan says what waits on what", () => {
     ] as never)
   })
 
+  test("a ticket replaced during a slow look keeps its new brief and waits on its new dependency", async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, found, shows, flow, stepOf } = loop
+    const shelf = await start("shelf", "Build the shelf.")
+    await start("desk", "Build the desk.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Old brief.", waitsOn: ["shelf"] }))
+    doneOf(await loop.handIn(shelf, "Build the shelf"))
+    found(shelf)
+    shows(shelf, { state: "MERGED" })
+    let replaced = false
+    const send = g.world.http.send
+    Object.assign(g.world.http, {
+      send: async (request: Parameters<typeof send>[0], signal: Parameters<typeof send>[1]) => {
+        const query = request.url === GRAPHQL ? JSON.parse(new TextDecoder().decode(request.body)).query : null
+        if (!replaced && query === PULL_HEAD_QUERY) {
+          replaced = true
+          doneOf(await lead.call("review-loop.drop", { key: "jars" }))
+          doneOf(await lead.call("review-loop.start", { key: "jars", brief: "New brief.", waitsOn: ["desk"] }))
+        }
+        return send(request, signal)
+      },
+    })
+    await look()
+    expect(replaced).toBe(true)
+    expect(g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief)).toEqual(["Build the shelf.", "Build the desk."])
+    expect(stepOf(await flow(), "jars")).not.toBeNull()
+  })
+
   test.each(["MERGED", "CLOSED"] as const)("a ticket dropped while a look reads what it waits on, which shows %s, is not started, and the ask that look raised about it closes", async (state) => {
     const loop = loopGarden()
     const { g, lead, start, look, found, shows, asked, flow, stepOf } = loop

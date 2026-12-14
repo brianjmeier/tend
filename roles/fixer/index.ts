@@ -198,6 +198,7 @@ const tellOnce = async <T extends Finding>(tend: Tend, pull: PullRequest, active
 const tellOwed = async (tend: Tend, pull: PullRequest, active: ReadonlySet<string>): Promise<Outcome> => {
   if (tend.caller.who.kind !== "tendy") return SETTLED
   const asked = await tend.call("pr.owes", { owner: pull.owner, repo: pull.repo, number: pull.number })
+  if (asked.kind === "done" && asked.done.absent === true) return SETTLED
   const owed = valueOf(asked, "owed", json)
   if (owed.kind !== "value") return outcomeOf(owed)
   const head = valueOf(asked, "head", text)
@@ -254,7 +255,7 @@ const tellEnded = async (tend: Tend, pull: PullRequest, end: Ended): Promise<Out
     const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: endedWords(pull, end) })
     if (mailed.kind !== "done") return outcomeOf(mailed)
   }
-  const written = await tend.store.put(ENDED_TOLD, [...told, entry].slice(-TOLD_AT_MOST))
+  const written = await tend.store.put(ENDED_TOLD, [...told, entry])
   return written.kind === "written" ? SETTLED : { kind: "failed", refusal: refusal("unreachable", `the Fixer was told ${pull.link} ended, and could not keep that it was told`) }
 }
 

@@ -498,6 +498,31 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     expect([letters(), asked().length]).toEqual([[CI_LETTER], 4])
   })
 
+  test("a temporarily missing pull request leaves both listeners quiet and remains eligible for retry", async () => {
+    const { g, tend, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    for (let n = 0; n < 10; n++) answer(g.world.http, missingPull)
+    await g.advance(WATCH_LOOK_MS)
+    const seen = (await g.acted()).filter((one) => one.listener === "watch" || one.listener === "owed")
+    expect(new Set(seen.map((one) => String(one.listener)))).toEqual(new Set(["watch", "owed"]))
+    expect(seen.every((one) => one.outcome.kind === "settled")).toBe(true)
+    expect(letters()).toEqual([])
+  })
+
+  test("the next look cannot forget a held closure just because more than 200 pulls ended", async () => {
+    const { g, tend, letters, asked } = owedGarden("fixer")
+    for (let number = 1; number <= TOLD_AT_MOST + 1; number++) {
+      await tend.call("pr.take", { ...ONE_PR, number })
+      answer(g.world.http, detailOf({ ...pull(number, 1), state: "CLOSED" }, { login: TEND }))
+    }
+    await g.advance(OWED_LOOK_MS)
+    await g.acted()
+    expect(letters()).toHaveLength(TOLD_AT_MOST + 1)
+    await g.advance(OWED_LOOK_MS)
+    await g.acted()
+    expect(asked()).toHaveLength(TOLD_AT_MOST + 1)
+  })
+
   test("a closed or merged pull request sends only its ending and leaves the owed listener", async () => {
     for (const state of ["MERGED", "CLOSED"]) {
       const { tend, look, letters, asked } = owedGarden("fixer")

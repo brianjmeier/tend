@@ -432,11 +432,14 @@ const waitingAt = async (tend: Tend, at: string): Promise<Waiting | null> => {
   return read.kind === "decoded" ? read.value : null
 }
 
-const waitChanged = async (tend: Tend, at: string, change: (waiting: Waiting) => Waiting | null): Promise<Waiting | null | "unkept"> => {
+const sameWait = (one: Waiting, other: Waiting): boolean =>
+  one.key === other.key && one.brief === other.brief && one.waitsOn.length === other.waitsOn.length && one.waitsOn.every((key, i) => key === other.waitsOn[i])
+
+const waitChanged = async (tend: Tend, at: string, change: (waiting: Waiting) => Waiting | null, expected?: Waiting): Promise<Waiting | null | "unkept"> => {
   const seen: { was: Waiting | null } = { was: null }
   const kept = await tend.store.update(at, (now) => {
     const read = decodeWith(waitingCodec, now)
-    seen.was = read.kind === "decoded" ? read.value : null
+    seen.was = read.kind === "decoded" && (!expected || sameWait(read.value, expected)) ? read.value : null
     return seen.was === null ? now : (change(seen.was) as unknown as Json | null)
   })
   return kept.kind === "written" ? seen.was : "unkept"
@@ -510,11 +513,11 @@ const waitsOf = async (tend: Tend, head: TendyId): Promise<ReadonlyMap<string, W
   return new Map(read.flatMap((one) => (one === null ? [] : [[one.key, one] as const])))
 }
 
-const begin = async (tend: Tend, head: TendyId, key: string, brief: string, from: "start" | "wait"): Promise<Answer> => {
+const begin = async (tend: Tend, head: TendyId, key: string, brief: string, from: "start" | Waiting): Promise<Answer> => {
   const at = waitKeyOf(head, key)
-  const claimed = await waitChanged(tend, at, (now) => ({ ...now, starting: true }))
+  const claimed = await waitChanged(tend, at, (now) => ({ ...now, starting: true }), from === "start" ? undefined : from)
   if (claimed === "unkept") return KEPT_NOTHING
-  if (claimed === null && from === "wait") return LOOKED
+  if (claimed === null && from !== "start") return LOOKED
   const started = await tend.call("build.assign", { key, role: BUILDER_ROLE, work: { kind: "brief", brief }, then: null })
   const builder = valueOf(started, "started", text)
   if (builder.kind !== "value") return claimed === null || (await waitChanged(tend, at, (now) => ({ ...now, starting: false }))) !== "unkept" ? started : KEPT_NOTHING
@@ -539,19 +542,19 @@ const unlandedOf = (tickets: ReadonlyMap<string, Ticket>, waits: ReadonlyMap<str
 const waitedOut = async (tend: Tend, head: TendyId, tickets: ReadonlyMap<string, Ticket>, waits: ReadonlyMap<string, Waiting>, waiting: Waiting): Promise<Answer> => {
   const key = waiting.key
   const at = waitKeyOf(head, key)
-  if (waiting.starting) return begin(tend, head, key, waiting.brief, "wait")
-  if (waiting.ask === "open" && answered(tend, waitClosedKey(key))) return (await waitChanged(tend, at, (now) => ({ ...now, ask: "answered" }))) === "unkept" ? KEPT_NOTHING : LOOKED
+  if (waiting.starting) return begin(tend, head, key, waiting.brief, waiting)
+  if (waiting.ask === "open" && answered(tend, waitClosedKey(key))) return (await waitChanged(tend, at, (now) => ({ ...now, ask: "answered" }), waiting)) === "unkept" ? KEPT_NOTHING : LOOKED
   const closed = waiting.waitsOn.find((one) => unlandedOf(tickets, waits, one) !== null)
   if (closed !== undefined && waiting.ask !== "none") return LOOKED
   if (closed !== undefined) {
     const up = await raised(tend, waitClosedTrouble(key, closed, unlandedOf(tickets, waits, closed)!, tend.world.clock.now()))
     if (up.kind === "refused") return up
-    const kept = await waitChanged(tend, at, (now) => ({ ...now, ask: "open" }))
+    const kept = await waitChanged(tend, at, (now) => ({ ...now, ask: "open" }), waiting)
     if (kept === "unkept") return KEPT_NOTHING
     return kept === null ? waitAskClosed(tend, key, droppedWhy(key)) : LOOKED
   }
   if (!waiting.waitsOn.every((one) => tickets.get(one) === "merged")) return LOOKED
-  return begin(tend, head, key, waiting.brief, "wait")
+  return begin(tend, head, key, waiting.brief, waiting)
 }
 
 const waitedAll = async (tend: Tend, head: TendyId, waits: ReadonlyMap<string, Waiting>): Promise<readonly Answer[]> => {
@@ -562,7 +565,6 @@ const waitedAll = async (tend: Tend, head: TendyId, waits: ReadonlyMap<string, W
 
 const looked = async (tend: Tend, keys: readonly string[]): Promise<Outcome> => {
   const head = actsFor(tend.caller)
-  const waits = await waitsOf(tend, head)
   const cursor = `lookFrom/${head}`
   const from = await tend.store.get(cursor)
   const loops = keys.filter((key) => key.startsWith(`${head}/`))
@@ -571,6 +573,7 @@ const looked = async (tend: Tend, keys: readonly string[]): Promise<Outcome> => 
   const answers: Answer[] = []
   const started = tend.world.clock.now()
   let left: string | null = null
+  const ending: string[] = []
   for (const key of order) {
     if (answers.length > 0 && tend.world.clock.now() - started >= 12_000) {
       left = key
@@ -578,9 +581,11 @@ const looked = async (tend: Tend, keys: readonly string[]): Promise<Outcome> => 
     }
     const answer = await lookAt(tend, head, key)
     answers.push(answer)
-    if (answer.kind === "done") answers.push(await settled(tend, key))
+    if (answer.kind === "done") ending.push(key)
   }
   if (from !== left && (await tend.store.put(cursor, left)).kind !== "written") answers.push(KEPT_NOTHING)
+  const waits = await waitsOf(tend, head)
+  answers.push(...await Promise.all(ending.map((key) => settled(tend, key))))
   const waited = await waitedAll(tend, head, waits)
   return outcomeOf([...answers, ...waited].find((one) => one.kind !== "done") ?? LOOKED)
 }
