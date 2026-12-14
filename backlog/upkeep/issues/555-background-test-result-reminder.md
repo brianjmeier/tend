@@ -15,6 +15,8 @@ A Builder was flagged for ending turns without a result during its own backgroun
 
 ## Missing fact
 
+Was it a question on the person’s board, a reminder to the Builder or mail to its starter? Commit `2f843b0f2` removed the board question after this report. It did not change how Tend detects running jobs.
+
 Which program ran the turn, and how did it start the tests: a background task tracked by the program or a detached shell command? Give the warning text and the order of the start, turn end, warning and test exit, without work names or output.
 
 ## How it is proved
