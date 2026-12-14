@@ -1,0 +1,33 @@
+import { expect, test } from "bun:test"
+import { plan, previousRelease, publicManifest, type Input, type ReleaseFeed } from "./upgrade"
+
+const sha = "a".repeat(40)
+const base = "b".repeat(40)
+const initial: Input = { tag: "v0.2.1", current: "0.2.0", pinned: ["0.2.1", "0.2.1", "0.2.1"], sha, onMain: true, baseline: base }
+test("only the exact pinned forward tag on main can request release, including annotated tags resolved to their commits", () => {
+  expect(plan(initial)).toMatchObject({ current: "0.2.0", version: "0.2.1", release: true, baseline: base, number: "2001" })
+  for (const patch of [{ tag: "v0.2.0" }, { tag: "v0.02.1" }, { tag: "v0.2.1-rc" }, { tag: "v0.2.2" }, { tag: "v0.2.1\nfoo" }, { pinned: ["0.2.1"] }, { pinned: ["0.2.1","0.2.0","0.2.1"] }, { current: "0.3.0" }, { onMain: false }, { baseline: sha }, { baseline: "" }]) expect(() => plan({ ...initial, ...patch })).toThrow()
+})
+
+test("ordinary CI can rehearse the next patch from the same version, without giving the candidate release authority", () => {
+  expect(plan({ ...initial, tag: null, pinned: Array(3).fill("0.2.0"), onMain: false })).toMatchObject({ version: "0.2.1", release: false, repin: true })
+  expect(() => plan({ ...initial, current: "0.2.1", tag: null, pinned: Array(3).fill("0.2.0") })).toThrow()
+})
+
+test("a missing published baseline is allowed only at the explicit bootstrap, never after the first public tag", () => {
+  expect(previousRelease([], "v0.1.77")).toBe("v0.1.77")
+  const stable = { tag_name: "v0.2.1", draft: false, prerelease: false }
+  expect(previousRelease([{ ...stable, tag_name: "android-beta-17", prerelease: true }, stable], "v0.1.77")).toBe("v0.2.1")
+  expect(() => previousRelease([{ ...stable, tag_name: "broken" }], "v0.1.77")).toThrow()
+})
+
+test("all signed architecture downloads name the same release and source commit", () => {
+  const mac: ReleaseFeed = { version: "0.2.1", commit: sha, notes: "0.2.1+123456abcdef", pub_date: "2026-12-10T00:00:00.000Z", platforms: { "darwin-aarch64": { url: "https://github.com/owner/tend/releases/download/v0.2.1/Tend-0.2.1-macos-arm64.app.tar.gz", signature: "signature" } } }
+  const linux = { "linux-x64": "first", "linux-arm64": "second" }
+  const made = publicManifest(mac, "owner/tend", plan(initial), linux)
+  expect(Object.keys(made.platforms).sort()).toEqual(["darwin-aarch64", "linux-aarch64", "linux-x86_64"])
+  expect(made.platforms["linux-x86_64"].url).toBe("https://github.com/owner/tend/releases/download/v0.2.1/Tend-0.2.1-linux-x64.tar.gz")
+  expect(() => publicManifest(mac, "owner/tend", plan(initial), { ...linux, "linux-arm64": "" })).toThrow()
+  expect(() => publicManifest({ ...mac, commit: base }, "owner/tend", plan(initial), linux)).toThrow()
+  expect(() => publicManifest(mac, "owner/another", plan(initial), linux)).toThrow()
+})

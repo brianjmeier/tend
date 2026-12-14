@@ -1,0 +1,142 @@
+import { readFileSync, writeFileSync, appendFileSync } from "node:fs"
+import { PINS, pinnedIn, repinned } from "../../apps/channel/src/pins"
+import { updaterAsset } from "../../apps/channel/src/index"
+import { updateManifest } from "../../packages/protocol/src/update"
+import { decodeWith } from "../../packages/protocol/src/decode"
+
+export type Input = {
+  readonly tag: string | null
+  readonly current: string
+  readonly pinned: readonly string[]
+  readonly sha: string
+  readonly onMain: boolean
+  readonly baseline: string
+}
+
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
+const COMMIT = /^[a-f0-9]{40}$/
+const BOOTSTRAP = "v0.1.77"
+const BOOTSTRAP_COMMIT = "6ff98afddfdb394321f36f07c0ddf78fb627f716"
+
+export const mobileCode = (version: string): number => {
+  const parsed = SEMVER.exec(version)
+  if (!parsed) throw new Error("Expected a stable major.minor.patch version")
+  const major = Number(parsed[1]), minor = Number(parsed[2]), patch = Number(parsed[3])
+  const code = major * 1000000 + minor * 1000 + patch
+  if (minor >= 1000 || patch >= 1000 || code < 1 || code > 2100000000) throw new Error("Version cannot be represented as a monotonic phone build number")
+  return code
+}
+
+export const plan = ({ tag, current, pinned, sha, onMain, baseline }: Input) => {
+  if (!COMMIT.test(sha) || !COMMIT.test(baseline)) throw new Error("Expected two resolved source commit ids")
+  const pin = pinned[0]
+  if (!pin || pinned.length !== PINS.length || pinned.some((each) => each !== pin)) throw new Error("The desktop and mobile version pins must agree")
+  const release = tag !== null
+  if (release && (!onMain || tag !== "v" + pin || sha === baseline)) throw new Error("A release needs a new tag matching a reviewed main commit and all three version pins")
+  const repin = !release && pin === current
+  const version = repin ? pin.replace(/\d+$/, (patch) => String(Number(patch) + 1)) : pin
+  const number = mobileCode(version)
+  const previous = mobileCode(current)
+  if (number <= previous) throw new Error("Upgrade must advance past the current release")
+  return { current, baseline, sha, version, number: String(number), previous: String(previous), repin, release }
+}
+
+type Release = { readonly prerelease: boolean; readonly draft: boolean; readonly tag_name: string }
+export const previousRelease = (releases: readonly Release[], initial: string): string => {
+  const stable = releases.filter((one) => !one.draft && !one.prerelease)
+  const code = (tag: string): number => {
+    if (!tag.startsWith("v")) throw new Error("Expected a version tag for the current release")
+    return mobileCode(tag.slice(1))
+  }
+  return stable.reduce((prior, one) => code(one.tag_name) > code(prior) ? one.tag_name : prior, initial)
+}
+
+export const LINUX = ["linux-x64", "linux-arm64"] as const
+export type Linux = typeof LINUX[number]
+export type ReleaseFeed = ReturnType<typeof feed>
+const feed = (value: unknown) => {
+  const decoded = decodeWith(updateManifest, value)
+  if (decoded.kind !== "decoded") throw new Error("Expected a signed update manifest")
+  return decoded.value
+}
+
+export const publicManifest = (input: unknown, distribution: string, request: ReturnType<typeof plan>, signatures: Record<Linux, string>) => {
+  const mac = feed(input)
+  const { version, sha } = request
+  const prefix = `https://github.com/${distribution}/releases/download/v${version}/`
+  const apple = mac.platforms["darwin-aarch64"]
+  if (!request.release || version !== mac.version || mac.commit !== sha || !mac.notes.startsWith(version + "+") || !/^[0-9a-f]{12}$/.test(mac.notes.slice(version.length + 1)) || !apple.signature || apple.url !== prefix + updaterAsset(version)) throw new Error("Signed manifest does not match the tested version, feed and commit")
+  const linux = (target: Linux) => {
+    const signature = signatures[target].trim()
+    if (!signature) throw new Error("Missing signature for " + target)
+    return { url: prefix + `Tend-${version}-${target}.tar.gz`, signature }
+  }
+  return { ...mac, platforms: { "darwin-aarch64": apple, "linux-x86_64": linux("linux-x64"), "linux-aarch64": linux("linux-arm64") } }
+}
+
+const git = (...args: string[]): string => {
+  const output = Bun.spawnSync(["git", ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  if (output.exitCode !== 0) throw new Error("Could not verify " + args.join(" "))
+  return output.stdout.toString().trim()
+}
+
+const pinTexts = () => PINS.map((pin) => pinnedIn(pin, readFileSync(pin.path, "utf8")) ?? "")
+const needed = (name: string) => {
+  const value = process.env[name]
+  if (!value) throw new Error("Missing " + name)
+  return value
+}
+
+const fromChannel = async (repo: string) => {
+  if (!repo) return { current: BOOTSTRAP, published: false }
+  if (!/^[a-z0-9-]+\/[a-z0-9][a-z0-9_.-]*$/i.test(repo) || repo.split("/")[0] !== needed("GITHUB_REPOSITORY_OWNER")) throw new Error("Invalid public downloads repository")
+  const response = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, { headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + needed("CHANNEL_TOKEN") }, signal: AbortSignal.timeout(30000) })
+  if (!response.ok) throw new Error("Cannot read the public release channel: HTTP " + response.status)
+  const releases: Release[] = await response.json()
+  const published = releases.some((one) => !one.draft && !one.prerelease)
+  const current = previousRelease(releases, BOOTSTRAP)
+  if (published) {
+    const latest = await fetch(`https://github.com/${repo}/releases/latest/download/latest.json`, { signal: AbortSignal.timeout(30000) })
+    if (!latest.ok) throw new Error("The published release is missing its update manifest")
+    const manifest = feed(await latest.json())
+    if (!("linux-x86_64" in manifest.platforms)) throw new Error("The public release is missing Linux downloads")
+    if ("v" + manifest.version !== current || manifest.commit !== git("rev-parse", "--verify", `refs/tags/${current}^{commit}`)) throw new Error("The current public update does not match its source tag")
+  } else if (releases.length === 100) throw new Error("Cannot prove that this is the first public release")
+  return { current, published }
+}
+
+const workflowPlan = async () => {
+  const tag = process.env.GITHUB_REF_TYPE === "tag" ? needed("GITHUB_REF_NAME") : null
+  const sha = git("rev-parse", "HEAD")
+  if (sha !== needed("GITHUB_SHA")) throw new Error("Checkout differs from the requested commit")
+  if (tag && (process.env.GITHUB_EVENT_NAME !== "push" || git("rev-parse", "--verify", `refs/tags/${tag}^{commit}`) !== sha)) throw new Error("Release requires a pushed tag at this commit")
+  const distribution = tag ? needed("DISTRIBUTION") : process.env.DISTRIBUTION ?? ""
+  const { current, published } = await fromChannel(distribution)
+  const baseline = git("rev-parse", "--verify", `refs/tags/${current}^{commit}`)
+  if (current === BOOTSTRAP && baseline !== BOOTSTRAP_COMMIT) throw new Error("The bootstrap tag moved")
+  if (current !== BOOTSTRAP) git("merge-base", "--is-ancestor", baseline, sha)
+  if (tag) git("merge-base", "--is-ancestor", sha, "origin/main")
+  const request = plan({ tag, current: current.slice(1), pinned: pinTexts(), sha, baseline, onMain: tag !== null })
+  if (tag && process.env.EXPECT_CURRENT && process.env.EXPECT_CURRENT !== current) throw new Error("Release channel advanced during checks")
+  const fields = { ...request, published }
+  console.log(fields)
+  for (const [key, value] of Object.entries(fields)) appendFileSync(needed("GITHUB_OUTPUT"), `${key}=${value}\n`)
+}
+
+const rehearse = (version: string) => {
+  if (process.env.GITHUB_REF_TYPE === "tag" || process.env.GITHUB_ACTIONS !== "true") throw new Error("Only disposable branch CI can adjust the test version")
+  const current = pinTexts()[0]!
+  if (mobileCode(current) + 1 !== mobileCode(version)) throw new Error("The test version must advance one patch")
+  for (const pin of PINS) {
+    const changed = repinned(pin, readFileSync(pin.path, "utf8"), version)
+    if (!changed) throw new Error("No version in " + pin.path)
+    writeFileSync(pin.path, changed)
+  }
+}
+
+if (import.meta.main) {
+  const [verb, arg] = process.argv.slice(2)
+  if (verb === "plan") await workflowPlan()
+  else if (verb === "rehearse" && arg) rehearse(arg)
+  else throw new Error("Expected plan or rehearse VERSION")
+}

@@ -3,6 +3,10 @@ name: Build a phone beta
 run-name: Phone beta ${{ inputs.platform }} ${{ inputs.build_number }}
 
 on:
+  workflow_call:
+    inputs:
+      platform: { required: true, type: string }
+      build_number: { required: true, type: string }
   workflow_dispatch:
     inputs:
       platform:
@@ -31,12 +35,12 @@ env:
 
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref_type == 'tag' && inputs.platform == 'both')
     uses: ./.github/workflows/ci.yml
 
   android:
     needs: verify
-    if: inputs.platform == 'android'
+    if: inputs.platform == 'android' || inputs.platform == 'both'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -132,7 +136,7 @@ jobs:
 
   phone-ios:
     needs: verify
-    if: inputs.platform == 'ios'
+    if: inputs.platform == 'ios' || inputs.platform == 'both'
     runs-on: macos-26
     environment: phone-ios
     timeout-minutes: 90

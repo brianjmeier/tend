@@ -1,100 +1,235 @@
-name: Prepare a signed update
+name: Upgrade and release
 
 on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
   workflow_dispatch:
-    inputs:
-      version:
-        description: Version already pinned on main (major.minor.patch)
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: tend-release
+  group: tend-upgrade-${{ github.ref_type == 'tag' && 'release' || github.run_id }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 env:
-  VERSION: ${{ inputs.version }}
   DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
+  CARGO_BUILD_JOBS: '2'
+  CARGO_PROFILE_RELEASE_DEBUG: '0'
 
 jobs:
-  verify:
-    if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/ci.yml
-
-  package:
-    needs: verify
-    runs-on: macos-15
-    timeout-minutes: 90
+  plan:
+    if: github.ref_type != 'tag' || (github.event_name == 'push' && github.event.created && !github.event.deleted && !github.event.forced)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
-      artifact: ${{ steps.upload.outputs.artifact-id }}
-      digest: ${{ steps.bundle.outputs.digest }}
+      current: ${{ steps.plan.outputs.current }}
+      baseline: ${{ steps.plan.outputs.baseline }}
+      version: ${{ steps.plan.outputs.version }}
+      number: ${{ steps.plan.outputs.number }}
+      previous: ${{ steps.plan.outputs.previous }}
+      repin: ${{ steps.plan.outputs.repin }}
+      published: ${{ steps.plan.outputs.published }}
+      release: ${{ steps.plan.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        with: { fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
-      - name: Check the download destination
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
+          CHANNEL_TOKEN: ${{ github.token }}
+        run: bun tooling/release/upgrade.ts plan
+
+  package:
+    name: Desktop and linked upgrade · ${{ matrix.target }}
+    needs: [plan]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos-arm64, runner: macos-15 }
+          - { target: linux-x64, runner: ubuntu-22.04 }
+          - { target: linux-arm64, runner: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      TARGET: ${{ matrix.target }}
+      BASELINE: ${{ needs.plan.outputs.baseline }}
+      CURRENT: ${{ needs.plan.outputs.current }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      REPIN: ${{ needs.plan.outputs.repin }}
+      RELEASE: ${{ needs.plan.outputs.release }}
+      PUBLISHED: ${{ needs.plan.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - if: runner.os == 'Linux'
         run: |
-          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
-          [[ "$DISTRIBUTION" == "$GITHUB_REPOSITORY_OWNER/"* ]] || exit 1
-          [[ "$DISTRIBUTION" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 1
-          [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
-      - name: Set up build tools
-        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev openssh-server dbus-x11 xvfb xauth
+          sudo mkdir -p /run/sshd
+      - run: |
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
-          bun install --frozen-lockfile
-      - id: build
-        run: bun run apps/channel/src/release-main.ts build "$DISTRIBUTION" "$GITHUB_SHA" "$VERSION"
-      - id: bundle
-        run: |
-          build=$(jq -er .build .cache/tend/release/built.json)
-          [[ "$build" =~ ^"${VERSION}"\+[0-9a-f]{12}$ ]] || exit 1
-          tar -czf "$RUNNER_TEMP/candidate.tar.gz" --no-mac-metadata .cache/tend/release/built.json ".cache/tend/build/$build/Tend.app"
-          shasum -a 256 "$RUNNER_TEMP/candidate.tar.gz" | awk '{print "digest="$1}' >> "$GITHUB_OUTPUT"
-      - id: upload
+          bash tooling/release/prepare-source.sh
+          bash tooling/release/desktop-package.sh
+      - run: bash tooling/release/probe-desktop.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/${{ matrix.target }}.tar
+            ${{ runner.temp }}/${{ matrix.target }}.tar.sha256
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  linux:
+    name: Desktop · ${{ matrix.distro }} · ${{ matrix.target }}
+    needs: [plan, package]
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04, debian-12, debian-13, fedora-43, nix]
+        target: [linux-x64, linux-arm64]
+    runs-on: ${{ matrix.target == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ matrix.target }}
+      CURRENT: ${{ needs.plan.outputs.current }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-${{ matrix.target }}
+          path: ${{ runner.temp }}
+      - if: matrix.distro == 'nix'
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - run: |
+          bash tooling/release/restore-package.sh
+          bash tooling/release/linux-runtime.sh "${{ matrix.distro }}"
+
+  android:
+    name: Android · in-place APK upgrade
+    needs: [plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env: &phone
+      BASELINE: ${{ needs.plan.outputs.baseline }}
+      CURRENT: ${{ needs.plan.outputs.current }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      OLD_NUMBER: ${{ needs.plan.outputs.previous }}
+      BUILD_NUMBER: ${{ needs.plan.outputs.number }}
+      REPIN: ${{ needs.plan.outputs.repin }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          sdkmanager "platforms;android-37" "build-tools;35.0.0" "ndk;27.2.12479018" emulator "system-images;android-35;google_apis;x86_64"
+          export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          bash tooling/release/prepare-source.sh
+          BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/android-upgrade.sh rehearse
+
+      - name: Retain the unsigned bootstrap APK for the first release rehearsal
+        if: needs.plan.outputs.release == 'true' && needs.plan.outputs.published == 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tend-candidate-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/candidate.tar.gz
+          name: bootstrap-android
+          path: ${{ runner.temp }}/current/.cache/tend/phone/android/unsigned.apk
+          retention-days: 3
           if-no-files-found: error
-          retention-days: 1
-          compression-level: 0
+
+  ios:
+    name: iPhone and iPad · in-place upgrade
+    needs: [plan]
+    runs-on: macos-26
+    timeout-minutes: 120
+    env: *phone
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+          rustup target add aarch64-apple-ios-sim
+          command -v xcodegen >/dev/null || brew install xcodegen
+          bash tooling/release/prepare-source.sh
+          BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/ios-upgrade.sh
+
+  ready:
+    name: Upgrade gate
+    needs: [package, linux, android, ios]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every upgrade job to have passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'length == 4 and all(.[]; .result == "success")' <<<"$RESULTS"
+
+  mobile:
+    name: Verify source and build signed phones
+    needs: [plan, ready]
+    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    uses: ./.github/workflows/phone-beta.yml
+    with:
+      platform: both
+      build_number: ${{ needs.plan.outputs.number }}
 
   sign:
-    needs: package
+    needs: [plan, ready, mobile]
+    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
     runs-on: macos-15
     environment: release
-    timeout-minutes: 50
+    timeout-minutes: 60
     env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      BASELINE: ${{ needs.plan.outputs.baseline }}
+      CURRENT: ${{ needs.plan.outputs.current }}
       APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
+        with: { bun-version: 1.4.5 }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.package.outputs.artifact }}
+          pattern: desktop-*
           merge-multiple: true
           path: ${{ runner.temp }}
-      - name: Verify and unpack the exact package on a clean runner
-        env:
-          DIGEST: ${{ needs.package.outputs.digest }}
+      - name: Verify and unpack the tested packages
         run: |
-          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
-          echo "$DIGEST  $RUNNER_TEMP/candidate.tar.gz" | shasum -a 256 -c -
           bun install --frozen-lockfile --ignore-scripts
-          tar -xzf "$RUNNER_TEMP/candidate.tar.gz"
+          for target in macos-arm64 linux-x64 linux-arm64; do TARGET="$target" bash tooling/release/restore-package.sh; done
+          mkdir -p .cache/tend/release
+          cp "$RUNNER_TEMP/macos-arm64/built.json" .cache/tend/release/
+          build=$(jq -er .build .cache/tend/release/built.json)
+          [[ "$build" =~ ^"${VERSION}"\+[0-9a-f]{12}$ ]] || exit 1
+          mkdir -p ".cache/tend/build/$build"
+          mv "$RUNNER_TEMP/macos-arm64/new/Tend.app" ".cache/tend/build/$build/"
       - id: notarize
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -103,7 +238,7 @@ jobs:
           APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
           APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
         run: bash tooling/release/notarize.sh
-      - name: Verify the notarized daemon can start and identifies the tested build
+      - name: Prove the notarized daemon starts and names the tested build
         run: |
           build=$(jq -er .build .cache/tend/release/built.json)
           daemon=".cache/tend/build/$build/Tend.app/Contents/MacOS/tend-daemon"
@@ -113,23 +248,201 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: bun run apps/channel/src/release-main.ts sign "$DISTRIBUTION" "$GITHUB_SHA" "$VERSION"
-      - id: draft
-        name: Upload a draft and compare every downloaded asset
+        run: bash tooling/release/sign-desktop.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-desktop
+          path: .cache/tend/release/${{ github.ref_name }}/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  remote:
+    name: Signed desktop and linked upgrade over SSH · ${{ matrix.target }}
+    needs: [plan, ready, sign]
+    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [macos-arm64, linux-x64, linux-arm64]
+    runs-on: ubuntu-24.04
+    environment: upgrade-${{ matrix.target }}
+    timeout-minutes: 45
+    env:
+      CURRENT: ${{ needs.plan.outputs.current }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-${{ matrix.target }}
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-desktop
+          path: ${{ runner.temp }}/signed
+      - run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bash tooling/release/restore-package.sh
+      - env:
+          REMOTE_HOST: ${{ vars.TEND_UPGRADE_HOST }}
+          REMOTE_KEY: ${{ secrets.TEND_UPGRADE_KEY }}
+          REMOTE_KNOWN_HOSTS: ${{ vars.TEND_UPGRADE_KNOWN_HOSTS }}
+        run: bash tooling/release/remote-upgrade.sh
+
+  signed-android:
+    needs: [plan, ready, mobile]
+    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    environment: phone-android
+    timeout-minutes: 40
+    env: *phone
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tend-android-${{ needs.plan.outputs.number }}
+          path: ${{ runner.temp }}/phone-android
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Recover the original pinned Android build when no signed APK exists
+        if: needs.plan.outputs.published == 'false'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bootstrap-android
+          path: .cache/tend/phone/android/
+      - run: sdkmanager "build-tools;35.0.0"
+      - name: Sign the bootstrap APK for the emulator only
+        if: needs.plan.outputs.published == 'false'
+        env:
+          BUILD_NUMBER: ${{ needs.plan.outputs.previous }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: bash tooling/release/android-sign.sh
+      - env:
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+          PUBLISHED: ${{ needs.plan.outputs.published }}
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
+          (cd "$RUNNER_TEMP/phone-android" && shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256")
+          bash tooling/release/android-upgrade.sh signed
+
+  draft:
+    needs: [plan, ready, remote, signed-android]
+    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 30
+    outputs:
+      release_id: ${{ steps.stage.outputs.id }}
+      digest: ${{ steps.stage.outputs.digest }}
+    env:
+      BUILD_NUMBER: ${{ needs.plan.outputs.number }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: signed-desktop, path: out }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tend-android-${{ needs.plan.outputs.number }}
+          path: out
+      - id: stage
         env:
           GH_TOKEN: ${{ secrets.TEND_RELEASE_TOKEN }}
         run: |
-          : "${GH_TOKEN:?A token scoped to the distribution repository is required}"
-          tag="v$VERSION"
-          out=".cache/tend/release/$tag"
-          archive="Tend-$VERSION-macos-arm64.app.tar.gz"
-          cmpdir=$(mktemp -d)
-          jq -e --arg identity "$APPLE_SIGNING_IDENTITY" '.signedBy == $identity' .cache/tend/release/signed.json
-          jq -e --arg sha "$GITHUB_SHA" --arg version "$VERSION" --arg url "https://github.com/$DISTRIBUTION/releases/download/$tag/$archive" \
-            '.commit == $sha and .version == $version and .platforms["darwin-aarch64"].url == $url' "$out/latest.json"
-          gh release create "$tag" --draft --repo "$DISTRIBUTION" --title "Tend $VERSION" \
-            --notes "Source commit $GITHUB_SHA" "$out/$archive" "$out/$archive.sig" "$out/latest.json"
-          gh release download "$tag" --repo "$DISTRIBUTION" --dir "$cmpdir"
-          for name in "$archive" "$archive.sig" latest.json; do
-            cmp "$out/$name" "$cmpdir/$name"
-          done
+          cd out
+          shasum -a 256 -c SHA256SUMS
+          shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256"
+          jq -e --arg sha "$GITHUB_SHA" --arg tag "$GITHUB_REF_NAME" '.commit == $sha and ("v" + .version) == $tag and (.platforms | length == 3)' latest.json
+          [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
+          gh release create "$GITHUB_REF_NAME" --draft --repo "$DISTRIBUTION" --title "Tend ${GITHUB_REF_NAME#v}" \
+            --notes "Source commit $GITHUB_SHA" ./*.tar.gz ./*.sig latest.json SHA256SUMS "Tend-$BUILD_NUMBER.apk" "Tend-$BUILD_NUMBER.apk.sha256"
+          compare=$(mktemp -d)
+          gh release download "$GITHUB_REF_NAME" --repo "$DISTRIBUTION" --dir "$compare"
+          for name in *; do cmp "$name" "$compare/$name"; done
+          echo "digest=$(shasum -a 256 ./* | shasum -a 256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          id=$(gh release view "$GITHUB_REF_NAME" --repo "$DISTRIBUTION" --json databaseId --jq '.databaseId')
+          [[ "$id" =~ ^[0-9]+$ ]] || exit 1
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  testflight:
+    needs: [plan, ready, draft]
+    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    environment: deliver-ios
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      BUILD_NUMBER: ${{ needs.plan.outputs.number }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tend-ios-${{ needs.plan.outputs.number }}
+          path: ${{ runner.temp }}/verified
+      - run: |
+          cd "$RUNNER_TEMP/verified"
+          shasum -a 256 -c "Tend-$BUILD_NUMBER.ipa.sha256"
+      - name: Validate and upload the approved IPA
+        env:
+          ASC_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          ASC_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          ASC_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          umask 077
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]+$ ]] || exit 1
+          : "${ASC_ISSUER:?}" "${ASC_PRIVATE_KEY:?}"
+          export API_PRIVATE_KEYS_DIR
+          API_PRIVATE_KEYS_DIR=$(mktemp -d "$RUNNER_TEMP/tend-api.XXXXXXXX")
+          key="$API_PRIVATE_KEYS_DIR/AuthKey_$ASC_KEY_ID.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$key"
+          unset ASC_PRIVATE_KEY
+          ipa="$RUNNER_TEMP/verified/Tend-$BUILD_NUMBER.ipa"
+          auth=(--api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER")
+          xcrun altool --validate-app -f "$ipa" "${auth[@]}"
+          xcrun altool --upload-app -f "$ipa" --wait "${auth[@]}"
+          ASC_KEY_PATH="$key" bun tooling/release/testflight.ts
+
+  publish:
+    needs: [plan, ready, draft, testflight]
+    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - env:
+          CHANNEL_TOKEN: ${{ github.token }}
+          EXPECT_CURRENT: v${{ needs.plan.outputs.current }}
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun tooling/release/upgrade.ts plan
+      - name: Promote only the checked draft
+        env:
+          GH_TOKEN: ${{ secrets.TEND_RELEASE_TOKEN }}
+          ID: ${{ needs.draft.outputs.release_id }}
+          DIGEST: ${{ needs.draft.outputs.digest }}
+        run: |
+          [[ "$ID" =~ ^[0-9]+$ ]] || exit 1
+          gh api "repos/$DISTRIBUTION/releases/$ID" | jq -e --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" \
+            '.tag_name == $tag and .draft and .body == ("Source commit " + $sha) and (.assets | length == 10)'
+          compare=$(mktemp -d)
+          gh release download "$GITHUB_REF_NAME" --repo "$DISTRIBUTION" --dir "$compare"
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          [[ "$(cd "$compare" && shasum -a 256 ./* | shasum -a 256 | cut -d' ' -f1)" == "$DIGEST" ]] || exit 1
+          gh api --method PATCH "repos/$DISTRIBUTION/releases/$ID" -F draft=false -f make_latest=true |
+            jq -e --arg tag "$GITHUB_REF_NAME" '.tag_name == $tag and .draft == false and .prerelease == false'

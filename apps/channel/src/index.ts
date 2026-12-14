@@ -463,7 +463,7 @@ const finish = async (world: ChannelWorld, channel: Channel, version: string, mo
           if (done.kind === "failed") throw new Refusal(`${built.build} was published, and putting it in ${channel.applications} failed: ${done.why}`)
           return `${conf.name} ${built.build} is in ${channel.applications}, and its daemon answers.`
         })
-    const tag = releaseTag(version)
+    const tag = `local/${releaseTag(version)}`
     await gitText(context, ["tag", tag])
     await gitText(context, ["push", "--quiet", "origin", `refs/tags/${tag}`])
     const pushed = await pushBranch(context, branch).catch((error: unknown) => thrownWords(error))

@@ -1,57 +1,73 @@
-import { describe, expect, test } from "bun:test"
+import { expect, test } from "bun:test"
 import { resolve } from "node:path"
 import { z } from "zod"
 
-const path = resolve(import.meta.dir, "../../.github/workflows/update.yml")
-const source = await Bun.file(path).text()
-const signing = await Bun.file(resolve(import.meta.dir, "notarize.sh")).text()
-const workflow = z.object({
-  on: z.record(z.string(), z.unknown()),
-  permissions: z.record(z.string(), z.string()),
-  concurrency: z.object({ "cancel-in-progress": z.boolean() }),
-  jobs: z.object({
-    verify: z.object({ if: z.string(), uses: z.string() }),
-    package: z.object({ needs: z.string(), steps: z.array(z.looseObject({})) }),
-    sign: z.object({ needs: z.string(), environment: z.string(), steps: z.array(z.looseObject({})) }),
-  }),
-}).parse(Bun.YAML.parse(source))
-const steps = [...workflow.jobs.package.steps, ...workflow.jobs.sign.steps]
-const step = (id: string) => steps.find((one) => one.id === id)
-const environmentFor = (id: string) => Object.keys(z.record(z.string(), z.string()).parse(step(id)?.env)).sort()
+const root = resolve(import.meta.dir, "../..")
+const source = await Bun.file(root + "/.github/workflows/update.yml").text()
+const step = z.looseObject({ id: z.string().optional(), uses: z.string().optional(), run: z.string().optional(), env: z.record(z.string(),z.string()).optional() })
+const job = z.looseObject({ needs: z.array(z.string()).optional(), if: z.string().optional(), uses: z.string().optional(), environment: z.string().optional(), steps: z.array(step).optional() })
+const workflow = z.looseObject({ on:z.record(z.string(),z.unknown()), permissions: z.record(z.string(),z.string()), concurrency: z.looseObject({ "cancel-in-progress":z.boolean() }), jobs:z.record(z.string(),job) }).parse(Bun.YAML.parse(source))
+const { jobs } = workflow
+const runs = (name: string) => jobs[name]!.steps!.map((one) => one.run ?? "").join("\n")
+const lineage = (name: string): string[] => (jobs[name]!.needs ?? []).flatMap((one) => [one,...lineage(one)])
 
-describe("an update is built only from the main commit that passed CI", () => {
-  test("a failing Bash conditional stops a release even on the older shell supplied by macOS", () => {
-    const guards = (source + "\n" + signing).split("\n").filter((line) => line.trimStart().startsWith("[["))
+test("ordinary builds and a manual version tag use the same upgrade gates, only a new tag can release", () => {
+  expect(workflow.on.push).toEqual({ branches:["main"], tags:["v*"] })
+  expect(Object.hasOwn(workflow.on,"pull_request")).toBe(true)
+  expect(workflow.permissions).toEqual({ contents:"read" })
+  expect(workflow.concurrency["cancel-in-progress"]).toBe(false)
+  expect(jobs.plan!.if).toContain("github.event.created")
+  expect(jobs.plan!.if).toContain("!github.event.forced")
+  expect(runs("plan")).toContain("upgrade.ts plan")
+  expect(source).not.toMatch(/continue-on-error|--untested|install:local|git push|secrets: inherit|pull_request_target|--clobber/)
+  for(const [,uses] of source.matchAll(/uses: (\S+)/g)) if(!uses!.startsWith("./"))expect(uses).toMatch(/@[a-f0-9]{40}$/)
+})
+
+test("all architecture, OS, real remote desktop, linked and phone tests block publication and TestFlight", () => {
+  for (const gate of ["package","linux","android","ios","signed-android","remote","sign","mobile"]) {
+    expect(lineage("testflight")).toContain(gate)
+    expect(lineage("publish")).toContain(gate)
+  }
+  expect(lineage("publish")).toContain("testflight")
+  for (const target of ["macos-arm64", "linux-x64", "linux-arm64", "debian-12", "debian-13", "ubuntu-22.04", "ubuntu-24.04", "fedora-43", "nix"]) expect(source).toContain(target)
+  expect(runs("package")).toContain("probe-desktop.sh")
+  expect(runs("linux")).toContain("linux-runtime.sh")
+  expect(runs("remote")).toContain("remote-upgrade.sh")
+  expect(runs("android")).toContain("android-upgrade.sh rehearse")
+  expect(runs("ios")).toContain("ios-upgrade.sh")
+  expect(jobs.mobile!.uses).toBe("./.github/workflows/phone-beta.yml")
+  expect(runs("testflight")).toContain("--upload-app")
+  expect(runs("publish")).toContain("make_latest=true")
+  expect(runs("publish")).toContain("gh release download")
+  expect(runs("publish")).toContain("$DIGEST")
+  expect(runs("testflight")).toContain("testflight.ts")
+  expect(runs("publish")).toContain("upgrade.ts plan")
+})
+
+test("credentials are scoped to protected jobs, signing and final promotion are separate", () => {
+  for(const [name,config] of Object.entries(jobs)) {
+    if(!JSON.stringify(config).includes("secrets.") && name !== "mobile") continue
+    expect(config.if).toContain("needs.plan.outputs.release == 'true'")
+    if(name !== "mobile")expect(config.environment).toBeDefined()
+    expect(lineage(name)).toContain("ready")
+  }
+  expect(jobs.sign?.environment).toBe("release")
+  expect(jobs.mobile?.if).toContain("github.ref_type == 'tag'")
+  expect(jobs.ready?.needs?.sort()).toEqual(["android","ios","linux","package"])
+  expect(runs("sign")).toContain("notarize.sh")
+  expect(runs("sign")).toContain("sign-desktop.sh")
+  expect(runs("draft")).toContain("--draft")
+  expect(runs("draft")).toContain("cmp ")
+  expect(runs("testflight")).toContain("--validate-app")
+  expect(runs("testflight")).not.toContain("gh release")
+  expect(runs("sign")).not.toContain("gh release")
+  expect(Object.keys(jobs.sign!.steps!.find(s=>s.id==="sign")!.env!).sort()).toEqual(["TAURI_SIGNING_PRIVATE_KEY","TAURI_SIGNING_PRIVATE_KEY_PASSWORD"])
+})
+
+test("the Mac Bash exits on failed release conditions",async()=>{
+  for(const file of ["notarize.sh","sign-desktop.sh","desktop-package.sh"]){
+    const guards=(await Bun.file(resolve(import.meta.dir,file)).text()).split("\n").filter(l=>l.trimStart().startsWith("[["))
     expect(guards.length).toBeGreaterThan(0)
-    expect(guards.filter((line) => !line.includes("]] || exit 1"))).toEqual([])
-  })
-
-  test("only an explicit request on main reaches the protected environment", () => {
-    expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"])
-    expect(workflow.permissions).toEqual({ contents: "read" })
-    expect(workflow.jobs.verify.if).toContain("github.ref == 'refs/heads/main'")
-    expect(workflow.jobs.verify.uses).toBe("./.github/workflows/ci.yml")
-    expect(workflow.jobs.package.needs).toBe("verify")
-    expect(workflow.jobs.sign.needs).toBe("package")
-    expect(workflow.jobs.sign.environment).toBe("release")
-    expect(JSON.stringify(workflow.jobs.package.steps)).not.toContain("secrets.")
-    expect(source).toContain("actions/upload-artifact@")
-    expect(source).toContain("actions/download-artifact@")
-    expect(workflow.concurrency["cancel-in-progress"]).toBe(false)
-    expect(source).not.toMatch(/continue-on-error|--untested|install:local|git push|secrets: inherit/)
-  })
-
-  test("build, Developer ID, archive signature and draft use separate credentials in that order", () => {
-    const actions = ["build", "notarize", "sign", "draft"]
-    const order = actions.map((id) => steps.findIndex((one) => one.id === id))
-    expect(order.every((index, n) => index >= 0 && (n === 0 || index > order[n - 1]!))).toBe(true)
-    expect(JSON.stringify(step("build"))).not.toContain("secrets.")
-    expect(environmentFor("sign")).toEqual(["TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"])
-    expect(environmentFor("draft")).toEqual(["GH_TOKEN"])
-    expect(step("build")?.run).toContain('build "$DISTRIBUTION" "$GITHUB_SHA" "$VERSION"')
-    expect(step("sign")?.run).toContain('sign "$DISTRIBUTION" "$GITHUB_SHA" "$VERSION"')
-    expect(step("draft")?.run).toContain("--draft")
-    expect(step("draft")?.run).toContain(".signedBy == $identity")
-    expect(source).not.toMatch(/--clobber|--latest|--publish|release edit/)
-  })
+    expect(guards.filter(l=>!l.includes("]] || exit 1"))).toEqual([])
+  }
 })

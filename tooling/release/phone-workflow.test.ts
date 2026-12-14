@@ -9,7 +9,7 @@ const step = z.looseObject({ id: z.string().optional(), uses: z.string().optiona
 type Step = z.infer<typeof step>
 const job = z.looseObject({ needs: z.string().optional(), if: z.string().optional(), "runs-on": z.string().optional(), environment: z.string().optional(), uses: z.string().optional(), steps: z.array(step).optional() })
 const workflow = z.object({
-  on: z.object({ workflow_dispatch: z.object({ inputs: z.record(z.string(), z.looseObject({ required: z.boolean(), type: z.string() })) }) }).strict(),
+  on: z.object({ workflow_call: z.object({ inputs: z.record(z.string(), z.unknown()) }), workflow_dispatch: z.object({ inputs: z.record(z.string(), z.looseObject({ required: z.boolean(), type: z.string() })) }) }).strict(),
   permissions: z.record(z.string(), z.string()),
   concurrency: z.object({ group: z.string(), "cancel-in-progress": z.boolean() }),
   env: z.record(z.string(), z.string()),
@@ -35,15 +35,15 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     expect(workflow.env.BUILD_NUMBER).toBe("${{ inputs.build_number }}")
     expect(workflow.permissions).toEqual({ contents: "read" })
     expect(workflow.concurrency["cancel-in-progress"]).toBe(false)
-    expect(jobs.verify).toMatchObject({ if: "github.ref == 'refs/heads/main'", uses: "./.github/workflows/ci.yml" })
+    expect(jobs.verify).toMatchObject({ if: "github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref_type == 'tag' && inputs.platform == 'both')", uses: "./.github/workflows/ci.yml" })
     expect(source).not.toMatch(/run_number|continue-on-error|secrets: inherit|contents: write|git push|pull_request/)
   })
 
   test("secrets reach only one step of a protected job that waits for CI", () => {
     expect(Object.keys(jobs).sort()).toEqual(["android", "phone-android", "phone-ios", "verify"])
-    expect(jobs.android).toMatchObject({ needs: "verify", if: "inputs.platform == 'android'", "runs-on": "ubuntu-24.04" })
+    expect(jobs.android).toMatchObject({ needs: "verify", if: "inputs.platform == 'android' || inputs.platform == 'both'", "runs-on": "ubuntu-24.04" })
     expect(jobs["phone-android"]).toMatchObject({ needs: "android", environment: "phone-android" })
-    expect(jobs["phone-ios"]).toMatchObject({ needs: "verify", if: "inputs.platform == 'ios'", environment: "phone-ios", "runs-on": "macos-26" })
+    expect(jobs["phone-ios"]).toMatchObject({ needs: "verify", if: "inputs.platform == 'ios' || inputs.platform == 'both'", environment: "phone-ios", "runs-on": "macos-26" })
     expect(secretSteps("android")).toEqual([])
     expect(secretSteps("phone-android")).toEqual([["sign", ["ANDROID_CERT_SHA256", "ANDROID_KEYSTORE", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"]]])
     expect(secretSteps("phone-ios")).toEqual([["identity", ["IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD", "IOS_MOBILE_PROVISION", "IOS_SHARE_PROVISION", "IOS_WIDGET_PROVISION"]]])
