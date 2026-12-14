@@ -264,6 +264,8 @@ describe("step-back, carried by the Fixers of a garden", () => {
     queued(blockedAt(3))
     queued(blockedOn(2, 3))
     await g.advance(LOOK_MS)
+    await g.acted()
+    expect(letters()).toEqual([letterOf(LINK, 3, 6), letterOf(LINK_TWO, 3, 6)])
     const first = await g.tendOf(started).call("step-back.consider", { pull: LINK, take: "step back", why: ONE_CAUSE })
     const afterFirst = whyOf(await pushed())
     const second = await g.tendOf(started).call("step-back.consider", { pull: LINK_TWO, take: "carry on", why: REASON })
