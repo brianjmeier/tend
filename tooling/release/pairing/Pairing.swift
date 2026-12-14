@@ -63,16 +63,30 @@ final class PairingTests: XCTestCase {
     let placeholder = field.placeholderValue
     field.tap()
     stage("field-tapped")
-    let focus = fieldCondition(field) { $0.exists && $0.hasFocus }
+    let keyboard = app.keyboards.firstMatch
+    let key = keyboard.keys.firstMatch
+    var readiness = PairingReadiness.waitingForFocus
+    let canType = fieldCondition(field) {
+      let focused = $0.exists && $0.hasFocus
+      let shown = focused && keyboard.exists && !keyboard.frame.intersection(app.frame).isEmpty
+      let enabled = shown && key.exists && key.isEnabled
+      readiness = PairingReadiness(focused: focused, keyboard: shown, key: enabled)
+      return readiness == .ready
+    }
     let left = deadline - ProcessInfo.processInfo.systemUptime
-    guard left > 0, XCTWaiter.wait(for: [focus], timeout: left) == .completed else {
-      stage("focus-missing")
-      XCTFail("The pairing input did not gain focus")
+    guard left > 0, XCTWaiter.wait(for: [canType], timeout: left) == .completed,
+      ProcessInfo.processInfo.systemUptime <= deadline else {
+      switch readiness {
+      case .waitingForFocus: stage("focus-missing")
+      case .waitingForKeyboard: stage("keyboard-unreported")
+      case .waitingForKey: stage("keyboard-no-key")
+      case .ready: stage("readiness-expired")
+      }
+      XCTFail("The pairing field and software keyboard were not ready within the shared deadline")
       return
     }
     stage("focus-ready")
-    if app.keyboards.firstMatch.exists { stage("keyboard-shown") }
-    else { stage("keyboard-unreported") }
+    stage("keyboard-shown")
     stage("typing")
     let input = PairingInput(link, batch: 36)
     var budget = ReadbackBudget()
