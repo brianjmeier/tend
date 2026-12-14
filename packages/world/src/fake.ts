@@ -675,6 +675,7 @@ type Entry =
   | { readonly kind: "link"; readonly to: string }
 
 export type MemFiles = Files & {
+  exchange(one: string, two: string): Promise<void>
   dropLocks(): void
   link(original: string, link: string): void
   spare(bytes: number): void
@@ -827,6 +828,26 @@ export const memFiles = (): MemFiles => {
       }
       const names = [...entries.keys()].filter((key) => key !== "/" && parentOf(key) === at).map((key) => nameOf(key))
       return names.sort().map((name) => `${path}/${name}`)
+    },
+    exchange: async (one, two) => {
+      const a = reach(one, false)
+      const b = reach(two, false)
+      if (!entries.has(a)) throw missing(one)
+      if (!entries.has(b)) throw missing(two)
+      if (within(a, b) || within(b, a)) throw new FileError("other", one, "overlapping exchange paths")
+      const moved = (path: string) => {
+        if (within(path, a)) return b + path.slice(a.length)
+        if (within(path, b)) return a + path.slice(b.length)
+        return path
+      }
+      const all = [...entries]
+      entries.clear()
+      for (const [path, entry] of all) entries.set(moved(path), entry)
+      for (const marks of [unflushed, unlisted]) {
+        const changed = [...marks].map(moved)
+        marks.clear()
+        for (const path of changed) marks.add(path)
+      }
     },
     rename: async (from, to) => {
       const source = reach(from, false)

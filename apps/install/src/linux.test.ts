@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 
 import { buildDocument } from "../../pack/src/app"
 import { installForHome, systemdUnitOf } from "../../../packages/world/src/install"
-import { realWorld } from "../../../packages/world/src/real"
+import { exchangeDirectories, realWorld } from "../../../packages/world/src/real"
 import { desktopEntryDocument, linuxDaemonArguments, placeLinux, removeLinux, systemdUnitDocument, type LinuxAsked } from "./linux"
 
 const REPO = resolve(import.meta.dir, "../../..")
@@ -109,4 +109,28 @@ exit 0
     expect(calls).toContain(`--user enable --now ${unit.name}`)
     expect(calls).toContain(`--user disable --now ${unit.name}`)
   })
+})
+
+test("the rollback exchange keeps both directory trees at their original paths and fails without moving either", async () => {
+  const root = await realpath(await mkdtemp("/tmp/tend-swap-"))
+  const app = root + "/app"
+  const previous = app + ".previous"
+  const files = realWorld().files
+  try {
+    await mkdir(app)
+    await mkdir(previous)
+    await writeFile(app + "/build", "new")
+    await writeFile(previous + "/build", "old")
+    const builds = () => Promise.all([app, previous].map(path => readFile(path + "/build", "utf8")))
+    await exchangeDirectories(app, previous)
+    await files.flushFolder(root)
+    expect(await builds()).toEqual(["old", "new"])
+    await expect(exchangeDirectories(app, root + "/missing")).rejects.toThrow()
+    expect(await builds()).toEqual(["old", "new"])
+    await exchangeDirectories(app, previous)
+    await files.flushFolder(root)
+    expect(await builds()).toEqual(["new", "old"])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })

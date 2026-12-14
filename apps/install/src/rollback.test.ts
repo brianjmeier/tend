@@ -106,7 +106,7 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
     },
   }
   let failing: string | null = null
-  const files: Files = {
+  const files: RollbackWorld["files"] = {
     ...bench.files,
     rename: async (from, to) => {
       if (failing !== null && to === failing) {
@@ -377,6 +377,7 @@ describe("the Linux rollback pairs the previous app with the state its own build
       await held.bench.files.writeAtomic(path + "/share/tend/build.json", encoded(JSON.stringify({ ...CONF, build, version: build.split("+")[0] })))
       for (const program of ["tend-window", "tend-daemon"]) await held.bench.files.writeProgram(path + "/bin/" + program, encoded(build))
     }
+    await held.bench.files.writeDurable(unit.appDir + "/.tend-rollback-from", encoded(A))
     const script = (program: string, args: string[], code: number) => held.bench.processes.scriptArgs(program, args, { kind: "ends", output: ended(code) })
     script("pgrep", ["-u", String(UID), "-x", "tend-window"], 1)
     script("systemctl", ["--user", "stop", unit.name], stop)
@@ -396,6 +397,79 @@ describe("the Linux rollback pairs the previous app with the state its own build
       expect(steps(held).at(-1)).toBe("systemctl --user start " + unit.name)
     })
   }
+  test("an interrupted update keeps the old app available before the slot is published", async () => {
+    const held = await setup(0, true)
+    const incoming = unit.appDir.replace(/app$/, ".app.incoming")
+    await held.bench.files.rename(previous, incoming)
+    await held.bench.files.writeAtomic(previous + "/share/tend/build.json", encoded("broken"))
+    expect(await rolled(held, ["--yes"], asked)).toBe(0)
+    expect(text(await held.bench.files.read(unit.appDir + "/bin/tend-window"))).toBe(A)
+  })
+
+  test("an uncommitted legacy slot is not trusted just because the two executables survived", async () => {
+    const held = await setup(0, true)
+    await held.bench.files.remove(unit.appDir + "/.tend-rollback-from")
+    expect(await rolled(held, ["--yes"], asked)).toBe(1)
+    expect(held.ran).toEqual([])
+  })
+
+  test("refused exchange leaves both trees and the database untouched", async () => {
+    const held = await setup(0, true)
+    const before = await tree(held.bench.files, HOME)
+    const files = { ...held.world.files, exchange: async () => { throw new Error("exchange unsupported") } }
+    expect(await rolled({ ...held, world: { ...held.world, files } }, ["--yes"], asked)).toBe(1)
+    expect(await tree(held.bench.files, HOME)).toEqual(before)
+  })
+
+  test("a failed database move reverses with a second durable exchange, never unlinking the live path", async () => {
+    const held = await setup(0, true)
+    const log: string[] = []
+    const underlying = held.world.files
+    const parent = unit.appDir.slice(0, -4)
+    const files: RollbackWorld["files"] = {
+      ...underlying,
+      exchange: async (one, two) => {
+        expect([one, two]).toEqual([unit.appDir, previous])
+        await underlying.exchange(one, two)
+        log.push(text(await underlying.read(unit.appDir + "/bin/tend-window")))
+      },
+      rename: async (from, to) => {
+        if (from === unit.appDir || to === unit.appDir) throw new Error("live app must not be renamed")
+        await underlying.rename(from, to)
+      },
+      flushFolder: async path => {
+        if (path === parent) log.push("flushed")
+        await underlying.flushFolder(path)
+      },
+    }
+    held.failRename(data + "/state/rolled-back-" + B + "/state.db")
+    expect(await rolled({ ...held, world: { ...held.world, files } }, ["--yes"], asked)).toBe(1)
+    expect(log.slice(0, 4)).toEqual([A, "flushed", B, "flushed"])
+    expect(text(await files.read(unit.appDir + "/bin/tend-daemon"))).toBe(B)
+    expect(text(await files.read(previous + "/bin/tend-daemon"))).toBe(A)
+  })
+
+  test("even an interrupted reversal leaves both complete apps in place", async () => {
+    const held = await setup(0, true)
+    const underlying = held.world.files
+    let exchanges = 0
+    const files: RollbackWorld["files"] = {
+      ...underlying,
+      exchange: async (one, two) => {
+        exchanges++
+        if (exchanges === 2) throw new Error("reversal refused")
+        await underlying.exchange(one, two)
+      },
+    }
+    held.failRename(data + "/state/rolled-back-" + B + "/state.db")
+    expect(await rolled({ ...held, world: { ...held.world, files } }, ["--yes"], asked)).toBe(1)
+    expect(exchanges).toBe(2)
+    for (const program of ["tend-window", "tend-daemon"]) {
+      expect(text(await files.read(unit.appDir + "/bin/" + program))).toBe(A)
+      expect(text(await files.read(previous + "/bin/" + program))).toBe(B)
+    }
+  })
+
   test("refuses a foreign rollback folder without stopping the service", async () => {
     const held = await setup(0, true)
     await held.bench.files.writeAtomic(previous + "/share/tend/build.json", encoded(JSON.stringify({ ...CONF, identifier: "dev.other.app", build: A, version: "0.1.4" })))

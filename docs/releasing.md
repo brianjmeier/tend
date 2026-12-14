@@ -43,9 +43,14 @@ folder, atomic directory exchange and a running `dev.tend.daemon.service`
 with automatic restart. Update detached or package-managed installs through
 their installer. Refresh remains the person's choice.
 
-On Linux, the old folder remains beside the app as `app.previous` after
-the atomic swap. The next update can replace it only after the daemon
-answers for the installed build. Quit the window and run `bun run rollback:local`
+On Linux, every switch, including a rollback or its reversal, atomically
+exchanges two complete directories and flushes their parent. The live path
+always names a runnable tree. Until that exchange succeeds, the previous
+recovery copy stays intact. The new app records the exact build it replaced.
+Rollback can find it in `.app.incoming` after an interrupted exchange or
+in `app.previous` after publication. Only a durably retired `.app.discard`
+is recursively deleted. An old installation without a recovery record
+cannot select an unverified rollback copy. Quit the window and run `bun run rollback:local`
 from a Tend checkout to inspect the recovery plan. With `--yes`, Tend
 stops its systemd user service, restores the previous app and its matching
 database, restarts the service and checks its build. If the newer daemon
@@ -67,8 +72,10 @@ build and any newer database stay on disk.
    [rulesets](https://docs.github.com/en/rest/repos/rules) and
    [environment policies](https://docs.github.com/en/rest/deployments/environments)
    before any protected job. Missing, unreadable or insufficient protections
-   block signing. Administrator bypass and secret scope need separate checks
-   by the owner. Remove signing secrets from repository and organization
+   block signing. GitHub’s published REST environment example omits
+   `can_admins_bypass`. If the API omits that field, even when the setting
+   is disabled in the UI, delivery stays blocked. Only an explicit boolean
+   `false` passes. Remove signing secrets from repository and organization
    scopes before enabling releases. A modified workflow on an arbitrary
    ref could otherwise read them regardless of these checks.
 3. Provision a separate production updater key pair outside the development

@@ -20,7 +20,9 @@ const USAGE = 2
 
 class Refusal extends Error {}
 
-export type RollbackWorld = InstallWorld & Pick<World, "databases">
+type RollbackFiles = Files & { exchange(one: string, two: string): Promise<void> }
+
+export type RollbackWorld = InstallWorld & Pick<World, "databases"> & { readonly files: RollbackFiles }
 
 type Reads = Pick<World, "files" | "databases">
 
@@ -169,11 +171,22 @@ const linuxBuild = async (files: Files, path: string, conf: Conf): Promise<Build
   return read.id
 }
 
+const linuxPrevious = async (files: Files, app: string, conf: Conf): Promise<{ previousApplication: string; target: BuildId }> => {
+  const marker = app + "/.tend-rollback-from"
+  if ((await files.kind(marker)).kind !== "file") throw new Refusal("The installed app does not identify a complete rollback copy.")
+  const expected = new TextDecoder().decode(await files.read(marker))
+  const incoming = folderOf(app) + "/." + nameOf(app) + ".incoming"
+  for (const path of [incoming, app + ".previous"]) {
+    const metadata = await appBuildMetadata(files, path)
+    if (metadata?.build === expected) return { previousApplication: path, target: await linuxBuild(files, path, conf) }
+  }
+  throw new Refusal("No matching Tend installation for the previous build.")
+}
+
 const linuxPlan = async (world: Reads, conf: Conf, state: string, app: string): Promise<Plan | Change> => {
   const { files } = world
-  const previousApplication = app + ".previous"
   const from = await linuxBuild(files, app, conf)
-  const target = await linuxBuild(files, previousApplication, conf)
+  const { previousApplication, target } = await linuxPrevious(files, app, conf)
   if (!newerBuild(from, target)) throw new Refusal("There is no earlier Linux build to restore.")
   const rolledBackApplication = await freeName(files, suffix => app + ".rolled-back-" + from + suffix)
   const change = { conf, app, state, from, target, previousApplication, rolledBackApplication }
@@ -185,6 +198,24 @@ const linuxPlan = async (world: Reads, conf: Conf, state: string, app: string): 
   if (kept.build !== target) throw new Refusal("The previous app does not match the saved database.")
   const aside = await freeName(files, suffix => state + "/rolled-back-" + from + suffix)
   return { ...change, current, kept, slot, aside }
+}
+
+const exchangeLinux = async (files: RollbackFiles, plan: Plan | Change, say: Said): Promise<number> => {
+  const { app, previousApplication, rolledBackApplication } = plan
+  const parent = folderOf(app)
+  await files.exchange(app, previousApplication)
+  try {
+    await files.flushFolder(parent)
+    if ("slot" in plan) await restoreKeptDatabase(files, plan, say)
+  } catch (error) {
+    await files.exchange(app, previousApplication)
+    await files.flushFolder(parent)
+    throw error
+  }
+  await files.rename(previousApplication, rolledBackApplication)
+  await files.flushFolder(parent)
+  say("out", `Returned Tend ${plan.target} to ${app}. The displaced build is at ${rolledBackApplication}.`)
+  return DONE
 }
 
 const rollbackLinux = async (world: RollbackWorld, asked: RollbackAsked, confirmed: boolean, say: Said): Promise<number> => {
@@ -215,8 +246,7 @@ const rollbackLinux = async (world: RollbackWorld, asked: RollbackAsked, confirm
     try {
       const checked = await read()
       if (checked.from !== plan.from || checked.target !== plan.target || ("slot" in checked) !== ("slot" in plan)) throw new Refusal("The installed builds or database changed during rollback.")
-      status = await rolledBack(world.files, checked, say)
-      await world.files.flushFolder(folderOf(plan.app))
+      status = await exchangeLinux(world.files, checked, say)
     } finally {
       await service("start")
     }

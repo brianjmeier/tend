@@ -315,7 +315,11 @@ impl Stager {
     }
 
     pub fn kept(&self, current: &str) -> Option<String> {
-        let version = self.layout.shape.kept_version(&self.layout.previous())?;
+        let slot = match self.layout.shape {
+            Shape::MacBundle => self.layout.previous(),
+            Shape::LinuxDirectory => swap::rollback_slot(&self.layout)?,
+        };
+        let version = self.layout.shape.kept_version(&slot)?;
         is_newer_build(&version, current).then_some(version)
     }
 
@@ -1275,6 +1279,76 @@ mod tests {
         stager.io.exchange = Arc::new(|_, _| Err("exchange unavailable".into()));
         assert!(refused(stager.stage(&build(STAGED_ID), &download)).contains("exchange unavailable"));
         assert_eq!(beside_the_app(&world), ["app"]);
+    }
+
+    #[test]
+    fn an_exchange_refusal_preserves_the_complete_earlier_rollback_copy() {
+        let world = World::linux();
+        let (mut stager, download) = linux_staged(&world);
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        let previous = world.layout.previous();
+        copy_tree(&world.layout.application, &previous).unwrap();
+        let prior = "0.0.1-alpha.88+bbbbbbbbbbbb";
+        std::fs::write(previous.join("share/tend/build.json"), build_json(IDENTIFIER, prior)).unwrap();
+        std::fs::write(previous.join("share/tend/code/precious"), "kept").unwrap();
+        std::fs::write(world.layout.application.join(".tend-rollback-from"), prior).unwrap();
+        stager.io.exchange = Arc::new(|_, _| Err("exchange refused".into()));
+        assert!(untouched(stager.install(&build(STAGED_ID), &download, |_| Ok(()))).contains("exchange refused"));
+        assert_eq!(read(&world.layout.executable), "running window");
+        assert_eq!(read(&previous.join("share/tend/code/precious")), "kept");
+        assert_eq!(stager.kept("0.0.1-alpha.89").as_deref(), Some("0.0.1-alpha.88"));
+    }
+
+    #[test]
+    fn interruption_after_the_live_exchange_leaves_a_discoverable_app_and_backup() {
+        let world = World::linux();
+        let (mut stager, download) = linux_staged(&world);
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        let previous = world.layout.previous();
+        std::fs::create_dir_all(previous.join("bin")).unwrap();
+        std::fs::write(previous.join("bin/tend-window"), "interrupted legacy delete").unwrap();
+        stager.io.exchange = Arc::new(|one, two| {
+            crate::platform::exchange(one, two)?;
+            panic!("simulated exit at the exchange");
+        });
+        let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stager.install(&build(STAGED_ID), &download, |_| Ok(()))));
+        assert!(interrupted.is_err());
+        assert_eq!(read(&world.layout.executable), "new window");
+        assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89"));
+        let incoming = world.layout.application.with_file_name(".app.incoming");
+        assert_eq!(read(&incoming.join("bin/tend-window")), "running window");
+
+        let discard = world.layout.application.with_file_name(".app.discard");
+        std::fs::rename(&previous, &discard).unwrap();
+        std::fs::remove_file(discard.join("bin/tend-window")).unwrap();
+        assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89"));
+        swap::recover(&world.layout, &incoming).unwrap();
+        assert_eq!(read(&previous.join("bin/tend-window")), "running window");
+        assert_eq!(read(&world.layout.executable), "new window");
+        assert!(!discard.exists());
+        assert!(!incoming.exists());
+    }
+
+    #[test]
+    fn stale_partial_trees_are_never_used_as_backups_or_allowed_to_block_a_later_refresh() {
+        let world = World::linux();
+        let (stager, download) = linux_staged(&world);
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        let previous = world.layout.previous();
+        copy_tree(&world.layout.application, &previous).unwrap();
+        std::fs::write(previous.join("share/tend/build.json"), build_json(IDENTIFIER, "0.0.1-alpha.88+bbbbbbbbbbbb")).unwrap();
+        std::fs::remove_dir_all(previous.join("share/tend/code")).unwrap();
+        assert!(stager.kept("0.0.1-alpha.89").is_none());
+        for name in [".app.incoming", ".app.discard"] {
+            let partial = world.layout.application.with_file_name(name);
+            std::fs::create_dir_all(partial.join("bin")).unwrap();
+            std::fs::write(partial.join("bin/tend-window"), "partial").unwrap();
+        }
+        stager.install(&build(STAGED_ID), &download, |_| Ok(())).unwrap();
+        assert_eq!(read(&world.layout.executable), "new window");
+        assert_eq!(read(&previous.join("bin/tend-window")), "running window");
+        assert!(previous.join("share/tend/code").is_dir());
+        assert_eq!(beside_the_app(&world).len(), 2);
     }
 
     #[test]
