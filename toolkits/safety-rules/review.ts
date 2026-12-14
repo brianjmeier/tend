@@ -97,7 +97,15 @@ export const callOf = (written: string): GatedCall | null => {
   return fields as unknown as GatedCall
 }
 
-const longestRun = (piece: string): number => Math.max(0, ...(piece.match(/`+/g) ?? []).map((run) => run.length))
+const longestRun = (piece: string): number => {
+  let longest = 0
+  let run = 0
+  for (let at = 0; at < piece.length; at++) {
+    run = piece.charCodeAt(at) === 96 ? run + 1 : 0
+    longest = Math.max(longest, run)
+  }
+  return longest
+}
 
 const fenced = (fence: string, piece: string): string => `${fence}\n${piece}\n${fence}`
 
@@ -135,9 +143,19 @@ export const WROTE_CHARS = 1_000
 
 const numbered = (count: number): string => String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ",")
 
+const charsOf = (words: string): number => words.length - (words.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g)?.length ?? 0)
+
+const charWidth = (words: string, at: number): number => ((words.codePointAt(at) ?? 0) > 0xffff ? 2 : 1)
+
+const unitsOf = (words: string, chars: number): number => {
+  let end = 0
+  for (let taken = 0; taken < chars && end < words.length; taken++) end += charWidth(words, end)
+  return end
+}
+
 const cut = (header: string, words: string): Part => {
-  const chars = [...words]
-  return chars.length > WROTE_CHARS ? [`${header.slice(0, -1)}, the first ${numbered(WROTE_CHARS)} characters of ${numbered(chars.length)}:`, chars.slice(0, WROTE_CHARS).join("")] : [header, words]
+  const chars = words.length <= WROTE_CHARS ? 0 : charsOf(words)
+  return chars > WROTE_CHARS ? [`${header.slice(0, -1)}, the first ${numbered(WROTE_CHARS)} characters of ${numbered(chars)}:`, words.slice(0, unitsOf(words, WROTE_CHARS))] : [header, words]
 }
 
 const pagePart = (page: Pick["page"]): Parts => {
@@ -147,8 +165,6 @@ const pagePart = (page: Pick["page"]): Parts => {
 }
 
 export const OPTIONS_CHARS = 2_000
-
-const charsOf = (words: string): number => [...words].length
 
 const optionWord = (count: number): string => (count === 1 ? "option" : "options")
 
@@ -192,11 +208,11 @@ const saidParts = (line: SaidLine, needsWords: boolean): readonly Sided[] => {
 
 export const CONTEXT_BYTES = 240
 
-type Context = { readonly key: string; readonly header: string; readonly length: number; readonly chars: readonly string[] }
+type Context = { readonly header: string; readonly length: number; readonly chars: readonly string[] }
 
 const calmed = (words: string): string => words.replace(/`{4,}/g, (run) => `‹${numbered(run.length)} backticks›`)
 
-const contextOf = (key: string, header: string, words: string): Context => ({ key, header, length: charsOf(words), chars: [...calmed(words)] })
+const contextOf = (header: string, words: string): Context => ({ header, length: charsOf(words), chars: [...calmed(words)] })
 
 const charBytes = (char: string): number => {
   const point = char.codePointAt(0) ?? 0
@@ -218,8 +234,8 @@ const cutContext = (header: string, length: number, head: string, tail: string, 
 ]
 
 const around = ({ header, length, chars }: Context): Part => {
-  const whole = chars.join("")
-  if (bytesOf(whole) <= CONTEXT_BYTES) return [header, whole]
+  const whole = chars.length <= CONTEXT_BYTES ? chars.join("") : null
+  if (whole !== null && bytesOf(whole) <= CONTEXT_BYTES) return [header, whole]
   const head = fitting(chars.slice(0, CONTEXT_BYTES), Math.ceil(CONTEXT_BYTES / 2))
   const tail = [...fitting([...chars.slice(-CONTEXT_BYTES)].reverse(), Math.floor(CONTEXT_BYTES / 2))].reverse()
   return cutContext(header, length, head.join(""), tail.join(""), chars.length - head.length - tail.length)
@@ -231,17 +247,21 @@ const LEFT_OUT_BYTES = 256
 
 const whoseOf = (tendy: TendyId, at: number): Part => [at === 0 ? "The Tendy that made the call. Its id:" : "A Tendy above it. Its id:", tendy]
 
-const headAndTail = (words: string, most: number): Part => {
-  const chars = [...words]
-  if (chars.length <= most) return ["Its brief:", words]
+type Brief = { readonly words: string; readonly chars: number }
+
+const briefFrom = (words: string): Brief => ({ words, chars: charsOf(words) })
+
+const headAndTail = ({ words, chars }: Brief, most: number): Part => {
+  if (chars <= most) return ["Its brief:", words]
   const head = Math.ceil(most / 2)
   const tail = most - head
-  return [`Its brief, ${numbered(chars.length)} characters, cut to its head and tail:`, `${chars.slice(0, head).join("")}\n… ${numbered(chars.length - most)} characters left out …\n${chars.slice(chars.length - tail).join("")}`]
+  const at = (char: number): number => (chars === words.length ? char : unitsOf(words, char))
+  return [`Its brief, ${numbered(chars)} characters, cut to its head and tail:`, `${words.slice(0, at(head))}\n… ${numbered(chars - most)} characters left out …\n${words.slice(at(chars - tail))}`]
 }
 
 const briefOf = (telling: Telling): string => (telling.kind === "refused" ? "" : (telling.told.brief ?? ""))
 
-const briefPair = ({ tendy, telling }: Chain[number], at: number, most: number): Parts => [whoseOf(tendy, at), telling.kind === "refused" ? ["What it was told cannot be read:", telling.refusal.why] : headAndTail(briefOf(telling), most)]
+const briefPair = ({ tendy, telling }: Chain[number], brief: Brief, at: number, most: number): Parts => [whoseOf(tendy, at), telling.kind === "refused" ? ["What it was told cannot be read:", telling.refusal.why] : headAndTail(brief, most)]
 
 const widest = (low: number, high: number, fitsAt: (most: number) => boolean): number => {
   if (low >= high) return low
@@ -318,21 +338,24 @@ const take = (units: readonly Unit[], within: number, from: Taken): Taken =>
     return held.keys.has(unit.keys[0]!) || used > within ? held : { keys: new Set([...held.keys, ...unit.keys, ...opening.map((one) => one.key)]), used }
   }, from)
 
-type Spoken = { readonly key: string; readonly opens: Opener; readonly bytes: number; readonly contexts: readonly Context[] }
+type Spoken = { readonly key: string; readonly opens: Opener; readonly bytes: number; readonly contexts: readonly Opener[] }
 
 export const checkWords = (call: GatedCall, asked: Asked, chain: Chain): string => {
   const judged = judgedParts(call, asked)
-  const groups = lineGroups(chain, pressableOf(call.gated), asked.needsWords)
+  const groups = lineGroups(chain, pressableOf(call.gated), asked.needsWords).map((group): Group => ({
+    ...group,
+    parts: group.parts.map(([on, [header, piece]]): Sided => [on, on === "context" ? around(contextOf(header, piece)) : [header, piece]]),
+  }))
   const room = roomOf(call, asked)
-  const contextsOf = (group: Group, at: number): readonly Context[] =>
-    group.parts.flatMap(([on, [header, piece]], index): Context[] => (on === "context" ? [contextOf(`${at}.${index}`, header, piece)] : []))
+  const contextsOf = (group: Group, at: number): readonly Opener[] =>
+    group.parts.flatMap(([on, part], index): Opener[] => (on === "context" ? [{ key: `${at}.${index}`, bytes: partBytes(part) }] : []))
   const answersOf = (side: Side): readonly Spoken[] =>
     groups.flatMap((group, at) => {
       const contexts = contextsOf(group, at)
       return group.parts.flatMap(([on, part], index): Spoken[] => (on === side ? [{ key: `${at}.${index}`, opens: { key: `${at}`, bytes: partBytes(group.whose) }, bytes: partBytes(part), contexts }] : []))
     })
   const answers = [...answersOf("typed"), ...answersOf("chosen")]
-  const contextBytes = (one: Spoken): number => one.contexts.reduce((sum, context) => sum + partBytes(around(context)), 0)
+  const contextBytes = (one: Spoken): number => one.contexts.reduce((sum, context) => sum + context.bytes, 0)
   const half = Math.floor(room / 2)
   const person = answers.reduce<{ readonly keys: ReadonlySet<string>; readonly used: number; readonly reserved: number }>(
     (held, one) => {
@@ -346,16 +369,13 @@ export const checkWords = (call: GatedCall, asked: Asked, chain: Chain): string 
   const tendyWords = groups.flatMap((group, at) => group.parts.flatMap(([on, part], index): Unit[] => (on === "written" ? [{ keys: [`${at}.${index}`], opens: { key: `${at}`, bytes: partBytes(group.whose) }, bytes: partBytes(part) }] : [])))
   const rest = (from: Taken): Taken => take(tendyWords, room, from)
   const briefsRoom = Math.max(Math.floor((room - answered.used) / 2), room - rest(answered).used)
-  const pairsAt = (chars: number): readonly Parts[] => chain.map((one, at) => briefPair(one, at, chars))
-  const briefChars = widest(0, Math.max(0, ...chain.map(({ telling }) => charsOf(briefOf(telling)))), (chars) => pairsAt(chars).reduce((sum, pair) => sum + partsBytes(pair), 0) <= briefsRoom)
+  const chainBriefs = chain.map(({ telling }) => briefFrom(briefOf(telling)))
+  const pairsAt = (chars: number): readonly Parts[] => chain.map((one, at) => briefPair(one, chainBriefs[at]!, at, chars))
+  const briefChars = widest(0, Math.max(0, ...chainBriefs.map((brief) => brief.chars)), (chars) => pairsAt(chars).reduce((sum, pair) => sum + partsBytes(pair), 0) <= briefsRoom)
   const pairs = pairsAt(briefChars)
   const kept = rest(take(pairs.map((pair, at): Unit => ({ keys: [`brief ${at}`], opens: null, bytes: partsBytes(pair) })), room, answered))
   const briefs = pairs.flatMap((pair, at) => (kept.keys.has(`brief ${at}`) ? pair : []))
-  const shownPart = ([on, part]: Sided, key: string): Parts => {
-    if (!kept.keys.has(key)) return []
-    return on === "context" ? [around(contextOf(key, part[0], part[1]))] : [part]
-  }
-  const lines = groups.flatMap((group, at) => (kept.keys.has(`${at}`) ? [group.whose, ...group.parts.flatMap((sided, index) => shownPart(sided, `${at}.${index}`))] : []))
+  const lines = groups.flatMap((group, at) => (kept.keys.has(`${at}`) ? [group.whose, ...group.parts.flatMap(([, part], index) => (kept.keys.has(`${at}.${index}`) ? [part] : []))] : []))
   const shownParts = [...kept.keys].filter((key) => key.startsWith("brief ") || key.includes(".")).length
   const leftOut = pairs.length + groups.reduce((sum, group) => sum + group.parts.length, 0) - shownParts
   return written(asked.needsWords, [...judged, ...briefs, ...lines], leftOut === 0 ? [] : [leftOutWords(leftOut)])
