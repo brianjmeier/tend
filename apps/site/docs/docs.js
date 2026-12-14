@@ -25,7 +25,7 @@
       ["own-toolkit", "Your own toolkit"],
       ["own-role", "Your own role"],
       ["board-parts", "Board parts and your own screens"],
-      ["plugins", "A toolkit from an address"],
+      ["plugins", "Toolkit installs and updates"],
     ] },
     { section: "Reference", pages: [
       ["sdk", "The SDK"],

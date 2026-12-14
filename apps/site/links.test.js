@@ -31,3 +31,14 @@ test("visitors can recognize the app on every page and find the programs the app
   const install = await readFile(new URL("docs/install.html", root), "utf8")
   for (const name of ["Claude Code", "Pi", "OpenCode", "Set up manually", "New Tendy"]) expect(install.includes(name)).toBe(true)
 })
+
+test("the first-run and toolkit guides take readers to actual install and update steps", async () => {
+  const root = new URL("./docs/", import.meta.url)
+  for (const file of ["install.html", "toolkits.html", "own-toolkit.html"]) {
+    const html = await readFile(new URL(file, root), "utf8")
+    expect(html).toMatch(/href="plugins\.html(?:#[a-z-]+)?"/)
+  }
+  const guide = await readFile(new URL("plugins.html", root), "utf8")
+  for (const term of ["plugin.json", "plugins.lock", "Look at it", "Install", "Update", "local edits"]) expect(guide.includes(term)).toBe(true)
+  expect(guide.includes("Not yet")).toBe(false)
+})

@@ -43,6 +43,8 @@
 <p>Tend loads your own toolkits and roles from one folder you name. It holds a <code>toolkits</code> folder and a <code>roles</code> folder. Name it in Settings, under Machines, This machine, <b>Your folder of toolkits/ and roles/</b>.</p>
 <p>Every example below lives in <code>tests/own</code>, laid out as your folder would be. Tend's own tests load it through the real loader. Tend never loads <code>tests/own</code> itself: copy what you want.</p>
 
+<p>A direct copy is yours to maintain. For a toolkit packaged with <code>plugin.json</code>, <a href="plugins.html#install">install it as a plugin</a> to track its source and review updates later.</p>
+
 <h2 id="greeting">Step 1: Greeting, the smallest toolkit</h2>
 <p>An agent asked in prose to greet someone words it a little differently each time. A tool says the greeting once.</p>
 <pre><code>import { defineToolkit, done, own } from "tend"

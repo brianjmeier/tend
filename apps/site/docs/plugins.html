@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>A toolkit from an address &#183; Tend docs</title>
+<title>Toolkit installs and updates &#183; Tend docs</title>
 <link rel="icon" href="../tendy/icon.png" type="image/png">
 <link rel="apple-touch-icon" href="../tendy/touch-icon.png">
 <link rel="stylesheet" href="docs.css">
@@ -20,13 +20,30 @@
 <div class="docs">
 <nav class="sidebar" aria-label="Pages"></nav>
 <main class="page">
-<h1>A toolkit from an address</h1>
-<p class="lede">Installing a toolkit someone else wrote, from a git address.</p>
-<div class="card not-yet" data-until="PLUG-07">
-  <h2 id="not-yet">Not yet</h2>
-  <p>Installing a toolkit from an address is in review and not part of a release you can rely on: a manifest and a lock file, install from a git address on your press, then update and remove.</p>
-</div>
-<p>Today, copy a toolkit into your own folder. See <a href="own-toolkit.html">Your own toolkit</a>.</p>
+<h1>Toolkit installs and updates</h1>
+<p class="lede">The toolkits that come with Tend update with the app. You decide when to update a plugin. If you wrote or copied a toolkit into your own folder, you maintain it yourself.</p>
+
+<h2 id="included">Included with Tend</h2>
+<p>You can use <a href="toolkits.html#shipped">the built-in toolkits</a> right away. For example, an improvement to Review Loop arrives when you update Tend. No separate download is needed. To give a role more tools, open the garden’s settings and find <b>Each role’s toolkits here</b>.</p>
+
+<h2 id="install">Install a plugin</h2>
+<p>A plugin packages toolkits or roles with a <code>plugin.json</code> manifest. Plugin support is in preview. Only install code you trust. It runs inside Tend and can read and change files, start programs and use the network.</p>
+<ol class="steps">
+  <li><p>Open <b>Settings → Machines → This machine</b>. Choose <a href="own-toolkit.html#folder">your folder</a> for toolkits and roles. Use the machine that owns the folder.</p></li>
+  <li><p>In <b>Plugins</b>, enter the plugin’s Git address or the full path to its source folder. The source needs a <code>plugin.json</code> at its root.</p></li>
+  <li><p>Choose <b>Look at it</b>. Check the source, version, roles, toolkits and list of files. Review the code at the source before choosing <b>Install</b>.</p></li>
+</ol>
+<p>Tend records the source, version, installed files and their fingerprint in <code>plugins.lock</code>. For a Git source, it also records the exact commit. A Tendy can propose a plugin change, but you confirm it.</p>
+
+<h2 id="update">Update a plugin</h2>
+<p>Choose <b>Update</b> beside the plugin. Tend checks its source and lists the files it would add, change or remove. Choose <b>Update</b> on the review sheet to apply that revision. If the reviewed files have changed, review them again. If the updated plugin fails to load, Tend tries to restore the previous files and reports anything it couldn’t restore.</p>
+
+<h2 id="local">Keep local edits</h2>
+<p>If you edit a file installed by a plugin, Tend stops the update and keeps your changes. Back up your work and compare it with the upstream revision before bringing changes across. Tend does not merge local edits automatically. <b>Remove</b> can delete edited files, so review the list before confirming.</p>
+<p>Files you write or copy directly into <code>toolkits/</code> or <code>roles/</code> have no tracked upstream. Give your custom toolkit its own ID. A duplicate ID cannot replace one that ships with Tend.</p>
+
+<h2 id="compatibility">If an app update stops</h2>
+<p>Before switching builds, Tend checks configured personal code against the incoming SDK. If the new SDK introduces a type error or the check cannot finish, Tend keeps the current build running. Ask Home to review the reported files, then retry the update. A passing type check cannot guarantee that every tool still behaves as you expect.</p>
 </main>
 </div>
 <footer><div class="wrap">
