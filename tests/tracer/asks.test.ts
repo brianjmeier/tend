@@ -137,9 +137,15 @@ const ran = async (root: string): Promise<Seen> => {
     const heard = await nextWords(second, builder, before)
     const left = (await second.rpc("asks.list", {})).body as readonly Ask[]
     const conversations = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")
-    await turn(second, builder, 'ask through Tend "Anything to add before the shelf ships?"')
-    const open = (await second.rpc("asks.list", {})).body as readonly Ask[]
-    await second.rpc("asks.answer", { ask: open[0]?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"], words: WORDS_ON_THE_CARD }] })
+    const question = "Anything to add before the shelf ships?"
+    await turn(second, builder, `ask through Tend "${question}"`)
+    const followUp = await second.waits.until(
+      "the Builder's follow-up question",
+      async () => ((await second.rpc("asks.list", {})).body as readonly Ask[]).find((ask) => ask.from === builder && ask.questions.some((one) => one.question === question)),
+      (ask) => ask !== undefined,
+    )
+    const picked = await second.rpc("asks.answer", { ask: followUp!.id, version: followUp!.version, replies: [{ kind: "picked", labels: ["Yes"], words: WORDS_ON_THE_CARD }] })
+    if (picked.status !== 200) throw new Error(`The follow-up answer was refused: ${JSON.stringify(picked.body)}`)
     const answers = await second.waits.until("the person's words on the card in the Builder's transcript", () => personRows(second, builder), (rows) => rows.some((row) => wordsUnder(row).includes(WORDS_ON_THE_CARD)))
     await stopped(second)
     return { builder, asked, listed, state, firstExit, kept, answered, heard, left, conversations, answers }
