@@ -3,7 +3,7 @@ import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "rea
 import { Archived } from "../../../../../../packages/kit/src/parts/archived/archived"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { archiveView, type ArchivedRowView, type Found } from "../../../../../../packages/view/src/archive"
-import { ArchiveSearchKept } from "../../../archive/kept-search"
+import { ArchiveSearchKept } from "../../../shell/archive-search"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { Banner } from "../../../kit/banner"
 import { Confirm } from "../../../kit/confirm"
@@ -53,7 +53,7 @@ function Unfound({ found, onClear }: { readonly found: Found; readonly onClear: 
   if (found.kind === "rows") return null
   if (found.kind === "nothingArchived") return <EmptyState icon="archive">Nothing archived</EmptyState>
   return (
-    <div className="flex flex-col items-center gap-3 pb-10">
+    <div className="flex flex-col items-center gap-3 pb-10 [&>[data-empty-state]]:pb-0">
       <EmptyState icon="search">{found.words}</EmptyState>
       <Press kind="quiet" icon="x" onClick={onClear}>
         Clear search

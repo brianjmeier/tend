@@ -187,7 +187,8 @@ describe("a program's question in the conversation", () => {
   test("is drawn after the last row as the same card Needs you draws, answers through the page's acts, and is gone once the data drops it", async () => {
     const { acts, show } = talking({}, REED, asking([GO_ON]), ROWS)
     const card = await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }).querySelector(`[data-conversation-asks] [data-ask="${GO_ON.id}"]`) as HTMLElement)
-    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Yes", "B · No", "C · Later", "Clear"])
+    expect(within(card).getAllByRole("radio").map((button) => button.textContent)).toEqual(["A YesThistle would take this one.", "B No", "C Later"])
+    expect(within(card).getByRole("button", { name: /Clear without answering/ })).toBeDefined()
     for (const key of ["ArrowRight", "ArrowRight", "Enter"]) {
       await act(async () => {
         fireEvent.keyDown(card, { key })

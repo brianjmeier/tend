@@ -117,9 +117,11 @@ describe("the new garden composer", () => {
     expect(started).toEqual([{ role: RoleId.spelled("fixer"), name: null, brief: "Add the products test" }])
   })
 
-  test("its Name and What it is for fields each draw the app's one focus ring and nothing takes it off", () => {
+  test("the name draws its own focus ring and the opening message uses the shared composer border", () => {
     const { dialog } = dialogWith(roles("Builder"), null)
-    expect([nameBox(dialog()), within(dialog()).getByRole("textbox", { name: "What it is for" })].map(ringOf)).toEqual([[[], false], [[], false]])
+    expect(ringOf(nameBox(dialog()))).toEqual([[], false])
+    const field = within(dialog()).getByRole("textbox", { name: "What it is for" })
+    expect(field.closest("[data-composer]")?.firstElementChild?.className).toContain("focus-visible]:border-accent")
   })
 
   test("a one-line Name field above what it is for says Tend picks a name when it is left empty, and sends the name typed, or null when it is left blank", async () => {
@@ -136,7 +138,7 @@ describe("the new garden composer", () => {
     view.unmount()
     expect([fields, await sent("shelf keeper"), await sent("   ")]).toEqual([
       [
-        ["INPUT", "Left empty, Tend picks a name"],
+        ["INPUT", "New Tendy"],
         ["TEXTAREA", "What should this Tendy work on?"],
       ],
       "shelf keeper",

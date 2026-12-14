@@ -5,14 +5,11 @@ import type { Choice, Offered, RoleOn } from "../../../../packages/view/src/inde
 import { repositoryName, repositoryNeeded, type SpawnRepository } from "../../../../packages/view/src/repository"
 import { cx, Icon } from "../kit/icons"
 import { IntakeChoice, type Submits, IntakeLine } from "../kit/intake"
-import { ComposerBox } from "../composer/box"
-import { Sprite } from "../face/sprite"
-import type { DraftPlace } from "./draft"
-import { NOTICE_LOOK, noticeRole } from "../kit/refusal"
-import { FOCUS_RING, LABELLED_PRESS, Press, pressClass } from "../kit/primitives"
+import type { DraftPlace } from "../shell/garden-draft"
+import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal"
+import { COMPOSER_BOX, FOCUS_RING, LABELLED_PRESS, Press, pressClass } from "../kit/primitives"
 import { fromPress } from "../kit/dropdown"
 import { ChosenRoute, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
-import type { Notice } from "../kit/refusal"
 import { kindIn } from "../kit/program-mark"
 import { FolderPicker, type FoldersOn } from "../kit/folder-picker"
 import { useRoutePicks, type ReadPicks } from "./use-route-picks"
@@ -165,31 +162,34 @@ export function SpawnComposer({
       </header>
       <div className="mx-auto my-auto flex w-full max-w-reading flex-col gap-5 py-6">
         <div className="flex flex-col items-center gap-1 text-center">
-          <Sprite palette="role-1" size="big" pose="quiet" ahead={null} />
-          <h1 className="m-0 text-garden-title font-semibold text-balance break-words">{name.trim() || "New Tendy"}</h1>
+          <h1 className="sr-only">{name.trim() || "New Tendy"}</h1>
+          <label className="flex w-full max-w-md flex-col gap-1">
+            <span className="sr-only">Name</span>
+            <input
+              type="text"
+              title="Leave the name empty for Tend to choose one"
+              placeholder="New Tendy"
+              value={name}
+              onInput={(event) => {
+                setName(event.currentTarget.value)
+                onName(event.currentTarget.value)
+              }}
+              className={cx("h-12 min-w-0 rounded-press border-0 bg-transparent px-2 text-center text-garden-title font-semibold text-ink placeholder:text-ink hover:bg-hover focus:bg-surface", FOCUS_RING)}
+            />
+          </label>
         </div>
         <div data-composer="" className="min-w-0">
-          <ComposerBox>
-            <label className="block px-4 pt-4">
-              <span className="sr-only">Name</span>
-              <input type="text" placeholder="Left empty, Tend picks a name" value={name}
-                onInput={(event) => {
-                  setName(event.currentTarget.value)
-                  onName(event.currentTarget.value)
-                }}
-                className={cx("min-h-9 w-full rounded-press border-0 bg-transparent px-1 text-ui font-medium text-ink placeholder:text-muted touch:min-h-11", FOCUS_RING)}
-              />
-            </label>
-            <label className="block px-4 pb-2">
+          <div className={COMPOSER_BOX}>
+            <label className="block px-4 pt-3 pb-1">
               <span className="sr-only">What it is for</span>
               <textarea autoFocus rows={3} value={brief} onInput={(event) => setBrief(event.currentTarget.value)}
                 placeholder="What should this Tendy work on?"
-                className={cx("block max-h-[32vh] min-h-24 w-full resize-none rounded-press border-0 bg-transparent px-1 py-2 text-prose text-ink placeholder:text-faint field-sizing-content touch:text-touch", FOCUS_RING)}
+                className="block max-h-[32vh] min-h-24 w-full resize-none border-0 bg-transparent px-1 py-2 text-prose text-ink placeholder:text-faint field-sizing-content outline-none touch:text-touch"
               />
             </label>
-            <div className="flex min-w-0 flex-wrap items-end gap-3 border-t border-line p-3 [&>div]:min-w-0 [&>div]:flex-[1_1_8rem]">
+            <div className={cx("grid min-w-0 grid-cols-1 items-start gap-2 p-3 pt-1 @min-[340px]/new:grid-cols-2 [&>div]:min-w-0", machines.length > 1 ? "@min-[664px]/new:grid-cols-[1fr_1fr_1.35fr_1.6fr]" : "@min-[540px]/new:grid-cols-[1fr_1fr_1.5fr]")}>
               {location === null ? null : (
-                <label className="flex min-w-0 flex-[1_1_8rem] flex-col gap-1 text-meta font-medium text-muted">
+                <label className="flex min-w-0 flex-col gap-[5px] text-meta font-medium text-muted">
                   Garden
                   <select value={location.parent} onChange={(event) => {
                     const selected = location.options.find((one) => one.value === event.currentTarget.value)
@@ -241,37 +241,36 @@ export function SpawnComposer({
                         onSettings={onSettings}
                       />
                   </div>
-                  {picks.kind === "refused" ? <span className="text-meta text-red">{picks.why}</span> : null}
-                  {picks.kind === "read" && choice === null ? <span className="text-meta text-muted">No Accounts map serves this role here: pick a program for it to run on.</span> : null}
                 </IntakeLine>
               )}
-              {repository.kind === "folder" ? null : (
-                <IntakeLine label="Repository">
-                  {repository.kind === "worktree" ? (
-                    <span data-spawn-repository="" className="break-all text-meta text-muted">
-                      {repository.words}
-                    </span>
-                  ) : (
-                    <RepositoryAsked asked={repository} given={given} onChoose={() => setChoosing(true)} />
-                  )}
-                </IntakeLine>
-              )}
-              {choosing && repository.kind === "asks" ? (
-                <FolderPicker
-                  title={repository.title}
-                  value={given}
-                  takes="repository"
-                  place={foldersOn(on)}
-
-                  onTake={(path) => {
-                    setChoosing(false)
-                    setGiven(path)
-                  }}
-                  onClose={() => setChoosing(false)}
-                />
-              ) : null}
             </div>
-            <div className="flex items-center gap-3 p-3 pt-0">
+            {picks.kind === "refused" ? <p role="alert" className="m-0 px-4 pb-2 text-meta text-red">{picks.why}</p> : null}
+            {picks.kind === "read" && choice === null ? <p className="m-0 px-4 pb-2 text-meta text-muted">No Accounts map serves this role here: pick a program for it to run on.</p> : null}
+            {repository.kind === "folder" ? null : (
+              <div className="flex min-w-0 items-start gap-2 px-4 pb-3 text-meta text-muted">
+                <span className="mt-0.5 flex flex-none"><Icon name="folder" size={14} /></span>
+                <span className="sr-only">Repository</span>
+                {repository.kind === "worktree" ? (
+                  <span data-spawn-repository="" className="min-w-0 wrap-anywhere">{repository.words}</span>
+                ) : (
+                  <RepositoryAsked asked={repository} given={given} onChoose={() => setChoosing(true)} />
+                )}
+              </div>
+            )}
+            {choosing && repository.kind === "asks" ? (
+              <FolderPicker
+                title={repository.title}
+                value={given}
+                takes="repository"
+                place={foldersOn(on)}
+                onTake={(path) => {
+                  setChoosing(false)
+                  setGiven(path)
+                }}
+                onClose={() => setChoosing(false)}
+              />
+            ) : null}
+            <div className="flex items-center gap-3 border-t border-line p-3">
               <div aria-live="polite" id={hint} className="min-w-0 flex-1 px-1 text-meta text-muted">
                 {submits.kind === "waits" ? submits.words : "Enter to start · Shift + Enter for a new line"}
               </div>
@@ -281,7 +280,7 @@ export function SpawnComposer({
                 Start
               </button>
             </div>
-          </ComposerBox>
+          </div>
           {unstarted === null ? null : (
             <div role={noticeRole(unstarted.notice.tone)} data-tone={unstarted.notice.tone} className={cx("mt-3 whitespace-pre-line text-ui", NOTICE_LOOK[unstarted.notice.tone])}>
               {unstarted.notice.words}

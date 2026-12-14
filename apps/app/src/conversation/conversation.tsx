@@ -809,7 +809,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
       <section
         ref={surface}
         aria-label={`Conversation with ${tendy.name}`}
-        className="relative grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_fit-content(50%)_auto]"
+        className="relative grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_fit-content(50%)_auto] touch:grid-rows-[minmax(0,1fr)_fit-content(68%)_auto]"
         data-conversation-surface=""
         {...dropHandlers}
         onKeyDown={(event) => {

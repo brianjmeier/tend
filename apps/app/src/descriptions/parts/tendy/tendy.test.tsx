@@ -98,12 +98,14 @@ test("the Tendy press is its picture alone without a circle, open or folded: no 
   ])
 })
 
-test("the open bubble's head shows the Tendy's picture and name on the desktop too, not only on touch", () => {
+test("the open header leaves the character on its corner button and keeps the name and controls", () => {
   const { view } = drawnAt(1000, 600, NOTHING_WAITS())
   fireEvent.click(tendyOf(view))
   const head = bubbleOf(view)!.firstElementChild as HTMLElement
-  const hidden = (element: Element | null | undefined) => element?.classList.contains("hidden")
-  expect([hidden(head.querySelector("[data-sprite]")?.parentElement), hidden(head.querySelector("[data-bubble-name]"))]).toEqual([false, false])
+  expect(head.querySelector("[data-sprite]")).toBeNull()
+  expect(tendyOf(view).querySelector("[data-sprite]")).not.toBeNull()
+  expect(head.querySelector("[data-bubble-name]")?.textContent).toBe("Moss")
+  expect(head.querySelectorAll("button")).toHaveLength(2)
 })
 
 test("the Tendy's words show as a tooltip when it takes the keyboard's focus", async () => {
@@ -126,7 +128,7 @@ test("pressing the Tendy opens its bubble: where it stands first, then the conve
   expect([bubbleOf(view) === null, tendyOf(view).getAttribute("aria-label")]).toEqual([true, "Say something to Moss"])
 })
 
-test("the open bubble's head shows the Tendy's picture and name ahead of where it stands, at every size", () => {
+test("the composer header has a name and status without a second character at every size", () => {
   const headOf = (width: number, tall: number) => {
     const { view } = drawnAt(width, tall, NOTHING_WAITS())
     fireEvent.click(tendyOf(view))
@@ -137,8 +139,8 @@ test("the open bubble's head shows the Tendy's picture and name ahead of where i
     return seen
   }
   expect([headOf(1000, 600), headOf(380, 820)]).toEqual([
-    [true, "Moss", true],
-    [true, "Moss", true],
+    [false, "Moss", true],
+    [false, "Moss", true],
   ])
 })
 

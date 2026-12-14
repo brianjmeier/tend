@@ -21,7 +21,7 @@ import { pressesOf } from "../../acts"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
 import { clearedOf } from "./use-archive"
-import { ArchiveSearchKept, keptSearch } from "../../../archive/kept-search"
+import { ArchiveSearchKept, keptSearch } from "../../../shell/archive-search"
 
 afterEach(cleanup)
 

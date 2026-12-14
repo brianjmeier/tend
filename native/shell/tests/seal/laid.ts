@@ -107,7 +107,7 @@ const RULES = {
   headBar: "a selected card with only its head in the pane has its bar inside the open part",
   row: "a comment letter's line in the bubble has no cut text",
   seen: "a changed card showing at least half of what the open part can show as its garden opens loses its outline a second later, with no zoom",
-  ring: "the Start sheet's Name field in a window keeps the solid outline its focus ring draws with",
+  ring: "the new garden composer's Name field in a window keeps the solid outline its focus ring draws with",
   boxBar: "a spot's comment box never covers its own card's bar",
   askingOver: "on the phone the line asking for a spot stands in the strip at the top of the open part",
   wholeStill: "Esc while a spot is asked for leaves the comment on the page as a whole open with the drawing where it lay in its card",
@@ -1070,14 +1070,14 @@ const clearOn = async (named: Named, face: Face): Promise<{ readonly clears: num
 }
 
 const ringOn = async (named: Named, face: Face): Promise<{ readonly rings: number; readonly found: readonly Finding[] }> => {
-  const where = `the Start sheet over Home, ${named.name}, ${face}`
+  const where = `the new garden composer in Home, ${named.name}, ${face}`
   const { drawn } = await openedOn(RINGS, named, face, new Map())
   const holder = drawn.holder
   holder.querySelector<HTMLElement>('[data-tendy-press][aria-expanded="false"]')?.click()
   await until(() => document.querySelector("[data-bubble]") !== null, performance.now() + WAIT_MS)
   const start = [...document.querySelectorAll<HTMLElement>("[data-bubble] button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent ?? "").startsWith("Start a Tendy"))
   start?.click()
-  const field = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[type="text"]')
+  const field = () => document.querySelector<HTMLInputElement>('[data-new-garden] input[type="text"]')
   await until(() => field() !== null, performance.now() + WAIT_MS)
   const name = field()
   const drawsWith = name === null ? null : getComputedStyle(name).getPropertyValue("--tw-outline-style").trim()
@@ -1381,7 +1381,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     headBar: `${headBars} times a selected card with only its head in the pane kept its bar inside the open part`,
     row: `${rows} comment letter lines in the bubble measured whole, nothing cut`,
     seen: `${seens} changed cards showing at least half of what the open part can show as their garden opened each lost its outline a second later with no zoom`,
-    ring: `${rings} Name fields in the Start sheet read with a solid outline for their focus ring`,
+    ring: `${rings} Name fields in the new garden composer read with a solid outline for their focus ring`,
     boxBar: `${spots} times an open comment's box, opened by a pin at its card's top-right corner, measured clear of its card's bar`,
     askingOver: `${phones} phone drawings measured the line asking for a spot in the strip at the top of the open part`,
     wholeStill: `the drawing measured in its card before asking for a spot and after Esc opened the comment on the page as a whole, at ${SIZES.length} sizes`,

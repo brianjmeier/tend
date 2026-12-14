@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
-import { shownNameOf } from "../../../../../../packages/view/src/index"
+import { ageOf } from "../../../../../../packages/view/src/age"
+import { stateWordsOf } from "../../../../../../packages/view/src/fill"
+import { shownNameOf, type Tendy } from "../../../../../../packages/view/src/index"
 import { faceIn } from "../../../../../../packages/view/src/calls"
 import { printedFor } from "../../../shell/keys"
 import { Sprite } from "../../../face/sprite"
@@ -56,19 +58,29 @@ export const useBubble = (tendy: TendyId): Bubble => {
   return { unkept: held === null, keptIn, show: setShown, keep }
 }
 
-function Standing({ tendy }: { readonly tendy: TendyId }) {
-  const stands = standingIn(useLive(), tendy)
-  if (stands === null) return null
-  const standing = stands.standing !== ""
+function Standing({ tendy }: { readonly tendy: Tendy }) {
+  const live = useLive()
+  const [expanded, setExpanded] = useState(false)
+  const details = standingIn(live, tendy.id)
+  if (details === null) return null
+  const update = tendy.standing
+  const sameAge = update.kind === "set" && stateWordsOf(live.data, tendy, live.now).age.includes(ageOf(update.at, live.now))
+  const line = sameAge ? update.line : details.standing
   return (
-    <div data-standing="" className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-meta text-muted">
-      {standing ? (
-        <span data-stands="" className="min-w-0 [overflow-wrap:anywhere]">
-          {stands.standing}
-        </span>
-      ) : null}
-      <span data-state-words="" className={cx("min-w-0 [overflow-wrap:anywhere]", standing && "text-faint")}>
-        {stands.state}
+    <div data-standing="" className={cx("flex min-w-0 gap-x-2 text-meta text-muted", expanded && "flex-wrap")}>
+      {line === "" ? null : (
+        <button
+          type="button"
+          data-stands=""
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+          className={cx("min-w-0 cursor-pointer rounded-sm border-0 bg-transparent p-0 text-left text-inherit hover:text-ink", expanded ? "max-h-[25vh] basis-full overflow-y-auto wrap-anywhere" : "truncate", FOCUS_RING)}
+        >
+          {line}
+        </button>
+      )}
+      <span data-state-words="" className={cx("min-w-0 wrap-anywhere", line !== "" && "shrink-0 text-faint", line !== "" && !expanded && "max-w-1/2 truncate")}>
+        {details.state}
       </span>
     </div>
   )
@@ -198,15 +210,12 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
             )}
             onKeyDown={escaped}
           >
-            <div className="flex min-w-0 flex-none items-center gap-2 border-b border-line py-1.5 pr-1.5 pl-3 touch:gap-2.5 touch:py-1 touch:pr-1 touch:pl-4">
-              <span aria-hidden="true" className="inline-flex flex-none">
-                <Sprite palette={who.palette} size={mobile ? "mark" : "mini"} pose={faceIn(live.data, planted).pose} ahead={null} />
-              </span>
+            <div className="flex min-w-0 flex-none items-center gap-1 border-b border-line pt-3 pr-2 pb-2 pl-5 touch:pr-1 touch:pl-4">
               <div className="flex min-w-0 flex-1 flex-col">
-                <span data-bubble-name="" className="block min-w-0 wrap-anywhere text-row-title font-semibold text-ink">
+                <span data-bubble-name="" className="block min-w-0 truncate text-row-title font-semibold text-ink">
                   {named}
                 </span>
-                <Standing tendy={tendy} />
+                <Standing tendy={planted} />
               </div>
               <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} keys={null} look="quiet" current={false} disabled={false} onPress={() => keep(step.to)} />
               <GlyphPress glyph="fold" words={`Fold ${named}'s bubble`} keys={foldKeys} look="quiet" current={false} disabled={false} onPress={fold} />

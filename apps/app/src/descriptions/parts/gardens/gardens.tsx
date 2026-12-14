@@ -1,5 +1,5 @@
-import { NewGarden } from "../../../spawn/draft"
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { GardenDraft, NewGarden } from "../../../shell/garden-draft"
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import type { After, TendyId } from "../../../../../../packages/protocol/src/index"
 import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/gardens"
@@ -272,7 +272,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
 function Tree({ name, tree, live }: { readonly name: string; readonly tree: GardenTree; readonly live: Live }) {
   const [held, setHeld] = useState<ReadonlyMap<TendyId, boolean>>(new Map())
   const [cursor, setCursor] = useState<TendyId | null>(null)
-  const current = gardenInView(live)
+  const current = useContext(GardenDraft)?.draft?.visible ? null : gardenInView(live)
   const chosen = current === null ? null : listedAt(live.data, current)
   const calling = callingRows(live)
   const seen: Seen = { live, chosen, calling, tree, clock: useSnoozeClock() }

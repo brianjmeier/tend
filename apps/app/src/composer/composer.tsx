@@ -1,4 +1,3 @@
-import { ComposerBox } from "./box"
 import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
 
 import { accountNamed, isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, standsOnWords, type Goes, type PickedCredential } from "../../../../packages/protocol/src/index"
@@ -7,7 +6,7 @@ import { cx, Icon, type IconName } from "../kit/icons"
 import { ProgramMark } from "../kit/program-mark"
 import { Tip } from "../kit/tip"
 import { PaletteRow } from "../kit/palette"
-import { COMPACT_PRESS, FOCUS_RING, NAV_GLYPH } from "../kit/primitives"
+import { COMPOSER_BOX, COMPACT_PRESS, FOCUS_RING, NAV_GLYPH } from "../kit/primitives"
 import { printedFor, printedForBox, type Platform } from "../shell/keys"
 import { UsageLimitMark } from "../kit/usage-limit"
 import type { SharedDraft, SharedFile } from "../phone/share"
@@ -453,7 +452,7 @@ export function Composer(props: ComposerProps) {
     <div className="relative mt-auto pb-[6px] pt-2 touch:pt-3 touch:pb-2" data-composer="" data-sharing={shared?.id}>
       {shared?.failure ? <p role="alert" className="m-0 px-2 pb-2 text-meta wrap-anywhere text-red">{shared.failure}</p> : null}
       {menu === null ? null : <BoxMenu menu={menu} selected={chosen} onHover={setSelected} />}
-      <ComposerBox>
+      <div className={COMPOSER_BOX}>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
         {files.length === 0 && cards.length === 0 ? null : <BoxFiles locked={locked} files={files} onRemove={onRemove} cards={cards} onPutBack={onPutBack} />}
         <div className="relative">
@@ -515,7 +514,7 @@ export function Composer(props: ComposerProps) {
           {shared === null && onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} keys={garden.escStops ? printedFor("out", "none") : null} look="quiet" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}
           {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph={shared?.delivered ? "check" : "up"} words={shared?.delivered ? "Clear sent share" : SEND} keys={printedForBox("send")} look="filled" current={false} disabled={shared?.busy === true} onPress={() => onSend("now")} />}
         </div>
-      </ComposerBox>
+      </div>
       {shared === null && isLongMessage(draft.trim()) ? (
         <p role="status" data-sent-as-file="" className="m-0 px-3 pt-[5px] text-meta text-muted">
           {SENT_AS_FILE}
