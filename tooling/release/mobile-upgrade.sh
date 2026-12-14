@@ -44,7 +44,11 @@ bounded() {
   shift
   "$@" &
   job=$!
-  (sleep "$limit"; kill -TERM "$job") >/dev/null 2>&1 &
+  (
+    sleep "$limit"
+    if [[ -n "${UI_WATCHDOG:-}" ]]; then : > "$UI_WATCHDOG"; fi
+    kill -TERM "$job"
+  ) >/dev/null 2>&1 &
   watch=$!
   wait "$job" || status=$?
   kill "$watch" >/dev/null 2>&1 || true
@@ -526,21 +530,61 @@ launch_ios() {
   say "the $which app is running on $family in process $pid"
 }
 
-pair_ios() {
-  peer=$scratch/$family
-  start_peer old
+ui_test() {
+  local phase=$1 spec=$2 method=$3 log=$4
+  local watchdog="$scratch/$family-$phase.deadline" status=0 started=$SECONDS marker entered=false
+  say "$family $phase: starting the UI runner"
+  UI_WATCHDOG=$watchdog bounded 180 xcodebuild test-without-building -xctestrun "$spec" \
+    -destination "platform=iOS Simulator,id=$udid" -only-testing:"PairingTests/PairingTests/$method" \
+    -parallel-testing-enabled NO -resultBundlePath "$scratch/$family-$phase.xcresult" >"$log" 2>&1 || status=$?
+  for marker in runner-started runner-ready test-entered activating app-active field-found typing input-mismatch input-verified submitted offer-visible confirmed offer-dismissed original-board system-alert app-alert; do
+    if grep -Fq "TEND_PAIR_STAGE $marker" "$log"; then
+      entered=true
+      say "$family $phase: $marker"
+    fi
+  done
+  if [[ "$phase" == pairing ]]; then
+    [[ ! -s "$peer/old.health" ]] || say "$family pairing: relay-health"
+    [[ ! -s "$peer/old.paired" ]] || say "$family pairing: device-registered"
+    [[ ! -s "$peer/old.connected" ]] || say "$family pairing: authenticated-stream"
+  fi
+  [[ "$entered" == true ]] || say "$family $phase: before-test-entry"
+  if [[ -e "$watchdog" ]]; then
+    say "$family $phase: the 180-second watchdog fired"
+    return 1
+  fi
+  say "$family $phase: runner exited $status after $((SECONDS - started))s"
+  [[ "$status" == 0 ]]
+}
+
+warm_ios() {
   local spec
   spec=("$scratch/tests/Build/Products/"*.xctestrun)
   [[ ${#spec[@]} == 1 && -f "${spec[0]}" ]] || fail "no single pairing UI test configuration"
-  "$scratch/mobile-ios" prepare "${spec[0]}" "$peer/link" >"$scratch/prepare-test.log" 2>&1 ||
+  ui_test preflight "${spec[0]}" testRunnerReady "$scratch/warm.log" || fail "$family UI runner startup failed before pairing"
+  grep -Fq 'TEND_PAIR_STAGE runner-ready' "$scratch/warm.log" || fail "$family runner readiness was not confirmed"
+}
+
+pair_ios() {
+  peer=$scratch/$family
+  local spec config
+  spec=("$scratch/tests/Build/Products/"*.xctestrun)
+  [[ ${#spec[@]} == 1 && -f "${spec[0]}" ]] || fail "no single pairing UI test configuration"
+  config="$scratch/tests/Build/Products/$family-pair.xctestrun"
+  cp "${spec[0]}" "$config"
+  start_peer old
+  "$scratch/mobile-ios" prepare "$config" "$peer/link" >"$scratch/prepare-test.log" 2>&1 ||
     fail "the pairing test environment was not written and verified"
-  if ! bounded 180 xcodebuild test-without-building -xctestrun "${spec[0]}" -destination "platform=iOS Simulator,id=$udid" \
-    -parallel-testing-enabled NO -resultBundlePath "$scratch/$family.xcresult" >"$scratch/ui-test.log" 2>&1; then
+  if ! ui_test pairing "$config" testAcceptOnePairing "$scratch/ui-test.log"; then
     if [[ -s "$peer/old.connected" ]]; then
       fail "the old $family app authenticated but the UI test did not confirm Amber Grove"
     fi
     fail "the $family UI test did not accept the pairing or open an authenticated board stream"
   fi
+  rm -f "$config"
+  for marker in input-verified original-board; do
+    grep -Fq "TEND_PAIR_STAGE $marker" "$scratch/ui-test.log" || fail "the $family runner did not confirm $marker"
+  done
   connected old
   say "the original $family board displayed Amber Grove"
 }
@@ -557,6 +601,7 @@ run_ios_device() {
   sim boot "$udid" >/dev/null
   sim bootstatus "$udid" -b >/dev/null || fail "$family did not boot"
 
+  warm_ios
   sim install "$udid" "$old" || fail "the old app did not install on $family"
   installed_app "$old_version" old
   launch_ios old
