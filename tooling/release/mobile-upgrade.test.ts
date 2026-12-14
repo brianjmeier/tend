@@ -384,3 +384,28 @@ test("the completion event distinguishes a stalled teardown but cannot turn an e
   expect(result.log).toContain("after test completion")
   expect(result.log).toContain("watchdog")
 })
+
+test("an iOS family can be run on its own and an unset family runs both in order", () => {
+  const selection = (input: string) => probe(`
+    ${input}
+    prepare_ios() { :; }
+    run_ios_device() { echo "selected $1"; }
+    run_ios
+  `)
+  const local = selection("unset TEND_IOS_FAMILY")
+  expect(local.code).toBe(0)
+  expect(local.log.match(/selected \w+/g)).toEqual(["selected iPhone", "selected iPad"])
+  for (const family of ["iPhone", "iPad"]) {
+    const result = selection("TEND_IOS_FAMILY=" + family)
+    expect(result.code).toBe(0)
+    expect(result.log.match(/selected \w+/g)).toEqual(["selected " + family])
+  }
+})
+
+test("invalid or empty iOS selectors stop before checking builds or starting a simulator", () => {
+  for (const name of ["", "ipad", "both", "iPhone iPad", "iPhone\niPad", "Mac"]) {
+    const result = run(["ios", "/old", "/new", "0.1.77", "0.1.78"], { TEND_IOS_FAMILY: name })
+    expect([result.code, result.ran]).toEqual([2, ""])
+    expect(result.said).toContain("TEND_IOS_FAMILY")
+  }
+})

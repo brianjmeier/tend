@@ -43,7 +43,12 @@ func pick(_ listing: String, _ family: String) {
   let newest = ios.sorted { isNewer($0["version"] as? String ?? "", than: $1["version"] as? String ?? "") }
   for runtime in newest {
     let types = (runtime["supportedDeviceTypes"] as? [[String: Any]] ?? []).filter { ($0["productFamily"] as? String) == family }
-    if let type = types.last, let runtimeId = runtime["identifier"] as? String, let typeId = type["identifier"] as? String {
+    let compact = types.last { type in
+      guard family == "iPad", let identifier = type["identifier"] as? String else { return false }
+      let name = type["name"] as? String ?? ""
+      return name.hasPrefix("iPad mini") || identifier.contains(".iPad-mini")
+    }
+    if let type = compact ?? types.last, let runtimeId = runtime["identifier"] as? String, let typeId = type["identifier"] as? String {
       print("\(runtimeId) \(typeId)")
       return
     }

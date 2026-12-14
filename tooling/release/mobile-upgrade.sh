@@ -612,8 +612,9 @@ run_ios_device() {
   [[ "$udid" =~ ^[A-Fa-f0-9-]{36}$ ]] || fail "no disposable simulator identifier"
   devices="$devices $udid"
   say "booting $family ($type on $runtime) as $udid"
-  sim boot "$udid" >/dev/null
-  sim bootstatus "$udid" -b >/dev/null || fail "$family did not boot"
+  local started=$SECONDS
+  sim bootstatus "$udid" -b >"$scratch/$family-boot.log" 2>&1 || fail "$family did not boot"
+  say "$family boot completed in $((SECONDS - started))s"
 
   warm_ios
   sim install "$udid" "$old" || fail "the old app did not install on $family"
@@ -635,7 +636,7 @@ run_ios_device() {
   say "passed on $family: $bundle $old_version updated in place to $new_version with its data kept"
 }
 
-run_ios() {
+prepare_ios() {
   ios_preflight
   make_scratch
   trap ios_cleanup EXIT
@@ -651,8 +652,19 @@ run_ios() {
   [[ ${#spec[@]} == 1 && -f "${spec[0]}" ]] || fail "no single pairing UI test configuration"
   "$scratch/mobile-ios" preflight "${spec[0]}" || fail "could not configure the UI runner"
   sim list runtimes --json >"$scratch/runtimes.json" || fail "the simulator's runtimes could not be listed"
-  run_ios_device iPhone
-  run_ios_device iPad
+}
+
+run_ios() {
+  local target
+  local -a families=(iPhone iPad)
+  if [[ -n "${TEND_IOS_FAMILY+x}" ]]; then
+    case "$TEND_IOS_FAMILY" in
+      iPhone|iPad) families=("$TEND_IOS_FAMILY") ;;
+      *) refuse "TEND_IOS_FAMILY must be iPhone or iPad when set" ;;
+    esac
+  fi
+  prepare_ios
+  for target in "${families[@]}"; do run_ios_device "$target"; done
 }
 
 if [[ "$platform" == android ]]; then run_android; else run_ios; fi
