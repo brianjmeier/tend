@@ -4,10 +4,11 @@ import { tmpdir, userInfo } from "node:os"
 import { isAbsolute, resolve } from "node:path"
 
 import { hostTarget, MANIFEST, PROGRAM as TEND, type Archive, type TargetFolder } from "../../apps/pack/src/index"
+import { handedAt } from "../../apps/daemon/src/machines/handed"
 import { readShips } from "../../apps/daemon/src/machines/placer"
 import { standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { lines } from "../../packages/programs/src/lines"
-import { BuildId, decodeWith, startedBy, type Answer, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
+import { BuildId, decodeWith, startedBy, yourFolder, type Answer, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installForHome, installUnder, programPlace, type System } from "../../packages/world/src/install"
 import type { Files } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
@@ -308,7 +309,7 @@ export const standInPipe = async (root: string, farHome: string, path: string): 
 
 type Home = { readonly daemon: Bun.Subprocess<"ignore", "pipe", Bun.BunFile>; readonly waits: Waiting; readonly send: (procedure: string, input: unknown) => Promise<unknown>; readonly log: string }
 
-type Bench = { readonly root: string; readonly near: string; readonly farHome: string; readonly under: string; readonly env: Readonly<Record<string, string>>; readonly system: System; readonly reach: Reach; readonly cut: AbortSignal }
+type Bench = { readonly root: string; readonly near: string; readonly farHome: string; readonly under: string; readonly env: Readonly<Record<string, string>>; readonly system: System; readonly reach: Reach; readonly cut: AbortSignal; readonly files: Files }
 
 const startHome = async (bench: Bench, layout: Layout, name: string): Promise<Home> => {
   const log = `${bench.root}/logs/${name}.log`
@@ -346,14 +347,85 @@ const devbox = (home: Home) => async (): Promise<MachineLink | null> => ((await 
 
 const linkedOn = (build: BuildId) => (one: MachineLink | null): boolean => one?.link.kind === "connected" && one.build === build && one.start.kind === "steady"
 
-const rowsOf = async (home: Home, tendy: string): Promise<readonly TranscriptRow[]> => ((await home.send("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
+type Calls = Pick<Home, "send" | "waits">
+
+const rowsOf = async (home: Calls, tendy: string): Promise<readonly TranscriptRow[]> => ((await home.send("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
 
 const heard = (words: string) => (rows: readonly TranscriptRow[]): boolean => rows.some((row) => row.kind === "agent" && row.words === `I heard: ${words}`)
 
-const say = async (home: Home, tendy: string, words: string): Promise<void> => {
-  const answer = await home.waits.until(`"${words}" taken by the far Tendy`, async () => (await home.send("tendies.say", { tendy, words, id: `say-${crypto.randomUUID()}`, goes: "now", files: [], pointed: [] })) as Answer, (seen) => seen.kind === "done")
+const deliver = async (home: Calls, tendy: string, words: string, id: string): Promise<void> => {
+  const answer = await home.waits.until(`"${words}" taken by the far Tendy`, async () => (await home.send("tendies.say", { tendy, words, id, goes: "now", files: [], pointed: [] })) as Answer, (seen) => seen.kind === "done")
   done(`tendies.say ${words}`, answer)
+}
+
+const say = async (home: Home, tendy: string, words: string): Promise<void> => {
+  await deliver(home, tendy, words, `say-${crypto.randomUUID()}`)
   await home.waits.until(`the far Tendy's answer to "${words}"`, () => rowsOf(home, tendy), heard(words))
+}
+
+const LANTERN = `import { defineToolkit, done } from "tend"
+import { label } from "../label"
+
+export default defineToolkit({
+  id: "lantern", name: label, needs: "Uses the local label.",
+  settings: [], secrets: [], listens: [], words: {}, publishes: {},
+  tools: { read: {
+    says: "Reads the label.", input: { stamp: "string" }, onlyReads: true,
+    call: async (tend, input) => done("receipt", {
+      label, machine: tend.machine, build: tend.build, stamp: input.stamp,
+      tendy: tend.caller.kind === "tendy" ? tend.caller.who.tendy : null,
+    }),
+  } },
+  base: true, supervises: null, skills: [], components: {},
+  ...{ results: [] }, ended: async () => {},
+})
+`
+
+type Personal = { readonly folder: string; readonly label: string; readonly sources: Readonly<Record<string, string>> }
+
+export const editPersonal = async (files: Pick<Files, "writeAtomic">, folder: string, stamp: string): Promise<Personal> => {
+  const label = "My lantern " + stamp
+  const sources = { "toolkits/lantern.ts": LANTERN, "label.ts": `export const label = ${JSON.stringify(label)}\n` }
+  await files.writeAtomic(folder + "/label.ts", Buffer.from('export const label = "Lantern"\n'))
+  for (const [name, text] of Object.entries(sources)) await files.writeAtomic(`${folder}/${name}`, Buffer.from(text))
+  return { folder, label, sources }
+}
+
+const loadedPersonal = async (home: Calls, personal: Personal, machine: "local" | "devbox"): Promise<void> => {
+  const from = machine === "local" ? "here" : "handed"
+  const report = await until(async () => decodeWith(yourFolder, await home.send("code.yours", { machine })), (seen) => seen.kind === "refused" || seen.value.kind !== "loading", SAID_MS)
+  if (report.kind === "refused") throw new Gate(`personal toolkit report on ${machine}: ${report.why}`)
+  const current = report.value
+  holds(current.kind === "current" && current.from === from && current.folder === personal.folder && current.refused.length === 0 && current.toolkits.includes(personal.label),
+    `personal toolkit ${personal.label} did not load on ${machine}: ${JSON.stringify(current)}`)
+}
+
+export const checkPersonal = async (home: Calls, files: Readable, personal: Personal, place: string, build: BuildId, tendy: string, stamp: string): Promise<void> => {
+  await loadedPersonal(home, personal, "local")
+  await loadedPersonal(home, personal, "devbox")
+  const handed = await handedAt(files, place + "/own")
+  if (handed.kind !== "handed" || handed.from !== personal.folder) throw new Gate(`personal toolkit on ${build} was not handed from ${personal.folder}`)
+  const words = `call the Tend tool lantern.read with ${JSON.stringify({ stamp })}`
+  const id = `say-${stamp}`
+  await deliver(home, tendy, words, id)
+  const receipt = { label: personal.label, machine: "devbox", build, tendy, stamp }
+  const prefix = "Tend answered: "
+  await home.waits.until(`personal toolkit reply from ${tendy} on ${build}`, () => rowsOf(home, tendy), (rows) => {
+    const at = rows.findIndex((row) => row.kind === "person" && row.id === id && row.words === words)
+    if (at < 0) return false
+    const reply = rows.slice(at + 1).find((row) => row.kind === "agent")
+    if (reply === undefined) return false
+    holds(reply.ended.kind === "whole" && reply.words.startsWith(prefix) && Bun.deepEquals(parsed(Buffer.from(reply.words.slice(prefix.length))), { kind: "done", done: { receipt } }),
+      `unexpected personal toolkit reply from ${tendy} on ${build}: ${reply.words}`)
+    return true
+  })
+  for (const folder of [personal.folder, handed.at]) {
+    for (const [name, text] of Object.entries(personal.sources)) {
+      const path = `${folder}/${name}`
+      holds((await files.kind(path)).kind === "file" && Buffer.from(text).equals(await files.read(path)), `changed personal toolkit source: ${path}`)
+    }
+  }
+  progress(`personal toolkit ${personal.label} answered for ${tendy} on devbox ${build}, both copies unchanged`)
 }
 
 const git = async (args: readonly string[], cwd: string): Promise<void> => {
@@ -390,6 +462,9 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   const tendyOfHome = await gardener(first)
   done("gate.safety", await first.send("settings.write", { tendy: tendyOfHome, id: "gate.safety", path: [], value: "yolo" }))
   done("repository", await first.send("settings.write", { tendy: tendyOfHome, id: "repository", path: [], value: await madeRemote(bench.root) }))
+  const personal = await editPersonal(bench.files, `${bench.near}/personal`, crypto.randomUUID())
+  done("code.own", await first.send("settings.writeHere", { id: "code.own", path: [], value: personal.folder }))
+  await loadedPersonal(first, personal, "local")
   done("machines.linked", await first.send("settings.writeHere", { id: "machines.linked", path: [], value: { devbox: bench.reach.alias } }))
   const oldLink = await first.waits.until(`devbox linked on ${old.build}`, devbox(first), linkedOn(old.build))
   const oldPlace = programPlace(bench.farHome, old.build)
@@ -405,6 +480,7 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   await first.waits.until("the far Tendy's safety written", async () => ((await first.send("settings.write", { tendy, id: "gate.safety", path: [], value: "yolo" })) as Answer).kind, (kind) => kind === "done")
   const kept = `kept across the upgrade ${stamp}`
   await say(first, tendy, kept)
+  await checkPersonal(first, bench.files, personal, oldPlace.folder, old.build, tendy, crypto.randomUUID())
   progress(`far Tendy ${tendy} answered on ${old.build}`)
 
   await stopHome(first, "old")
@@ -426,6 +502,7 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   holds(listed, `the new Home does not list the far Tendy ${tendy}`)
   holds(heard(kept)(await rowsOf(second, tendy)), `the far Tendy ${tendy} lost "${kept}" in the upgrade`)
   await say(second, tendy, `answered after the upgrade ${stamp}`)
+  await checkPersonal(second, bench.files, personal, nextPlace.folder, next.build, tendy, crypto.randomUUID())
   progress(`far Tendy ${tendy} kept its talk and answers on ${next.build}`)
 
   await stopHome(second, "new")
@@ -475,7 +552,7 @@ export const gate = async (asked: Extract<Asked, { readonly kind: "asked" }>): P
     progress(`${asked.transport === "ssh" ? "loopback sshd" : "stand-in pipe"} reaches ${reach.alias} at the isolated home ${farHome}`)
     await writeFile(`${root}/program`, STAND_IN_PROGRAM)
     await chmod(`${root}/program`, 0o755)
-    const bench: Bench = { root, near, farHome, under: `${near}/data`, env: Object.fromEntries(Object.entries(env).filter((pair): pair is [string, string] => pair[1] !== undefined)), system: target.folder === "macos-arm64" ? "macos" : "other", reach, cut: AbortSignal.timeout(WHOLE_MS) }
+    const bench: Bench = { root, near, farHome, under: `${near}/data`, env: Object.fromEntries(Object.entries(env).filter((pair): pair is [string, string] => pair[1] !== undefined)), system: target.folder === "macos-arm64" ? "macos" : "other", reach, cut: AbortSignal.timeout(WHOLE_MS), files }
     return await upgraded(bench, pair, target.folder, asked.transport)
   } catch (error) {
     const logs = await readdir(`${root}/logs`).catch(() => [] as string[])

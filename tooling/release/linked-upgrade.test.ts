@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises"
 
 import { BuildId } from "../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld } from "../../packages/world/src/fake"
-import { askedOf, clientConfig, farShell, laidOut, pairOf, sshdConfig, standInPipe, USAGE, type Laid, type Loopback } from "./linked-upgrade"
+import { askedOf, checkPersonal, clientConfig, editPersonal, farShell, laidOut, pairOf, sshdConfig, standInPipe, USAGE, type Laid, type Loopback } from "./linked-upgrade"
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 
@@ -96,6 +96,85 @@ describe("where a build folder keeps its daemon, code and ships", () => {
 })
 
 const LOOP: Loopback = { root: "/tmp/tl-x", alias: "tend-gate-1", port: 40022, user: "someone", farHome: "/tmp/tl-x/far", path: "/usr/bin:/bin" }
+
+describe("the edited toolkit on the linked Tendy", () => {
+  type Fault = "none" | "home changed" | "peer changed" | "stale source" | "refused" | "wrong folder" | "local" | "missing" | "old transcript" | "prior request" | "stale reply" | "prior build" | "wrong Tendy" | "wrong machine" | "wrong edit"
+
+  const exercise = async (fault: Fault) => {
+    const { files } = fakeWorld(FAKE_START)
+    const folder = "/near/personal"
+    const build = BuildId.spelled("0.1.78+deaddeaddead")
+    const place = "/far/" + build
+    const handed = place + "/own/ABCDEFG123"
+    const personal = await editPersonal(files, folder, "my edit")
+    const label = await files.read(folder + "/label.ts")
+    expect(new TextDecoder().decode(label)).toContain("my edit")
+    await files.writeAtomic(place + "/own/handed", encoded(`ABCDEFG123\n${"a".repeat(64)}\n${fault === "stale source" ? "/other" : folder}\n`))
+    await files.writeAtomic(handed + "/toolkits/lantern.ts", await files.read(folder + "/toolkits/lantern.ts"))
+    await files.writeAtomic(handed + "/label.ts", label)
+    if (fault === "home changed") await files.writeAtomic(folder + "/label.ts", encoded("overwritten"))
+    if (fault === "peer changed") await files.writeAtomic(handed + "/toolkits/lantern.ts", encoded("wrong source"))
+    const asked: string[] = []
+    let message = ""
+    let id = ""
+    const home: Parameters<typeof checkPersonal>[0] = {
+      waits: { until: async (what, look, holds) => {
+        const result = await look()
+        if (!holds(result)) throw new Error(what)
+        return result
+      } },
+      send: async (procedure, input) => {
+        if (procedure === "code.yours") {
+          const { machine } = input as { machine: string }
+          asked.push(machine)
+          return {
+            kind: "current", from: machine === "local" || fault === "local" ? "here" : "handed",
+            folder: fault === "wrong folder" ? "/elsewhere" : folder, notes: [], roles: [], plugins: [],
+            refused: fault === "refused" ? [{ name: "lantern", why: "failed to load" }] : [],
+            toolkits: fault === "missing" ? [] : [personal.label],
+          }
+        }
+        if (procedure === "tendies.say") {
+          message = (input as { words: string }).words
+          id = (input as { id: string }).id
+          expect(message).toBe('call the Tend tool lantern.read with {"stamp":"fresh"}')
+          return { kind: "done", done: {} }
+        }
+        expect(procedure).toBe("tendies.transcript")
+        const receipt = {
+          label: fault === "wrong edit" ? "original" : personal.label,
+          machine: fault === "wrong machine" ? "local" : "devbox",
+          tendy: fault === "wrong Tendy" ? "somebody" : "fern",
+          build: fault === "prior build" ? "0.1.77+aaaa" : build,
+          stamp: fault === "stale reply" ? "earlier" : "fresh",
+        }
+        const answer = { kind: "agent", words: "Tend answered: " + JSON.stringify({ kind: "done", done: { receipt } }), ended: { kind: "whole" } }
+        const person = { kind: "person", words: message, id: fault === "prior request" ? "say-earlier" : id }
+        const rows = fault === "old transcript" ? [answer, person] : [person, answer]
+        return { rows: rows.map((row) => ({ row })) }
+      },
+    }
+    await checkPersonal(home, files, personal, place, build, "fern", "fresh")
+    expect(asked).toEqual(["local", "devbox"])
+    expect(message).not.toBe("")
+  }
+
+  test("the original Home folder is handed to the peer and its tool answers a fresh call on the expected build", async () => {
+    await exercise("none")
+  })
+
+  test("a source change, stale handoff, partial load or local-only report fails the gate", async () => {
+    for (const fault of ["home changed", "peer changed", "stale source", "refused", "wrong folder", "local", "missing"] as const) {
+      await expect(exercise(fault)).rejects.toThrow("personal toolkit")
+    }
+  })
+
+  test("a stale transcript or a reply from the wrong build, Tendy, machine or edit cannot pass", async () => {
+    for (const fault of ["old transcript", "prior request", "stale reply", "prior build", "wrong Tendy", "wrong machine", "wrong edit"] as const) {
+      await expect(exercise(fault)).rejects.toThrow("personal toolkit")
+    }
+  })
+})
 
 describe("the disposable loopback ssh", () => {
   test("sshd listens on loopback alone, takes the one disposable key, forwards nothing, and lands every command in the isolated far home", () => {
