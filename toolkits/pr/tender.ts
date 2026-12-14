@@ -358,8 +358,11 @@ export const offHere = async (tend: Tend, tendy: string, branch: string, leaving
 
 export const worktreeOn = async (tend: Tend): Promise<string | null> => {
   const me = callerOf(tend)
+  if (me === null) return null
+  const branches = (await known(tend)).filter((one) => one.tending.tendy === me && one.tending.branch !== null)
+  if (branches.length === 0) return null
   const here = await tend.worktree()
-  if (me === null || here.kind !== "worktree") return null
-  const standing = (await known(tend)).find((one) => one.tending.tendy === me && one.tending.branch === here.branch)
+  if (here.kind !== "worktree") return null
+  const standing = branches.find((one) => one.tending.branch === here.branch)
   return standing === undefined ? null : linkOf(standing.tending.pull)
 }

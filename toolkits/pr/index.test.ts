@@ -262,6 +262,22 @@ describe("pr.logs", () => {
     expect([done.head, asked.length, asked.every((query) => !query.includes("reviews") && query.includes("headRefOid"))]).toEqual([head(1, 3), 1, true])
   })
 
+  test("the log budget applies to the current read as well as starting another one", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("GET", RUNS, ok({ total_count: 2, check_runs: [checkRun(21, "e2e", "failure"), checkRun(22, "unit", "failure")] }))
+    for (const job of [21, 22]) g.world.http.respondNever("GET", `${REST}/actions/jobs/${job}/logs`)
+    let finished = false
+    const reading = call(g, "pr.logs", ONE).then((answer) => { finished = true; return answer })
+    await flush()
+    g.clock.advance(READ_STALL_MS)
+    await flush()
+    g.clock.advance(LOGS_WITHIN_MS - READ_STALL_MS)
+    await flush()
+    expect(finished).toBe(true)
+    expect(doneOf(await reading).checks).toHaveLength(2)
+  })
+
   test("logs past the time pr.logs has are named as not read, with where to read them, and the read still answers", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))

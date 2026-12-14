@@ -4,7 +4,7 @@ import { garden, type Garden } from "tend/testing"
 
 import { GARDENER } from "../../packages/protocol/src/index"
 import github from "../github/index"
-import { answer, detailOf, pull, signedIn, status, TEND, type Answered } from "../github/fixtures"
+import { answer, detailOf, drive, GRAPHQL, pull, signedIn, status, TEND, type Answered } from "../github/fixtures"
 import { opening, scriptOpen } from "./fixtures"
 import pr from "./index"
 import { fixerBrief, ORPHAN_LOOK_MS, owesWords, unstartedWords } from "./orphans"
@@ -129,6 +129,33 @@ describe("the look for an open pull request nobody tends", () => {
     await look(g, [status(404, [], "")])
     const before = reads(g)
     expect([await look(g, [owing()]), reads(g) - before]).toEqual([["nothing"], 0])
+  })
+
+  test("a closed pull is dropped even if its old conversation has more pages", async () => {
+    const g = planted(true, true)
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
+    const before = reads(g)
+    const closed = detailOf({ ...pull(1, 1), state: "CLOSED", reviews: { pageInfo: { hasPreviousPage: true, startCursor: "earlier" }, nodes: [] } }, { login: TEND })
+    await look(g, [closed])
+    await look(g, [])
+    expect(reads(g) - before).toBe(1)
+    expect(fixers(g)).toEqual([])
+  })
+
+  test("one stalled orphan yields to the next one on the following look", async () => {
+    const g = planted(true, true)
+    const builder = g.wear("builder")
+    for (const number of [1, 2, 3]) await builder.call("pr.take", { ...ONE, number })
+    await g.leave(idOf(builder), { kind: "tendy", tendy: g.home })
+    g.world.http.respondNever("POST", GRAPHQL)
+    await drive(g, g.advance(ORPHAN_LOOK_MS), 500, 35_000)
+    await g.acted()
+    const numbers = () => g.world.http.sent().map((one) => JSON.parse(new TextDecoder().decode(one.body)).variables.number)
+    expect(numbers()).toEqual([1])
+    for (const number of [2, 3, 1]) answer(g.world.http, detailOf(pull(number, 1), { login: TEND }))
+    await g.advance(ORPHAN_LOOK_MS)
+    await g.acted()
+    expect(numbers()).toEqual([1, 2, 3, 1])
   })
 
   test("a read of GitHub that fails is the look's failure, starts nothing, and the next look with GitHub reachable starts the one Fixer", async () => {

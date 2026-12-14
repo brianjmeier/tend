@@ -373,6 +373,8 @@ const pulledAfter = async (tend: Tend, key: string, loop: Loop): Promise<Answer>
   return found.pull === null ? LOOKED : written(tend, key, { ...loop, pull: found.pull })
 }
 
+const currentHead = async (tend: Tend, pull: Pull) => valueOf(await tend.call("pr.view", { ...refOf(pull), headOnly: true }), "facts", factsCodec)
+
 const lookAt = async (tend: Tend, head: TendyId, key: string): Promise<Answer> => {
   const kept = await loopAt(tend, key)
   if (kept === null) return LOOKED
@@ -392,7 +394,7 @@ const lookAt = async (tend: Tend, head: TendyId, key: string): Promise<Answer> =
   const found = await pullOf(tend, loop, handed.hand)
   if (found.kind !== "pull") return found
   if (found.pull === null) return LOOKED
-  const viewed = valueOf(await tend.call("pr.view", refOf(found.pull)), "facts", factsCodec)
+  const viewed = await currentHead(tend, found.pull)
   if (viewed.kind !== "value") return viewed
   const facts = viewed.value
   if (facts.state !== "open") return endedAs(tend, head, key, loop, found.pull, facts.state)
@@ -489,7 +491,7 @@ const settled = async (tend: Tend, key: string): Promise<Answer> => {
   const loop = await loopAt(tend, key)
   const pull = loop?.pull ?? null
   if (loop === null || pull === null || alive(tend, loop.tendy) || pull.state === "merged" || pull.state === "closed") return LOOKED
-  const viewed = valueOf(await tend.call("pr.view", refOf(pull)), "facts", factsCodec)
+  const viewed = await currentHead(tend, pull)
   if (viewed.kind !== "value") return viewed
   const facts = viewed.value
   if (facts.state !== "open") return written(tend, key, { ...loop, pull: { ...pull, state: facts.state } })
@@ -552,18 +554,34 @@ const waitedOut = async (tend: Tend, head: TendyId, tickets: ReadonlyMap<string,
   return begin(tend, head, key, waiting.brief, "wait")
 }
 
-const waitedAll = async (tend: Tend, head: TendyId): Promise<readonly Answer[]> => {
-  const waits = await waitsOf(tend, head)
-  const settling = await Promise.all((await loopKeysOf(tend, head)).map((key) => settled(tend, key)))
+const waitedAll = async (tend: Tend, head: TendyId, waits: ReadonlyMap<string, Waiting>): Promise<readonly Answer[]> => {
   const tickets = await ticketsOf(tend, head)
   const started = await [...waits.values()].reduce<Promise<readonly Answer[]>>(async (before, one) => [...(await before), await waitedOut(tend, head, tickets, waits, one)], Promise.resolve([]))
-  return [...settling, ...started]
+  return started
 }
 
 const looked = async (tend: Tend, keys: readonly string[]): Promise<Outcome> => {
   const head = actsFor(tend.caller)
-  const answers = await keys.filter((key) => key.startsWith(`${head}/`)).reduce<Promise<readonly Answer[]>>(async (before, key) => [...(await before), await lookAt(tend, head, key)], Promise.resolve([]))
-  const waited = await waitedAll(tend, head)
+  const waits = await waitsOf(tend, head)
+  const cursor = `lookFrom/${head}`
+  const from = await tend.store.get(cursor)
+  const loops = keys.filter((key) => key.startsWith(`${head}/`))
+  const at = Math.max(0, loops.indexOf(typeof from === "string" ? from : ""))
+  const order = [...loops.slice(at), ...loops.slice(0, at)]
+  const answers: Answer[] = []
+  const started = tend.world.clock.now()
+  let left: string | null = null
+  for (const key of order) {
+    if (answers.length > 0 && tend.world.clock.now() - started >= 12_000) {
+      left = key
+      break
+    }
+    const answer = await lookAt(tend, head, key)
+    answers.push(answer)
+    if (answer.kind === "done") answers.push(await settled(tend, key))
+  }
+  if (from !== left && (await tend.store.put(cursor, left)).kind !== "written") answers.push(KEPT_NOTHING)
+  const waited = await waitedAll(tend, head, waits)
   return outcomeOf([...answers, ...waited].find((one) => one.kind !== "done") ?? LOOKED)
 }
 

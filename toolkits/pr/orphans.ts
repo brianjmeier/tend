@@ -2,7 +2,7 @@ import { actsFor, tellOnce, text, valueOf, type ArchivedEntry, type ListenerDecl
 
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
-import { allTended, callerOf, tenderOf, tendIfNobody, known, letGoIfNobody, linkOf, nameOf, type Known } from "./tender"
+import { callerOf, tenderOf, tendIfNobody, known, letGoIfNobody, linkOf, nameOf, type Known } from "./tender"
 import { atBound, atBoundWords, byPersonWords, nextFixers, OWES_NOTHING } from "./left"
 import { findings, lapsedOf } from "./owes"
 import { fresh, type PrRef } from "./reads"
@@ -68,7 +68,7 @@ const endedByPerson = (tend: Tend, tending: Tending): ArchivedEntry | null => {
 
 const lookAt = async (tend: Tend, one: Known, rulings: Rulings): Promise<Looked> => {
   const pull = one.tending.pull
-  const found = await fresh(client(tend), pull)
+  const found = await fresh(client(tend), pull, "open")
   if (found.kind === "refused" && found.refusing !== "gone") return { kind: "fault", why: `${linkOf(pull)} could not be read: ${found.why}` }
   if (found.kind === "refused" || found.facts.state !== "open") {
     const dropped = await letGoIfNobody(tend, one.key)
@@ -84,13 +84,22 @@ const lookAt = async (tend: Tend, one: Known, rulings: Rulings): Promise<Looked>
 const orphansIn = async (tend: Tend): Promise<Orphans | null> => {
   const me = callerOf(tend)
   if (me === null) return null
-  const tended = new Set((await allTended(tend)).map((one) => keyOf(one.tended)))
-  const untended = (await known(tend)).filter((one) => one.tending.garden === me && !tended.has(one.key))
+  const untended = (await known(tend)).filter((one) => one.tending.garden === me && tenderOf(tend, one.tending) === null)
   if (untended.length === 0) return null
   const ruled = rulingsOf(tend)
   if (ruled.kind === "refused") return { orphans: [], tells: [], faults: [ruled.refusal.why] }
   const looked: Looked[] = []
-  for (const one of untended) looked.push(await lookAt(tend, one, ruled.rulings))
+  const next = `orphans:next:${me}`
+  const from = await tend.store.get(next)
+  const at = Math.max(0, untended.findIndex((one) => one.key === from))
+  const order = [...untended.slice(at), ...untended.slice(0, at)]
+  const started = tend.world.clock.now()
+  for (const one of order) {
+    if (looked.length > 0 && tend.world.clock.now() - started >= 20_000) break
+    looked.push(await lookAt(tend, one, ruled.rulings))
+  }
+  const left = order[looked.length]?.key ?? null
+  if (from !== left && (await tend.store.put(next, left)).kind !== "written") looked.push({ kind: "fault", why: "pr could not keep which untended pull request to read next" })
   const orphans = looked.flatMap((one) => (one.kind === "orphan" ? [one.orphan] : []))
   const tells = looked.flatMap((one) => (one.kind === "tell" ? [one.tell] : []))
   const faults = looked.flatMap((one) => (one.kind === "fault" ? [one.why] : []))

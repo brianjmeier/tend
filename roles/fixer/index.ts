@@ -18,7 +18,7 @@ export const LANDING_TOLD = "fixer.landing"
 
 export const LOOK_FROM = "fixer.lookFrom"
 
-export const LOOK_STARTS_WITHIN_MS = 20_000
+export const LOOK_STARTS_WITHIN_MS = 15_000
 
 export const OPINIONS_TOLD = "fixer.opinions"
 
@@ -117,7 +117,13 @@ const ownPullRequests = async (tend: Tend): Promise<readonly PullRequest[] | nul
   const tended = valueOf(await tend.call("pr.tended", {}), "tended", list(pullRequest))
   if (tended.kind === "refused") throw new Error(`pr.tended was refused: ${tended.refusal.why}`)
   if (tended.kind !== "value") return null
-  return tended.value.length === 0 ? null : tended.value
+  const ended = await toldOf(tend, ENDED_TOLD)
+  const holds = new Set(tended.value.map((pull) => pull.link))
+  const stillHeld = ended.filter((entry) => holds.has(entry.split(" ")[0]!))
+  if (stillHeld.length !== ended.length && (await tend.store.put(ENDED_TOLD, stillHeld)).kind !== "written") throw new Error("the Fixer could not forget the pull requests it left")
+  const done = new Set(stillHeld.map((entry) => entry.split(" ")[0]!))
+  const active = tended.value.filter((pull) => !done.has(pull.link))
+  return active.length === 0 ? null : active
 }
 
 const fromFirst = (pulls: readonly PullRequest[], from: Json): readonly PullRequest[] => {
@@ -240,12 +246,14 @@ const endedWords = (pull: PullRequest, end: Ended): string => {
 }
 
 const tellEnded = async (tend: Tend, pull: PullRequest, end: Ended): Promise<Outcome> => {
-  if (tend.caller.who.kind !== "tendy" || (end.kind === "closed" && end.toldByItsBlocks)) return SETTLED
+  if (tend.caller.who.kind !== "tendy") return SETTLED
   const entry = `${pull.link} ${end.kind}`
   const told = await toldOf(tend, ENDED_TOLD)
   if (told.includes(entry)) return SETTLED
-  const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: endedWords(pull, end) })
-  if (mailed.kind !== "done") return outcomeOf(mailed)
+  if (end.kind !== "closed" || !end.toldByItsBlocks) {
+    const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: endedWords(pull, end) })
+    if (mailed.kind !== "done") return outcomeOf(mailed)
+  }
   const written = await tend.store.put(ENDED_TOLD, [...told, entry].slice(-TOLD_AT_MOST))
   return written.kind === "written" ? SETTLED : { kind: "failed", refusal: refusal("unreachable", `the Fixer was told ${pull.link} ended, and could not keep that it was told`) }
 }

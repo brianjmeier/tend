@@ -24,6 +24,19 @@ query($owner: String!, $name: String!, $number: Int!, $after: String!) {
   }
 }`
 
+export const PULL_HEAD_QUERY = `
+query($owner: String!, $name: String!, $number: Int!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
+    pullRequest(number: $number) {
+      headRefOid headRefName baseRefName baseRefOid state isDraft mergeable
+      isMergeQueueEnabled mergeQueueEntry { position }
+      commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
+    }
+  }
+}`
+
 export const DETAIL_QUERY = `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
@@ -88,7 +101,7 @@ export type Mergeable = "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
 
 export type PullState = "open" | "closed" | "merged"
 
-const PULL_STATES = { OPEN: "open", CLOSED: "closed", MERGED: "merged" } as const satisfies Readonly<Record<string, PullState>>
+export const PULL_STATES = { OPEN: "open", CLOSED: "closed", MERGED: "merged" } as const satisfies Readonly<Record<string, PullState>>
 
 export type Ci = "green" | "red" | "running"
 
@@ -435,7 +448,25 @@ const thread: Decoder<Thread> = {
   },
 }
 
+export type RawHead = Pick<RawPull, "headRefOid" | "headRefName" | "baseRefName" | "baseRefOid" | "state" | "isDraft" | "mergeable" | "isMergeQueueEnabled" | "mergeQueueEntry" | "commits">
+
+const headFields = {
+  headRefOid: text,
+  headRefName: text,
+  baseRefName: text,
+  baseRefOid: text,
+  state: words<keyof typeof PULL_STATES>(["OPEN", "CLOSED", "MERGED"]),
+  isDraft: flag,
+  mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
+  isMergeQueueEnabled: absentOr(flag, false),
+  mergeQueueEntry: absentOr(queueEntry, null),
+  commits: headCommit,
+}
+
+export const rawHead = shape<RawHead>(headFields)
+
 export const rawPull: Decoder<RawPull> = shape<RawPull>({
+  ...headFields,
   id: absentOr(text, ""),
   number: whole,
   title: text,
@@ -445,21 +476,11 @@ export const rawPull: Decoder<RawPull> = shape<RawPull>({
   authorAssociation: association,
   isCrossRepository: absentOr(flag, false),
   labels: absentOr(nodes(shape<{ readonly name: string }>({ name: text })), []),
-  headRefOid: text,
-  headRefName: text,
-  baseRefName: text,
-  baseRefOid: text,
-  state: words<keyof typeof PULL_STATES>(["OPEN", "CLOSED", "MERGED"]),
   mergedAt: absentOr(text, null),
   mergedBy: absentOr(shape<{ readonly login: string }>({ login: text }), null),
   closedAt: absentOr(text, null),
-  isDraft: flag,
-  mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
   reviewDecision: absentOr(words<Decision>(DECISIONS), null),
-  isMergeQueueEnabled: absentOr(flag, false),
-  mergeQueueEntry: absentOr(queueEntry, null),
   autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
-  commits: headCommit,
   reviewRequests: nodes(shape<{ readonly requestedReviewer: { readonly login: string | null } | null }>({ requestedReviewer: absentOr(shape({ login: absentOr(text, null) }), null) })),
   reviews: paged(review),
   timelineItems: absentOr(paged(dismissal), null),

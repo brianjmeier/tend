@@ -5,9 +5,9 @@ import { garden } from "tend/testing"
 
 import build from "../build/index"
 import github from "../github/index"
-import { answer, detailOf, ends, GRAPHQL, head as pullHead, ok, pull, signedIn, startOf, status, TEND, type Answered } from "../github/fixtures"
+import { answer, detailOf, drive, ends, GRAPHQL, head as pullHead, ok, pull, signedIn, startOf, status, TEND, type Answered } from "../github/fixtures"
 import pr from "../pr/index"
-import { DETAIL_QUERY } from "../github/facts"
+import { PULL_HEAD_QUERY } from "../github/facts"
 import { allSent, graphqlOk } from "../pr/fixtures"
 import { FORKED_PULL } from "../pr/reviewing"
 import review from "../review/index"
@@ -136,6 +136,44 @@ const firstRound = async (loop: ReturnType<typeof loopGarden>, builder: TendyId,
   await loop.look()
   return loop.reviewers().at(-1)!
 }
+
+test("a review look reads the head and checks without the pull request conversation or earlier reviews", async () => {
+  const loop = loopGarden()
+  const builder = await loop.start("shelf", "Build the shelf.")
+  await firstRound(loop, builder)
+  const queries = loop.g.world.http.sent().filter((one) => one.url === GRAPHQL).map((one) => JSON.parse(new TextDecoder().decode(one.body)).query as string)
+  const snapshot = queries.find((query) => query.includes("statusCheckRollup"))
+  expect(snapshot).toContain("headRefOid")
+  expect(snapshot).not.toContain("reviewThreads")
+  expect(snapshot).not.toContain("reviews(")
+  expect(snapshot).not.toContain("comments(")
+})
+
+test("a slow review look continues with the next pull instead of spending a minute on the first ones", async () => {
+  const loop = loopGarden()
+  const first = await loop.start("shelf", "Build a shelf.")
+  const next = await loop.start("desk", "Build a desk.")
+  await loop.handIn(first, "Build the shelf")
+  await loop.handIn(next, "Build the desk")
+  for (const builder of [first, next]) {
+    loop.found(builder)
+    loop.shows(builder)
+  }
+  await loop.look()
+  expect(loop.reviewers()).toHaveLength(2)
+  const { g } = loop
+  const numbers = () => g.world.http.sent().filter((one) => one.url === GRAPHQL).map((one) => JSON.parse(new TextDecoder().decode(one.body))).filter((body) => body.query === PULL_HEAD_QUERY).map((body) => body.variables.number as number)
+  const before = numbers().length
+  g.world.http.respondNever("POST", GRAPHQL)
+  await g.advance(LOOK_MS)
+  const { waited } = await drive(g, g.acted(), 500, 35_000)
+  expect(numbers().slice(before)).toEqual([1])
+  loop.shows(next)
+  loop.shows(first)
+  await g.advance(LOOK_MS - waited)
+  await g.acted()
+  expect(numbers().slice(before)).toEqual([1, 2, 1])
+})
 
 const changesAsked = async (loop: ReturnType<typeof loopGarden>, builder: TendyId, reviewer: TendyId): Promise<void> => {
   await loop.post(reviewer, builder, "changes")
@@ -1268,7 +1306,7 @@ describe("the plan says what waits on what", () => {
     Object.assign(g.world.http, {
       send: async (request: Parameters<typeof send>[0], signal: Parameters<typeof send>[1]) => {
         const query = request.url === GRAPHQL ? (JSON.parse(new TextDecoder().decode(request.body)) as { readonly query: string }).query : null
-        if (drops.length === 0 && query === DETAIL_QUERY) drops.push(await lead.call("review-loop.drop", { key: "jars" }))
+        if (drops.length === 0 && query === PULL_HEAD_QUERY) drops.push(await lead.call("review-loop.drop", { key: "jars" }))
         return send(request, signal)
       },
     })
