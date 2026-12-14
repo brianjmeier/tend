@@ -70,19 +70,36 @@ final class PairingTests: XCTestCase {
     }
     XCTAssertTrue(app.state == .runningForeground)
     assertNoAlerts()
+    func inBackground() -> XCTNSPredicateExpectation {
+      XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+        app.state == .runningBackground || app.state == .runningBackgroundSuspended
+      }, object: nil)
+    }
     XCUIDevice.shared.press(.home)
-    let away = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-      app.state == .runningBackground || app.state == .runningBackgroundSuspended
-    }, object: nil)
-    XCTAssertTrue(XCTWaiter.wait(for: [away], timeout: 8) == .completed)
+    XCTAssertTrue(XCTWaiter.wait(for: [inBackground()], timeout: 8) == .completed)
     stage("app-backgrounded")
     assertNoSystemAlert(system)
     XCUIDevice.shared.system.open(offer.url)
     stage("link-returned")
+    let deadline = ProcessInfo.processInfo.systemUptime + 15
+    var remaining: TimeInterval { max(0, deadline - ProcessInfo.processInfo.systemUptime) }
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: remaining))
+    stage("link-foreground")
+    assertNoAlerts()
+
+    // The original client drains queued URLs on focus. Its first focus can
+    // precede the native open event, so exercise one resume after delivery.
+    XCUIDevice.shared.press(.home)
+    XCTAssertTrue(XCTWaiter.wait(for: [inBackground()], timeout: remaining) == .completed)
+    assertNoSystemAlert(system)
+    app.activate()
+    XCTAssertTrue(remaining > 0 && app.wait(for: .runningForeground, timeout: remaining))
+    stage("offer-resumed")
     assertNoAlerts()
     let page = app.webViews.firstMatch
     let pair = app.buttons["Pair with the computer"].firstMatch
-    XCTAssertTrue(pair.waitForExistence(timeout: 15))
+    XCTAssertTrue(remaining > 0 && pair.waitForExistence(timeout: remaining))
+    XCTAssertTrue(ProcessInfo.processInfo.systemUptime <= deadline)
     stage("offer-visible")
     guard app.state == .runningForeground,
       offer.matches(page.staticTexts.allElementsBoundByAccessibilityElement.map { $0.label })

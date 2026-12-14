@@ -544,7 +544,7 @@ ui_test() {
     -destination "platform=iOS Simulator,id=$udid" "${selection[@]}" \
     -parallel-testing-enabled NO -enableCodeCoverage NO -enablePerformanceTestsDiagnostics NO -collect-test-diagnostics never \
     -resultBundlePath "$scratch/$family-$phase.xcresult" >"$log" 2>&1 || status=$?
-  for marker in runner-started runner-ready test-entered link-verified activating app-active app-backgrounded link-returned offer-visible code-mismatch code-confirmed confirmed offer-dismissed original-board system-alert app-alert synthesis-error element-error automation-error case-passed; do
+  for marker in runner-started runner-ready test-entered link-verified activating app-active app-backgrounded link-returned link-foreground offer-resumed offer-visible code-mismatch code-confirmed confirmed offer-dismissed original-board system-alert app-alert synthesis-error element-error automation-error case-passed; do
     if grep -Fq "TEND_PAIR_STAGE $marker" "$log"; then
       entered=true
       if [[ "$marker" == system-alert || "$marker" == app-alert ]]; then alerted=true; fi
@@ -599,9 +599,10 @@ pair_ios() {
     fail "the $family UI test did not accept the pairing or open an authenticated board stream"
   fi
   rm -f "$config"
-  for marker in link-verified app-backgrounded link-returned offer-visible code-confirmed confirmed offer-dismissed original-board; do
+  for marker in link-verified app-backgrounded link-returned link-foreground offer-resumed offer-visible code-confirmed confirmed offer-dismissed original-board; do
     grep -Fq "TEND_PAIR_STAGE $marker" "$scratch/ui-test.log" || fail "the $family runner did not confirm $marker"
   done
+  is_running "$pid" || fail "the old app restarted while accepting the pairing on $family"
   connected old
   say "the original $family board displayed Amber Grove"
 }

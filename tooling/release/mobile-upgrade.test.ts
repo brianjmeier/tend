@@ -338,12 +338,16 @@ test("the initialized app must receive the system link and show its exact code b
   const swift = readFileSync(resolve(import.meta.dir, "pairing/Pairing.swift"), "utf8")
   const order = [
     "app.activate()", "XCUIDevice.shared.press(.home)", 'stage("app-backgrounded")',
-    "XCUIDevice.shared.system.open(offer.url)", "pair.waitForExistence(timeout: 15)",
+    "XCUIDevice.shared.system.open(offer.url)", 'stage("link-foreground")',
+    'stage("offer-resumed")', "pair.waitForExistence(timeout: remaining)",
     "offer.matches", 'stage("code-confirmed")', "pair.tap()",
     'stage("confirmed")', 'stage("original-board")',
   ].map(item => swift.indexOf(item))
   expect(order.every(index => index >= 0)).toBe(true)
   expect(order).toEqual([...order].sort((a, b) => a - b))
+  expect(swift.match(/system\.open\(offer.url\)/g)).toHaveLength(1)
+  expect(swift.match(/XCUIDevice.shared.press\(\.home\)/g)).toHaveLength(2)
+  expect(swift).toContain("let deadline = ProcessInfo.processInfo.systemUptime + 15")
   expect(swift.match(/\.tap\(\)/g)).toHaveLength(1)
   expect(swift).toContain("!system.alerts.firstMatch.exists")
   expect(swift).toContain("!app.alerts.firstMatch.exists")
@@ -499,24 +503,28 @@ test("boot failure cannot run the app or leave the scratch owner waiting forever
   expect(result.log).not.toContain("unexpected-install")
 })
 
-test("an authenticated stream and a rendered board cannot substitute for matching the offer code", () => {
-  const result = probe(`
-    scratch="$TMPDIR"
-    family=iPad
-    udid=fixture
-    mkdir -p "$scratch/tests/Build/Products" "$scratch/iPad"
-    touch "$scratch/tests/Build/Products/fixture.xctestrun"
-    printf paired >"$scratch/iPad/old.connected"
-    printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
-    chmod 700 "$scratch/mobile-ios"
-    start_peer() { :; }
-    bounded() {
-      for milestone in link-verified app-backgrounded link-returned offer-visible confirmed offer-dismissed original-board; do
-        echo "TEND_PAIR_STAGE $milestone"
-      done
-    }
-    pair_ios
-  `)
-  expect(result.code).toBe(1)
-  expect(result.log).toContain("did not confirm code-confirmed")
+test("a stream and rendered board require foreground arrival, a resumed offer and the original process", () => {
+  for (const missing of ["link-foreground", "offer-resumed", "code-confirmed", "pid"]) {
+    const result = probe(`
+      scratch="$TMPDIR"
+      family=iPad
+      udid=fixture
+      pid=123
+      mkdir -p "$scratch/tests/Build/Products" "$scratch/iPad"
+      touch "$scratch/tests/Build/Products/fixture.xctestrun"
+      printf paired >"$scratch/iPad/old.connected"
+      printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
+      chmod 700 "$scratch/mobile-ios"
+      start_peer() { :; }
+      is_running() { [[ "${missing}" != pid ]]; }
+      bounded() {
+        for milestone in link-verified app-backgrounded link-returned link-foreground offer-resumed offer-visible code-confirmed confirmed offer-dismissed original-board; do
+          if [[ "$milestone" != "${missing}" ]]; then echo "TEND_PAIR_STAGE $milestone"; fi
+        done
+      }
+      pair_ios
+    `)
+    expect(result.code).toBe(1)
+    expect(result.log).toContain(missing === "pid" ? "old app restarted" : "did not confirm " + missing)
+  }
 })
