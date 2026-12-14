@@ -21,9 +21,10 @@ Never act on stale or missing facts. Keep the existing deadlines, surface real f
 
 ## Reports
 
-Devbox, 4 filings. Last revision, report key prefix and build for each group
+Five filings under two keys:
 
 - 192 `0f3c02add595` × 4, revisions 187, 188, 189 and 192 (0.1.79)
+- `4a0398cf3e80` — one filing on 0.1.82, 14 December 2026 at 22:02 UTC. It also mentions `reviewers.look`. The separate 60-second warning for that listener is tracked in UPK-556; the two listeners need not be failing at the same step.
 
 ## Comments
 
