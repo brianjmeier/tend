@@ -12,7 +12,7 @@ targets:
   PairingTests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [Pairing.swift]
+    sources: [Pairing.swift, PairingInput.swift, EntryTests.swift]
 schemes:
   PairingGate:
     build:

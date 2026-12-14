@@ -535,12 +535,14 @@ ui_test() {
   local watchdog="$scratch/$family-$phase.deadline" status=0 started=$SECONDS marker entered=false
   local epoch elapsed
   epoch=$(date +%s)
+  local selection=("-only-testing:PairingTests/PairingTests/$method")
+  if [[ "$phase" == preflight ]]; then selection+=("-only-testing:PairingTests/EntryTests"); fi
   say "$family $phase: starting the UI runner"
   UI_WATCHDOG=$watchdog bounded 180 xcodebuild test-without-building -xctestrun "$spec" \
-    -destination "platform=iOS Simulator,id=$udid" -only-testing:"PairingTests/PairingTests/$method" \
+    -destination "platform=iOS Simulator,id=$udid" "${selection[@]}" \
     -parallel-testing-enabled NO -enableCodeCoverage NO -enablePerformanceTestsDiagnostics NO -collect-test-diagnostics never \
     -resultBundlePath "$scratch/$family-$phase.xcresult" >"$log" 2>&1 || status=$?
-  for marker in runner-started runner-ready test-entered activating app-active field-found typing input-mismatch input-verified submitted offer-visible confirmed offer-dismissed original-board system-alert app-alert case-passed; do
+  for marker in runner-started runner-ready test-entered activating app-active field-found typing first-character input-stalled input-mismatch input-verified submitted offer-visible confirmed offer-dismissed original-board system-alert app-alert case-passed; do
     if grep -Fq "TEND_PAIR_STAGE $marker" "$log"; then
       entered=true
       elapsed=$(awk -v marker="$marker" -v start="$epoch" '
@@ -640,7 +642,7 @@ run_ios() {
   trap 'exit 130' INT TERM
   bounded 300 xcrun swiftc -O -o "$scratch/mobile-ios" "$here/mobile-ios.swift" >"$scratch/swiftc.log" 2>&1 || fail "the simulator helper did not build: $(tail -n 5 "$scratch/swiftc.log" | tr '\n' ' ')"
   mkdir "$scratch/ui"
-  cp "$here/pairing/"{Pairing.swift,project.yml} "$scratch/ui/"
+  cp "$here/pairing/"{Pairing.swift,PairingInput.swift,EntryTests.swift,project.yml} "$scratch/ui/"
   (cd "$scratch/ui" && xcodegen generate && xcodebuild -quiet -project PairingGate.xcodeproj -scheme PairingGate \
      -derivedDataPath "$scratch/tests" -destination 'generic/platform=iOS Simulator' build-for-testing) >"$scratch/build-ui.log" 2>&1 ||
      fail "the iOS UI tests did not build: $(tail -n 6 "$scratch/build-ui.log")"
