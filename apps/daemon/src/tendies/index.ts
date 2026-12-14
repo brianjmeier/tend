@@ -1823,7 +1823,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       const rest = new Map(snoozed)
       rest.delete(garden)
       const ids = placedBack(garden, back)
-      const after = ids.slice(0, ids.indexOf(garden)).filter((id) => id !== backyardId && liveParentOf(id) === back.parent).at(-1) ?? null
+      const after = earlierOf(ids, garden, back.parent, liveParentOf).find((id) => id !== backyardId) ?? null
       const waking: Awoke = { grown: garden, id: one.id, until: one.until, woke: at(), parent: back.parent, after, grewIn: one.place.parent, ...told(one) }
       await commitRoster(rest, null, ids, [{ ...entry, parent: back.parent }], waking)
       return { kind: "woken", snoozed: one, woken: waking }

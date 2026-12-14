@@ -55,7 +55,6 @@ const CHECK_MS = 5 * 60_000
 
 const LATE_MS = 60_000
 
-
 export const insideWords = (name: string): string => `${name} is snoozed, so a proposal would wait unseen until it wakes: ask the person with messages.ask, which reaches them at the wake.`
 
 export const awakeWords = (name: string): string => `${name} is awake`
@@ -74,9 +73,11 @@ export const lapsedWords = (name: string, when: string): string => `Your proposa
 
 export const lateWords = (woke: string, due: string, down: boolean): string => `It woke at ${woke}; its time was ${due}${down ? " while Tend was not running" : ""}.`
 
-export const backInWords = (into: string, after: string | null): string => `It is back in ${into}, ${after === null ? "first" : `after ${after}`}.`
+const placedWords = (into: string, after: string | null): string => `back in ${into}, ${after === null ? "first" : `after ${after}`}.`
 
-export const grewEndedWords = (grew: string, into: string, after: string | null): string => `${grew} had ended, so it is back in ${into}, ${after === null ? "first" : `after ${after}`}.`
+export const backInWords = (into: string, after: string | null): string => `It is ${placedWords(into, after)}`
+
+export const grewEndedWords = (grew: string, into: string, after: string | null): string => `${grew} had ended, so it is ${placedWords(into, after)}`
 
 export const snoozesOn = (options: SnoozesOptions): Snoozer => {
   const { clock, ids, writer, roster, joined, grownAbove, zone, report } = options
