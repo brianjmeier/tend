@@ -38,6 +38,8 @@ test("all architecture, OS, real remote desktop, linked and phone tests block pu
   expect(runs("linux")).toContain("linux-runtime.sh")
   expect(runs("remote")).toContain("remote-upgrade.sh")
   expect(runs("android")).toContain("android-upgrade.sh rehearse")
+  expect(runs("android")).not.toContain("system-images;")
+  expect(runs("signed-android")).toContain("system-images;android-35;google_apis;x86_64")
   expect(runs("ios")).toContain("ios-upgrade.sh")
   expect(jobs.mobile!.uses).toBe("./.github/workflows/phone-beta.yml")
   expect(runs("testflight")).toContain("--upload-app")

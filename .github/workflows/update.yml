@@ -176,7 +176,8 @@ jobs:
           echo "GRADLE_USER_HOME=$GRADLE_USER_HOME" >> "$GITHUB_ENV"
       - run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" emulator "system-images;android-35;google_apis;x86_64"
+          df -h "$RUNNER_TEMP"
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
           export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
