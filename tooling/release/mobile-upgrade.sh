@@ -69,6 +69,45 @@ token() { od -An -tx1 -N"$1" /dev/urandom | tr -d ' \n'; }
 
 heading='Pair this [A-Za-z]+ with Tend'
 
+expect_number() {
+  local platform_name=$1 which=$2 actual=$3 expected
+  [[ "${OLD_NUMBER:-}" =~ ^[1-9][0-9]{0,9}$ && "${BUILD_NUMBER:-}" =~ ^[1-9][0-9]{0,9}$ ]] || refuse "OLD_NUMBER and BUILD_NUMBER are required positive decimals"
+  (( BUILD_NUMBER > OLD_NUMBER )) || refuse "the requested build numbers must increase"
+  if [[ "$which" == old ]]; then expected=$OLD_NUMBER; else expected=$BUILD_NUMBER; fi
+  [[ "$actual" == "$expected" ]] || refuse "$which $platform_name build number $actual differs from $expected"
+}
+
+android_tls=""
+peer_pid=""
+stop_peer() {
+  if [[ -n "$peer_pid" ]]; then
+    kill -TERM "$peer_pid" >/dev/null 2>&1 || true
+    wait "$peer_pid" || true
+    peer_pid=""
+  fi
+}
+
+peer_wrote() {
+  kill -0 "$peer_pid" 2>/dev/null || fail "pairing fixture stopped: $(tail -n 4 "$scratch/peer.log")"
+  [[ -s "$peer/$1" ]]
+}
+
+start_peer() {
+  local step=$1
+  bun "$here/mobile-peer.ts" "$peer" "$step" "$android_tls" >"$scratch/peer.log" 2>&1 &
+  peer_pid=$!
+  poll 45 peer_wrote "$step.ready" || fail "the $step pairing fixture did not become ready"
+}
+
+connected() {
+  poll 75 peer_wrote "$1.connected" || fail "$1 launch did not authenticate and open the board stream"
+  if [[ "$1" == new ]]; then
+    cmp -s "$peer/old.connected" "$peer/new.connected" || fail "the device identity changed"
+  fi
+  say "$1 launch authenticated the paired device and opened its board stream"
+}
+
+
 # ---------------------------------------------------------------- Android
 
 badging_of() {
@@ -95,11 +134,14 @@ android_preflight() {
   package=$(package_field "$was" name)
   [[ "$package" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]] || refuse "the old build names no package"
   [[ "$(package_field "$now" name)" == "$package" ]] || refuse "the new build is $(package_field "$now" name), not $package"
+  [[ "$package" == dev.tend.window ]] || refuse "unexpected Android application identifier"
   [[ "$(package_field "$was" versionName)" == "$old_version" ]] || refuse "the old build says it is $(package_field "$was" versionName), not $old_version"
   [[ "$(package_field "$now" versionName)" == "$new_version" ]] || refuse "the new build says it is $(package_field "$now" versionName), not $new_version"
   old_code=$(package_field "$was" versionCode) new_code=$(package_field "$now" versionCode)
   [[ "$old_code" =~ ^[1-9][0-9]{0,9}$ && "$new_code" =~ ^[1-9][0-9]{0,9}$ ]] || refuse "a build has no version code"
   (( new_code > old_code )) || refuse "the new version code $new_code is not above the old $old_code"
+  expect_number Android old "$old_code"
+  expect_number Android new "$new_code"
   local which badging abis
   for which in old new; do
     if [[ $which == old ]]; then badging=$was; else badging=$now; fi
@@ -109,6 +151,7 @@ android_preflight() {
   old_activity=$(sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p" <<<"$was")
   new_activity=$(sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p" <<<"$now")
   [[ -n "$old_activity" && -n "$new_activity" ]] || refuse "a build has no launcher activity"
+  [[ "$old_activity" == "$package.MainActivity" && "$new_activity" == "$package.MainActivity" ]] || refuse "unexpected launcher activity"
   local signed_old signed_new
   signed_old=$(certificates_of "$old") signed_new=$(certificates_of "$new")
   [[ -n "$signed_old" && "$signed_old" == "$signed_new" ]] || refuse "the two builds are not signed by the same certificate"
@@ -132,6 +175,7 @@ adb_server=""
 android_cleanup() {
   local status=$?
   set +e
+  stop_peer
   if [[ -n "$avd" ]]; then
     [[ -n "$emulator_pid" ]] && kill -TERM "$emulator_pid" >/dev/null 2>&1
     pkill -TERM -f -- "-avd $avd" >/dev/null 2>&1
@@ -199,16 +243,85 @@ launch_android() {
   ensure_owned
   started=$(on_device shell am start -W -n "$package/$activity")
   [[ "$started" == *"Status: ok"* ]] || fail "the $which app did not start: $started"
-  poll 120 ui_says_ready || fail "the $which app never showed its pairing page; the screen said: $(ui_texts)"
   pid=$(on_device shell pidof "$package")
-  [[ "$pid" =~ ^[0-9]+$ ]] || fail "the $which app is not running after its page showed"
+  [[ "$pid" =~ ^[0-9]+$ ]] || fail "the $which app is not running"
+  ensure_owned
+  # Release APKs reject cleartext. Only the disposable Tend process sees the test server certificate.
+  [[ "$(on_device shell cat "/proc/$pid/comm")" == *"tend.window" ]] || fail "the test app process changed"
+  [[ "$(on_device shell readlink "/proc/$pid/ns/mnt")" != "$(on_device shell readlink /proc/1/ns/mnt)" ]] || fail "expected a private mount namespace"
+  on_device shell "toybox nsenter -t $pid -m -- mount -o bind /data/local/tmp/tend-local /apex/com.android.conscrypt/cacerts"
+  if [[ "$which" == old ]]; then
+    poll 120 ui_says_ready || fail "the old app never showed its pairing page; the screen said: $(ui_texts)"
+  else
+    start_peer new
+    connected new
+  fi
   [[ "$(on_device shell dumpsys window | grep -E 'mCurrentFocus=')" == *"$package"* ]] || fail "the $which app is not the focused window"
-  ui_says_ready || fail "the $which app's pairing page went away"
+  if [[ "$which" == old ]]; then ui_says_ready || fail "the old app lost its pairing page"; fi
   [[ "$(on_device shell pidof "$package")" == "$pid" ]] || fail "the $which app restarted while its page showed"
-  say "the $which app shows its pairing page in process $pid"
+  say "the $which app is in the foreground in process $pid"
+}
+
+pair_button() {
+  on_device shell uiautomator dump /data/local/tmp/tend-upgrade-ui.xml >/dev/null 2>&1 || return 1
+  on_device exec-out cat /data/local/tmp/tend-upgrade-ui.xml >"$scratch/ui.xml" 2>/dev/null || return 1
+  python3 - "$scratch/ui.xml" "$package" >"$scratch/point" <<'PYTHON'
+import re, sys, xml.etree.ElementTree as ET
+for item in ET.parse(sys.argv[1]).iter("node"):
+    if item.get("package") == sys.argv[2] and "Pair with the computer" in (item.get("text"), item.get("content-desc")):
+        x, y, right, bottom = map(int, re.findall(r"\d+", item.attrib["bounds"]))
+        if right > x and bottom > y:
+            print((x + right) // 2, (y + bottom) // 2)
+            sys.exit(0)
+sys.exit(1)
+PYTHON
+}
+
+pair_android() {
+  local x y port link
+  peer=$scratch/android
+  start_peer old
+  port=$(cat "$peer/port")
+  link=$(cat "$peer/link")
+  ensure_owned
+  on_device reverse "tcp:$port" "tcp:$port" >/dev/null
+  on_device shell "am start -W -a android.intent.action.VIEW -d '$link' -n '$package/$old_activity'" >/dev/null
+  poll 45 pair_button || fail "the old app did not offer to pair"
+  read -r x y <"$scratch/point"
+  on_device shell input tap "$x" "$y"
+  connected old
+  sleep 2
 }
 
 is_stopped() { [[ -z "$(on_device shell pidof "$package" || true)" ]]; }
+
+prepare_tls() {
+  local tls="$scratch/tls" hash
+  mkdir -m 700 "$tls"
+  (
+    cd "$tls"
+    cat >leaf.cnf <<'CNF'
+[req]
+distinguished_name = dn
+prompt = no
+[dn]
+CN = 127.0.0.1
+[server]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName = IP:127.0.0.1
+CNF
+    openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out leaf.pem -days 1 -sha256 -config leaf.cnf -extensions server >/dev/null 2>&1
+  )
+  hash=$(openssl x509 -subject_hash_old -in "$tls/leaf.pem" -noout)
+  [[ "$hash" =~ ^[a-f0-9]{8}$ ]] || fail "invalid ephemeral certificate"
+  ensure_owned
+  on_device shell "mkdir -p /data/local/tmp/tend-local && chmod 755 /data/local/tmp/tend-local"
+  on_device push "$tls/leaf.pem" "/data/local/tmp/tend-local/$hash.0" >/dev/null
+  on_device shell "chmod 644 /data/local/tmp/tend-local/$hash.0 && chcon -R u:object_r:system_file:s0 /data/local/tmp/tend-local"
+  android_tls=$tls
+}
 
 run_android() {
   android_preflight
@@ -269,22 +382,20 @@ EOF
   on_device shell wm dismiss-keyguard >/dev/null
   for scale in window_animation_scale transition_animation_scale animator_duration_scale; do on_device shell settings put global "$scale" 0 >/dev/null; done
 
+  prepare_tls
   local installed
   installed=$(on_device install --no-streaming "$old")
   [[ "$installed" == *Success* ]] || fail "the old app did not install: $installed"
   expect_installed "$old" "$old_version" "$old_code"
   launch_android "$old_activity" old
+  pair_android
 
-  local sentinel was_first was_updated was_data was_uid was_inode was_entries
-  sentinel=$(token 16)
-  on_device shell "mkdir -p '$state_data/files' && printf %s '$sentinel' > '$state_data/files/tend-upgrade-sentinel' && chown $state_uid:$state_uid '$state_data/files' '$state_data/files/tend-upgrade-sentinel' && restorecon -R '$state_data/files'" >/dev/null
+  local was_first was_updated was_data was_uid was_inode was_entries
   state_of
   was_first=$state_first was_updated=$state_updated was_data=$state_data was_uid=$state_uid was_inode=$state_inode was_entries=$state_entries
-  [[ "$(on_device shell cat "$was_data/files/tend-upgrade-sentinel")" == "$sentinel" ]] || fail "the sentinel was not written into the old app's data"
-  say "the old app's data holds a sentinel beside: $(tr '\n' ' ' <<<"$was_entries")"
-
   on_device shell am force-stop "$package" >/dev/null
   poll 30 is_stopped || fail "the old app did not stop"
+  stop_peer
   ensure_owned
   installed=$(on_device install -r --no-streaming "$new")
   [[ "$installed" == *Success* ]] || fail "the new app did not install over the old one: $installed"
@@ -297,7 +408,6 @@ EOF
     [[ -z "$entry" ]] || grep -qxF "$entry" <<<"$state_entries" || fail "$entry was lost from the app's data across the update"
   done <<<"$was_entries"
   launch_android "$new_activity" new
-  [[ "$(on_device shell cat "$was_data/files/tend-upgrade-sentinel")" == "$sentinel" ]] || fail "the new app's first start lost the old app's data"
   say "passed: $package $old_version ($old_code) updated in place to $new_version ($new_code) with its data, user and signature kept"
 }
 
@@ -312,9 +422,11 @@ ios_preflight() {
   bundle=$(plist "$old" CFBundleIdentifier raw || true)
   [[ "$bundle" =~ ^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)+$ ]] || refuse "the old build names no bundle identifier"
   [[ "$(plist "$new" CFBundleIdentifier raw || true)" == "$bundle" ]] || refuse "the new build is $(plist "$new" CFBundleIdentifier raw || true), not $bundle"
+  [[ "$bundle" == dev.tend.window ]] || refuse "unexpected iOS application identifier"
   for which in old new; do
     if [[ $which == old ]]; then build=$old version=$old_version; else build=$new version=$new_version; fi
     [[ "$(plist "$build" CFBundleShortVersionString raw || true)" == "$version" ]] || refuse "the $which build says it is $(plist "$build" CFBundleShortVersionString raw || true), not $version"
+    expect_number iOS "$which" "$(plist "$build" CFBundleVersion raw || true)"
     [[ "$(plist "$build" CFBundleSupportedPlatforms json || true)" == *'"iPhoneSimulator"'* ]] || refuse "the $which build is not made for the iOS simulator"
     [[ "$(plist "$build" UIDeviceFamily json | tr -d ' \n' || true)" =~ ^\[(1,2|2,1)\]$ ]] || refuse "the $which build does not run on both iPhone and iPad"
     [[ -f "$build/$(plist "$build" CFBundleExecutable raw || true)" ]] || refuse "the $which build has no executable"
@@ -327,15 +439,17 @@ devices=""
 ios_cleanup() {
   local status=$?
   set +e
-  if [[ -n "$devices" ]]; then
-    bounded 120 xcrun simctl --set "$scratch/devices" shutdown all >/dev/null 2>&1
-    bounded 120 xcrun simctl --set "$scratch/devices" delete all >/dev/null 2>&1
-  fi
+  stop_peer
+  local owned
+  for owned in $devices; do
+    bounded 120 xcrun simctl shutdown "$owned" >/dev/null 2>&1
+    bounded 120 xcrun simctl delete "$owned" >/dev/null 2>&1
+  done
   drop_scratch
   exit "$status"
 }
 
-sim() { bounded 300 xcrun simctl --set "$scratch/devices" "$@"; }
+sim() { bounded 300 xcrun simctl "$@"; }
 
 page_reads() {
   sim io "$udid" screenshot --type=png "$scratch/screen.png" >/dev/null 2>&1 || return 1
@@ -350,7 +464,15 @@ installed_app() {
   local app
   app=$(sim get_app_container "$udid" "$bundle" app)
   [[ "$(plist "$app" CFBundleShortVersionString raw)" == "$1" ]] || fail "$family holds $bundle $(plist "$app" CFBundleShortVersionString raw), not $1"
-  installed_executable=$app/$(plist "$app" CFBundleExecutable raw)
+  expect_number iOS "$2" "$(plist "$app" CFBundleVersion raw || true)"
+  local source=$old file
+  if [[ "$2" == new ]]; then source=$new; fi
+  [[ "$(plist "$app" CFBundleIdentifier raw)" == "$bundle" ]] || fail "the installed application identifier changed"
+  for file in "$executable" "$executable.debug.dylib"; do
+    if [[ -e "$source/$file" || -e "$app/$file" ]]; then
+      cmp -s "$source/$file" "$app/$file" || fail "$family installed bytes differ for $file"
+    fi
+  done
 }
 
 launch_ios() {
@@ -358,42 +480,53 @@ launch_ios() {
   launched=$(sim launch "$udid" "$bundle")
   [[ "$launched" =~ ^$bundle:\ ([0-9]+)$ ]] || fail "the $which app did not launch on $family: $launched"
   pid=${BASH_REMATCH[1]}
-  poll 180 page_reads || fail "the $which app never showed its pairing page on $family; the screen said: $(tr '\n' ' ' <"$scratch/screen.txt" 2>/dev/null)"
-  is_running "$pid" || fail "the $which app is not running on $family after its page showed"
-  page_reads || fail "the $which app's pairing page went away on $family"
-  is_running "$pid" || fail "the $which app stopped on $family while its page showed"
-  say "the $which app shows its pairing page on $family in process $pid"
+  if [[ "$which" == old ]]; then
+    poll 180 page_reads || fail "the old app never showed its pairing page on $family"
+    page_reads || fail "the old app lost its pairing page on $family"
+  else
+    connected new
+  fi
+  is_running "$pid" || fail "the $which app stopped on $family"
+  say "the $which app is running on $family in process $pid"
+}
+
+pair_ios() {
+  peer=$scratch/$family
+  start_peer old
+  local spec
+  spec=("$scratch/tests/Build/Products/"*.xctestrun)
+  [[ ${#spec[@]} == 1 && -f "${spec[0]}" ]] || fail "no single pairing UI test configuration"
+  plutil -replace PairingTests.EnvironmentVariables.TEND_TEST_LINK -string "$(cat "$peer/link")" "${spec[0]}"
+  bounded 180 xcodebuild test-without-building -xctestrun "${spec[0]}" -destination "platform=iOS Simulator,id=$udid" \
+    -parallel-testing-enabled NO -resultBundlePath "$scratch/$family.xcresult" >"$scratch/ui-test.log" 2>&1 ||
+    fail "the $family UI test did not accept the pairing: $(tail -n 15 "$scratch/ui-test.log")"
+  connected old
 }
 
 run_ios_device() {
   family=$1
-  local pair runtime type data sentinel
+  local pair runtime type
   pair=$("$scratch/mobile-ios" pick "$scratch/runtimes.json" "$family") || fail "no simulator offers an $family"
   runtime=${pair% *} type=${pair#* }
-  udid=$(sim create "tend-upgrade-$family" "$type" "$runtime") || fail "the $family simulator was not made"
+  udid=$(sim create "tend-upgrade-$family-$(token 6)" "$type" "$runtime") || fail "the $family simulator was not made"
+  [[ "$udid" =~ ^[A-Fa-f0-9-]{36}$ ]] || fail "no disposable simulator identifier"
   devices="$devices $udid"
   say "booting $family ($type on $runtime) as $udid"
   sim boot "$udid" >/dev/null
   sim bootstatus "$udid" -b >/dev/null || fail "$family did not boot"
 
   sim install "$udid" "$old" || fail "the old app did not install on $family"
-  installed_app "$old_version"
+  installed_app "$old_version" old
   launch_ios old
-  data=$(sim get_app_container "$udid" "$bundle" data)
-  [[ -d "$data" ]] || fail "the old app has no data container on $family"
-  sentinel=$(token 16)
-  mkdir -p "$data/Library"
-  printf '%s' "$sentinel" >"$data/Library/tend-upgrade-sentinel"
-  sim terminate "$udid" "$bundle" >/dev/null
+  pair_ios
+  sim terminate "$udid" "$bundle" >/dev/null 2>&1 || is_gone "$pid" || fail "old app did not terminate"
   poll 30 is_gone "$pid" || fail "the old app did not stop on $family"
-
+  stop_peer
   sim install "$udid" "$new" || fail "the new app did not install over the old one on $family"
-  installed_app "$new_version"
-  [[ "$(sha256_of "$installed_executable")" == "$(sha256_of "$new/$executable")" ]] || fail "the installed executable on $family is not the new build's"
-  data=$(sim get_app_container "$udid" "$bundle" data)
-  [[ "$(cat "$data/Library/tend-upgrade-sentinel" 2>/dev/null)" == "$sentinel" ]] || fail "the old app's data did not survive the update on $family"
+  installed_app "$new_version" new
+  start_peer new
   launch_ios new
-  [[ "$(cat "$data/Library/tend-upgrade-sentinel" 2>/dev/null)" == "$sentinel" ]] || fail "the new app's first start lost the old app's data on $family"
+  stop_peer
   sim terminate "$udid" "$bundle" >/dev/null
   sim shutdown "$udid" >/dev/null
   sim delete "$udid" >/dev/null
@@ -407,7 +540,11 @@ run_ios() {
   trap ios_cleanup EXIT
   trap 'exit 130' INT TERM
   bounded 300 xcrun swiftc -O -o "$scratch/mobile-ios" "$here/mobile-ios.swift" >"$scratch/swiftc.log" 2>&1 || fail "the simulator helper did not build: $(tail -n 5 "$scratch/swiftc.log" | tr '\n' ' ')"
-  mkdir "$scratch/devices"
+  mkdir "$scratch/ui"
+  cp "$here/pairing/"{Pairing.swift,project.yml} "$scratch/ui/"
+  (cd "$scratch/ui" && xcodegen generate && xcodebuild -quiet -project PairingGate.xcodeproj -scheme PairingGate \
+     -derivedDataPath "$scratch/tests" -destination 'generic/platform=iOS Simulator' build-for-testing) >"$scratch/build-ui.log" 2>&1 ||
+     fail "the iOS UI tests did not build: $(tail -n 6 "$scratch/build-ui.log")"
   sim list runtimes --json >"$scratch/runtimes.json" || fail "the simulator's runtimes could not be listed"
   run_ios_device iPhone
   run_ios_device iPad

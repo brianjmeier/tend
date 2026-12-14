@@ -2,18 +2,25 @@
 set -euo pipefail
 : "${BASE_DIR:?}" "${CURRENT:?}" "${VERSION:?}" "${OLD_NUMBER:?}" "${BUILD_NUMBER:?}"
 
+here=$(cd "$(dirname "$0")" && pwd)
+
 # The simulator CLI otherwise gives both apps version 1.0.0. Use the same version and
 # bundle number inputs as the distribution build, before Xcode generates the project.
 build_sim() (
   cd "$1"
   config=native/shell/tauri.ios.conf.json
   saved=$(mktemp)
+  log=$(mktemp)
   cp "$config" "$saved"
-  trap 'cp "$saved" "$config"; rm -f "$saved"' EXIT
+  trap 'cp "$saved" "$config"; rm -f "$saved" "$log"' EXIT
   jq --arg version "$2" --arg number "$3" '.version=$version | .bundle.iOS.bundleVersion=$number' "$saved" > "$config"
-  bun run build:phone-sim
+  if ! bun run build:phone-sim 2>&1 | tee "$log"; then
+    grep -qE 'Xcode Simulator SDK [0-9.]+ is not installed' "$log" || exit 1
+    xcrun --sdk iphonesimulator --show-sdk-path
+    bash "$here/ios-simulator.sh" "$2" "$3"
+  fi
 )
 build_sim "$BASE_DIR" "$CURRENT" "$OLD_NUMBER"
 build_sim "$PWD" "$VERSION" "$BUILD_NUMBER"
 app=native/shell/gen/apple/build/arm64-sim/Tend.app
-bash tooling/release/mobile-upgrade.sh ios "$BASE_DIR/$app" "$PWD/$app" "$CURRENT" "$VERSION"
+bash "$here/mobile-upgrade.sh" ios "$BASE_DIR/$app" "$PWD/$app" "$CURRENT" "$VERSION"
