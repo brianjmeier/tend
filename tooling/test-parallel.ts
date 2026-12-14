@@ -28,7 +28,7 @@ const runOf = (word: string | undefined): Run => {
 }
 
 export const batches = (use: Machine["use"], args: readonly string[]): readonly (readonly string[])[] => {
-  if (use === "shared" || !args.includes("./apps") || !args.includes("./tests")) return [args]
+  if (use === "shared" || !args.includes("./apps") || !args.includes("./tests") || args.some((arg) => arg.includes("tests/tracer"))) return [args]
   return [args.filter((arg) => arg !== "./tests"), args.filter((arg) => !arg.startsWith("./") || arg === "./tests")]
 }
 

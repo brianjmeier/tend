@@ -134,8 +134,7 @@ const told = async (root: string): Promise<Seen> => {
     const person = { PATH: "/usr/bin:/bin", HOME: root, BUN_BE_BUN: "1" }
     const typeCheck = (): Promise<Ran> => ran([`${app}/tend-daemon`, `.tend/sdk/${TSC}`, "-p", "."], own, person)
     const testRun = (): Promise<Ran> => ran([`${app}/tend-daemon`, "test"], own, person)
-    const typed = await typeCheck()
-    const tested = await testRun()
+    const [typed, tested] = await Promise.all([typeCheck(), testRun()])
     await writeFile(`${own}/toolkits/lamp/index.ts`, LAMP('"yes"'))
     const mistyped = await typeCheck()
     await writeFile(`${own}/toolkits/lamp/index.ts`, LAMP("true"))

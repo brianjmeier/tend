@@ -277,9 +277,11 @@ const run = async () => {
 const sized = (width, height) => window.__TAURI_INTERNALS__.invoke("daemon_call", { name: "seal.size", body: JSON.stringify({ width, height }) })
 
 const laidOut = async () => {
-  const checks = await stepped("the layout bed", () => tendFraming.measureLaidOut(sized, (line) => row(0, "the layout bed drew the page", "tried", line)))
+  const checks = await stepped("the layout bed", () => tendFraming.measureLaidOut(sized, (line) => row(0, "the layout bed drew the page", "tried", line), LAYOUT_SIZE))
   checks.forEach((check, at) => {
-    row(at + 1, check.rule, check.found.length === 0 ? "blocked" : "tried", check.found.length === 0 ? check.seen : `${check.found.length} found, each in a row of its own`)
+    if (LAYOUT_SIZE === null || check.measured > 0 || check.found.length > 0) {
+      row(at + 1, check.rule, check.found.length === 0 ? "blocked" : "tried", check.found.length === 0 ? check.seen : `${check.found.length} found, each in a row of its own`)
+    }
     for (const one of check.found) row(at + 1, check.rule, "reached", one)
   })
   rows.push(stepsRow())
