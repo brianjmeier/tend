@@ -474,10 +474,14 @@ test("boot failure cannot run the app or leave the scratch owner waiting forever
   expect(result.log).not.toContain("unexpected-install")
 })
 
-test("the initial web field receives keyboard focus before any input and native XCTest errors stay failures", () => {
+test("typing requires simultaneous focus and a visible software keyboard within the original field deadline", () => {
   const testCase = readFileSync(resolve(import.meta.dir, "pairing/Pairing.swift"), "utf8")
-  const order = ["field.tap()", "$0.hasFocus", 'stage("focus-ready")', 'stage("first-type-started")', "field.typeText(part)", 'stage("first-type-returned")', 'stage("first-character")'].map(item => testCase.indexOf(item))
+  const order = ["field.tap()", "$0.hasFocus", "keyboard.exists", "keyboard.frame.intersection(app.frame)", "key.exists && key.isEnabled", "readiness == .ready", "deadline - ProcessInfo.processInfo.systemUptime", 'stage("focus-ready")', 'stage("keyboard-shown")', 'stage("typing")', 'stage("first-type-started")', "field.typeText(part)", 'stage("first-type-returned")', 'stage("first-character")'].map(item => testCase.indexOf(item))
   expect(order.every(index => index >= 0)).toBe(true)
   expect(order).toEqual([...order].sort((a, b) => a - b))
   expect(testCase).toContain("super.record(issue)")
+  expect(testCase).toContain("let deadline = ProcessInfo.processInfo.systemUptime + 20")
+  expect(testCase).toContain("timeout: left")
+  expect(testCase.match(/field\.tap\(\)/g)).toHaveLength(1)
+  expect(testCase).not.toContain("key.tap()")
 })

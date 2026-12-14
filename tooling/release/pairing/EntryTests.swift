@@ -1,6 +1,14 @@
 import XCTest
 
 final class EntryTests: XCTestCase {
+  func testTypingNeedsFocusAndAnOnscreenKeyInTheSameObservation() {
+    XCTAssertEqual(PairingReadiness(focused: true, keyboard: false, key: false), .waitingForKeyboard)
+    XCTAssertEqual(PairingReadiness(focused: false, keyboard: true, key: true), .waitingForFocus)
+    XCTAssertEqual(PairingReadiness(focused: true, keyboard: false, key: true), .waitingForKeyboard)
+    XCTAssertEqual(PairingReadiness(focused: true, keyboard: true, key: false), .waitingForKey)
+    XCTAssertEqual(PairingReadiness(focused: true, keyboard: true, key: true), .ready)
+  }
+
   func testDelayedAndPartialReadbackCannotAdvanceOrDuplicateText() {
     let entry = PairingInput("abcdefghi", batch: 4)
     XCTAssertEqual(entry.next(), "a")

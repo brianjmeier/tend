@@ -544,7 +544,7 @@ ui_test() {
     -destination "platform=iOS Simulator,id=$udid" "${selection[@]}" \
     -parallel-testing-enabled NO -enableCodeCoverage NO -enablePerformanceTestsDiagnostics NO -collect-test-diagnostics never \
     -resultBundlePath "$scratch/$family-$phase.xcresult" >"$log" 2>&1 || status=$?
-  for marker in runner-started runner-ready test-entered activating app-active field-found field-tapped focus-ready focus-missing keyboard-shown keyboard-unreported typing first-type-started first-type-returned first-character input-stalled input-mismatch input-verified submitted offer-visible confirmed offer-dismissed original-board system-alert app-alert keyboard-focus-error synthesis-error keyboard-error element-error automation-error case-passed; do
+  for marker in runner-started runner-ready test-entered activating app-active field-found field-tapped focus-ready focus-missing keyboard-shown keyboard-unreported keyboard-no-key readiness-expired typing first-type-started first-type-returned first-character input-stalled input-mismatch input-verified submitted offer-visible confirmed offer-dismissed original-board system-alert app-alert keyboard-focus-error synthesis-error keyboard-error element-error automation-error case-passed; do
     if grep -Fq "TEND_PAIR_STAGE $marker" "$log"; then
       entered=true
       elapsed=$(awk -v marker="$marker" -v start="$epoch" '

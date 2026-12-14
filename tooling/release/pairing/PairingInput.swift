@@ -48,3 +48,14 @@ struct ReadbackBudget {
     return completed
   }
 }
+
+enum PairingReadiness {
+  case waitingForFocus, waitingForKeyboard, waitingForKey, ready
+
+  init(focused: Bool, keyboard: Bool, key: Bool) {
+    if !focused { self = .waitingForFocus }
+    else if !keyboard { self = .waitingForKeyboard }
+    else if !key { self = .waitingForKey }
+    else { self = .ready }
+  }
+}
