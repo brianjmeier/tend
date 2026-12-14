@@ -2289,7 +2289,7 @@ describe("a Tendy on a linked machine", () => {
     }
     const first = await picked()
     const here = within(dialog).queryByText("/Users/you/meadow") !== null
-    await act(async () => openMenu(within(dialog).getByRole("button", { name: /this machine/ })))
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: "This machine" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: /^devbox/ })))
     const cleared = [within(dialog).queryByText("/Users/you/meadow") !== null, within(dialog).queryByRole("button", { name: "Choose a repository" }) !== null]
     const then = await picked()
