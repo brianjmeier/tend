@@ -1,0 +1,16 @@
+// Shared hosted IPs can exhaust Maven Central's rate limit during buildSrc configuration.
+def central = { repos ->
+    repos.maven {
+        url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+    }
+}
+
+gradle.beforeSettings { settings ->
+    central(settings.pluginManagement.repositories)
+    settings.pluginManagement.repositories.gradlePluginPortal()
+}
+
+gradle.beforeProject { project ->
+    central(project.buildscript.repositories)
+    central(project.repositories)
+}
