@@ -533,14 +533,22 @@ launch_ios() {
 ui_test() {
   local phase=$1 spec=$2 method=$3 log=$4
   local watchdog="$scratch/$family-$phase.deadline" status=0 started=$SECONDS marker entered=false
+  local epoch elapsed
+  epoch=$(date +%s)
   say "$family $phase: starting the UI runner"
   UI_WATCHDOG=$watchdog bounded 180 xcodebuild test-without-building -xctestrun "$spec" \
     -destination "platform=iOS Simulator,id=$udid" -only-testing:"PairingTests/PairingTests/$method" \
-    -parallel-testing-enabled NO -resultBundlePath "$scratch/$family-$phase.xcresult" >"$log" 2>&1 || status=$?
-  for marker in runner-started runner-ready test-entered activating app-active field-found typing input-mismatch input-verified submitted offer-visible confirmed offer-dismissed original-board system-alert app-alert; do
+    -parallel-testing-enabled NO -enableCodeCoverage NO -enablePerformanceTestsDiagnostics NO -collect-test-diagnostics never \
+    -resultBundlePath "$scratch/$family-$phase.xcresult" >"$log" 2>&1 || status=$?
+  for marker in runner-started runner-ready test-entered activating app-active field-found typing input-mismatch input-verified submitted offer-visible confirmed offer-dismissed original-board system-alert app-alert case-passed; do
     if grep -Fq "TEND_PAIR_STAGE $marker" "$log"; then
       entered=true
-      say "$family $phase: $marker"
+      elapsed=$(awk -v marker="$marker" -v start="$epoch" '
+        NF >= 4 && $(NF-3) == "TEND_PAIR_STAGE" && $(NF-2) == marker && $(NF-1) == "at" && $NF ~ /^[0-9]+$/ {
+          printf " after %ds", $NF - start
+          exit
+        }' "$log")
+      say "$family $phase: $marker$elapsed"
     fi
   done
   if [[ "$phase" == pairing ]]; then
@@ -550,7 +558,11 @@ ui_test() {
   fi
   [[ "$entered" == true ]] || say "$family $phase: before-test-entry"
   if [[ -e "$watchdog" ]]; then
-    say "$family $phase: the 180-second watchdog fired"
+    if grep -Fq "TEND_PAIR_STAGE case-passed" "$log"; then
+      say "$family $phase: the 180-second watchdog fired after test completion"
+    else
+      say "$family $phase: the 180-second watchdog fired before test completion"
+    fi
     return 1
   fi
   say "$family $phase: runner exited $status after $((SECONDS - started))s"
@@ -632,6 +644,10 @@ run_ios() {
   (cd "$scratch/ui" && xcodegen generate && xcodebuild -quiet -project PairingGate.xcodeproj -scheme PairingGate \
      -derivedDataPath "$scratch/tests" -destination 'generic/platform=iOS Simulator' build-for-testing) >"$scratch/build-ui.log" 2>&1 ||
      fail "the iOS UI tests did not build: $(tail -n 6 "$scratch/build-ui.log")"
+  local spec
+  spec=("$scratch/tests/Build/Products/"*.xctestrun)
+  [[ ${#spec[@]} == 1 && -f "${spec[0]}" ]] || fail "no single pairing UI test configuration"
+  "$scratch/mobile-ios" preflight "${spec[0]}" || fail "could not configure the UI runner"
   sim list runtimes --json >"$scratch/runtimes.json" || fail "the simulator's runtimes could not be listed"
   run_ios_device iPhone
   run_ios_device iPad

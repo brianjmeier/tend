@@ -53,14 +53,20 @@ func pick(_ listing: String, _ family: String) {
 
 private typealias DictionaryEntry = [String: Any]
 
-private func prepare(_ spec: String, _ source: String) {
+private func prepare(_ spec: String, _ source: String?) {
   let path = URL(fileURLWithPath: spec)
   let key = "TEND_TEST_LINK"
   let name = "PairingTests"
-  guard let link = try? String(contentsOfFile: source, encoding: .utf8),
-    let url = URL(string: link), url.scheme == "tend", url.host == "pair",
-    link.utf8.count <= 4096
-  else { stop("Invalid pairing fixture") }
+  let link: String?
+  if let source {
+    guard let text = try? String(contentsOfFile: source, encoding: .utf8),
+      let url = URL(string: text), url.scheme == "tend", url.host == "pair",
+      text.utf8.count <= 4096
+    else { stop("Invalid pairing fixture") }
+    link = text
+  } else {
+    link = nil
+  }
 
   func read() -> DictionaryEntry {
     guard let data = try? Data(contentsOf: path),
@@ -73,8 +79,13 @@ private func prepare(_ spec: String, _ source: String) {
     var target = original
     var env = target["EnvironmentVariables"] as? DictionaryEntry ?? [:]
     if verify && env[key] as? String != link { stop("The pairing environment did not round-trip") }
-    env[key] = link
+    if let link { env[key] = link } else { env.removeValue(forKey: key) }
     target["EnvironmentVariables"] = env
+    target["PreferredScreenCaptureFormat"] = "screenshots"
+    target["SystemAttachmentLifetime"] = "keepNever"
+    target["UserAttachmentLifetime"] = "keepNever"
+    target["UITargetAppPerformanceAntipatternCheckerEnabled"] = false
+    target["GatherLocalizableStringsData"] = false
     return target
   }
 
@@ -103,8 +114,9 @@ private func prepare(_ spec: String, _ source: String) {
 
 let args = CommandLine.arguments
 switch (args.count, args.count > 1 ? args[1] : "") {
+case (3, "preflight"): prepare(args[2], nil)
 case (4, "prepare"): prepare(args[2], args[3])
 case (3, "read"): recognize(args[2])
 case (4, "pick"): pick(args[2], args[3])
-default: stop("usage: mobile-ios read <png> | pick <runtimes.json> iPhone|iPad | prepare <xctestrun> <link-file>")
+default: stop("usage: mobile-ios read <png> | pick <runtimes.json> iPhone|iPad | preflight <xctestrun> | prepare <xctestrun> <link-file>")
 }

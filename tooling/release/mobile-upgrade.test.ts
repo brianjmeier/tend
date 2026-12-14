@@ -342,3 +342,40 @@ test("the simulator compares the entered value before tapping Pair, without prin
   expect(swift.indexOf("submit.tap()")).toBeGreaterThan(verified)
   expect(swift).not.toContain("XCTAssertEqual")
 })
+
+test("both UI checks run serially without coverage, performance traces or failure diagnostics", () => {
+  const result = probe(`
+    scratch="$TMPDIR"
+    family=iPhone
+    udid=fixture
+    bounded() {
+      [[ "$1" == 180 ]] || return 2
+      [[ "$*" == *"-parallel-testing-enabled NO"* ]] || return 3
+      [[ "$*" == *"-enableCodeCoverage NO"* ]] || return 4
+      [[ "$*" == *"-enablePerformanceTestsDiagnostics NO"* ]] || return 5
+      [[ "$*" == *"-collect-test-diagnostics never"* ]] || return 6
+      echo "TEND_PAIR_STAGE runner-ready"
+    }
+    ui_test preflight fixture testRunnerReady "$scratch/runner.log"
+  `)
+  expect(result.code).toBe(0)
+  expect(result.log).toContain("runner-ready")
+})
+
+test("the completion event distinguishes a stalled teardown but cannot turn an expired run into a pass", () => {
+  const result = probe(`
+    scratch="$TMPDIR"
+    family=iPad
+    udid=fixture
+    bounded() {
+      echo "TEND_PAIR_STAGE runner-ready"
+      echo "TEND_PAIR_STAGE case-passed"
+      touch "$UI_WATCHDOG"
+      return 0
+    }
+    ui_test preflight fixture testRunnerReady "$scratch/runner.log"
+  `)
+  expect(result.code).toBe(1)
+  expect(result.log).toContain("after test completion")
+  expect(result.log).toContain("watchdog")
+})
