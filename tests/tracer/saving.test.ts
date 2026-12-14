@@ -216,8 +216,8 @@ const told = async (root: string): Promise<Seen> => {
     const where = async (): Promise<Where> => doneWith<Where>(await asked("saving.where", {}), "here")
     const whereOnce = async (holds: (seen: Where) => boolean): Promise<Where> => {
       let seen = await where()
-      for (let reads = 0; reads < 40 && !holds(seen); reads += 1) {
-        await Bun.sleep(100)
+      for (let reads = 0; reads < 160 && !holds(seen); reads += 1) {
+        await Bun.sleep(25)
         seen = await where()
       }
       return seen
@@ -247,13 +247,14 @@ const told = async (root: string): Promise<Seen> => {
     await mkdir(`${here.folder}/roles`, { recursive: true })
     await writeFile(`${here.folder}/toolkits/kept/index.ts`, KEPT(component))
     await writeFile(`${here.folder}/roles/keeper.ts`, KEEPER)
-    const keptTyped = await shell(here.typeCheck, root)
-    const keptLoaded = await whereOnce((seen) => loadedRole(seen.state, "keeper"))
+    const [keptTyped, keptLoaded] = await Promise.all([shell(here.typeCheck, root), whereOnce((seen) => loadedRole(seen.state, "keeper"))])
     const keeper = await startOf("keeper")
     const keeperBoard = doneWith<string>(await asked("board.component", { tendy: await nameOf(keeper) }), "component")
     await writeFile(`${here.folder}/toolkits/kept/index.ts`, KEPT(DRAWING(component)))
-    const mangledTyped = await shell(here.typeCheck, root)
-    const mangled = await whereOnce((seen) => seen.state.kind === "loaded" && seen.state.refused.length > 0)
+    const [mangledTyped, mangled] = await Promise.all([
+      shell(here.typeCheck, root),
+      whereOnce((seen) => seen.state.kind === "loaded" && seen.state.refused.length > 0),
+    ])
 
     const words = `${here.examples.folder}/toolkits/greeting/words.ts`
     await appendFile(words, '\nexport const broken: number = "one"\n')

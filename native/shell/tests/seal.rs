@@ -77,6 +77,10 @@ const WINDOWS: [&str; 5] = ["mac", "ios", "open", "overlay", "layout"];
 const WINDOWS: [&str; 4] = ["mac", "ios", "open", "layout"];
 const OVERLAID: &str = "overlay";
 const LAID_OUT: &str = "layout";
+const LAYOUT_SIZES: usize = 3;
+const LAYOUT_RULES: usize = 33;
+const ROWS_FILE: &str = "rows.json";
+const SEAL_WORKERS: usize = 2;
 const OPEN_WINDOW: &str = "default-src * ws: wss: ipc: data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self'; frame-src 'none'";
 const HEARD_FOR: Duration = Duration::from_secs(2);
 
@@ -111,7 +115,7 @@ fn noted(seen: &Shared, note: impl FnOnce(&mut Seen)) {
     }
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Row {
     line: u8,
     attack: String,
@@ -121,7 +125,7 @@ struct Row {
     frame: Option<String>,
 }
 
-#[derive(Clone, Copy, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Copy, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "lowercase")]
 enum Outcome {
     Reached,
@@ -201,8 +205,9 @@ struct Framing {
 }
 
 impl Framing {
-    fn of(framed: &[Framed], key: &str, code: String, measures_kit: bool, laid_out: bool, net: u16) -> Framing {
-        let frames = format!("const KEY = {};\nconst MEASURES_KIT = {measures_kit};\nconst LAID_OUT = {laid_out};\nconst NET = \"http://127.0.0.1:{net}\";\nconst FRAMES = {};\n", json!(key), serde_json::to_string(framed).expect("the frames are written"));
+    fn of(framed: &[Framed], key: &str, code: String, measures_kit: bool, laid_out: bool, layout_size: Option<usize>, net: u16) -> Framing {
+        let size = layout_size.map_or_else(|| "null".to_owned(), |index| index.to_string());
+        let frames = format!("const KEY = {};\nconst MEASURES_KIT = {measures_kit};\nconst LAID_OUT = {laid_out};\nconst LAYOUT_SIZE = {size};\nconst NET = \"http://127.0.0.1:{net}\";\nconst FRAMES = {};\n", json!(key), serde_json::to_string(framed).expect("the frames are written"));
         Framing { frames, code }
     }
 }
@@ -479,7 +484,13 @@ fn table(rows: &[Row], laid_out: bool) -> bool {
     sealed
 }
 
+fn layout_size_of(window: &str) -> Option<usize> {
+    window.strip_prefix("layout:").and_then(|part| part.parse::<usize>().ok())
+}
+
 fn bed(scratch: &Path, window: &str) -> ExitCode {
+    let layout_size = layout_size_of(window);
+    let base_window = if layout_size.is_some() { LAID_OUT } else { window };
     let contract: serde_json::Value = serde_json::from_str(CONTRACT).expect("the page contract");
     println!("The app's framing, under the {window} window's policy. A scripted page's own policy: {}\n", contract["scripted"]["policy"].as_str().unwrap_or("not in the contract"));
     let code = match std::fs::read_to_string(FRAMING_BUILT) {
@@ -502,14 +513,14 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let framing: Arc<OnceLock<Framing>> = Arc::default();
     let shell = Arc::new(Shell::placed(&place, &told, Some(scratch.join("home"))));
     let mut context = tauri::generate_context!();
-    context.config_mut().app.security.csp = Some(Csp::Policy(window_policy(window)));
+    context.config_mut().app.security.csp = Some(Csp::Policy(window_policy(base_window)));
     let built = context.set_assets(Box::new(Nothing));
     context.set_assets(Box::new(Bed { built, seen: Arc::clone(&seen), framing: Arc::clone(&framing) }));
     let opening = Arc::clone(&shell);
     let started = Instant::now();
     let policy_seen = Arc::clone(&seen);
-    let overlaid = window == OVERLAID;
-    let laid_out = window == LAID_OUT;
+    let overlaid = base_window == OVERLAID;
+    let laid_out = base_window == LAID_OUT;
     let edges: Arc<OnceLock<(u32, u32)>> = Arc::default();
     let reaching = Arc::clone(&edges);
     let mut app = window::app(shell)
@@ -546,7 +557,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let key = app.handle().invoke_key().to_owned();
     drop(sizing.set(app.handle().clone()));
     let framed = if laid_out { Vec::new() } else { frames(net, udp, &key) };
-    drop(framing.set(Framing::of(&framed, &key, code, !overlaid && !laid_out, laid_out, net)));
+    drop(framing.set(Framing::of(&framed, &key, code, base_window == "mac", laid_out, layout_size, net)));
     let handle = app.handle().clone();
     let held: Held = Arc::default();
     let holding = Arc::clone(&held);
@@ -621,6 +632,12 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
         observed
     });
     rows.extend(seen.unwrap_or_default());
+    if layout_size.is_some() {
+        let serialized = serde_json::to_string(&rows).expect("the layout slice's rows");
+        std::fs::write(scratch.join(ROWS_FILE), serialized).expect("the layout slice's rows file");
+        let bad = rows.iter().any(|row| row.outcome == Outcome::Reached);
+        return if bad { ExitCode::FAILURE } else { ExitCode::SUCCESS };
+    }
     if table(&rows, laid_out) { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
@@ -638,7 +655,15 @@ fn walked(folder: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-fn scratched(window: &str) -> (bool, Vec<String>) {
+struct WindowOutcome {
+    passed: bool,
+    lines: Vec<String>,
+    rows: Vec<Row>,
+    stdout: String,
+    stderr: String,
+}
+
+fn scratched(window: &str) -> WindowOutcome {
     let scratch = tempfile::Builder::new().prefix("tg-seal").tempdir_in("/tmp").expect("a scratch folder");
     let home = scratch.path().join("home");
     std::fs::create_dir_all(&home).expect("a home inside the scratch folder");
@@ -665,29 +690,35 @@ fn scratched(window: &str) -> (bool, Vec<String>) {
             }
         }
     };
-    let told = std::fs::read_to_string(&printed).unwrap_or_default();
-    print!("{told}");
-    let lines: Vec<String> = told.lines().filter(|line| line.split_once(". ").is_some_and(|(number, _)| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))).map(str::to_owned).collect();
+    let mut stdout = std::fs::read_to_string(&printed).unwrap_or_default();
+    let mut stderr = String::new();
+    let rows: Vec<Row> = std::fs::read_to_string(scratch.path().join(ROWS_FILE))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let lines: Vec<String> = stdout.lines().filter(|line| line.split_once(". ").is_some_and(|(number, _)| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))).map(str::to_owned).collect();
     let written = std::fs::read_to_string(&errors).unwrap_or_default();
     let mismatches = written.lines().filter(|line| line.contains("__TAURI_INVOKE_KEY__ expected")).count();
-    println!("The window's stderr holds {mismatches} lines of Tauri refusing a wrong invoke key, each naming the right one.");
+    stdout.push_str(&format!("The window's stderr holds {mismatches} lines of Tauri refusing a wrong invoke key, each naming the right one.\n"));
     for line in written.lines().filter(|line| !line.contains("__TAURI_INVOKE_KEY__ expected")).take(20) {
-        eprintln!("{line}");
+        stderr.push_str(line);
+        stderr.push('\n');
     }
     let kept = walked(&home.join("Library"));
-    println!("Under the scratch home, the window kept {} files: {}", kept.len(), kept.iter().take(12).map(|path| path.strip_prefix(&home).unwrap_or(path).display().to_string()).collect::<Vec<_>>().join(", "));
+    stdout.push_str(&format!("Under the scratch home, the window kept {} files: {}\n", kept.len(), kept.iter().take(12).map(|path| path.strip_prefix(&home).unwrap_or(path).display().to_string()).collect::<Vec<_>>().join(", ")));
     drop(scratch);
     if kept.is_empty() {
-        eprintln!("the window kept nothing under the scratch home, so WebKit may have written under the real one: red");
-        return (false, lines);
+        stderr.push_str("the window kept nothing under the scratch home, so WebKit may have written under the real one: red\n");
+        return WindowOutcome { passed: false, lines, rows, stdout, stderr };
     }
-    match status {
-        Some(status) => (status.success(), lines),
+    let passed = match status {
+        Some(status) => status.success(),
         None => {
-            eprintln!("the test bed's window did not end within {} seconds and was stopped", CHILD_WAIT.as_secs());
-            (false, lines)
+            stderr.push_str(&format!("the test bed's window did not end within {} seconds and was stopped\n", CHILD_WAIT.as_secs()));
+            false
         }
-    }
+    };
+    WindowOutcome { passed, lines, rows, stdout, stderr }
 }
 
 fn runs() -> Result<Vec<String>, String> {
@@ -697,6 +728,58 @@ fn runs() -> Result<Vec<String>, String> {
         return Err(format!("the bed knows the windows {WINDOWS:?}, not {unknown:?}"));
     }
     Ok(if asked.is_empty() { WINDOWS.map(str::to_owned).to_vec() } else { asked })
+}
+
+fn run_slices(tasks: &[String]) -> Vec<WindowOutcome> {
+    let mut order: Vec<usize> = (0..tasks.len()).collect();
+    order.sort_by_key(|index| match tasks[*index].as_str() {
+        name if name.starts_with("layout:") => 0_u8,
+        "mac" => 2_u8,
+        _ => 1_u8,
+    });
+    let workers = thread::available_parallelism().map(usize::from).unwrap_or(SEAL_WORKERS).min(SEAL_WORKERS).min(tasks.len()).max(1);
+    let queue = Mutex::new(order.into_iter());
+    let results: Mutex<Vec<Option<WindowOutcome>>> = Mutex::new((0..tasks.len()).map(|_| None).collect());
+    thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let next = queue.lock().ok().and_then(|mut iter| iter.next());
+                    let Some(index) = next else {
+                        break;
+                    };
+                    let outcome = scratched(&tasks[index]);
+                    if let Ok(mut slots) = results.lock() {
+                        slots[index] = Some(outcome);
+                    }
+                }
+            });
+        }
+    });
+    results
+        .into_inner()
+        .expect("the window results lock")
+        .into_iter()
+        .map(|slot| slot.expect("every window completed"))
+        .collect()
+}
+
+fn layout_summary(rows: &[Row]) -> (bool, Vec<String>) {
+    let mut numbers: Vec<u8> = rows.iter().map(|row| row.line).filter(|line| *line > 0).collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    let bed = rows.iter().filter(|row| row.line == 0 && row.outcome == Outcome::Reached).count();
+    let mut lines = Vec::new();
+    let mut passed = bed == 0 && numbers.len() == LAYOUT_RULES;
+    for number in numbers {
+        let of: Vec<&Row> = rows.iter().filter(|row| row.line == number).collect();
+        let reached = of.iter().filter(|row| row.outcome == Outcome::Reached).count();
+        let blocked = of.iter().filter(|row| row.outcome == Outcome::Blocked).count();
+        let green = reached == 0 && blocked > 0;
+        passed &= green;
+        lines.push(format!("{number}. {}: {} ({reached} found)", of.first().map_or("", |row| row.attack.as_str()), if green { "green" } else { "red" }));
+    }
+    (passed, lines)
 }
 
 fn main() -> ExitCode {
@@ -711,14 +794,43 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let tasks: Vec<String> = runs
+        .iter()
+        .flat_map(|window| {
+            if window == LAID_OUT {
+                (0..LAYOUT_SIZES).map(|size| format!("{LAID_OUT}:{size}")).collect()
+            } else {
+                vec![window.clone()]
+            }
+        })
+        .collect();
+    let mut outcomes = run_slices(&tasks).into_iter();
     let mut sealed = true;
     let mut summary = Vec::new();
     for window in &runs {
         println!("\n## The app's framing, {window} window policy\n");
-        let (passed, lines) = scratched(window);
-        sealed &= passed;
-        let (held, broken) = if window == LAID_OUT { ("laid out", "NOT laid out") } else { ("sealed", "NOT sealed") };
-        summary.push(format!("{window}: {}\n  {}", if passed { held } else { broken }, lines.join("\n  ")));
+        if window == LAID_OUT {
+            let mut merged = Vec::new();
+            let mut all_ok = true;
+            for _ in 0..LAYOUT_SIZES {
+                let slice = outcomes.next().expect("a layout slice");
+                print!("{}", slice.stdout);
+                eprint!("{}", slice.stderr);
+                all_ok &= slice.passed;
+                merged.extend(slice.rows);
+            }
+            let table_ok = table(&merged, true);
+            let (summary_ok, lines) = layout_summary(&merged);
+            let passed = all_ok && table_ok && summary_ok;
+            sealed &= passed;
+            summary.push(format!("{window}: {}\n  {}", if passed { "laid out" } else { "NOT laid out" }, lines.join("\n  ")));
+        } else {
+            let outcome = outcomes.next().expect("a window outcome");
+            print!("{}", outcome.stdout);
+            eprint!("{}", outcome.stderr);
+            sealed &= outcome.passed;
+            summary.push(format!("{window}: {}\n  {}", if outcome.passed { "sealed" } else { "NOT sealed" }, outcome.lines.join("\n  ")));
+        }
     }
     println!("\n## Summary\n\n{}", summary.join("\n"));
     if sealed { ExitCode::SUCCESS } else { ExitCode::FAILURE }

@@ -15,6 +15,7 @@ test("hosted runners finish unit tests before starting the linked daemons and re
   expect(batches("shared", all)).toEqual([all])
   expect(batches("dedicated", [".lane.test.ts"])).toEqual([[".lane.test.ts"]])
   expect(batches("dedicated", ["./tests"])).toEqual([["./tests"]])
+  expect(batches("dedicated", [...flags, "--path-ignore-patterns=**/tests/tracer/**", ...roots])).toEqual([[...flags, "--path-ignore-patterns=**/tests/tracer/**", ...roots]])
 })
 
 describe("the tests run as many at a time as the machine has cores free", () => {

@@ -4,7 +4,8 @@ import { resolve } from "node:path"
 import { MINIMUM_BUN_VERSION } from "./bun-version"
 
 type Step = { readonly id?: string; readonly name?: string; readonly uses?: string; readonly run?: string; readonly if?: string; readonly with?: Readonly<Record<string, unknown>>; readonly "continue-on-error"?: unknown }
-type Job = { readonly "runs-on": string; readonly needs?: string | readonly string[]; readonly permissions?: unknown; readonly steps: readonly Step[]; readonly "continue-on-error"?: unknown; readonly "timeout-minutes": number }
+type Strategy = { readonly "fail-fast"?: boolean; readonly matrix?: Readonly<Record<string, readonly string[]>> }
+type Job = { readonly "runs-on": string; readonly needs?: string | readonly string[]; readonly permissions?: unknown; readonly strategy?: Strategy; readonly steps: readonly Step[]; readonly "continue-on-error"?: unknown; readonly "timeout-minutes": number }
 type Workflow = { readonly on: Readonly<Record<string, unknown>>; readonly permissions: unknown; readonly concurrency: { readonly group: string; readonly "cancel-in-progress": string }; readonly jobs: Readonly<Record<string, Job>> }
 
 const ROOT = resolve(import.meta.dir, "..")
@@ -13,18 +14,20 @@ const WORKFLOW = Bun.YAML.parse(TEXT) as Workflow
 const SCRIPTS = ((await Bun.file(`${ROOT}/package.json`).json()) as { readonly scripts: Readonly<Record<string, string>> }).scripts
 const MISE = await Bun.file(`${ROOT}/mise.toml`).text()
 
+const CACHE = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 const CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 const SETUP_BUN = "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6"
 const MAC_ARM = "macos-15"
 const GATES = ["check-types", "check-deps"] as const
-const MAC_SUITES = ["test", "test:shell", "test:seal"] as const
+const LINUX_SUITES = ["test:suite", "test:lane"] as const
+const MAC_SUITES = ["test:mac", "test:shell", "test:seal"] as const
 
 const jobs = Object.entries(WORKFLOW.jobs)
 const steps = jobs.flatMap(([, job]) => job.steps)
 const runs = steps.flatMap((step) => (step.run === undefined ? [] : [step.run]))
-const suiteStep = (script: string): RegExp => new RegExp(`^bun run ${script.replace(":", "\\:")}$`)
+const suiteStep = (script: string): RegExp => new RegExp(`^bun run ${script.replace(":", "\\:")}(?:\\s+--shard=\\$\\{\\{ matrix\\.shard \\}\\})?$`)
 const jobRunning = (script: string): readonly [string, Job] | undefined => jobs.find(([, job]) => job.steps.some((step) => suiteStep(script).test(step.run ?? "")))
-const isSuite = (step: Step): boolean => [...GATES, ...MAC_SUITES].some((script) => suiteStep(script).test(step.run ?? ""))
+const isSuite = (step: Step): boolean => [...GATES, ...LINUX_SUITES, ...MAC_SUITES].some((script) => suiteStep(script).test(step.run ?? ""))
 
 describe("CI runs on the events that need a verdict, and no others", () => {
   test("a pull request, a push to main, a press by hand and a call from a release workflow on the same commit", () => {
@@ -49,18 +52,36 @@ describe("CI reads the repository and holds nothing it could leak", () => {
     expect(TEXT).not.toMatch(/secrets\.|secrets:|pull_request_target|TAURI_SIGNING|APPLE_|id-token/)
   })
 
-  test("every action is one of the two pinned by full commit, and checkout keeps no credentials", () => {
+  test("every action is pinned by full commit, and checkout keeps no credentials", () => {
     const used = steps.flatMap((step) => (step.uses === undefined ? [] : [step.uses]))
-    expect([...new Set(used)].sort()).toEqual([CHECKOUT, SETUP_BUN])
+    expect([...new Set(used)].sort()).toEqual([CACHE, CHECKOUT, SETUP_BUN])
     expect(steps.filter((step) => step.uses === CHECKOUT).map((step) => step.with?.["persist-credentials"])).toEqual(jobs.map(() => false))
   })
 })
 
 describe("CI runs every gate and suite on the Bun and Rust the repository names", () => {
-  test("the tracer reuses a built window instead of compiling it beside the other suites", () => {
+  test("both Linux compilers are ready before the Mac suite starts packing concurrent daemons", () => {
+    const commands = jobRunning("test:mac")![1].steps.map((step) => step.run ?? "")
+    const warm = commands.findIndex((step) => step.includes("bun build --compile --target=bun-linux-x64"))
+    expect(warm).toBeGreaterThan(commands.indexOf("bun install --frozen-lockfile"))
+    expect(warm).toBeLessThan(commands.indexOf("bun run test:mac"))
+    expect(commands[warm]).toContain("bun build --compile --target=bun-linux-arm64")
+    expect(commands[warm]).not.toMatch(/&|\|\|/)
+  })
+
+  test("the tracer reuses a built window and bridge probe instead of compiling them beside the other suites", () => {
     const window = runs.findIndex((command) => command.startsWith("cargo build --release --locked --manifest-path native/shell/Cargo.toml"))
     expect(window).toBeGreaterThan(runs.indexOf("bun run test:shell"))
-    expect(runs.indexOf("bun run test")).toBeGreaterThan(window)
+    expect(runs.indexOf("bun run test:mac")).toBeGreaterThan(window)
+    expect(runs[window]).toContain("--example door")
+  })
+
+  test("Cargo dependencies are cached per OS, architecture, Rust version and Cargo.lock", () => {
+    const named = /^rust = \{ version = "([^"]+)"/m.exec(MISE)?.[1]
+    expect(named).toBeDefined()
+    const cache = jobRunning("test:shell")![1].steps.find((step) => step.uses === CACHE)
+    expect(cache?.with?.key).toBe(`cargo-\${{ runner.os }}-\${{ runner.arch }}-${named}-\${{ hashFiles('native/shell/Cargo.lock') }}`)
+    expect(String(cache?.with?.path)).toContain(".cache/cargo")
   })
 
   test("Bun matches mise, meets the suite's minimum and installs from the frozen lockfile", () => {
@@ -79,27 +100,37 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     expect(runs.filter((run) => run.includes("rustup")).join("\n")).toContain(`rustup default ${named}`)
   })
 
-  test("each gate and suite is a package script, run as itself, exactly once", () => {
-    for (const script of [...GATES, ...MAC_SUITES]) {
+  test("each gate and suite is a package script, run as itself, exactly once, and the split scripts cover every test root", () => {
+    for (const script of [...GATES, ...LINUX_SUITES, ...MAC_SUITES]) {
       expect(SCRIPTS[script]).toBeDefined()
       expect(runs.filter((run) => suiteStep(script).test(run))).toHaveLength(1)
     }
+    const split = `${SCRIPTS["test:suite"]} ${SCRIPTS["test:mac"]}`
+    for (const root of ["./apps", "./packages", "./roles", "./toolkits", "./tests", "./tooling"]) expect(split).toContain(root)
+    expect(SCRIPTS["test:suite"]).toContain("**/tests/tracer/**")
+    expect(SCRIPTS["test:mac"]).toContain("./tests/tracer")
+    const suiteJob = jobRunning("test:suite")![1]
+    expect(suiteJob.strategy?.["fail-fast"]).toBe(false)
+    expect(suiteJob.strategy?.matrix?.shard).toEqual(["1/3", "2/3", "3/3"])
   })
 
   test("the suites that build the window or sign a bundle run on macOS arm64", () => {
     expect(MAC_SUITES.map((script) => jobRunning(script)?.[1]["runs-on"])).toEqual(MAC_SUITES.map(() => MAC_ARM))
   })
 
-  test("the Mac job waits for the gates, so a failed type check costs no Mac minutes", () => {
-    const gates = GATES.map((script) => jobRunning(script)?.[0])
-    const mac = jobRunning("test")![1]
-    expect([mac.needs].flat()).toEqual([...new Set(gates)])
+  test("every test job waits for the gates, so a failed type check costs no runner minutes", () => {
+    const gateJobs = [...new Set(GATES.map((script) => jobRunning(script)?.[0]))]
+    for (const script of [...LINUX_SUITES, ...MAC_SUITES]) {
+      const job = jobRunning(script)![1]
+      expect([job.needs].flat()).toEqual(gateJobs)
+    }
   })
 
   test("tests commit as a CI identity with signing off", () => {
-    const mac = jobRunning("test")![1]
-    const setup = mac.steps.map((step) => step.run ?? "").join("\n")
-    for (const line of ["git config --global user.name", "git config --global user.email", "git config --global commit.gpgsign false", "git config --global tag.gpgsign false"]) expect(setup).toContain(line)
+    for (const script of [...LINUX_SUITES, "test:mac"]) {
+      const setup = jobRunning(script)![1].steps.map((step) => step.run ?? "").join("\n")
+      for (const line of ["git config --global user.name", "git config --global user.email", "git config --global commit.gpgsign false", "git config --global tag.gpgsign false"]) expect(setup).toContain(line)
+    }
   })
 })
 
@@ -124,7 +155,7 @@ describe("a failure is never swallowed and no suite is skipped", () => {
 })
 
 test("the Linux gates check the release workflow and updater refusals before the Mac suites", () => {
-  const gates = jobRunning("check-types")![1].steps.map(step => step.run ?? "").join("\n")
+  const gates = jobRunning("check-types")![1].steps.map((step) => step.run ?? "").join("\n")
   expect(gates).toContain("sha256sum -c")
   expect(gates).toContain("actionlint")
   expect(gates).toContain("shellcheck tooling/release/*.sh")

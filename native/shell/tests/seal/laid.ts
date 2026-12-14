@@ -29,7 +29,7 @@ export type Sized = (width: number, height: number) => Promise<unknown>
 
 export type Noted = (line: string) => void
 
-export type Checked = { readonly rule: string; readonly seen: string; readonly found: readonly string[] }
+export type Checked = { readonly rule: string; readonly seen: string; readonly found: readonly string[]; readonly measured: number }
 
 type Named = { readonly name: string; readonly width: number; readonly height: number; readonly touch: boolean; readonly reach: GardenReach; readonly opens: "garden" | "list" }
 
@@ -1317,7 +1317,8 @@ const sizedTo = async (sized: Sized, named: Named): Promise<boolean> => {
   return until(() => innerWidth === named.width && innerHeight === named.height, performance.now() + WAIT_MS)
 }
 
-export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonly Checked[]> => {
+export const measureLaidOut = async (sized: Sized, note: Noted, onlySize: number | null = null): Promise<readonly Checked[]> => {
+  const sizes = onlySize === null ? SIZES : SIZES.slice(onlySize, onlySize + 1)
   const seen: Seen[] = []
   const ringed: { readonly rings: number; readonly found: readonly Finding[] }[] = []
   const showed: { readonly shown: number; readonly found: readonly Finding[] }[] = []
@@ -1326,7 +1327,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const draggedWords: { readonly dragged: number; readonly found: readonly Finding[] }[] = []
   const unsized: string[] = []
   document.addEventListener("load", frameLoaded, true)
-  for (const named of SIZES) {
+  for (const named of sizes) {
     const fits = await sizedTo(sized, named)
     if (!fits) unsized.push(`asked for ${named.name}, the window stayed ${innerWidth} by ${innerHeight}`)
     for (const face of fits ? FACES : []) {
@@ -1364,9 +1365,9 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const fixers = seen.reduce((count, one) => count + one.fixers, 0)
   const seens = seen.reduce((count, one) => count + one.seens, 0)
   const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, seen: seens, ring: rings, boxBar: spots, askingOver: phones, wholeStill: spots, shows: shown, showsWhole: shownWhole, askingOff: phones, halfBox: phones, tallBar: spots, clear: clears, selectedRing: bars, wordsSelect: drags, groundPans: drags }
-  const never: readonly Finding[] = (Object.keys(RULES) as Rule[]).filter((rule) => measuredBy[rule] === 0).map((rule) => ({ rule, said: "nothing was there to measure at any size, so the rule was never tried" }))
+  const never: readonly Finding[] = onlySize !== null ? [] : (Object.keys(RULES) as Rule[]).filter((rule) => measuredBy[rule] === 0).map((rule) => ({ rule, said: "nothing was there to measure at any size, so the rule was never tried" }))
   const all = [...found, ...never, ...unsized.map((one) => ({ rule: "inside" as const, said: one }))]
-  const drawnIn = `${seen.length} drawings of the page in ${SIZES.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`
+  const drawnIn = `${seen.length} drawings of the page in ${sizes.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`
   const seenBy: Readonly<Record<Rule, string>> = {
     inside: `${steps} bubble steps and ${seen.length} folded Tendies measured inside their panes in ${drawnIn}`,
     steps: `every step press changed the bubble's size in ${drawnIn}`,
@@ -1402,5 +1403,5 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     wordsSelect: `${drags} mouse drags on a card's words left the canvas where it was, and the words selected there stayed selected through a press that selected the card`,
     groundPans: `${drags} mouse drags on the canvas's ground moved it by the drag`,
   }
-  return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))
+  return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said), measured: measuredBy[rule] }))
 }
