@@ -208,8 +208,7 @@ test("both platforms require a stable post-upgrade board and never print the pee
 })
 
 const probe = (body: string) => {
-  const source = readFileSync(script, "utf8").split('if [[ "$platform" == android ]]; then run_android; else run_ios; fi')[0]!
-  const check = Bun.spawnSync(["bash", "-x", "-c", source + "\n" + body, script, "ios", "/old", "/new", "0.1.77", "0.1.78"], {
+  const check = Bun.spawnSync(["bash", "-x", "-c", 'source "$1" ios /old /new 0.1.77 0.1.78\n' + body, "fixture", script], {
     env: { PATH: "/usr/bin:/bin", HOME: root, TMPDIR: root },
     stdout: "pipe", stderr: "pipe",
   })
@@ -388,7 +387,11 @@ test("the completion event distinguishes a stalled teardown but cannot turn an e
 test("an iOS family can be run on its own and an unset family runs both in order", () => {
   const selection = (input: string) => probe(`
     ${input}
+    ios_preflight() { :; }
     prepare_ios() { :; }
+    begin_ios_boot() { :; }
+    build_ui_runner() { :; }
+    await_ios_boot() { :; }
     run_ios_device() { echo "selected $1"; }
     run_ios
   `)
@@ -408,4 +411,73 @@ test("invalid or empty iOS selectors stop before checking builds or starting a s
     expect([result.code, result.ran]).toEqual([2, ""])
     expect(result.said).toContain("TEND_IOS_FAMILY")
   }
+})
+
+test("the owned simulator starts before app compilation, and only a completed boot may enter preflight", () => {
+  const result = probe(`
+    TEND_IOS_FAMILY=iPad
+    prepare_ios() { echo prepare; }
+    begin_ios_boot() { echo "boot $1"; }
+    build_ui_runner() { echo runner; }
+    build_apps() { echo builds; }
+    ios_preflight() { echo verified; }
+    await_ios_boot() { echo booted; }
+    run_ios_device() { echo "test $1"; }
+    run_ios build_apps
+  `)
+  expect(result.code).toBe(0)
+  expect(result.log.trim().split("\n").filter(line => !line.startsWith("+"))).toEqual(["prepare", "boot iPad", "runner", "builds", "verified", "booted", "test iPad"])
+})
+
+test("a build failure reaps boot and deletes only the simulator made for that run", () => {
+  const result = probe(`
+    TEND_IOS_FAMILY=iPhone
+    prepare_ios() {
+      make_scratch
+      trap ios_cleanup EXIT
+      printf '#!/bin/bash\\necho runtime device\\n' >"$scratch/mobile-ios"
+      chmod 700 "$scratch/mobile-ios"
+    }
+    bounded() {
+      case "$4" in
+        create) echo 11111111-2222-3333-4444-555555555555 ;;
+        bootstatus) exit 0 ;;
+        shutdown|delete) echo "$4 $5" >>"$TMPDIR/cleanup" ;;
+      esac
+    }
+    build_ui_runner() { :; }
+    build_apps() { exit 9; }
+    run_ios_device() { echo unexpected-install; }
+    run_ios build_apps
+  `)
+  expect(result.code).toBe(9)
+  expect(result.log).not.toContain("unexpected-install")
+  expect(readFileSync(join(root, "cleanup"), "utf8").trim().split("\n")).toEqual([
+    "shutdown 11111111-2222-3333-4444-555555555555",
+    "delete 11111111-2222-3333-4444-555555555555",
+  ])
+})
+
+test("boot failure cannot run the app or leave the scratch owner waiting forever", () => {
+  const result = probe(`
+    TEND_IOS_FAMILY=iPhone
+    prepare_ios() { :; }
+    begin_ios_boot() { family=$1; (exit 7) & booting=$!; }
+    build_ui_runner() { :; }
+    build_apps() { :; }
+    ios_preflight() { :; }
+    run_ios_device() { echo unexpected-install; }
+    run_ios build_apps
+  `)
+  expect(result.code).toBe(1)
+  expect(result.log).toContain("iPhone did not boot")
+  expect(result.log).not.toContain("unexpected-install")
+})
+
+test("the initial web field receives keyboard focus before any input and native XCTest errors stay failures", () => {
+  const testCase = readFileSync(resolve(import.meta.dir, "pairing/Pairing.swift"), "utf8")
+  const order = ["field.tap()", "$0.hasFocus", 'stage("focus-ready")', 'stage("first-type-started")', "field.typeText(part)", 'stage("first-type-returned")', 'stage("first-character")'].map(item => testCase.indexOf(item))
+  expect(order.every(index => index >= 0)).toBe(true)
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  expect(testCase).toContain("super.record(issue)")
 })

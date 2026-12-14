@@ -17,6 +17,16 @@ final class PairingTests: XCTestCase {
     XCTestObservationCenter.shared.addTestObserver(Completion())
   }
 
+  override func record(_ issue: XCTIssue) {
+    let reason = issue.compactDescription.lowercased()
+    if reason.contains("keyboard focus") { stage("keyboard-focus-error") }
+    else if reason.contains("synthesize") { stage("synthesis-error") }
+    else if reason.contains("keyboard") { stage("keyboard-error") }
+    else if reason.contains("element") { stage("element-error") }
+    else { stage("automation-error") }
+    super.record(issue)
+  }
+
   func testRunnerReady() {
     stage("runner-started")
     continueAfterFailure = false
@@ -46,21 +56,35 @@ final class PairingTests: XCTestCase {
     let page = app.webViews.firstMatch
     let pairingInput = NSPredicate(format: "placeholderValue BEGINSWITH %@ OR label CONTAINS[c] %@", "tend://pair", "pairing link")
     let field = page.textFields.matching(pairingInput).firstMatch
+    let deadline = ProcessInfo.processInfo.systemUptime + 20
     let ready = fieldCondition(field) { $0.exists && $0.isEnabled && $0.isHittable }
     XCTAssertTrue(XCTWaiter.wait(for: [ready], timeout: 20) == .completed)
     stage("field-found")
+    let placeholder = field.placeholderValue
     field.tap()
+    stage("field-tapped")
+    let focus = fieldCondition(field) { $0.exists && $0.hasFocus }
+    let left = deadline - ProcessInfo.processInfo.systemUptime
+    guard left > 0, XCTWaiter.wait(for: [focus], timeout: left) == .completed else {
+      stage("focus-missing")
+      XCTFail("The pairing input did not gain focus")
+      return
+    }
+    stage("focus-ready")
+    if app.keyboards.firstMatch.exists { stage("keyboard-shown") }
+    else { stage("keyboard-unreported") }
     stage("typing")
     let input = PairingInput(link, batch: 36)
     var budget = ReadbackBudget()
     var focused = false
-    let placeholder = field.placeholderValue
     func acknowledged(_ element: XCUIElement) -> Bool {
       let value = element.value as? String
       return input.observe(value == placeholder ? nil : value) != .waiting
     }
     while let part = input.next() {
+      if !focused { stage("first-type-started") }
       field.typeText(part)
+      if !focused { stage("first-type-returned") }
       if !acknowledged(field) {
         let received = fieldCondition(field, acknowledged)
         let completed = budget.wait(now: { ProcessInfo.processInfo.systemUptime }) { remaining in

@@ -20,7 +20,13 @@ build_sim() (
     bash "$here/ios-simulator.sh" "$2" "$3"
   fi
 )
-build_sim "$BASE_DIR" "$CURRENT" "$OLD_NUMBER"
-build_sim "$PWD" "$VERSION" "$BUILD_NUMBER"
+
+build_apps() {
+  build_sim "$BASE_DIR" "$CURRENT" "$OLD_NUMBER"
+  build_sim "$PWD" "$VERSION" "$BUILD_NUMBER"
+}
+
 app=native/shell/gen/apple/build/arm64-sim/Tend.app
-bash "$here/mobile-upgrade.sh" ios "$BASE_DIR/$app" "$PWD/$app" "$CURRENT" "$VERSION"
+# shellcheck source=tooling/release/mobile-upgrade.sh
+source "$here/mobile-upgrade.sh" ios "$BASE_DIR/$app" "$PWD/$app" "$CURRENT" "$VERSION"
+run_ios build_apps
