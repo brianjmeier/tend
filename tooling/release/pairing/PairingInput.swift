@@ -1,61 +1,28 @@
-final class PairingInput {
-  enum Readback { case waiting, accepted, mismatch }
+import Foundation
 
-  private var remaining: Substring
-  private let batch: Int
-  private var sent = ""
-  private var acknowledged = 0
-  private(set) var state: Readback = .waiting
+struct PairingInput {
+  let url: URL
+  private let code: String
 
-  init(_ text: String, batch: Int) {
-    precondition(batch > 0)
-    remaining = text[...]
-    self.batch = batch
+  init?(_ text: String) {
+    guard let url = URL(string: text), url.absoluteString.utf8.elementsEqual(text.utf8),
+      let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+      parts.scheme == "tend", parts.host == "pair", parts.path.isEmpty,
+      parts.user == nil, parts.password == nil, parts.port == nil, parts.fragment == nil,
+      let items = parts.queryItems, items.count == 4,
+      Set(items.map(\.name)) == Set(["relay", "route", "code", "seal"]),
+      items.allSatisfy({ $0.value?.isEmpty == false }),
+      let relay = items.first(where: { $0.name == "relay" })?.value,
+      let port = URLComponents(string: relay)?.port, (1...65535).contains(port),
+      relay == "http://127.0.0.1:\(port)",
+      let code = items.first(where: { $0.name == "code" })?.value,
+      code.utf8.count == 8, code.allSatisfy({ "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".contains($0) })
+    else { return nil }
+    self.url = url
+    self.code = code
   }
 
-  var complete: Bool { remaining.isEmpty && state == .accepted }
-
-  func next() -> String? {
-    guard state != .mismatch, acknowledged == sent.utf8.count, !remaining.isEmpty else { return nil }
-    let part = remaining.prefix(sent.isEmpty ? 1 : batch)
-    remaining = remaining.dropFirst(part.count)
-    sent += part
-    state = .waiting
-    return String(part)
-  }
-
-  func observe(_ value: String?) -> Readback {
-    guard state == .waiting, let value else { return state }
-    let length = value.utf8.count
-    if length < acknowledged || !sent.utf8.starts(with: value.utf8) {
-      state = .mismatch
-    } else if length == sent.utf8.count {
-      acknowledged = length
-      state = .accepted
-    }
-    return state
-  }
-}
-
-struct ReadbackBudget {
-  private var remaining = 20.0
-
-  mutating func wait(now: () -> Double, until: (Double) -> Bool) -> Bool {
-    guard remaining > 0 else { return false }
-    let started = now()
-    let completed = until(remaining)
-    remaining -= max(0, now() - started)
-    return completed
-  }
-}
-
-enum PairingReadiness {
-  case waitingForFocus, waitingForKeyboard, waitingForKey, ready
-
-  init(focused: Bool, keyboard: Bool, key: Bool) {
-    if !focused { self = .waitingForFocus }
-    else if !keyboard { self = .waitingForKeyboard }
-    else if !key { self = .waitingForKey }
-    else { self = .ready }
+  func matches(_ labels: [String]) -> Bool {
+    labels.contains { $0.utf8.elementsEqual(code.utf8) }
   }
 }

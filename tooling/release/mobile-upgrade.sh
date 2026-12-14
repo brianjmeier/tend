@@ -535,7 +535,7 @@ launch_ios() {
 ui_test() {
   local phase=$1 spec=$2 method=$3 log=$4
   local watchdog="$scratch/$family-$phase.deadline" status=0 started=$SECONDS marker entered=false
-  local epoch elapsed
+  local epoch elapsed alerted=false
   epoch=$(date +%s)
   local selection=("-only-testing:PairingTests/PairingTests/$method")
   if [[ "$phase" == preflight ]]; then selection+=("-only-testing:PairingTests/EntryTests"); fi
@@ -544,9 +544,10 @@ ui_test() {
     -destination "platform=iOS Simulator,id=$udid" "${selection[@]}" \
     -parallel-testing-enabled NO -enableCodeCoverage NO -enablePerformanceTestsDiagnostics NO -collect-test-diagnostics never \
     -resultBundlePath "$scratch/$family-$phase.xcresult" >"$log" 2>&1 || status=$?
-  for marker in runner-started runner-ready test-entered activating app-active field-found field-tapped focus-ready focus-missing keyboard-shown keyboard-unreported keyboard-no-key readiness-expired typing first-type-started first-type-returned first-character input-stalled input-mismatch input-verified submitted offer-visible confirmed offer-dismissed original-board system-alert app-alert keyboard-focus-error synthesis-error keyboard-error element-error automation-error case-passed; do
+  for marker in runner-started runner-ready test-entered link-verified activating app-active app-backgrounded link-returned offer-visible code-mismatch code-confirmed confirmed offer-dismissed original-board system-alert app-alert synthesis-error element-error automation-error case-passed; do
     if grep -Fq "TEND_PAIR_STAGE $marker" "$log"; then
       entered=true
+      if [[ "$marker" == system-alert || "$marker" == app-alert ]]; then alerted=true; fi
       elapsed=$(awk -v marker="$marker" -v start="$epoch" '
         NF >= 4 && $(NF-3) == "TEND_PAIR_STAGE" && $(NF-2) == marker && $(NF-1) == "at" && $NF ~ /^[0-9]+$/ {
           printf " after %ds", $NF - start
@@ -570,7 +571,7 @@ ui_test() {
     return 1
   fi
   say "$family $phase: runner exited $status after $((SECONDS - started))s"
-  [[ "$status" == 0 ]]
+  [[ "$status" == 0 && "$alerted" == false ]]
 }
 
 warm_ios() {
@@ -598,7 +599,7 @@ pair_ios() {
     fail "the $family UI test did not accept the pairing or open an authenticated board stream"
   fi
   rm -f "$config"
-  for marker in input-verified original-board; do
+  for marker in link-verified app-backgrounded link-returned offer-visible code-confirmed confirmed offer-dismissed original-board; do
     grep -Fq "TEND_PAIR_STAGE $marker" "$scratch/ui-test.log" || fail "the $family runner did not confirm $marker"
   done
   connected old
