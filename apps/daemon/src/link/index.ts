@@ -520,10 +520,10 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     dialing = true
     disarm()
     if (current.kind !== "dialing" && current.kind !== "signed-out") become({ kind: "dialing", since: stampOf(clock.now()) })
-    const opened = await pipe.open(machine, "control", life).catch(() => null)
+    const opened = await pipe.open(machine, "control", life).catch((): LinkFault => ({ kind: "unreachable" }))
     dialing = false
-    if (opened === null || life.aborted) {
-      if (opened !== null && opened.kind === "opened") void opened.channel.outgoing.close().catch(owned(report, `${lane} would not close`))
+    if (life.aborted) {
+      if (opened.kind === "opened") void opened.channel.outgoing.close().catch(owned(report, `${lane} would not close`))
       return
     }
     if (opened.kind !== "opened") {

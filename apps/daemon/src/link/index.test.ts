@@ -308,6 +308,33 @@ describe("a lane let go of before it says anything is a dial that failed", () =>
 })
 
 describe("a request carries an id", () => {
+  test("a rejected redial releases a waiting comment and its replay after reconnect does not send it twice", async () => {
+    const { clock, fake, near, pipe, far: farEnd, life } = await up()
+    const send = () => near.request("comment-1", person, "comments.send", "one note", null)
+    const first = send()
+    await settle()
+    fake.stall(devbox)
+    farEnd.release("comments.send", "delivered")
+    await settle()
+    const open = fake.open
+    fake.open = async () => {
+      fake.open = open
+      throw new Error("control transport rejected the open")
+    }
+    fake.cut(devbox)
+    await settle()
+    fake.flow(devbox)
+    expect(near.state().kind).toBe("down")
+    expect(await settled(first)).toMatchObject({ kind: "settled", value: { kind: "fault", fault: { machine: devbox, procedure: "comments.send", waitMs: REDIAL_MS[0] } } })
+    await pass(clock, REDIAL_MS[0]! - 1)
+    expect(pipe.opens("control")).toBe(2)
+    await pass(clock, 1)
+    expect(near.state().kind).toBe("connected")
+    expect(await send()).toEqual(answered("delivered"))
+    expect(farEnd.heard.map(call => call.id)).toEqual(["comment-1"])
+    life.abort()
+  })
+
   test("the id is its caller's: the far end hears the call under it, and a request again under an id the far end finished is answered from what it kept, not run again", async () => {
     const { near, far: farEnd } = await up()
     const first = await near.request("call-7", tendy, "echo", "once", null)

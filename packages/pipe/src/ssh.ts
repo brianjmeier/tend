@@ -188,7 +188,12 @@ export const sshPipe = (world: Pick<World, "processes" | "clock" | "env">, confi
       signal?.addEventListener("abort", kill, { once: true })
       void piped.group.wait().then(() => signal?.removeEventListener("abort", kill))
       const reader = piped.output.getReader()
-      const ready = await readied(reader, world.clock, signal)
+      const ready = await readied(reader, world.clock, signal).catch(() => null)
+      if (ready === null) {
+        await piped.group.kill()
+        signal?.throwIfAborted()
+        return UNREACHABLE
+      }
       if (ready.kind === "ready") return { kind: "opened", channel: channelOver(piped, reader, ready.rest) }
       if (ready.kind === "ended") {
         await piped.group.wait()
