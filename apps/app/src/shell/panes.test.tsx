@@ -728,7 +728,7 @@ describe("closing and the dividers", () => {
 describe("after archive", () => {
   const END_SCRIPT: Script = { ...NO_TRANSCRIPT, "tendies.end": () => answered({ kind: "done", done: { ended: true } }) }
 
-  test("with a garden's tab and a Settings tab open, Archive opens the garden above in the closed tab with the notice, while closing by hand keeps the next tab", async () => {
+  test("archiving Willow opens its parent Moss, keeps Settings and offers Restore", async () => {
     mountedOn(fixture(), workspaceText(opened(workspaceOf([WILLOW_TAB], WILLOW_TAB), SETTINGS_TAB)), null, END_SCRIPT, sizedBy(stripsUnlaid))
     await waitFor(() => expect(tabsIn(panes()[0]!)).toEqual(["Willow", "Settings"]))
     fireEvent.click(body().getByRole("tab", { name: /Willow/ }))
@@ -738,8 +738,9 @@ describe("after archive", () => {
     expect(tabsIn(panes()[0]!)).toEqual(["Moss", "Settings"])
     expect(shownIn(panes()[0]!)).toBe("Moss")
     expect(body().getByRole("button", { name: "Restore" })).toBeDefined()
+  })
 
-    cleanup()
+  test("archiving Moss opens Home and keeps Settings", async () => {
     mountedOn(fixture(), workspaceText(opened(workspaceOf([MOSS_TAB], MOSS_TAB), SETTINGS_TAB)), null, END_SCRIPT, sizedBy(stripsUnlaid))
     await waitFor(() => expect(tabsIn(panes()[0]!)).toEqual(["Moss", "Settings"]))
     fireEvent.click(body().getByRole("tab", { name: /Moss/ }))
@@ -748,8 +749,9 @@ describe("after archive", () => {
     await waitFor(() => expect(document.querySelector("[data-board-refusal]")?.textContent).toContain("Moss is archived."))
     expect(tabsIn(panes()[0]!)).toEqual(["Home", "Settings"])
     expect(shownIn(panes()[0]!)).toBe("Home")
+  })
 
-    cleanup()
+  test("closing Moss by hand selects the next Settings tab", async () => {
     mountedOn(fixture(), workspaceText(opened(workspaceOf([MOSS_TAB], MOSS_TAB), SETTINGS_TAB)), null, END_SCRIPT, sizedBy(stripsUnlaid))
     await waitFor(() => expect(tabsIn(panes()[0]!)).toEqual(["Moss", "Settings"]))
     fireEvent.click(body().getByRole("tab", { name: /Moss/ }))
