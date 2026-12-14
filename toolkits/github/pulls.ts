@@ -7,6 +7,8 @@ import {
   DETAIL_QUERY,
   dismissal,
   factsOf,
+  headCommit,
+  MORE_CHECKS,
   isWhole,
   LIST_QUERY,
   MOST_PAGES,
@@ -20,6 +22,8 @@ import {
   shape,
   withRuns,
   type Check,
+  type HeadCommit,
+  type Rollup,
   type Paged,
   type PrFacts,
   type RawPull,
@@ -78,6 +82,37 @@ const pageBack = async <T>(github: Client, variables: { readonly [key: string]: 
   if (page.kind === "fault") return page
   if (page.value.pageInfo?.startCursor === before) return { kind: "read", value: kept }
   return pageBack(github, variables, { pageInfo: page.value.pageInfo, nodes: [...page.value.nodes, ...kept.nodes] }, field, older, node, pages + 1)
+}
+
+type CheckPage = { readonly repository: { readonly pullRequest: { readonly headRefOid: string; readonly commits: HeadCommit } | null } }
+const checkPage = shape<CheckPage>({ repository: shape({ pullRequest: absentOr(shape({ headRefOid: text, commits: headCommit }), null) }) })
+
+const allChecks = async (github: Client, variables: { readonly [key: string]: Json }, raw: RawPull): Promise<Read<Rollup | null>> => {
+  const rollup = raw.commits.rollup
+  if (!rollup?.contexts) return { kind: "read", value: rollup }
+  const checks = [...rollup.contexts.checks]
+  const total = rollup.contexts.total
+  const seen = new Set<string>()
+  let page = rollup.contexts
+  const incomplete = (): Read<Rollup> => ({ kind: "read", value: { state: rollup.state, contexts: { cut: true, checks } } })
+  if (raw.commits.oid !== null && raw.commits.oid !== raw.headRefOid) return incomplete()
+  while (page.cut) {
+    const after = page.after
+    if (!after || seen.has(after) || seen.size + 1 >= MOST_PAGES) return incomplete()
+    seen.add(after)
+    const data = await github.graphql(MORE_CHECKS, { ...variables, after })
+    if (data.kind === "fault") return data
+    const decodedPage = decoded(checkPage, data.value)
+    if (decodedPage.kind === "fault") return decodedPage
+    const next = decodedPage.value.repository.pullRequest
+    if (next?.headRefOid !== raw.headRefOid || next.commits.oid !== raw.headRefOid) return incomplete()
+    const more = next.commits.rollup
+    if (!more?.contexts || more.state !== rollup.state || more.contexts.total !== total || more.contexts.checks.length === 0) return incomplete()
+    page = more.contexts
+    checks.push(...page.checks)
+  }
+  if (total != null && total !== checks.length) return incomplete()
+  return { kind: "read", value: { state: rollup.state, contexts: { cut: false, checks } } }
 }
 
 const checkRuns = async (github: Client, query: Query, head: string, page: number, so: readonly Check[]): Promise<Read<{ readonly runs: readonly Check[]; readonly whole: boolean }>> => {
@@ -139,9 +174,11 @@ export const pull = async (github: Client, query: Query, number: number): Promis
   if (dismissals !== null && dismissals.kind === "fault") return dismissals
   const defaultBranch = answer.value.repository.defaultBranchRef?.name ?? null
   const stacked = defaultBranch !== null && defaultBranch !== raw.baseRefName
+  const checks = await allChecks(github, variables, raw)
+  if (checks.kind === "fault") return checks
   const runs = stacked ? await checkRuns(github, query, raw.headRefOid, 1, []) : null
   if (runs !== null && runs.kind === "fault") return runs
-  const commits = runs === null ? raw.commits : { ...raw.commits, rollup: withRuns(raw.commits.rollup, runs.value.runs, runs.value.whole) }
+  const commits = { ...raw.commits, rollup: runs === null ? checks.value : withRuns(checks.value, runs.value.runs, runs.value.whole) }
   const behind = stacked ? await behindOf(github, query, raw.baseRefOid, raw.headRefOid) : null
   const whole = { ...raw, reviews: reviews.value, timelineItems: dismissals === null ? null : dismissals.value, commits }
   return { kind: "read", value: factsOf(whole, answer.value.viewer?.login ?? null, defaultBranch, behind) }

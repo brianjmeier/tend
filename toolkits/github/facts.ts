@@ -11,6 +11,19 @@ query($owner: String!, $name: String!, $after: String) {
   }
 }`
 
+const CHECKS = "totalCount pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { name status conclusion startedAt completedAt checkSuite { databaseId app { slug } workflowRun { runNumber event workflow { id } } } } ... on StatusContext { context state creator { login } } }"
+
+export const MORE_CHECKS = `
+query($owner: String!, $name: String!, $number: Int!, $after: String!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      headRefOid
+      commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100, after: $after) { ${CHECKS} } } } } }
+    }
+  }
+}`
+
 export const DETAIL_QUERY = `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
@@ -20,7 +33,7 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       id number title body url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
-      commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt completedAt checkSuite { databaseId app { slug } workflowRun { runNumber event workflow { id } } } } ... on StatusContext { context state creator { login } } } } } } } }
+      commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
@@ -287,27 +300,31 @@ const check: Decoder<Check> = {
   },
 }
 
-export type Rollup = { readonly state: string; readonly contexts: { readonly cut: boolean; readonly checks: readonly Check[] } | null }
+export type Rollup = { readonly state: string; readonly contexts: { readonly cut: boolean; readonly after?: string | null; readonly total?: number | null; readonly checks: readonly Check[] } | null }
+
+type PageEnd = { readonly hasNextPage: boolean; readonly endCursor: string | null }
 
 const rollup: Decoder<Rollup> = {
   decode: (value, where, refuse) => {
-    const raw = shape<{ readonly state: string; readonly contexts: { readonly pageInfo: { readonly hasNextPage: boolean }; readonly nodes: readonly Check[] } | null }>({
+    const raw = shape<{ readonly state: string; readonly contexts: { readonly pageInfo: PageEnd; readonly totalCount: number | null; readonly nodes: readonly Check[] } | null }>({
       state: text,
-      contexts: absentOr(shape({ pageInfo: shape<{ readonly hasNextPage: boolean }>({ hasNextPage: flag }), nodes: list(check) }), null),
+      contexts: absentOr(shape({ pageInfo: shape<PageEnd>({ hasNextPage: flag, endCursor: absentOr(text, null) }), totalCount: absentOr(whole, null), nodes: list(check) }), null),
     }).decode(value, where, refuse)
-    return { state: raw.state, contexts: raw.contexts === null ? null : { cut: raw.contexts.pageInfo.hasNextPage, checks: raw.contexts.nodes } }
+    if (raw.contexts === null) return { state: raw.state, contexts: null }
+    const { pageInfo, totalCount, nodes } = raw.contexts
+    return { state: raw.state, contexts: { cut: pageInfo.hasNextPage, after: pageInfo.hasNextPage ? pageInfo.endCursor : null, total: totalCount, checks: nodes } }
   },
 }
 
-export type HeadCommit = { readonly at: string | null; readonly rollup: Rollup | null }
+export type HeadCommit = { readonly oid: string | null; readonly at: string | null; readonly rollup: Rollup | null }
 
-const headCommit: Decoder<HeadCommit> = {
+export const headCommit: Decoder<HeadCommit> = {
   decode: (value, where, refuse) => {
     const commits = nodes(
-      shape<{ readonly commit: { readonly committedDate: string | null; readonly statusCheckRollup: Rollup | null } }>({ commit: shape({ committedDate: absentOr(text, null), statusCheckRollup: absentOr(rollup, null) }) }),
+      shape<{ readonly commit: { readonly oid: string | null; readonly committedDate: string | null; readonly statusCheckRollup: Rollup | null } }>({ commit: shape({ oid: absentOr(text, null), committedDate: absentOr(text, null), statusCheckRollup: absentOr(rollup, null) }) }),
     ).decode(value, where, refuse)
     const commit = commits[0]?.commit ?? null
-    return { at: commit?.committedDate ?? null, rollup: commit?.statusCheckRollup ?? null }
+    return { oid: commit?.oid ?? null, at: commit?.committedDate ?? null, rollup: commit?.statusCheckRollup ?? null }
   },
 }
 
@@ -554,9 +571,9 @@ const seenOf = (one: Check): CheckSeen => ({ name: nameOf(one), by: one.by, ci: 
 
 export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly passed: readonly string[]; readonly failed: readonly string[]; readonly checks: readonly CheckSeen[] | null } => {
   if (read === null) return { ci: null, passed: [], failed: [], checks: null }
-  if (read.contexts === null || read.contexts.checks.length === 0) return { ci: rollupCi(read.state), passed: [], failed: [], checks: null }
+  if (read.contexts === null || (!read.contexts.cut && read.contexts.checks.length === 0)) return { ci: rollupCi(read.state), passed: [], failed: [], checks: null }
   const latest = latestOf(ofNewestRuns(read.contexts.checks))
-  if (read.contexts.cut) return { ci: worst([...read.contexts.checks.map(ciOfCheck), rollupCi(read.state)]), passed: [], failed: namesIn(latest, "red"), checks: null }
+  if (read.contexts.cut) return { ci: worst(["running", ...read.contexts.checks.map(ciOfCheck), rollupCi(read.state)]), passed: [], failed: namesIn(latest, "red"), checks: null }
   const notPassed = new Set(latest.filter((one) => ciOfCheck(one) !== "green").map(nameOf))
   const passed = namesIn(latest, "green").filter((name) => !notPassed.has(name))
   return { ci: worst(latest.map(ciOfCheck)), passed, failed: namesIn(latest, "red"), checks: latest.map(seenOf) }

@@ -140,6 +140,33 @@ const runIn = (workflow: Workflow, name: string, status: string, conclusion: str
 })
 
 describe("CI follows the latest run of each workflow at the head", () => {
+  const checkPage = (nodes: readonly Json[], cursor: string | null, version = 1, totalCount = 2) =>
+    detailOf({ ...pull(1, version), commits: { nodes: [{ commit: { oid: head(1, version), statusCheckRollup: { state: "FAILURE", contexts: { totalCount, pageInfo: { hasNextPage: cursor !== null, endCursor: cursor }, nodes } } } }] } }, { login: TEND })
+
+  const stale = runIn(CI_PUSHED, "test", "COMPLETED", "CANCELLED", "2026-01-01T10:00:00Z")
+  const current = runIn(CI_AGAIN, "test (linux)", "COMPLETED", "SUCCESS", "2026-01-01T10:02:00Z")
+
+  test("later context pages complete the checks for the bot and replace superseded cancellations at the same head", async () => {
+    const { facts, sent } = await read([checkPage([stale], "next"), checkPage([current], null)], [])
+    expect([facts.ci, facts.passedChecks, facts.failedChecks, facts.checks?.length]).toEqual(["green", ["test (linux)"], [], 1])
+    expect(sent[2]?.body).toMatchObject({ variables: { owner: "o", name: "r", number: 1, after: "next" } })
+    expect(DETAIL_QUERY).toContain("hasNextPage endCursor")
+    expect(JSON.stringify(sent[2]?.body)).not.toContain("reviewThreads")
+  })
+
+  test("a different head, stalled cursor, missing rows or changing count leaves the checks incomplete", async () => {
+    for (const last of [checkPage([current], null, 2), checkPage([current], "next"), checkPage([], null), checkPage([current], null, 1, 3)]) {
+      const { facts, sent } = await read([checkPage([stale], "next"), last], [])
+      expect([facts.checks, facts.passedChecks, facts.ci, sent.length]).toEqual([null, [], "red", 3])
+    }
+  })
+
+  test("a new independent failure on the last page still blocks the head", async () => {
+    const failing = runIn(LINT, "lint", "COMPLETED", "FAILURE", "2026-01-01T10:03:00Z")
+    const { facts } = await read([checkPage([stale], "next", 1, 3), checkPage([current, failing], null, 1, 3)], [])
+    expect([facts.ci, facts.failedChecks]).toEqual(["red", ["lint"]])
+  })
+
   test("jobs in one workflow run can share a display name without clearing each other", async () => {
     const success = runIn(CI_AGAIN, "build", "COMPLETED", "SUCCESS", "2026-01-01T10:05:00Z")
     const waiting = runIn(CI_AGAIN, "build", "IN_PROGRESS", null, "2026-01-01T10:04:00Z")
