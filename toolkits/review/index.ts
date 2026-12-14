@@ -314,8 +314,10 @@ const claimReceipt = async (tend: Tend, key: string, head: string, round: number
 
 const mine = (now: Kept, receiving: Receiving): boolean => now.receiving !== null && now.receiving.at === receiving.at && sameRound(now.receiving, receiving.head, receiving.round)
 
-const leave = async (tend: Tend, me: TendyId, review: Review, answer: Answer): Promise<Answer> => {
-  if (getTendy(tend.roster(), me)?.owing === "nothing") return answer
+const leave = async (tend: Tend, me: TendyId, key: string, round: Round, review: Review, answer: Answer): Promise<Answer> => {
+  const current = await keptAt(tend, key)
+  const latest = current?.rounds.at(-1)
+  if (current?.reviewer !== me || latest === undefined || !sameRound(latest, round.head, round.round)) return answer
   const left = await tend.leaveResult(review.verdict, review.summary)
   return left.kind === "refused" ? left : answer
 }
@@ -335,7 +337,7 @@ const post = async (tend: Tend, input: { readonly head: string; readonly verdict
   if (newest === undefined || input.head !== newest.head || stands.kind !== "commit" || stands.commit !== newest.head) return toNewest(tend, me, kept, input.head)
   const claimed = await claimReceipt(tend, kept.key, newest.head, newest.round, review)
   if (claimed.kind === "answer") return claimed.answer
-  if (claimed.kind === "kept") return leave(tend, me, review, claimed.answer)
+  if (claimed.kind === "kept") return getTendy(tend.roster(), me)?.owing === "nothing" ? claimed.answer : leave(tend, me, kept.key, newest, review, claimed.answer)
   const { receiving } = claimed
   const answer = kept.then === null ? done("reviewed", review as unknown as Json) : await tend.call(kept.then, { key: kept.key, change: kept.change as unknown as Json, round: newest.round, review: review as unknown as Json })
   if (answer.kind !== "done") {
@@ -344,7 +346,7 @@ const post = async (tend: Tend, input: { readonly head: string; readonly verdict
   }
   const written = await settled(tend, kept.key, (now) => ({ ...now, receiving: mine(now, receiving) ? null : now.receiving, rounds: now.rounds.map((one) => (sameRound(one, newest.head, newest.round) && one.review === null ? { ...one, review, answered: answer.done as unknown as Json } : one)) }))
   if (!written) return refused("unreachable", KEPT_NOTHING)
-  return leave(tend, me, review, answer)
+  return leave(tend, me, kept.key, newest, review, answer)
 }
 
 const reviewed = async (tend: Tend, key: string): Promise<Answer> => {

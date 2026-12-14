@@ -162,6 +162,7 @@ export type SecretsAsking = { readonly garden: TendyId; readonly context: string
 export type Asks = {
   raise(by: Hand, asked: Raising): Promise<Answer>
   raiseAs(tendy: TendyId, raised: CodeRaising, by: RaisedAs): Promise<Answer>
+  retireReminders(matches: (from: TendyId, key: string) => boolean): Promise<void>
   raiseFor(toolkit: ToolkitId, tendy: TendyId, trouble: Trouble): Promise<Answer>
   raiseSecrets(tendy: TendyId, asking: SecretsAsking): Promise<Answer>
   stateAs(tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<void>
@@ -706,6 +707,13 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const raiseAs = (tendy: TendyId, raised: CodeRaising, by: RaisedAs): Promise<Answer> => serial(() => raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, by, null))
 
+  const retireReminders: Asks["retireReminders"] = (matches) => serial(async () => {
+    for (const part of openParts()) {
+      const { id, from, key, askedBy } = part.ask
+      if (askedBy === "reminder" && key !== null && matches(from, key) && !answering.has(id)) await settledBy(part, STATED_EMPTY)
+    }
+  })
+
   const raiseFor = (toolkit: ToolkitId, tendy: TendyId, trouble: Trouble): Promise<Answer> => {
     const raised = raisingOf(trouble)
     return serial(() => raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, "tendy", { toolkit, calls: callsOfOptions(trouble) }))
@@ -1022,6 +1030,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     asks: {
       raise,
       raiseAs,
+      retireReminders,
       raiseFor,
       raiseSecrets,
       stateAs,

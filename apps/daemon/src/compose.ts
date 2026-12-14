@@ -72,7 +72,7 @@ import { rosterLookup } from "./runtime/ports"
 import { callsOf, holding, programToolsFor, programToolsOf, resultsHeld, roleHeld } from "../../../packages/tend/src/holding"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
-import { finishing } from "./finishing/index"
+import { finishing, isResultReminderKey } from "./finishing/index"
 import { writtenBy } from "./runtime/written"
 import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf, UNPAIRS_ITSELF } from "./phone/index"
 import { PHONE_RELAY_HERE, RELAY_HERE_PORT, relayRunner } from "./phone/relay-here"
@@ -705,12 +705,20 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     names: routeNames,
   })
   routed = following
+  await asks.retireReminders((from, key) => {
+    const part = roster.finishing(from)
+    return isResultReminderKey(key) && part !== "none" && part.round.state === "closed"
+  })
   const finished = finishing({
     turns: talks.events,
     roster: () => ({ entries: [...roster.roster().entries, ...farEntries()] }),
     busy: (tendy) => roster.state(tendy).kind !== "idle" || writtenBy(writer.doc(), tendy).length > 0,
     kept: (tendy) => roster.finishing(tendy),
-    keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
+    keep: async (tendy, kept) => {
+      const saving = roster.keepFinishing(tendy, kept)
+      if (kept.round.state !== "closed" && kept.round.state !== "open") return saving
+      await Promise.all([saving, asks.retireReminders((from, key) => from === tendy && isResultReminderKey(key))])
+    },
     send: (to, words, key) => letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
     owes: (entry) => resultsHeld(registry(), held.holds(entry)),
     raise: (tendy, trouble) => asks.raiseAs(tendy, trouble, "reminder"),

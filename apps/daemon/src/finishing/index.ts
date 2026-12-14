@@ -38,9 +38,12 @@ export const idleReminder = (calls: readonly CallName[], starter: string | null)
   `Your turn ended with no result, and nothing you started is still running. When your work is finished, leave your result with ${calls.length === 0 ? LEAVE_RESULT : resultCallsWords(calls)}${starter === null ? "." : `: ${starter}, who started you, is woken by it.`}`
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
+const RESULT_KEY = "owes-result-"
+
+export const isResultReminderKey = (key: string): boolean => key.startsWith(RESULT_KEY)
 
 export const missedTrouble = (name: string, calls: readonly CallName[], now: number): CodeRaising => ({
-  key: `owes-result-${calls.join("-")}`,
+  key: RESULT_KEY + calls.join("-"),
   holdsUp: `the work ${name} was given, whose result is left with ${resultCallsWords(calls)}`,
   context: `${name}'s turns end without a result, and a reminder did not change that. Nobody who started it is waiting to hear.`,
   questions: [
@@ -124,7 +127,7 @@ export const finishing = ({ turns, roster, busy, kept, keep, send, owes, raise, 
         if (latest.get(tendy) === next) latest.delete(tendy)
         return report(mail.kind === "mail" ? `telling ${mail.to} how ${tendy} finished` : `asking the person about ${tendy}'s result`, new Error(answer.refusal.why))
       }
-      await keep(tendy, next)
+      if (latest.get(tendy) === next) await keep(tendy, next)
     })
   }
 

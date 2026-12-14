@@ -163,6 +163,23 @@ const partOf = (writer: Writer, id: AskId): Json | null => writer.doc().part(par
 const NOW = new Date(FAKE_START).toISOString()
 
 describe("raising an ask", () => {
+  test("retiring a reminder follows an in-flight raise, preserving answered reminders and other open questions", async () => {
+    const b = await bench(recording().send)
+    const reminder = askOf(FERN, BLOCKS)
+    const answered = idOf(await b.asks.raiseAs(FERN.id, reminder, "reminder"))
+    await b.asks.answer({ ask: answered, version: 1, replies: [pickedReply("Nightly", "")] })
+    const before = b.asks.answered()
+    expect(before.map((one) => one.ask.id)).toEqual([answered])
+    const other = idOf(await b.asks.raiseAs(MOSS.id, reminder, "reminder"))
+    const another = idOf(await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS), "reminder"))
+    const own = idOf(await b.asks.raise(handOf(FERN), reminder))
+    const late = b.asks.raiseAs(FERN.id, reminder, "reminder")
+    const retired = b.asks.retireReminders((from, key) => from === FERN.id && key === reminder.key)
+    await Promise.all([late, retired])
+    expect(b.asks.open().map((ask) => ask.id)).toEqual([other, another, own])
+    expect(b.asks.answered()).toEqual(before)
+  })
+
   test("Tend mints the id and names the asker by the hand that raised it, whatever the ask says; the ask is kept before the answer returns, and waits on the person", async () => {
     const b = await bench(recording().send)
     b.fake.clock.advance(60_000)

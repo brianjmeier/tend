@@ -402,4 +402,18 @@ describe("a Tendy whose work owes a result left with its toolkit's calls", () =>
     await b.stop()
     expect(b.parts.get(LONE)?.round).toEqual({ n: 2, state: "open" })
   })
+
+  test("a delayed reminder cannot overwrite the result that arrived before the reminder finished", async () => {
+    const b = owing()
+    const sending = Promise.withResolvers<Answer>()
+    b.answers.set(LONE, () => sending.promise)
+    await b.turn(LONE, IDLE)
+    await b.leave(LONE, DONE)
+    sending.resolve(done("mailed", LONE))
+    await b.turn(LONE, { kind: "started" }, ended(BY_STARTER, "nothing"), IDLE)
+    await b.stop()
+    expect([b.parts.get(LONE)?.round, b.parts.get(LONE)?.told, b.tried, b.raised]).toEqual([
+      { n: 1, state: "closed" }, { kind: "result", id: DONE.id }, [`finishing/${LONE}/1/reminder`], [],
+    ])
+  })
 })
