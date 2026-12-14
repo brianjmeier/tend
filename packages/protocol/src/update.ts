@@ -1,4 +1,4 @@
-import { decodeWith, struct, text, type Decoder } from "./decode"
+import { decodeWith, isRecord, struct, text, type Decoder } from "./decode"
 import { BuildId } from "./health"
 
 export const HOLD_PATHS = { whenIdle: "/v1/update/hold-when-idle", forced: "/v1/update/force-hold", now: "/v1/update/hold" } as const
@@ -41,12 +41,19 @@ export const committing = struct<Committing>({ lease: text })
 
 export type Platform = { readonly url: string; readonly signature: string }
 
+type LocalPlatforms = { readonly "darwin-aarch64": Platform }
+type PublicPlatforms = LocalPlatforms & { readonly "linux-x86_64": Platform; readonly "linux-aarch64": Platform }
+
+const platform = struct<Platform>({ url: text, signature: text })
+const local = struct<LocalPlatforms>({ "darwin-aarch64": platform })
+const published = struct<PublicPlatforms>({ "darwin-aarch64": platform, "linux-x86_64": platform, "linux-aarch64": platform })
+
 export type UpdateManifest = {
   readonly version: string
   readonly notes: string
   readonly pub_date: string
   readonly commit: string
-  readonly platforms: { readonly "darwin-aarch64": Platform }
+  readonly platforms: LocalPlatforms | PublicPlatforms
 }
 
 export const updateManifest: Decoder<UpdateManifest> = struct<UpdateManifest>({
@@ -54,7 +61,12 @@ export const updateManifest: Decoder<UpdateManifest> = struct<UpdateManifest>({
   notes: text,
   pub_date: text,
   commit: text,
-  platforms: struct<UpdateManifest["platforms"]>({ "darwin-aarch64": struct<Platform>({ url: text, signature: text }) }),
+  platforms: {
+    decode: (value, where, refuse) => {
+      const shape = isRecord(value) && "linux-x86_64" in value ? published : local
+      return shape.decode(value, where, refuse)
+    },
+  },
 })
 
 export const manifestOf = (bytes: Uint8Array): UpdateManifest | null => {

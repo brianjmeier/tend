@@ -1,10 +1,12 @@
+use std::ffi::CString;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Builder, RunEvent, WebviewWindowBuilder, Window, Wry};
 
 use crate::place::PLACE_FILE;
-use crate::update_stager::{DAEMON_PATH, Layout};
-use crate::updates::{self, LINUX_UPDATES};
+use crate::update_stager::{DAEMON_PATH, Layout, copy_tree, user_install};
+use crate::updates;
 use crate::window;
 
 pub const OS_OPENER: &str = "xdg-open";
@@ -29,16 +31,35 @@ pub fn own_build(application: &Path) -> Result<String, String> {
     updates::linux_window_build(application)
 }
 
-pub fn self_updating(_layout: Layout) -> Result<Layout, String> {
-    Err(LINUX_UPDATES.into())
+pub fn self_updating(layout: Layout) -> Result<Layout, String> {
+    user_install(&layout.application, &layout.executable, unsafe { libc::geteuid() })?;
+    Ok(layout)
 }
 
 pub fn is_translocated(_executable: &Path) -> bool {
     false
 }
 
-pub fn clone_bundle(from: &Path, _to: &Path) -> Result<(), String> {
-    Err(format!("{} can be cloned only on macOS.", from.display()))
+pub fn clone_bundle(from: &Path, to: &Path) -> Result<(), String> {
+    copy_tree(from, to)
+}
+
+// Fails closed where the file system cannot swap two folders in one step: two renames would leave a moment with no app.
+pub fn exchange(one: &Path, other: &Path) -> Result<(), String> {
+    let refused = |detail: String| format!("{} and {} could not be swapped: {detail}", one.display(), other.display());
+    let one_name = CString::new(one.as_os_str().as_bytes()).map_err(|error| refused(error.to_string()))?;
+    let other_name = CString::new(other.as_os_str().as_bytes()).map_err(|error| refused(error.to_string()))?;
+    let swapped = unsafe {
+        libc::syscall(libc::SYS_renameat2, libc::AT_FDCWD, one_name.as_ptr(), libc::AT_FDCWD, other_name.as_ptr(), libc::RENAME_EXCHANGE)
+    };
+    if swapped == 0 {
+        return Ok(());
+    }
+    let error = std::io::Error::last_os_error();
+    match error.raw_os_error() {
+        Some(libc::EINVAL | libc::ENOSYS) => Err(refused("this file system cannot swap two folders in one step, so Tend was left as it is.".into())),
+        _ => Err(refused(error.to_string())),
+    }
 }
 
 pub fn daemon_path() -> String {

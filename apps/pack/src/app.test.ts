@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
 import type { Command, Output, Processes } from "../../../packages/world/src/index"
-import { appBuildMetadata, appBundleName, appName, BUILD_FILE, BUILD_KEY, infoPlist, packApp, packAppFor, plistValue, SIGN, VERIFY, windowBuild, type AppAsked, type Built, type Updates } from "./app"
+import { appBuildMetadata, appBundleName, appName, BUILD_FILE, BUILD_KEY, infoPlist, packApp, packAppFor, plistValue, SIGN, VERIFY, windowBuild, type AppAsked, type AppPacked, type Built, type Updates } from "./app"
 import type { Manifest, PackWorld } from "./index"
 
 const REPO = "/checkout"
@@ -29,13 +29,14 @@ const shipped = (path: string, bytes: Uint8Array) => ({ path, bytes: bytes.lengt
 
 const MAC_DAEMON = encoded("the Mac's tend-daemon")
 const LINUX_ARCHIVE = encoded("the Linux archive")
+const MAC_ARCHIVE = encoded("mac archive")
 const ROLE = encoded("export default 1\n")
 const RELAY = encoded('import { startRelay } from "./program"\n')
 
 const MANIFEST: Manifest = {
   build: BuildId.spelled("abc1234"),
   files: [shipped("code/apps/relay/src/main.ts", RELAY), shipped("code/roles/builder/index.ts", ROLE), shipped("linux-x64/tend-daemon", encoded("linux")), shipped("macos-arm64/tend-daemon", MAC_DAEMON)],
-  archives: [{ system: "linux-x64", ...shipped("linux-x64.tar.gz", LINUX_ARCHIVE) }, { system: "macos-arm64", ...shipped("macos-arm64.tar.gz", encoded("mac archive")) }],
+  archives: [{ system: "linux-x64", ...shipped("linux-x64.tar.gz", LINUX_ARCHIVE) }, { system: "macos-arm64", ...shipped("macos-arm64.tar.gz", MAC_ARCHIVE) }],
 }
 
 const BUILT: Built = { at: AT, manifest: MANIFEST, failed: [] }
@@ -57,7 +58,7 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
   await bench.files.writeProgram(`${AT}/macos-arm64/tend-daemon`, MAC_DAEMON)
   await bench.files.writeProgram(`${AT}/linux-x64/tend-daemon`, encoded("linux"))
   await write(`${AT}/linux-x64.tar.gz`, LINUX_ARCHIVE)
-  await write(`${AT}/macos-arm64.tar.gz`, encoded("mac archive"))
+  await write(`${AT}/macos-arm64.tar.gz`, MAC_ARCHIVE)
   await write(`${AT}/code/roles/builder/index.ts`, ROLE)
   await write(`${AT}/code/apps/relay/src/main.ts`, RELAY)
   const ran: Command[] = []
@@ -81,7 +82,7 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
 const read = async (bench: FakeWorld, path: string): Promise<string> => new TextDecoder().decode(await bench.files.read(path))
 
 describe("the app the build command makes", () => {
-  test("Tend.app holds the window, the Mac's tend-daemon, the code folder, the Linux archive with its manifest, the place file and the icon", async () => {
+  test("Tend.app holds the window, the Mac's tend-daemon, the code folder, every built archive with its manifest, the place file and the icon", async () => {
     const { bench, world } = await benched()
     const answer = await packApp(world, BUILT, ASKED)
     expect(answer.kind).toBe("packed")
@@ -93,8 +94,12 @@ describe("the app the build command makes", () => {
     expect(await bench.files.read(`${contents}/Resources/code/roles/builder/index.ts`)).toEqual(ROLE)
     expect(await bench.files.read(`${contents}/Resources/code/apps/relay/src/main.ts`)).toEqual(RELAY)
     expect(await bench.files.read(`${contents}/Resources/ships/linux-x64.tar.gz`)).toEqual(LINUX_ARCHIVE)
-    expect(JSON.parse(await read(bench, `${contents}/Resources/ships/manifest.json`))).toEqual({ build: "abc1234", files: [], archives: [{ system: "linux-x64", ...shipped("linux-x64.tar.gz", LINUX_ARCHIVE) }] })
-    expect(await bench.files.kind(`${contents}/Resources/ships/macos-arm64.tar.gz`)).toEqual({ kind: "missing" })
+    expect(await bench.files.read(`${contents}/Resources/ships/macos-arm64.tar.gz`)).toEqual(MAC_ARCHIVE)
+    expect(JSON.parse(await read(bench, `${contents}/Resources/ships/manifest.json`))).toEqual({
+      build: "abc1234",
+      files: [],
+      archives: [{ system: "linux-x64", ...shipped("linux-x64.tar.gz", LINUX_ARCHIVE) }, { system: "macos-arm64", ...shipped("macos-arm64.tar.gz", MAC_ARCHIVE) }],
+    })
     expect(JSON.parse(await read(bench, `${contents}/Resources/place.json`))).toEqual({ data: "Library/Application Support/dev.tend", socket: "daemon.sock", credential: "credentials/app" })
     expect(await read(bench, `${contents}/Resources/icon.icns`)).toBe("an icon")
     const plist = await read(bench, `${contents}/Info.plist`)
@@ -148,6 +153,7 @@ describe("the app the build command makes", () => {
       "Tend.app/Contents/Resources/icon.icns",
       "Tend.app/Contents/Resources/place.json",
       "Tend.app/Contents/Resources/ships/linux-x64.tar.gz",
+      "Tend.app/Contents/Resources/ships/macos-arm64.tar.gz",
       "Tend.app/Contents/Resources/ships/manifest.json",
     ])
     expect(inApp.find((file) => file.path.endsWith("MacOS/tend-daemon"))).toEqual(shipped("Tend.app/Contents/MacOS/tend-daemon", MAC_DAEMON))
@@ -205,12 +211,25 @@ describe("what stops the build command from making the app", () => {
     expect([answer, ran]).toEqual([{ kind: "refused", why: "The page is not built at /checkout/.cache/tend/page: run bun run build:page, or bun run build, which runs it first." }, []])
   })
 
-  test("a Mac daemon or a Linux archive not built is refused, naming it", async () => {
+  test("a Mac daemon, a Mac archive or a Linux archive not built is refused, naming it", async () => {
+    const without = (system: string): Built => ({ ...BUILT, manifest: { ...MANIFEST, archives: MANIFEST.archives.filter((archive) => archive.system !== system) } })
+    const why = (system: string): AppPacked => ({ kind: "refused", why: `Tend.app holds the Mac's tend-daemon and the archives for macos-arm64 and linux-x64, and ${system} was not built.` })
     const mac = await refusalOf(ASKED, { ...BUILT, failed: [{ folder: "macos-arm64" }] })
-    expect(mac.answer).toEqual({ kind: "refused", why: "Tend.app holds the Mac's tend-daemon and the Linux archive, and macos-arm64 was not built." })
-    const linux = await refusalOf(ASKED, { ...BUILT, manifest: { ...MANIFEST, archives: MANIFEST.archives.filter((archive) => archive.system !== "linux-x64") } })
-    expect(linux.answer).toEqual({ kind: "refused", why: "Tend.app holds the Mac's tend-daemon and the Linux archive, and linux-x64 was not built." })
-    expect([mac.ran, linux.ran]).toEqual([[], []])
+    const macArchive = await refusalOf(ASKED, without("macos-arm64"))
+    const linux = await refusalOf(ASKED, without("linux-x64"))
+    expect([mac.answer, macArchive.answer, linux.answer]).toEqual([why("macos-arm64"), why("macos-arm64"), why("linux-x64")])
+    expect([mac.ran, macArchive.ran, linux.ran]).toEqual([[], [], []])
+  })
+
+  test("Tend.app ships the linux-arm64 archive too when it was built", async () => {
+    const { bench, world } = await benched()
+    const arm = encoded("the Linux arm archive")
+    await bench.files.writeAtomic(`${AT}/linux-arm64.tar.gz`, arm)
+    const withArm: Built = { ...BUILT, manifest: { ...MANIFEST, archives: [...MANIFEST.archives, { system: "linux-arm64", ...shipped("linux-arm64.tar.gz", arm) }] } }
+    expect((await packApp(world, withArm, ASKED)).kind).toBe("packed")
+    const ships = JSON.parse(await read(bench, `${APP}/Contents/Resources/ships/manifest.json`)) as Manifest
+    expect(ships.archives.map((archive) => archive.system)).toEqual(["linux-x64", "macos-arm64", "linux-arm64"])
+    expect(await bench.files.read(`${APP}/Contents/Resources/ships/linux-arm64.tar.gz`)).toEqual(arm)
   })
 
   test("a window that does not build is refused with cargo's words, and no app is made", async () => {
