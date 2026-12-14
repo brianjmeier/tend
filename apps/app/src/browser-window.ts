@@ -1,4 +1,4 @@
-import type { Scroll } from "./transcript/scroll"
+import { entryHolding, type Scroll } from "./transcript/scroll"
 import type { Visibility } from "./transcript/visibility"
 
 const isPlaced = (element: Element | null): element is HTMLElement => element !== null && "offsetParent" in element
@@ -114,7 +114,7 @@ export const browserScroll: Scroll = {
     return first === undefined ? null : { row: rowOf(first), offset: first.getBoundingClientRect().top - top }
   },
   hold: (log, anchor) => {
-    const entry = log.querySelector<HTMLElement>(`[data-entry-key="${anchor.row}"]`)
+    const entry = entryHolding(log, anchor.row)
     if (entry === null) return false
     log.scrollTop += entry.getBoundingClientRect().top - log.getBoundingClientRect().top - anchor.offset
     return true

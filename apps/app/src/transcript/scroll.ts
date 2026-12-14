@@ -8,6 +8,9 @@ export type Box = Size & Point
 
 export type Anchor = { readonly row: number; readonly offset: number }
 
+export const entryHolding = (log: HTMLElement, row: number): HTMLElement | null =>
+  [...log.querySelectorAll<HTMLElement>("[data-entry-key]")].find((entry) => Number(entry.dataset.entryKey) <= row && row <= Number(entry.dataset.entryLast)) ?? null
+
 export type NearView = { readonly element: Element; readonly shown: boolean }
 
 export type RevealWay = "jump" | "glide"

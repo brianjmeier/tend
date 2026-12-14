@@ -139,7 +139,7 @@ const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Da
     )
   }
   const view = render(<Held />)
-  return { view, client, clock, notices, settings, acts, refusing, show: (data: Data) => act(() => shown.current(data)), remount: () => act(() => mounts.current()) }
+  return { view, client, clock, scroll, notices, settings, acts, refusing, show: (data: Data) => act(() => shown.current(data)), remount: () => act(() => mounts.current()) }
 }
 
 const takenBack = (): Promise<HTMLElement> =>
@@ -1998,8 +1998,8 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
   const FORKED_AT = "2026-11-11T11:00:00.000Z"
   const pageOf = (starter: TendyId, name: string, rows: readonly TranscriptRow[], from: number, older: { readonly fork: TendyId; readonly row: number } | null) =>
     answered({ kind: "read", starter, name, at: FORKED_AT, rows: rows.map((row, n) => ({ n: from + n, at: "2026-11-11T10:30:00.000Z", row })), older })
-  const entries = (within: Element): readonly string[] => [...within.querySelectorAll("[data-entry-key]")].map((one) => one.textContent ?? "")
-  const own = (log: HTMLElement): Element => [...log.querySelectorAll("[data-entry-key]")].find((one) => one.closest("[data-above]") === null)!
+  const entries = (within: Element): readonly string[] => [...within.querySelectorAll("[data-entry-key], [data-above-entry]")].map((one) => one.textContent ?? "")
+  const own = (log: HTMLElement): Element => log.querySelector("[data-entry-key]")!
 
   test("Fern's turns are drawn above Moss's first message, quieter, ending on one line at the join that names Fern and when Moss was forked, and nothing at the part's top; Fern's name opens Fern", async () => {
     const { acts } = talking({ "tendies.above": () => pageOf(FERN, "Fern", FERNS, 0, null) }, MOSS, fixture(), MOSSES)
@@ -2009,6 +2009,17 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
     expect([line.textContent, part.lastElementChild === line, part.firstElementChild === line, entries(part), part.compareDocumentPosition(own(log)) & Node.DOCUMENT_POSITION_FOLLOWING, part.querySelector("[data-above-rows]")?.className.includes("opacity")]).toEqual(["Forked from Fern at 11:00 AM", true, false, ["10:30 AMplan the shelves", "10:30 AMThe plan has three shelves."], Node.DOCUMENT_POSITION_FOLLOWING, true])
     fireEvent.click(within(part).getByRole("button", { name: "Fern" }))
     expect(acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: FERN } }])
+  })
+
+  test("a reader holding Moss's first message keeps Moss's message when more arrives, never Fern's message of the same number above it", async () => {
+    const { client, scroll } = talking({ "tendies.above": () => pageOf(FERN, "Fern", FERNS, 0, null) }, MOSS, fixture(), MOSSES)
+    await body().findByRole("region", { name: "Fern's conversation" })
+    scroll.close = false
+    scroll.at = { row: 0, offset: -8 }
+    fireEvent.scroll(body().getByRole("log", { name: "Transcript with Moss" }))
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "agent", words: "I build the second shelf.", ended: { kind: "whole" } } } } }))
+    await body().findByText("I build the second shelf.")
+    expect([scroll.heldOn.length > 0, scroll.heldOn.every((entry) => entry.textContent?.includes("I build the first shelf."))]).toEqual([true, true])
   })
 
   test("when Fern has ended, its name opens Fern's ended conversation", async () => {

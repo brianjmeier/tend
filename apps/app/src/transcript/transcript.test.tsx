@@ -421,15 +421,31 @@ describe("the transcript's page", () => {
     const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     const before = scroll.bottoms.count
-    scroll.resize()
+    scroll.resizeWhere((element) => element === log)
     expect(scroll.bottoms.count).toBe(before + 1)
     scroll.close = false
     fireEvent.scroll(log)
     const reading = scroll.bottoms.count
-    scroll.resize()
+    scroll.resizeWhere((element) => element === log)
     expect(scroll.bottoms.count).toBe(reading)
     view.unmount()
     expect(scroll.watched()).toBe(0)
+  })
+
+  test("an answer that grows taller below the reader keeps its newest line in view at the bottom, and leaves a reader reading back where they are", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], pointed: [], how: { kind: "typed" } }
+    const view = wrapped(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with Moss" })
+    const grows = (): void => scroll.resizeWhere((element) => log.contains(element) && element !== log)
+    const before = scroll.bottoms.count
+    grows()
+    const following = scroll.bottoms.count - before
+    scroll.close = false
+    fireEvent.scroll(log)
+    const reading = scroll.bottoms.count
+    grows()
+    expect([following, scroll.bottoms.count - reading]).toEqual([1, 0])
   })
 })
 

@@ -255,6 +255,15 @@ describe("with nothing kept, or nothing that still fits, the chat is at its end,
     expect(atTheEnd(at)).toEqual(AT_THE_END_SEEN)
   })
 
+  test("a kept place on a call that has since folded into a run of calls comes back at that run, never the top", async () => {
+    const device = aDevice()
+    device.kept.set(READING, JSON.stringify(JAR_30))
+    const shelved = (one: Row): Row => ({ ...one, row: { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: `shelve ${one.n}` }, input: { kind: "said", input: { line: `shelve ${one.n}` } }, output: "shelved", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } } })
+    const at = opened(device, [standing(rowsOf(60).map((one) => ([29, 30, 31].includes(one.n) ? shelved(one) : one)))])
+    await shownRows()
+    expect([at.scroll.held.at(-1), at.scroll.heldOn.at(-1)?.textContent?.includes("Ran 3 commands"), at.scroll.bottoms.count]).toEqual([JAR_30, true, 0])
+  })
+
   test("broken text where the place is kept is the end", async () => {
     const device = aDevice()
     device.kept.set(READING, "{not json")
