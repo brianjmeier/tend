@@ -794,7 +794,7 @@ are preserved; project grouping does not reclassify those outcomes.
 The devbox held 175 filings through revision 175, 17 of them new since revision 158, in 16 groups. The Mac had none.
 Revision 159 was filed on 0.1.76 and joins UPK-525. Revisions 160–175 were filed on 0.1.77 and 0.1.78, which already carry the 13 December fixes, so each is a new case.
 Main after 0.1.78, through 87852fcf96, holds no newer fix for these areas.
-Revisions 176–182 were filed on 0.1.78: five false health repeats join UPK-543, 180 is UPK-547 and 176 is UPK-548. Revision 183 is one more repeat of UPK-543, and 184 is UPK-550. Revisions 185–191 were filed on 0.1.79: 185, 186 and 191 are UPK-549, 187–189 are UPK-551 and 190 is UPK-552. The Mac has no filings.
+Revisions 176–182 were filed on 0.1.78: five false health repeats join UPK-543, 180 is UPK-547 and 176 is UPK-548. Revision 183 is one more repeat of UPK-543, and 184 is UPK-550. Revisions 185–195 were filed on 0.1.79: 185, 186, 191 and 193–195 are UPK-549, 187–189 and 192 are UPK-551 and 190 is UPK-552. The Mac has no filings.
 
 | Ticket | Priority | Type | Status |
 | --- | --- | --- | --- |
