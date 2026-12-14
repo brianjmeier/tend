@@ -223,6 +223,14 @@ const macBundle: AppBundle = {
     await files.writeAtomic(`${contents}/Info.plist`, encoded(infoPlist(conf, manifest.build)))
     await files.writeProgram(`${contents}/MacOS/${WINDOW}`, await files.read(builtWindow(asked)))
     await files.writeProgram(`${contents}/MacOS/${PROGRAM}`, await files.read(`${at}/${MAC}/${PROGRAM}`))
+    const computer = await processes.run({
+      program: "/usr/bin/swiftc",
+      args: ["-parse-as-library", "-target", "arm64-apple-macosx14.0", "-O", `${asked.repo}/native/computer/Computer.swift`, `${asked.repo}/native/computer/Main.swift`, "-o", `${contents}/MacOS/tend-computer`],
+      cwd: asked.repo,
+      env,
+      stdin: new Uint8Array(),
+    }, null)
+    if (!succeeded(computer)) return `The Mac computer use helper did not build: ${wordsOf(computer)}`
     await files.writeAtomic(`${contents}/Resources/icon.icns`, await files.read(`${asked.repo}/${MAC_ICON}`))
     await files.writeAtomic(`${contents}/Resources/${PLACE}`, encoded(`${JSON.stringify(daemonPlace("macos"), null, 2)}\n`))
     await copyCode(files, at, `${contents}/Resources`, manifest)

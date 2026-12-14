@@ -242,7 +242,7 @@ describe("OpenCode launched through the world", () => {
     const first = await nextEvent(bench)
     if (first.kind !== "launched") throw new Error(`not launched first: ${JSON.stringify(first)}`)
     expect([first.launched.hook, first.launched.mcp]).toEqual([HOOK, plan({}).mcp])
-    expect(first.launched.toolsAt).toMatch(/^`tend_[0-9a-f]{16}_<tool>`$/)
+    expect(first.launched.toolsAt).toMatch(/^`tools\.(tend_[0-9a-f]{16})\.<tool>` in Code Mode or `\1_<tool>` for direct calls$/)
     expect(first.launched.guidance).toContain(first.launched.toolsAt)
     expect(await nextEvent(bench)).toEqual({ kind: "resumable", token: resumeToken(OPENED) })
   })

@@ -40,6 +40,7 @@ security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password
 
 sign=(codesign --force --options runtime --timestamp --keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY")
 "${sign[@]}" --entitlements tooling/release/daemon.plist "$app/Contents/MacOS/tend-daemon"
+"${sign[@]}" "$app/Contents/MacOS/tend-computer"
 bash tooling/release/mac-peer.sh "$app"
 "${sign[@]}" "$app"
 codesign --verify --strict --deep "$app"

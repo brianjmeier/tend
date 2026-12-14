@@ -62,6 +62,10 @@ const benched = async (fails: Fails): Promise<Bench> => {
         await bench.files.writeProgram(`${targetDir}/release/tend-window`, encoded(`the window built in ${targetDir}`))
         return said("", 0)
       }
+      if (cmd.program === "/usr/bin/swiftc") {
+        await bench.files.writeProgram(cmd.args.at(-1)!, encoded("computer use"))
+        return said("", 0)
+      }
       if (cmd.program === CODESIGN) return said("", 0)
       return bench.processes.run(cmd, signal)
     },
@@ -89,6 +93,7 @@ describe("the app install:local and a release both make", () => {
     const cargo = ran.find((cmd) => cmd.program === CARGO)!
     expect(cargo.env.filter(([name]) => name.startsWith("TAURI_"))).toEqual([["TAURI_CONFIG", releaseOverlay(FEED, "public-test")]])
     expect(new TextDecoder().decode(await bench.files.read(`${REPO}/.cache/tend/build/${BUILD}/Tend.app/Contents/MacOS/tend-window`))).toBe(`the window built in ${REPO}/.cache/cargo-release`)
+    expect(await bench.files.isProgram(`${REPO}/.cache/tend/build/${BUILD}/Tend.app/Contents/MacOS/tend-computer`)).toBe(true)
     expect(ran.filter((cmd) => cmd !== cargo && cmd.env.some(([name]) => name.startsWith("TAURI_")))).toEqual([])
   })
 
