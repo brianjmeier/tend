@@ -95,11 +95,11 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(() => defineRole(role({ programTools: "some" as never }))).toThrow('role "builder": programTools must say which of its program\'s own tools')
   })
 
-  test("a role written before it said its colours and whether Start a Tendy offers it first is refused once, in one sentence naming every field it lacks with a line to write for each", () => {
+  test("a role written before it said its colours and whether New Tendy offers it first is refused once, in one sentence naming every field it lacks with a line to write for each", () => {
     const { palette: _palette, offeredFirst: _offeredFirst, ...before } = role({})
     expect([defineRole(role({})).palette, defineRole(role({ palette: "home", offeredFirst: true })).offeredFirst]).toEqual(["role-1", true])
     const PALETTE_LINE = 'the line palette: "role-1" for the colours its Tendies wear, with any one of "home", "role-1", "role-2", "role-3", "role-4", "role-5" or "role-6" in its quotes'
-    const OFFERED_FIRST_LINE = "the line offeredFirst: false, or true when Start a Tendy offers this role first"
+    const OFFERED_FIRST_LINE = "the line offeredFirst: false, or true when New Tendy offers this role first"
     expect(() => defineRole(before as never)).toThrow(`role "builder": palette and offeredFirst are needed: add ${PALETTE_LINE}, and ${OFFERED_FIRST_LINE}`)
     expect(() => defineRole({ ...before, palette: "role-2" } as never)).toThrow(`role "builder": offeredFirst is needed: add ${OFFERED_FIRST_LINE}`)
     expect(() => defineRole(role({ palette: "role-7" as never }))).toThrow(`role "builder": palette is needed: add ${PALETTE_LINE}`)

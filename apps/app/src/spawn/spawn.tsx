@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useState, type KeyboardEvent } from "react"
 
 import type { Picked, RoleId } from "../../../../packages/protocol/src/index"
-import type { Choice, Offered, RoleOn } from "../../../../packages/view/src/index"
+import { NEW_TENDY, type Choice, type Offered, type RoleOn } from "../../../../packages/view/src/index"
 import { repositoryName, repositoryNeeded, type SpawnRepository } from "../../../../packages/view/src/repository"
 import { cx, Icon } from "../kit/icons"
 import { IntakeChoice, type Submits, IntakeLine } from "../kit/intake"
@@ -19,6 +19,8 @@ export type Draft = { readonly role: RoleId | null; readonly machine: string; re
 export type Unstarted = { readonly draft: Draft; readonly notice: Notice | null }
 
 export type { ReadPicks } from "./use-route-picks"
+
+const PEEK = new URL("./tendy-peek.webp", import.meta.url).href
 
 const PICKER_TITLE = "What the new Tendy runs on"
 
@@ -155,7 +157,7 @@ export function SpawnComposer({
   }
   const waiting = submits.kind === "waits"
   return (
-    <section data-new-garden="" aria-label={`Start a Tendy in ${garden}`} onKeyDown={keyed} className="@container/new flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper px-5 py-5 text-ink">
+    <section data-new-garden="" aria-label={`${NEW_TENDY} in ${garden}`} onKeyDown={keyed} className="@container/new flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper px-5 py-5 text-ink">
       <header className="mx-auto flex w-full max-w-reading items-center justify-between gap-3">
         <button type="button" onClick={onHide} className={pressClass("ghost")}>
           <Icon name="left" size={16} />
@@ -163,20 +165,21 @@ export function SpawnComposer({
         </button>
         <Press kind="ghost" icon="x" onClick={onCancel}>Cancel</Press>
       </header>
-      <div className="mx-auto my-auto flex w-full max-w-reading flex-col gap-5 py-6">
-        <div className="flex flex-col items-center gap-1 text-center">
-          <h1 className="sr-only">{name.trim() || "New Tendy"}</h1>
-          <label className="flex w-full max-w-md flex-col gap-1">
+      <div className="mx-auto my-auto flex w-full max-w-reading flex-col py-6">
+        <div className="relative flex min-h-20 items-end justify-center pb-5 text-center @min-[540px]/new:min-h-24">
+          <h1 className="sr-only">{name.trim() || NEW_TENDY}</h1>
+          <label className="flex w-3/5 max-w-md flex-col gap-1">
             <span className="sr-only">Name</span>
             <input
               type="text"
               title="Leave the name empty for Tend to choose one"
-              placeholder="New Tendy"
+              placeholder={NEW_TENDY}
               value={name}
               onInput={(event) => setName(event.currentTarget.value)}
               className={cx("h-12 min-w-0 rounded-press border-0 bg-transparent px-2 text-center text-garden-title font-semibold text-ink placeholder:text-ink hover:bg-hover focus:bg-surface", FOCUS_RING)}
             />
           </label>
+          <img src={PEEK} alt="" draggable={false} className="pointer-events-none absolute right-[1%] bottom-0 z-10 w-[24%] max-w-44 translate-y-[16%] select-none" />
         </div>
         <div data-composer="" className="min-w-0">
           <div className={COMPOSER_BOX}>
@@ -189,29 +192,31 @@ export function SpawnComposer({
             </label>
             <div className={cx("grid min-w-0 grid-cols-1 items-start gap-2 p-3 pt-1 @min-[340px]/new:grid-cols-2 [&>div]:min-w-0", machines.length > 1 ? "@min-[664px]/new:grid-cols-[1fr_1fr_1.35fr_1.6fr]" : "@min-[540px]/new:grid-cols-[1fr_1fr_1.5fr]")}>
               {location === null ? null : (
-                <label className="flex min-w-0 flex-col gap-[5px] text-meta font-medium text-muted">
-                  Garden
-                  <select value={location.parent} onChange={(event) => {
-                    const selected = location.options.find((one) => one.value === event.currentTarget.value)
-                    if (selected === undefined) return
-                    setGiven("")
-                    setChoosing(false)
-                    location.change(selected.value)
-                  }} className={cx("h-8 w-full min-w-0 cursor-pointer rounded-press border-0 bg-control px-2 text-ui text-control-ink touch:h-11", FOCUS_RING)}>
-                    {location.options.map((one) => <option key={one.value} value={one.value}>{one.label}</option>)}
-                  </select>
-                </label>
+                <IntakeLine label="Garden">
+                  <IntakeChoice
+                    label="Garden"
+                    value={location.options.find((one) => one.value === location.parent)?.label ?? garden}
+                    icon="sprout"
+                    options={location.options}
+                    onChoose={(parent) => {
+                      if (parent === location.parent) return
+                      setGiven("")
+                      setChoosing(false)
+                      location.change(parent)
+                    }}
+                  />
+                </IntakeLine>
               )}
               <IntakeLine label="Role">
                 {roles.length === 0 ? (
                   <span className="text-meta text-muted">No role can be given to a new Tendy.</span>
                 ) : (
-                  <IntakeChoice value={roleWords} icon="users" options={roles} onChoose={setChosen} />
+                  <IntakeChoice label={null} value={roleWords} icon="users" options={roles} onChoose={setChosen} />
                 )}
               </IntakeLine>
               {machines.length > 1 ? (
                 <IntakeLine label="Machine">
-                  <IntakeChoice value={place === null ? on : place.label} icon="machine" options={machines} onChoose={switchTo} />
+                  <IntakeChoice label={null} value={place === null ? on : place.label} icon="machine" options={machines} onChoose={switchTo} />
                 </IntakeLine>
               ) : null}
               {role === null ? null : (

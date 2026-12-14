@@ -163,7 +163,7 @@ export const talk = (): HTMLElement => {
   if (folded !== null) fireEvent.click(folded)
   return document.querySelector<HTMLElement>("[data-bubble]")!
 }
-export const startPress = (): HTMLElement => within(talk()).getByRole("button", { name: "Start a Tendy" })
+export const startPress = (): HTMLElement => within(talk()).getByRole("button", { name: "New Tendy" })
 export const clicked = async (press: HTMLElement) => act(async () => void fireEvent.click(press))
 export const tendPress = (): HTMLElement => within(talk()).getByRole("button", { name: "Tend: go to what waits on you" })
 export const nameOf = (id: TendyId): string => fixture().tendies.find((one) => one.id === id)!.name

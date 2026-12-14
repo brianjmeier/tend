@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { Plots, PLOTS_AS } from "../../../../../../packages/kit/src/parts/plots/plots"
-import { isListed, type Tendy } from "../../../../../../packages/view/src/index"
+import { isListed, NEW_TENDY, type Tendy } from "../../../../../../packages/view/src/index"
 import { cx, type IconName } from "../../../kit/icons"
 import { useOffered } from "../../../kit/offered"
 import { Press } from "../../../kit/primitives"
@@ -37,7 +37,7 @@ function Planted({ name, starts, live }: { readonly name: string; readonly start
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-card p-4">
           <p className="m-0 text-meta text-muted">{WORDS.none}</p>
           {offered.startTendies ? (
-            <Press kind="quiet" icon="plus" onClick={() => void live.act({ kind: "spawn", parent: live.here })}>Start a Tendy</Press>
+            <Press kind="quiet" icon="plus" onClick={() => void live.act({ kind: "spawn", parent: live.here })}>{NEW_TENDY}</Press>
           ) : <p className="m-0 text-meta text-muted">Tell this garden’s Tendy what you’d like to start.</p>}
         </div>
       ) : (

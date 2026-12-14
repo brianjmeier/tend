@@ -167,7 +167,7 @@ describe("the shell's keys", () => {
     expect(garden).toEqual([
       "R Rename",
       "S Say something to this garden's Tendy",
-      "C Start a Tendy",
+      "C New Tendy",
       "K The kit",
       "[ Hide or show the sidebar",
       "/ Jump to…",
@@ -207,7 +207,7 @@ test("a box command's key is found by the command's name in the keys table, what
   expect([printedForBox("send"), printedForBox("follow-up"), printedForBox("queue"), printedForBox("stash"), printedForBox("abort")]).toEqual(["↵", "⌘↵", "Tab", "⌘S", "Esc"])
 })
 
-test("a press names its own chord, whatever the rows' order: Start a Tendy's press says ⌘N and the garden's says C; a chord two rows or none answer is no press's key", () => {
+test("a press names its own chord, whatever the rows' order: New Tendy's press says ⌘N and the garden's says C; a chord two rows or none answer is no press's key", () => {
   expect([printedFor("start", "⌘"), printedFor("start", "none"), printedFor("palette", "⌘"), printedFor("palette", "none")]).toEqual(["⌘N", "C", "⌘K", "/"])
   expect(() => printedFor("history", "⌘")).toThrow()
   expect(() => printedFor("start", "⌥")).toThrow()

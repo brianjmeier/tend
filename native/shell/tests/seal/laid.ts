@@ -1082,7 +1082,7 @@ const ringOn = async (named: Named, face: Face): Promise<{ readonly rings: numbe
   const holder = drawn.holder
   holder.querySelector<HTMLElement>('[data-tendy-press][aria-expanded="false"]')?.click()
   await until(() => document.querySelector("[data-bubble]") !== null, performance.now() + WAIT_MS)
-  const start = [...document.querySelectorAll<HTMLElement>("[data-bubble] button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent ?? "").startsWith("Start a Tendy"))
+  const start = [...document.querySelectorAll<HTMLElement>("[data-bubble] button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent ?? "").startsWith("New Tendy"))
   start?.click()
   const field = () => document.querySelector<HTMLInputElement>('[data-new-garden] input[type="text"]')
   await until(() => field() !== null, performance.now() + WAIT_MS)

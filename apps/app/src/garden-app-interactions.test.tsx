@@ -304,8 +304,8 @@ describe("the design's keys", () => {
     fireEvent.click(within(frameOf()).getAllByRole("button", { name: "Fold Juniper's bubble" })[0]!)
     expect(body().queryByRole("dialog", { name: "Talking to Juniper" })).toBeNull()
     await pressed("c", gardenOf())
-    expect(body().getByRole("region", { name: "Start a Tendy in Home" })).toBeDefined()
-    fireEvent.click(within(body().getByRole("region", { name: "Start a Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
+    expect(body().getByRole("region", { name: "New Tendy in Home" })).toBeDefined()
+    fireEvent.click(within(body().getByRole("region", { name: "New Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
     await pressed("/", gardenOf())
     expect(body().getByRole("dialog", { name: "Jump to a garden, a Tendy or a setting" })).toBeDefined()
     await pressed("Escape", body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" }))
@@ -853,15 +853,15 @@ describe("the design's keys", () => {
       written,
       value: box.value,
       where: selected(),
-      opened: [body().queryByRole("region", { name: "Start a Tendy in Home" }), body().queryByRole("dialog", { name: "Tend" }), body().queryByRole("dialog", { name: "Jump to a garden, a Tendy or a setting" })],
+      opened: [body().queryByRole("region", { name: "New Tendy in Home" }), body().queryByRole("dialog", { name: "Tend" }), body().queryByRole("dialog", { name: "Jump to a garden, a Tendy or a setting" })],
       side: frameOf().querySelector("[data-side]")!.getAttribute("data-side"),
       focus: document.activeElement === box,
     }).toEqual({ written: LETTERS.map(() => true), value: "tcsrkl[/", where: "Home", opened: [null, null, null], side: "by width", focus: true })
     await pressed("Escape", box)
     expect([body().queryByRole("dialog", { name: "Talking to Juniper" }), document.activeElement?.getAttribute("aria-label")]).toEqual([null, "Say something to Juniper"])
     await pressed("c", document.activeElement!)
-    expect(body().getByRole("region", { name: "Start a Tendy in Home" })).toBeDefined()
-    fireEvent.click(within(body().getByRole("region", { name: "Start a Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
+    expect(body().getByRole("region", { name: "New Tendy in Home" })).toBeDefined()
+    fireEvent.click(within(body().getByRole("region", { name: "New Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
     await pressed("t")
     expect([selected(), document.activeElement?.getAttribute("data-need")]).toEqual(["Home", "you"])
   })
@@ -960,7 +960,7 @@ describe("the toast's undo", () => {
     })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("region", { name: "Start a Tendy in Home" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Home" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Builder" })))
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
@@ -2235,32 +2235,32 @@ describe("a Tendy on a linked machine", () => {
     expect(headChip()).toEqual(["Loam sifter, not loaded", "unlisted"])
   })
 
-  test("Start a Tendy in its garden offers a role only that machine lists, and not a role only this machine lists", async () => {
+  test("New Tendy in its garden offers a role only that machine lists, and not a role only this machine lists", async () => {
     const WEEDER = { ...SIFTER, id: RoleId.spelled("bramble-weeder"), name: "Bramble weeder" }
     const held = linked()
     mountedIn(ALDER, { stream: [{ ...held, machineRoles: held.machineRoles.map((one) => (one.machine === "local" ? { ...one, roles: [...one.roles, WEEDER] } : one)) }] })
     await waitFor(() => expect(headChip()).not.toBeNull())
     fireEvent.click(startPress())
-    const dialog = body().getByRole("region", { name: "Start a Tendy in Alder" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Alder" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     const offered = body().getAllByRole("menuitem").map((item) => item.textContent)
     expect([offered.includes("Loam sifter"), offered.includes("Bramble weeder")]).toEqual([true, false])
   })
 
-  test("Start a Tendy in its garden with a role only that machine lists, which works in a repository, asks for a repository on that machine", async () => {
+  test("New Tendy in its garden with a role only that machine lists, which works in a repository, asks for a repository on that machine", async () => {
     const DIGGER = { ...SIFTER, id: RoleId.spelled("root-digger"), name: "Root digger", worksIn: "worktree" } as const
     const held = linked()
     mountedIn(ALDER, { stream: [{ ...held, machineRoles: held.machineRoles.map((one) => (one.machine === "devbox" ? { ...one, roles: [...one.roles, DIGGER] } : one)) }] })
     await waitFor(() => expect(headChip()).not.toBeNull())
     fireEvent.click(startPress())
-    const dialog = body().getByRole("region", { name: "Start a Tendy in Alder" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Alder" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Root digger" })))
     fireEvent.click(within(dialog).getByRole("button", { name: "Choose a repository" }))
     expect(body().getByRole("dialog", { name: "The repository Alder's Tendies work in" }).textContent).toContain("devbox")
   })
 
-  test("Start a Tendy in a garden on this machine: a repository picked here is cleared when the Tendy is moved to the linked machine, the picker then lists that machine's folders, and only the path picked there is sent", async () => {
+  test("New Tendy in a garden on this machine: a repository picked here is cleared when the Tendy is moved to the linked machine, the picker then lists that machine's folders, and only the path picked there is sent", async () => {
     const DIGGER = { ...SIFTER, id: RoleId.spelled("root-digger"), name: "Root digger", worksIn: "worktree" } as const
     const held = linked()
     const listed = (input: unknown) => {
@@ -2274,7 +2274,7 @@ describe("a Tendy on a linked machine", () => {
     })
     await waitFor(() => expect(headChip()).not.toBeNull())
     fireEvent.click(startPress())
-    const dialog = body().getByRole("region", { name: "Start a Tendy in Bracken" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Bracken" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Root digger" })))
     const picked = async () => {

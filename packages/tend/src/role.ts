@@ -97,7 +97,7 @@ const programToolsOf = (said: unknown, fault: Fault): ProgramTools => (said === 
 
 const PALETTE_LINE = `the line palette: "role-1" for the colours its Tendies wear, with any one of ${new Intl.ListFormat("en-GB", { type: "disjunction" }).format(PALETTES.map((palette) => JSON.stringify(palette)))} in its quotes`
 
-const OFFERED_FIRST_LINE = "the line offeredFirst: false, or true when Start a Tendy offers this role first"
+const OFFERED_FIRST_LINE = "the line offeredFirst: false, or true when New Tendy offers this role first"
 
 type Facts = Pick<Role, "palette" | "offeredFirst">
 

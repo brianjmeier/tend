@@ -57,6 +57,6 @@ test("an empty garden offers a direct start instead of a switch between empty la
   const garden = TendyId.spelled("t-reed")
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Plots("Growing here", "cards")])', fixture(), garden)
   expect(view.queryByRole("radiogroup", { name: "Show gardens as" })).toBeNull()
-  fireEvent.click(view.getByRole("button", { name: "Start a Tendy" }))
+  fireEvent.click(view.getByRole("button", { name: "New Tendy" }))
   expect(seen.acts).toEqual([{ kind: "spawn", parent: garden }])
 })

@@ -83,7 +83,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
     />
   )
   const view = render(shown(offered), { wrapper: Timed })
-  return { view, started, placed, cancelled, routes, repositories, asked, settings, drafts, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("region", { name: "Start a Tendy in Home" }) }
+  return { view, started, placed, cancelled, routes, repositories, asked, settings, drafts, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("region", { name: "New Tendy in Home" }) }
 }
 
 const SERVING: Offers = () => ({ kind: "read", readFor: new Map(), pickable: SERVED })
@@ -294,7 +294,7 @@ describe("the roles offered by the machine the new Tendy runs on", () => {
       />,
       { wrapper: Timed },
     )
-    return { view, started, dialog: () => view.getByRole("region", { name: "Start a Tendy in Home" }) }
+    return { view, started, dialog: () => view.getByRole("region", { name: "New Tendy in Home" }) }
   }
   const chose = async (view: ReturnType<typeof render>, dialog: HTMLElement, from: string, to: string) => {
     await act(async () => openMenu(within(dialog).getByRole("button", { name: from })))

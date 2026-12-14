@@ -239,7 +239,7 @@ const offeredFirstNotes = (infos: readonly RoleInfo[], found: ReadonlyMap<string
     return one !== undefined && one.yours && one.code === code
   }
   if (saying.length < 2 || !saying.some(heldHere)) return []
-  return [`${new Intl.ListFormat("en-GB", { type: "conjunction" }).format(saying.map((role) => role.name))} ${saying.length === 2 ? "both" : "all"} say Start a Tendy offers them first, and only one role can be offered first: Start a Tendy asks you to choose a role until one of them stops saying so`]
+  return [`${new Intl.ListFormat("en-GB", { type: "conjunction" }).format(saying.map((role) => role.name))} ${saying.length === 2 ? "both" : "all"} say New Tendy offers them first, and only one role can be offered first: New Tendy asks you to choose a role until one of them stops saying so`]
 }
 
 const withProvided = (found: ReadonlyMap<string, Found<Toolkit>>, provided: readonly Toolkit[]): Map<string, Toolkit> => {

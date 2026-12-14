@@ -216,11 +216,11 @@ describe("the composer box", () => {
     expect(sent).toEqual([])
   })
 
-  test("one row of glyphs under the field: attach, what it runs on, then Tend, Start a Tendy and Send, the one filled press, each named by its plain action", () => {
+  test("one row of glyphs under the field: attach, what it runs on, then Tend, New Tendy and Send, the one filled press, each named by its plain action", () => {
     const { view } = composing(false)
     const row = view.container.querySelector("[data-composer] textarea")!.parentElement!.nextElementSibling!
     const presses = [...row.querySelectorAll("button")]
-    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you", "Start a Tendy", "Send"])
+    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you", "New Tendy", "Send"])
     expect(presses.every((button) => button.querySelector("svg") !== null)).toBe(true)
     expect(presses.map((button) => button.textContent)).toEqual(["", "No model to run on", "", "", ""])
     expect(view.getByRole("button", { name: "Send" }).querySelector("[data-glyph]")?.getAttribute("data-glyph")).toBe("up")
@@ -230,14 +230,14 @@ describe("the composer box", () => {
 
   test("a glyph press is named by its plain action, and its tooltip on keyboard focus shows the key as a key after the words", async () => {
     const { view } = composing(false)
-    fireEvent.focus(view.getByRole("button", { name: "Start a Tendy" }))
-    expect(tipSaid(await view.findByRole("tooltip"))).toEqual(["Start a Tendy", "⌘N"])
+    fireEvent.focus(view.getByRole("button", { name: "New Tendy" }))
+    expect(tipSaid(await view.findByRole("tooltip"))).toEqual(["New Tendy", "⌘N"])
   })
 
-  test("Tend goes to what waits on you and Start a Tendy starts one, from the row", () => {
+  test("Tend goes to what waits on you and New Tendy starts one, from the row", () => {
     const { view, gardened } = composing(false)
     fireEvent.click(view.getByRole("button", { name: "Tend: go to what waits on you" }))
-    fireEvent.click(view.getByRole("button", { name: "Start a Tendy" }))
+    fireEvent.click(view.getByRole("button", { name: "New Tendy" }))
     expect(gardened).toEqual(["tend", "start"])
   })
 

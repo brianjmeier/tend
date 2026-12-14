@@ -106,6 +106,8 @@ export type Data = {
 
 export const HOME_NAME = "Home"
 
+export const NEW_TENDY = "New Tendy"
+
 export const homeOf = (data: Data): Tendy | null => data.tendies.find((tendy) => tendy.parent === null) ?? null
 
 export const isListed = (tendy: Pick<Tendy, "helping">): boolean => tendy.helping === null

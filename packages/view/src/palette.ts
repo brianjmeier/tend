@@ -1,6 +1,6 @@
 import { SettingId, type ArchivedLine, type ListedSetting, type RoleId, type Subject, type TendyId } from "../../protocol/src/index"
 import { tendiesWords } from "./fill"
-import { HOME_NAME, isListed, roleWordsIn, type Data, type RoleOn, type Tendy } from "./index"
+import { HOME_NAME, NEW_TENDY, isListed, roleWordsIn, type Data, type RoleOn, type Tendy } from "./index"
 import { paletteQueryKey, type PaletteHistory } from "./palette-history"
 import { compareMatches, exactIdentity, labelParts, searchScorer, type LabelPart, type SearchMatch } from "./search-match"
 import type { Offer, Offered } from "./offered"
@@ -8,7 +8,7 @@ import { findableSetting, findScorer } from "./settings-find"
 
 export const PALETTE_TITLE = "Jump to a garden, a Tendy or a setting"
 
-export const PALETTE_PLACEHOLDER = "A Tendy's name, or Start a Tendy"
+export const PALETTE_PLACEHOLDER = `A Tendy's name, or ${NEW_TENDY}`
 
 export type PaletteRun =
   | { readonly kind: "open"; readonly subject: Subject }
@@ -122,7 +122,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
   const shown = onScreen === home.id ? undefined : byId.get(onScreen)
   const here = shown === undefined ? { id: home.id, name: HOME_NAME } : { id: shown.id, name: shown.name }
   const actions: readonly Candidate[] = ([
-    { id: "spawn", icon: "sprout", label: "Start a Tendy", sub: `in ${here.name}`, keywords: ["new", "spawn"], knownBy: [], identity: [], run: { kind: "spawn", parent: here.id } },
+    { id: "spawn", icon: "sprout", label: NEW_TENDY, sub: `in ${here.name}`, keywords: ["start", "start a tendy", "new garden", "spawn"], knownBy: [], identity: [], run: { kind: "spawn", parent: here.id } },
     { id: "archive", icon: "archive", label: "Archive", sub: "Restore or delete what was archived", keywords: [], knownBy: [], identity: [], run: { kind: "open", subject: { kind: "archive" } } },
     { id: "health", icon: "health", label: "Health", sub: "Each machine's build, start and what went wrong", keywords: ["daemon", "log"], knownBy: [], identity: [], run: { kind: "open", subject: { kind: "health" } } },
   ] as const satisfies readonly (Candidate & { readonly id: keyof typeof ACTION_OFFERS })[]).filter((action) => offered[ACTION_OFFERS[action.id]])

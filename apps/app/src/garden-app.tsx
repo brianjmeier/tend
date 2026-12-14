@@ -11,7 +11,7 @@ import { machineChoices, machineWords } from "../../../packages/view/src/machine
 import { HomeOutScreen } from "./home-out"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords, type HomeKnown, type HomeOut } from "../../../packages/view/src/set-up"
 import { actOffered, boardOffered, DONE_ON_THE_COMPUTER } from "../../../packages/view/src/offered"
-import { boardOf, HOME_NAME, homeOf, isListed, offeredOn, shownNameOf, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
+import { boardOf, HOME_NAME, NEW_TENDY, homeOf, isListed, offeredOn, shownNameOf, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
 import { isBackyard, snoozeOf } from "../../../packages/view/src/snooze"
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
@@ -287,8 +287,6 @@ const setAsideBy = (called: Answer | Refused | Waits): boolean => {
   const outcome = outcomeOf(called)
   return outcome.kind === "answer" && outcome.answer.kind === "done" && outcome.answer.done["setAside"] === true
 }
-
-const NEW_TENDY = "New Tendy"
 
 type Walking = { readonly steps: StepsPlace; readonly behind: BehindTheStart }
 
@@ -831,7 +829,7 @@ function Shell(props: ShellProps) {
       return null
     }
     const tendy = outcome.kind === "answer" ? startedBy(outcome.answer) : null
-    if (tendy === null) return { words: "Tend could not confirm the new garden. Check the sidebar before trying again.", tone: "error" }
+    if (tendy === null) return { words: "Tend could not confirm the new Tendy. Check the sidebar before trying again.", tone: "error" }
     tabs.openStarted(tendy, name ?? NEW_TENDY)
     const where = nameIn(data, parent.id)
     offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy })

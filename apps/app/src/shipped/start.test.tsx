@@ -13,10 +13,10 @@ import { bubbleOpened, glyphed, pageAt, pageOn } from "../../test-support/page"
 afterEach(cleanup)
 
 const page = () => within(document.body)
-const startPress = async (): Promise<HTMLElement> => within(await bubbleOpened()).getByRole("button", { name: "Start a Tendy" })
-const dialog = (): HTMLElement => page().getByRole("region", { name: "Start a Tendy in Home" })
+const startPress = async (): Promise<HTMLElement> => within(await bubbleOpened()).getByRole("button", { name: "New Tendy" })
+const dialog = (): HTMLElement => page().getByRole("region", { name: "New Tendy in Home" })
 
-test("Start a Tendy opened from the bubble's row reads what the role may run on, says what each line holds, and Start sends one tendies.start with every field, while Cancel sends nothing", async () => {
+test("New Tendy opened from the bubble's row reads what the role may run on, says what each line holds, and Start sends one tendies.start with every field, while Cancel sends nothing", async () => {
   const { callsTo } = pageOn(fixture(), { "tendies.start": () => answered({ kind: "done", done: { started: "t-moss" } }) })
   await act(async () => void fireEvent.click(await startPress()))
   const start = await within(dialog()).findByRole("button", { name: "Runs on: The garden's fallbacks" })
@@ -42,7 +42,7 @@ test("Start a Tendy opened from the bubble's row reads what the role may run on,
   })
 
   await act(async () => void fireEvent.click(shown.getByRole("button", { name: "Cancel" })))
-  expect([page().queryByRole("region", { name: "Start a Tendy in Home" }), callsTo("tendies.start")]).toEqual([null, []])
+  expect([page().queryByRole("region", { name: "New Tendy in Home" }), callsTo("tendies.start")]).toEqual([null, []])
 
   await act(async () => void fireEvent.click(await startPress()))
   await within(dialog()).findByRole("button", { name: "Runs on: The garden's fallbacks" })
@@ -50,28 +50,32 @@ test("Start a Tendy opened from the bubble's row reads what the role may run on,
   fireEvent.input(within(dialog()).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
   await act(async () => void fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
   await waitFor(() => expect(callsTo("tendies.start")).toEqual([{ role: "builder", parent: "t-juniper", name: "Thistle", brief: "Add the products test", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }]))
-  expect([page().queryByRole("region", { name: "Start a Tendy in Home" }), page().getByText("Started Thistle in Home.").textContent]).toEqual([null, "Started Thistle in Home."])
+  expect([page().queryByRole("region", { name: "New Tendy in Home" }), page().getByText("Started Thistle in Home.").textContent]).toEqual([null, "Started Thistle in Home."])
 })
 
 
 test("a new top-level garden can be written before routes load, moved inline, put aside and resumed without sending", async () => {
   const { client, callsTo } = pageOn(fixture(), {})
-  const add = await page().findByRole("button", { name: "New garden" })
+  const add = await page().findByRole("button", { name: "New Tendy" })
+  expect(add.querySelector("kbd")?.textContent).toBe("⌘N")
   const release = client.holds()
   await act(async () => void fireEvent.click(add))
-  expect(page().queryByRole("dialog", { name: /Start a Tendy/ })).toBeNull()
+  expect(page().queryByRole("dialog", { name: /New Tendy/ })).toBeNull()
   const field = within(dialog()).getByRole("textbox", { name: "What it is for" })
   fireEvent.input(field, { target: { value: "Review invoices" } })
   fireEvent.input(within(dialog()).getByRole("textbox", { name: "Name" }), { target: { value: "Invoices" } })
-  const location = within(dialog()).getByRole("combobox", { name: "Garden" })
-  fireEvent.change(location, { target: { value: "t-moss" } })
-  const moved = page().getByRole("region", { name: "Start a Tendy in Moss" })
+  const location = within(dialog()).getByRole("button", { name: "Garden: Home" })
+  await act(async () => void fireEvent.click(location))
+  const list = await page().findByRole("menu")
+  expect(within(list).getByRole("menuitem", { name: "Home" })).toBeDefined()
+  await act(async () => void fireEvent.click(within(list).getByRole("menuitem", { name: "Moss" })))
+  const moved = page().getByRole("region", { name: "New Tendy in Moss" })
   expect((within(moved).getByRole("textbox", { name: "What it is for" }) as HTMLTextAreaElement).value).toBe("Review invoices")
   await act(async () => void fireEvent.keyDown(within(moved).getByRole("textbox", { name: "What it is for" }), { key: "Escape" }))
-  expect(page().queryByRole("region", { name: "Start a Tendy in Moss" })).toBeNull()
+  expect(page().queryByRole("region", { name: "New Tendy in Moss" })).toBeNull()
   await act(async () => void fireEvent.click(page().getByRole("button", {name:"Resume Invoices"})))
   await act(async () => release())
-  const resumed = page().getByRole("region", { name: "Start a Tendy in Moss" })
+  const resumed = page().getByRole("region", { name: "New Tendy in Moss" })
   expect((within(resumed).getByRole("textbox", { name: "What it is for" }) as HTMLTextAreaElement).value).toBe("Review invoices")
   expect(callsTo("tendies.start")).toEqual([])
   expect(callsTo("tendies.picks").at(-1)).toMatchObject({parent:"t-moss"})
@@ -80,9 +84,10 @@ test("a new top-level garden can be written before routes load, moved inline, pu
 test("when the selected garden disappears, Use Home keeps the current name and brief and reads fresh choices", async () => {
   const data = fixture()
   const { client, callsTo } = pageOn(data, {})
-  fireEvent.click(await page().findByRole("button", { name: "New garden" }))
-  fireEvent.change(within(dialog()).getByRole("combobox", { name: "Garden" }), { target: { value: "t-moss" } })
-  const draft = within(page().getByRole("region", { name: "Start a Tendy in Moss" }))
+  fireEvent.click(await page().findByRole("button", { name: "New Tendy" }))
+  fireEvent.click(within(dialog()).getByRole("button", { name: "Garden: Home" }))
+  fireEvent.click(await page().findByRole("menuitem", { name: "Moss" }))
+  const draft = within(page().getByRole("region", { name: "New Tendy in Moss" }))
   fireEvent.input(draft.getByRole("textbox", { name: "What it is for" }), { target: { value: "Double-check totals" } })
   fireEvent.input(draft.getByRole("textbox", { name: "Name" }), { target: { value: "Fig" } })
   await act(async () => client.show({ ...data, tendies: data.tendies.filter((t) => t.id !== "t-moss") }))
@@ -97,7 +102,7 @@ test("when the selected garden disappears, Use Home keeps the current name and b
 test("resuming after changing program settings rechecks the available models without losing the brief", async () => {
   let enabled = false
   const { callsTo } = pageOn(fixture(), { "tendies.picks": () => answered({ entries: [], ladders: enabled ? ["agents"] : [] }) })
-  fireEvent.click(await page().findByRole("button", { name: "New garden" }))
+  fireEvent.click(await page().findByRole("button", { name: "New Tendy" }))
   await act(async () => {})
   fireEvent.input(within(dialog()).getByRole("textbox", { name: "What it is for" }), { target: { value: "Check invoices" } })
   fireEvent.click(within(dialog()).getByRole("button", { name: "Back" }))
@@ -115,16 +120,15 @@ test("starting from a helper uses the same selectable parent that the composer s
   const { callsTo } = pageAt("panes", openingOf([tab], tab), data, fakeScroll(), {})
   await page().findByRole("tabpanel")
   await act(async () => void fireEvent.keyDown(document.body, { key: "n", metaKey: true }))
-  const selected = page().getByRole("combobox", { name: "Garden" }) as HTMLSelectElement
-  expect(selected.value).toBe("t-juniper")
-  expect(callsTo("tendies.picks").at(-1)).toMatchObject({ parent: selected.value })
+  expect(page().getByRole("button", { name: "Garden: Home" }).textContent).toBe("Home")
+  expect(callsTo("tendies.picks").at(-1)).toMatchObject({ parent: "t-juniper" })
 })
 
 test("opening Settings from the folder picker unmounts that dialog so Jump still works", async () => {
   const data = fixture()
   const repositories = data.repositories.map((one) => ({ ...one, repository: "", from: { kind: "default" }, above: { kind: "default" } }) as const)
   pageOn({ ...data, repositories }, {})
-  fireEvent.click(await page().findByRole("button", { name: "New garden" }))
+  fireEvent.click(await page().findByRole("button", { name: "New Tendy" }))
   await act(async () => void fireEvent.click(within(dialog()).getByRole("button", { name: "Choose a repository" })))
   const picker = await page().findByRole("dialog")
   await act(async () => void fireEvent.keyDown(picker, { key: ",", metaKey: true }))

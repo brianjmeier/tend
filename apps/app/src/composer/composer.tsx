@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
 
 import { accountNamed, isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, standsOnWords, type Goes, type PickedCredential } from "../../../../packages/protocol/src/index"
+import { NEW_TENDY } from "../../../../packages/view/src/index"
 import { FileChip } from "../kit/file-chip"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { ProgramMark } from "../kit/program-mark"
@@ -234,7 +235,6 @@ const ATTACH = "Attach a file"
 
 const TEND = "Tend: go to what waits on you"
 
-const START = "Start a Tendy"
 
 const SEND = "Send"
 
@@ -510,7 +510,7 @@ export function Composer(props: ComposerProps) {
           <span className="flex-1" />
           {shared === null ? <GlyphPress glyph="inbox" words={TEND} keys={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} /> : null}
           {shared === null && garden.move !== null ? <GlyphPress glyph="swap" words={`Move ${garden.name} to another garden`} keys={null} look="quiet" current={false} disabled={false} onPress={garden.move} /> : null}
-          {shared !== null || garden.start === null ? null : <GlyphPress glyph="sprout" words={START} keys={printedFor("start", "⌘")} look="quiet" current={false} disabled={false} onPress={garden.start} />}
+          {shared !== null || garden.start === null ? null : <GlyphPress glyph="sprout" words={NEW_TENDY} keys={printedFor("start", "⌘")} look="quiet" current={false} disabled={false} onPress={garden.start} />}
           {shared === null && onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} keys={garden.escStops ? printedFor("out", "none") : null} look="quiet" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}
           {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph={shared?.delivered ? "check" : "up"} words={shared?.delivered ? "Clear sent share" : SEND} keys={printedForBox("send")} look="filled" current={false} disabled={shared?.busy === true} onPress={() => onSend("now")} />}
         </div>
