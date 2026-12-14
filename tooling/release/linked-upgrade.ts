@@ -275,9 +275,12 @@ export const loopbackSsh = async (root: string, farHome: string, path: string): 
   const daemon = Bun.spawn([sshd, "-D", "-e", "-f", `${at}/sshd_config`], { env, stdin: "ignore", stdout: "ignore", stderr: Bun.file(`${at}/sshd.log`) })
   const stop = async (): Promise<void> => {
     daemon.kill("SIGTERM")
-    const ended = await Promise.race([daemon.exited, Bun.sleep(STOP_MS).then(() => null)])
-    if (ended === null) daemon.kill("SIGKILL")
-    await daemon.exited
+    const deadline = setTimeout(() => daemon.kill("SIGKILL"), STOP_MS)
+    try {
+      await daemon.exited
+    } finally {
+      clearTimeout(deadline)
+    }
   }
   const login = () => ran([`${bin}/ssh`, "-o", "ConnectTimeout=5", "--", loop.alias, 'printf "%s\\n" "$HOME"; pwd -P'], { PATH: SYS_PATH, HOME: at }, 10_000)
   const answer = await until(login, (seen) => seen.code === 0 || daemon.exitCode !== null, SSHD_MS)
@@ -426,7 +429,13 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   progress(`far Tendy ${tendy} kept its talk and answers on ${next.build}`)
 
   await stopHome(second, "new")
-  for (const one of farDaemons(bench)) process.kill(one.pid, "SIGTERM")
+  for (const one of farDaemons(bench)) {
+    try {
+      process.kill(one.pid, "SIGTERM")
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
+    }
+  }
   return { old: old.build, next: next.build, system, transport, tendy }
 }
 

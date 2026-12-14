@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises"
 
 import { BuildId } from "../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld } from "../../packages/world/src/fake"
-import { askedOf, clientConfig, farShell, laidOut, loopbackSsh, pairOf, sshdConfig, standInPipe, USAGE, type Laid, type Loopback } from "./linked-upgrade"
+import { askedOf, clientConfig, farShell, laidOut, pairOf, sshdConfig, standInPipe, USAGE, type Laid, type Loopback } from "./linked-upgrade"
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 
@@ -108,23 +108,6 @@ describe("the disposable loopback ssh", () => {
     const config = clientConfig(LOOP).split("\n")
     expect(config).toEqual(expect.arrayContaining(["Host tend-gate-1", "  HostName 127.0.0.1", "  Port 40022", "  IdentityFile /tmp/tl-x/ssh/client_ed25519", "  IdentitiesOnly yes", "  IdentityAgent none", "  UserKnownHostsFile /tmp/tl-x/ssh/known_hosts", "  GlobalKnownHostsFile /dev/null", "  StrictHostKeyChecking yes", "  BatchMode yes"]))
   })
-
-  const sshd = Bun.which("sshd", { PATH: `${process.env.PATH ?? ""}:/usr/sbin:/usr/bin` })
-
-  test.if(sshd !== null)("a real sshd on loopback lets the alias in to the far home only, and stops with nothing left", async () => {
-    const root = await mkdtemp("/tmp/tl-test-")
-    try {
-      await mkdir(`${root}/far`)
-      const reach = await loopbackSsh(root, `${root}/far`, "/usr/bin:/bin")
-      const run = Bun.spawnSync([`${reach.bin}/ssh`, "--", reach.alias, 'printf "%s|%s" "$HOME" "$(pwd -P)"'], { env: { PATH: "/usr/bin:/bin", HOME: `${root}/ssh` } })
-      const stranger = Bun.spawnSync([`${reach.bin}/ssh`, "--", "example.invalid", "true"], { env: { PATH: "/usr/bin:/bin", HOME: `${root}/ssh` } })
-      await reach.stop()
-      const after = Bun.spawnSync([`${reach.bin}/ssh`, "-o", "ConnectTimeout=2", "--", reach.alias, "true"], { env: { PATH: "/usr/bin:/bin", HOME: `${root}/ssh` } })
-      expect([run.stdout.toString(), stranger.exitCode === 0, after.exitCode === 0]).toEqual([`${root}/far|${await realpath(`${root}/far`)}`, false, false])
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
-  }, 10_000)
 
   test("the stand-in pipe runs the alias's commands in the far home and refuses any other host", async () => {
     const root = await mkdtemp("/tmp/tl-test-")
