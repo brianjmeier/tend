@@ -304,6 +304,46 @@ describe("quoting the chat", () => {
     expect([draftOf(), body().queryByRole("region", { name: "Quoted text" }), sends(client)]).toEqual(["seedlings", null, 0])
   })
 
+  test("an answer starting with a greater-than sign stays editable when restored from the stash", async () => {
+    const { acted } = noting({ ...fixture(), asks: [...fixture().asks, BRANCH] }, NOTHING_HELD)
+    await said()
+    const field = body().getByRole("textbox", { name: "Message" })
+    fireEvent.change(field, { target: { value: "> 5 plants" } })
+    fireEvent.keyDown(field, { key: "s", ctrlKey: true })
+    fireEvent.keyDown(field, { key: "s", ctrlKey: true })
+    expect(draftOf()).toBe("> 5 plants")
+    expect(body().queryByRole("region", { name: "Quoted text" })).toBeNull()
+    await act(async () => { fireEvent.keyDown(field, { key: "Enter" }) })
+    expect(acted).toEqual(["answer"])
+  })
+
+  test("clearing a selection while answering a question retires the Comment shortcut", async () => {
+    const { show } = noting(fixture(), NOTHING_HELD)
+    await said()
+    selectIn(log(), "Shelf plan:")
+    expect(commentPress()).not.toBeNull()
+    show({ ...fixture(), asks: [...fixture().asks, BRANCH] })
+    act(() => document.getSelection()!.removeAllRanges())
+    changed()
+    show(fixture())
+    expect(commentPress()).toBeNull()
+    fireEvent.keyDown(log(), { key: "m" })
+    expect(body().queryByRole("region", { name: "Quoted text" })).toBeNull()
+  })
+
+  test("restoring withdrawn words keeps the quote separate from the answer to a new question", async () => {
+    const { show, acted } = noting(fixture(), { ...NOTHING_HELD, draft: "reply", takenBack: { words: "earlier", files: [] } })
+    await said()
+    selectIn(log(), "Shelf plan:")
+    fireEvent.click(commentPress()!)
+    show({ ...fixture(), asks: [...fixture().asks, BRANCH] })
+    fireEvent.click(body().getByRole("button", { name: "Restore" }))
+    expect(draftOf()).toBe("earlier\n\nreply")
+    expect(body().getByRole("button", { name: "Remove quote 1" })).toBeTruthy()
+    fireEvent.keyDown(body().getByRole("textbox", { name: "Message" }), { key: "Enter" })
+    expect(acted).toEqual([])
+  })
+
   test("a question arriving while replying cannot take the quote as its answer", async () => {
     const { client, show, acted, notices } = noting(fixture(), { ...NOTHING_HELD, draft: "keep this" })
     await said()

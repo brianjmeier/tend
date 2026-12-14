@@ -31,7 +31,7 @@ import {
   type Slot,
   type Uploaded,
 } from "../composer/attachments"
-import { quotePrefix, restoredDraft, withQuotes } from "../composer/quotes"
+import { quotePrefix, replyOf, restoredDraft, savedDraft, withQuotes, type SavedDraft } from "../composer/quotes"
 import { isCommandLine, tendCommandsFor } from "../composer/commands"
 import { namingIn } from "../comments/naming"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
@@ -105,7 +105,7 @@ export const intoBox = (held: Held, taken: Returned): Held => {
 
 export const restored = (held: Held): Held => ({
   ...held,
-  draft: joined([held.takenBack?.words ?? "", held.draft]),
+  draft: quotePrefix(held.quotes) + joined([held.takenBack?.words ?? "", replyOf(held)]),
   files: [...held.files, ...keptSlots(held.takenBack?.files ?? [])],
   takenBack: null,
 })
@@ -311,8 +311,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const onHeld = useCallback<TalkProps["onHeld"]>((change) => hold((was) => {
     const next = change(was)
     if (next.quotes.length === 0 || next.draft === was.draft) return next
-    const prefix = quotePrefix(next.quotes)
-    return next.draft.startsWith(prefix) || next.draft === prefix.trimEnd() ? next : { ...next, quotes: [] }
+    return next.draft.startsWith(quotePrefix(next.quotes)) ? next : { ...next, quotes: [] }
   }), [hold])
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const above = useAbove(client, tendy.id, transcript.kind === "read" && !history.earlier, starterOpener(data, onAct))
@@ -347,8 +346,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   useKeptDraft(client, tendy.id, held.draft, (draft) => onHeld((now) => ({ ...now, ...restoredDraft(draft) })), lost, refused)
   const sentBefore = useSent(client, tendy.id, lastSaid(rows))
   const browse = useRef<HistoryBrowse | null>(null)
-  const [stash, setStashHeld] = useState<readonly string[]>(() => loadStash(stashAt))
-  const setStash = (next: readonly string[]): void => {
+  const [stash, setStashHeld] = useState<readonly SavedDraft[]>(() => loadStash(stashAt))
+  const setStash = (next: readonly SavedDraft[]): void => {
     setStashHeld(next)
     saveStash(stashAt, next)
   }
@@ -704,13 +703,13 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
       return true
     }
     if (command.kind === "stash") {
-      const next = stashToggle(held.draft, stash)
+      const next = stashToggle(savedDraft(held), stash)
       browse.current = null
       onHeld((now) => ({ ...now, ...restoredDraft(next.draft) }))
       setStash(next.stash)
       return true
     }
-    const recalled = historyStep(sentBefore, browse.current, held.draft, command.delta)
+    const recalled = historyStep(sentBefore, browse.current, savedDraft(held), command.delta)
     if (recalled === null) return false
     browse.current = recalled.browse
     onHeld((now) => ({ ...now, ...restoredDraft(recalled.draft) }))
@@ -718,7 +717,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   }
 
   const restore = (index: number): void => {
-    const next = stashRestore(held.draft, stash, index)
+    const next = stashRestore(savedDraft(held), stash, index)
     browse.current = null
     onHeld((now) => ({ ...now, ...restoredDraft(next.draft) }))
     setStash(next.stash)
@@ -998,7 +997,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               own={tendy.id}
               onSend={send}
               onBox={onBox}
-              stash={stash}
+              stash={stash.map((entry) => restoredDraft(entry).draft)}
               onRestore={restore}
               onDiscard={(index) => setStash(stashDiscard(stash, index))}
               onStop={offers.stopTurns && stoppable ? stopper.press : null}

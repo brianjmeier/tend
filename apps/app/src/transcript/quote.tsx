@@ -77,17 +77,21 @@ function Floating({ over, pane, children }: { readonly over: Range; readonly pan
 
 export function Quoting({ log }: { readonly log: RefObject<HTMLElement | null> }) {
   const quote = useContext(NotesContext)?.quote
+  return quote ? <ChatSelection log={log} quote={quote} /> : null
+}
+
+function ChatSelection({ log, quote }: { readonly log: RefObject<HTMLElement | null>; readonly quote: (words: string) => boolean }) {
   const [picked, setPicked] = useState<Picked | null>(null)
   const element = log.current
   useEffect(() => {
     const pane = log.current
-    if (!pane || !quote) return
+    if (!pane) return
     const doc = pane.ownerDocument
     const read = (): void => setPicked(pickedIn(pane))
     doc.addEventListener("selectionchange", read)
     return () => doc.removeEventListener("selectionchange", read)
-  }, [log, quote])
-  if (!quote || !element || !picked) return null
+  }, [log])
+  if (!element || !picked) return null
   return <QuotePress picked={picked} pane={element} onQuote={quote} clear={() => setPicked(null)} />
 }
 

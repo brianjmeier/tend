@@ -1,8 +1,10 @@
-export type HistoryBrowse = { readonly history: readonly string[]; readonly index: number; readonly held: string }
+import type { SavedDraft } from "./quotes"
 
-export type Recalled = { readonly draft: string; readonly browse: HistoryBrowse | null }
+export type HistoryBrowse = { readonly history: readonly string[]; readonly index: number; readonly held: SavedDraft }
 
-export const historyStep = (history: readonly string[], browse: HistoryBrowse | null, draft: string, delta: 1 | -1): Recalled | null => {
+export type Recalled = { readonly draft: SavedDraft; readonly browse: HistoryBrowse | null }
+
+export const historyStep = (history: readonly string[], browse: HistoryBrowse | null, draft: SavedDraft, delta: 1 | -1): Recalled | null => {
   const current = browse !== null && browse.history[browse.index] === draft ? browse : null
   if (current === null) {
     const newest = history.length - 1
