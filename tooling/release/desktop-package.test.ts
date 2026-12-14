@@ -17,6 +17,7 @@ stage=candidate
 if [[ "$PWD" = "$RUNNER_TEMP/current" ]]; then stage=fixture; fi
 awk 'BEGIN { for (i=0;i<6000;i++) print "     1000  shipped/file-" i }'
 if [[ "$stage" = "$FAIL_AT" ]]; then
+  echo "last detail for $stage"
   echo "cannot build $stage" >&2
   exit 23
 fi
@@ -40,6 +41,7 @@ test.each(["fixture", "candidate"] as const)("a large desktop inventory leaves t
   const { code, output } = pack(stage)
   expect(code).toBe(23)
   expect(output).toContain("cannot build " + stage)
+  expect(output).toContain("last detail for " + stage)
   expect(output.length).toBeLessThan(4096)
   if (stage === "candidate") expect(output).toContain("built fixture")
 })
