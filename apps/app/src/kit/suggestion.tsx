@@ -67,7 +67,7 @@ export function Suggestion({
         setStartedAt(timers.now())
       }}
       className={cx(
-        "relative inline-flex max-h-full min-h-10 max-w-full items-center gap-3 overflow-hidden rounded-card bg-surface py-1 pl-3 pr-1 text-ui text-ink shadow-pop motion-reduce:animate-none",
+        "relative inline-flex max-h-full min-h-10 max-w-full items-center gap-3 overflow-hidden rounded-card bg-surface py-1 pl-3 pr-1 text-ui text-ink shadow-pop motion-reduce:animate-none [&>button]:shrink-0",
         leaving ? "animate-suggestion-out" : "animate-suggestion-in",
       )}
     >
