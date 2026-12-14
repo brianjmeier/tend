@@ -664,6 +664,12 @@ function HomeShell({ pane }: { readonly pane: Ports }) {
 
 const roundedBox = (rect: DOMRect): string => `${Math.round(rect.left)},${Math.round(rect.top)} to ${Math.round(rect.right)},${Math.round(rect.bottom)}`
 
+const reachesPanelBottom = (holder: HTMLElement): boolean => {
+  const ground = holder.querySelector<HTMLElement>("[data-conversation]")?.getBoundingClientRect()
+  const panel = holder.querySelector<HTMLElement>('[role="tabpanel"]')?.getBoundingClientRect()
+  return ground !== undefined && panel !== undefined && Math.abs(ground.bottom - panel.bottom) <= 1
+}
+
 const measureHomeTendy = async (): Promise<readonly string[]> => {
   const found: string[] = []
   for (const { width, height } of HOME_PANES) {
@@ -675,7 +681,9 @@ const measureHomeTendy = async (): Promise<readonly string[]> => {
     const pane = panePorts(height)
     const root = drawnInto(holder, createElement(WindowGiven, { window: pane.window, children: createElement(HomeShell, { pane }) }))
     await settled(ROUNDS, () => holder.querySelector("[data-tendy-press]") !== null)
+    await resizeReported(holder)
     await nextTask()
+    if (!(await settled(ROUNDS, () => reachesPanelBottom(holder)))) found.push(`${where}: the conversation did not reach the bottom of the pane`)
     const panel = holder.querySelector<HTMLElement>('[role="tabpanel"]')
     const press = holder.querySelector<HTMLElement>("[data-tendy-press]")
     if (panel === null || press === null) found.push(`${where}: no Tendy stood on Home's pane`)
@@ -751,11 +759,7 @@ const measureGardenEdges = async (): Promise<readonly string[]> => {
       const pane = panePorts(height)
       const root = drawnInto(holder, createElement(WindowGiven, { window: pane.window, children: createElement(EdgedShell, { tab, pane }) }))
       await settled(ROUNDS, () => holder.querySelector(tab === "home" ? "[data-home-says]" : "[data-conversation]") !== null)
-      await settled(ROUNDS, () => {
-        const drawnGround = holder.querySelector<HTMLElement>("[data-conversation]")?.getBoundingClientRect()
-        const drawnPanel = holder.querySelector<HTMLElement>('[role="tabpanel"]')?.getBoundingClientRect()
-        return tab === "home" || (drawnGround !== undefined && drawnPanel !== undefined && Math.abs(drawnGround.bottom - drawnPanel.bottom) <= 1)
-      })
+      if (tab === "garden") await settled(ROUNDS, () => reachesPanelBottom(holder))
       const panel = holder.querySelector<HTMLElement>('[role="tabpanel"]')
       const edge = panel?.getBoundingClientRect()
       if (edge === undefined) found.push(`${where}: no pane was drawn`)
