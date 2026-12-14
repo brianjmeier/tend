@@ -366,7 +366,7 @@ const settle = (tendy: string, checked: CheckedOut, now: number, downWhy: string
   if (up.kind === "up") return [withLease(leases, tendy, { ...held, built, usedAt: now, touchedAt: now, asking: null, state: { kind: "ready", connect: up.connect, counted: null } }), { kind: "ready", letter: readyLetter(up.connect, checked.env, built.seeded) }]
   const failure = failureOf(up, place)
   const why = downWhy === null ? failure.why : `${failure.why}; and what was started could not be taken down: ${downWhy}`
-  return [withLease(leases, tendy, { ...held, built: left, block: null, envFile: null, state: { kind: "failed", why } }), { kind: "failed", why, cleared: held.envFile, mend: failure.mend }]
+  return [withLease(leases, tendy, { ...held, built: left, envFile: null, state: { kind: "failed", why } }), { kind: "failed", why, cleared: held.envFile, mend: failure.mend }]
 }
 
 const tookDown = async (driver: Driver, held: Lease): Promise<string | null> => {
@@ -423,8 +423,7 @@ const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: 
   const seeded = await seed(driver, worktree, recipe.seed, envLinesOf(recipe, connect))
   if (seeded.kind === "failed") return { up: { kind: "failed", why: seeded.why }, env, built }
   const live = await serving(driver, projectOf(claimed.lease.tendy), connect)
-  if (live.kind === "unknown") return { up: { kind: "uncertain", why: live.why, retained: true }, env, built: { ...built, seeded: recipe.seed } }
-  if (live.kind !== "serving") return { up: { kind: "failed", why: live.why }, env, built }
+  if (live.kind !== "serving") return { up: { kind: "uncertain", why: live.why, retained: true }, env, built: { ...built, seeded: recipe.seed } }
   return { up, env, built: { ...built, seeded: recipe.seed } }
 }
 
@@ -484,6 +483,7 @@ const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   const live = await serving(driver, projectOf(seen.tendy), seen.state.connect)
   if (live.kind === "unknown") return SETTLED
   if (live.kind === "missing") {
+    if (typeof read !== "string") return SETTLED
     await change(tend, (leases) => {
       const held = leases[seen.tendy] ?? null
       if (!sameReady(held, seen) || held.usedAt !== seen.usedAt) return [leases, null]

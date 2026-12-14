@@ -86,7 +86,10 @@ export const excludedFor = (needs: Needs): readonly string[] => SERVICES.filter(
 
 const OURS = "databases-"
 
-export const projectOf = (tendy: string): string => `${OURS}${tendy}`
+// The CLI sanitizes project_id before it labels the containers and volumes.
+const PROJECT_LENGTH = 40
+
+export const projectOf = (tendy: string): string => `${OURS}${tendy}`.replace(/[^a-zA-Z0-9_.-]+/g, "_").slice(0, PROJECT_LENGTH)
 
 export const portBase = (block: number): number => 55_000 + 100 * block
 
@@ -423,17 +426,26 @@ export type Serving = { readonly kind: "serving" } | { readonly kind: "missing" 
 const serves = (rows: readonly string[], container: string, address: string, target: number): boolean => {
   const url = URL.parse(address)
   if (url === null || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || !url.port) return false
-  const bindings = rows.find((row) => row.startsWith(`${container}\t`))?.split("\t")[1]
+  const bindings = rows.find((row) => row.startsWith(`${container}|`))?.split("|")[1]
   if (!bindings) return false
   const hosts = url.hostname === "[::1]" ? ["::", "[::]", "[::1]"] : ["0.0.0.0", "127.0.0.1"]
-  return bindings.split(", ").some((binding) => hosts.some((host) => binding === `${host}:${url.port}->${target}/tcp`))
+  return bindings.split(/,\s*/).some((binding) => hosts.some((host) => binding === `${host}:${url.port}->${target}/tcp`))
+}
+
+const missingProject = async (driver: Driver, project: string, connect: Connect): Promise<Serving> => {
+  const published = linesOf(await docker(driver, ["ps", "--format", "{{.Names}}|{{.Ports}}"]))
+  const port = new URL(connect.dbUrl).port
+  if (published.some((line) => line.startsWith(`supabase_db_${project}|`))) return { kind: "unknown", why: "the database is running but its project label could not be verified" }
+  if (published.some((line) => line.includes(`:${port}->`))) return { kind: "unknown", why: "another stack is using the database port. Do not use the saved address." }
+  return { kind: "missing", why: "your database is no longer running" }
 }
 
 export const serving = async (driver: Driver, project: string, connect: Connect): Promise<Serving> => {
   try {
-    const rows = linesOf(await docker(driver, ["ps", "--filter", labelled(project), "--format", "{{.Names}}\t{{.Ports}}"]))
-    if (!serves(rows, `supabase_db_${project}`, connect.dbUrl, 5432)) return { kind: "missing", why: "your database no longer serves its advertised port" }
-    if (connect.needs !== "db" && !serves(rows, `supabase_kong_${project}`, connect.apiUrl, 8000)) return { kind: "missing", why: "your API no longer serves its advertised port" }
+    const rows = linesOf(await docker(driver, ["ps", "--filter", labelled(project), "--format", "{{.Names}}|{{.Ports}}"]))
+    if (rows.length === 0) return await missingProject(driver, project, connect)
+    if (!serves(rows, `supabase_db_${project}`, connect.dbUrl, 5432)) return { kind: "unknown", why: "could not verify the database port for this lease. Do not use the saved address." }
+    if (connect.needs !== "db" && !serves(rows, `supabase_kong_${project}`, connect.apiUrl, 8000)) return { kind: "unknown", why: "could not verify the API port for this lease. Do not use the saved address." }
     return { kind: "serving" }
   } catch (error) {
     return { kind: "unknown", why: thrownWords(error) }
@@ -465,8 +477,8 @@ export const bringUp = async (driver: Driver, workdir: string, project: string, 
     const after = await status(driver, workdir, needs)
     if (after.kind !== "up") return { kind: "failed", why: `the database started, but ${after.why}` }
     const live = await serving(driver, project, after.connect)
-    if (live.kind === "unknown") return { kind: "uncertain", why: live.why, retained }
-    return live.kind === "serving" ? { ...after, retained } : { kind: "failed", why: live.why }
+    if (live.kind !== "serving") return { kind: "uncertain", why: live.why, retained }
+    return { ...after, retained }
   } catch (error) {
     return { kind: "failed", why: thrownWords(error) }
   }

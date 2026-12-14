@@ -12,7 +12,7 @@ import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS, SWEEP_GRACE_MS } from "./index"
 import { BLOCK_BEGIN, BLOCK_END } from "./checkout"
 import { LIVE_WAIT_MS } from "./lease"
 import { ANSWER_WITHIN_MS, ASK_AFTER_MS, SPARED_MS } from "./room"
-import { ANSWER_LIMIT_MS, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT_MS } from "./supabase"
+import { ANSWER_LIMIT_MS, projectOf as actualProject, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT_MS } from "./supabase"
 
 const CALLS = ["databases.lease", "databases.held", "databases.release", "databases.releaseFor", "databases.keep", "databases.using"]
 
@@ -103,13 +103,13 @@ const PROJECT: Files = {
   "functions/hello/index.ts": "export default 1",
 }
 
-const published = (tendy: string): string[] => ["ps", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`, "--format", "{{.Names}}\t{{.Ports}}"]
+const published = (tendy: string): string[] => ["ps", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`, "--format", "{{.Names}}|{{.Ports}}"]
 
 const volumes = (tendy: string) => ["volume", "ls", "--filter", `label=com.supabase.cli.project=${projectOf(tendy)}`, "--format", "{{.Name}}"]
 
 const serve = (g: Planted, tendy: string, port: number): void => {
   const project = projectOf(tendy)
-  const ports = `supabase_db_${project}\t0.0.0.0:${port}->5432/tcp\nsupabase_kong_${project}\t127.0.0.1:${port - 1}->8000/tcp\n`
+  const ports = `supabase_db_${project}|0.0.0.0:${port}->5432/tcp\nsupabase_kong_${project}|127.0.0.1:${port - 1}->8000/tcp\n`
   g.world.processes.scriptArgs("docker", published(tendy), ends(0, ports, ""))
   g.world.processes.scriptArgs("docker", volumes(tendy), ends(0, `supabase_db_${project}`, ""))
   g.world.processes.scriptArgs("supabase", ["status", "-o", "json", "--workdir", workdirOf(tendy)], ends(0, STATUS.replace("55022", String(port)).replace("55021", String(port - 1)), ""))
@@ -129,6 +129,7 @@ const scriptUp = (g: Planted): void => {
   processes.scriptArgs("supabase", ["status"], ends(0, STATUS, ""))
   processes.scriptArgs("supabase", ["start"], ends(0, "Started supabase local development setup.\n", ""))
   processes.scriptArgs("supabase", ["stop"], ends(0, "Stopped supabase local development setup.\n", ""))
+  processes.scriptArgs("docker", ["ps", "--format", "{{.Names}}|{{.Ports}}"], ends(0, "", ""))
   processes.scriptArgs("docker", ["ps"], ends(0, "c1\nc2\n", ""))
   processes.scriptArgs("docker", ["container", "ls"], ends(0, "", ""))
   processes.scriptArgs("docker", ["volume", "ls", "--filter"], ends(0, "", ""))
@@ -241,6 +242,57 @@ const readyOne = async (needs: "db" | "auth" | "full") => {
   return planting
 }
 
+describe("database lease isolation", () => {
+  test("the project used for health, release and sweep matches the label Supabase keeps for production-length IDs", () => {
+    const tendy = "t-01234567-89ab-4abc-8def-001122334455"
+    const label = `databases-${tendy}`.slice(0, 40)
+    expect(actualProject(tendy)).toBe(label)
+  })
+
+  test("a failed build still reserves its block across a restart until its holder releases", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptOnce("supabase", ["start"], ends(1, "", "migration failed"))
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("failed")
+    g.restart()
+    const other = g.wear("builder")
+    const next = await placed(g, other, PROJECT)
+    notUpOnce(g, next)
+    serve(g, next, 55122)
+    await other.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(await read(g, `${workdirOf(next)}/supabase/config.toml`)).toContain("port = 55122")
+    expect(stateOf(await other.call("databases.held", {}))).toBe("ready")
+  })
+
+  test("unrecognised bindings withhold addresses without destroying a serving stack", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptArgs("docker", published(tendy), ends(0, "cannot interpret this listing", ""))
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect([stateOf(await tend.call("databases.held", {})), argsSince(g, 0).some((one) => one.includes("rm"))]).toEqual(["building", false])
+    serve(g, tendy, 55022)
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+  })
+
+  test("a health read that cannot verify an active database neither rebuilds nor stops it", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    g.world.processes.scriptArgs("docker", ["exec"], ends(0, "43|2", ""))
+    g.world.processes.scriptArgs("docker", published(tendy), ends(0, `supabase_db_${projectOf(tendy)}|0.0.0.0:55922->5432/tcp`, ""))
+    const before = ranCount(g)
+    await look(g, IDLE_LOOK_MS * 2)
+    expect(kindOf(await tend.call("databases.lease", { needs: "db" }))).toBe("unreachable")
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, before).filter((one) => ["rm", "start", "stop"].includes(one[1]!))).toEqual([])
+    serve(g, tendy, 55022)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+  })
+})
+
 describe("the running stack is the authority on its ports", () => {
   test("a vanished kept stack has no ready address and asking again rebuilds it", async () => {
     const { g, tend, tendy } = await readyOne("db")
@@ -257,10 +309,10 @@ describe("the running stack is the authority on its ports", () => {
   test("a neighbour on the advertised port never receives a seed or a ready letter", async () => {
     const { g, tend, tendy } = await withRecipe(RECIPE)
     notUpOnce(g, tendy)
-    g.world.processes.scriptArgs("docker", published(tendy), ends(0, `supabase_db_${projectOf(tendy)}\t0.0.0.0:55622->5432/tcp\nsupabase_kong_${projectOf(tendy)}\t0.0.0.0:55021->8000/tcp\n`, ""))
+    g.world.processes.scriptArgs("docker", published(tendy), ends(0, `supabase_db_${projectOf(tendy)}|0.0.0.0:55622->5432/tcp\nsupabase_kong_${projectOf(tendy)}|0.0.0.0:55021->8000/tcp\n`, ""))
     await tend.call("databases.lease", { needs: "auth" })
     await look(g, BUILD_LOOK_MS)
-    expect([seeds(g).length, stateOf(await tend.call("databases.held", {})), mailsTo(g, tendy).some((letter) => letter.includes("is ready"))]).toEqual([0, "failed", false])
+    expect([seeds(g).length, stateOf(await tend.call("databases.held", {})), mailsTo(g, tendy).some((letter) => letter.includes("is ready"))]).toEqual([0, "building", false])
   })
 
   test("a failed port read refuses the answer and leaves the stack alone", async () => {
@@ -328,7 +380,7 @@ describe("the running stack is the authority on its ports", () => {
   test("an uncertain port check after seeding retries without dropping the volume or running the seed twice", async () => {
     const { g, tend, tendy } = await withRecipe(RECIPE)
     notUpOnce(g, tendy)
-    g.world.processes.scriptOnce("docker", published(tendy), ends(0, `supabase_db_${projectOf(tendy)}\t0.0.0.0:55022->5432/tcp\nsupabase_kong_${projectOf(tendy)}\t0.0.0.0:55021->8000/tcp`, ""))
+    g.world.processes.scriptOnce("docker", published(tendy), ends(0, `supabase_db_${projectOf(tendy)}|0.0.0.0:55022->5432/tcp\nsupabase_kong_${projectOf(tendy)}|0.0.0.0:55021->8000/tcp`, ""))
     g.world.processes.scriptOnce("docker", published(tendy), ends(1, "", "engine busy"))
     await tend.call("databases.lease", { needs: "auth" })
     await look(g, BUILD_LOOK_MS)
