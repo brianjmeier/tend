@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { StrictMode } from "react"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { answered, failed, fakeClient, type Script } from "../../../packages/client/src/fake"
+import { TendyId } from "../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../test-support/appearance"
@@ -173,6 +174,27 @@ test("the primary window recovers an unfinished manual Home, including one place
     expect(await app.findByText("Go on to Safety")).toBeDefined()
     expect(inputs("settings.list").length).toBeGreaterThan(0)
     expect(starts()).toEqual([])
+    cleanup()
+  }
+})
+
+test("a replacement Home recorded on a linked machine still gets its own unfinished setup, while a configured return does not", async () => {
+  const old = TendyId.spelled("t-old-root")
+  const onLoft = { kind: "machine", machine: "loft" } as const
+  const away = { ...bare, machines: [available, { kind: "connected", machine: "loft" } as const], homesAway: [{ home: old, to: onLoft }] }
+  for (const returned of [false, true]) {
+    const id = returned ? old : JUNIPER
+    const connected = { ...away, tendies: home.tendies.map((tendy) => ({ ...tendy, id, machine: "loft" })), homesAway: returned ? away.homesAway : [...away.homesAway, { home: id, to: onLoft }] }
+    const { app, client, inputs } = start({ ...single, "settings.list": () => firstRun(returned ? "answered" : "asks") }, [away])
+    fireEvent.click(await app.findByRole("button", { name: "Start a new, empty Home" }))
+    if (!returned) {
+      fireEvent.click(await app.findByRole("radio", { name: /loft/ }))
+      fireEvent.click(await app.findByRole("button", { name: "Start Home on loft" }))
+      expect(inputs("tendies.startHome")).toEqual([{ machine: "loft" }])
+    }
+    await act(async () => client.show(connected))
+    expect(app.queryByText("Go on to Safety") !== null).toBe(!returned)
+    expect(inputs("settings.write")).toEqual([])
     cleanup()
   }
 })

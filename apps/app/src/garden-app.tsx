@@ -1190,6 +1190,7 @@ export function GardenApp(props: GardenAppProps) {
   const firstWindow = useContext(FirstWindow)
   const [reviewMachines, setReviewMachines] = useState(false)
   const [unfinished, setUnfinished] = useState<TendyId | null>(null)
+  const [completedSetup, setCompletedSetup] = useState<TendyId | null>(null)
   const launch = useFirstHome(props.client)
   const { attempt } = launch
   const homeId = listed === null ? null : (homeOf(listed)?.id ?? null)
@@ -1199,9 +1200,11 @@ export function GardenApp(props: GardenAppProps) {
     if (firstWindow === "manual" && known?.kind === "place" && props.reach.homeElsewhere === null) setUpBy("needed")
     if (returned && setUp === "again") setUpBy("left")
   }, [known?.kind, returned, setUp, props.reach.homeElsewhere, firstWindow])
+  const recoverSetup = firstWindow === "manual"
+    ? setUp === "unseen"
+    : firstWindow === "main" && known?.kind === "home" && homeId !== completedSetup && attempt.kind !== "starting" && (attempt.kind !== "kept" || attempt.home !== homeId)
   useEffect(() => {
-    if (firstWindow === "board" || homeId === null || props.reach.homeElsewhere !== null) return
-    if (firstWindow === "manual" ? setUp !== "unseen" : setUp === "left" || attempt.kind === "starting" || attempt.kind === "kept" || known?.kind !== "home") return
+    if (!recoverSetup || homeId === null || props.reach.homeElsewhere !== null) return
     let live = true
     void homeNeedsSetUp(props.client).then((needs) => {
       if (!live) return
@@ -1211,7 +1214,7 @@ export function GardenApp(props: GardenAppProps) {
     return () => {
       live = false
     }
-  }, [homeId, setUp, props.client, props.reach.homeElsewhere, firstWindow, attempt.kind, known?.kind])
+  }, [homeId, recoverSetup, props.client, props.reach.homeElsewhere, firstWindow])
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
     [],
@@ -1246,7 +1249,12 @@ export function GardenApp(props: GardenAppProps) {
       )
     const elsewhere = props.reach.homeElsewhere === null ? null : homeElsewhereShown(data, props.reach.homeElsewhere)
     if (elsewhere !== null) return <HomeElsewhere shown={elsewhere} />
-    const first = <FirstPage client={props.client} data={data} now={now} every={props.every} onOpen={() => setUpBy("left")} />
+    const finishSetup = () => {
+      setCompletedSetup(homeId)
+      setUnfinished(null)
+      setUpBy("left")
+    }
+    const first = <FirstPage client={props.client} data={data} now={now} every={props.every} onOpen={finishSetup} />
     if (known.kind === "place" && firstWindow === "board") return <div className={WAITING_FRAME}>Open the main window to start Home.</div>
     const startingHere = known.kind === "place" || (known.kind === "home" && attempt.kind === "starting" && !returned)
     if (firstWindow === "main" && props.reach.settings.kind === "every" && !reviewMachines && setUp === "unseen" && startingHere) {
@@ -1271,7 +1279,7 @@ export function GardenApp(props: GardenAppProps) {
           onOpen={(tendy) => tabs.open({ kind: "tendy", tendy })}
         />
       )
-    if (firstWindow === "main" && unfinished === shown.home.id && setUp !== "left") return first
+    if (firstWindow === "main" && recoverSetup && unfinished === shown.home.id) return first
     if (firstWindow === "manual" && (setUp === "shown" || setUp === "again") && !returned) return first
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
     const fresh = attempt.kind === "kept" && attempt.home === shown.home.id && !returned ? attempt : null

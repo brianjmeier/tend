@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 
 import { answered } from "../../../../packages/client/src/fake"
 import { backyardsFixture, fixture } from "../../../../packages/view/src/fake"
+import { PALETTE_TITLE } from "../../../../packages/view/src/palette"
 import { openingOf } from "../shell/tabs"
 import { fakeScroll } from "../../test-support/scroll"
 import { bubbleOpened, glyphed, pageAt, pageOn } from "../../test-support/page"
@@ -129,5 +130,5 @@ test("opening Settings from the folder picker unmounts that dialog so Jump still
   await act(async () => void fireEvent.keyDown(picker, { key: ",", metaKey: true }))
   expect(document.querySelector("[data-folder-picker]")).toBeNull()
   await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
-  expect(document.querySelector("[data-palette]")).not.toBeNull()
+  expect(page().getByRole("combobox", { name: PALETTE_TITLE })).toBeDefined()
 })
