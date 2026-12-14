@@ -69,11 +69,23 @@ if (import.meta.main) {
     pulse: pulse(), closing: closing.signal,
   })
   let observed = false
+  let reached = false
+  let registered = false
   const owner = phone({
     world, folder: join(folder, "peer"), app, relayHere: relayHereIn(world.processes),
     changed: () => {}, report: () => {},
     serve: async request => {
       const reply = await front(request)
+      if (request.path === "/v1/health" && reply.status === 200) {
+        if (!reached) {
+          reached = true
+          await put(step + ".health", "ready")
+        }
+        if (!registered && (await owner.devices()).length === 1) {
+          registered = true
+          await put(step + ".paired", "ready")
+        }
+      }
       if (!observed && request.method === "GET" && request.path === "/v1/data/stream" && reply.status === 200 && reply.kind === "lines") {
         observed = true
         const id = admittedDevice((await owner.devices()).map(device => device.id), expected)

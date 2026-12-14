@@ -276,3 +276,69 @@ test("a failed original board check distinguishes a connected peer without expos
   expect(result.log).toContain("Amber Grove")
   expect(result.log).not.toContain(secret)
 })
+
+test("the UI runner warms up without a pairing offer and cannot silently run zero tests", () => {
+  const result = probe(`
+    scratch="$TMPDIR"
+    family=iPhone
+    udid=fixture
+    mkdir -p "$scratch/tests/Build/Products"
+    touch "$scratch/tests/Build/Products/fixture.xctestrun"
+    start_peer() { echo peer-started; }
+    bounded() { return 0; }
+    warm_ios
+  `)
+  expect(result.code).toBe(1)
+  expect(result.log).toContain("runner readiness was not confirmed")
+  expect(result.log).not.toContain("peer-started")
+})
+
+test("a stalled XCTest process reports the watchdog and last known milestone, never its transcript", () => {
+  const privateLink = "tend://pair?code=must-stay-private"
+  const result = probe(`
+    scratch="$TMPDIR"
+    family=iPhone
+    udid=fixture
+    mkdir -p "$scratch/tests/Build/Products"
+    touch "$scratch/tests/Build/Products/fixture.xctestrun"
+    printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
+    chmod 700 "$scratch/mobile-ios"
+    start_peer() { mkdir "$peer"; printf ready >"$peer/old.health"; }
+    bounded() {
+      echo "TEND_PAIR_STAGE input-verified ${privateLink}" >&2
+      echo "TEND_PAIR_STAGE ${privateLink}" >&2
+      touch "$UI_WATCHDOG"
+      return 143
+    }
+    pair_ios
+  `)
+  expect(result.code).toBe(1)
+  expect(result.log).toContain("180-second watchdog")
+  expect(result.log).toContain("input-verified")
+  expect(result.log).toContain("relay-health")
+  expect(result.log).not.toContain(privateLink)
+})
+
+test("a startup timeout is distinguishable from any attempt to enter a link", () => {
+  const result = probe(`
+    scratch="$TMPDIR"
+    family=iPad
+    udid=fixture
+    mkdir -p "$scratch/tests/Build/Products"
+    touch "$scratch/tests/Build/Products/fixture.xctestrun"
+    bounded() { touch "$UI_WATCHDOG"; return 143; }
+    warm_ios
+  `)
+  expect(result.code).toBe(1)
+  expect(result.log).toContain("180-second watchdog")
+  expect(result.log).toContain("before-test-entry")
+  expect(result.log).not.toContain("input-verified")
+})
+
+test("the simulator compares the entered value before tapping Pair, without printing either value", () => {
+  const swift = readFileSync(resolve(import.meta.dir, "pairing/Pairing.swift"), "utf8")
+  const verified = swift.indexOf("field.value as? String == link")
+  expect(verified).toBeGreaterThan(swift.indexOf("field.typeText(link)"))
+  expect(swift.indexOf("submit.tap()")).toBeGreaterThan(verified)
+  expect(swift).not.toContain("XCTAssertEqual")
+})
