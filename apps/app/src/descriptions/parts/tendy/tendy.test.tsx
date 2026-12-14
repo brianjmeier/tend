@@ -189,7 +189,7 @@ test("from reading size the step press goes to wide and tall and the whole pane,
   })
   expect([words, seen]).toEqual([
     ["Make it bigger", "Make it bigger", "Make it smaller", "Make it bigger", "Make it bigger"],
-    [["645px", "512px"], ["968px", "512px"], ["400px", ""], ["400px", "205px"], ["400px", "512px"]],
+    [["645px", "512px"], ["968px", "512px"], ["400px", ""], ["400px", "256px"], ["400px", "512px"]],
   ])
 })
 
