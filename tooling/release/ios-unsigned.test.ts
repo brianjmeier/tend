@@ -1,0 +1,17 @@
+import { expect, test } from "bun:test"
+import { checkDeviceInfo, requestOf } from "./ios-unsigned"
+
+const request = requestOf("0.1.78", "1078", "0.1.78")
+const device = { CFBundleIdentifier: "dev.tend.window", CFBundleShortVersionString: "0.1.78", CFBundleVersion: "1078", CFBundleSupportedPlatforms: ["iPhoneOS"], UIDeviceFamily: [1, 2], CFBundleExecutable: "Tend" }
+
+test("the unsigned device build requires pinned source and a positive decimal build number", () => {
+  for (const number of ["", "0", "1.0", "012", "../1", "2100000001"]) expect(() => requestOf("0.1.78", number, "0.1.78")).toThrow()
+  expect(() => requestOf("0.1.78", "1078", "0.1.77")).toThrow()
+})
+
+test("a simulator, wrong app, altered marketing or build version, missing iPad, or an invalid executable cannot ship", () => {
+  expect(checkDeviceInfo(device, "dev.tend.window", request)).toBe("Tend")
+  for (const patch of [{ CFBundleSupportedPlatforms: ["iPhoneSimulator"] }, { CFBundleVersion: "1077" }, { CFBundleShortVersionString: "0.1.77" }, { CFBundleIdentifier: "dev.other" }, { UIDeviceFamily: [1] }, { CFBundleExecutable: "../other" }]) {
+    expect(() => checkDeviceInfo({ ...device, ...patch }, "dev.tend.window", request)).toThrow()
+  }
+})
