@@ -379,24 +379,31 @@ describe("a proposal answered late, and the Backyard's role", () => {
   })
 })
 
+type OneAtOnce = { readonly daemon: Builders; readonly mail: (to: TendyId, body: string) => Promise<Json>; readonly b: TendyId; readonly g: TendyId }
+
+const twoSleepersOneAtOnce = async (snoozedUntil: Json): Promise<OneAtOnce> => {
+  const daemon = await buildersAtHome()
+  await inUtc(daemon)
+  expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "snooze.atOnce", path: [], value: "1" })).body)).toBe("done")
+  const byHome = await tokenOf(daemon, daemon.home)
+  const m = await startUnder(daemon, "builder", daemon.home)
+  await snooze(daemon, m, snoozedUntil)
+  const b = await startUnder(daemon, "builder", m)
+  const g = await startUnder(daemon, "builder", m)
+  return { daemon, mail: (to, body) => rpcAnswer(daemon, "tools.call", byHome, { call: "messages.mail", input: { to, body } }), b, g }
+}
+
+const stateReaches = (daemon: Daemon, tendy: TendyId, kind: string): Promise<Json> => until(async () => (await rpc(daemon, "tendies.state", daemon.app, { tendy })).body, (state) => (state as { readonly kind: string }).kind === kind)
+
 describe("a snoozed garden waits for a free turn", () => {
   test("with Home's snoozed turns at once set to 1, mail to a second sleeper waits for a free turn and starts when the first turn ends", async () => {
-    const daemon = await buildersAtHome()
-    await inUtc(daemon)
-    expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "snooze.atOnce", path: [], value: "1" })).body)).toBe("done")
-    const byHome = await tokenOf(daemon, daemon.home)
-    const m = await startUnder(daemon, "builder", daemon.home)
-    await snooze(daemon, m, LATER_TODAY)
-    const b = await startUnder(daemon, "builder", m)
-    const g = await startUnder(daemon, "builder", m)
-    const mail = async (to: TendyId, body: string) => rpcAnswer(daemon, "tools.call", byHome, { call: "messages.mail", input: { to, body } })
-    const stateOf = async (tendy: TendyId) => (await rpc(daemon, "tendies.state", daemon.app, { tendy })).body
+    const { daemon, mail, b, g } = await twoSleepersOneAtOnce(LATER_TODAY)
     daemon.program.play([{ kind: "pause" }, { kind: "say", text: "the shelf is tidy" }])
     await mail(b, "tidy the shelf")
-    await until(() => stateOf(b), (state) => (state as { readonly kind: string }).kind === "working")
+    await stateReaches(daemon, b, "working")
     daemon.program.play([{ kind: "say", text: "the jars are sorted" }])
     await mail(g, "sort the jars")
-    const waiting = await until(() => stateOf(g), (state) => (state as { readonly kind: string }).kind === "waits")
+    const waiting = await stateReaches(daemon, g, "waits")
     daemon.program.carryOn()
     const rows = await until(() => rowsOf(daemon, g), (seen) => seen.some((row) => row.kind === "agent" && row.words === "the jars are sorted"))
     await daemon.stop()
@@ -406,20 +413,12 @@ describe("a snoozed garden waits for a free turn", () => {
 
 describe("a snoozed garden's held turns as Tend starts again", () => {
   test("mail held for a free turn when Tend stopped starts as it starts again, with nothing else running", async () => {
-    const daemon = await buildersAtHome()
-    await inUtc(daemon)
-    expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "snooze.atOnce", path: [], value: "1" })).body)).toBe("done")
-    const byHome = await tokenOf(daemon, daemon.home)
-    const m = await startUnder(daemon, "builder", daemon.home)
-    await snooze(daemon, m, TOMORROW)
-    const b = await startUnder(daemon, "builder", m)
-    const g = await startUnder(daemon, "builder", m)
-    const stateOf = async (tendy: TendyId) => (await rpc(daemon, "tendies.state", daemon.app, { tendy })).body as { readonly kind: string }
+    const { daemon, mail, b, g } = await twoSleepersOneAtOnce(TOMORROW)
     daemon.program.play([{ kind: "pause" }])
-    await rpcAnswer(daemon, "tools.call", byHome, { call: "messages.mail", input: { to: b, body: "tidy the shelf" } })
-    await until(() => stateOf(b), (state) => state.kind === "working")
-    await rpcAnswer(daemon, "tools.call", byHome, { call: "messages.mail", input: { to: g, body: "sort the jars" } })
-    await until(() => stateOf(g), (state) => state.kind === "waits")
+    await mail(b, "tidy the shelf")
+    await stateReaches(daemon, b, "working")
+    await mail(g, "sort the jars")
+    await stateReaches(daemon, g, "waits")
     await daemon.stop()
     const again = await daemon.restart()
     again.program.play([{ kind: "say", text: "the jars are sorted" }])

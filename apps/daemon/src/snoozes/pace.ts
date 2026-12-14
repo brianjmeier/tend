@@ -50,8 +50,9 @@ export const pacing = (parts: PaceParts): Pacer => {
     const asleep = sleeping()
     if (!asleep.has(tendy)) return false
     const free = freeAmong(asleep)
-    const mine = orderOf(tendy) ?? Number.POSITIVE_INFINITY
-    const waits = free <= 0 || [...asleep].filter((other) => other !== tendy && (orderOf(other) ?? Number.POSITIVE_INFINITY) < mine).length >= free
+    const rank = (one: TendyId): number => orderOf(one) ?? Number.POSITIVE_INFINITY
+    const mine = rank(tendy)
+    const waits = free <= 0 || [...asleep].filter((other) => other !== tendy && rank(other) < mine).length >= free
     if (waits) held.add(tendy)
     return waits
   }
@@ -106,7 +107,7 @@ export const pacing = (parts: PaceParts): Pacer => {
     }
   }
 
-  const guarded = (what: string, work: () => Promise<void>) => async (): Promise<void> => {
+  const guarded = async (what: string, work: () => Promise<void>): Promise<void> => {
     try {
       await work()
     } catch (error) {
@@ -118,8 +119,8 @@ export const pacing = (parts: PaceParts): Pacer => {
     paced,
     waitsFor: () => pacedWords(atOnce()),
     follow: async (changes, signal) => {
-      await guarded("finding the snoozed turns held when Tend stopped", unopenedAtStart)()
-      await eachChange(changes, guarded("starting snoozed turns as turns came free", released), signal)
+      await guarded("finding the snoozed turns held when Tend stopped", unopenedAtStart)
+      await eachChange(changes, () => guarded("starting snoozed turns as turns came free", released), signal)
     },
   }
 }

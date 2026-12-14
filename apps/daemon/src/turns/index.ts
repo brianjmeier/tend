@@ -976,11 +976,13 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       await dispatch()
       return compacting ? held("compacting") : waiting()
     }
-    if (turn === null && !holding.forking(tendy) && !isPersonsWords(delivery) && heldForPace()) {
-      queue.push(delivery)
-      return held("paced")
+    if (turn === null && !holding.forking(tendy)) {
+      if (isPersonsWords(delivery) && pacedAt !== null) return begin(delivery, since, "work")
+      if (!isPersonsWords(delivery) && heldForPace()) {
+        queue.push(delivery)
+        return held("paced")
+      }
     }
-    if (turn === null && !holding.forking(tendy) && isPersonsWords(delivery) && pacedAt !== null) return begin(delivery, since, "work")
     if (turn === null && (queue.length > 0 || holding.forking(tendy))) {
       queue.push(delivery)
       await dispatch()
