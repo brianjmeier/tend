@@ -437,6 +437,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   let stopped = false
   let notice: Notice = NO_NOTICE
   let putBack: PutBack | null = null
+  const askedAgain = new WeakSet<Delivery>()
   let kept = ""
   let turn: Live | null = null
   let draining: Draining | null = null
@@ -882,7 +883,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     tell(tendy, { kind: "started" })
     listen()
     showQueue()
-    await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND_HAND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), ...(again ? [] : [said(delivery)])])
+    await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND_HAND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), ...(again || askedAgain.has(delivery) ? [] : [said(delivery)])])
     if (since < stops && !live.aborted) interrupt(live)
     await restIfStoppedAndOver()
     return STARTED
@@ -1353,7 +1354,9 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     again: () => {
       const words = owner.started
       if (words === null) return Promise.resolve(refused({ kind: "invalid" }, `${tendy} has no turn to ask again`))
-      return conversation.deliver({ by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null })
+      const asking: Delivery = { by: TEND_HAND, words, kind: "wake", id: null, goes: "now", files: [], pointed: [], letter: null, pressed: null }
+      askedAgain.add(asking)
+      return conversation.deliver(asking)
     },
     compact: () => job(compactNow),
     compactWhenSettled: (keep) => job(() => compactWhenSettled(keep)),

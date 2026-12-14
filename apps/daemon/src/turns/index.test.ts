@@ -1036,7 +1036,7 @@ describe("a conversation retired for a new program", () => {
 })
 
 describe("asking a turn again", () => {
-  test("delivers the words that started the last turn once more, from Tend, also after the conversation moved", async () => {
+  test("delivers the words that started the last turn once more, also after the conversation moved, and writes no row: the person's words stand once, as theirs", async () => {
     const b = bench(NONE, null)
     const { conversation } = await b.open(b.program)
     const none = await conversation.again()
@@ -1053,7 +1053,7 @@ describe("asking a turn again", () => {
     const again = await b.kept.of(BUILDER)!.again()
     await settle()
     expect([none.kind, again, b.program.deliveries().map((one) => one.text)]).toEqual(["refused", { kind: "started" }, ["build it", "build it"]])
-    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND_HAND, words: "build it", about: { kind: "nothing" } }, { kind: "agent", words: "built", ended: { kind: "whole" } }])
+    expect((await b.rows()).filter((row) => row.kind === "person" || row.kind === "mail" || row.kind === "agent")).toEqual([{ kind: "person", words: "build it", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "agent", words: "built", ended: { kind: "whole" } }])
   })
 })
 
