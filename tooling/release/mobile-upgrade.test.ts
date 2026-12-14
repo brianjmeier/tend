@@ -393,7 +393,7 @@ test("an iOS family can be run on its own and an unset family runs both in order
     build_ui_runner() { :; }
     await_ios_boot() { :; }
     run_ios_device() { echo "selected $1"; }
-    run_ios
+    run_ios prebuilt
   `)
   const local = selection("unset TEND_IOS_FAMILY")
   expect(local.code).toBe(0)

@@ -672,7 +672,11 @@ build_ui_runner() {
 }
 
 run_ios() {
-  local target build=${1:-} first=true
+  local target mode=$1 first=true
+  case "$mode" in
+    prebuilt|build_apps) ;;
+    *) refuse "choose prebuilt apps or build_apps" ;;
+  esac
   local -a families=(iPhone iPad)
   if [[ -n "${TEND_IOS_FAMILY+x}" ]]; then
     case "$TEND_IOS_FAMILY" in
@@ -680,14 +684,14 @@ run_ios() {
       *) refuse "TEND_IOS_FAMILY must be iPhone or iPad when set" ;;
     esac
   fi
-  if [[ -z "$build" ]]; then ios_preflight; fi
+  if [[ "$mode" == prebuilt ]]; then ios_preflight; fi
   prepare_ios
   for target in "${families[@]}"; do
     begin_ios_boot "$target"
     if [[ "$first" == true ]]; then
       build_ui_runner
-      if [[ -n "$build" ]]; then
-        "$build"
+      if [[ "$mode" == build_apps ]]; then
+        build_apps
         ios_preflight
       fi
       first=false
@@ -698,5 +702,5 @@ run_ios() {
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  if [[ "$platform" == android ]]; then run_android; else run_ios; fi
+  if [[ "$platform" == android ]]; then run_android; else run_ios prebuilt; fi
 fi
