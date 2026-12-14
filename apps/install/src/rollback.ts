@@ -1,8 +1,9 @@
-import { appName, appPlistValue, BUILD_KEY, type Conf } from "../../pack/src/app"
+import { appBuildMetadata, confOf, appName, appPlistValue, BUILD_KEY, type Conf } from "../../pack/src/app"
 import { BuildId, newerBuild } from "../../../packages/protocol/src/index"
 import { folderOf, nameOf, outputWords, succeeded, thrownWords, type Files, type World } from "../../../packages/world/src/index"
-import { stateDir } from "../../../packages/world/src/install"
+import { installForHome, stateDir, systemdUnitOf } from "../../../packages/world/src/install"
 import { BEFORE_SLOT, OLD_DOCUMENT, databasePath, moveDatabase, readState } from "../../daemon/src/state/index"
+import { answering } from "./linux"
 import { launchctl, ran, ready, stopped, type Asked, type Context, type InstallWorld, type Tools } from "./index"
 
 export type RollbackTools = Tools & { readonly osascript: string; readonly open: string }
@@ -25,18 +26,21 @@ type Reads = Pick<World, "files" | "databases">
 
 type Facts = { readonly build: BuildId; readonly revision: number }
 
-type Plan = {
+type Change = {
   readonly conf: Conf
   readonly state: string
   readonly app: string
   readonly target: BuildId
   readonly from: BuildId
+  readonly previousApplication: string
+  readonly rolledBackApplication: string
+}
+
+type Plan = Change & {
   readonly current: Facts
   readonly kept: Facts
   readonly slot: string
   readonly aside: string
-  readonly previousApplication: string
-  readonly rolledBackApplication: string
 }
 
 const byHand = (state: string, slot: string): string =>
@@ -104,7 +108,7 @@ const described = (plan: Plan): readonly string[] => [
   `  Conversations and changes made under ${plan.conf.name} ${plan.from} will be lost from the app; they stay on disk in ${plan.aside}.`,
 ]
 
-const returnPreviousApplication = async (files: Files, plan: Plan, say: Said): Promise<void> => {
+const returnPreviousApplication = async (files: Files, plan: Change, say: Said): Promise<void> => {
   await files.createDirAll(folderOf(plan.rolledBackApplication))
   await files.rename(plan.app, plan.rolledBackApplication)
   try {
@@ -116,7 +120,7 @@ const returnPreviousApplication = async (files: Files, plan: Plan, say: Said): P
   say("out", `Returned ${plan.conf.name} ${plan.target} to ${plan.app}; ${plan.conf.name} ${plan.from} is at ${plan.rolledBackApplication}.`)
 }
 
-const putNewerApplicationBack = async (files: Files, plan: Plan, say: Said): Promise<void> => {
+const putNewerApplicationBack = async (files: Files, plan: Change, say: Said): Promise<void> => {
   await files.rename(plan.app, plan.previousApplication)
   await files.rename(plan.rolledBackApplication, plan.app)
   say("out", `Put ${plan.conf.name} ${plan.from} back at ${plan.app}.`)
@@ -137,11 +141,11 @@ const restoreKeptDatabase = async (files: Files, plan: Plan, say: Said): Promise
   say("out", `Restored the state database ${plan.conf.name} ${plan.target} kept; the one ${plan.conf.name} ${plan.from} wrote is beside it in ${aside}.`)
 }
 
-const rolledBack = async (files: Files, plan: Plan, say: Said): Promise<number> => {
+const rolledBack = async (files: Files, plan: Plan | Change, say: Said): Promise<number> => {
   try {
     await returnPreviousApplication(files, plan, say)
     try {
-      await restoreKeptDatabase(files, plan, say)
+      if ("slot" in plan) await restoreKeptDatabase(files, plan, say)
     } catch (error) {
       await putNewerApplicationBack(files, plan, say)
       throw error
@@ -153,8 +157,79 @@ const rolledBack = async (files: Files, plan: Plan, say: Said): Promise<number> 
   }
 }
 
-const onTheMac = (asked: RollbackAsked): string | null =>
-  asked.machine.platform === "darwin" ? null : `${ROLLBACK} runs on the Mac where Tend is installed, and this machine is ${asked.machine.platform} on ${asked.machine.arch}.`
+const linuxBuild = async (files: Files, path: string, conf: Conf): Promise<BuildId> => {
+  const metadata = await appBuildMetadata(files, path)
+  if (!metadata || metadata.identifier !== conf.identifier || metadata.name !== conf.name || await files.isSymlink(path)) throw new Refusal(`No matching Tend installation at ${path}.`)
+  const read = BuildId.parse(metadata.build)
+  if (read.kind !== "id" || !read.id.startsWith(metadata.version + "+")) throw new Refusal(`Invalid Tend metadata in ${path}.`)
+  for (const bin of ["tend-window", "tend-daemon"]) {
+    const file = path + "/bin/" + bin
+    if (await files.isSymlink(file) || !await files.isProgram(file)) throw new Refusal(`No runnable ${bin} in ${path}.`)
+  }
+  return read.id
+}
+
+const linuxPlan = async (world: Reads, conf: Conf, state: string, app: string): Promise<Plan | Change> => {
+  const { files } = world
+  const previousApplication = app + ".previous"
+  const from = await linuxBuild(files, app, conf)
+  const target = await linuxBuild(files, previousApplication, conf)
+  if (!newerBuild(from, target)) throw new Refusal("There is no earlier Linux build to restore.")
+  const rolledBackApplication = await freeName(files, suffix => app + ".rolled-back-" + from + suffix)
+  const change = { conf, app, state, from, target, previousApplication, rolledBackApplication }
+  const current = await factsOf(world, state)
+  if (current.build === target) return change
+  if (current.build !== from) throw new Refusal("The installed app does not match the current database.")
+  const slot = state + "/" + BEFORE_SLOT + target
+  const kept = await factsOf(world, slot)
+  if (kept.build !== target) throw new Refusal("The previous app does not match the saved database.")
+  const aside = await freeName(files, suffix => state + "/rolled-back-" + from + suffix)
+  return { ...change, current, kept, slot, aside }
+}
+
+const rollbackLinux = async (world: RollbackWorld, asked: RollbackAsked, confirmed: boolean, say: Said): Promise<number> => {
+  const unit = systemdUnitOf(asked.machine.home)
+  const execute = (program: string, args: string[]) => world.processes.run({ program, args, env: asked.env, cwd: "/", stdin: new Uint8Array() }, null)
+  const service = async (verb: "stop" | "start") => {
+    const status = await execute("systemctl", ["--user", verb, unit.name])
+    if (!succeeded(status)) throw new Refusal(`Could not ${verb} ${unit.name}: ${outputWords(status)}`)
+  }
+  try {
+    const conf = await confOf(world.files, asked.repo)
+    if (typeof conf === "string") throw new Refusal(conf)
+    const placed = installForHome(asked.machine.home, "other")
+    if (placed.kind === "refused") throw new Refusal(placed.why)
+    const read = () => linuxPlan(world, conf, stateDir(placed.install), unit.appDir)
+    const plan = await read()
+    say("out", `${ROLLBACK} returns Tend on Linux to ${plan.target} from ${plan.from}.`)
+    if ("slot" in plan) say("out", `Changes since that build will leave the app. The newer database stays in ${plan.aside}.`)
+    else say("out", "The database still belongs to the previous build and will stay in place.")
+    if (!confirmed) {
+      say("out", `Quit Tend, then run ${ROLLBACK} --yes to go ahead.`)
+      return REFUSED
+    }
+    const windows = await execute("pgrep", ["-u", String(asked.machine.uid), "-x", "tend-window"])
+    if (windows.exit.kind !== "code" || windows.exit.code !== 1) throw new Refusal("Could not confirm that Tend is closed. Quit Tend before restoring it.")
+    await service("stop")
+    let status: number
+    try {
+      const checked = await read()
+      if (checked.from !== plan.from || checked.target !== plan.target || ("slot" in checked) !== ("slot" in plan)) throw new Refusal("The installed builds or database changed during rollback.")
+      status = await rolledBack(world.files, checked, say)
+      await world.files.flushFolder(folderOf(plan.app))
+    } finally {
+      await service("start")
+    }
+    if (status === DONE) {
+      const silent = await answering(world, placed.install.socket, plan.target)
+      if (silent !== null) throw new Refusal(silent)
+    }
+    return status
+  } catch (error) {
+    say("err", thrownWords(error))
+    return REFUSED
+  }
+}
 
 export const rollback = async (world: RollbackWorld, asked: RollbackAsked, args: readonly string[], say: Said): Promise<number> => {
   const unknown = args.find((arg) => arg !== "--yes")
@@ -162,9 +237,9 @@ export const rollback = async (world: RollbackWorld, asked: RollbackAsked, args:
     say("err", `${ROLLBACK} takes only --yes, not ${unknown}.`)
     return USAGE
   }
-  const off = onTheMac(asked)
-  if (off !== null) {
-    say("err", off)
+  if (asked.machine.platform === "linux") return rollbackLinux(world, asked, args.includes("--yes"), say)
+  if (asked.machine.platform !== "darwin") {
+    say("err", `${ROLLBACK} runs on macOS or Linux, and this machine is ${asked.machine.platform} on ${asked.machine.arch}.`)
     return USAGE
   }
   const got = await ready(world, asked, (line) => say("out", line))

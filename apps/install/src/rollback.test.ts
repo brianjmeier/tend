@@ -4,7 +4,7 @@ import { BUILD_KEY, infoPlist } from "../../pack/src/app"
 import { BuildId, type Json } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type ManualClock } from "../../../packages/world/src/fake"
 import { FileError, type Command, type Files, type Output, type Processes } from "../../../packages/world/src/index"
-import { installForHome, launchAgentOf } from "../../../packages/world/src/install"
+import { installForHome, launchAgentOf, systemdUnitOf } from "../../../packages/world/src/install"
 import { beforeSlotOf, openBuildWriter, parsePartKey, readState, type PartKey } from "../../daemon/src/state/index"
 import { rollback, type RollbackAsked, type RollbackWorld, type Said } from "./rollback"
 
@@ -278,10 +278,10 @@ describe("what bun run rollback:local refuses, each in its words", () => {
     expect(await refused(await benched(), ["--force"])).toEqual(["2", "bun run rollback:local takes only --yes, not --force."])
   })
 
-  test("a machine that is not a Mac", async () => {
+  test("an unsupported machine", async () => {
     const held = await benched()
-    const code = await rolled(held, [], { ...ASKED, machine: { ...ASKED.machine, platform: "linux" } })
-    expect([code, ...held.err]).toEqual([2, "bun run rollback:local runs on the Mac where Tend is installed, and this machine is linux on arm64."])
+    const code = await rolled(held, [], { ...ASKED, machine: { ...ASKED.machine, platform: "win32" } })
+    expect([code, ...held.err]).toEqual([2, "bun run rollback:local runs on macOS or Linux, and this machine is win32 on arm64."])
   })
 
   test("nothing kept", async () => {
@@ -356,3 +356,57 @@ describe("what bun run rollback:local refuses, each in its words", () => {
   })
 })
 
+
+describe("the Linux rollback pairs the previous app with the state its own build kept", () => {
+  const asked = { ...ASKED, machine: { ...ASKED.machine, platform: "linux" } }
+  const install = installForHome(HOME, "other")
+  if (install.kind === "refused") throw new Error(install.why)
+  const data = install.install.dataDir
+  const unit = systemdUnitOf(HOME)
+  const previous = unit.appDir + ".previous"
+  const setup = async (stop: number, migrated: boolean) => {
+    const held = await benched()
+    if (!migrated) await held.bench.files.rename(SLOT, DATA + "/untouched")
+    await held.bench.files.createDirAll(HOME + "/.local/share")
+    await held.bench.files.rename(DATA, data)
+    if (!migrated) {
+      await held.bench.files.remove(data + "/state")
+      await held.bench.files.rename(data + "/untouched", data + "/state")
+    }
+    for (const [path, build] of [[previous, A], [unit.appDir, B]] as const) {
+      await held.bench.files.writeAtomic(path + "/share/tend/build.json", encoded(JSON.stringify({ ...CONF, build, version: build.split("+")[0] })))
+      for (const program of ["tend-window", "tend-daemon"]) await held.bench.files.writeProgram(path + "/bin/" + program, encoded(build))
+    }
+    const script = (program: string, args: string[], code: number) => held.bench.processes.scriptArgs(program, args, { kind: "ends", output: ended(code) })
+    script("pgrep", ["-u", String(UID), "-x", "tend-window"], 1)
+    script("systemctl", ["--user", "stop", unit.name], stop)
+    script("systemctl", ["--user", "start", unit.name], 0)
+    const http = { send: async () => ({ kind: "response" as const, status: 200, headers: [], body: encoded(JSON.stringify({ build: A })) }) }
+    return { ...held, world: { ...held.world, http } }
+  }
+  for (const migrated of [false, true]) {
+    test("restores the old app and preserves the new state, migrated = " + migrated, async () => {
+      const held = await setup(0, migrated)
+      expect(await rolled(held, [], asked)).toBe(1)
+      expect(held.ran).toEqual([])
+      expect(await rolled(held, ["--yes"], asked)).toBe(0)
+      expect(text(await held.bench.files.read(unit.appDir + "/bin/tend-daemon"))).toBe(A)
+      expect(await docOf(held.bench, data + "/state")).toEqual({ "notes/a": "by A" })
+      if (migrated) expect((await docOf(held.bench, data + "/state/rolled-back-" + B))["notes/b"]).toBe("by B")
+      expect(steps(held).at(-1)).toBe("systemctl --user start " + unit.name)
+    })
+  }
+  test("refuses a foreign rollback folder without stopping the service", async () => {
+    const held = await setup(0, true)
+    await held.bench.files.writeAtomic(previous + "/share/tend/build.json", encoded(JSON.stringify({ ...CONF, identifier: "dev.other.app", build: A, version: "0.1.4" })))
+    expect(await rolled(held, ["--yes"], asked)).toBe(1)
+    expect(held.err[0]).toContain("No matching Tend installation")
+    expect(held.ran).toEqual([])
+  })
+  test("a failed service stop leaves the database and app alone", async () => {
+    const held = await setup(1, true)
+    const before = await tree(held.bench.files, HOME)
+    expect(await rolled(held, ["--yes"], asked)).toBe(1)
+    expect(await tree(held.bench.files, HOME)).toEqual(before)
+  })
+})

@@ -35,35 +35,30 @@ pub struct Layout {
     pub executable: PathBuf,
 }
 
-fn supervised_pid(unit: &str) -> Option<u32> {
-    if !unit.lines().any(|line| line == "Restart=always") {
-        return None;
+fn supervised_pid(unit: &Ran) -> Result<u32, String> {
+    if !unit.success {
+        return Err(format!("systemctl could not find the Tend user service: {}", said(&unit.stderr, &unit.stdout)));
     }
-    unit.lines().find_map(|line| line.strip_prefix("MainPID=")?.parse().ok()).filter(|pid| *pid > 0)
+    if !unit.stdout.lines().any(|line| line == "Restart=always") {
+        return Err("The Tend user service needs Restart=always to start the new daemon.".into());
+    }
+    unit.stdout.lines().find_map(|line| line.strip_prefix("MainPID=")?.parse().ok()).filter(|pid| *pid > 0)
+        .ok_or_else(|| "The Tend user service has no running daemon.".to_string())
 }
 
 impl Layout {
-    pub fn check_restart(&self) -> Result<(), String> {
-        if self.shape == Shape::MacBundle {
-            return Ok(());
-        }
-        let args = ["--user", "show", "--no-pager", "--property=MainPID,Restart", "dev.tend.daemon.service"].map(String::from);
-        let supervised = run_bounded(Path::new("systemctl"), &args, HEALTH_BOUND)
-            .ok()
-            .filter(|status| status.success)
-            .and_then(|status| supervised_pid(&status.stdout))
-            .and_then(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).ok());
-        if supervised != Some(self.shape.daemon(&self.application)) {
-            return Err("This Tend daemon will not restart automatically. Update it the way it was installed.".into());
-        }
-        Ok(())
-    }
-
     fn staged_root(&self) -> PathBuf {
         self.data.join("installs").join("staged")
     }
     fn previous(&self) -> PathBuf {
-        self.data.join("installs").join("previous").join(self.shape.top())
+        match self.shape {
+            Shape::MacBundle => self.data.join("installs").join("previous").join(APP),
+            Shape::LinuxDirectory => {
+                let mut name = self.application.as_os_str().to_os_string();
+                name.push(".previous");
+                PathBuf::from(name)
+            }
+        }
     }
 }
 
@@ -113,6 +108,7 @@ pub struct StageIo {
     pub run: Run,
     pub running_build_id: RunningBuildId,
     pub exchange: Exchange,
+    pub process_executable: Arc<dyn Fn(u32) -> Result<PathBuf, String> + Send + Sync>,
 }
 
 pub struct Stager {
@@ -155,6 +151,21 @@ fn said(text: &str, otherwise: &str) -> String {
 impl Stager {
     pub fn new(layout: Layout, io: StageIo) -> Self {
         Self { layout, io }
+    }
+
+    pub fn check_restart(&self) -> Result<(), String> {
+        if self.layout.shape == Shape::MacBundle {
+            return Ok(());
+        }
+        let args = ["--user", "show", "--no-pager", "--property=MainPID,Restart", "dev.tend.daemon.service"].map(String::from);
+        let status = (self.io.run)(Path::new("systemctl"), &args, HEALTH_BOUND)?;
+        let pid = supervised_pid(&status)?;
+        let supervised = (self.io.process_executable)(pid)?;
+        let expected = self.layout.shape.daemon(&self.layout.application);
+        if supervised != expected {
+            return Err(format!("The user service runs {}, not {}. Update Tend with its installer.", supervised.display(), expected.display()));
+        }
+        swap::check_exchange(&self.layout, &self.io.exchange)
     }
 
     fn directory(&self, build: &Build) -> PathBuf {
@@ -223,6 +234,13 @@ impl Stager {
             return Err(format!("Its daemon is {staged}, which is not newer than the running {running}."));
         }
         self.prepare(&bundle)?;
+        if self.layout.shape == Shape::LinuxDirectory {
+            if build_document(&self.layout.application)?.build != running {
+                return Err("The installed folder and the running daemon have different builds. Restart Tend first.".into());
+            }
+            swap::check_exchange(&self.layout, &self.io.exchange)?;
+            return Ok(bundle);
+        }
         let previous = self.layout.previous();
         remove_tree(&previous)?;
         if let Some(parent) = previous.parent() {
@@ -453,6 +471,7 @@ pub fn system_stage_io(socket_path: PathBuf) -> StageIo {
         clone_bundle: Arc::new(clone_bundle),
         run: Arc::new(run_bounded),
         running_build_id: Arc::new(move || running_build_id(&socket_path, HEALTH_BOUND)),
+        process_executable: Arc::new(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).map_err(|e| format!("Could not verify daemon {pid}: {e}"))),
         exchange: Arc::new(crate::platform::exchange),
     }
 }
@@ -622,6 +641,7 @@ pub(crate) mod fixture {
             let refuse_prepare = self.refuse_prepare.clone();
             let rewrite = self.rewrite_while_staging.clone();
             let shape = self.layout.shape;
+            let daemon = shape.daemon(&self.layout.application);
             let clone_bundle: CloneBundle = match shape {
                 Shape::MacBundle => Arc::new(|from: &Path, to: &Path| {
                     std::fs::create_dir_all(to.join("Contents")).map_err(|error| error.to_string())?;
@@ -639,7 +659,11 @@ pub(crate) mod fixture {
                     Ok(free.load(Ordering::SeqCst))
                 }),
                 clone_bundle,
+                process_executable: Arc::new(move |_| Ok(daemon.clone())),
                 run: Arc::new(move |program, arguments, _| {
+                    if program == Path::new("systemctl") {
+                        return Ok(Ran { success: true, stdout: "Restart=always\nMainPID=1234".into(), stderr: String::new() });
+                    }
                     assert!(program.ends_with(shape.daemon(Path::new(shape.top()))) && program.is_file(), "{program:?}");
                     runs.lock().unwrap().push(arguments.to_vec());
                     if arguments[0] == "--version" {
@@ -1176,7 +1200,7 @@ mod tests {
     }
 
     #[test]
-    fn a_linux_folder_is_staged_beside_the_data_dry_run_against_the_running_sdk_and_the_running_folder_backed_up_whole() {
+    fn staging_linux_leaves_the_previous_install_intact_until_refresh() {
         let world = World::linux();
         let (stager, download) = linux_staged(&world);
         assert_eq!(download.tarball, world.staged(STAGED_ID).join("Tend-0.0.1-alpha.90.tar.gz"));
@@ -1185,9 +1209,7 @@ mod tests {
         assert_eq!(read(&bundle.join("bin/tend-window")), "new window");
         let application = &world.layout.application;
         assert_eq!(read(&application.join("bin/tend-window")), "running window");
-        let previous = world.layout.data.join("installs/previous/Tend");
-        assert_eq!(read(&previous.join("bin/tend-window")), "running window");
-        assert_eq!(build_document(&previous).unwrap().build, RUNNING_ID);
+        assert!(!world.layout.previous().exists());
         let data = world.layout.data.to_string_lossy().into_owned();
         let sdk = application.join("share/tend/code").to_string_lossy().into_owned();
         assert_eq!(*world.runs.lock().unwrap(), [vec!["--version".to_string()], vec!["--prepare".into(), "--under".into(), data, "--against".into(), sdk]]);
@@ -1205,7 +1227,9 @@ mod tests {
         let mut kept_open = String::new();
         running.read_to_string(&mut kept_open).unwrap();
         assert_eq!(kept_open, "running window");
-        assert_eq!(beside_the_app(&world), ["app"]);
+        let previous = world.layout.application.with_file_name("app.previous");
+        assert_eq!(read(&previous.join("bin/tend-window")), "running window");
+        assert_eq!(build_document(&previous).unwrap().build, RUNNING_ID);
         assert!(!world.staged(STAGED_ID).exists());
         assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89"));
     }
@@ -1242,6 +1266,15 @@ mod tests {
             assert!(!world.layout.data.join("installs/previous").exists(), "{said}");
             assert!(world.runs.lock().unwrap().is_empty(), "{said}");
         }
+    }
+
+    #[test]
+    fn an_unsupported_file_system_is_reported_before_refresh() {
+        let world = World::linux();
+        let (mut stager, download) = linux_staged(&world);
+        stager.io.exchange = Arc::new(|_, _| Err("exchange unavailable".into()));
+        assert!(refused(stager.stage(&build(STAGED_ID), &download)).contains("exchange unavailable"));
+        assert_eq!(beside_the_app(&world), ["app"]);
     }
 
     #[test]
@@ -1288,10 +1321,16 @@ mod tests {
 
     #[test]
     fn a_detached_daemon_cannot_be_stopped_for_a_linux_update() {
-        assert_eq!(supervised_pid("MainPID=491\nRestart=always\n"), Some(491));
-        for unit in ["MainPID=491\nRestart=on-failure", "MainPID=0\nRestart=always", "Restart=always", ""] {
-            assert_eq!(supervised_pid(unit), None);
-        }
+        let unit = |text: &str| Ran { stdout: text.into(), stderr: String::new(), success: true };
+        assert_eq!(supervised_pid(&unit("MainPID=491\nRestart=always\n")), Ok(491));
+        assert!(supervised_pid(&unit("MainPID=491\nRestart=on-failure")).unwrap_err().contains("Restart=always"));
+        assert!(supervised_pid(&unit("MainPID=0\nRestart=always")).unwrap_err().contains("no running daemon"));
+        let world = World::linux();
+        let mut stager = world.stager();
+        stager.io.run = Arc::new(|_, _, _| Ok(Ran { success: false, stdout: String::new(), stderr: "No user bus".into() }));
+        assert!(stager.check_restart().unwrap_err().contains("No user bus"));
+        stager.io.run = Arc::new(|_, _, _| Err("systemctl missing".into()));
+        assert_eq!(stager.check_restart().unwrap_err(), "systemctl missing");
     }
 
     #[test]

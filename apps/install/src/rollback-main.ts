@@ -1,5 +1,6 @@
 import { resolve } from "node:path"
 
+import { handedOn } from "../../../packages/world/src/index"
 import { realWorld } from "../../../packages/world/src/real"
 import { channelOf } from "../../channel/src/run"
 import { rollback } from "./rollback"
@@ -11,7 +12,8 @@ if (typeof channel === "string") {
   process.exit(2)
 }
 
-const code = await rollback(world, { ...channel, tools: { ...channel.tools, open: "/usr/bin/open" } }, process.argv.slice(2), (to, line) => {
+const env = handedOn(world.env, ["PATH", "HOME", "TMPDIR", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"])
+const code = await rollback(world, { ...channel, env, tools: { ...channel.tools, open: "/usr/bin/open" } }, process.argv.slice(2), (to, line) => {
   const stream = to === "out" ? process.stdout : process.stderr
   stream.write(`${line}\n`)
 })

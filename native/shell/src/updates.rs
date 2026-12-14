@@ -100,14 +100,19 @@ impl<R: Runtime> Backend for PluginBackend<R> {
 
     fn check(&self) -> Work<Option<Checked<Update>>> {
         let app = self.app.clone();
-        let executable = self.stager.as_ref().map(|stager| stager.layout.executable.clone()).map_err(String::clone);
+        let stager = self.stager.clone();
         let running = self.running_build_id.clone();
         Box::pin(async move {
+            let executable = blocking("The update prerequisites could not be checked", move || {
+                let stager = stager?;
+                stager.check_restart()?;
+                Ok(stager.layout.executable.clone())
+            }).await?;
             let updater = app
                 .updater_builder()
                 .timeout(CHECK_TIMEOUT)
                 .version_comparator(move |current, release| offered(&running, &current, &release.version, release.notes.as_deref()))
-                .executable_path(executable?)
+                .executable_path(executable)
                 .build()
                 .map_err(words)?;
             match updater.check().await {
@@ -197,7 +202,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         Box::pin(async move {
             tauri::async_runtime::spawn_blocking(move || {
                 let stager = stager.map_err(InstallFailure::Untouched)?;
-                stager.layout.check_restart().map_err(InstallFailure::Untouched)?;
+                stager.check_restart().map_err(InstallFailure::Untouched)?;
                 stager.install(&build, &download, |bytes| artifact.install(bytes).map_err(words))?;
                 Ok(permit)
             })
@@ -487,11 +492,11 @@ mod tests {
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
         let tarball = world.staged(id).join("Tend-1.0.1.tar.gz");
         assert_eq!(std::fs::read(&tarball).unwrap(), bytes);
-        assert_eq!(std::fs::read_to_string(world.layout.data.join("installs/previous/Tend/bin/tend-window")).unwrap(), "running window");
         let download = Download { tarball, bytes: bytes.len() as u64, sha256: sha2::Sha256::digest(&bytes).into() };
         world.stager().install(&Build { id: id.into(), untested: false }, &download, |_| panic!("Linux never runs the plugin's installer")).unwrap();
         assert_eq!(std::fs::read_to_string(&world.layout.executable).unwrap(), "new window");
         assert_eq!(linux_window_build(&world.layout.application).unwrap(), id);
+        assert_eq!(std::fs::read_to_string(world.layout.application.with_extension("previous").join("bin/tend-window")).unwrap(), "running window");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -250,6 +250,8 @@ def exercise(root, old, new, previous, version_name, driver):
             restored = request(data, 'POST', '/v1/rpc/stored.read', {'key': marker['key']})
             if restored['value'] != marker['value'] or window.poll() is not None or daemon.poll() is not None:
                 raise RuntimeError('the application did not preserve the original profile')
+    if not MAC and build(root / (APP + '.previous'), previous) != before:
+        raise RuntimeError('The previous Linux app did not survive the new launch')
     print(f'Upgraded {before} to {after} on {target} and read back the previous value.')
 
 
