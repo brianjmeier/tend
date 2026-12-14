@@ -13,7 +13,10 @@ the resulting artifact and checksum from the run.
 
 Allow only the protected main branch in each environment, including for
 tag-triggered delivery. Follow the [release protections](releasing.md).
-Use environment secrets and require an independent reviewer for delivery.
+Keep signing secrets in the platform environment. For tagged releases,
+the maintainer’s tag push authorizes the phone builds alongside desktop.
+Manual beta builds require an independent environment reviewer. If no
+reviewers are configured, only the tagged route can sign.
 
 | Environment | Inputs |
 | --- | --- |
