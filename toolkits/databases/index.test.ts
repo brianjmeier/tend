@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, type Answer, type AskId, type Json, type Role, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, isRecord, type Answer, type AskId, type Json, type Role, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 import { fakeWorld } from "../../packages/world/src/fake"
 
@@ -158,6 +158,30 @@ const scriptUp = (g: Planted): void => {
 
 const notUpOnce = (g: Planted, tendy: string): void => g.world.processes.scriptOnce("supabase", ["status", "-o", "json", "--workdir", workdirOf(tendy)], ends(1, "", "supabase start is not running.\n"))
 
+const loginOutage = (g: Planted, id: TendyId, failure: "creation" | "verification") => {
+  const command = ["exec", "-i", `supabase_db_${projectOf(id)}`]
+  const unavailable = ends(2, "", "sensitive stderr")
+  if (failure === "creation") g.world.processes.scriptArgs("docker", [...command, "psql"], unavailable)
+  g.world.processes.scriptArgs("docker", [...command, "sh"], unavailable)
+  return () => {
+    g.world.processes.scriptArgs("docker", [...command, "psql"], ends(0, "", ""))
+    g.world.processes.scriptArgs("docker", [...command, "sh"], ends(0, "postgres\n", ""))
+    if (failure === "creation") g.world.processes.scriptOnce("docker", [...command, "sh"], unavailable)
+  }
+}
+
+const leaveIdle = async (g: Planted) => {
+  g.choose("databases.idleLimit", 3 * MINUTE)
+  g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
+  await look(g, 5 * MINUTE)
+}
+
+const loseStack = async (g: Planted, id: TendyId) => {
+  g.world.processes.scriptArgs("docker", published(id), ends(0, "", ""))
+  g.world.processes.scriptArgs("docker", ["exec"], ends(1, "", "no container"))
+  await look(g, 2 * MINUTE)
+}
+
 const PR_BOARD = defineToolkit({ id: "pr", name: "Pull requests", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { "pull-request": pr.components["pull-request"]! }, results: [], ended: async () => {} })
 
 const planted = (roles: readonly Role[]) => {
@@ -258,12 +282,6 @@ const readyOne = async (needs: "db" | "auth" | "full") => {
   await look(planting.g, BUILD_LOOK_MS)
   return planting
 }
-
-const startedIn = (g: Planted): readonly string[] =>
-  g.world.processes
-    .ran()
-    .filter((one) => one.args[0] === "start")
-    .map((one) => one.args[one.args.indexOf("--workdir") + 1]!)
 
 describe("database lease isolation", () => {
   test("the project used for health, release and sweep matches the label Supabase keeps for production-length IDs", () => {
@@ -417,10 +435,7 @@ describe("database lease isolation", () => {
   test.each(["grant", "probe"])("a persistent %s failure reaches one actionable failure, and a re-ask resumes the same volume", async (step) => {
     const { g, tend, tendy } = await withRecipe(RECIPE)
     notUpOnce(g, tendy)
-    const command = ["exec", "-i", `supabase_db_${projectOf(tendy)}`]
-    const stopped = ends(2, "", "sensitive stderr")
-    if (step === "grant") g.world.processes.scriptArgs("docker", [...command, "psql"], stopped)
-    g.world.processes.scriptArgs("docker", [...command, "sh"], stopped)
+    const recover = loginOutage(g, tendy, step === "grant" ? "creation" : "verification")
     await tend.call("databases.lease", { needs: "auth" })
     await look(g, BUILD_LOOK_MS)
     g.restart()
@@ -436,89 +451,12 @@ describe("database lease isolation", () => {
     const before = ranCount(g)
     await look(g, BUILD_LOOK_MS * 3)
     expect(ranCount(g)).toBe(before)
-    g.world.processes.scriptArgs("docker", [...command, "psql"], ends(0, "", ""))
-    g.world.processes.scriptArgs("docker", [...command, "sh"], ends(0, "postgres\n", ""))
-    if (step === "grant") g.world.processes.scriptOnce("docker", [...command, "sh"], stopped)
+    recover()
     await holder.call("databases.lease", { needs: "auth" })
     await look(g, BUILD_LOOK_MS)
     expect(stateOf(await holder.call("databases.held", {}))).toBe("ready")
     expect(seeds(g)).toHaveLength(1)
     expect(argsSince(g, 0).filter((one) => ["start", "rm", "stop"].includes(one[1]!)).map((one) => one[1])).toEqual(["start"])
-  })
-
-  test.each(["grant", "probe"])("one slot stays with a failed %s until its retry succeeds and the holder releases", async (step) => {
-    const { g, tend, tendy } = await withBuilder(PROJECT)
-    g.choose("databases.maxRunning", 1)
-    const other = g.wear("builder")
-    const second = await placed(g, other, PROJECT)
-    const command = ["exec", "-i", `supabase_db_${projectOf(tendy)}`]
-    const refused = ends(2, "", "not ready")
-    if (step === "grant") g.world.processes.scriptArgs("docker", [...command, "psql"], refused)
-    g.world.processes.scriptArgs("docker", [...command, "sh"], refused)
-    notUpOnce(g, tendy)
-    await tend.call("databases.lease", { needs: "db" })
-    const wait = { running: 1, kept: 0, ahead: 0, most: 1 }
-    await look(g, BUILD_LOOK_MS)
-    expect(leaseOf(await other.call("databases.lease", { needs: "db" }))).toMatchObject({ waits: wait })
-    await look(g, 2 * BUILD_LOOK_MS)
-    expect(stateOf(await tend.call("databases.held", {}))).toBe("failed")
-    g.restart()
-    const holder = g.tendOf(tendy)
-    const waiter = g.tendOf(second)
-    await look(g, BUILD_LOOK_MS)
-    expect(leaseOf(await waiter.call("databases.held", {}))).toMatchObject({ waits: wait })
-    expect(startedIn(g)).toEqual([workdirOf(tendy)])
-    g.world.processes.scriptArgs("docker", [...command, "psql"], ends(0, "", ""))
-    g.world.processes.scriptArgs("docker", [...command, "sh"], ends(0, "postgres\n", ""))
-    if (step === "grant") g.world.processes.scriptOnce("docker", [...command, "sh"], refused)
-    expect(leaseOf(await holder.call("databases.lease", { needs: "db" }))).toMatchObject({ kind: "building", waits: null })
-    expect(leaseOf(await waiter.call("databases.held", {}))).toMatchObject({ waits: wait })
-    await look(g, BUILD_LOOK_MS)
-    expect(stateOf(await holder.call("databases.held", {}))).toBe("ready")
-    expect(leaseOf(await waiter.call("databases.held", {}))).toMatchObject({ waits: wait })
-    expect(startedIn(g)).toEqual([workdirOf(tendy)])
-    expect(argsSince(g, 0).some((one) => one.includes("rm"))).toBe(false)
-    await holder.call("databases.release", {})
-    notUpOnce(g, second)
-    await look(g, 2 * BUILD_LOOK_MS)
-    expect(stateOf(await waiter.call("databases.held", {}))).toBe("ready")
-    expect(startedIn(g)).toEqual([workdirOf(tendy), workdirOf(second)])
-  })
-
-  test("a watcher-confirmed shutdown keeps its volume eligible for resume without occupying the only slot", async () => {
-    const { g, tend, tendy } = await readyOne("db")
-    g.choose("databases.maxRunning", 1)
-    g.world.processes.scriptArgs("docker", published(tendy), ends(0, "", ""))
-    g.world.processes.scriptArgs("docker", ["exec"], ends(1, "", "no container"))
-    await look(g, IDLE_LOOK_MS * 2)
-    expect(stateOf(await tend.call("databases.held", {}))).toBe("failed")
-    const next = g.wear("builder")
-    const second = await placed(g, next, PROJECT)
-    serve(g, second, 35122)
-    notUpOnce(g, second)
-    await next.call("databases.lease", { needs: "db" })
-    await look(g, BUILD_LOOK_MS)
-    expect(stateOf(await next.call("databases.held", {}))).toBe("ready")
-    expect(leaseOf(await tend.call("databases.lease", { needs: "db" }))).toMatchObject({ waits: { running: 1, ahead: 0, most: 1 } })
-  })
-
-  test("a confirmed idle stop frees the only slot, and a resume waits for the new holder", async () => {
-    const { g, tend, tendy } = await readyOne("db")
-    g.choose("databases.maxRunning", 1)
-    g.choose("databases.idleLimit", 3 * IDLE_LOOK_MS)
-    g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
-    await look(g, 4 * IDLE_LOOK_MS)
-    expect(stateOf(await tend.call("databases.held", {}))).toBe("stopped")
-    const next = g.wear("builder")
-    const second = await placed(g, next, PROJECT)
-    serve(g, second, 35122)
-    notUpOnce(g, second)
-    await next.call("databases.lease", { needs: "db" })
-    await look(g, BUILD_LOOK_MS)
-    expect(stateOf(await next.call("databases.held", {}))).toBe("ready")
-    expect(leaseOf(await tend.call("databases.lease", { needs: "db" }))).toMatchObject({ waits: { running: 1, ahead: 0, most: 1 } })
-    await look(g, BUILD_LOOK_MS)
-    expect(startedIn(g)).toEqual([workdirOf(tendy), workdirOf(second)])
   })
 
   test("the same project prefix can never authorize a second Tendy to acquire the first stack", async () => {
@@ -1517,6 +1455,12 @@ describe("databases.releaseFor", () => {
 })
 
 describe("where a database is kept", () => {
+  const startedIn = (g: Planted): readonly string[] =>
+    g.world.processes
+      .ran()
+      .filter((one) => one.args[0] === "start")
+      .map((one) => one.args[one.args.indexOf("--workdir") + 1]!)
+
   test("with nothing set, a Tendy's database is built in a folder of its own inside the toolkit's folder on its machine", async () => {
     const { g, tend, tendy } = await readyOne("db")
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
@@ -1667,6 +1611,107 @@ describe("what a machine lacks", () => {
     await look(g, IDLE_LOOK_MS)
     const row = rowsOn(g, g.home)!.find((one) => rowId(one) === tendy) as { readonly word: string; readonly tone: string }
     expect([row.word, row.tone]).toEqual(["the Supabase program supabase-elsewhere is not installed on mac, or databases.cli names the wrong program, so no database can be built there", "warn"])
+  })
+})
+
+describe("two builders sharing room for one database", () => {
+  const request = async (who: Tend) => leaseOf(await who.call("databases.lease", { needs: "db" }))
+  const held = async (who: Tend) => leaseOf(await who.call("databases.held", {}))
+
+  const outcome = async (g: Planted, who: Tend) => {
+    const deadline = g.clock.now() + MINUTE
+    let lease = await held(who)
+    while (isRecord(lease) && lease.kind === "building" && g.clock.now() < deadline) {
+      await look(g, BUILD_LOOK_MS)
+      lease = await held(who)
+    }
+    return lease
+  }
+
+  const address = async (g: Planted, who: Tend) => {
+    const lease = await outcome(g, who)
+    expect(lease).toMatchObject({ kind: "ready" })
+    if (!isRecord(lease) || !isRecord(lease.connect) || typeof lease.connect.dbUrl !== "string") throw new Error("Ready without a database address")
+    return new URL(lease.connect.dbUrl).href
+  }
+
+  const expectWaiting = (lease: Json) => {
+    expect(lease).toMatchObject({ kind: "building", waits: { running: 1, most: 1 } })
+    expect(lease).not.toHaveProperty("connect")
+  }
+
+  const waitingBuilder = async (g: Planted, availability: "after release" | "while stopped") => {
+    const who = g.wear("builder")
+    const id = await placed(g, who, PROJECT)
+    if (availability === "while stopped") serve(g, id, 35122)
+    notUpOnce(g, id)
+    return who
+  }
+
+  const waitingForLogin = async (failure: "creation" | "verification") => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    g.choose("databases.maxRunning", 1)
+    notUpOnce(g, tendy)
+    const recover = loginOutage(g, tendy, failure)
+    const next = await waitingBuilder(g, "after release")
+    await request(tend)
+    const failed = await outcome(g, tend)
+    expect(failed).toMatchObject({ kind: "failed", why: expect.stringContaining("databases.lease") })
+    expect(failed).not.toHaveProperty("connect")
+    expectWaiting(await request(next))
+    return { g, owner: tend, next, recover }
+  }
+
+  test.each(["creation", "verification"] as const)("after login %s fails, the holder can retry across a restart without another builder taking its place", async failure => {
+    const { g, owner, next, recover } = await waitingForLogin(failure)
+    g.restart()
+    const first = g.tendOf(idOf(owner))
+    const second = g.tendOf(idOf(next))
+    await look(g, MINUTE)
+    expectWaiting(await held(second))
+
+    recover()
+    await request(first)
+    const original = await address(g, first)
+    expectWaiting(await held(second))
+    expect(mailsTo(g, idOf(second)).join(" ")).not.toContain("postgresql://")
+
+    await first.call("databases.release", {})
+    expect(await address(g, second)).not.toBe(original)
+    expect(await held(first)).toEqual({ kind: "none" })
+  })
+
+  test("a builder can give up a failed lease instead of retrying, and the waiting builder gets a connection", async () => {
+    const { g, owner, next } = await waitingForLogin("verification")
+    await owner.call("databases.release", {})
+    await address(g, next)
+    expect(await held(owner)).toEqual({ kind: "none" })
+  })
+
+  const otherBuilderGetsRoom = async (g: Planted, owner: Tend) => {
+    const next = await waitingBuilder(g, "while stopped")
+    await request(next)
+    const current = await address(g, next)
+    expectWaiting(await request(owner))
+    await look(g, MINUTE)
+    expectWaiting(await held(owner))
+    expect(await address(g, next)).toBe(current)
+  }
+
+  test("a database stopped for inactivity frees room, and resuming it waits for the new holder", async () => {
+    const { g, tend } = await readyOne("db")
+    g.choose("databases.maxRunning", 1)
+    await leaveIdle(g)
+    expect(await held(tend)).toMatchObject({ kind: "stopped" })
+    await otherBuilderGetsRoom(g, tend)
+  })
+
+  test("a confirmed shutdown frees room even though the former holder still has a failed lease", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    g.choose("databases.maxRunning", 1)
+    await loseStack(g, tendy)
+    expect(await held(tend)).toMatchObject({ kind: "failed" })
+    await otherBuilderGetsRoom(g, tend)
   })
 })
 
