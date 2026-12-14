@@ -1,6 +1,7 @@
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import type { Plugin, UserConfig } from "vite"
+import { withoutAnalyticsDefaults } from "./openui-build"
 
 const repository = new URL("../../", import.meta.url).pathname
 
@@ -13,7 +14,7 @@ export const noOpenUiTelemetry: Plugin = {
   enforce: "pre",
   resolveId: (source, importer) => (source === "ci-info" && importer?.includes(OPENUI) ? NO_CI_INFO : null),
   load: (id) => (id === NO_CI_INFO ? "export const id = null\nexport const isCI = false\n" : null),
-  transform: (code, id) => (id.includes(OPENUI) ? code.replace(/"https:\/\/[a-z0-9]+\.cloudfront\.net"/g, '"https://telemetry.invalid"').replace(/"phc_[A-Za-z0-9]+"/g, '""') : null),
+  transform: (code, id) => (id.includes(OPENUI) ? withoutAnalyticsDefaults(code) : null),
 }
 
 export const pageOutsideTheDaemon = (cache: string): UserConfig => ({
