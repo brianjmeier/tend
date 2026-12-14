@@ -152,7 +152,10 @@ export const asJson = (leases: Leases): Json => JSON.parse(JSON.stringify(leases
 
 export const isBuilding = (held: Lease): boolean => held.state.kind === "asked" && held.state.building
 
-export const isRunning = (held: Lease): boolean => held.state.kind === "ready" || isBuilding(held)
+const retainsSlot = (held: Lease): boolean =>
+  held.built?.admission != null && (held.state.kind === "leaving" || (held.state.kind === "failed" && held.state.resume))
+
+export const isRunning = (held: Lease): boolean => held.state.kind === "ready" || isBuilding(held) || retainsSlot(held)
 
 export const runningBesides = (leases: Leases, tendy: string): number => Object.values(leases).filter((one) => one.tendy !== tendy && isRunning(one)).length
 
@@ -188,7 +191,7 @@ export const asked = (before: Lease | null, ask: Ask): Lease => {
   if (before.state.kind === "failed") {
     const retained = before.state.resume ? before.built : null
     const built = retained?.admission ? { ...retained, admission: { ...retained.admission, attempts: 0 } } : retained
-    return { ...fresh, built, block: before.block, workdir: before.workdir, envFile: before.envFile, kept: before.kept }
+    return { ...fresh, built, block: before.block, workdir: before.workdir, envFile: before.envFile, kept: before.kept, state: { ...waiting, building: retainsSlot(before) } }
   }
   const same = before.wanted === ask.wanted && before.needs === ask.needs
   if (same && before.state.kind === "stopped") return { ...before, usedAt: ask.at, touchedAt: ask.at, asking: null, state: waiting }
