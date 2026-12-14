@@ -71,7 +71,9 @@ Run these locally before landing. [CI](.github/workflows/ci.yml) also checks
 pull requests and pushes to main. The Mac job runs the suite, window and
 seal tests after the Linux job checks types and dependencies.
 
-For a signed update over HTTPS, see [Preparing an update](docs/releasing.md).
+The [upgrade gate](docs/releasing.md) runs on pull requests and main.
+Pushing a new version tag runs it again before publishing signed Mac,
+Linux and Android downloads and uploading the iOS build to TestFlight.
 The local installer below serves a separate development channel.
 
 ### Installing

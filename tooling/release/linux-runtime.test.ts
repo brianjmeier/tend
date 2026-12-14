@@ -121,6 +121,7 @@ describe("a distro runs the real probe in its own non-root container", () => {
       expect(ran.split("\n")[0]).toBe(`docker build --pull --platform linux/amd64 --tag tend-linux-runtime:${distro} -`)
       expect(dockerfile.startsWith(`FROM ${image}\n`)).toBe(true)
       expect(dockerfile).toContain(`${manager} `)
+      expect(dockerfile).toContain(manager === "dnf" ? "openssh-clients" : "openssh-client")
       expect(dockerfile).toContain(manager === "dnf" ? "webkit2gtk4.1" : "libwebkit2gtk-4.1-0")
       expect(dockerfile).toContain(manager === "dnf" ? "xorg-x11-server-Xvfb" : "xvfb")
     }

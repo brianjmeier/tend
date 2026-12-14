@@ -165,8 +165,9 @@ def desktop(root, expected, daemon):
                 try:
                     client, _ = listener.accept()
                 except socket.timeout:
-                    continue
-                threading.Thread(target=bridge, args=(client, data, ready), daemon=True).start()
+                    pass
+                else:
+                    threading.Thread(target=bridge, args=(client, data, ready), daemon=True).start()
         thread = threading.Thread(target=listen, daemon=True)
         thread.start()
         try:
@@ -259,7 +260,7 @@ def main(old, new, previous, version_name, driver):
         if not path.is_absolute() or not path.exists():
             raise ValueError(f'missing fixture: {path}')
     with tempfile.TemporaryDirectory(prefix='tend-upgrade-', dir='/tmp') as folder:
-        exercise(Path(folder).resolve(), Path(old), Path(new), previous, version_name, Path(driver))
+        exercise(Path(folder).resolve(), Path(old).resolve(), Path(new).resolve(), previous, version_name, Path(driver).resolve())
 
 
 if __name__ == '__main__':

@@ -48,8 +48,8 @@ fixture=${RUNNER_TEMP:?}/$TARGET
 for build in old new; do [[ -d "$fixture/$build" ]] || refuse "$fixture/$build is not a build folder"; done
 [[ -f "$fixture/driver" && -x "$fixture/driver" ]] || refuse "$fixture/driver is not an executable driver"
 
-apt_packages="ca-certificates dbus python3 xvfb xauth libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-common glib-networking fonts-dejavu-core"
-dnf_packages="python3 dbus-daemon xorg-x11-server-Xvfb xorg-x11-xauth util-linux webkit2gtk4.1 gtk3 libayatana-appindicator-gtk3 librsvg2 glib-networking dejavu-sans-fonts"
+apt_packages="ca-certificates openssh-client git dbus python3 xvfb xauth libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-common glib-networking fonts-dejavu-core"
+dnf_packages="openssh-clients git-core python3 dbus-daemon xorg-x11-server-Xvfb xorg-x11-xauth util-linux webkit2gtk4.1 gtk3 libayatana-appindicator-gtk3 librsvg2 glib-networking dejavu-sans-fonts"
 
 dockerfile() {
   printf 'FROM %s\n' "$image"

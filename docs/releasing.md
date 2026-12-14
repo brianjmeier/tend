@@ -1,68 +1,99 @@
-# Preparing an update
+# Releasing Tend
 
-The [update workflow](../.github/workflows/update.yml) prepares a draft
-for Apple silicon Macs. Only an explicit dispatch on main can reach signing.
-Opening a pull request runs [CI](../.github/workflows/ci.yml) with a
-read-only token. Keeping this repository private still allows hosted
-runners, subject to the account's [included minutes and billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+[Upgrade and release](../.github/workflows/update.yml) runs the upgrade checks
+on pull requests, pushes to main and manual branch runs. Only pushing a new
+stable version tag starts delivery. The workflow never creates a source tag.
+Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
 
-## Configure the channel once
+## What the checks prove
 
-- Set the repository variable `TEND_RELEASE_REPOSITORY` to the public
-  `owner/name` for downloads. It must be under the same GitHub owner and
-  have a default branch. A separate repository can carry the downloads
-  without exposing the source repository's history. Review the app itself
-  for disclosure before distributing it. The bundle contains readable
-  SDK, role and toolkit files and a compiled daemon.
-- Restrict the `release` environment to main, require a release reviewer
-  and limit who can change the workflows or signing configuration.
-  Put release credentials in that environment. Check which protections
-  the account supports before enabling the first run.
-- Set `APPLE_SIGNING_IDENTITY` to the full Developer ID Application
-  identity. Set `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` for the App Store
-  Connect team key. Store the base64-encoded PKCS#12 identity in
-  `APPLE_CERTIFICATE`, its password in `APPLE_CERTIFICATE_PASSWORD` and
-  the key's PEM text in `APPLE_API_PRIVATE_KEY`.
-- `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
-  must match the public key already trusted by the app. Keep a secure
-  backup. The [Tauri update signature](https://v2.tauri.app/plugin/updater/)
-  and [Apple distribution signature](https://developer.apple.com/macos/distribution/)
-  protect different parts of the delivery.
-- Give `TEND_RELEASE_TOKEN` contents write access only to the distribution
-  repository. The app never receives a GitHub credential.
+| Target | Upgrade check |
+| --- | --- |
+| Apple silicon Mac, Linux x64 and arm64 | Launch the current desktop window and daemon in a temporary home. Observe the page opening its authenticated stream, write a value through the daemon, download and verify the update, prepare the SDK and data, take the idle hold and install. A supervisor starts the replacement after the old daemon exits. The new window must connect to the exact build and the daemon must return the original value. |
+| Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora 43, Nix | Repeat the desktop test on both Linux architectures under Xvfb and D-Bus. The [Nix filesystem](../tooling/release/nix-runtime.nix) starts from scratch with the locked nixpkgs loader, nix-ld and WebKit. These test user-installed folders with each runtime, without booting the distro or changing a system package. |
+| Linked Mac and Linux | Start the old Home and link an isolated account through a temporary loopback SSH server. Start a Tendy there. Upgrade Home, check that Tend replaced the peer daemon and archive and retired the old process, then read the old conversation and get a new reply. |
+| Android | On a fresh API 35 emulator, install and launch the old APK, verify the pairing page, update in place and launch again. Check both APKs, signer, installed bytes, version codes, first installation time, app user and saved data. |
+| iPhone and iPad | Build simulator apps from the two revisions. Install and launch them in order on each simulator. Check bundle identity, version, visible pairing page, data container and saved data. A distribution IPA runs through signing and Apple validation separately. |
+| Release only | Repeat the desktop and linked checks over pinned SSH on each remote host with the final signed downloads, the real manifest and the old trusted key. Update the Android emulator with the signed APK that will ship. The full source CI suite must pass too. |
 
-## Prepare one version
+The baseline is the latest stable release in the public downloads repository.
+The manifest must name the same version and source commit as its source tag.
+The desktop binaries and signed APK come from that release. Before there is
+a public release, the baseline is the pinned source commit of `v0.1.77`.
+The first APK pair uses the same signing identity. CI can exercise an
+unchanged version pin by incrementing the patch in its disposable checkout.
+Tag runs require the actual pinned version to advance.
 
-Pick a reviewed main commit whose three [version pins](../apps/channel/src/pins.ts)
-agree on a new version. Dispatch **Prepare a signed update** on main with
-that version. The workflow verifies the exact commit, builds the app on a
-fresh runner, then transfers the package and its SHA-256 to the signing
-job. The signing job verifies the archive, signs the daemon and window,
-notarizes the app, staples the ticket and checks the daemon starts on an
-empty profile. It signs the final tarball and verifies the result with
-the embedded updater key.
+The desktop probe uses the old release's Tauri updater and staging code,
+driven by a test host alongside the running window. It redirects the
+download to a local fixture server. Ordinary checks use a disposable key.
+The first Linux transition is special. Version 0.1.77 cannot update itself,
+so the new installer runs against the old profile from outside the app.
+Anyone on that version or the loopback development channel needs to install
+the first public build once. Linux self-update requires a user-owned app
+folder, atomic directory exchange and a running `dev.tend.daemon.service`
+with automatic restart. Update detached or package-managed installs through
+their installer. Refresh remains the person's choice.
 
-The draft holds the versioned app archive, its detached signature and
-`latest.json`. A successful job downloaded and compared all three.
-A failed job may leave a partial draft. Never promote a partial draft or
-overwrite a version already released.
+## Configure GitHub once
 
-## Check before promotion
+1. Set the repository variable `TEND_RELEASE_REPOSITORY` to a public
+   `owner/name` under the source repository's owner with a default branch.
+   The downloads include readable SDK, toolkit and role code. Keep the
+   downloads repository separate when the source is private.
+2. Protect main and restrict creation of `v*` tags to release maintainers.
+   Prevent updates and deletion of those tags. Configure the environments
+   below before the first release. Restrict deployment to protected version
+   tags, except where private phone builds also require protected main.
+   Keep credentials in their named environments. Configure reviewers as
+   appropriate for the repository.
+3. In `release`, set `APPLE_SIGNING_IDENTITY` to the complete Developer ID
+   Application identity. Set `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` for
+   notarization. Store the base64 PKCS#12 identity in `APPLE_CERTIFICATE`,
+   its password in `APPLE_CERTIFICATE_PASSWORD` and the API key PEM in
+   `APPLE_API_PRIVATE_KEY`. Store `TAURI_SIGNING_PRIVATE_KEY` and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` for the committed updater key.
+   Give `TEND_RELEASE_TOKEN` contents write access only to the downloads
+   repository. Back up signing keys securely.
+4. Configure [phone signing and TestFlight](phone-betas.md) in
+   `phone-android`, `phone-ios` and `deliver-ios`. The phone build number
+   is major × 1,000,000 + minor × 1,000 + patch. Minor and patch must each
+   be below 1,000. Choose a version above existing distributed builds.
+5. Create `upgrade-macos-arm64`, `upgrade-linux-x64` and
+   `upgrade-linux-arm64`. In each, set `TEND_UPGRADE_HOST` to
+   `user@host` on port 22 and `TEND_UPGRADE_KNOWN_HOSTS` to the verified
+   OpenSSH host key line. Put the dedicated private key in
+   `TEND_UPGRADE_KEY`. Missing hosts or mismatched keys fail the release.
 
-Check the recorded SHA, version, previous public version and the draft
-contents. Verify a fresh install and update from the previous release on
-a disposable profile. Cover a locally edited toolkit, a rejected upgrade,
-a linked computer, a paired phone and rollback. A draft for updating
-existing installs alone does not establish a fresh install path.
+Use dedicated, disposable, non-root accounts with no real Tend profile.
+Allow SSH from the hosted runners and execution in /tmp. The non-interactive
+PATH needs Bun 1.4.5, Git, Python 3, OpenSSH client and server, tar, gzip
+and standard Unix utilities. The Mac needs a logged-in GUI session able
+to open windows. Linux needs the Tend GTK/WebKit runtime, Xvfb, xauth
+and dbus-run-session. Each host runs both desktop versions and both sides
+of its own linked-machine check. The remote account and runners do not
+receive the release signing keys.
 
-After review, publishing the draft as the latest stable release moves
-[the public download link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
-to its manifest. Check the manifest and the versioned asset anonymously.
-Check a second disposable profile can take that update. Existing builds
-that only check the loopback channel need a one-time transition to a
-build configured for this feed. Refresh remains the person's choice.
+## Cut a release
 
-If a candidate fails, leave the previous release current. If a public
-build is bad, withdraw its offer and prepare a higher fixed version.
-Changing the offer helps people who have yet to install. A machine that
-already switched needs its matching local backup or a tested forward fix.
+Choose a reviewed commit on main whose three [version pins](../apps/channel/src/pins.ts)
+agree. A maintainer creates and pushes the matching stable source tag.
+For example, for a reviewed commit pinned at 0.1.78, the commands would be
+
+```sh
+git tag -a v0.1.78 <reviewed-commit> -m 'Tend 0.1.78'
+git push origin refs/tags/v0.1.78
+```
+
+After the checks, CD notarizes the Mac app and signs each desktop archive
+and the APK. The signed remote and Android checks must succeed before a
+GitHub draft is created. The workflow compares the downloaded draft to
+the tested bytes, validates and uploads the IPA, waits for TestFlight
+processing, checks the baseline and draft bytes again, and publishes the
+draft as latest. The release contains three desktop archives with detached
+signatures, `latest.json`, `SHA256SUMS`, the APK and its checksum.
+
+A failure blocks subsequent steps. A late failure may leave a draft or
+an already uploaded TestFlight build. Inspect those before retrying.
+GitHub and Apple cannot publish atomically. Never promote a partial draft
+or move a release tag. Use a higher version for a corrected build.

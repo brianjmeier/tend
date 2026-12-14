@@ -42,6 +42,7 @@ remote=$(ssh_remote 'umask 077; mktemp -d /tmp/tend-gate.XXXXXXXX')
 COPYFILE_DISABLE=1 tar -cf - -C "$dir" old signed driver desktop-upgrade.py linked.js stand-in.ts | ssh_remote "cd $remote && tar -xf -"
 ssh_remote "cd $remote && bash -se -- '$TARGET' '$CURRENT' '$VERSION'" <<'REMOTE'
 set -euo pipefail
+cd -P .
 case "$(uname -sm)" in
   'Darwin arm64') target=macos-arm64 ;;
   'Linux x86_64') target=linux-x64 ;;

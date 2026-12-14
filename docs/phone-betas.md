@@ -1,9 +1,7 @@
 # Phone betas
 
-Desktop and phone releases have separate build numbers. An ordinary desktop
-update with a compatible phone protocol needs no phone build. Run a beta
-when shipping a phone change, preparing for an incompatible protocol or
-replacing an expiring iOS build.
+[Tagged releases](releasing.md) build both phone platforms and test upgrades
+before delivery. Manual builds from main stay private CI artifacts for QA.
 
 ## Build
 
@@ -11,16 +9,16 @@ On main, dispatch [Build a phone beta](../.github/workflows/phone-beta.yml)
 with a platform and a positive build number greater than the previous one
 for that platform. The app version comes from the checked-in version pins.
 The workflow verifies the same commit with CI before packaging. Review
-the resulting artifact and checksum from the run. Keep the source run ID.
+the resulting artifact and checksum from the run.
 
-Each signing environment should allow only protected main deployments.
+Allow protected main and version tags in the signing environments.
+Restrict the delivery environment to protected version tags.
 Use environment secrets and require an independent reviewer for delivery.
 
 | Environment | Inputs |
 | --- | --- |
 | `phone-android` | Set the `ANDROID_CERT_SHA256` variable to the expected signing certificate's 64 hexadecimal digits. Secrets are the single-line base64 `ANDROID_KEYSTORE`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`. |
 | `phone-ios` | Set `APPLE_DEVELOPMENT_TEAM` to the signing team ID. Secrets are a base64 Apple Distribution identity in `IOS_CERTIFICATE`, its `IOS_CERTIFICATE_PASSWORD`, and a base64 App Store distribution profile in `IOS_MOBILE_PROVISION`. |
-| `deliver-android` | Set `TEND_RELEASE_REPOSITORY` to the public downloads repository under the same owner and restrict `TEND_RELEASE_TOKEN` to writing releases there. |
 | `deliver-ios` | Set `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` for an App Store Connect team key. Keep the PEM contents in the `APPLE_API_PRIVATE_KEY` secret. |
 
 For Android push, the build reads the four public Firebase app variables.
@@ -36,18 +34,12 @@ personal machine. Never commit a signing identity or a provisioning profile.
 
 ## Deliver
 
-[Deliver an approved phone beta](../.github/workflows/deliver-beta.yml)
-is a separate manual action. It takes the platform, source run ID and build
-number. Only a successful manual phone build from this repository's main
-branch qualifies. If main advanced, the build must still be in its history.
-Delivery retrieves the signed artifact and checks the bytes again. Rebuild
-if the artifact expired.
+The release workflow uses the artifacts from the same tagged run. It
+verifies their checksums and the signed APK upgrade before delivery.
 
 ### Android
 
-Delivery creates a draft prerelease with a signed APK and its checksum.
-Keep it marked as a prerelease to leave the desktop update feed alone.
-After review, publish it and link testers directly to the APK. Android
+The signed APK and checksum ship with the desktop downloads. Android
 requires permission to [install from that source](https://developer.android.com/distribute/marketing-tools/alternative-distribution).
 The OS confirms the install. Preserve the app ID and signing key between
 versions. A debug install signed by a different key may require one fresh
@@ -57,7 +49,7 @@ the old pairing still works.
 ### iPhone and iPad
 
 Create the matching app in App Store Connect before delivery. The delivery
-job validates the IPA and uploads it for TestFlight. It does not submit an
+job validates the IPA, uploads it and waits for TestFlight to process it. It does not submit an
 App Store release. Enable automatic distribution for the
 [internal testing group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/).
 Allow time for Apple's review when using external testers.

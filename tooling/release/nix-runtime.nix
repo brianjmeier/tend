@@ -11,7 +11,7 @@ let
   ];
   runtime = with pkgs; [
     bash coreutils gnused gnugrep gawk findutils procps util-linux
-    gnutar gzip python3 dbus xvfb-run xauth
+    gnutar gzip openssh gitMinimal python3 dbus xvfb-run xauth
   ];
 in pkgs.runCommand "tend-nix-runtime" {} ''
   mkdir -p "$out"/{etc,lib,lib64,bin,usr/bin,tmp}

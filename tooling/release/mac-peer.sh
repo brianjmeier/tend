@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+# The linked Mac must receive the same signed daemon as the desktop.
+app=${1:?}
+resources="$app/Contents/Resources"
+ships="$resources/ships"
+archive="$ships/macos-arm64.tar.gz"
+[[ -f "$archive" && ! -L "$archive" && -d "$resources/code" ]] || exit 1
+tar -czf "$archive" --no-mac-metadata -C "$app/Contents/MacOS" ./tend-daemon -C "$resources" ./code
+tar -xOzf "$archive" ./tend-daemon | cmp "$app/Contents/MacOS/tend-daemon" -
+digest=$(shasum -a 256 "$archive" | cut -d' ' -f1)
+length=$(stat -f '%z' "$archive")
+jq -e --arg digest "$digest" --argjson length "$length" '
+  def mac: .system == "macos-arm64" and .path == "macos-arm64.tar.gz";
+  select([.archives[] | select(mac)] | length == 1)
+  | (.archives[] | select(mac)) |= (.sha256 = $digest | .bytes = $length)
+' "$ships/manifest.json" >"$ships/signed.json"
+mv "$ships/signed.json" "$ships/manifest.json"
