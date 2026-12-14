@@ -34,21 +34,22 @@ describe("push.push", () => {
     const g = planted()
     const builder = g.wear("builder")
     g.worktree(actsFor(builder.caller), "https://example.com/o/shed.git")
-    expect((await builder.call("push.stand", { branch: "feature/edge" })).kind).toBe("done")
-    return { g, builder }
+    const branch = "feature/edge"
+    expect((await builder.call("push.stand", { branch })).kind).toBe("done")
+    return { g, builder, branch }
   }
 
   test("asks the host to fast-forward the caller's branch and answers what the host answered", async () => {
-    const { g, builder } = await onEdge()
-    const answer = await builder.call("push.push", { branch: "feature/edge" })
+    const { g, builder, branch } = await onEdge()
+    const answer = await builder.call("push.push", { branch })
     expect(answer).toEqual(done("pushed", "refs/heads/feature/edge"))
     expect(g.record().pushes).toEqual([{ by: builder.caller.who, push: { to: "refs/heads/feature/edge", lease: null } } as never])
     expect(g.world.processes.ran()).toEqual([])
   })
 
   test("asks the host to replace the remote branch only under the lease the input names", async () => {
-    const { g, builder } = await onEdge()
-    await builder.call("push.push", { branch: "feature/edge", lease: LEASE })
+    const { g, builder, branch } = await onEdge()
+    await builder.call("push.push", { branch, lease: LEASE })
     expect(g.record().pushes).toEqual([{ by: builder.caller.who, push: { to: "refs/heads/feature/edge", lease: LEASE } } as never])
   })
 
@@ -66,17 +67,15 @@ describe("push.push", () => {
   })
 
   test("a branch or lease git could read as an option or a range is refused before the host hears it", async () => {
-    const g = planted()
-    const builder = g.wear("builder")
-    const inputs: readonly Json[] = [{ branch: "--force" }, { branch: "-f" }, { branch: "" }, { branch: "a..b" }, { branch: "HEAD" }, { branch: "main", lease: "--force" }, { branch: "main", lease: "not-a-commit" }]
+    const { g, builder, branch } = await onEdge()
+    const inputs: readonly Json[] = [{ branch: "--force" }, { branch: "-f" }, { branch: "" }, { branch: "a..b" }, { branch: "HEAD" }, { branch, lease: "--force" }, { branch, lease: "not-a-commit" }]
     for (const input of inputs) expect(kindOf(await builder.call("push.push", input))).toBe("invalid")
     expect(g.record().pushes).toEqual([])
   })
 
   test("no input names another Tendy or another worktree: such a field is refused and nothing is pushed", async () => {
-    const g = planted()
-    const builder = g.wear("builder")
-    const extras: readonly Json[] = [{ branch: "main", worktree: "/elsewhere" }, { branch: "main", tendy: "t-other" }, { branch: "main", by: "t-other" }]
+    const { g, builder, branch } = await onEdge()
+    const extras: readonly Json[] = [{ branch, worktree: "/elsewhere" }, { branch, tendy: "t-other" }, { branch, by: "t-other" }]
     for (const extra of extras) {
       expect(kindOf(await builder.call("push.push", extra))).toBe("invalid")
     }
