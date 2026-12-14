@@ -62,9 +62,13 @@ const keys = apiKeys(firstToken)
 const apiStatus = (key: typeof keys) => JSON.stringify({ REST_URL: "http://127.0.0.1:35021/rest/v1", DB_URL, PUBLISHABLE_KEY: key.publishable_key, SECRET_KEY: key.secret_key })
 const STATUS = apiStatus(keys)
 
-const ANON_2_105 = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
+const signed = (role: string) => {
+  const fields = [JSON.stringify({ alg: "HS256", typ: "JWT" }), JSON.stringify({ role })].map((text) => btoa(text).replaceAll("=", "")).join(".")
+  return `${fields}.${new Bun.CryptoHasher("sha256", keys.jwt_secret).update(fields).digest("base64url")}`
+}
 
-const SERVICE_2_105 = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU"
+const ANON_2_105 = signed("anon")
+const SERVICE_2_105 = signed("service_role")
 
 const DB_ONLY_2_105 = `{\n  "DB_URL": "${DB_URL}"\n}\n`
 
@@ -319,6 +323,16 @@ describe("database lease isolation", () => {
     for (const key of ["jwt_secret", "secret_key", "publishable_key"]) expect(second[key]).not.toBe(first[key])
     expect(await read(g, `${worktreeOf(tendy)}/supabase/config.toml`)).toBe(CONFIG)
     expect(stateOf(await tend.call("databases.held", {}))).toBe("building")
+  })
+
+  test("a returned service token for a different stack is never passed to checkout", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    notUpOnce(g, tendy)
+    const stale = AUTH_2_105.replace(SERVICE_2_105, "stale.service.token")
+    g.world.processes.scriptOnce("supabase", ["status"], ends(0, stale, ""))
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    expect([stateOf(await tend.call("databases.held", {})), seeds(g).length, mailsTo(g, tendy)]).toEqual(["building", 0, []])
   })
 
   test("an unconfirmed connection cannot be mailed or passed to a seed even after creating its login", async () => {

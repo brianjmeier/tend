@@ -406,6 +406,12 @@ const graced = async (driver: Driver, logs: Promise<string>): Promise<string> =>
 
 type Status = { readonly kind: "down"; readonly why: string } | { readonly kind: "short"; readonly why: string } | { readonly kind: "up"; readonly connect: Connect }
 
+const signedFor = (token: string, secret: string): boolean => {
+  const [header, payload, signature, extra] = token.split(".")
+  if (!header || !payload || !signature || extra !== undefined) return false
+  return new Bun.CryptoHasher("sha256", secret).update(`${header}.${payload}`).digest("base64url") === signature
+}
+
 const status = async (driver: Driver, workdir: string, needs: Needs, apiSeed: string | null): Promise<Status> => {
   const output = await supabase(driver, workdir, ["status", "-o", "json"], ANSWER_LIMIT_MS)
   if (!succeeded(output)) return { kind: "down", why: `supabase status failed: ${causeOf(saidBy(output))}` }
@@ -418,7 +424,8 @@ const status = async (driver: Driver, workdir: string, needs: Needs, apiSeed: st
   })()
   if (apiSeed !== null && isRecord(parsed)) {
     const keys = apiKeys(apiSeed)
-    if (parsed.PUBLISHABLE_KEY !== keys.publishable_key || parsed.SECRET_KEY !== keys.secret_key || ((parsed.ANON_KEY || parsed.SERVICE_ROLE_KEY) && parsed.JWT_SECRET !== keys.jwt_secret)) {
+    const tokens = [named(parsed.ANON_KEY), named(parsed.SERVICE_ROLE_KEY)]
+    if (parsed.PUBLISHABLE_KEY !== keys.publishable_key || parsed.SECRET_KEY !== keys.secret_key || tokens.some((key) => key !== null && !signedFor(key, keys.jwt_secret))) {
       return { kind: "short", why: "supabase status did not confirm the API keys for this lease. No connection was given out." }
     }
   }

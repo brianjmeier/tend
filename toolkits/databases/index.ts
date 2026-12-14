@@ -365,7 +365,7 @@ const nothingStarted = (up: Up): boolean => up.kind === "missing" && up.missing 
 const settle = (tendy: string, checked: CheckedOut, now: number, downWhy: string | null, place: Place) => (leases: Leases): readonly [Leases, Settled] => {
   const { up, built } = checked
   const held = leases[tendy] ?? null
-  const left = downWhy === null ? null : { ...built, login: null }
+  const left = downWhy === null ? null : built
   if (held === null) return [leases, { kind: "gone", cleared: writtenPath(checked.env) }]
   if (held.state.kind === "leaving") return [withLease(leases, tendy, { ...held, built: up.kind === "up" ? built : left }), { kind: "leaving" }]
   if (held.state.kind !== "asked" || !sameBuild(built, held)) {
@@ -375,7 +375,7 @@ const settle = (tendy: string, checked: CheckedOut, now: number, downWhy: string
   if (up.kind === "up") return [withLease(leases, tendy, { ...held, built, usedAt: now, touchedAt: now, asking: null, state: { kind: "ready", connect: up.connect, counted: null } }), { kind: "ready", letter: readyLetter(up.connect, checked.env, built.seeded) }]
   const failure = failureOf(up, place)
   const why = downWhy === null ? failure.why : `${failure.why}; and what was started could not be taken down: ${downWhy}`
-  return [withLease(leases, tendy, { ...held, built: left, envFile: null, state: { kind: "failed", why } }), { kind: "failed", why, cleared: held.envFile, mend: failure.mend }]
+  return [withLease(leases, tendy, { ...held, built: left, envFile: null, state: { kind: "failed", why, resume: false } }), { kind: "failed", why, cleared: held.envFile, mend: failure.mend }]
 }
 
 const tookDown = async (driver: Driver, held: Lease): Promise<string | null> => {
@@ -512,7 +512,7 @@ const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
     await change(tend, (leases) => {
       const held = leases[seen.tendy] ?? null
       if (!sameReady(held, seen) || held.usedAt !== seen.usedAt) return [leases, null]
-      return [withLease(leases, seen.tendy, { ...held, state: { kind: "failed", why: live.why } }), null]
+      return [withLease(leases, seen.tendy, { ...held, state: { kind: "failed", why: live.why, resume: true } }), null]
     })
     return SETTLED
   }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { dueToLeave, leasesOf } from "./lease"
+import { asked, dueToLeave, leasesOf } from "./lease"
 
 describe("a leaving lease kept by a build from before removals were counted", () => {
   test("is read as never tried, so its removal is due at once", () => {
@@ -8,4 +8,15 @@ describe("a leaving lease kept by a build from before removals were counted", ()
     const lease = leasesOf({ "t-1": kept })["t-1"]!
     expect([lease.state, dueToLeave(lease, 0)]).toEqual([{ kind: "leaving", tried: 0, nextAt: 0, why: null }, true])
   })
+})
+
+test("a confirmed shutdown can resume a pre-upgrade volume, while a failed migration cannot", () => {
+  const ask = { tendy: "t-1", needs: "db", wanted: "d1", workdir: "/databases/t-1", at: 1 } as const
+  const built = { digest: "d1", needs: "db", seeded: ["seed"] }
+  const retry = (state: { kind: string; why: string; resume?: boolean }) => {
+    const kept = { tendy: "t-1", needs: "db", wanted: "d1", built, block: 0, workdir: ask.workdir, envFile: null, usedAt: 0, kept: false, state }
+    return asked(leasesOf({ "t-1": kept })["t-1"]!, ask).built
+  }
+  expect(retry({ kind: "failed", why: "no container", resume: true })?.seeded).toEqual(["seed"])
+  expect(retry({ kind: "failed", why: "migration failed" })).toBeNull()
 })
