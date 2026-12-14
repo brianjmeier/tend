@@ -317,6 +317,37 @@ describe("the machine's sign-in", () => {
     expect(asked(g)).toEqual(["gh auth token --hostname github.com"])
   })
 
+  test("listeners use the machine's config locations without forwarding tokens or program homes", async () => {
+    const g = planted(null)
+    for (const name of ["GH_CONFIG_DIR", "XDG_CONFIG_HOME", "GH_TOKEN", "GITHUB_TOKEN", "CLAUDE_CONFIG_DIR"]) g.world.env.set(name, `/fixture/${name}`)
+    g.world.processes.scriptArgs("gh", ["auth", "token"], ends(1, ""))
+    g.world.processes.scriptArgs("git", ["credential", "fill"], ends(0, "password=synthetic\n"))
+    answer(g.world.http, listPage([]))
+    expect(itemsOf(await pulls(g.wear("lander")))).toEqual([])
+    for (const cmd of g.world.processes.ran()) {
+      expect(cmd.env).toContainEqual(["GH_CONFIG_DIR", "/fixture/GH_CONFIG_DIR"])
+      expect(cmd.env).toContainEqual(["XDG_CONFIG_HOME", "/fixture/XDG_CONFIG_HOME"])
+      expect(cmd.env.filter(([name]) => name.endsWith("TOKEN") || name === "CLAUDE_CONFIG_DIR")).toEqual([])
+    }
+  })
+
+  test("a slow gh read is retryable and cannot turn into a request to sign in", async () => {
+    const g = planted(null)
+    g.world.processes.scriptOnce("gh", ["auth", "token"], { kind: "runs" })
+    g.world.processes.scriptArgs("git", ["credential", "fill"], ends(128, ""))
+    const tend = g.wear("lander")
+    const first = pulls(tend)
+    await flush()
+    g.clock.advance(5_001)
+    const failed = await first
+    expect(kindOf(failed)).toBe("unreachable")
+    expect(why(failed)).toContain("gh did not answer")
+    expect(why(failed)).not.toContain("login")
+    signedIn(g.world.processes, "working")
+    answer(g.world.http, listPage([]))
+    expect(itemsOf(await pulls(tend))).toEqual([])
+  })
+
   test("with gh missing and git's credential helper answering, a read goes to GitHub with git's token, and git is told never to prompt", async () => {
     const g = planted(null)
     g.world.processes.scriptArgs("git", ["credential", "fill"], ends(0, "protocol=https\nhost=github.com\nusername=octo\npassword=git-t0ken\n"))
@@ -362,7 +393,7 @@ describe("the machine's sign-in", () => {
     expect(g.world.http.sent()).toEqual([])
   })
 
-  test("a git helper that waits for a person is ended once a few seconds pass on the clock, and the read is refused as having no sign-in; git is given no askpass program to fall back on", async () => {
+  test("a git helper that waits for a person is ended once a few seconds pass on the clock, and the read is retryable; git is given no askpass program to fall back on", async () => {
     const g = planted(null)
     g.world.processes.scriptArgs("git", ["credential", "fill"], { kind: "runs" })
 
@@ -371,7 +402,8 @@ describe("the machine's sign-in", () => {
     g.clock.advance(10_000)
     const answered = await answering
 
-    expect([kindOf(answered), why(answered)]).toEqual(["invalid", NO_SIGN_IN])
+    expect(kindOf(answered)).toBe("unreachable")
+    expect(why(answered)).toContain("git did not answer")
     expect(g.world.http.sent()).toEqual([])
     expect(g.world.processes.ran().find((cmd) => cmd.program === "git")?.env).toContainEqual(["GIT_ASKPASS", ""])
   })

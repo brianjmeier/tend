@@ -1,6 +1,6 @@
 import { handedOn, succeeded, type World } from "tend"
 
-export type SignIn = { readonly kind: "token"; readonly token: string } | { readonly kind: "none" }
+export type SignIn = { readonly kind: "token"; readonly token: string } | { readonly kind: "none" } | { readonly kind: "unavailable"; readonly why: string }
 
 type Machine = Pick<World, "processes" | "env" | "clock">
 
@@ -17,13 +17,18 @@ const GH: Asked = { program: "gh", args: ["auth", "token", "--hostname", "github
 
 const GIT: Asked = { program: "git", args: ["credential", "fill"], env: [["GIT_TERMINAL_PROMPT", "0"], ["GIT_ASKPASS", ""], ["GCM_INTERACTIVE", "never"]], stdin: "protocol=https\nhost=github.com\n\n" }
 
-const said = async (machine: Machine, asked: Asked, signal: AbortSignal): Promise<string> => {
+type Reply = { readonly words: string; readonly failure: string | null }
+
+const said = async (machine: Machine, asked: Asked, signal: AbortSignal): Promise<Reply> => {
   const bound = new AbortController()
-  const timer = machine.clock.setTimeout(() => bound.abort(new Error(`${asked.program} did not answer within ${SIGN_IN_MS / 1000} s`)), SIGN_IN_MS)
-  const command = { program: asked.program, args: asked.args, cwd: "/", env: [...handedToChildren(machine.env), ...asked.env], stdin: encoder.encode(asked.stdin) }
+  const late = `${asked.program} did not answer within ${SIGN_IN_MS / 1000} s while checking the machine's GitHub sign-in`
+  const timer = machine.clock.setTimeout(() => bound.abort(new Error(late)), SIGN_IN_MS)
+  const command = { program: asked.program, args: asked.args, cwd: "/", env: [...handedToChildren(machine.env), ...handedOn(machine.env, ["GH_CONFIG_DIR", "XDG_CONFIG_HOME"]), ...asked.env], stdin: encoder.encode(asked.stdin) }
   const output = await machine.processes.run(command, AbortSignal.any([signal, bound.signal])).catch(() => null)
   machine.clock.clearTimeout(timer)
-  return output !== null && succeeded(output) ? decoder.decode(output.stdout) : ""
+  if (bound.signal.aborted) return { failure: late, words: "" }
+  if (output === null || output.exit.kind === "signal") return { failure: `${asked.program} was interrupted while checking the machine's GitHub sign-in`, words: "" }
+  return { words: succeeded(output) ? decoder.decode(output.stdout) : "", failure: null }
 }
 
 const signInOf = (token: string): SignIn => (token === "" ? { kind: "none" } : { kind: "token", token })
@@ -31,8 +36,13 @@ const signInOf = (token: string): SignIn => (token === "" ? { kind: "none" } : {
 const passwordIn = (filled: string): string => filled.split("\n").find((line) => line.startsWith("password="))?.slice("password=".length).trim() ?? ""
 
 export const machineSignIn = async (machine: Machine, signal: AbortSignal, refused: string | null): Promise<SignIn> => {
-  const gh = (await said(machine, GH, signal)).trim()
+  const first = await said(machine, GH, signal)
+  const gh = first.words.trim()
   if (gh !== "" && gh !== refused) return signInOf(gh)
-  const git = passwordIn(await said(machine, GIT, signal))
+  if (signal.aborted) return { kind: "none" }
+  const second = await said(machine, GIT, signal)
+  const git = passwordIn(second.words)
+  const failure = first.failure ?? second.failure
+  if (failure !== null && (git === "" || git === refused)) return { kind: "unavailable", why: failure }
   return signInOf(git !== "" && git !== refused ? git : gh || git)
 }

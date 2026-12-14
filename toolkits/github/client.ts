@@ -221,6 +221,10 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     const asked = signedIn()
     const signIn = await asked
     if (reach.signal.aborted) return faulted({ kind: "cancelled" })
+    if (signIn.kind === "unavailable") {
+      if (shared.signIn === asked) shared.signIn = null
+      return faulted({ kind: "unreachable", why: signIn.why })
+    }
     if (signIn.kind === "none") return faulted({ kind: "no-sign-in" })
     const request = {
       method,
