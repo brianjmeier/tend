@@ -138,7 +138,7 @@ const benched = async (setup: Setup): Promise<Bench> => {
   const read = async (path: string) => new TextDecoder().decode(await bench.files.read(path))
   await write(`${SHELL}/tauri.conf.json`, JSON.stringify({ productName: "Tend", identifier: "dev.tend.window" }))
   await write(`${REPO}/.cache/tend/page/index.html`, "<!doctype html>")
-  await write(`${SHELL}/icons/icon.png`, "the leaf")
+  await write(`${SHELL}/icons/phone.json`, '{"default":"phone.png","android_fg":"adaptive.png","bg_color":"#104B37"}')
   await write(CLI, "the Tauri CLI")
   const ran: Command[] = []
   const generated: string[] = []
@@ -174,7 +174,7 @@ const benched = async (setup: Setup): Promise<Bench> => {
         return said("Project generated successfully!", 0, "")
       }
       if (second === "icon") {
-        await write(`${REPO}/.cache/phone/icons/ios/AppIcon-60x60@3x.png`, "the leaf at 180")
+        await write(`${REPO}/.cache/phone/icons/ios/AppIcon-60x60@3x.png`, "Tendy at 180")
         return said("", 0, "")
       }
       if (setup.exports) await write(EXPORTED, "the new ipa")
@@ -198,7 +198,7 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
     const overlay = JSON.stringify({ version: VERSION_PIN, bundle: { iOS: { bundleVersion: "42" } } })
     expect(ran.map((cmd) => [cmd.program, ...cmd.args])).toEqual([
       [NODE, CLI, "ios", "init", "--ci"],
-      [NODE, CLI, "icon", `${SHELL}/icons/icon.png`, "--output", `${REPO}/.cache/phone/icons`, "--ios-color", "#F8F5EE"],
+      [NODE, CLI, "icon", `${SHELL}/icons/phone.json`, "--output", `${REPO}/.cache/phone/icons`],
       [XCODEGEN, "generate", "--spec", "project.yml"],
       [NODE, CLI, "ios", "build", "--target", "aarch64", "--export-method", "app-store-connect", "--config", overlay, "--ci"],
       [UNZIP, "-q", EXPORTED, "-d", UNPACKED],

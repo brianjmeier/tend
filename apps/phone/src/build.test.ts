@@ -53,7 +53,7 @@ const benched = async (setup: Setup): Promise<Bench> => {
   const write = (path: string, text: string) => bench.files.writeAtomic(path, encoded(text))
   await write(`${SHELL}/tauri.conf.json`, JSON.stringify({ productName: "Tend", identifier: "dev.tend.window" }))
   await write(`${REPO}/.cache/tend/page/index.html`, "<!doctype html>")
-  await write(`${SHELL}/icons/icon.png`, "the leaf")
+  await write(`${SHELL}/icons/phone.json`, '{"default":"phone.png","android_fg":"adaptive.png","bg_color":"#104B37"}')
   await write(CLI, "the Tauri CLI")
   if (setup.xcodegen !== "missing") await bench.files.writeProgram(XCODEGEN, encoded("xcodegen"))
   const ran: Command[] = []
@@ -79,8 +79,8 @@ const benched = async (setup: Setup): Promise<Bench> => {
         return said("Project generated successfully!", 0, "")
       }
       if (second === "icon") {
-        await write(`${SCRATCH_ICONS}/ios/AppIcon-60x60@3x.png`, "the leaf at 180")
-        await write(`${SCRATCH_ICONS}/ios/AppIcon-76x76@2x.png`, "the leaf at 152")
+        await write(`${SCRATCH_ICONS}/ios/AppIcon-60x60@3x.png`, "Tendy at 180")
+        await write(`${SCRATCH_ICONS}/ios/AppIcon-76x76@2x.png`, "Tendy at 152")
         await write(`${SCRATCH_ICONS}/icon.icns`, "a Mac icon")
         return said("", 0, "")
       }
@@ -108,7 +108,7 @@ describe("the build for the iOS simulator", () => {
     expect(answer).toEqual({ kind: "built", app: APP })
     expect(ran.map((cmd) => [cmd.program, ...cmd.args])).toEqual([
       [NODE, CLI, "ios", "init", "--ci"],
-      [NODE, CLI, "icon", `${SHELL}/icons/icon.png`, "--output", SCRATCH_ICONS, "--ios-color", "#F8F5EE"],
+      [NODE, CLI, "icon", `${SHELL}/icons/phone.json`, "--output", SCRATCH_ICONS],
       [XCODEGEN, "generate", "--spec", "project.yml"],
       [NODE, CLI, "ios", "build", "--debug", "--target", "aarch64-sim", "--ci"],
       [PLUTIL, "-convert", "json", "-o", "-", `${APP}/Info.plist`],
@@ -171,8 +171,8 @@ describe("the build for the iOS simulator", () => {
     const { bench, world } = await benched(SETUP)
     await buildForSimulator(world, ASKED)
     expect(await read(bench, `${GENERATED}/tauri`)).toBe(`#!/usr/bin/env node\nimport(${JSON.stringify(CLI)})\n`)
-    expect(await read(bench, `${APP_ICONS}/AppIcon-60x60@3x.png`)).toBe("the leaf at 180")
-    expect(await read(bench, `${APP_ICONS}/AppIcon-76x76@2x.png`)).toBe("the leaf at 152")
+    expect(await read(bench, `${APP_ICONS}/AppIcon-60x60@3x.png`)).toBe("Tendy at 180")
+    expect(await read(bench, `${APP_ICONS}/AppIcon-76x76@2x.png`)).toBe("Tendy at 152")
     expect(await read(bench, `${APP_ICONS}/Contents.json`)).toBe("{}")
     expect(await bench.files.kind(`${APP_ICONS}/icon.icns`)).toEqual({ kind: "missing" })
   })

@@ -1,0 +1,5 @@
+{
+  "default": "phone.png",
+  "bg_color": "#104B37",
+  "android_fg": "adaptive.png"
+}

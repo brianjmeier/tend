@@ -112,7 +112,8 @@ const benched = async (options?: Bench) => {
       }
       if (cmd.args[1] === "icon") {
         const output = cmd.args[cmd.args.indexOf("--output") + 1]!
-        await write(`${output}/android/mipmap-hdpi/ic_launcher.png`, "tend-leaf")
+        await write(`${output}/android/mipmap-hdpi/ic_launcher.png`, "Tendy")
+        await write(`${output}/android/mipmap-hdpi/ic_launcher_foreground.png`, "Tendy with space for the launcher mask")
         await write(`${output}/android/values/ic_launcher_background.xml`, "<resources />")
         await write(`${output}/ios/AppIcon-512@2x.png`, "ios-leaf")
         return said("", 0, "")
@@ -147,8 +148,10 @@ describe("building the Android phone app", () => {
     const { bench, world, ran } = await benched()
     const built = await buildForAndroid(world, { repo: REPO, node: NODE })
     expect(built).toEqual({ kind: "built", apk: APK })
+    expect(await read(bench, `${RES}/mipmap-hdpi/ic_launcher_foreground.png`)).toBe("Tendy with space for the launcher mask")
     expect(ran.map((cmd) => [cmd.program, ...cmd.args])).toEqual([
       [NODE, CLI, "android", "init", "--ci"],
+      [NODE, CLI, "icon", `${SHELL}/icons/phone.json`, "--output", ICONS],
       [NODE, CLI, "android", "build", "--debug", "--apk", "--target", "aarch64", "--ci"],
     ])
     const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`)
@@ -206,17 +209,18 @@ describe("building the unsigned Android release APK for a beta", () => {
     expect(built).toEqual({ kind: "built", apk: UNSIGNED, versionCode: 42, versionName: VERSION_PIN })
     expect(ran.map((cmd) => [cmd.program, ...cmd.args])).toEqual([
       [NODE, CLI, "android", "init", "--ci"],
-      [NODE, CLI, "icon", `${SHELL}/icons/icon.png`, "--output", ICONS],
+      [NODE, CLI, "icon", `${SHELL}/icons/phone.json`, "--output", ICONS],
       [NODE, CLI, "android", "build", "--apk", "--ci", "--config", CONFIG],
     ])
     expect([
       await read(bench, UNSIGNED),
       await read(bench, `${RES}/mipmap-hdpi/ic_launcher.png`),
+      await read(bench, `${RES}/mipmap-hdpi/ic_launcher_foreground.png`),
       await read(bench, `${RES}/values/ic_launcher_background.xml`),
       (await bench.files.kind(`${RES}/AppIcon-512@2x.png`)).kind,
       manifestRefusals(await read(bench, `${REPO}/${ANDROID_MANIFEST}`)),
       secretsHandedOn(ran),
-    ]).toEqual(["release-apk-bytes", "tend-leaf", "<resources />", "missing", [], []])
+    ]).toEqual(["release-apk-bytes", "Tendy", "Tendy with space for the launcher mask", "<resources />", "missing", [], []])
   })
 
   test("refuses a version code that is not a whole number from 1 to 2100000000 before running anything, and removes an earlier unsigned APK", async () => {
@@ -306,7 +310,7 @@ describe("the Android surface: widget, bubble, share target and push", () => {
       ['android:name=".ShareActivity"', 'android:name=".BubbleActivity"', 'android:name=".TendyWidget"', "android.permission.POST_NOTIFICATIONS", 'android:allowBackup="false"'].map((piece) => manifest.includes(piece)),
       manifest.includes(".PushService"),
       firebaseNamesHandedOn(ran),
-    ]).toEqual([[true, true, true, true, true], false, [[], []]])
+    ]).toEqual([[true, true, true, true, true], false, ran.map(() => [])])
   })
 
   test("a build given every Firebase setting declares the push service with auto-init off and hands exactly those settings to every Tauri run", async () => {
@@ -315,7 +319,7 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     expect((await buildForAndroid(world, { repo: REPO, node: NODE })).kind).toBe("built")
     const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`)
     const names = FIREBASE.map(([name]) => name)
-    expect([manifest.includes('android:name=".PushService"'), manifest.includes('"firebase_messaging_auto_init_enabled" android:value="false"'), manifestRefusals(manifest), firebaseNamesHandedOn(ran)]).toEqual([true, true, [], [names, names]])
+    expect([manifest.includes('android:name=".PushService"'), manifest.includes('"firebase_messaging_auto_init_enabled" android:value="false"'), manifestRefusals(manifest), firebaseNamesHandedOn(ran)]).toEqual([true, true, [], ran.map(() => names)])
   })
 
   test("the share target takes text, a photo with a caption, or several files of any type, stays alive while it copies, and asks for no storage permission", () => {
