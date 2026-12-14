@@ -1,7 +1,7 @@
-# UPK-551 — review-loop.look finishes within its time on 0.1.79
+# UPK-551 — A slow GitHub read delays one review, not the whole review loop
 
 ID: UPK-551
-Status: needs-triage
+Status: ready-for-agent
 Type: bug
 Created: 2026-12-14
 Project: upkeep
@@ -9,11 +9,15 @@ Priority: P1
 
 ## Why
 
-On 0.1.79, `review-loop.look` timed out three times. That build carries the UPK-546 fix (5f39e4cbf8), which reads only the head and its checks and carries on to the next pull when a look runs slow, so these are new cases after that fix. A look that times out leaves its reviews unasked.
+Four filings on 0.1.79 report `review-loop.look` failing on GitHub timeouts after UPK-546. That fix moves the next look on to the next pull request. It does not prevent a single timed-out read from failing the listener.
+
+A bounded head read can return a refusal before the listener’s own deadline. `looked` returns the first refusal as a failure. The daemon also records refused calls inside a listener, so changing only the final answer would still report failure.
 
 ## How it is proved
 
-To be settled at triage: first whether the timeouts come from the bounded reads UPK-546 added, or from a step that fix left out.
+With a controlled clock and GitHub replies, let one head read time out on successive looks while a second hand-in is ready. Check the listener outcome and mail, not just the order of requests. The healthy hand-in gets one review and the slow one stays pending, with its delay visible, not a failure of the whole loop. Once GitHub answers, review the current head exactly once.
+
+Never act on stale or missing facts. Keep the existing deadlines, surface real failures such as a rejected sign-in, and keep explicit tool calls honest about timeouts. Do not silence refusals across listeners.
 
 ## Reports
 
