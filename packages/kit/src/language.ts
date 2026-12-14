@@ -136,6 +136,52 @@ export const statementsIn = (text: string): readonly Statement[] => split(tokeni
 const NAMED: ReadonlySet<number> = new Set([16, 17])
 
 const CALLED = 1
+const END_CALL = 2
+const COMMA = 7
+const STRING = 14
+
+// OpenUI gives names source offsets but leaves closing parentheses unnumbered.
+const callEnds = (text: string): number[] =>
+  [...text.matchAll(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|(?:#|\/\/)[^\n]*|\)/g)].flatMap((match) => (match[0] === ")" ? [match.index] : []))
+
+type Arguments = { readonly start: number; readonly commas: number[] }
+
+const missingTone = (tokens: ReturnType<typeof tokenize>, args: Arguments, end: number): string | null => {
+  const name = tokens[args.start - 1]
+  if (name === undefined || !NAMED.has(name.t) || (name.v !== "Item" && name.v !== "SourceMark")) return null
+  const item = name.v === "Item"
+  const trailing = tokens[end - 1]?.t === COMMA
+  if (args.commas.length - Number(trailing) !== (item ? 2 : 1)) return null
+  const label = tokens[(item ? args.commas[0]! : args.start) + 1]
+  const here = label?.t === STRING && String(label.v).toLowerCase() === "set here"
+  return (trailing ? " " : ", ") + (here ? '"here"' : '"above"')
+}
+
+export const withSourceTones = (text: string): string => {
+  if (!text.includes("SourceMark") && !text.includes("Item")) return text
+  const tokens = tokenize(text).filter((token) => token.t !== 0)
+  const ends = callEnds(text)
+  const stack: Arguments[] = []
+  const pieces: string[] = []
+  let close = 0
+  let copied = 0
+  for (const [index, token] of tokens.entries()) {
+    const current = stack.at(-1)
+    if (OPEN.has(token.t)) stack.push({ start: index, commas: [] })
+    else if (token.t === COMMA && current !== undefined) current.commas.push(index)
+    else if (CLOSE.has(token.t)) stack.pop()
+    if (token.t === END_CALL) {
+      const end = ends[close++]
+      if (end === undefined || current === undefined) return text
+      const tone = missingTone(tokens, current, index)
+      if (tone !== null) {
+        pieces.push(text.slice(copied, end), tone)
+        copied = end
+      }
+    }
+  }
+  return close === ends.length && copied > 0 ? pieces.join("") + text.slice(copied) : text
+}
 
 export const beforeCommentPanes = (text: string): string => {
   if (!text.includes("Comments")) return text

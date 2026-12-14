@@ -1,5 +1,5 @@
 import type { Served } from "../../../../packages/world/src/index"
-import { preBoardWire, preSnoozeWire, PROVEN_ON, WIRE_0_1_76 } from "./wire-0-1-76"
+import { MARK_0_1_77, preBoardWire, preSnoozeWire, PROVEN_ON, WIRE_0_1_76 } from "./wire-0-1-76"
 
 export type PhoneWire = { served(path: string, served: Served): Served }
 
@@ -9,7 +9,7 @@ export const BEFORE_MEDIA = "enliaz2yywdp6"
 
 const BEFORE_BOARD = "t44dgbbybswtk"
 
-const BEFORE_SNOOZES = ["cstacmnl6vuky", "5safrvgzu66na", "xpzxd3suzlxtm"] as const
+const BEFORE_SNOOZES = [MARK_0_1_77, "5safrvgzu66na", "xpzxd3suzlxtm"] as const
 
 export const PRIOR_MARKS = [...BEFORE_SNOOZES, BEFORE_PUSH, BEFORE_MEDIA, BEFORE_BOARD] as const
 

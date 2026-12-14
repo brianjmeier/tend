@@ -1,15 +1,16 @@
-import { beforeCommentPanes } from "../../../../packages/kit/src/language"
+import { beforeCommentPanes, withSourceTones } from "../../../../packages/kit/src/language"
 import { gardenDescription, thread, type CommentAbout, above, appliedTo, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type KeptName, type Lists, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
 import type { PhoneWire } from "./wires"
 
 export const MARK_0_1_76 = "36q4hnmhriyto"
+export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
 export const PROVEN_ON = "s2nkxhvxy2ckw"
 
-type Reader = "0.1.76" | "0.1.77" | "before-board"
+type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board"
 
 type ToolRow = Extract<TranscriptRow, { readonly kind: "tool" }>
 type ToolRowThen = Omit<ToolRow, "called" | "edits"> & { readonly edits: Pick<ToolRow["edits"], "files" | "cut"> }
@@ -114,7 +115,7 @@ const KEPT_THEN: readonly KeptName[] = ["settings.write", "boards.propose", "boa
 
 const waitingThen = (reader: Reader) => (item: unknown): readonly WaitingCall[] => {
   const call = decodedAs(waitingCall, "a call waiting on a link", item)
-  if (!KEPT_THEN.includes(call.procedure) && !(reader === "0.1.77" && call.procedure === "tendies.snooze")) return []
+  if (!KEPT_THEN.includes(call.procedure) && !(reader !== "0.1.76" && call.procedure === "tendies.snooze")) return []
   return [call.from.kind === "code" ? { ...call, from: call.hand } : call]
 }
 
@@ -123,15 +124,17 @@ const threadThen = (item: unknown) => {
   return { ...one, about: locationThen(one.about) }
 }
 
-const descriptionThen = (item: unknown) => {
+const descriptionThen = (reader: Reader) => (item: unknown) => {
   const one = decodedAs(gardenDescription, "a board description", item)
-  const text = beforeCommentPanes(one.text)
-  return text === one.text ? one : { ...one, text, kit: 6 }
+  const withoutPanes = beforeCommentPanes(one.text)
+  const text = reader === "0.1.77" ? withSourceTones(withoutPanes) : withoutPanes
+  if (text === one.text) return one
+  return { ...one, text, kit: withoutPanes === one.text ? one.kit : 6 }
 }
 
 const itemsThen = (reader: Reader, part: string, items: readonly unknown[]): readonly unknown[] => {
   if (part === "threads") return items.map(threadThen)
-  if (part === "descriptions") return items.map(descriptionThen)
+  if (part === "descriptions") return items.map(descriptionThen(reader))
   if (part === "waiting" && reader !== "before-board") return items.flatMap(waitingThen(reader))
   return items
 }
@@ -197,6 +200,6 @@ const priorWire = (reader: Reader, mark: string): PhoneWire => {
 
 export const WIRE_0_1_76 = priorWire("0.1.76", MARK_0_1_76)
 
-export const preSnoozeWire = (mark: string): PhoneWire => priorWire("0.1.77", mark)
+export const preSnoozeWire = (mark: string): PhoneWire => priorWire(mark === MARK_0_1_77 ? "0.1.77" : "before-snoozes", mark)
 
 export const preBoardWire = (mark: string): PhoneWire => priorWire("before-board", mark)

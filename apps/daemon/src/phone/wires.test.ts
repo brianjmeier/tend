@@ -316,6 +316,31 @@ test("0.1.77 and the early push and media builds keep tool details and waiting s
   expect(bodyOf(current.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual(page)
 })
 
+test("the 0.1.77 phone alone gets the source tone its board reader requires, on first read and after an edit", async () => {
+  const source = 'SourceMark("Set here", [Press("Back", "undo", @Do("Use (Home) again."))]'
+  const item = 'Item("notes (2)", "as Home", []'
+  const text = (here: string, above: string) =>
+    `root = Stack("stack", [${source}${here}), Records("Servers", [${item}${above})]), Text("Item(keep this)")])`
+  const mark = 'root = Stack("stack", [SourceMark("default", []'
+  const body = (toned: boolean) => {
+    const initial = { tendy: "t-fern", kit: 6, text: toned ? text(', "here"', ', "above"') : text("", "") }
+    const edited = { ...initial, text: mark + (toned ? ', "above")])' : ')])') }
+    return [
+      { kind: "whole", sequence: 1, data: { descriptions: [initial] } },
+      { kind: "changed", sequence: 2, parts: [{ part: "descriptions", length: 1, items: [{ at: 0, item: edited }] }] },
+    ]
+  }
+  const wires = phoneWires(WIRE_MARK)
+  const sent = ndjson(body(false))
+  for (const mark of PRIOR_MARKS) {
+    const lines = wires.prior(mark).served("/v1/data/stream", linesOf([sent]))
+    expect(await linesRead(lines)).toEqual(body(mark === "cstacmnl6vuky"))
+  }
+  for (const wire of [wires.unasked, wires.asked]) {
+    expect(await linesRead(wire.served("/v1/data/stream", linesOf([sent])))).toEqual(body(false))
+  }
+})
+
 test("earlier phones read board comments and shared mail throughout data, live, transcript and fork history", async () => {
   const thread = currentThreads.find((one) => one.about.kind === "board")!
   const oldAbout = { kind: "part", name: "Board at -20, 480", on: { kind: "page" } }
