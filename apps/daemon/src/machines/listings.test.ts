@@ -955,6 +955,49 @@ describe("a call waits until the listing its sender had made is read", () => {
     return { settled: () => settled, done }
   }
 
+  test("callers behind a stalled roster read share one more try, and a late reply cannot replace the winner", async () => {
+    const b = await benchHolding(() => false)
+    const first = Promise.withResolvers<void>()
+    b.far.held = first.promise
+    b.far.listed = listedAs(at("i-devbox", 1))
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const pending = Array.from({ length: 10 }, () => caught(b, at("i-devbox", 2)))
+    const next = Promise.withResolvers<void>()
+    b.far.held = next.promise
+    b.far.listed = { ...liveOnly([tendy("t-new")]), listed: at("i-devbox", 2) }
+    b.clock.advance(LISTED_WAIT_MS - 1)
+    await settle()
+    expect(b.far.asked).toHaveLength(2)
+    expect(ids(b.listings)).toEqual([])
+    next.resolve()
+    await settle()
+    expect(pending.every((one) => one.settled() === true)).toBe(true)
+    first.resolve()
+    await settle()
+    expect(ids(b.listings)).toEqual(["t-new"])
+    b.life.abort()
+  })
+
+  test("an earlier read that is slow can still finish first and unblock a waiting caller", async () => {
+    const b = await benchHolding(() => false)
+    const slow = Promise.withResolvers<void>()
+    b.far.held = slow.promise
+    b.far.listed = listedAs(at("i-devbox", 2))
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    const waiting = caught(b, at("i-devbox", 2))
+    const held = Promise.withResolvers<void>()
+    b.far.held = held.promise
+    b.clock.advance(LISTED_WAIT_MS - 1)
+    await settle()
+    slow.resolve()
+    await settle()
+    expect(waiting.settled()).toBe(true)
+    b.life.abort()
+    held.resolve()
+  })
+
   test("a lost listing on a healthy connection cannot strand new revisions or rewind a later reply", async () => {
     const b = await benchHolding(() => false)
     const first = Promise.withResolvers<void>()

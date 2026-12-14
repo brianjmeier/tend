@@ -652,6 +652,28 @@ describe("a call across the link is judged after the receiver has read what its 
     await writtenAtHome(pair.home, "models.ladders", STAND_IN_LADDERS)
   }
 
+  test("the composer reads the host’s new program choices after a lost listing without a second press", async () => {
+    const pair = await linkedPair("yolo")
+    try {
+      const far = await startOn(pair.home, await homeOf(pair.home), "devbox", "yolo")
+      await listedOn(pair.home, far)
+      const read = () => rpcAnswer(pair.home, "tendies.hosting", pair.home.app, { tendy: far })
+      const before = await read()
+      expect(before.programs.map((one) => one.name)).toContain(ProgramName.spelled("stand-in-devbox"))
+      pair.holdListings()
+      await writtenAtHome(pair.home, "models.ladders", ONLY_HERE_LADDERS)
+      await writtenAtHome(pair.home, "programs", ONLY_HERE_PROGRAMS)
+      const request = read()
+      expect(await until(async () => pair.loseHeldListings(), (lost) => lost > 0)).toBeGreaterThan(0)
+      const now = await leaping(pair.clock, request)
+      expect(now.programs.map((one) => one.name)).toEqual([ProgramName.spelled("stand-in")])
+      expect(now.displayName).toBe(before.displayName)
+    } finally {
+      pair.letListingsGo()
+      await pair.stop()
+    }
+  })
+
   test("programs chosen at Home and a start on devbox that needs them, sent in the same moment with devbox's read of Home's listing held: the start waits, and is accepted once the listing is let through", async () => {
     const pair = await narrowed()
     const root = await homeOf(pair.home)
