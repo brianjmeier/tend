@@ -10,7 +10,8 @@ import { labelParts, searchScorer, type LabelPart } from "../../../../packages/v
 import type { Layout } from "../screen/screen"
 import type { IconName } from "../kit/icons"
 import { ReachContext } from "../kit/offered"
-import { Palette } from "../kit/palette"
+import { LabelText, Palette } from "../kit/palette"
+import { facedKey, facedParts } from "../shell/key-face"
 import { Kbd } from "../kit/primitives"
 import { usePointerMoves } from "../kit/use-pointer-moves"
 import { outcomeOf } from "../outcome"
@@ -213,7 +214,7 @@ export function JumpPalette({
       rows: section.rows.map((row) => ({
         id: optionId(row.id),
         icon: row.icon,
-        parts: row.parts,
+        label: <LabelText parts={row.parts} />,
         sub: row.sub,
         keys: null,
         depth: 0,
@@ -228,9 +229,9 @@ export function JumpPalette({
       rows: commands.map((row) => ({
         id: optionId(row.id),
         icon: commandIcon(row.command),
-        parts: row.parts,
+        label: facedParts(row.label, row.parts),
         sub: "",
-        keys: row.keys,
+        keys: facedKey(row.keys),
         depth: 0,
         disabled: false,
         selected: row.id === selectedId,

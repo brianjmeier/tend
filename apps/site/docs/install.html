@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install and first run &#183; Tend docs</title>
+<link rel="icon" href="../tendy/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
+<link rel="stylesheet" href="docs.css">
+<script src="../theme-toggle.js"></script>
+</head>
+<body data-page="install">
+<header class="site-head"><div class="wrap">
+  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
+    <a href="https://github.com/brianjmeier/tend-app">GitHub</a>
+  </nav>
+</div></header>
+<div class="docs">
+<nav class="sidebar" aria-label="Pages"></nav>
+<main class="page">
+<h1>Install and first run</h1>
+<p class="lede">Start <span class="kw">Home</span> with an agent program on your computer. Try the tour whenever you like.</p>
+
+<h2 id="before">Before you start</h2>
+<ul>
+  <li>A Mac with Apple silicon, or a Linux machine. Tend can also link another Linux machine, through a helper it runs there.</li>
+  <li>Tend is in alpha. Keep a backup before trying a new build.</li>
+  <li>At least one agent program on your computer: Claude Code, Pi or OpenCode.</li>
+</ul>
+
+<h2 id="get">Get Tend</h2>
+<div class="cta-row">
+  <a class="cta lead" href="https://github.com/brianjmeier/tend-app"><svg class="g"><use href="#g-code"/></svg>Read the code</a>
+</div>
+<p>Signed builds for Mac and Linux aren’t available yet. The public source is licensed under MIT.</p>
+<h3 id="build">Working from source</h3>
+<p>For development requirements and the commands supported by the public snapshot, see the <a href="https://github.com/brianjmeier/tend-app#readme">README</a>. The preview can show features that are still being prepared for release.</p>
+
+<h2 id="first-run">First run</h2>
+<p>Home is your first garden. Its Gardener can help you set up Tend and start other Tendies.</p>
+<ol class="steps">
+  <li><p><b>Open Tend on your computer.</b> Tend looks for Claude Code, Pi and OpenCode. If it finds one, Home starts with it. If it finds more than one, choose the program you want to use.</p></li>
+  <li><p><b>If no program appears</b>, install a supported program and choose <b>Try again</b>. Choose <b>Set up manually</b> to configure Home yourself.</p></li>
+  <li><p><b>Give Home a task.</b> Tell the Gardener what you need, or choose <b>New Tendy</b> to pick a garden, role and program yourself.</p></li>
+</ol>
+<h3 id="tour">Try a practice garden</h3>
+<p>Choose <b>Take the tour</b> in your first Home conversation or later in <b>Settings → Look and keys</b>. Answer Fern’s question, leave a comment and watch a review. Your answers stay in the example. Skip the tour at any time to return to your work.</p>
+
+<h2 id="programs">Programs and sign-ins</h2>
+<p>A <span class="kw">program</span> is the agent a Tendy runs on, with an account, a model and an effort. You choose them; no Tendy changes what it runs on.</p>
+<p>Open Settings with <kbd>&#8984;,</kbd> and go to <b>Sign-ins</b>. Under <b>Accounts on</b> your machine:</p>
+<table>
+  <thead><tr><th>Program</th><th>Press</th></tr></thead>
+  <tbody>
+    <tr><td>Claude Code</td><td><b>Add account</b></td></tr>
+    <tr><td>Pi</td><td><b>Add key tag</b></td></tr>
+    <tr><td>OpenCode</td><td>Nothing. It runs on the machine's own sign-in.</td></tr>
+  </tbody>
+</table>
+<p>On the computer you sit at, a Claude Code account that is signed out says so, with <b>Sign in</b> beside it.</p>
+
+<h3 id="your-setup" data-waits="GDN-20-claude-code">Your own setup stays</h3>
+<p data-waits="GDN-20-claude-code">Claude Code keeps your own MCP servers, skills and instructions. Tend adds its guidance and tools beside them.</p>
+<p data-waits="GDN-20-pi">Pi keeps your own extensions, skills and instructions in every role. Tend adds its tools beside them.</p>
+<p data-waits="GDN-20-opencode">OpenCode keeps your own config and MCP servers. Tend adds its tools beside them.</p>
+
+<h2 id="where">Where Tend keeps things</h2>
+<ul>
+  <li>Data, on a Mac: <code>~/Library/Application Support/dev.tend</code></li>
+  <li>The daemon's log, on a Mac: <code>~/Library/Logs/dev.tend/daemon.log</code></li>
+</ul>
+
+</main>
+</div>
+<footer><div class="wrap">
+  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
+  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend-app">GitHub</a></span>
+  <span>&#169; 2026</span>
+</div></footer>
+<script src="../landed.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

@@ -10,5 +10,5 @@ export const Wordmark = part({
   props: z.object({ words, glyph: z.enum(GLYPHS), glyphAt: z.enum(["beside", "initial"]) }),
   controls: {},
   signed: SIGNED,
-  sample: { text: lines('root = Stack("stack", [beside, initial])', 'beside = Wordmark("Tend", "sprout", "beside")', 'initial = Wordmark("Tend", "sprout", "initial")'), narrow: false },
+  sample: { text: lines('root = Stack("stack", [beside, initial])', 'beside = Wordmark("Garden", "leaf", "beside")', 'initial = Wordmark("Tend", "sprout", "initial")'), narrow: false },
 })

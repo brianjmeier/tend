@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The words &#183; Tend docs</title>
+<link rel="icon" href="../tendy/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
+<link rel="stylesheet" href="docs.css">
+<script src="../theme-toggle.js"></script>
+</head>
+<body data-page="words">
+<header class="site-head"><div class="wrap">
+  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
+    <a href="https://github.com/brianjmeier/tend-app">GitHub</a>
+  </nav>
+</div></header>
+<div class="docs">
+<nav class="sidebar" aria-label="Pages"></nav>
+<main class="page">
+<h1>The words</h1>
+<p class="lede">Tend's words, exactly as every Tendy reads them from <code>garden.about</code>.</p>
+<h2 id="reads">What every Tendy reads</h2>
+<dl class="quoted">
+  <dt id="tend">Tend</dt><dd>The app where one person directs coding agents. Each agent is a Tendy, Tendies live in gardens, and the person follows them on boards and answers their asks.</dd>
+  <dt id="tendy">Tendy</dt><dd>An agent in Tend: one conversation, with a name, a role, a folder to work in and a board. <code>garden.peers</code> lists you, the Tendies beside you and those below you, each with its state and the last result it left.</dd>
+  <dt id="garden">garden</dt><dd>A Tendy and the Tendies under it. You head your own and stand in the garden of the Tendy above you. Home is the root garden: every other grows inside it. <code>garden.start</code> with your own id as its parent grows your own garden; with the id of the garden you stand in it adds a peer there. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it. A garden with no repository of its own is given one with <code>garden.chooseRepository</code>, except Home; changing one already chosen is the person's, on that garden's board. In a garden's settings the person chooses the toolkits its roles carry and its Automations switch.</dd>
+  <dt id="gardener">Gardener</dt><dd>The role of the Tendy that heads a garden for the person. It is the person's way in to the work there, not its manager and not a messenger: it starts a Tendy for each piece of work and does none itself. Nothing of a Tendy's goes through it: <code>messages.mail</code> goes to the Tendy that needs the words, and <code>messages.ask</code> goes from the Tendy that has the question to the person.</dd>
+  <dt id="board">board</dt><dd>What the person looks at instead of this chat. Every Tendy has one, and a garden's board also shows the Tendies in it with their standing and asks. A role that holds <code>board.page</code> draws pages on its own. A list, a table or a note for the work at hand is shown on the board with <code>board.note</code>, with no proposal; <code>board.add</code> and <code>board.show</code> propose regions that should last beyond the work, which the person keeps or drops. The person's comment on a page reaches you as mail from Tend: answer it with <code>board.reply</code>.</dd>
+  <dt id="standing">standing</dt><dd>One line, 80 characters at most, that says where your work stands, set with <code>tendy.standing</code>. It shows with its age on every board above you: say it there, not in chat.</dd>
+  <dt id="result">result</dt><dd>The outcome a Tendy leaves for other tools to read. A toolkit declares which results it can leave. For example, a review records a verdict and a summary.</dd>
+  <dt id="memory">memory</dt><dd>What gardens know, kept in the garden where it was learned and read by every Tendy, nearest its own garden first: what is near comes whole, what is far as one line. It is focus, not permission: Home reads every garden's. When a Tendy ends, what its garden knew is read from then on as part of the garden it stood in. Keep with <code>memory.keep</code>, read with <code>memory.recall</code>, and see who works on what with <code>memory.snapshot</code>.</dd>
+  <dt id="ask">ask</dt><dd>A question only the person can answer, raised with <code>messages.ask</code>. It shows on the boards as waiting on them, and the answer comes back to you as a message. An ask either blocks you or waits on an assumption you act on meanwhile.</dd>
+  <dt id="mail">mail</dt><dd>Words from one Tendy to another, sent with <code>messages.mail</code>, never with your program's own messaging. The receiver is woken with them under &quot;Mail from&quot; and your name; nothing comes back unless it mails you. Tend's own notices (a comment on your page, a listener of yours) arrive the same way.</dd>
+  <dt id="role">role</dt><dd>What a Tendy is for: a role fixes its tools, skills, listeners, board and folder. <code>garden.about</code> with &quot;you&quot; lists the roles you can start. A role can change in mid-conversation: by <code>tendy.takeRole</code> for yourself, <code>garden.changeRole</code> for a Tendy one level down, or the person. The Tendy keeps its conversation, its garden and the Tendies it started, is told who changed it, and starts its next turn with the new role's tools and skills, perhaps on another program. Nobody else is told: <code>garden.peers</code> shows the new role. Home's Tendy stays the Gardener.</dd>
+  <dt id="toolkit">toolkit</dt><dd>A named set of tools with the listeners and board parts that go with them, such as <code>pr</code> or <code>databases</code>. A role picks its tools from toolkits; only the person adds a whole toolkit to a role, in a garden's settings.</dd>
+  <dt id="tool">tool</dt><dd>One thing you can do in Tend, named toolkit.tool, on Tend's MCP server. Its description says what it does and when; its refusal says why it did not run and what to do instead. When your work is stopped for want of a tool, tell the person which.</dd>
+  <dt id="listener">listener</dt><dd>Code that looks at something outside your conversation on an interval and mails you when there is a reason to wake you, so you never wait in a turn. Roles and toolkits carry some; a role that holds <code>tendy.listen</code> adds its own. Listeners look only while the garden's Automations are on.</dd>
+  <dt id="automations">Automations</dt><dd>A switch in each garden's settings that only the person sets. While it is off, no listener in that garden looks, so nothing wakes its Tendies but the person and mail. <code>tendy.listen</code> answers when it is off.</dd>
+  <dt id="program">program</dt><dd>The agent program a Tendy runs on, such as Claude Code, Pi or OpenCode, with an account, a model and an effort. The person chooses them: for each role on a garden's fallback maps, or pinned for one Tendy. No tool changes what you run on. A Tendy you start runs on what its garden chooses, unless <code>garden.start</code> names a route among the programs the person kept and turned on in that garden.</dd>
+  <dt id="fallback">fallback</dt><dd>When what you run on is spent, rate limited, overloaded, signed out or refuses, Tend moves this conversation to the next on the garden's fallback map and tells you from what, to what and why. Near a usage limit you are first asked for a hand-off: write it whole, since the agent that continues may read only that.</dd>
+  <dt id="fork">fork</dt><dd><code>garden.fork</code> starts a Tendy as a copy of your own conversation, on your program, once your turn ends; it is not your program's own fork or subagent. Fork when the new Tendy needs what was said here; <code>garden.start</code> begins from a brief alone and costs less.</dd>
+  <dt id="safety">Safety</dt><dd>A check on each call a Tendy makes, by a reviewer the person sets up; it is off where none is set. A refused call answers with the reason. Do not retry it or route around it: say what was refused and why you needed it, and the person can allow it.</dd>
+  <dt id="machine">machine</dt><dd>A Tendy may run on another machine than the person's computer. <code>garden.machines</code> lists the linked machines and the repositories each holds. A garden stands on one machine for its life: one started on the wrong machine is ended with <code>garden.end</code> and started again on the right one with <code>garden.start</code>, its brief restated whole; only Home moves, and only the person moves it. Never hand the person a path or a localhost address of yours: give a file with <code>files.give</code>, and open a server you run with <code>tunnels.tunnel</code>.</dd>
+  <dt id="folder">folder</dt><dd>Where you work, fixed by your role: a worktree of the garden's repository (your own branch, changes allowed), a plain folder, or a checkout you only read, as a Gardener does. An edit in a reading checkout is refused: start a Tendy for the change.</dd>
+  <dt id="person-s-folder">person's folder</dt><dd>The one folder, named by the person in Settings, from which Tend loads the person's own roles and toolkits beside the ones it ships. What is the person's own is saved there, never into Tend's. A role that holds <code>saving.where</code> learns from it where the folder is on this machine and how to check what it saves.</dd>
+</dl>
+</main>
+</div>
+<footer><div class="wrap">
+  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
+  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend-app">GitHub</a></span>
+  <span>&#169; 2026</span>
+</div></footer>
+<script src="../landed.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

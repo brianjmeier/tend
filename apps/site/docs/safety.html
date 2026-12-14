@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safety and secrets &#183; Tend docs</title>
+<link rel="icon" href="../tendy/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
+<link rel="stylesheet" href="docs.css">
+<script src="../theme-toggle.js"></script>
+</head>
+<body data-page="safety">
+<header class="site-head"><div class="wrap">
+  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
+    <a href="https://github.com/brianjmeier/tend-app">GitHub</a>
+  </nav>
+</div></header>
+<div class="docs">
+<nav class="sidebar" aria-label="Pages"></nav>
+<main class="page">
+<h1>Safety and secrets</h1>
+<p class="lede"><span class="kw">Safety</span> checks each call a Tendy makes, by a reviewer you set up. It is off where none is set.</p>
+<h2 id="refused">A refused call</h2>
+<p>A refused call answers with the reason. The Tendy does not retry it or route around it. It says what was refused and why it needed it, and you can allow it.</p>
+<h2 id="reviewers">Setting it up</h2>
+<p>Open Settings, then <b>Gardens</b>, and find <b>Safety's reviewers</b>. A reviewer runs as the role <code>safety-reviewer</code>, whose one tool gives a verdict.</p>
+<h2 id="critical">Critical settings</h2>
+<p>When a Tendy changes a setting marked critical, nothing is written yet. The change waits as one ask on its proposals card, where you pick <b>Save</b> or <b>Drop</b>.</p>
+<p data-waits="SET-06">Tendies never see your keys. You type a secret; a Tendy holds only a handle to it.</p>
+</main>
+</div>
+<footer><div class="wrap">
+  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
+  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend-app">GitHub</a></span>
+  <span>&#169; 2026</span>
+</div></footer>
+<script src="../landed.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

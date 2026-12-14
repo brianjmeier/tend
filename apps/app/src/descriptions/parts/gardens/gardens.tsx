@@ -11,6 +11,7 @@ import { usePointerDrag, type Point, type PointerDrag } from "../../../kit/point
 import { WordsDialog, type WordsAsked } from "../../../kit/words-dialog"
 import { lookOf, stepOf, treeLines, type LeafLook, type ListedLine } from "../../region-kinds/lines"
 import { Sprite } from "../../../face/sprite"
+import { useScroll } from "../../../transcript/scroll"
 import { usePhoneApp } from "../../../kit/offered"
 import { Leaf } from "../../../kit/leaf"
 import { HeldCalls } from "../../region-kinds/regions"
@@ -288,9 +289,11 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   const stop = [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id
   const fold = (tendy: TendyId, folded: boolean) => setHeld((was) => new Map([...was, [tendy, folded]]))
   const root = useRef<HTMLDivElement | null>(null)
+  const scroll = useScroll()
   useEffect(() => {
-    root.current?.querySelector<HTMLElement>(`[data-garden="${CSS.escape(listed)}"]`)?.scrollIntoView?.({ block: "nearest" })
-  }, [listed])
+    const row = root.current?.querySelector<HTMLElement>(`[data-garden="${CSS.escape(listed)}"]`)
+    if (row) scroll.reveal(row, "nearest")
+  }, [listed, scroll])
   const [asking, setAsking] = useState<Asking | null>(null)
   const drag = usePointerDrag<TendyRowView, Drop>({
     targetAt: (at, row) => dropAt(at, measured(root.current), row),

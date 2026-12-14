@@ -13,7 +13,7 @@ export const entryHolding = (log: HTMLElement, row: number): HTMLElement | null 
 
 export type NearView = { readonly element: Element; readonly shown: boolean }
 
-export type RevealWay = "jump" | "glide"
+export type RevealWay = "jump" | "glide" | "nearest"
 
 export type Scroll = {
   readonly anchor: (log: HTMLElement) => Anchor | null

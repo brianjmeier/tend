@@ -9,9 +9,9 @@ import { glyphPressClass } from "./glyph-press"
 export type PaletteRowProps = {
   readonly id: string
   readonly icon: IconName
-  readonly parts: readonly LabelPart[]
+  readonly label: ReactNode
   readonly sub: string
-  readonly keys: string | null
+  readonly keys: ReactNode
   readonly depth: number
   readonly disabled: boolean
   readonly selected: boolean
@@ -25,7 +25,7 @@ export type PaletteSection = { readonly label: string; readonly rows: readonly P
 
 const keepFieldFocus = (event: MouseEvent<HTMLElement>) => event.preventDefault()
 
-const LabelText = ({ parts }: { readonly parts: readonly LabelPart[] }) =>
+export const LabelText = ({ parts }: { readonly parts: readonly LabelPart[] }) =>
   parts.map((part, index) =>
     part.matched ? (
       <strong key={index} className="inline font-semibold">
@@ -36,7 +36,7 @@ const LabelText = ({ parts }: { readonly parts: readonly LabelPart[] }) =>
     ),
   )
 
-export function PaletteRow({ id, icon, parts, sub, keys, depth, disabled, selected, onSelect, onHover }: PaletteRowProps) {
+export function PaletteRow({ id, icon, label, sub, keys, depth, disabled, selected, onSelect, onHover }: PaletteRowProps) {
   return (
     <div
       role="option"
@@ -53,7 +53,7 @@ export function PaletteRow({ id, icon, parts, sub, keys, depth, disabled, select
         <Icon name={icon} size={15} />
       </span>
       <span className={cx("max-w-[75%] shrink-0 truncate text-ui", disabled ? "text-muted" : "text-ink")}>
-        <LabelText parts={parts} />
+        {label}
       </span>
       <span className="min-w-0 flex-1 truncate text-meta text-faint">{sub}</span>
       {keys === null ? null : (

@@ -3,10 +3,23 @@ import type { Client } from "../../../packages/client/src/index"
 import { DIALING_MACHINE, startedBy, type TendyId } from "../../../packages/protocol/src/index"
 import { thrownWords } from "../../../packages/world/src/index"
 import { HomeWelcome, type WelcomeState } from "./home-welcome"
+import { Icon } from "./kit/icons"
+import { pressClass } from "./kit/primitives"
 import { noticeOf, outcomeOf } from "./outcome"
 import { programsOn } from "./use-set-up"
 
 export const FirstWindow = createContext<"main" | "board" | "manual">("manual")
+type BeginTour = (button: HTMLButtonElement) => void
+export const OpenTour = createContext<BeginTour | null>(null)
+
+export function TakeTour({ begin }: { readonly begin: BeginTour }) {
+  return (
+    <button type="button" className={pressClass("quiet")} onClick={event => begin(event.currentTarget)}>
+      <Icon name="play" size={14} />
+      Take the tour
+    </button>
+  )
+}
 
 type Program = Extract<WelcomeState, { kind: "choose" }>["programs"][number]
 type Started = { readonly kind: "kept"; readonly home: TendyId; readonly program: string; readonly failure: string | null }

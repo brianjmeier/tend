@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { Activity, useContext, type ComponentType, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { namingIn } from "./comments/naming"
 import { useTouchBack } from "./screen/back"
 
@@ -70,7 +70,7 @@ import { HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
 import { foldersOnMachine } from "./kit/folder-picker"
 import { FirstPage } from "./first-page"
 import { AboveTheFrame, WindowRoom } from "./window-room"
-import { FirstHome, FirstWindow, NewHome, useFirstHome } from "./first-home"
+import { FirstHome, FirstWindow, NewHome, OpenTour, useFirstHome } from "./first-home"
 import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
@@ -131,6 +131,7 @@ const changeNoticeOf = (called: BoardChanged | Refused | Waits, what: string): N
 }
 
 export type GardenAppProps = {
+  readonly practice?: ComponentType<{ readonly onReturn: () => void }>
   readonly stashes: Stashes
   readonly stored: Stored
   readonly starts: StartNotes
@@ -397,6 +398,21 @@ function Shell(props: ShellProps) {
   }, [])
   const beside: Beside = { open: (tendy) => talkTo(tendy), talk: (tendy, asked) => conversation(tendy, asked), drawn: drawnBeside }
   const fresh = useContext(NewHome)
+  const Practice = props.practice
+  const [tour, setTour] = useState(false)
+  const practicing = Practice !== undefined && tour
+  const returnTo = useRef<HTMLElement | null>(null)
+  const takeTour = useCallback((button: HTMLButtonElement) => {
+    returnTo.current = button.closest("[data-conversation-surface]")?.querySelector<HTMLElement>("[data-composer] textarea") ?? button
+    setTour(true)
+  }, [])
+  const leaveTour = useCallback(() => setTour(false), [])
+  useLayoutEffect(() => {
+    if (practicing || returnTo.current === null) return
+    returnTo.current.focus({ preventScroll: true })
+    returnTo.current = null
+    setTour(false)
+  }, [practicing])
   const [talkWanted, setTalkWanted] = useState<TendyId | null>(null)
   useLayoutEffect(() => {
     if (fresh === null) return
@@ -688,7 +704,7 @@ function Shell(props: ShellProps) {
     }
     if (order.kind === "talk") return foot === null ? undefined : talkTo(foot)
     if (order.kind === "start") return startFrom(order.noGarden)
-    if (order.kind === "kit") return tabs.open({ kind: "kit" })
+    if (order.kind === "kit") return offered.readKit ? tabs.open({ kind: "kit" }) : setRefusal("The kit is unavailable in this preview.")
     if (order.kind === "sidebar") return frameState.turnSide("keys")
     if (order.kind === "move") return moveFrom(target, order.direction)
     if (order.kind === "open") return openStop(target, frameActs)
@@ -733,7 +749,7 @@ function Shell(props: ShellProps) {
     const around = data.tendies.find((one) => one.id === onScreen)?.parent ?? null
     if (around !== null) gardenOpened(around)
   }
-  useShellCommands(platform, command)
+  useShellCommands(platform, command, !practicing)
 
   const activeSubject = focusedLeaf(tabs.tabs.workspace).active
   const openBubbleFold = foot === null ? null : (besides.get(foot)?.fold ?? null)
@@ -996,7 +1012,7 @@ function Shell(props: ShellProps) {
   const face = useSyncExternalStore(appearance.watch, appearance.face)
   const windowPorts = windowOf(windowFactsOf(props, { reach, data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "kept", aim, keep: setAim }, downloads }))
 
-  return (
+  const workspace = (
     <WindowGiven window={windowPorts}>
     <div className={cx("relative flex h-full flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
       <AboveTheFrame at={layout === "panes" ? "in the strip" : "in the page"}>
@@ -1015,7 +1031,6 @@ function Shell(props: ShellProps) {
           <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing, NO_SETTINGS)} />
         </div>
       </GardenDraft.Provider>
-      <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} outside={outside} notice={setNotice} opensFiles={offered.openFiles} />} />
       {jumping === null ? null : (
         <JumpPalette
           platform={platform}
@@ -1044,6 +1059,19 @@ function Shell(props: ShellProps) {
       {alerts.kind === "none" ? null : <OutOfReachNotes machines={data.machines} notifier={alerts.notifier} naming={naming} />}
     </div>
     </WindowGiven>
+  )
+  return (
+    <>
+      {practicing && <div data-practice="" className="absolute inset-0">
+        <Guard name="The practice garden" given={[Practice]} failing={{ kind: "the window", home: leaveTour }}>
+          <Practice onReturn={leaveTour} />
+        </Guard>
+      </div>}
+      <Activity mode={practicing ? "hidden" : "visible"}>
+        <OpenTour.Provider value={Practice ? takeTour : null}>{workspace}</OpenTour.Provider>
+      </Activity>
+      <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} outside={outside} notice={setNotice} opensFiles={offered.openFiles} />} />
+    </>
   )
 }
 
@@ -1281,9 +1309,10 @@ export function GardenApp(props: GardenAppProps) {
     if (firstWindow === "manual" && (setUp === "shown" || setUp === "again") && !returned) return first
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
     const fresh = attempt.kind === "kept" && attempt.home === shown.home.id && !returned ? attempt : null
+    const canPractice = firstWindow === "main" && screen.kind === "desktop" && props.reach.settings.kind === "every" && known.kind === "home" && lost === null && !fresh?.failure
     return (
       <NewHome.Provider value={fresh}>
-        <Shell {...props} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+        <Shell {...props} practice={canPractice ? props.practice : undefined} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
       </NewHome.Provider>
     )
   }

@@ -12,7 +12,9 @@
     }
   }
 
-  const currentTheme = () => storedTheme() ?? "dark"
+  const systemTheme = () => (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+
+  const currentTheme = () => storedTheme() ?? systemTheme()
 
   const applyTheme = (theme) => {
     document.documentElement.dataset.theme = theme
@@ -70,7 +72,7 @@
       const next = theme === "dark" ? "light" : "dark"
       button.innerHTML = theme === "dark" ? SUN : MOON
       const label = document.createElement("span")
-      label.textContent = `${next} mode`
+      label.textContent = next === "dark" ? "Dark" : "Light"
       button.append(label)
       button.setAttribute("aria-label", `Switch to ${next} mode`)
     }

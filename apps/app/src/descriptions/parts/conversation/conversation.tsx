@@ -274,7 +274,7 @@ const FIT_WORDS = "Fit the widest card across the canvas, from the top"
 const ZOOM_WORDED_PX = 440
 const ZOOM_STEP_MIN_PX = 360
 
-const zoomWords = (way: ZoomWay, step: ZoomStep): string => (step.kind === "to" ? `Zoom ${way} to ${step.percent} %` : `Zoom ${way} no further: ${step.percent} % is the ${ZOOM_END[way]} size a press reaches`)
+export const zoomWords = (way: ZoomWay, step: ZoomStep): string => (step.kind === "to" ? `Zoom ${way} to ${step.percent} %` : `Zoom ${way} no further: ${step.percent} % is the ${ZOOM_END[way]} size a press reaches`)
 
 function ZoomPress({ way, camera, onView }: { readonly way: ZoomWay; readonly camera: Camera; readonly onView: (view: BoardView) => void }) {
   const step = zoomStepOf(camera, way)

@@ -1,4 +1,8 @@
+import { useContext } from "react"
+
+import { OpenTour, TakeTour } from "../first-home"
 import { Fold } from "../kit/fold"
+import { facedKey, facedWords } from "../shell/key-face"
 import { Kbd } from "../kit/primitives"
 import { OverlaySettings } from "../overlay/overlay-settings"
 import type { OverlaySwitch } from "../overlay/switch"
@@ -12,10 +16,10 @@ function KeyGroup({ group }: { readonly group: (typeof KEY_GROUPS)[number] }) {
       <CardDivider name={group} />
       {KEY_ROWS.filter((shortcut) => shortcut.group === group).map((shortcut) => (
         <div key={shortcut.keys.printed} className={ROW} data-key-row={shortcut.keys.printed}>
-          <span className={LABEL}>{shortcut.words}</span>
+          <span className={LABEL}>{facedWords(shortcut.words, shortcut.words)}</span>
           <span className="inline-flex flex-none gap-1">
             {shortcut.keys.printed.split(" · ").map((part) => (
-              <Kbd key={part}>{part}</Kbd>
+              <Kbd key={part}>{facedKey(part)}</Kbd>
             ))}
           </span>
         </div>
@@ -25,9 +29,14 @@ function KeyGroup({ group }: { readonly group: (typeof KEY_GROUPS)[number] }) {
 }
 
 export function KeyboardSection({ overlay }: { readonly overlay: OverlaySwitch | null }) {
+  const tour = useContext(OpenTour)
   return (
     <>
       {overlay === null ? null : <OverlaySettings overlay={overlay} />}
+      {tour && <div className={ROW}>
+        <span className={LABEL}>Practice garden</span>
+        <TakeTour begin={tour} />
+      </div>}
       <Fold
         summary={
           <>

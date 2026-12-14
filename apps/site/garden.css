@@ -1,0 +1,132 @@
+:root {
+  --paper: light-dark(#f4f7f4, #101e18);
+  --ink: light-dark(#132b22, #e6ede0);
+  --garden-line: light-dark(#c2d6c9, #3c5d4e);
+  --node: light-dark(#ffffff, #1d3026);
+  --grid: light-dark(#ceded5, #2e4236);
+  --path: light-dark(#7da992, #71917b);
+  --width: min(100%, 1472px, max(1130px, 149svh));
+}
+.site-head { position: relative; border: none; background: none; backdrop-filter: none; }
+.site-head .wrap, .hero { width: var(--width); margin-inline: auto; container-type: inline-size; }
+.site-head .wrap { height: clamp(64px, 7.7svh, 88px); }
+.site-head .wordmark { margin-left: 4.5cqw; font-size: clamp(34px, 3.4cqw, 54px); }
+.site-head .site-nav { margin-right: 3.5cqw; gap: 1.4cqw; }
+.site-head .site-nav a { color: var(--ink); font-size: clamp(15px, 1.35cqw, 22px); font-weight: 450; gap: 0.95cqw; }
+.site-head .site-nav svg { width: clamp(18px, 1.5cqw, 23px); height: auto; aspect-ratio: 1; }
+.site-head .site-nav .theme-toggle { background: var(--node); border: 1px solid var(--line); justify-content: center; border-radius: 14px; height: clamp(42px, 3.2cqw, 52px); min-width: clamp(44px, 3.9cqw, 60px); }
+.site-head .site-nav .theme-toggle:hover { background: var(--hover); }
+.site-head .theme-toggle span { display: none; }
+.hero { position: relative; isolation: isolate; }
+.site-head .wordmark, .greeting .t { color: var(--accent-text); }
+.greeting { padding: clamp(4px, 1.1cqw, 20px) 4cqw 0; text-align: center; }
+.greeting h1 { font: 490 clamp(38px, 4.2cqw, 64px)/1.15 var(--key); letter-spacing: -0.04em; margin: 0 0 .8cqw; }
+.greeting p { margin: 0; font-size: clamp(18px, 1.62cqw, 24px); line-height: 1.45; letter-spacing: -0.018em; text-wrap: balance; }
+.greeting .t { font-weight: 560; }
+.together { white-space: nowrap; }
+#practice { position: relative; isolation: isolate; padding-bottom: 2.5cqw; margin-top: 1.1cqw; }
+#practice::before { content: ""; position: absolute; inset: 0; z-index: -2; background-image: radial-gradient(var(--grid) 1px,transparent 1.2px); background-size: max(15px, 1.5cqw) max(15px, 1.5cqw); mask-image: linear-gradient(transparent,black 35%,black 80%,transparent); }
+#practice::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 28% 41% at 50% 41%, light-dark(#d7e9d9, #294432),transparent); }
+#practice button, #practice a { display: inline-flex; align-items: center; cursor: pointer; background: none; border: none; padding: 0; text-decoration: none; }
+#practice svg { flex: none; }
+#practice button:disabled { opacity: 0.4; cursor: default; }
+.garden-path { z-index: 1; position: relative; display: inline-flex; gap: 1.1cqw; align-items: center; padding: 0 1.9cqw 0 4.5cqw; font-size: clamp(16px,1.38cqw,22px);  color: var(--muted); }
+.garden-path button { gap: 1.1cqw; min-height: 38px; }
+.garden-path button:last-of-type { font-weight: 600; color: var(--ink); font-size: 1.18em; }
+.garden-path > span { display: inline-flex; align-items: center; gap: 0.72em; margin-left: 0.55em; font-size: 0.9em; font-weight: 500; color: var(--ink); background: var(--accent-wash); padding: 0.22em 1.08em; border-radius: 16px; }
+.garden-path > span svg { color: var(--accent-text); }
+#practice .garden-path button:hover, #practice .fern-name:hover { color: var(--accent-text); text-decoration: underline; text-underline-offset: 0.2em; }
+.flow-viewport { --board-min: 860px; overflow: auto; overscroll-behavior-inline: contain; margin-top: -2.65cqw; }
+.flow-scale { container-type: inline-size; min-width: min(var(--board-min), 100%); margin-inline: auto; }
+.garden-flow { position: relative; padding: 0.1cqw 0 1cqw; }
+.garden-flow canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--path); }
+.decision { position: relative; margin-inline: auto; width: 43%; pointer-events: none; }
+.peeking { display: block; width: 68%; height: auto; position: relative; margin: 0 auto -3.13cqw; transform: translateX(1.5%); pointer-events: none; user-select: none; }
+#practice [data-task], .fern-ask { border: 1px solid var(--garden-line); background: var(--node); color: var(--ink); text-align: left; letter-spacing: -0.02em; }
+#practice [data-task] { position: absolute; left: 3.75%; width: 19.4%; transform: translateY(-50%); padding: 1cqw .8cqw 1cqw 1cqw; min-height: 7cqw; border-radius: 1.6cqw; gap: .8cqw; font-size: max(14px,1.25cqw); font-weight: 560; line-height: 1.22; }
+#practice [data-task="sprig"] { top: 19cqw; }
+#practice [data-task="moss"] { top: 30cqw; }
+#practice [data-task="release"] { top: 24.5cqw; left: 80%; width: 15.25%; justify-content: center; font-size: 1.5cqw; }
+#practice [data-task]:hover { border-color: var(--accent); box-shadow: var(--shadow-card); }
+[data-task] strong { display: table; width: max-content; margin-top: 0.42em; font-size: max(12px, .82em); letter-spacing: normal; background: var(--accent-wash); padding: .25em .8em; font-weight: 500; border-radius: .82em; color: var(--accent-text); }
+[data-task="sprig"] strong[data-done="false"] { background: light-dark(#f6ebc9,#41361e); color: light-dark(#815007,#ffdf98); }
+[data-task="release"] strong { color: light-dark(#a03703,#ffbd92); background: light-dark(#ffe4c7,#492715); }
+#practice [data-sprite] { display: inline-block; flex: none; overflow: hidden; zoom: .88; zoom: calc(4.3cqw / 62px); }
+#practice [data-sprite] > span { display: block; background-repeat: no-repeat; }
+.fern-ask { pointer-events: auto; border-color: var(--garden-line); border-radius: 1.9cqw; padding: 1.2cqw 2cqw 1.95cqw; line-height: 1.3; box-shadow: 0 10px 50px -18px rgb(5 44 24 / 22%), var(--shadow-card); background: var(--node); }
+#practice .fern-name { display: flex; gap: .65cqw; font-size: max(14px, 1.35cqw); font-weight: 530; }
+.fern-ask h2 { margin: .55cqw 0 .45cqw; line-height: 1.22; letter-spacing: -.025em; font-size: 2.53cqw; font-weight: 600; }
+.fern-ask p { color: var(--muted); margin: 0; font-size: max(14px, 1.32cqw); }
+.practice-actions { display: flex; gap: 1cqw; margin-top: 1.55cqw; }
+#practice .practice-actions button { min-height: 44px; flex: 1; flex-direction: column; align-items: flex-start; text-align: left; justify-content: center; gap: .15em; padding: .78em .95em; font-weight: 580; font-size: max(16px,1.4cqw); background: var(--node); border: 1px solid var(--garden-line); border-radius: 1.05cqw; }
+#practice .practice-actions button:first-child { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.practice-actions small { font-size: max(13px, .82em); font-weight: 410; }
+#practice .practice-actions button:hover { box-shadow: 0 0 0 3px var(--line-strong); }
+.garden-tools { display: flex; align-items: center; justify-content: space-between; padding-inline: 3.5cqw; font-size: clamp(15px,1.24cqw,20px); }
+.garden-tools > div, #practice .garden-tools a { display: flex; align-items: center; background: var(--node); border: 1px solid var(--line); border-radius: 1.5em; }
+.garden-tools > div { padding-inline: .6em; }
+#practice .garden-tools button, #practice .garden-tools a { min-height: 44px; height: 3.15cqw; min-width: 44px; gap: .7em; justify-content: center; border-radius: 2em; }
+#practice .garden-tools a { padding: 0 1.35em; }
+#practice .garden-tools button:last-child { padding: 0 1em; }
+.garden-tools output { min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }
+#practice .garden-tools button:enabled:hover, #practice .garden-tools a:hover { background: var(--hover); }
+.garden-detail { overscroll-behavior: contain; max-width: min(90vw, 460px); padding: 0; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow-pop); }
+.garden-detail::backdrop { background: var(--scrim); }
+.garden-detail > div { padding: 15px 25px 26px; }
+.garden-detail header { display: flex; align-items: center; }
+#practice .garden-detail button { gap: 10px; min-height: 44px; border-radius: 10px; padding: 8px; }
+#practice .garden-detail button:hover { background: var(--hover); }
+.garden-detail header button:last-child { margin-left: auto; }
+.garden-detail h2 { margin: 5px 0 12px; font: 480 28px/1.25 var(--key); }
+.garden-detail p { margin: 12px 0; color: var(--muted); }
+#practice .garden-detail .garden-entry { width: 100%; text-align: left; font-weight: 500; }
+.garden-entry svg:last-child { margin-left: auto; }
+.garden-detail pre, .garden-detail blockquote { background: var(--paper); margin: 16px 0; padding: 16px; border-radius: 12px; white-space: pre-wrap; }
+@media (max-width: 900px) {
+  .site-head .wrap, .hero { width: 100%; }
+  .greeting p { margin-top: 10px; }
+  .garden-path { padding: 14px 5cqw 0; font-size: 15px; gap: 10px; }
+  .garden-path button { gap: 6px; min-height: 44px; }
+  .flow-viewport { --board-min: 300px; margin-top: 0; }
+  .decision { margin: auto; width: min(90%, 440px, calc(100vw - 24px)); }
+  .garden-flow { padding: clamp(130px, 22cqw, 160px) 0 12px; }
+  .peeking { width: 64%; margin-bottom: -6.85%; }
+  #practice [data-task] { font-size: clamp(13px, 2.8cqw, 18px); padding: 10px 2cqw; min-height: 76px; border-radius: 24px; gap: 1.1cqw; width: 45%; left: 4%; top: clamp(58px, 10cqw, 82px); }
+  #practice [data-task="moss"] { left: auto; right: 4%; }
+  #practice [data-task="release"] { top: auto; bottom: auto; left: auto; width: auto; min-height: 0; font-size: clamp(14px, 3.3cqw, 19px); padding: .65em .85em; right: max(4%, 50% - 47vw); transform: translateY(31%); }
+  #practice [data-sprite] { zoom: .67; }
+  .fern-ask { border-radius: 24px; padding: 16px 6% 22px; }
+  #practice .fern-name, .fern-ask p { font-size: clamp(16px, 3.2cqw, 20px); }
+  .fern-ask h2 { font-size: clamp(20px, 5cqw, 27px); margin: 10px 0; }
+  .practice-actions { margin-top: 16px; gap: 10px; }
+  #practice .practice-actions button { font-size: 17px; border-radius: 14px; min-height: 46px; }
+  .garden-tools { padding-inline: 4%; }
+  #practice .garden-tools a, #practice .garden-tools button:last-child { padding: 0 10px; gap: 6px; }
+  #practice .garden-tools button { min-width: 44px; }
+}
+@media (max-width: 460px) {
+  .garden-path { font-size: 13px; gap: 7px; }
+  .garden-path > span { padding: 4px 9px; gap: 4px; }
+  .garden-path svg { width: 16px; }
+  .greeting p { font-size: clamp(16px, 4.65vw, 18px); text-wrap: balance; }
+  .garden-tools { font-size: 14px; }
+  .garden-tools > div { padding-inline: .25em; }
+  #practice .practice-actions button { padding: 11px 12px; justify-content: flex-start; }
+  .garden-tools svg { width: 16px; }
+  #practice [data-sprite] { zoom: .55; }
+}
+@media (max-width: 360px) {
+  .garden-path > span { margin: 0; white-space: nowrap; }
+  .garden-path button { gap: 4px; }
+  #practice .garden-tools a { font-size: 0; width: 44px; height: 44px; border-radius: 50%; }
+  #practice .garden-tools a svg { width: 19px; }
+}
+.release-path > svg { display: block; color: var(--accent-text); margin: 0 auto; }
+.release-path pre, .release-path blockquote { margin: 0 0 10px; }
+.release-path blockquote { background: var(--accent-wash); }
+@container (max-width: 305px) {
+  #practice [data-task] [data-sprite] { display: none; }
+  #practice [data-task] { font-size: 12px; }
+  .fern-ask h2 { font-size: 18px; }
+  .fern-ask p { font-size: 15px; }
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contributing &#183; Tend docs</title>
+<link rel="icon" href="../tendy/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
+<link rel="stylesheet" href="docs.css">
+<script src="../theme-toggle.js"></script>
+</head>
+<body data-page="contributing">
+<header class="site-head"><div class="wrap">
+  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
+    <a href="https://github.com/brianjmeier/tend-app">GitHub</a>
+  </nav>
+</div></header>
+<div class="docs">
+<nav class="sidebar" aria-label="Pages"></nav>
+<main class="page">
+<h1>Contributing</h1>
+<p class="lede">Tend is open source under the MIT licence.</p>
+<div class="cta-row">
+  <a class="cta lead" href="https://github.com/brianjmeier/tend-app"><svg class="g"><use href="#g-code"/></svg>Read the code</a>
+</div>
+<h2 id="develop">Developing</h2>
+<p>Bun 1.4.2 or newer, and Rust for the window.</p>
+<pre><code>bun install
+bun run check-types
+bun run check-deps
+bun run test
+bun run test:shell</code></pre>
+<p>GitHub runs none of these: they run on the machine that makes the change.</p>
+<h2 id="rules">Contributing changes</h2>
+<p>Check the <a href="https://github.com/brianjmeier/tend-app#readme">public repository</a> for the current contribution instructions. Include a test for the behavior you changed.</p>
+</main>
+</div>
+<footer><div class="wrap">
+  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
+  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend-app">GitHub</a></span>
+  <span>&#169; 2026</span>
+</div></footer>
+<script src="../landed.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

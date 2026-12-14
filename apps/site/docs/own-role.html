@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your own role &#183; Tend docs</title>
+<link rel="icon" href="../tendy/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
+<link rel="stylesheet" href="docs.css">
+<script src="../theme-toggle.js"></script>
+</head>
+<body data-page="own-role">
+<header class="site-head"><div class="wrap">
+  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
+    <a href="https://github.com/brianjmeier/tend-app">GitHub</a>
+  </nav>
+</div></header>
+<div class="docs">
+<nav class="sidebar" aria-label="Pages"></nav>
+<main class="page">
+<h1>Your own role</h1>
+<p class="lede">A role picks tools from toolkits, adds skills that say when to use them, and names the board a Tendy starts from.</p>
+<pre><code>import { defineRole } from "tend"
+
+export default defineRole({
+  id: "greeter",
+  tools: ["greeting.greet", "messages.mail"],
+  listens: [],
+  skills: [{
+    name: "greeting",
+    description: "How the greeter works. Read it before you start.",
+    body: "Greet whoever you are asked to with `greeting.greet`, "
+      + "and mail the greeting on with `messages.mail`.",
+  }],
+  settings: [],
+  secrets: [],
+  board: "greeting.desk",
+  helpers: [],
+  carries: [],
+  worksIn: { kind: "folder" },
+  programTools: "all",
+  palette: "role-2",
+  offeredFirst: false,
+})</code></pre>
+<p><code>worksIn</code> is where the Tendy works: a worktree of the garden's repository, a plain folder, or a checkout it only reads.</p>
+<p>A role never names another role. <code>bun run check-deps</code> refuses a role file that does.</p>
+<p>Put the file in the <code>roles</code> folder of your folder. More examples are in <code>tests/own/roles</code>.</p>
+</main>
+</div>
+<footer><div class="wrap">
+  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
+  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend-app">GitHub</a></span>
+  <span>&#169; 2026</span>
+</div></footer>
+<script src="../landed.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

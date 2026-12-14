@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board parts and your own screens &#183; Tend docs</title>
+<link rel="icon" href="../tendy/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
+<link rel="stylesheet" href="docs.css">
+<script src="../theme-toggle.js"></script>
+</head>
+<body data-page="board-parts">
+<header class="site-head"><div class="wrap">
+  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
+    <a href="https://github.com/brianjmeier/tend-app">GitHub</a>
+  </nav>
+</div></header>
+<div class="docs">
+<nav class="sidebar" aria-label="Pages"></nav>
+<main class="page">
+<h1>Board parts and your own screens</h1>
+<p class="lede">A board is drawn from parts of Tend's kit. A description names the parts in OpenUI Lang, rooted in a Stack.</p>
+<pre><code>root = Stack("row", [Press("Open", "plus", @Do("Open a new garden beside this one."))])</code></pre>
+<p><code>@Do</code> holds the whole sentence its Tendy is told when you press. Nothing shortens it.</p>
+<p>A Press has a glyph and a word, always.</p>
+<h2 id="whole-screen">A garden's whole screen</h2>
+<p><code>board.describe</code> adds to or replaces parts of a garden's description, by name. Sending every part rewrites it.</p>
+<p data-waits="BOARD-16">Ask the Gardener for a different screen, and it redraws your garden's whole screen.</p>
+<p>To see every part, run <code>bun run dev:kit 5433</code> from a copy of the code.</p>
+</main>
+</div>
+<footer><div class="wrap">
+  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
+  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend-app">GitHub</a></span>
+  <span>&#169; 2026</span>
+</div></footer>
+<script src="../landed.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

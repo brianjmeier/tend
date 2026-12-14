@@ -3,7 +3,7 @@ import { useEffect, useId, useState, type KeyboardEvent } from "react"
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import type { GardenChoice } from "../../../../packages/view/src/index"
 import { labelParts, searchScorer } from "../../../../packages/view/src/search-match"
-import { Palette } from "./palette"
+import { LabelText, Palette } from "./palette"
 import { Kbd } from "./primitives"
 
 const FIND = "Find a garden"
@@ -53,7 +53,7 @@ export function GardenPicker({ title, choices, current, onPick, onCancel }: { re
     return {
       id: idOf(choice.value),
       icon: here ? "check" : choice.depth === 0 ? "home" : "leaf",
-      parts,
+      label: <LabelText parts={parts} />,
       sub: "",
       keys: null,
       depth: choice.depth,

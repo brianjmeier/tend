@@ -1,3 +1,4 @@
+import { heard, seen } from "../../test-support/logo"
 import { frame, openMenu, tipSaid } from "../../test-support/dom"
 import { WINDOW_REACH } from "../kit/offered"
 
@@ -270,15 +271,16 @@ describe("one table, read three times", () => {
   test("the Keyboard section lists every row of the table, grouped, in the table's order", () => {
     render(<KeyboardSection overlay={null} />)
     for (const group of KEY_GROUPS) {
-      const listed = [...document.querySelectorAll(`[data-key-group="${group}"] [data-key-row]`)].map((row) => [row.getAttribute("data-key-row"), row.firstElementChild!.textContent])
+      const listed = [...document.querySelectorAll(`[data-key-group="${group}"] [data-key-row]`)].map((row) => [row.getAttribute("data-key-row"), heard(row.firstElementChild!)])
       expect(listed).toEqual(KEY_ROWS.filter((each) => each.group === group).map((each) => [each.keys.printed, each.words]))
     }
     expect(document.querySelectorAll("[data-key-row]")).toHaveLength(KEY_ROWS.length)
+    expect(seen(document.querySelector('[data-key-row="T"]')!)).toBe("[sprout]end[sprout]")
   })
 
   test("⇧↵ New line and / Commands are listed under Composer (from packages/renderer/src/shell/SettingsPage.tsx:222, 229), and neither is offered in the palette nor answered by any key handler", () => {
     render(<KeyboardSection overlay={null} />)
-    const composer = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => [row.getAttribute("data-key-row"), row.firstElementChild!.textContent])
+    const composer = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => [row.getAttribute("data-key-row"), heard(row.firstElementChild!)])
     expect(composer.slice(-2)).toEqual([["⇧↵", "New line"], ["/", "Commands"]])
     expect(SHORTCUTS.filter((each) => ["New line", "Commands"].includes(each.words))).toEqual([])
   })

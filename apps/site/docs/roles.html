@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roles &#183; Tend docs</title>
+<link rel="icon" href="../tendy/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
+<link rel="stylesheet" href="docs.css">
+<script src="../theme-toggle.js"></script>
+</head>
+<body data-page="roles">
+<header class="site-head"><div class="wrap">
+  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
+    <a href="https://github.com/brianjmeier/tend-app">GitHub</a>
+  </nav>
+</div></header>
+<div class="docs">
+<nav class="sidebar" aria-label="Pages"></nav>
+<main class="page">
+<h1>Roles</h1>
+<p class="lede">A <span class="kw">role</span> is what a Tendy is for. It fixes the Tendy's tools, skills, listeners, board and folder.</p>
+<h2 id="shipped">The roles Tend ships</h2>
+<div class="wide">
+<table>
+  <thead><tr><th>Role</th><th>Does</th><th>Works in</th></tr></thead>
+  <tbody>
+    <tr><td>Gardener</td><td>Heads a garden. Starts a Tendy for each piece of work and does none itself.</td><td>A checkout it only reads</td></tr>
+    <tr><td>Builder</td><td>One piece of work, finished as a draft pull request.</td><td>Its own worktree</td></tr>
+    <tr><td>Reviewer</td><td>Judges one piece of work and posts its review with <code>review.post</code>.</td><td>Its own worktree</td></tr>
+    <tr><td>Fixer</td><td>One fix round on a pull request. Checks each finding against the code first.</td><td>Its own worktree</td></tr>
+    <tr><td>Reader</td><td>Reads review findings one at a time and judges each.</td><td>A plain folder</td></tr>
+    <tr><td>Safety reviewer</td><td>Gives Safety's verdict on a call.</td><td>A plain folder</td></tr>
+  </tbody>
+</table>
+</div>
+<h2 id="change">Changing a role</h2>
+<p>A role can change in the middle of a conversation. The Tendy keeps its conversation, its garden and the Tendies it started, and starts its next turn with the new role's tools. Home's Tendy stays the Gardener.</p>
+<p>To write your own, see <a href="own-role.html">Your own role</a>.</p>
+</main>
+</div>
+<footer><div class="wrap">
+  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
+  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend-app">GitHub</a></span>
+  <span>&#169; 2026</span>
+</div></footer>
+<script src="../landed.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

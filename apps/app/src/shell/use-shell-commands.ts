@@ -11,10 +11,11 @@ export const rowTendyOf = (target: EventTarget | null): TendyId | null => {
   return parsed.kind === "id" ? parsed.id : null
 }
 
-export const useShellCommands = (platform: Platform, command: (order: ShellCommand, target: EventTarget | null) => void): void => {
+export const useShellCommands = (platform: Platform, command: (order: ShellCommand, target: EventTarget | null) => void, enabled = true): void => {
   const commands = useRef(command)
   commands.current = command
   useEffect(() => {
+    if (!enabled) return
     const answer = (event: KeyboardEvent) => {
       const where = { letters: ownsLetters(event.target), owner: ownerOf(event.target), row: rowTendyOf(event.target) !== null, garden: inGardenBody(event.target), opens: opensOn(event.target) }
       if (heldBack(platform, event, where)) return void event.preventDefault()
@@ -36,5 +37,5 @@ export const useShellCommands = (platform: Platform, command: (order: ShellComma
       window.removeEventListener("keydown", early, true)
       window.removeEventListener("keydown", late)
     }
-  }, [platform])
+  }, [platform, enabled])
 }

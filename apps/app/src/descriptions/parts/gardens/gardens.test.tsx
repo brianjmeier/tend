@@ -160,19 +160,10 @@ test("going into a garden keeps every fold made by hand elsewhere, and a garden 
 })
 
 test("going into a garden brings its row into the sidebar's view", () => {
-  const scrolled: string[] = []
-  const was = HTMLElement.prototype.scrollIntoView
-  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-    scrolled.push(this.dataset.garden ?? "")
-  }
-  try {
-    const { wentTo } = drawnLive(GARDENS, fixture())
-    scrolled.length = 0
-    wentTo(at("t-calm-moth"))
-    expect(scrolled).toEqual(["t-calm-moth"])
-  } finally {
-    HTMLElement.prototype.scrollIntoView = was
-  }
+  const { wentTo, scroll } = drawnLive(GARDENS, fixture())
+  scroll.revealed.length = 0
+  wentTo(at("t-calm-moth"))
+  expect(scroll.revealed.map(({ element, way }) => [element.dataset.garden, way])).toEqual([["t-calm-moth", "nearest"]])
 })
 
 test("a garden's ⋯ menu offers what the app's tree offers, and acts through the page", async () => {

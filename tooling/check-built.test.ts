@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { cdnAddressesIn, devOnlyIn } from "./check-built"
+import { cdnAddressesIn, devOnlyIn, telemetryIn } from "./check-built"
 
 describe("a built bundle holds no CDN address", () => {
   test("a bundle with none passes", () => {
@@ -20,5 +20,12 @@ describe("a built page holds nothing made only for development", () => {
   test("a file marked tend-dev-only is named", () => {
     expect(devOnlyIn([{ path: "page/index.html", text: '<meta name="viewport" />' }])).toEqual([])
     expect(devOnlyIn([{ path: "page/kit.html", text: '<meta name="tend-dev-only" content="the kit page" />' }])).toEqual(["page/kit.html: tend-dev-only"])
+  })
+})
+
+describe("a built page carries no analytics client", () => {
+  test("an analytics host or key is named with the file it is in", () => {
+    expect(telemetryIn([{ path: "page/index.js", text: 'fetch("/v1/boards")' }])).toEqual([])
+    expect(telemetryIn([{ path: "scenes/index.js", text: 'host = "https://abc.cloudfront.net"; key = "phc_x"' }])).toEqual(["scenes/index.js: cloudfront.net", "scenes/index.js: phc_"])
   })
 })

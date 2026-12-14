@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flows &#183; Tend docs</title>
+<link rel="icon" href="../tendy/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
+<link rel="stylesheet" href="docs.css">
+<script src="../theme-toggle.js"></script>
+</head>
+<body data-page="flows">
+<header class="site-head"><div class="wrap">
+  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
+    <a href="https://github.com/brianjmeier/tend-app">GitHub</a>
+  </nav>
+</div></header>
+<div class="docs">
+<nav class="sidebar" aria-label="Pages"></nav>
+<main class="page">
+<h1>Flows</h1>
+<p class="lede">A flow is how work moves between Tendies. A role defines what each Tendy can do. The toolkit’s code decides what happens after each result.</p>
+<h2 id="built">Follow a change through review</h2>
+<h3 id="results">1. A Builder hands in a change</h3>
+<p>The Builder records the branch and commit. The review loop reads that result and assigns a Reviewer to that version of the change.</p>
+<h3 id="listeners">2. A Reviewer posts a verdict</h3>
+<p>The Reviewer uses <code>review.post</code> to record <code>approve</code> or <code>changes</code>, with a summary. A listener can check the result without asking the Gardener to keep checking a conversation.</p>
+<h3 id="units">3. The toolkit follows up</h3>
+<p>If the review calls for changes, the toolkit passes the findings on. An approval alone does not guarantee a merge. The current commit, checks and permissions still matter.</p>
+<h2 id="contrast">Where a flow lives</h2>
+<p>Instead of putting every step in one agent’s instructions, give each role just the tools and context it needs. A Reviewer can then work in another garden without learning how that garden routes reviews.</p>
+<h2 id="try">Read the review loop</h2>
+<p>In the <a href="https://github.com/brianjmeier/tend-app/tree/main/toolkits/review-loop">review loop toolkit</a>, start with <code>start</code> and <code>take</code>. The first starts new work. The second takes up an existing pull request.</p>
+<h2 id="practices">Building flows well</h2>
+<ul>
+  <li><b>Results are enforced by code.</b> A unit's output has a shape its toolkit declares, like the two verdicts of <code>review.post</code>. Never ask an agent to "reply in this format".</li>
+  <li><b>No routing in a brief.</b> A brief never says who receives the work or what to do if nobody does. The toolkit's code decides.</li>
+  <li><b>The starter does not coordinate.</b> It starts the first unit and forgets it.</li>
+  <li><b>The test:</b> could each unit run alone, or in another flow, unchanged? If a unit must know which flow it is in, the flow is built wrong.</li>
+  <li><b>Step back after repeated rounds.</b> When review keeps finding one more case of the same kind, stop patching. The Step back example counts the rounds in code and asks the Fixer.</li>
+</ul>
+
+</main>
+</div>
+<footer><div class="wrap">
+  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
+  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend-app">GitHub</a></span>
+  <span>&#169; 2026</span>
+</div></footer>
+<script src="../landed.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

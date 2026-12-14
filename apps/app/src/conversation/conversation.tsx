@@ -82,7 +82,7 @@ import { starterOpener, useAbove } from "./above"
 import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
-import { NewHome } from "../first-home"
+import { NewHome, OpenTour, TakeTour } from "../first-home"
 import { Banner } from "../kit/banner"
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away"
 import { machineSignInCalls } from "../reach/sign-in"
@@ -765,6 +765,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
   const cutOff = lastRead(hosting)?.continues ?? false
   const fresh = useContext(NewHome)
+  const tour = useContext(OpenTour)
   const firstTalk = fresh !== null && fresh.home === tendy.id && drawsTranscript === "shown"
   const invited = firstTalk && fresh.failure === null && transcript.kind === "read" && rows.length === 0 && !history.earlier && !working && open.length === 0 && asks.length === 0 && nothingOnTheWay && !lost
   const offered = offers.continueTurns && cutOff && !working && asks.length === 0 && boxAnswer === null && nothingOnTheWay
@@ -828,7 +829,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
           {invited ? (
             <div className="min-h-0 overflow-y-auto px-5 pt-5">
               <h2 className="m-0 font-hand text-[30px] leading-tight font-semibold text-ink">What would you like to work on?</h2>
-              <p className="mt-1 mb-0 text-body text-muted">Ask Tendy to help you set up Home.</p>
+              <p className="mt-1 mb-0 text-body text-muted">Home is running with {fresh.program}. Ask Tendy to help you get started.</p>
+              {tour && <div className="mt-4"><TakeTour begin={tour} /></div>}
             </div>
           ) : null}
           <WholesContext.Provider value={wholes}>

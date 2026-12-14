@@ -73,6 +73,7 @@ test("each offer names every call it makes, so one dropped from a list is seen",
     pressBoards: ["boards.fields", "boards.press"],
     readAgain: ["boards.again"],
     commentPages: ["comments.send", "comments.reply", "comments.resolve", "comments.delete", "comments.clear"],
+    readKit: [],
   })
 })
 
@@ -80,15 +81,15 @@ test("a client that may make every call is offered everything", () => {
   expect(offers.filter((offer) => !offeredBy(EVERY_CALL)[offer])).toEqual([])
 })
 
-test("through the phone's door nothing beyond reading, sending, answering asks and commenting on pages is offered", () => {
+test("through the phone's door nothing beyond reading, sending, answering asks and commenting on pages is offered, save the kit, which calls nothing", () => {
   const offered = offeredBy((name) => PHONE_CALLS.has(name))
-  expect(offers.filter((offer) => offered[offer])).toEqual(["commentPages"])
+  expect(offers.filter((offer) => offered[offer])).toEqual(["commentPages", "readKit"])
 })
 
 test("an offer is made only when every call it needs may be made", () => {
   const offered = offeredBy((name) => name === "palette.history")
   const remembered = offeredBy((name) => name === "palette.history" || name === "palette.record")
-  expect([offered.rememberJumps, remembered.rememberJumps, offers.filter((offer) => remembered[offer])]).toEqual([false, true, ["rememberJumps"]])
+  expect([offered.rememberJumps, remembered.rememberJumps, offers.filter((offer) => remembered[offer])]).toEqual([false, true, ["rememberJumps", "readKit"]])
 })
 
 test("an act is let through only when what it needs is offered; opening, answering and jumping always are", () => {

@@ -11,7 +11,7 @@ import { RESTING_APPEARANCE } from "../test-support/appearance"
 import { bubblesFolded } from "../test-support/descriptions/ports"
 import { pickingNothing } from "../test-support/files"
 import { JUNIPER, NO_TRANSCRIPT, NOWHERE_OUTSIDE, manualEvery } from "../test-support/garden-app-harness"
-import { DESK_SCREENS } from "../test-support/screens"
+import { DESK_SCREENS, heldScreens } from "../test-support/screens"
 import { fakeScroll } from "../test-support/scroll"
 import { memoryNotes } from "../test-support/starts"
 import { fakeVisibility } from "../test-support/visibility"
@@ -19,6 +19,8 @@ import { NO_ALERTS } from "./asks/alerts"
 import { revealInBrowser } from "./files/downloads"
 import { FirstWindow } from "./first-home"
 import { GardenApp, HOME_OPENING } from "./garden-app"
+import { everyOf } from "./kit/timers"
+import Tour from "./tour"
 import { phoneWordsFor } from "../../../packages/view/src/phone-line"
 import { openingOf } from "./shell/tabs"
 import { relayReach, WINDOW_REACH } from "./kit/offered"
@@ -37,27 +39,93 @@ const kept = () => answered({ kind: "done", done: { started: JUNIPER } })
 const single: Script = { "machines.programs": () => answered([pi]), "tendies.startHome": kept }
 const live = { kind: "stand", epoch: "welcome", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] } as const
 
-const start = (script: Script, stream = [bare] as readonly ReturnType<typeof fixture>[], mode: "main" | "board" | "phone" | "settings" = "main") => {
+const start = (script: Script, stream = [bare] as readonly ReturnType<typeof fixture>[], mode: "main" | "board" | "phone" | "settings" = "main", screens = DESK_SCREENS) => {
   const client = fakeClient({
     live: [live], reachable: true, stream,
     script: { ...NO_TRANSCRIPT, "settings.list": () => firstRun("answered"), "machines.hosts": () => answered({ hosts: [], notes: [] }), "machines.links": () => answered([]), ...script },
   })
   const reach = mode === "phone" ? relayReach({ name: "phone", relay: "https://relay.test", words: phoneWordsFor("phone"), forget: async () => {} }) : WINDOW_REACH
   const opening = mode === "settings" ? openingOf([{ kind: "settings" }], { kind: "settings" }) : HOME_OPENING
+  const clock = manualClock(FIXTURE_NOW)
+  const practice = ({ onReturn }: { onReturn: () => void }) => (
+    <Tour ports={{ clock, every: everyOf(clock), appearance: RESTING_APPEARANCE, screens, scroll: fakeScroll(), visibility: fakeVisibility(), platform: "other", leaves: { random: () => 0, still: () => true } }} onReturn={onReturn} />
+  )
   const app = render(
     <StrictMode>
       <FirstWindow.Provider value={mode === "board" ? "board" : "main"}>
-        <GardenApp client={client} clock={manualClock(FIXTURE_NOW)} every={manualEvery().every} opening={opening}
+        <GardenApp client={client} clock={clock} every={manualEvery().every} opening={opening} practice={practice}
           viewer={{ timeZone: "UTC", locale: "en-US" }} outside={NOWHERE_OUTSIDE} leaves={{ random: () => 0, still: () => true }}
           appearance={RESTING_APPEARANCE} ids={seqIds()} scroll={fakeScroll()} visibility={fakeVisibility()} files={pickingNothing}
-          reveal={revealInBrowser} alerts={NO_ALERTS} updates={null} overlay={null} screens={DESK_SCREENS} reach={reach}
+          reveal={revealInBrowser} alerts={NO_ALERTS} updates={null} overlay={null} screens={screens} reach={reach}
           platform="other" stashes={bubblesFolded} stored={fakeStored()} starts={memoryNotes().notes} />
       </FirstWindow.Provider>
     </StrictMode>,
   )
   const inputs = (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input)
-  return { app, client, inputs, starts: () => inputs("tendies.startHome") }
+  return { app, client, inputs, clock, starts: () => inputs("tendies.startHome") }
 }
+
+test("a practice garden is a choice after Home starts and preserves the active conversation and its draft", async () => {
+  const { app, client, inputs, starts, clock } = start(single)
+  await app.findByText("Starting Home with Pi…")
+  expect(app.queryByText("Take the tour")).toBeNull()
+  expect(document.querySelector("[data-tour]")).toBeNull()
+  await act(async () => client.show(home))
+  const entry = await app.findByRole("button", { name: "Take the tour" })
+  const message = app.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+  fireEvent.input(message, { target: { value: "Remember this question" } })
+  expect(document.querySelector("[data-tour]")).toBeNull()
+  await act(async () => void fireEvent.click(entry))
+  const guide = await app.findByRole("region", { name: "Practice garden" })
+  const next = () => fireEvent.click(within(guide).getByRole("button", { name: "Next" }))
+  await act(async () => void next())
+  await act(async () => void next())
+  await act(async () => clock.advance(100))
+  expect(document.querySelector("[data-tour] [data-graph]")).not.toBeNull()
+  const shell = document.querySelector<HTMLElement>("[data-tour] [data-shell-body]")!
+  await act(async () => void fireEvent.keyDown(shell, { key: "t" }))
+  const question = document.activeElement as HTMLElement
+  expect(question.getAttribute("data-need")).toBe("you")
+  expect(shell.contains(question)).toBe(true)
+  await act(async () => void fireEvent.click(within(question).getByRole("button", { name: /Open/ })))
+  const card = document.querySelector<HTMLElement>('[data-tour] [data-ask="ask-merge-41"]')!
+  await act(async () => void fireEvent.click(within(card).getAllByRole("radio")[1]!))
+  await act(async () => void fireEvent.click(within(guide).getByRole("button", { name: "Skip the tour" })))
+  expect(document.querySelector("[data-tour]")).toBeNull()
+  const again = await app.findByRole("textbox", { name: "Message" })
+  expect(again).toBe(message)
+  expect(message.value).toBe("Remember this question")
+  expect(document.activeElement).toBe(message)
+  expect(starts()).toHaveLength(1)
+  expect([...inputs("tendies.say"), ...inputs("asks.answer"), ...inputs("terminals.open"), ...inputs("settings.write")]).toEqual([])
+})
+
+test("the tour reopens from Look and keys and returns to the same Settings row", async () => {
+  const { app, starts } = start(single, [home], "settings")
+  const section = await app.findByRole("region", { name: "Look and keys" })
+  const entry = within(section).getByRole("button", { name: "Take the tour" })
+  await act(async () => void fireEvent.click(entry))
+  await act(async () => void fireEvent.click(app.getByRole("button", { name: "Skip the tour" })))
+  expect(await app.findByRole("button", { name: "Take the tour" })).toBe(entry)
+  expect(document.activeElement).toBe(entry)
+  expect(starts()).toEqual([])
+})
+
+test("even when starting Home in a touch layout the desktop tour is not offered", async () => {
+  const { app, client } = start(single, [bare], "main", heldScreens("phone", "one"))
+  await app.findByText("Starting Home with Pi…")
+  await act(async () => client.show(home))
+  expect(document.querySelector("[data-tour]")).toBeNull()
+  expect(app.queryByText("Take the tour")).toBeNull()
+})
+
+test("the same Look and keys section in a separate board window cannot launch practice", async () => {
+  const { app } = start(single, [home], "board")
+  await app.findByRole("tabpanel", { name: "Home" })
+  await act(async () => void fireEvent.keyDown(document.body, { key: ",", ctrlKey: true }))
+  const look = await app.findByRole("region", { name: "Look and keys" })
+  expect(within(look).queryByRole("button", { name: "Take the tour" })).toBeNull()
+})
 
 test("one local program starts Home once, waits for the data stream, and opens its empty conversation without sending anything", async () => {
   const { app, client, inputs, starts } = start(single)
@@ -69,7 +137,7 @@ test("one local program starts Home once, waits for the data stream, and opens i
   await act(async () => client.show(home))
   const conversation = await app.findByRole("region", { name: /Conversation with/ })
   expect(within(conversation).getByRole("heading", { name: "What would you like to work on?" })).toBeDefined()
-  expect(await within(conversation).findByText(/ask Tendy to help you set up Home/i)).toBeDefined()
+  expect(await within(conversation).findByText("Home is running with Pi. Ask Tendy to help you get started.")).toBeDefined()
   expect(within(conversation).getByRole("textbox", { name: "Message" }).textContent).toBe("")
   expect([...inputs("settings.write"), ...inputs("tendies.say")]).toEqual([])
   expect(app.queryByText("Go on to Safety")).toBeNull()
@@ -82,6 +150,7 @@ test("one local program starts Home once, waits for the data stream, and opens i
 test("a choice sends just the requested adapter, even when the board arrives before the start reply", async () => {
   const { app, client, starts } = start({ ...single, "machines.programs": () => answered([pi, claude]) })
   const choice = await app.findByRole("button", { name: "Claude Code" })
+  expect(app.queryByText("Take the tour")).toBeNull()
   const release = client.holds()
   expect(starts()).toEqual([])
   await act(async () => fireEvent.click(choice))
@@ -89,6 +158,7 @@ test("a choice sends just the requested adapter, even when the board arrives bef
   expect(app.getByText("Starting Home with Claude Code…")).toBeDefined()
   await act(async () => release())
   await app.findByRole("textbox", { name: "Message" })
+  expect(await app.findByText(/Home is running with Claude Code/)).toBeDefined()
   expect(starts()).toEqual([{ machine: "local", program: "claude-code" }])
 })
 
@@ -108,6 +178,7 @@ test("a kept Home whose program failed to launch opens with a way to change the 
   await waitFor(() => expect(starts()).toHaveLength(1))
   await act(async () => client.show(home))
   expect(await app.findByText(/Pi is signed out/)).toBeDefined()
+  expect(app.queryByText("Take the tour")).toBeNull()
   fireEvent.click(app.getByRole("button", { name: "Open settings" }))
   await app.findByRole("tabpanel", { name: "Settings" })
   expect(starts()).toHaveLength(1)
@@ -122,6 +193,8 @@ test("secondary windows, a machine waiting for a linked Home, and existing Homes
     await act(async () => {})
     expect([inputs("machines.programs"), starts()]).toEqual([[], []])
     expect(app.queryByText(/ask Tendy to help/i)).toBeNull()
+    expect(app.queryByText("Take the tour")).toBeNull()
+    expect(document.querySelector("[data-tour]")).toBeNull()
     cleanup()
   }
 })
