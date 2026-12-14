@@ -121,3 +121,16 @@ test("hosted Android builds resolve Kotlin and buildSrc from a runner-local mirr
   expect(init).toContain("project.repositories")
   expect(init).toContain("gradlePluginPortal()")
 })
+
+test("the iOS runner has Tauri's tools before it starts the disposable simulator or loads signing assets", async () => {
+  for (const [text, step] of [[source, "bash tooling/release/ios-identity.sh"], [siblings, "bash tooling/release/ios-upgrade.sh"]] as const) {
+    const setup = text.indexOf("bash tooling/release/ios-tools.sh")
+    expect(setup).toBeGreaterThan(0)
+    expect(setup).toBeLessThan(text.indexOf(step))
+  }
+  const tools = await Bun.file(resolve(import.meta.dir, "ios-tools.sh")).text()
+  for (const dependency of ["xcodegen", "libimobiledevice", "ios-deploy", "idevice_id"]) expect(tools).toContain(dependency)
+  const wrapper = await Bun.file(resolve(import.meta.dir, "ios-upgrade.sh")).text()
+  expect(wrapper.indexOf("build_mask=$(umask)")).toBeLessThan(wrapper.indexOf('source "$here/mobile-upgrade.sh"'))
+  expect(wrapper).toContain('umask "$build_mask"')
+})

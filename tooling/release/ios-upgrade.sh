@@ -2,11 +2,13 @@
 set -euo pipefail
 : "${BASE_DIR:?}" "${CURRENT:?}" "${VERSION:?}" "${OLD_NUMBER:?}" "${BUILD_NUMBER:?}"
 
+build_mask=$(umask)
 here=$(cd "$(dirname "$0")" && pwd)
 
 # The simulator CLI otherwise gives both apps version 1.0.0. Use the same version and
 # bundle number inputs as the distribution build, before Xcode generates the project.
 build_sim() (
+  umask "$build_mask"
   cd "$1"
   config=native/shell/tauri.ios.conf.json
   saved=$(mktemp)
