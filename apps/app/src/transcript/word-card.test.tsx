@@ -40,10 +40,19 @@ const mountCard = (read: () => WordOpened, press: () => PressAnswer = () => ({ k
   return { view, calls, opened, copied, click: (name: string) => fireEvent.click(view.getByRole("button", { name })) }
 }
 
+test("a read-only card still links its reference, with the status heading the explanation and no action bar", async () => {
+  const { view } = mountCard(() => ({ kind: "card", detail: { ...detail, actions: [] } }))
+  const link = await view.findByRole("link", { name: /GAR-42.*Open in Linear/ })
+  expect(link.getAttribute("href")).toBe(detail.url)
+  expect(view.getAllByRole("heading").map(heading => heading.textContent)).toEqual([detail.title, detail.status.words])
+  expect(view.getByText(detail.card)).toBeTruthy()
+  expect(view.queryByRole("group", { name: "Actions" })).toBeNull()
+})
+
 test("the card links to the canonical item and only submits confirmed input with the offered id", async () => {
   const { view, calls, opened, copied, click } = mountCard(() => ({ kind: "card", detail }))
   await view.findByText(detail.title)
-  const link = view.getByRole("link", { name: "Open in Linear" })
+  const link = view.getByRole("link", { name: /GAR-42.*Open in Linear/ })
   expect(link.getAttribute("href")).toBe(detail.url)
   fireEvent.click(link)
   click("Copy link")
@@ -73,6 +82,7 @@ test("failed lookups allow refresh and a refused action keeps the person's words
   fireEvent.change(view.getByRole("textbox"), { target: { value: "Keep me" } })
   click("Post comment")
   await view.findByText("The issue changed.")
+  expect(view.getByRole("group", { name: "Actions" }).contains(view.getByRole("alert"))).toBe(true)
   expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Keep me")
   expect(calls).toHaveLength(3)
 })

@@ -145,16 +145,25 @@ const offered = (ref: PrRef, facts: PrFacts, record: PrRecord, rules: Rulings): 
   return actions
 }
 
-const detailsOf = (facts: PrFacts, waits: readonly Wait[]): string => {
+const waitDetail = (one: Wait): string => {
+  const line = `Text(${quoted(one.line)})`
+  if (one.tone === "plain") return `Section(${quoted(one.short)}, "stack", [${line}])`
+  return `Stack("row", [Badge(${quoted(one.short)}, ${quoted(BADGE_TONES[one.tone])}), ${line}])`
+}
+
+const detailsOf = (facts: PrFacts, waits: readonly Wait[]): Pick<WordDetail, "subtitle" | "card"> => {
+  const branch = `${facts.headRef} → ${facts.baseRef} · ${short(facts.head)}`
   const author = "@" + facts.author.login
-  if (facts.state !== "open") {
-    const end = facts.mergedBy === null ? facts.state : `merged by @${facts.mergedBy}`
-    return `root = Stack("stack", [Text(${quoted([author, end, facts.endedAt].filter(Boolean).join(" · "))})])`
+  const [first, ...others] = waits.slice(0, 4)
+  if (!first) {
+    const end = facts.mergedBy === null ? null : `merged by @${facts.mergedBy}`
+    const line = [author, end, facts.endedAt].filter(Boolean).join(" · ")
+    return { subtitle: branch, card: `root = Stack("stack", [Text(${quoted(line)})])` }
   }
   const threads = facts.threads.filter((thread) => !thread.resolved).length
-  const line = [author, `CI ${facts.ci ?? "not reported"}`, `${threads} open ${threads === 1 ? "thread" : "threads"}`].join(" · ")
-  const items = waits.slice(0, 4).map((one) => `Item(${quoted(one.short)}, ${quoted(one.line)}, [])`)
-  return `root = Stack("stack", [Text(${quoted(line)}), Records("Status", [${items.join(", ")}])])`
+  const summary = [author, `CI ${facts.ci ?? "not reported"}`, `${threads} open ${threads === 1 ? "thread" : "threads"}`].join(" · ")
+  const contents = [`Text(${quoted(first.line)})`, ...others.map(waitDetail)]
+  return { subtitle: `${branch}\n${summary}`, card: `root = Stack("stack", [${contents.join(", ")}])` }
 }
 
 export const pullDetail = async (tend: Tend, said: string): Promise<WordDetail | null> => {
@@ -180,8 +189,7 @@ export const pullDetail = async (tend: Tend, said: string): Promise<WordDetail |
   await rememberWord(tend, ref, kept.record.tending, status)
   return {
     provider: "GitHub", reference: nameOf(ref), title: facts.title, url,
-    subtitle: `${facts.headRef} → ${facts.baseRef} · ${short(facts.head)}`,
-    status, card: detailsOf(facts, waits),
+    status, ...detailsOf(facts, waits),
     revision: JSON.stringify([nameOf(ref), facts.id, facts.head, facts.baseRef, facts.baseHead, facts.state, facts.draft, facts.queuePosition, facts.tend]),
     actions: offered(ref, facts, kept.record, ruled.rulings),
   }

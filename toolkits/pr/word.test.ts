@@ -189,6 +189,20 @@ describe("a pull request keeps its status in words after leaving the active pipe
 })
 
 describe("the pull request card offers person actions for the current head", () => {
+  test("the summary keeps the author, checks and thread count together and each wait has just one heading", async () => {
+    const g = inRepo()
+    const draft = { ...pull(1, 1), isDraft: true, commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] } }
+    answer(g.world.http, detailOf(draft, { login: TEND }))
+    const detail = await g.wordDetail(g.home, "#1")
+    if (!detail) throw new Error("expected the draft")
+    expect(detail.subtitle).toContain("\n@robin · CI red · 1 open thread")
+    expect(detail.status.words).toBe("draft")
+    expect(detail.card).toContain('Text("It is a draft.")')
+    expect(detail.card).not.toContain('"draft"')
+    expect(detail.card).toContain('Badge("CI red", "warn")')
+    expect(problemsIn(detail.card)).toEqual([])
+  })
+
   test("the same head gives stable actions, CI gates leaving draft and a new head invalidates the card", async () => {
     const g = inRepo()
     const draft = { ...pull(1, 1), isDraft: true }
