@@ -127,7 +127,13 @@ const unreadOf = (value: unknown): Lease | null => {
 
 const readLease = (value: unknown): Lease | null => {
   const read = decodeWith(lease, value)
-  return read.kind === "decoded" ? read.value : unreadOf(value)
+  if (read.kind !== "decoded") return unreadOf(value)
+  const held = read.value
+  // Before the resume flag, only a watcher failure kept both a build and its block.
+  if (held.state.kind === "failed" && held.built !== null && held.block !== null && isRecord(value) && isRecord(value.state) && !Object.hasOwn(value.state, "resume")) {
+    return { ...held, state: { ...held.state, resume: true } }
+  }
+  return held
 }
 
 export const leasesOf = (kept: Json | null): Leases =>
