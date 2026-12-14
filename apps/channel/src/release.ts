@@ -15,7 +15,9 @@ export type Repository = { readonly owner: string; readonly name: string }
 
 export type ReleaseAsked = { readonly repository: Repository; readonly commit: CommitId; readonly version: string }
 
-export type Stage = "build" | "sign"
+type SigningStage = "sign" | "sign-adhoc"
+
+export type Stage = "build" | SigningStage
 
 export type ReleaseCommand = { readonly kind: "asked"; readonly stage: Stage; readonly asked: ReleaseAsked } | { readonly kind: "refused"; readonly why: string }
 
@@ -29,9 +31,9 @@ type BuiltRecord = Readonly<Record<(typeof RECORD_KEYS)[number], string>>
 
 const BUILT_RECORD = `${RELEASES}/built.json`
 
-const STAGES: readonly Stage[] = ["build", "sign"]
+const STAGES: readonly Stage[] = ["build", "sign", "sign-adhoc"]
 
-const USAGE = `usage: bun run ${RELEASE_MAIN} build|sign <owner>/<repository> <commit> <version>`
+const USAGE = `usage: bun run ${RELEASE_MAIN} build|sign|sign-adhoc <owner>/<repository> <commit> <version>`
 
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/
 
@@ -204,12 +206,17 @@ const developerIdIn = (said: string): string | null => {
   return isDeveloperId ? signer : null
 }
 
-const notarizedSigner = async (processes: Processes, tools: ReleaseTools, env: Pairs, repo: string, place: string): Promise<string> => {
+const macSigner = async (stage: SigningStage, processes: Processes, tools: ReleaseTools, env: Pairs, repo: string, place: string): Promise<string> => {
   const app = `${repo}/${place}`
   const run = (program: string, args: readonly string[]): Promise<Output> => processes.run({ program, args: [...args, app], cwd: "/", env, stdin: new Uint8Array() }, null)
   const verified = await run(tools.codesign, VERIFY)
   if (!succeeded(verified)) throw new Refusal(`${place} does not verify its signature: ${outputWords(verified)}`)
   const shown = await run(tools.codesign, DISPLAY)
+  if (stage === "sign-adhoc") {
+    const lines = outputWords(shown).split("\n")
+    if (!succeeded(shown) || !lines.includes("Signature=adhoc") || lines.some(line => line.startsWith("Authority="))) throw new Refusal(`${place} needs an ad hoc signature for this stage`)
+    return "adhoc"
+  }
   const signer = succeeded(shown) ? developerIdIn(outputWords(shown)) : null
   if (signer === null) throw new Refusal(`${place} is not signed with a Developer ID: ${outputWords(shown)}`)
   const stapled = await run(tools.xcrun, STAPLER)
@@ -217,7 +224,7 @@ const notarizedSigner = async (processes: Processes, tools: ReleaseTools, env: P
   return signer
 }
 
-export const releaseSign = (world: ChannelWorld, channel: Channel, asked: ReleaseAsked, tools: ReleaseTools, say: Say): Promise<boolean> =>
+export const releaseSign = (world: ChannelWorld, channel: Channel, asked: ReleaseAsked, tools: ReleaseTools, stage: SigningStage, say: Say): Promise<boolean> =>
   attempted(say, async () => {
     const signing = signingIn(channel.env)
     if (signing === null) throw new Refusal("the sign stage signs with TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD from its environment, and they are not both set; no key file is read")
@@ -236,7 +243,7 @@ export const releaseSign = (world: ChannelWorld, channel: Channel, asked: Releas
     const publicKey = await releaseKey(context)
     await isReachedDirectly(world.files, channel.repo, place)
     await isBound(world.files, channel.repo, place, asked, build, publicKey)
-    const signer = await notarizedSigner(world.processes, tools, env, channel.repo, place)
+    const signer = await macSigner(stage, world.processes, tools, env, channel.repo, place)
     const artifact = await artifactOf(context, `${channel.repo}/${place}`, asked.version, signing, { publicKey })
     const manifest: UpdateManifest = {
       version: asked.version,
@@ -248,7 +255,8 @@ export const releaseSign = (world: ChannelWorld, channel: Channel, asked: Releas
     await placed(world.files, folder, artifact, manifest)
     const asset = `${folder}/${updaterAsset(asked.version)}`
     await world.files.writeAtomic(signed, encoded({ ...record, feed: feedOf(asked.repository), signedBy: signer, assets: [asset, `${asset}.sig`, `${folder}/${MANIFEST_NAME}`] }))
-    say(`Signed ${build} for ${releaseTag(asked.version)}; the app inside is notarized and signed by ${signer}`)
+    if (stage === "sign-adhoc") say(`Signed the update archive for ${build}. This Mac build has an ad hoc signature and no Apple notarization.`)
+    else say(`Signed ${build} for ${releaseTag(asked.version)}; the app inside is notarized and signed by ${signer}`)
     say(`Assets: ${folder}`)
     say(`Record: ${signed}`)
   })

@@ -30,6 +30,6 @@ const make: Make = (feed, publicKey) => madeApp(world, { repo, bun: channel.bun,
 const released =
   command.stage === "build"
     ? await releaseBuild(world, channel, command.asked, make, say)
-    : await releaseSign(world, channel, command.asked, { codesign: CODESIGN, xcrun: "/usr/bin/xcrun" }, say)
+    : await releaseSign(world, channel, command.asked, { codesign: CODESIGN, xcrun: "/usr/bin/xcrun" }, command.stage, say)
 
 process.exit(released ? 0 : 1)
