@@ -18,7 +18,7 @@ Health distinguishes a stack that is down from a read it could not make, and say
 
 ## Reports
 
-Devbox, 9 filings. Last revision, report key prefix and build for each group
+Devbox, 10 filings. Last revision, report key prefix and build for each group
 
 - 164 `54946ccfaa6d` (0.1.77)
 - 165 `197f29031c15` (0.1.77)
@@ -29,6 +29,7 @@ Devbox, 9 filings. Last revision, report key prefix and build for each group
 - 178 `feef24f2c88f` (0.1.78)
 - 179 `341bc933b671` (0.1.78)
 - 181 `40a9e72b3fb9` (0.1.78)
+- 182 `29021bd4da00` (0.1.78)
 
 ## Comments
 
@@ -36,4 +37,4 @@ Devbox, 9 filings. Last revision, report key prefix and build for each group
 
 14 December 2026. Landed in 23a615e0bd. Health counts a lease as missing only once its own project is confirmed down. A read it could not make is uncertain, and a neighbour on the port is named as one, never a failure. Leases that older builds recorded as failed are read back as resumable. Proof in `toolkits/databases/index.test.ts` and `toolkits/databases/lease.test.ts`.
 
-14 December 2026, later. Revisions 177, 178, 179 and 181 are more false health reports from 0.1.78, filed before the fix in 23a615e0bd was built. They are repeats of this ticket, not new cases. A filing from a build that carries 23a615e0bd would reopen it.
+14 December 2026, later. Revisions 177, 178, 179, 181 and 182 are more false health reports from 0.1.78, filed before the fix in 23a615e0bd was built. They are repeats of this ticket, not new cases. A filing from a build that carries 23a615e0bd would reopen it.

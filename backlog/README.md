@@ -794,7 +794,7 @@ are preserved; project grouping does not reclassify those outcomes.
 The devbox held 175 filings through revision 175, 17 of them new since revision 158, in 16 groups. The Mac had none.
 Revision 159 was filed on 0.1.76 and joins UPK-525. Revisions 160–175 were filed on 0.1.77 and 0.1.78, which already carry the 13 December fixes, so each is a new case.
 Main after 0.1.78, through 87852fcf96, holds no newer fix for these areas.
-Revisions 176–181 were filed on 0.1.78: four false health repeats join UPK-543, 180 is UPK-547 and 176 is UPK-548. The Mac has no filings.
+Revisions 176–182 were filed on 0.1.78: five false health repeats join UPK-543, 180 is UPK-547 and 176 is UPK-548. The Mac has no filings.
 
 | Ticket | Priority | Type | Status |
 | --- | --- | --- | --- |
@@ -804,7 +804,7 @@ Revisions 176–181 were filed on 0.1.78: four false health repeats join UPK-543
 | [UPK-544 — pr.watch and fixer.owed sign in wherever pr.owes does](upkeep/issues/544-listener-auth.md) | P1 | bug | done |
 | [UPK-545 — A cut check list and superseded cancelled runs never block pr.askBot or pr.gates](upkeep/issues/545-superseded-ci-bot.md) | P0 | bug | done |
 | [UPK-546 — review-loop.look, pr.orphans and fixer.owed finish on long histories and stop once a pull request is closed](upkeep/issues/546-slow-closed-pr-listeners.md) | P0 | bug | done |
-| [UPK-547 — A board whose kept description holds an old Graph node can still take notes and erases](upkeep/issues/547-old-graph-nodes-block-board-edits.md) | P0 | bug | ready-for-agent |
+| [UPK-547 — A board whose kept description holds an old Graph node can still take notes and erases](upkeep/issues/547-old-graph-nodes-block-board-edits.md) | P0 | bug | done |
 | [UPK-548 — A Tendy can read back the notes and cards on its board, and export them](upkeep/issues/548-board-note-readback-and-export.md) | P2 | feature | needs-triage |
 
 ### Reports checked on 13 December 2026

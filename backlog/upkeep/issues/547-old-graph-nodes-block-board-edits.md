@@ -1,7 +1,8 @@
 # UPK-547 — A board whose kept description holds an old Graph node can still take notes and erases
 
 ID: UPK-547
-Status: ready-for-agent
+Status: done
+Landed: c0e2b6ecd8
 Type: bug
 Created: 2026-12-14
 Project: upkeep
@@ -32,3 +33,5 @@ Devbox, 1 filing. Last revision, report key prefix and build for each group
 The fix that lane proposes is at the root, in `merged`: refuse only problems the write adds. A write that leaves an old breakage untouched, or removes it, is kept, and the breakage is still named in the answer. Its tests: `board.note`, and `board.erase` of the broken note and of another note, all over a five-field Graph. That lane offered to take it after ask-skip.
 
 14 December 2026, later. Reserved to Codex's private Upkeep lane, which takes it now. The descriptions and Graph lane has stood down.
+
+14 December 2026. Landed in c0e2b6ecd8. A write is refused only for problems it adds. Each old part that does not read is matched to its own properties before problems are grouped, so a new copy or a new invalid replacement is still refused. A note or erase that leaves an old Graph node alone goes through, and its answer names the parts that still need repair. Erasing a broken note removes every reference to it and keeps labels as written. Proof in `packages/kit/src/merge.test.ts` and `apps/daemon/src/descriptions/unread.test.ts`: two old Graph notes on a fixture board, unrelated notes added and erased, and the broken note erased.
