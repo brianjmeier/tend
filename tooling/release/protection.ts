@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+
 type Trigger = {
   head_repository: { full_name: string }
   event: string
@@ -13,6 +15,14 @@ export const requestedVersion = (run: Trigger, repository: string, main: string)
     throw new Error("Only a successful version tag request on the current main commit can release")
   }
   return run.display_title
+}
+
+type SigningRequest = { kind: "tag"; version: string } | { kind: "manual" }
+
+export const signingRequest = (purpose: string, event: string, repository: string, commit: string, readRun: () => Trigger): SigningRequest => {
+  if (event === "workflow_run") return { kind: "tag", version: requestedVersion(readRun(), repository, commit) }
+  if (event === "workflow_dispatch" && purpose === "phones") return { kind: "manual" }
+  throw new Error("Signing requires a successful version tag request or a manual phone beta")
 }
 
 type Ruleset = {
@@ -32,7 +42,7 @@ type Protection = {
   policies: { total_count: number; branch_policies: { name: string; type: string }[] }
 }
 
-export const checkProtection = ({ main, rules, environment, policies }: Protection) => {
+export const checkProtection = ({ main, rules, environment, policies }: Protection, request: SigningRequest) => {
   if (main.protected !== true) throw new Error("Protect main before enabling signing")
   const protectedTags = rules.filter(set => {
     if (set.enforcement !== "active" || set.target !== "tag") return false
@@ -42,13 +52,14 @@ export const checkProtection = ({ main, rules, environment, policies }: Protecti
   for (const required of ["creation", "update", "deletion"]) {
     if (!protectedTags.some(set => set.rules.some(rule => rule.type === required))) throw new Error("Missing tag protection for " + required)
   }
-  if (environment.can_admins_bypass !== false) throw new Error("GitHub must explicitly report administrator bypass disabled (can_admins_bypass: false).")
   const policy = environment.deployment_branch_policy
   const [branch] = policies.branch_policies
   if (!policy || policy.custom_branch_policies !== true || policy.protected_branches !== false ||
       policies.total_count !== 1 || policies.branch_policies.length !== 1 || branch?.type !== "branch" || branch.name !== "main") {
     throw new Error("Only the main branch may deploy to this environment")
   }
+  if (request.kind === "tag" && !environment.protection_rules.some(rule => rule.type === "required_reviewers")) return
+  if (environment.can_admins_bypass !== false) throw new Error("GitHub must explicitly report administrator bypass disabled (can_admins_bypass: false).")
   if (!environment.protection_rules.some(rule =>
     rule.type === "required_reviewers" && rule.prevent_self_review === true && rule.reviewers.length > 0)) {
     throw new Error("Require an independent environment reviewer")
@@ -70,8 +81,16 @@ export const requiredEnvironments = (purpose: string, mode: string) => {
 
 if (import.meta.main) {
   if (process.env.GITHUB_REF !== "refs/heads/main") throw new Error("Signing requires main")
-  const targets = requiredEnvironments(process.argv[2] ?? "", process.argv[3] ?? "")
+  const purpose = process.argv[2] ?? ""
+  const targets = requiredEnvironments(purpose, process.argv[3] ?? "")
   const repo = process.env.GITHUB_REPOSITORY
+  const sha = process.env.GITHUB_SHA
+  if (!repo || !sha) throw new Error("Missing repository or source commit")
+  const request = signingRequest(purpose, process.env.GITHUB_EVENT_NAME ?? "", repo, sha, () => {
+    const path = process.env.GITHUB_EVENT_PATH
+    if (!path) throw new Error("Missing request event")
+    return JSON.parse(readFileSync(path, "utf8")).workflow_run
+  })
   const get = async (path: string) => {
     const response = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
       headers: { Authorization: "Bearer " + process.env.CHANNEL_TOKEN, Accept: "application/vnd.github+json" },
@@ -81,12 +100,12 @@ if (import.meta.main) {
     return response.json()
   }
   const main = await get("branches/main")
-  if (main.commit.sha !== process.env.GITHUB_SHA) throw new Error("Main has moved since this run began")
+  if (main.commit.sha !== sha) throw new Error("Main has moved since this run began")
   const sets: { id: number; target: string; enforcement: string }[] = await get("rulesets?per_page=100")
   const rules = await Promise.all(sets.filter(set => set.target === "tag" && set.enforcement === "active").map(set => get("rulesets/" + set.id)))
   for (const name of targets) {
     const path = "environments/" + name
     console.log("Checking deployment protections for " + name)
-    checkProtection({ main, rules, environment: await get(path), policies: await get(path + "/deployment-branch-policies") })
+    checkProtection({ main, rules, environment: await get(path), policies: await get(path + "/deployment-branch-policies") }, request)
   }
 }

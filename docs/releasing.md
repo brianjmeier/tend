@@ -2,8 +2,9 @@
 
 [Upgrade and release](../.github/workflows/update.yml) runs the upgrade checks
 on pull requests, pushes to main and manual branch runs. Only pushing a new
-stable version tag starts delivery. The workflow never creates a source tag.
-Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
+stable version tag starts delivery. The maintainer’s push is the approval.
+No separate GitHub App or second approver is needed for a tagged release.
+The workflow never creates a source tag. Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
 
 The [tag request](../.github/workflows/request-release.yml) has no token
 permissions, checkout, signing environment or artifacts. Its successful
@@ -93,21 +94,22 @@ before moving to signed builds.
    `owner/name` under the source repository's owner with a default branch.
    The downloads include readable SDK, toolkit and role code. Keep the
    downloads repository separate when the source is private.
-2. Protect main. Use active GitHub tag rulesets covering `refs/tags/v*`
-   without exclusions. Restrict creation, updates and deletion, with creation
-   reserved for a release identity outside agent control. Configure every
-   signing, remote and delivery environment below with exactly one deployment
-   policy of type branch named `main`. Require independent reviewers and
-   prevent self-review. Disable administrator bypass in GitHub settings. The checks read the
-   [rulesets](https://docs.github.com/en/rest/repos/rules) and
-   [environment policies](https://docs.github.com/en/rest/deployments/environments)
-   before any protected job. Missing, unreadable or insufficient protections
-   block signing. GitHub’s published REST environment example omits
-   `can_admins_bypass`. If the API omits that field, even when the setting
-   is disabled in the UI, delivery stays blocked. Only an explicit boolean
-   `false` passes. Remove signing secrets from repository and organization
-   scopes before enabling releases. A modified workflow on an arbitrary
-   ref could otherwise read them regardless of these checks.
+2. Protect main and use [tag rulesets](https://docs.github.com/en/rest/repos/rules)
+   covering `refs/tags/v*` without exclusions. Allow only trusted maintainers
+   to create those tags. Use a separate rule that prevents updates and
+   deletion, including by people who can create tags. Keep tag permission
+   out of automation used for ordinary branch work.
+
+   For each signing, remote and delivery environment, allow exactly one
+   deployment branch named `main`. Leave required reviewers unset for the
+   one-step tag flow. If an environment has required reviewers, those
+   reviews still apply. Enable prevention of self-review and disable admin
+   bypass for those reviews. The [environment API](https://docs.github.com/en/rest/deployments/environments)
+   must then report `can_admins_bypass: false`. Standalone phone beta
+   requests still require independent approval.
+
+   Keep signing secrets in the corresponding environments only. Remove
+   any old repository or organization copies after verifying backups.
 3. Provision a separate production updater key pair outside the development
    environment. Set the repository variable `TEND_UPDATER_PUBLIC_KEY` to the
    base64 Tauri public verification key. Only the `release` environment gets
@@ -153,6 +155,7 @@ receive the release signing keys.
 
 Choose the reviewed current tip of main whose three [version pins](../apps/channel/src/pins.ts)
 agree. A maintainer creates and pushes the matching stable source tag.
+Keep main at that commit until delivery completes.
 For example, for a reviewed commit pinned at 0.1.78, the commands would be
 
 ```sh
