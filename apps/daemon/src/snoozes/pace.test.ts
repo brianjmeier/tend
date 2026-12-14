@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { A_FREE_TURN, TEND_HAND, ProgramName, TendyId, type Hand } from "../../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { FOUR_IMAGES } from "../../../../packages/programs/src/attachments"
-import { NONE, tendGuidance, type Route } from "../../../../packages/programs/src/index"
+import { NONE, type Route } from "../../../../packages/programs/src/index"
 import type { Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { attached } from "../attached/index"
@@ -101,7 +101,7 @@ const bench = (atOnce: AtOnce, count: number, parts: BenchParts): Bench => {
   }
   const open = async (tendy: TendyId): Promise<Conversation> => {
     const made = program(tendy)
-    const launch = await made.launch({ cwd: "/work", folder: `/tend/runs/${tendy}`, guidance: tendGuidance({ tools: [], opening: { kind: "none" }, skills: [] }), skills: [], route: ON_FAKE, mcp: { command: "/opt/tend/helper", args: ["mcp"], env: {} }, hook: null, resume: null, server: "tend_0123456789abcdef", programTools: "all" }, life.signal)
+    const launch = await made.launch({ cwd: "/work", folder: `/tend/runs/${tendy}`, guidance: { items: [] }, skills: [], route: ON_FAKE, mcp: { command: "/opt/tend/helper", args: ["mcp"], env: {} }, hook: null, resume: null, server: "tend_0123456789abcdef", programTools: "all" }, life.signal)
     if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
     const conversation = kept.open(tendy, launch.running, made.can(), FOUR_IMAGES, ON_FAKE)
     await settle()
