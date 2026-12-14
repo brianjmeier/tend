@@ -1,3 +1,4 @@
+import { NewGarden } from "../../../spawn/draft"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import type { After, TendyId } from "../../../../../../packages/protocol/src/index"
@@ -319,6 +320,7 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   }
   return (
     <>
+      <NewGarden />
       <div ref={root} role="tree" aria-label={name} className="@container flex flex-col gap-px" onKeyDown={onKeyDown}>
         {lines.map((line) => (
           <Line key={line.row.id} seen={seen} line={line} stop={line.row.id === stop} onStop={setCursor} onFold={fold} drag={drag} onAsk={setAsking} />

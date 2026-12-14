@@ -1,4 +1,4 @@
-import type { ArchivedLine, ListedSetting, RoleId, SettingId, Subject, TendyId } from "../../protocol/src/index"
+import { SettingId, type ArchivedLine, type ListedSetting, type RoleId, type Subject, type TendyId } from "../../protocol/src/index"
 import { tendiesWords } from "./fill"
 import { HOME_NAME, isListed, roleWordsIn, type Data, type RoleOn, type Tendy } from "./index"
 import { paletteQueryKey, type PaletteHistory } from "./palette-history"
@@ -271,3 +271,43 @@ export const paletteView = (query: string, world: PaletteWorld): PaletteView => 
   placeholder: world.offered.startTendies ? PALETTE_PLACEHOLDER : JUMPS_ONLY,
   sections: rankedSections(query, world),
 })
+
+export type DeviceSettings = { readonly kind: "every" } | { readonly kind: "own"; readonly title: string; readonly native: boolean }
+
+export const EVERY_SETTING: DeviceSettings = { kind: "every" }
+
+export const DEVICE_SETTING = {
+  alerts: SettingId.spelled("device.alerts"),
+  opens: SettingId.spelled("device.opens"),
+  bubble: SettingId.spelled("device.bubble"),
+  pairing: SettingId.spelled("device.pairing"),
+} as const
+
+type DeviceRow = { readonly key: keyof typeof DEVICE_SETTING; readonly label: string; readonly keywords: readonly string[]; readonly native: boolean }
+
+const DEVICE_ROWS: readonly DeviceRow[] = [
+  { key: "alerts", label: "Alerts", keywords: ["notifications", "push"], native: true },
+  { key: "opens", label: "Tendy the widget and bubble open", keywords: ["pin"], native: true },
+  { key: "bubble", label: "Tendy bubble", keywords: ["float"], native: true },
+  { key: "pairing", label: "Pairing", keywords: ["paired", "relay", "forget", "unpair", "disconnect"], native: false },
+]
+
+const deviceSection = (query: string, device: Extract<DeviceSettings, { readonly kind: "own" }>): Section => {
+  const score = searchScorer(query)
+  const sub = `${device.title} · Settings`
+  const found = DEVICE_ROWS.filter((row) => device.native || !row.native).flatMap((row) => {
+    const match = score(row.label, sub, row.keywords)
+    if (match === null) return []
+    const parts = match.ranges.length === 0 ? [{ text: row.label, matched: false }] : labelParts(row.label, match.ranges)
+    const shown: PaletteRow = { id: `device-${row.key}`, icon: "settings", label: row.label, parts, sub, run: { kind: "setting", id: DEVICE_SETTING[row.key] } }
+    return [{ match, shown }]
+  })
+  return { label: "Settings", rows: found.sort((a, b) => compareMatches(a.match, b.match)).map(({ shown }) => shown) }
+}
+
+export const withDeviceSettings = (view: PaletteView, rawQuery: string, device: DeviceSettings): PaletteView => {
+  const query = rawQuery.trim()
+  if (device.kind === "every" || query.length === 0 || query.startsWith(ACTIONS_ONLY)) return view
+  const section = deviceSection(query, device)
+  return section.rows.length === 0 ? view : { ...view, sections: [...view.sections, section] }
+}

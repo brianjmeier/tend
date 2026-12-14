@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { GARDENER, HOLDS_NOTHING, RoleId, SettingId, TendyId, ToolkitId, type ArchivedLine, type ListedSetting } from "../../protocol/src/index"
 import type { Tendy } from "./index"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, PALETTE_RUNS_KEPT, withRun, type PaletteHistory, type PaletteRunRecord } from "./palette-history"
-import { paletteView, type PaletteRun, type PaletteWorld } from "./palette"
+import { DEVICE_SETTING, EVERY_SETTING, paletteView, withDeviceSettings, type DeviceSettings, type PaletteRun, type PaletteWorld } from "./palette"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
 import { EVERY_CALL, offeredBy } from "./offered"
 import { PHONE_CALLS } from "../../protocol/src/phone"
@@ -367,5 +367,33 @@ describe("settings in the palette", () => {
 
   test("with nothing typed the palette lists no settings", () => {
     expect(drawn("", holding).map(([label]) => label)).not.toContain("Settings")
+  })
+})
+
+describe("a phone's own settings in the palette", () => {
+  const phone: PaletteWorld = { ...world(), archived: [], offered: offeredBy((name) => PHONE_CALLS.has(name)), arrange: { split: false, window: false } }
+  const native: DeviceSettings = { kind: "own", title: "This phone", native: true }
+  const settingRows = (query: string, device: DeviceSettings) =>
+    withDeviceSettings(paletteView(query, phone), query, device)
+      .sections.filter((section) => section.label === "Settings")
+      .flatMap((section) => section.rows.map((row) => [row.label, row.sub, row.run] as const))
+
+  test("alerts, the widget, the bubble and the pairing each find the row on this phone's settings that holds them", () => {
+    expect([settingRows("alerts", native), settingRows("widget", native), settingRows("bubble", native).map(([label]) => label), settingRows("pairing", native).map(([label]) => label)]).toEqual([
+      [["Alerts", "This phone · Settings", { kind: "setting", id: DEVICE_SETTING.alerts }]],
+      [["Tendy the widget and bubble open", "This phone · Settings", { kind: "setting", id: DEVICE_SETTING.opens }]],
+      ["Tendy the widget and bubble open", "Tendy bubble"],
+      ["Pairing"],
+    ])
+  })
+
+  test("without the phone's own app only the pairing is found, and it is named for the device", () => {
+    const relay: DeviceSettings = { kind: "own", title: "This iPad", native: false }
+    expect([settingRows("alerts", relay), settingRows("pairing", relay)]).toEqual([[], [["Pairing", "This iPad · Settings", { kind: "setting", id: DEVICE_SETTING.pairing }]]])
+  })
+
+  test("nothing typed, '>' or a window's palette adds no device settings", () => {
+    const window = paletteView("alerts", world())
+    expect([settingRows("", native), settingRows("> alerts", native), withDeviceSettings(window, "alerts", EVERY_SETTING)]).toEqual([[], [], window])
   })
 })

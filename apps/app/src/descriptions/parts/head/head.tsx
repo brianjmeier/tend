@@ -11,7 +11,7 @@ import { useRepositoryPress } from "../../region-kinds/repository-line"
 import { useScroll, useSizeOf } from "../../../transcript/scroll"
 import { faceIn } from "../../../../../../packages/view/src/calls"
 import { Sprite } from "../../../face/sprite"
-import { MoreSheet, waitsHeldBy, WaitsCount } from "../more/more"
+import { isHeldShown, MoreSheet, waitsHeldBy, WaitsCount } from "../more/more"
 import { AnsweredHeld } from "../answered/answered"
 
 import { Head } from "../../../../../../packages/kit/src/parts/head/head"
@@ -133,7 +133,7 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
           </NamePress>
         )
         const row = tendyRowOf(live.data, live.now, tendy.id)
-        const opens = kept(props.children, More).map((more): Opened => ({ word: more.props.word, glyph: more.props.glyph, waits: waitsHeldBy(live, offered, more.props.children, kept), held: held(more.props.children) ?? <Nothing /> }))
+        const opens = kept(props.children, More).filter((more) => isHeldShown(live, offered, more.props.children, kept)).map((more): Opened => ({ word: more.props.word, glyph: more.props.glyph, waits: waitsHeldBy(live, offered, more.props.children, kept), held: held(more.props.children) ?? <Nothing /> }))
         return (
           <Strip live={live} tendy={tendy.id} row={row} name={line.name} home={!isName} opens={opens} answered={{ word: ANSWERED, glyph: "clock", waits: 0, held: <AnsweredHeld live={live} tendy={tendy} /> }} beside={held(props.children.filter((child) => !isMore(child)))}>
             <div data-head-identity="" className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 touch:col-start-1 touch:grid touch:min-w-0 touch:grid-cols-[auto_minmax(0,1fr)] touch:items-center touch:gap-x-3 touch:gap-y-0.5">

@@ -44,7 +44,7 @@ test("an ask card says what waiting on it holds up and what changed in it last, 
   const view = render(<AskCard ask={CARD} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
   expect(view.getByText("Holds up: the rate limiter and the plans page.")).toBeTruthy()
   expect(view.getByText("Changed 10m ago: a cap per user was measured too costly, so a cap per plan replaces it.")).toBeTruthy()
-  fireEvent.click(view.getByRole("button", { name: /Per plan/ }))
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
   expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
 })
 
@@ -52,12 +52,12 @@ test("every option of a Tendy's question has its own words field, words typed un
   const acts: Act[] = []
   const eachOption: AskView = { ...CARD, questions: CARD.questions.map((one) => ({ ...one, ownWords: "each option" })) }
   const view = render(<AskCard ask={eachOption} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
-  const glyphs = () => ["Per endpoint", "Per plan"].map((label) => view.getByRole("button", { name: new RegExp(label) }).querySelector("[data-glyph]")?.getAttribute("data-glyph"))
+  const glyphs = () => ["Per endpoint", "Per plan"].map((label) => view.getByRole("radio", { name: new RegExp(label) }).querySelector("[data-glyph]")?.getAttribute("data-glyph"))
   expect(view.getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Your words on Per endpoint", "Your words on Per plan"])
   expect(glyphs()).toEqual(["circle", "circle"])
   fireEvent.change(view.getByRole("textbox", { name: "Your words on Per plan" }), { target: { value: "and the free plan gets half" } })
   expect(glyphs()).toEqual(["circle", "send"])
-  fireEvent.click(view.getByRole("button", { name: /Per plan/ }))
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
   expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"], words: "and the free plan gets half" }] }])
 })
 
@@ -84,7 +84,7 @@ test("on a card of several questions, words written under an option pick it, and
   const second = { key: "cap-1", words: "Who reviews it?", options: [{ key: "A", label: "Fern", consequence: "", lean: false }, { key: "B", label: "Moss", consequence: "", lean: true }], several: false, ownWords: "each option" as const, asides: "none" as const, settings: null }
   const two: AskView = { ...CARD, sendsOnPick: false, questions: [{ ...CARD.questions[0]!, ownWords: "each option" }, second] }
   const view = render(<AskCard ask={two} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
-  fireEvent.click(view.getByRole("button", { name: /Per endpoint/ }))
+  fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
   fireEvent.change(view.getByRole("textbox", { name: "Your words on Moss" }), { target: { value: "after lunch" } })
   fireEvent.keyDown(view.getByRole("textbox", { name: "Your words on Moss" }), { key: "Enter" })
   expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }, { kind: "picked", labels: ["Moss"], words: "after lunch" }] }])
@@ -113,11 +113,11 @@ test("an ask past its time says on its card how far past it is", () => {
 test("a card whose question changed starts its picks over and keeps the words being typed", () => {
   const several: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, several: true, ownWords: "shown" })) }
   const view = render(<AskCard ask={several} onAct={() => {}} opens={false} rows={null} />)
-  fireEvent.click(view.getByRole("button", { name: /Per endpoint/ }))
+  fireEvent.click(view.getByRole("checkbox", { name: /Per endpoint/ }))
   fireEvent.change(view.getByRole("textbox"), { target: { value: "per endpoint, but only for writes" } })
-  expect(view.getByRole("button", { name: /Per endpoint/ }).getAttribute("aria-pressed")).toBe("true")
+  expect(view.getByRole("checkbox", { name: /Per endpoint/ }).getAttribute("aria-checked")).toBe("true")
   view.rerender(<AskCard ask={{ ...several, version: 4 }} onAct={() => {}} opens={false} rows={null} />)
-  expect([view.getByRole("button", { name: /Per endpoint/ }).getAttribute("aria-pressed"), (view.getByRole("textbox") as HTMLInputElement).value]).toEqual(["false", "per endpoint, but only for writes"])
+  expect([view.getByRole("checkbox", { name: /Per endpoint/ }).getAttribute("aria-checked"), (view.getByRole("textbox") as HTMLInputElement).value]).toEqual(["false", "per endpoint, but only for writes"])
 })
 
 test("a card whose questions moved keeps the words under each option with its own question, and a question new at that place starts with none", () => {
@@ -228,10 +228,50 @@ test("a question's lines after its first stand under the card's title as words o
 
 test("an ask distinguishes an unpicked choice, the current pick and the action that sends it", () => {
   const view = render(<AskCard ask={{ ...CARD, sendsOnPick: false }} onAct={() => {}} opens={false} rows={null} />)
-  const pick = view.getByRole("button", { name: /Per plan/ })
+  const pick = view.getByRole("radio", { name: /Per plan/ })
   expect(pick.classList.contains("bg-control")).toBe(true)
   fireEvent.click(pick)
-  expect(pick.getAttribute("aria-pressed")).toBe("true")
+  expect(pick.getAttribute("aria-checked")).toBe("true")
   expect(pick.className.split(" ")).toEqual(expect.arrayContaining(["bg-accent-wash", "ring-accent", "touch:min-h-11"]))
   expect(pick.classList.contains("bg-accent")).toBe(false)
+})
+
+test("in chat the option the asker leans to says so on screen and to a screen reader, as on the board", () => {
+  const view = render(<AskCard ask={CARD} onAct={() => {}} opens={false} rows={null} />)
+  const group = within(view.getByRole("radiogroup", { name: "Cap per endpoint, or per plan?" }))
+  const leaned = group.getByRole("radio", { name: "B Per plan" })
+  expect([group.getAllByRole("radio").map((one) => one.getAttribute("aria-checked")), group.queryAllByRole("button").length]).toEqual([["false", "false"], 0])
+  expect([view.getAllByText("Linden would take this one.").length, leaned.getAttribute("aria-describedby") === null, group.getByRole("radio", { name: "A Per endpoint" }).getAttribute("aria-describedby")]).toEqual([1, false, null])
+  expect(document.getElementById(leaned.getAttribute("aria-describedby")!)!.textContent).toBe("Linden would take this one.")
+})
+
+test("in chat what an option leads to stays on its option as words and as its description", () => {
+  const leading: AskView = { ...CARD, questions: [{ ...CARD.questions[0]!, options: [{ key: "A", label: "Per endpoint", consequence: "Each route gets its own limit.", lean: false }, CARD.questions[0]!.options[1]!] }] }
+  const view = render(<AskCard ask={leading} onAct={() => {}} opens={false} rows={null} />)
+  const option = view.getByRole("radio", { name: "A Per endpoint" })
+  expect([option.textContent!.includes("Each route gets its own limit."), document.getElementById(option.getAttribute("aria-describedby")!)!.textContent, option.hasAttribute("title")]).toEqual([true, "Each route gets its own limit.", false])
+})
+
+test("a single click on a chat option that sends on pick still answers once, and the other options wait while it sends", () => {
+  const acts: Act[] = []
+  const view = render(<AskCard ask={CARD} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
+  fireEvent.click(view.getByRole("radio", { name: "A Per endpoint" }))
+  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }] }])
+})
+
+test("a several-pick question in chat offers checkboxes in a group", () => {
+  const several: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, several: true })) }
+  const view = render(<AskCard ask={several} onAct={() => {}} opens={false} rows={null} />)
+  const group = within(view.getByRole("group", { name: "Cap per endpoint, or per plan?" }))
+  fireEvent.click(group.getByRole("checkbox", { name: "A Per endpoint" }))
+  fireEvent.click(group.getByRole("checkbox", { name: "B Per plan" }))
+  expect(group.getAllByRole("checkbox").map((one) => one.getAttribute("aria-checked"))).toEqual(["true", "true"])
+})
+
+test("a chat question's own-words field sits right under its options, inside the question, not after the card's sends", () => {
+  const shown: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, ownWords: "shown" })) }
+  const view = render(<AskCard ask={shown} onAct={() => {}} opens={false} rows={null} />)
+  const question = view.container.querySelector<HTMLElement>("[data-ask-question]")!
+  const field = view.getByRole("textbox")
+  expect([question.contains(field), field.previousElementSibling?.querySelector('[role="radiogroup"]') !== null, field.className.split(" ").some((one) => /^mt-/.test(one))]).toEqual([true, true, false])
 })

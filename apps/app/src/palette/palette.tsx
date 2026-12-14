@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import type { ListedSetting, TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME } from "../../../../packages/view/src/index"
 import { machineHeadingOf, THIS_MACHINE_WORDS } from "../../../../packages/view/src/machines"
 import type { Offered } from "../../../../packages/view/src/offered"
-import type { PaletteRow, PaletteSection, PaletteSetting, PaletteView } from "../../../../packages/view/src/palette"
+import { EVERY_SETTING, withDeviceSettings, type DeviceSettings, type PaletteRow, type PaletteSection, type PaletteSetting, type PaletteView } from "../../../../packages/view/src/palette"
 import { labelParts, searchScorer, type LabelPart } from "../../../../packages/view/src/search-match"
 import type { Layout } from "../screen/screen"
 import type { IconName } from "../kit/icons"
+import { ReachContext } from "../kit/offered"
 import { Palette } from "../kit/palette"
 import { Kbd } from "../kit/primitives"
 import { usePointerMoves } from "../kit/use-pointer-moves"
@@ -123,6 +124,12 @@ export const useSettingsWhileOpen = (client: Client, home: TendyId, open: boolea
   return settings
 }
 
+const useDeviceSettings = (): DeviceSettings => {
+  const reach = useContext(ReachContext)
+  if (reach === null || reach.settings.kind === "every") return EVERY_SETTING
+  return { kind: "own", title: reach.settings.phone.words.title, native: reach.native.kind === "native" }
+}
+
 type Entry = { readonly kind: "row"; readonly row: PaletteRow } | { readonly kind: "command"; readonly row: CommandRow }
 
 export function JumpPalette({
@@ -152,7 +159,8 @@ export function JumpPalette({
   const pointer = usePointerMoves()
   const reveal = useRef<string | null>(null)
   const revealedQuery = useRef(query)
-  const ordered = useOrderWhileOpen(view.sections, query)
+  const device = useDeviceSettings()
+  const ordered = useOrderWhileOpen(withDeviceSettings(view, query, device).sections, query)
   const actions = new Set(ordered.flatMap((section) => section.rows.map((row) => row.label)))
   const commands = shellRows(query, { layout, offered }).filter((row) => !actions.has(row.label))
   const flat: readonly Entry[] = [...ordered.flatMap((section) => section.rows.map((row): Entry => ({ kind: "row", row }))), ...commands.map((row): Entry => ({ kind: "command", row }))]

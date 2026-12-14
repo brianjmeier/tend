@@ -199,7 +199,7 @@ describe("starting a Tendy where no tab strip is drawn", () => {
     pageAt(layout, opening, listed(fixture()), fakeScroll(), { "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) })
     await act(async () => frame())
     await act(async () => void fireEvent.keyDown(document.body, { key: "n", metaKey: true }))
-    const sheet = await within(document.body).findByRole("dialog", { name: "Start a Tendy in Home" })
+    const sheet = await within(document.body).findByRole("region", { name: "Start a Tendy in Home" })
     fireEvent.input(within(sheet).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(sheet).getByRole("button", { name: /^Start/ })))
     expect(tabsOf(workspaceRead(kept.at(-1)!)!)).toEqual([{ kind: "tendy", tendy: SPROUT }])

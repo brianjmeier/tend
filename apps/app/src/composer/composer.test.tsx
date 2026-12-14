@@ -71,7 +71,7 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
         onPutBack={() => {}}
         printLine={printLine}
         forks={FORKS_CLOSED}
-        garden={{ name: "Moss", tend: () => gardened.push("tend"), start: () => gardened.push("start"), escStops: true }}
+        garden={{ move: null, name: "Moss", tend: () => gardened.push("tend"), start: () => gardened.push("start"), escStops: true }}
       />
     )
   }
@@ -494,7 +494,7 @@ const menuing = (working: boolean, first: string) => {
         onPutBack={() => {}}
         printLine={NO_PRINT_LINE}
         forks={FORKS_CLOSED}
-        garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}
+        garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
       />
     )
   }
@@ -675,7 +675,7 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
           onPutBack={() => {}}
           printLine={NO_PRINT_LINE}
           forks={forks}
-          garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}
+          garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
         />
       )
     }
@@ -752,7 +752,7 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
           onPutBack={() => {}}
           printLine={NO_PRINT_LINE}
           forks={FORKS_CLOSED}
-          garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}
+          garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
         />
       )
     }
@@ -761,5 +761,63 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
     fireEvent.change(field, { target: { value: "dust the shelf" } })
     fireEvent.keyDown(field, { key: "Enter" })
     expect(sent).toEqual(["dust the shelf"])
+  })
+})
+
+describe("a shared draft in the box", () => {
+  const sharing = (busy: boolean) => {
+    const pressed: string[] = []
+    const shared = { id: "share-1", text: "a link to keep", files: [], busy, status: null, failure: null, delivered: false, edit: () => {}, remove: () => {}, send: () => pressed.push("send"), discard: () => pressed.push("discard"), later: () => pressed.push("later") }
+    const view = render(
+      <Composer
+        shared={shared}
+        platform="other"
+        placeholder="Message…"
+        draft=""
+        onDraft={() => {}}
+        working={false}
+        route={NO_ROUTE}
+        routing={{ open: false, drops: (press) => press }}
+        routeRefusal={null}
+        stop={NOT_STOPPING}
+        carryOn={NO_CARRY_ON}
+        commands={{ tend: [], program: [], foot: null }}
+        tendies={[]}
+        own="t-own"
+        onSend={() => {}}
+        onBox={() => false}
+        stash={[]}
+        onRestore={() => {}}
+        onDiscard={() => {}}
+        onStop={null}
+        files={NO_FILES}
+        onAttach={null}
+        onFiles={null}
+        onRemove={() => {}}
+        cards={[]}
+        onPutBack={() => {}}
+        printLine={NO_PRINT_LINE}
+        forks={FORKS_CLOSED}
+        garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
+      />,
+      { wrapper: Timed },
+    )
+    return { view, pressed }
+  }
+
+  test("Later and Discard say their words beside their glyphs, a finger's height on touch, keep the draft in the box, and each does its own job", () => {
+    const { view, pressed } = sharing(false)
+    const later = view.getByRole("button", { name: "Later" })
+    const discard = view.getByRole("button", { name: "Discard" })
+    fireEvent.click(later)
+    fireEvent.click(discard)
+    expect([later.textContent, discard.textContent, [later, discard].map((press) => press.querySelector("svg") !== null && press.classList.contains("touch:min-h-11")), (view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value, pressed]).toEqual(["Later", "Discard", [true, true], "a link to keep", ["later", "discard"]])
+  })
+
+  test("while the draft is busy, Later and Discard stay in place but do nothing", () => {
+    const { view, pressed } = sharing(true)
+    const presses = ["Later", "Discard"].map((name) => view.getByRole("button", { name }))
+    presses.forEach((press) => fireEvent.click(press))
+    expect([presses.map((press) => press.getAttribute("aria-disabled")), pressed]).toEqual([["true", "true"], []])
   })
 })

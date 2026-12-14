@@ -29,10 +29,27 @@ const read = (value: DaemonReport): Reading => ({ kind: "read", report: value })
 describe("the health page's words", () => {
   test("this machine comes first, then every other, each by its name", () => {
     const shown = healthView([DEVBOX, HERE], [], new Map(), named, NOW, BERLIN)
-    expect(shown.map((one) => [one.name, one.here, one.body.kind])).toEqual([
-      ["the machine you sit at", true, "reading"],
-      ["devbox", false, "reading"],
+    expect(shown.map((one) => [one.name, one.body.kind])).toEqual([
+      ["the machine you sit at", "reading"],
+      ["devbox", "reading"],
     ])
+  })
+
+  test("each machine leads with its standing in words: healthy, needing attention with how many problems, not connected, or still reading", () => {
+    const trying: MachineEntry = { kind: "notConnected", machine: "attic", lastConnected: null, reach: { kind: "trying" }, redials: true }
+    const failing = [group("reading the gauge failed", "the gauge", 1, "2026-11-19T12:40:00.000Z", "2026-11-19T12:40:00.000Z"), group("carrying mail failed", "carrying mail", 2, "2026-11-19T12:40:00.000Z", "2026-11-19T12:41:00.000Z")]
+    const standings = (reads: ReadonlyMap<string, Reading>) => healthView([HERE, DEVBOX, trying], [], reads, named, NOW, BERLIN).map((one) => one.standing)
+    expect(standings(new Map([["local", read(report([STARTED]))], ["devbox", read(report(failing))]]))).toEqual([
+      { tone: "fine", words: "Healthy" },
+      { tone: "needs", words: "Needs attention: 2 problems" },
+      { tone: "needs", words: "Not connected" },
+    ])
+    expect(standings(new Map([["local", read(report(failing.slice(0, 1)))], ["devbox", { kind: "refused", why: "no answer" }]]))).toEqual([
+      { tone: "needs", words: "Needs attention: 1 problem" },
+      { tone: "needs", words: "Needs attention: its report could not be read" },
+      { tone: "needs", words: "Not connected" },
+    ])
+    expect(standings(new Map())[0]).toEqual({ tone: "off", words: "Reading its report" })
   })
 
   test("a report reads its build as it is, since when it runs and each phase of its start in the person's zone, and says so when nothing went wrong", () => {

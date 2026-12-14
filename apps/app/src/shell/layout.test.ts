@@ -116,6 +116,17 @@ describe("tabs", () => {
     expect(closedIn(home, home.focus, HOME)).toBe(home)
   })
 
+  test("closing a Tendy read from the Archive goes back to the Archive; one reached any other way still shows the first one left", () => {
+    const ARCHIVE: Subject = { kind: "archive" }
+    const read = steppedTo(opened(opened(workspaceOf([HOME], HOME), MOSS), ARCHIVE), FERN)
+    expect([shown(read), focus(read)]).toEqual([[["home", "tendy:moss", "archive", "tendy:fern"]], "tendy:fern"])
+    const back = closedIn(read, read.focus, FERN)
+    expect([shown(back), focus(back)]).toEqual([[["home", "tendy:moss", "archive"]], "archive"])
+    expect(focus(closedEverywhere(read, FERN))).toBe("archive")
+    const elsewhere = opened(opened(read, MOSS), FERN)
+    expect(focus(closedIn(elsewhere, elsewhere.focus, FERN))).toBe("home")
+  })
+
   test("next and previous step through the focused pane's tabs and wrap", () => {
     const open = opened(opened(workspaceOf([HOME], HOME), MOSS), FERN)
     expect(focus(tabStepped(open, 1))).toBe("home")

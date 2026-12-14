@@ -304,8 +304,8 @@ describe("the design's keys", () => {
     fireEvent.click(within(frameOf()).getAllByRole("button", { name: "Fold Juniper's bubble" })[0]!)
     expect(body().queryByRole("dialog", { name: "Talking to Juniper" })).toBeNull()
     await pressed("c", gardenOf())
-    expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
-    fireEvent.click(within(body().getByRole("dialog", { name: "Start a Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
+    expect(body().getByRole("region", { name: "Start a Tendy in Home" })).toBeDefined()
+    fireEvent.click(within(body().getByRole("region", { name: "Start a Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
     await pressed("/", gardenOf())
     expect(body().getByRole("dialog", { name: "Jump to a garden, a Tendy or a setting" })).toBeDefined()
     await pressed("Escape", body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" }))
@@ -853,15 +853,15 @@ describe("the design's keys", () => {
       written,
       value: box.value,
       where: selected(),
-      opened: [body().queryByRole("dialog", { name: "Start a Tendy in Home" }), body().queryByRole("dialog", { name: "Tend" }), body().queryByRole("dialog", { name: "Jump to a garden, a Tendy or a setting" })],
+      opened: [body().queryByRole("region", { name: "Start a Tendy in Home" }), body().queryByRole("dialog", { name: "Tend" }), body().queryByRole("dialog", { name: "Jump to a garden, a Tendy or a setting" })],
       side: frameOf().querySelector("[data-side]")!.getAttribute("data-side"),
       focus: document.activeElement === box,
     }).toEqual({ written: LETTERS.map(() => true), value: "tcsrkl[/", where: "Home", opened: [null, null, null], side: "by width", focus: true })
     await pressed("Escape", box)
     expect([body().queryByRole("dialog", { name: "Talking to Juniper" }), document.activeElement?.getAttribute("aria-label")]).toEqual([null, "Say something to Juniper"])
     await pressed("c", document.activeElement!)
-    expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
-    fireEvent.click(within(body().getByRole("dialog", { name: "Start a Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
+    expect(body().getByRole("region", { name: "Start a Tendy in Home" })).toBeDefined()
+    fireEvent.click(within(body().getByRole("region", { name: "Start a Tendy in Home" })).getByRole("button", { name: /Cancel/ }))
     await pressed("t")
     expect([selected(), document.activeElement?.getAttribute("data-need")]).toEqual(["Home", "you"])
   })
@@ -960,7 +960,7 @@ describe("the toast's undo", () => {
     })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    const dialog = body().getByRole("region", { name: "Start a Tendy in Home" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Builder" })))
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
@@ -988,7 +988,7 @@ describe("the toast's undo", () => {
     await talkedTo(WREN)
     const card = await waitFor(() => askIn(ask.id) as HTMLElement)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "B Per plan" }))
       await frame()
     })
     await waitFor(() => expect(strip()?.textContent).toContain("You answered Linden."))
@@ -1007,7 +1007,7 @@ describe("the toast's undo", () => {
     await talkedTo(WREN)
     const card = await waitFor(() => askIn(ask.id) as HTMLElement)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "B Per plan" }))
       await frame()
     })
     await waitFor(() => expect(strip()?.textContent).toContain("You answered Linden."))
@@ -1739,7 +1739,7 @@ describe("an ask Safety's refusal raised", () => {
     const body = card().querySelector("[data-ask-why]")
     expect([card().querySelector("p")?.textContent, body?.textContent, body?.className.includes("whitespace-pre-wrap")]).toEqual(['Safety refused "make deploy-docs": let it run?', CONTEXT, true])
     await act(async () => {
-      fireEvent.click(within(card()).getByRole("button", { name: "A · Allow once" }))
+      fireEvent.click(within(card()).getByRole("radio", { name: "A Allow once" }))
       await frame()
     })
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: "ask-refused", version: 1, replies: [{ kind: "picked", labels: ["Allow once"], words: "" }] }])
@@ -1751,11 +1751,11 @@ describe("an ask Safety's refusal raised", () => {
     await talkedTo(MOSS)
     await waitFor(() => card())
     await act(async () => {
-      fireEvent.click(within(card()).getByRole("button", { name: "B · Always allow" }))
+      fireEvent.click(within(card()).getByRole("radio", { name: "B Always allow" }))
       await frame()
     })
     await waitFor(() => expect(strip()!.textContent).toContain(words))
-    expect((within(card()).getByRole("button", { name: "A · Allow once" }) as HTMLButtonElement).disabled).toBe(false)
+    expect((within(card()).getByRole("radio", { name: "A Allow once" }) as HTMLButtonElement).disabled).toBe(false)
   })
 })
 
@@ -1952,7 +1952,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
       terminal: within(cluster).queryByRole("button", { name: "Open terminal" }) !== null,
       outside: [...main().querySelectorAll("button")].filter((press) => !cluster.contains(press) && /^(Open terminal|Details|Change the repository|Choose a repository)/.test(press.textContent!.trim())).length,
       details: body().queryByRole("menuitem", { name: /^Details/ }) !== null,
-    }).toEqual({ say: [null, null], chip: true, terminal: true, outside: 0, details: true })
+    }).toEqual({ say: [null, null], chip: true, terminal: true, outside: 0, details: false })
   })
 
   test("the line the Tendy last said shows nowhere in its garden outside its transcript, with the bubble folded or open", async () => {
@@ -2241,7 +2241,7 @@ describe("a Tendy on a linked machine", () => {
     mountedIn(ALDER, { stream: [{ ...held, machineRoles: held.machineRoles.map((one) => (one.machine === "local" ? { ...one, roles: [...one.roles, WEEDER] } : one)) }] })
     await waitFor(() => expect(headChip()).not.toBeNull())
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Alder" })
+    const dialog = body().getByRole("region", { name: "Start a Tendy in Alder" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     const offered = body().getAllByRole("menuitem").map((item) => item.textContent)
     expect([offered.includes("Loam sifter"), offered.includes("Bramble weeder")]).toEqual([true, false])
@@ -2253,7 +2253,7 @@ describe("a Tendy on a linked machine", () => {
     mountedIn(ALDER, { stream: [{ ...held, machineRoles: held.machineRoles.map((one) => (one.machine === "devbox" ? { ...one, roles: [...one.roles, DIGGER] } : one)) }] })
     await waitFor(() => expect(headChip()).not.toBeNull())
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Alder" })
+    const dialog = body().getByRole("region", { name: "Start a Tendy in Alder" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Root digger" })))
     fireEvent.click(within(dialog).getByRole("button", { name: "Choose a repository" }))
@@ -2274,12 +2274,12 @@ describe("a Tendy on a linked machine", () => {
     })
     await waitFor(() => expect(headChip()).not.toBeNull())
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Bracken" })
+    const dialog = body().getByRole("region", { name: "Start a Tendy in Bracken" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Root digger" })))
     const picked = async () => {
       fireEvent.click(within(dialog).getByRole("button", { name: /^(Choose a repository|Change)$/ }))
-      const option = await waitFor(() => body().getAllByRole("option").find((one) => !(one.textContent ?? "").startsWith("Up to"))!)
+      const option = await waitFor(() => within(document.querySelector<HTMLElement>("[data-folder-picker]")!).getAllByRole("option").find((one) => !(one.textContent ?? "").startsWith("Up to"))!)
       const listedFirst = option.textContent
       await act(async () => fireEvent.click(option))
       const picker = document.querySelector<HTMLElement>("[data-folder-picker]")!

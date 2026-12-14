@@ -90,11 +90,19 @@ const settled = (workspace: Workspace, panes: Panes | null, focus: PaneId): Work
 
 const editing = (workspace: Workspace, edit: Edit, focus: PaneId): Workspace => settled(workspace, rebuilt(workspace.panes, edit), focus)
 
+const ARCHIVE: Subject = { kind: "archive" }
+
+const shownAfterClosing = (leaf: Leaf, tabs: readonly Subject[]): Subject => {
+  const cameFrom = leaf.trail.entries[leaf.trail.at - 1]
+  if (cameFrom !== undefined && sameTab(cameFrom, ARCHIVE) && tabs.some((each) => sameTab(each, ARCHIVE))) return cameFrom
+  return tabs[0]!
+}
+
 const withoutTab = (leaf: Leaf, tab: Subject): Leaf | null => {
   if (!holds(leaf, tab)) return leaf
   const tabs = leaf.tabs.filter((each) => !sameTab(each, tab))
   if (tabs.length === 0) return null
-  return { ...leaf, tabs, active: sameTab(leaf.active, tab) ? tabs[0]! : leaf.active }
+  return { ...leaf, tabs, active: sameTab(leaf.active, tab) ? shownAfterClosing(leaf, tabs) : leaf.active }
 }
 
 const placed = (leaf: Leaf, tab: Subject, before: Subject | null): Leaf => {

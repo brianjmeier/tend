@@ -145,6 +145,11 @@ const pasted = (link: string): void => {
   fireEvent.submit(field.form!)
 }
 
+const forgetConfirmed = (): void => {
+  fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+  fireEvent.click(within(body().getByRole("alertdialog")).getByRole("button", { name: "Forget pairing" }))
+}
+
 describe("the phone with no pairing", () => {
   test("shows the pairing screen: what to do on the computer and with the camera, and a field for a link; nothing is dialled", async () => {
     const { fake } = await mounted(false)
@@ -324,11 +329,32 @@ describe("the phone with no pairing", () => {
     expect(fake.lines.dialed()).toEqual([])
   })
 
-  test("pasted words that are not a pairing link are said, with what to do next", async () => {
-    await mounted(false)
-    fireEvent.change(body().getByRole("textbox", { name: "Or paste the pairing link" }), { target: { value: "https://example.com" } })
+  const field = () => body().getByRole("textbox", { name: "Or paste the pairing link" }) as HTMLInputElement
+
+  const fieldError = () => {
+    const input = field()
+    return { said: body().getAllByRole("alert").map((one) => one.textContent), describes: document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent ?? null, invalid: input.getAttribute("aria-invalid"), focused: document.activeElement === input }
+  }
+
+  test("pasted words that are not a pairing link are said once, beside the field, which takes the focus back; nothing is dialled", async () => {
+    const { fake } = await mounted(false)
+    fireEvent.change(field(), { target: { value: "https://example.com" } })
     fireEvent.click(body().getByRole("button", { name: "Pair" }))
-    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("That is not a pairing link. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone."))
+    expect([fieldError(), fake.lines.dialed()]).toEqual([{ said: ["That is not a pairing link. It starts with tend://pair."], describes: "That is not a pairing link. It starts with tend://pair.", invalid: "true", focused: true }, []])
+  })
+
+  test("pressing Pair with the field empty asks for the link beside the field, and typing again clears it", async () => {
+    await mounted(false)
+    fireEvent.click(body().getByRole("button", { name: "Pair" }))
+    expect(fieldError()).toEqual({ said: ["Paste the link first."], describes: "Paste the link first.", invalid: "true", focused: true })
+    fireEvent.change(field(), { target: { value: "t" } })
+    expect([body().queryByRole("alert"), field().getAttribute("aria-invalid"), field().hasAttribute("aria-describedby")]).toEqual([null, "false", false])
+  })
+
+  test("a pasted link too long to be a pairing link is said beside the field", async () => {
+    const { daemon } = await mounted(false)
+    pasted(tooLong(daemon.link))
+    expect(fieldError().said).toEqual(["That is too long to be a pairing link."])
   })
 
   test("a code the computer refuses is said in the computer's words, and the screen stays for another try", async () => {
@@ -485,6 +511,9 @@ describe("the phone with a pairing", () => {
     await waitFor(() => expect(body().getByRole("heading", { level: 1 }).textContent).toBe("The relay cannot be reached"))
     expect(body().getAllByRole("button").map((press) => press.textContent)).toEqual(["Try now", "Forget this pairing"])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    fireEvent.click(within(body().getByRole("alertdialog", { name: "Forget the pairing on iPhone?" })).getByRole("button", { name: "Cancel" }))
+    expect([keep.text() !== null, body().queryByText(PHONE_WORDS.leaving)]).toEqual([true, null])
+    forgetConfirmed()
     await waitFor(() => expect(body().getByText(PHONE_WORDS.leaving)).toBeDefined())
     act(() => fake.clock.advance(UNPAIR_MS))
     await waitFor(() => expect(body().getByRole("status").textContent).toBe(UNCONFIRMED))
@@ -500,9 +529,7 @@ describe("the phone with a pairing", () => {
 })
 
 describe("this phone in settings", () => {
-  test("names the phone and its relay, and forgetting the pairing is one press that says it is asking the computer while it asks", async () => {
-    const forgot: string[] = []
-    const asked = Promise.withResolvers<void>()
+  const forgetting = (forgot: string[], asked: Promise<void>) =>
     render(
       <ThisPhoneSection
         phone={{
@@ -511,15 +538,34 @@ describe("this phone in settings", () => {
           words: PHONE_WORDS,
           forget: () => {
             forgot.push("forgot")
-            return asked.promise
+            return asked
           },
         }}
       />,
     )
+
+  test("forgetting asks first, named for the phone, with what it ends, and lands on Cancel; Cancel and Escape forget nothing", async () => {
+    const forgot: string[] = []
+    forgetting(forgot, new Promise(() => {}))
+    const press = body().getByRole("button", { name: "Forget this pairing" })
+    fireEvent.click(press)
+    const dialog = body().getByRole("alertdialog", { name: "Forget the pairing on iPhone?" })
+    expect(dialog.textContent).toContain("This phone stops reaching the computer, and the computer is asked to remove it from its list. To use Tend here again, pair with a new code from the computer.")
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" })))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    fireEvent.click(press)
+    fireEvent.keyDown(body().getByRole("alertdialog"), { key: "Escape" })
+    expect([forgot, body().queryByRole("alertdialog"), body().queryByRole("status"), (press as HTMLButtonElement).disabled]).toEqual([[], null, null, false])
+  })
+
+  test("names the phone and its relay, and forgetting the pairing once confirmed says it is asking the computer while it asks", async () => {
+    const forgot: string[] = []
+    const asked = Promise.withResolvers<void>()
+    forgetting(forgot, asked.promise)
     expect([body().getByText("iPhone"), body().getByText("https://relay.test")].length).toBe(2)
     expect(body().queryByText(STAYS_LISTED)).toBeNull()
-    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
-    expect([forgot, body().getByRole("status").textContent, (body().getByRole("button", { name: "Forget this pairing" }) as HTMLButtonElement).disabled]).toEqual([["forgot"], "Asking the computer to remove this phone from its list.", true])
+    forgetConfirmed()
+    expect([forgot, body().getByRole("status").textContent, (body().getByRole("button", { name: "Forget this pairing" }) as HTMLButtonElement).disabled, body().queryByRole("alertdialog")]).toEqual([["forgot"], "Asking the computer to remove this phone from its list.", true, null])
     await act(async () => asked.resolve())
   })
 })
@@ -555,7 +601,7 @@ describe("an iPad", () => {
     keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPad" })
     render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPad", device: "iPad" }} links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={thisPhoneGarden} />)
     await waitFor(() => expect(body().getByRole("button", { name: "Forget this pairing" })).toBeDefined())
-    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    forgetConfirmed()
     expect([document.querySelector("[data-this-phone]")?.getAttribute("aria-label"), body().getByRole("status").textContent]).toEqual(["This iPad", "Asking the computer to remove this iPad from its list."])
   })
 })
@@ -563,28 +609,28 @@ describe("an iPad", () => {
 describe("a phone that forgets its pairing", () => {
   test("asks the computer to remove it first; when the computer answers, the phone forgets and the pairing screen says nothing of the computer's list", async () => {
     const { daemon, keep } = await leaving(UNPAIRED, [])
-    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    forgetConfirmed()
     await waitFor(() => expect(body().getByRole("heading", { name: "Pair this phone with Tend" })).toBeDefined())
     expect([daemon.asked.map((one) => one.path).filter((path) => path !== "/v1/health"), keep.text(), body().queryByRole("status"), body().queryByRole("alert")]).toEqual([["/v1/rpc/phone.unpair"], null, null, null])
   })
 
   test("when the computer says this phone's pairing was already revoked, the phone forgets and says nothing of the computer's list", async () => {
     const { keep } = await leaving({ "phone.unpair": () => failed(401, "unauthorized", PHONE_REVOKED) }, [])
-    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    forgetConfirmed()
     await waitFor(() => expect(body().getByRole("heading", { level: 1 }).textContent).toBe("Pair this phone with Tend"))
     expect([keep.text(), body().queryByRole("status"), body().queryByRole("alert")]).toEqual([null, null, null])
   })
 
   test("when the computer refuses for another reason, the phone still forgets, and says the computer may still list it", async () => {
     const { keep } = await leaving({ "phone.unpair": () => failed(500, "machine", "the disk is full") }, [])
-    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    forgetConfirmed()
     await waitFor(() => expect(body().getByRole("status").textContent).toBe(UNCONFIRMED))
     expect([keep.text(), body().getByRole("heading", { level: 1 }).textContent]).toEqual([null, "Pair this phone with Tend"])
   })
 
   test("when the computer does not answer, the phone forgets once the clock runs out, and says the computer may still list it", async () => {
     const { fake, daemon, keep } = await leaving(UNPAIRED, ["phone.unpair"])
-    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    forgetConfirmed()
     await waitFor(() => expect(daemon.asked.map((one) => one.path)).toContain("/v1/rpc/phone.unpair"))
     expect(keep.text()).not.toBeNull()
     act(() => fake.clock.advance(UNPAIR_MS))
@@ -809,7 +855,7 @@ describe("settings on the phone", () => {
     )
     expect([body().queryByRole("navigation", { name: "Settings sections" }), body().queryByText("Appearance"), body().getByRole("region", { name: "This phone" }).textContent?.includes("iPhone")]).toEqual([null, null, true])
     expect([body().queryByRole("region", { name: "Sign-ins" }), body().queryByRole("region", { name: "Fallbacks" }), document.querySelector("[data-fallback-map]")]).toEqual([null, null, null])
-    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    forgetConfirmed()
     expect([forgot, client.calls]).toEqual([["forgot"], []])
   })
 

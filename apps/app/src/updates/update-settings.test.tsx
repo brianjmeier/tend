@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { manualClock } from "../../../../packages/world/src/fake"
 import { BUILDS_EVERY_MS, BuildsGate, UpdateSettings, UpdateSlot } from "./update-settings"
 import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates"
+import { pressClass } from "../kit/primitives"
 
 afterEach(cleanup)
 
@@ -128,18 +129,35 @@ test("the panel names the kept previous build, with no press to go back to it", 
 
 test("the board's slot shows the row's words and stays empty while nothing waits", async () => {
   const world = fixture(staged)
-  const view = render(
-    <>
-      <UpdateSlot port={world.port} daemon="up" />
-      <UpdateSettings port={world.port} machines={null} />
-    </>,
-  )
-  await waitFor(() => expect(view.getAllByText("alpha.86 ready")).toHaveLength(2))
-  expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 ready")
+  const view = render(<UpdateSlot port={world.port} daemon="up" />)
+  await waitFor(() => expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 ready"))
   world.emit(waiting)
   await waitFor(() => expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 waits: 1 Tendy at work"))
   world.emit({ ...idle, revision: 11 })
   await waitFor(() => expect(view.queryByRole("status", { name: "Update" })).toBeNull())
+})
+
+test("a failed download offers one Retry: the Updates row's while Settings shows it, the board's slot's once Settings is gone", async () => {
+  const failedDownload: UpdateSnapshot = { ...idle, phase: "failed", token: null, message: "Could not download alpha.86: the connection dropped." }
+  const world = fixture(failedDownload)
+  const both = (settings: boolean) => (
+    <>
+      <UpdateSlot port={world.port} daemon="up" />
+      {settings ? <UpdateSettings port={world.port} machines={null} /> : null}
+    </>
+  )
+  const view = render(both(true))
+  await view.findByText("Tend alpha.85")
+  await waitFor(() => expect(view.getAllByRole("button", { name: "Retry" })).toHaveLength(1))
+  const updates = view.getByRole("region", { name: "Updates" })
+  expect([within(updates).getAllByRole("button", { name: "Retry" }).length, view.queryByRole("status", { name: "Update" }), view.getAllByText(failedDownload.message!).length]).toEqual([1, null, 1])
+  expect(within(updates).getByRole("button", { name: "Retry" }).className).toBe(pressClass("primary"))
+  fireEvent.click(view.getByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(world.calls).toEqual(["retry"]))
+  world.emit(failedDownload)
+  view.rerender(both(false))
+  const slot = await view.findByRole("status", { name: "Update" })
+  expect([within(slot).getAllByRole("button", { name: "Retry" }).length, view.getAllByRole("button", { name: "Retry" }).length]).toEqual([1, 1])
 })
 
 test("a build on its way shows its progress in the settings row and nothing on the board's slot", async () => {

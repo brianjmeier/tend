@@ -1,5 +1,6 @@
 import { machineStartWords, type BuildId, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { buildWords } from "../../../../../../packages/view/src/machines"
+import type { StatusTone } from "../../../kit/status"
 import { stoppedWords } from "../../../reach/away"
 import type { ReportAnswer } from "../../acts"
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time"
@@ -16,7 +17,9 @@ export type HealthBody =
   | { readonly kind: "refused"; readonly words: string }
   | { readonly kind: "report"; readonly build: string; readonly since: string; readonly started: string; readonly phases: readonly PhaseLine[]; readonly trouble: readonly TroubleLine[] }
 
-export type MachineHealth = { readonly machine: string; readonly name: string; readonly here: boolean; readonly body: HealthBody }
+export type Standing = { readonly tone: StatusTone; readonly words: string }
+
+export type MachineHealth = { readonly machine: string; readonly name: string; readonly standing: Standing; readonly body: HealthBody }
 
 export const NOTHING_WRONG = "Nothing has gone wrong since it started."
 
@@ -70,6 +73,16 @@ const bodyOf = (entry: MachineEntry, link: MachineLink | null, reading: Reading,
   return reportBody(reading.report, here, now, viewer)
 }
 
+const problemsWords = (count: number): string => (count === 1 ? "1 problem" : `${count} problems`)
+
+const standingOf = (body: HealthBody): Standing => {
+  if (body.kind === "reading") return { tone: "off", words: "Reading its report" }
+  if (body.kind === "out") return { tone: "needs", words: "Not connected" }
+  if (body.kind === "refused") return { tone: "needs", words: "Needs attention: its report could not be read" }
+  if (body.trouble.length === 0) return { tone: "fine", words: "Healthy" }
+  return { tone: "needs", words: `Needs attention: ${problemsWords(body.trouble.length)}` }
+}
+
 const READING: Reading = { kind: "reading" }
 
 const buildHere = (entries: readonly MachineEntry[], reads: ReadonlyMap<string, Reading>): BuildId | null => {
@@ -87,10 +100,8 @@ export const healthView = (
   viewer: ViewerClock,
 ): readonly MachineHealth[] => {
   const here = buildHere(entries, reads)
-  return inOrder(entries).map((entry) => ({
-    machine: entry.machine,
-    name: nameOf(entry.machine),
-    here: entry.kind === "here",
-    body: bodyOf(entry, links.find((link) => link.machine === entry.machine) ?? null, reads.get(entry.machine) ?? READING, here, now, viewer),
-  }))
+  return inOrder(entries).map((entry) => {
+    const body = bodyOf(entry, links.find((link) => link.machine === entry.machine) ?? null, reads.get(entry.machine) ?? READING, here, now, viewer)
+    return { machine: entry.machine, name: nameOf(entry.machine), standing: standingOf(body), body }
+  })
 }

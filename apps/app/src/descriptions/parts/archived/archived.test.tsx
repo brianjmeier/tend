@@ -21,6 +21,7 @@ import { pressesOf } from "../../acts"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
 import { clearedOf } from "./use-archive"
+import { ArchiveSearchKept, keptSearch } from "../../../archive/kept-search"
 
 afterEach(cleanup)
 
@@ -66,7 +67,49 @@ describe("the archive page", () => {
     expect(order()).toEqual(["t-clover"])
     search("zebra")
     expect(order()).toEqual([])
-    expect(document.querySelector("[data-empty-state]")).toBeNull()
+  })
+
+  test("a search says how many it found out of everything archived", async () => {
+    const { view } = await page(archivedFixture(), {})
+    expect(view.getByText("4 archived")).toBeDefined()
+    search("rounding")
+    expect(view.getByText("1 of 4 archived")).toBeDefined()
+  })
+
+  test("a search that finds nothing says so, and Clear search brings every row back with the search box in focus", async () => {
+    const { view } = await page(archivedFixture(), {})
+    search("zebra")
+    expect([view.getByRole("status").textContent, view.getByText("0 of 4 archived") !== null]).toEqual(["No archived Tendy matches “zebra”.", true])
+    expect(view.queryByText("Nothing archived")).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Clear search" }))
+    const box = view.getByRole("searchbox", { name: "Search the archive" }) as HTMLInputElement
+    expect([box.value, document.activeElement === box, order().length, view.queryByRole("button", { name: "Clear search" })]).toEqual(["", true, 4, null])
+  })
+
+  test("a search over an archive that holds nothing still says Nothing archived", async () => {
+    const { view } = await page([], {})
+    search("zebra")
+    expect([view.getByRole("status").textContent, view.queryByRole("button", { name: "Clear search" })]).toEqual(["Nothing archived", null])
+  })
+
+  test("the search and the chosen row are kept when the page is drawn again, as when coming back from reading a Tendy", async () => {
+    const kept = keptSearch()
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.archived": () => answered(archivedFixture()) } })
+    const drawn = () => (
+      <ArchiveSearchKept.Provider value={kept}>
+        <Harness client={client} data={fixture()} opened={[]} />
+      </ArchiveSearchKept.Provider>
+    )
+    const first = render(drawn())
+    await waitFor(() => expect(order().length).toBe(4))
+    search("l")
+    fireEvent.keyDown(first.getByRole("listbox", { name: "Archived" }), { key: "ArrowDown" })
+    const chosen = document.querySelector('[aria-selected="true"]')!.getAttribute("data-archive-row")
+    const shown = order()
+    first.unmount()
+    const again = render(drawn())
+    await waitFor(() => expect(order()).toEqual(shown))
+    expect([(again.getByRole("searchbox", { name: "Search the archive" }) as HTMLInputElement).value, document.querySelector('[aria-selected="true"]')!.getAttribute("data-archive-row")]).toEqual(["l", chosen])
   })
 
   test("with nothing archived it says so", async () => {
@@ -166,8 +209,8 @@ describe("the archive page", () => {
     expect(view.getByRole("alert").textContent).toContain("Clover is still being restored")
   })
 
-  test("arrows move the selection, Enter restores the selected row, and ⌘⌫ asks to delete it", async () => {
-    const { view, calls } = await page(archivedFixture(), { "tendies.restore": () => done("restored") })
+  test("arrows move the selection, Enter reads the selected row without restoring it, and ⌘⌫ asks to delete it", async () => {
+    const { view, calls, opened } = await page(archivedFixture(), { "tendies.restore": () => done("restored") })
     const list = view.getByRole("listbox", { name: "Archived" })
     expect(document.querySelector('[aria-selected="true"]')!.getAttribute("data-archive-row")).toBe("t-yarrow")
     fireEvent.keyDown(list, { key: "ArrowDown" })
@@ -175,7 +218,7 @@ describe("the archive page", () => {
     fireEvent.keyDown(list, { key: "Backspace", metaKey: true })
     fireEvent.click(within(view.getByRole("alertdialog", { name: "Clover" })).getByRole("button", { name: "Cancel" }))
     await act(async () => fireEvent.keyDown(list, { key: "Enter" }))
-    expect(calls("tendies.restore")).toEqual([{ tendy: CLOVER }])
+    expect([calls("tendies.restore"), opened]).toEqual([[], [CLOVER]])
   })
 
   test("opening the archive does not scroll a row into view until selection moves", async () => {
@@ -194,11 +237,11 @@ describe("the archive page", () => {
     }
   })
 
-  test("Enter on a line that was not kept restores nothing", async () => {
-    const { view, calls } = await page(archivedFixture(), {})
-    search("Bracken")
+  test("Enter in the search box reads the first match and restores nothing", async () => {
+    const { view, calls, opened } = await page(archivedFixture(), { "tendies.restore": () => done("restored") })
+    search("rounding")
     await act(async () => fireEvent.keyDown(view.getByRole("searchbox", { name: "Search the archive" }), { key: "Enter" }))
-    expect(calls("tendies.restore")).toEqual([])
+    expect([calls("tendies.restore"), opened]).toEqual([[], [CLOVER]])
   })
 })
 

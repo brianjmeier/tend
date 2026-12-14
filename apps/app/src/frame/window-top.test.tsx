@@ -190,6 +190,38 @@ test("with one tab the crumbs are lifted into the top row beside the arrows, so 
   expect([head.style.getPropertyValue("--head-lift"), row.style.getPropertyValue("--steps-drop"), row.className.includes("translate-y")]).toEqual(["20px", "", false])
 })
 
+test("a head whose name stands on a second line, as on a tablet, rises only until its own top meets the pane's top, so the crumbs, Out and More above the name stay in view", async () => {
+  const scroll = fakeScroll()
+  const liftOf = (element: Element): number => parseFloat(element.closest<HTMLElement>("[data-garden-strip], [data-page-header]")?.style.getPropertyValue("--head-lift") ?? "") || 0
+  scroll.boxOf = (element) => {
+    if (element.matches("[data-pane-steps]")) return { x: 14, y: 6, width: 58, height: 32 }
+    if (element.matches("h1, [data-page-title]")) return { x: 120, y: 80 - liftOf(element), width: 200, height: 14 }
+    if (element.matches("[data-garden-strip], [data-page-header]")) return { x: 0, y: 20 - liftOf(element), width: 760, height: 120 }
+    return { x: 0, y: 0, width: 820, height: 1040 }
+  }
+  pageAt("panes", HOME_OPENING, fixture(), scroll, {})
+  await frameShown()
+  const head = await waitFor(() => document.querySelector<HTMLElement>("[data-beside-steps]")!)
+  await act(async () => void head.appendChild(document.createElement("span")))
+  expect([head.style.getPropertyValue("--head-lift"), scroll.boxOf(head).y]).toEqual(["20px", 0])
+})
+
+test("a head whose name is its first line still rises all the way to stand its name beside the arrows", async () => {
+  const scroll = fakeScroll()
+  const liftOf = (element: Element): number => parseFloat(element.closest<HTMLElement>("[data-garden-strip], [data-page-header]")?.style.getPropertyValue("--head-lift") ?? "") || 0
+  scroll.boxOf = (element) => {
+    if (element.matches("[data-pane-steps]")) return { x: 14, y: 6, width: 58, height: 32 }
+    if (element.matches("h1, [data-page-title]")) return { x: 120, y: 29 - liftOf(element), width: 200, height: 14 }
+    if (element.matches("[data-garden-strip], [data-page-header]")) return { x: 0, y: 26 - liftOf(element), width: 760, height: 22 }
+    return { x: 0, y: 0, width: 1180, height: 820 }
+  }
+  pageAt("panes", HOME_OPENING, fixture(), scroll, {})
+  await frameShown()
+  const head = await waitFor(() => document.querySelector<HTMLElement>("[data-beside-steps]")!)
+  await act(async () => void head.appendChild(document.createElement("span")))
+  expect(head.style.getPropertyValue("--head-lift")).toBe("14px")
+})
+
 const stylesheet = await Bun.file(new URL("../design-system.css", import.meta.url)).text()
 
 const PANE_DOWN = 6

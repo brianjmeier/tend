@@ -1,0 +1,25 @@
+import "../../test-support/dom"
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
+import { fixture } from "../../../../packages/view/src/fake"
+import { answered } from "../../../../packages/client/src/fake"
+import { body, callsTo, mountedIn, MOSS, NO_TRANSCRIPT, talkedTo } from "../../test-support/garden-app-harness"
+
+afterEach(cleanup)
+
+test("the composer can request a new parent without a dialog or losing the current message", async () => {
+  const { client } = mountedIn(MOSS, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.move": () => answered({ kind: "done", done: { moved: MOSS } }) } })
+  await talkedTo(MOSS)
+  const message = await body().findByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+  fireEvent.change(message, { target: { value: "Keep this note" } })
+  fireEvent.click(body().getByRole("button", { name: "Move Moss to another garden" }))
+  const move = within(body().getByRole("group", { name: "Move Moss" }))
+  const target = move.getByRole("combobox", { name: "Garden" })
+  expect(within(target).queryByRole("option", { name: "Linden" })).toBeNull()
+  fireEvent.change(target, { target: { value: "t-fern" } })
+  expect(callsTo(client, "tendies.move")).toEqual([])
+  fireEvent.change(move.getByRole("textbox", { name: "Why" }), { target: { value: "These tasks belong together" } })
+  fireEvent.click(move.getByRole("button", { name: "Ask to move" }))
+  await waitFor(() => expect(callsTo(client, "tendies.move")).toEqual([{ tendy: MOSS, parent: "t-fern", why: "These tasks belong together" }]))
+  expect(message.value).toBe("Keep this note")
+})

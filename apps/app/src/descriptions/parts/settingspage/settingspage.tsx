@@ -169,11 +169,25 @@ function SettingsFrame({ title, sub, rail, watch, find, children }: { readonly t
   )
 }
 
-function OwnSettings({ title, phone }: { readonly title: string; readonly phone: ThisPhone }) {
+function OwnSettings({ title, phone, lands }: { readonly title: string; readonly phone: ThisPhone; readonly lands: SettingId | null }) {
   const heading = useId()
+  const card = useRef<HTMLDivElement>(null)
+  const timers = useTimers()
+  useLayoutEffect(() => {
+    if (lands === null) return
+    const row = card.current?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(lands)}"]`)
+    if (!row) return
+    const target = row.querySelector<HTMLElement>("button, select, [role=switch]") ?? row
+    if (target === row) row.tabIndex = -1
+    target.focus({ preventScroll: true })
+    row.scrollIntoView?.({ block: "nearest" })
+    row.setAttribute("data-landed", "")
+    const timer = timers.setTimeout(() => row.removeAttribute("data-landed"), LIT_MS)
+    return () => timers.clearTimeout(timer)
+  }, [lands, timers])
   return (
     <SettingsFrame title={title} sub={null} rail={null} watch={null} find={null}>
-      <div data-settings-section="phone" className={GROUP}>
+      <div ref={card} data-settings-section="phone" className={GROUP}>
         <Eyebrow level="h3" id={heading} name={phone.words.title} note={null} press={null} />
         <SettingsCard>
           <ThisPhoneSection phone={phone} />
@@ -277,7 +291,7 @@ function PageOf({ kinds, children }: { readonly kinds: readonly NamedSection[]; 
   const port = useSettingsPort()
   const reach = useReach().settings
   if (port.kind === "none") return <Elsewhere />
-  if (reach.kind === "own") return <OwnSettings title={SETTINGS_TITLE} phone={reach.phone} />
+  if (reach.kind === "own") return <OwnSettings title={SETTINGS_TITLE} phone={reach.phone} lands={port.lands} />
   const shown = kinds.filter((kind) => kind !== "updates" || port.updates !== null)
   if (shown.length < 2)
     return (

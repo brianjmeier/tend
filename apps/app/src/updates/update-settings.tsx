@@ -3,11 +3,12 @@ import { useState, type ReactNode } from "react"
 import type { Clock } from "../../../../packages/world/src/index"
 import { STANDING_LOOK, StandingBanner } from "../kit/banner"
 import { cx, Icon } from "../kit/icons"
-import { EmptyState, pressClass } from "../kit/primitives"
+import { EmptyState, pressClass, type PressKind } from "../kit/primitives"
 import { Status } from "../kit/status"
 import { ROW } from "../settings/row"
 import { RowLabel, subLine } from "../settings/row-label"
 import { buildsShown, keptLineOf, progressOf, updateLineOf, updateStatusOf, versionWordsOf, type Builds, type UpdateLine, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "./updates"
+import { useIsShownInSettings, useShowingInSettings } from "./shown-in-settings"
 import { useBuildStanding } from "./use-build-standing"
 import { useUpdateSnapshot } from "./use-update-snapshot"
 
@@ -26,7 +27,7 @@ const workOf = (port: UpdatesPort, press: UpdatePress): Promise<UpdateSnapshot> 
   }
 }
 
-function UpdatePressButton({ port, press, accept, fail }: { readonly port: UpdatesPort; readonly press: UpdatePress; readonly accept: (next: UpdateSnapshot) => void; readonly fail: (error: unknown) => void }) {
+function UpdatePressButton({ look, port, press, accept, fail }: { readonly look: PressKind; readonly port: UpdatesPort; readonly press: UpdatePress; readonly accept: (next: UpdateSnapshot) => void; readonly fail: (error: unknown) => void }) {
   const [pending, setPending] = useState(false)
   const run = (): void => {
     if (pending) return
@@ -36,7 +37,7 @@ function UpdatePressButton({ port, press, accept, fail }: { readonly port: Updat
       .finally(() => setPending(false))
   }
   return (
-    <button type="button" className={pressClass("quiet")} aria-busy={pending} disabled={pending} onClick={run}>
+    <button type="button" className={pressClass(look)} aria-busy={pending} disabled={pending} onClick={run}>
       <Icon name={press.icon} size={14} />
       {press.label}
     </button>
@@ -50,13 +51,14 @@ const slotLineOf = (snapshot: UpdateSnapshot | null, daemon: DaemonStanding): Up
 
 export function UpdateSlot({ port, daemon }: { readonly port: UpdatesPort; readonly daemon: DaemonStanding }) {
   const { snapshot, failure, accept, fail } = useUpdateSnapshot(port)
+  const inSettings = useIsShownInSettings(port)
   const line = slotLineOf(snapshot, daemon)
   const shown = line !== null && line.kind === "news" ? line : null
-  if (shown === null && failure === null) return null
+  if (inSettings || (shown === null && failure === null)) return null
   return (
     <div role="status" aria-label="Update" data-update-slot="" className={cx(STANDING_LOOK, "flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 py-1")}>
       {shown === null ? null : <span className="min-w-0 break-words">{shown.words}</span>}
-      {shown === null || shown.press === null ? null : <UpdatePressButton port={port} press={shown.press} accept={accept} fail={fail} />}
+      {shown === null || shown.press === null ? null : <UpdatePressButton look="quiet" port={port} press={shown.press} accept={accept} fail={fail} />}
       {failure === null ? null : (
         <span role="alert" className="min-w-0 break-words text-muted">
           {failure}
@@ -70,6 +72,7 @@ const newsOf = (line: UpdateLine | null): string | null => (line === null || lin
 
 export function UpdateSettings({ port, machines }: { readonly port: UpdatesPort; readonly machines: string | null }) {
   const { snapshot, failure, accept, fail } = useUpdateSnapshot(port)
+  useShowingInSettings(port)
   const line = snapshot === null ? null : updateLineOf(snapshot)
   const kept = snapshot === null ? null : keptLineOf(snapshot)
   const progress = snapshot === null ? null : progressOf(snapshot)
@@ -78,7 +81,7 @@ export function UpdateSettings({ port, machines }: { readonly port: UpdatesPort;
       <div data-update-row="" className={cx(ROW, "flex-wrap")}>
         <RowLabel label={snapshot === null ? "…" : versionWordsOf(snapshot)} sub={subLine([newsOf(line), progress, machines])} />
         {snapshot === null ? null : <Status tone={updateStatusOf(snapshot).tone} words={updateStatusOf(snapshot).words} />}
-        {line === null || line.kind !== "news" || line.press === null ? null : <UpdatePressButton port={port} press={line.press} accept={accept} fail={fail} />}
+        {line === null || line.kind !== "news" || line.press === null ? null : <UpdatePressButton look="primary" port={port} press={line.press} accept={accept} fail={fail} />}
       </div>
       {kept === null || snapshot === null || snapshot.kept === null ? null : (
         <div data-update-kept="" className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2 row-inset">

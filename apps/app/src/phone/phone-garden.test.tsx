@@ -370,7 +370,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
       return shown!
     })
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: /^B · Per plan/ }))
+      fireEvent.click(within(card).getByRole("radio", { name: /^B Per plan/ }))
       await frame()
     })
     expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => (call.input as { readonly ask: string }).ask)).toEqual([ask.id])

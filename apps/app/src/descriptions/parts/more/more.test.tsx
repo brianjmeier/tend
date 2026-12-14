@@ -52,6 +52,15 @@ test("a garden with a database waiting for room and a listener that failed count
   expect(quiet.view.getByRole("button", { name: "Details" }).querySelector("[data-waits]")).toBeNull()
 })
 
+test("a More whose lists have nothing on this board draws no press, so it never opens an empty sheet; one list that is here brings it back", () => {
+  const nowhere = drawnLiveAt('root = Stack("stack", [More("Details", "list", [Listed("nowhere")])])', fixture(), JUNIPER)
+  expect([nowhere.view.queryByRole("button", { name: /^Details/ }), nowhere.view.queryByRole("dialog")]).toEqual([null, null])
+  cleanup()
+  const here = drawnLiveAt('root = Stack("stack", [More("Details", "list", [Listed("nowhere"), Listed("databases")])])', waitsBehindDetailsFixture(), JUNIPER)
+  fireEvent.click(here.view.getByRole("button", { name: /^Details/ }))
+  expect(within(here.view.getByRole("dialog", { name: "Details" })).getAllByRole("region").length).toBeGreaterThan(0)
+})
+
 test("in Details the listed rows run as wide as the held rows above them: both lists stretch across the sheet", () => {
   const { view } = drawnLiveAt(DETAILS, waitsBehindDetailsFixture(), JUNIPER)
   fireEvent.click(view.getByRole("button", { name: /^Details/ }))

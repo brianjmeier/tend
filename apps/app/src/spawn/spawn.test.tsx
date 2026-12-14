@@ -13,7 +13,7 @@ import { heldRecents, NEVER_ASKED, pickerHost, UNSAID } from "../../test-support
 import { Timed } from "../../test-support/descriptions/seen"
 import { Icon, type IconName } from "../kit/icons"
 import type { Picks } from "../kit/route-picker"
-import { SpawnTendyDialog, type Draft, type Unstarted } from "./spawn"
+import { SpawnComposer, type Draft, type Unstarted } from "./spawn"
 
 afterEach(cleanup)
 
@@ -55,7 +55,10 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
   const noted: RecentModel[] = []
   const drafts: Draft[] = []
   const shown = (held: readonly Choice<RoleId>[]) => (
-    <SpawnTendyDialog
+    <SpawnComposer
+      location={null}
+      onName={() => {}}
+      onHide={() => cancelled.push("cancel")}
       garden="Home"
       rolesOf={() => ({ roles: held, first })}
       machines={machines}
@@ -80,7 +83,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
     />
   )
   const view = render(shown(offered), { wrapper: Timed })
-  return { view, started, placed, cancelled, routes, repositories, asked, settings, drafts, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("dialog", { name: "Start a Tendy in Home" }) }
+  return { view, started, placed, cancelled, routes, repositories, asked, settings, drafts, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("region", { name: "Start a Tendy in Home" }) }
 }
 
 const SERVING: Offers = () => ({ kind: "read", readFor: new Map(), pickable: SERVED })
@@ -98,7 +101,7 @@ const typed = async (dialog: HTMLElement, words: string): Promise<void> => {
 
 const nameBox = (dialog: HTMLElement): HTMLInputElement => within(dialog).getByRole("textbox", { name: "Name" }) as HTMLInputElement
 
-describe("the Start a Tendy dialog", () => {
+describe("the new garden composer", () => {
   test("asks for a role among those offered and what it is for, starts only once both are given, and every press carries a glyph", async () => {
     const { started, dialog, view } = dialogWith(roles("Builder", "Fixer"), null)
     expect(document.activeElement).toBe(within(dialog()).getByRole("textbox", { name: "What it is for" }))
@@ -134,7 +137,7 @@ describe("the Start a Tendy dialog", () => {
     expect([fields, await sent("shelf keeper"), await sent("   ")]).toEqual([
       [
         ["INPUT", "Left empty, Tend picks a name"],
-        ["TEXTAREA", "Add the missing test on the products endpoint"],
+        ["TEXTAREA", "What should this Tendy work on?"],
       ],
       "shelf keeper",
       null,
@@ -167,12 +170,12 @@ describe("the Start a Tendy dialog", () => {
     expect(started).toEqual([{ role: RoleId.spelled("builder"), name: null, brief: "Tidy the README" }])
   })
 
-  test("Cancel, Escape and a press outside it close it", () => {
+  test("only Cancel and Escape leave the composer, clicking the garden never discards a draft", () => {
     const { cancelled, dialog, view } = dialogWith(roles("Builder"), null)
     fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }))
     fireEvent.keyDown(dialog(), { key: "Escape" })
     fireEvent.click(view.container.firstElementChild!)
-    expect(cancelled).toEqual(["cancel", "cancel", "cancel"])
+    expect(cancelled).toEqual(["cancel", "cancel"])
   })
 
   test("with no role to give it says so and cannot start", async () => {
@@ -257,7 +260,10 @@ describe("the roles offered by the machine the new Tendy runs on", () => {
   const opened = () => {
     const started: { readonly role: RoleId; readonly machine: string }[] = []
     const view = render(
-      <SpawnTendyDialog
+      <SpawnComposer
+        location={null}
+        onName={() => {}}
+        onHide={() => {}}
         garden="Home"
         rolesOf={(machine) => OFFERS[machine]!}
         machines={TWO_MACHINES}
@@ -275,7 +281,7 @@ describe("the roles offered by the machine the new Tendy runs on", () => {
       />,
       { wrapper: Timed },
     )
-    return { view, started, dialog: () => view.getByRole("dialog", { name: "Start a Tendy in Home" }) }
+    return { view, started, dialog: () => view.getByRole("region", { name: "Start a Tendy in Home" }) }
   }
   const chose = async (view: ReturnType<typeof render>, dialog: HTMLElement, from: string, to: string) => {
     await act(async () => openMenu(within(dialog).getByRole("button", { name: from })))

@@ -593,7 +593,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
     >
       {state.status === "failed" ? (
         <StandingBanner tone="lost" busy={false} title={state.message} presses={[retry]}>
-          {`attach failed · ${machine}`}
+          {`The terminal on ${machine} could not open`}
           <span className="text-muted">{`: ${state.message}`}</span>
         </StandingBanner>
       ) : null}

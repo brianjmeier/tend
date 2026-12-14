@@ -24,8 +24,7 @@ const line = (id: string, name: string, why: string | null): ArchivedLine => ({
 describe("the archive's rows", () => {
   test("are newest first whatever order they came in, each with its name, its role, its machine when it is not this one, when it was archived, by whom and why", () => {
     const view = archiveView([...archivedFixture()].reverse(), fixture(), FIXTURE_NOW, "")
-    expect(view.sub).toBe("4 archived")
-    expect(view.empty).toBe(false)
+    expect([view.sub, view.found]).toEqual(["4 archived", { kind: "rows" }])
     expect(view.rows.map(({ name, meta, why }) => [name, meta, why])).toEqual([
       ["Yarrow", "Fixer · devbox · archived 10m ago by itself", "Nothing left to fix."],
       ["Clover", "Builder · archived 1h ago by you", "The rounding fix landed."],
@@ -44,8 +43,9 @@ describe("the archive's rows", () => {
     expect(archiveView([gone], fixture(), FIXTURE_NOW, "").rows.map((row) => row.meta)).toEqual(["Night pruner, not loaded · archived 2h ago by a Tendy no longer here"])
   })
 
-  test("nothing archived is empty", () => {
-    expect(archiveView([], fixture(), FIXTURE_NOW, "")).toEqual({ sub: "0 archived", empty: true, away: [], rows: [] })
+  test("nothing archived says so, whatever the search holds", () => {
+    expect(archiveView([], fixture(), FIXTURE_NOW, "")).toEqual({ sub: "0 archived", found: { kind: "nothingArchived" }, away: [], rows: [] })
+    expect(archiveView([], fixture(), FIXTURE_NOW, "moss").found).toEqual({ kind: "nothingArchived" })
   })
 
   test("seen from devbox, a row names local and not devbox", () => {
@@ -91,8 +91,12 @@ describe("searching the archive", () => {
     expect(ids([...rows, named], "builder")).toEqual(["t-ee77f888", ...rows.map((row) => row.id)])
   })
 
-  test("a query nothing matches shows no rows, and the archive is still not empty", () => {
-    const view = archiveView(rows, fixture(), FIXTURE_NOW, "zebra")
-    expect([view.rows, view.empty]).toEqual([[], false])
+  test("a query nothing matches shows no rows and says what found nothing, out of how many", () => {
+    const view = archiveView(rows, fixture(), FIXTURE_NOW, " zebra ")
+    expect([view.rows, view.found, view.sub]).toEqual([[], { kind: "noMatch", words: "No archived Tendy matches “zebra”." }, `0 of ${rows.length} archived`])
+  })
+
+  test("a search counts what it found out of everything archived", () => {
+    expect(archiveView(rows, fixture(), FIXTURE_NOW, "matrix").sub).toBe(`1 of ${rows.length} archived`)
   })
 })

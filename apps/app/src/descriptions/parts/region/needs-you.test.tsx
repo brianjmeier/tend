@@ -30,7 +30,8 @@ describe("Region of a garden's Needs you", () => {
     const cap = within(card(view.container, CAP))
     expect(heading(view.container)).toBe("Needs you21 went ahead")
     expect([cap.getByText("Linden"), cap.getByText("Fixer"), cap.getByText("Moss"), cap.getByText("41m"), cap.getByText("Cap per endpoint, or per plan?")].every(Boolean)).toBe(true)
-    expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Per endpoint", "B · Per plan", "Clear", "Open"])
+    expect(cap.getAllByRole("radio").map((radio) => radio.getAttribute("aria-keyshortcuts"))).toEqual(["A", "B"])
+    expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["Clear", "Open"])
     expect(view.container.querySelectorAll("[data-ask]").length).toBe(2)
   })
 
@@ -60,7 +61,7 @@ describe("Region of a garden's Needs you", () => {
 
   test("a lettered option pressed sends one answer with its ask and label", async () => {
     const { view, seen } = drawnIn(fixture(), MOSS)
-    await act(async () => fireEvent.click(within(card(view.container, CAP)).getByRole("button", { name: "B · Per plan" })))
+    await act(async () => fireEvent.click(within(card(view.container, CAP)).getByRole("radio", { name: "B Per plan" })))
     expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
   })
 
@@ -100,7 +101,7 @@ describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
 
   test("answered, it sends one answer as an ask that blocks does", async () => {
     const { view, seen } = drawnIn(fixture(), MOSS)
-    await act(async () => fireEvent.click(within(card(view.container, GATE)).getByRole("button", { name: "B · Refuse" })))
+    await act(async () => fireEvent.click(within(card(view.container, GATE)).getByRole("radio", { name: "B Refuse" })))
     expect(seen.acts).toEqual([{ kind: "answer", ask: GATE, version: 1, replies: [{ kind: "picked", labels: ["Refuse"], words: "" }] }])
   })
 

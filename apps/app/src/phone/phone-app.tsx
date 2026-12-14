@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, unpairFrom, type Keep, type Pairing, type Unpaired } from "../../../../packages/client/src/pairing"
+import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, unpairFrom, type Keep, type LinkRefused, type Pairing, type Unpaired } from "../../../../packages/client/src/pairing"
 import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
 import type { WireOurs } from "../../../../packages/protocol/src/wire"
 import { openTicket, pushKey } from "../../../../packages/protocol/src/notifications"
@@ -17,6 +17,7 @@ import { Sprite } from "../face/sprite"
 import { heldArrivals, type HeldArrivals } from "./arrivals"
 import { Sharing } from "./share"
 import { BottomSheet, SheetPresses, SURFACE_EVERY_MS, TendyBubble, usePushTold } from "./native"
+import { ForgetPairing } from "./this-phone"
 import { NO_SURFACE, openedOf, type Asked, type Pin, type Surface, type SurfaceAsk, type SurfaceRead } from "./surface"
 
 export type Links = {
@@ -42,13 +43,33 @@ const SAFE_PAGE = "min-h-dvh bg-paper pt-[max(var(--safe-area-inset-top),24px)] 
 
 const STEP = "relative min-h-7 pl-10 [counter-increment:step] before:absolute before:top-0 before:left-0 before:flex before:size-7 before:items-center before:justify-center before:rounded-full before:bg-accent-wash before:text-meta before:font-semibold before:text-accent-text before:content-[counter(step)]"
 
+type FieldRefused = LinkRefused["kind"] | "empty"
+
+const FIELD_REFUSED: Readonly<Record<FieldRefused, string>> = {
+  empty: "Paste the link first.",
+  "not-a-link": "That is not a pairing link. It starts with tend://pair.",
+  "too-long": "That is too long to be a pairing link.",
+}
+
+const fieldRefusal = (pasted: string): FieldRefused | null => {
+  if (pasted.trim() === "") return "empty"
+  const read = linkRead(pasted)
+  return read.kind === "link" ? null : read.kind
+}
+
 function PairingScreen({ words, progress, onLink }: { readonly words: PhoneWords; readonly progress: PairingProgress | null; readonly onLink: (link: string) => void }) {
   const [pasted, setPasted] = useState("")
+  const [refused, setRefused] = useState<FieldRefused | null>(null)
+  const input = useRef<HTMLInputElement | null>(null)
   const field = useId()
+  const error = useId()
   const shown = progress === null ? null : words.pairing(progress)
   const working = progress?.kind === "working"
   const submit = (event: { preventDefault(): void }): void => {
     event.preventDefault()
+    const refusal = fieldRefusal(pasted)
+    setRefused(refusal)
+    if (refusal !== null) return input.current?.focus()
     onLink(pasted)
   }
   return (
@@ -75,8 +96,16 @@ function PairingScreen({ words, progress, onLink }: { readonly words: PhoneWords
           <label htmlFor={field} className="text-ui text-muted">
             Or paste the pairing link
           </label>
+          {refused === null ? null : (
+            <p id={error} role="alert" className="m-0 text-meta text-red">
+              {FIELD_REFUSED[refused]}
+            </p>
+          )}
           <input
+            ref={input}
             id={field}
+            aria-invalid={refused !== null}
+            aria-describedby={refused === null ? undefined : error}
             type="url"
             inputMode="url"
             autoCapitalize="off"
@@ -84,7 +113,10 @@ function PairingScreen({ words, progress, onLink }: { readonly words: PhoneWords
             spellCheck={false}
             placeholder="tend://pair?…"
             value={pasted}
-            onChange={(event) => setPasted(event.target.value)}
+            onChange={(event) => {
+              setPasted(event.target.value)
+              setRefused(null)
+            }}
             className={cx("min-h-11 rounded-press border border-input-line bg-card px-3 text-touch text-ink", FOCUS_RING)}
           />
           <button type="submit" disabled={working} className={cx(pressClass("primary"), "w-full justify-center")}>
@@ -123,29 +155,6 @@ function LineWords({ shown, heading, onTry, onPair }: { readonly shown: LineShow
             Pair again
           </button>
         </span>
-      ) : null}
-    </>
-  )
-}
-
-function LeaveLine({ words, onLeave }: { readonly words: PhoneWords; readonly onLeave: () => Promise<void> }) {
-  const [leaving, setLeaving] = useState(false)
-  const leave = (): void => {
-    setLeaving(true)
-    void onLeave()
-  }
-  return (
-    <>
-      <span>
-        <button type="button" disabled={leaving} className={pressClass("danger")} onClick={leave}>
-          <Icon name="trash" size={14} />
-          Forget this pairing
-        </button>
-      </span>
-      {leaving ? (
-        <p role="status" className="m-0 text-ui text-muted">
-          {words.leaving}
-        </p>
       ) : null}
     </>
   )
@@ -199,7 +208,7 @@ function Paired({ words, client, pairing, crypto, clock, every, garden, native, 
     return (
       <main data-app="" data-phone-line="" className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}>
         <LineWords shown={shown} heading="h1" onTry={client.again} onPair={onForget} />
-        {shown.press === "pair" ? null : <LeaveLine words={words} onLeave={onLeave} />}
+        {shown.press === "pair" ? null : <ForgetPairing name={pairing.name} words={words} onForget={onLeave} />}
       </main>
     )
   return (

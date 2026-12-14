@@ -2,9 +2,10 @@ import { useState } from "react"
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { Reports } from "../../../../../../packages/kit/src/parts/reports/reports"
-import { machineWords } from "../../../../../../packages/view/src/machines"
+import { hereMachineOf, machineHeadingOf, machineWordsAt } from "../../../../../../packages/view/src/machines"
 import { cx, Icon } from "../../../kit/icons"
 import { Breakable, BREAKABLE_WORDS, EmptyState, pressClass } from "../../../kit/primitives"
+import { Status } from "../../../kit/status"
 import { useLive } from "../../live"
 import { usePresses } from "../../presses"
 import { useWindowPorts } from "../../window"
@@ -47,6 +48,24 @@ function Body({ body, machine, again }: { readonly body: HealthBody; readonly ma
     )
   return (
     <div className="flex flex-col gap-4">
+      <section aria-label="What went wrong" className="flex flex-col gap-1">
+        <h3 className="m-0 text-meta font-semibold text-muted">What went wrong</h3>
+        {body.trouble.length === 0 ? (
+          <p className="m-0 text-ui text-ink">{NOTHING_WRONG}</p>
+        ) : (
+          <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
+            {body.trouble.map((line) => (
+              <li key={line.key} data-trouble="" className="flex flex-col gap-[2px] py-2">
+                <span className="text-ui text-ink">{line.words}</span>
+                <span className="text-meta text-muted">
+                  {line.about}, {line.times}, {line.when}
+                </span>
+                {line.giveUp === null ? null : <GiveUp machine={machine} owner={line.giveUp} again={again} />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui">
         <dt className="text-muted">Build</dt>
         <dd className={cx("m-0 min-w-0 font-mono text-ink", BREAKABLE_WORDS)}>
@@ -66,24 +85,6 @@ function Body({ body, machine, again }: { readonly body: HealthBody; readonly ma
           ))}
         </ol>
       </section>
-      <section aria-label="What went wrong" className="flex flex-col gap-1">
-        <h3 className="m-0 text-meta font-semibold text-muted">What went wrong</h3>
-        {body.trouble.length === 0 ? (
-          <p className="m-0 text-ui text-ink">{NOTHING_WRONG}</p>
-        ) : (
-          <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
-            {body.trouble.map((line) => (
-              <li key={line.key} data-trouble="" className="flex flex-col gap-[2px] py-2">
-                <span className="text-ui text-ink">{line.words}</span>
-                <span className="text-meta text-muted">
-                  {line.about}, {line.times}, {line.when}
-                </span>
-                {line.giveUp === null ? null : <GiveUp machine={machine} owner={line.giveUp} again={again} />}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   )
 }
@@ -91,11 +92,13 @@ function Body({ body, machine, again }: { readonly body: HealthBody; readonly ma
 function Machine({ machine, again }: { readonly machine: MachineHealth; readonly again: () => void }) {
   return (
     <section aria-label={machine.name} data-health-machine={machine.machine} className="flex flex-col gap-3 rounded-pane border border-line bg-surface p-4">
-      <h2 className="m-0 flex items-center gap-2 text-ui font-semibold text-ink">
-        <Icon name="machine" size={14} />
-        {machine.name}
-        {machine.here ? <span className="text-meta font-normal text-muted">this machine</span> : null}
-      </h2>
+      <div className="flex flex-col gap-1">
+        <h2 className="m-0 flex items-center gap-2 text-ui font-semibold text-ink">
+          <Icon name="machine" size={14} />
+          {machine.name}
+        </h2>
+        <Status tone={machine.standing.tone} words={machine.standing.words} />
+      </div>
       <Body body={machine.body} machine={machine.machine} again={again} />
     </section>
   )
@@ -107,7 +110,8 @@ function Shown({ title }: { readonly title: string }) {
   const [round, setRound] = useState(0)
   const again = () => setRound((was) => was + 1)
   const reads = useHealth(usePresses().ask, live.data.machines, round)
-  const shown = healthView(live.data.machines, reads.links, reads.reports, (machine) => machineWords(machine), live.now, viewer)
+  const named = machineWordsAt(hereMachineOf(live.data))
+  const shown = healthView(live.data.machines, reads.links, reads.reports, (machine) => machineHeadingOf(named(machine)), live.now, viewer)
   return (
     <div className="flex min-h-0 flex-col">
       <PageHead title={title} sub={shown.length === 1 ? "1 machine" : `${shown.length} machines`}>

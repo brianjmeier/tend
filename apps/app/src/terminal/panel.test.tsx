@@ -292,10 +292,11 @@ describe("a Tendy's terminal, its states and its lease", () => {
     expect(port.calls.filter((call) => call.kind === "open").map((call) => call.lease)).toEqual(["lease-1", "lease-2"])
   })
 
-  test("a terminal the daemon refuses shows attach failed, naming the machine and giving the daemon's words", async () => {
+  test("a terminal the daemon refuses says in plain words that it could not open on the machine, with the daemon's words", async () => {
     const view = panel(scriptedPort({ ...OPENS, open: async () => ({ kind: "failed", why: "The link to devbox is down, so the call did not reach it." }) }))
     await waitFor(() => expect(stateOf(view)).toBe("failed"))
-    expect(view.getByRole("alert").textContent).toContain("attach failed · devbox: The link to devbox is down, so the call did not reach it.")
+    const said = view.getByRole("alert").textContent
+    expect([said?.includes("The terminal on devbox could not open: The link to devbox is down, so the call did not reach it."), said?.includes("attach")]).toEqual([true, false])
     expect(view.getByRole("button", { name: "Retry" })).toBeDefined()
   })
 

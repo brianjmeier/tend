@@ -1,12 +1,13 @@
+import { ComposerBox } from "./box"
 import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
 
 import { accountNamed, isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, standsOnWords, type Goes, type PickedCredential } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
-import { cx, Icon } from "../kit/icons"
+import { cx, Icon, type IconName } from "../kit/icons"
 import { ProgramMark } from "../kit/program-mark"
 import { Tip } from "../kit/tip"
 import { PaletteRow } from "../kit/palette"
-import { BOX_FOCUS_RING, FOCUS_RING } from "../kit/primitives"
+import { COMPACT_PRESS, FOCUS_RING, NAV_GLYPH } from "../kit/primitives"
 import { printedFor, printedForBox, type Platform } from "../shell/keys"
 import { UsageLimitMark } from "../kit/usage-limit"
 import type { SharedDraft, SharedFile } from "../phone/share"
@@ -49,7 +50,7 @@ export const continueShows = (carryOn: CarryOn, draft: string, files: readonly (
 
 export const CONTINUE_TITLE = "Continue interrupted turn"
 
-export type Garden = { readonly name: string; readonly tend: () => void; readonly start: (() => void) | null; readonly escStops: boolean }
+export type Garden = { readonly move: (() => void) | null; readonly name: string; readonly tend: () => void; readonly start: (() => void) | null; readonly escStops: boolean }
 
 export type Routing = { readonly open: boolean; readonly drops: (press: ReactElement) => ReactNode }
 
@@ -143,6 +144,22 @@ function BoxMenu({ menu, selected, onHover }: { readonly menu: Menu; readonly se
 const goesOf = (command: ComposerCommand): Goes | null => {
   if (command.kind === "send") return "now"
   return command.kind === "follow-up" || command.kind === "queue" ? "after" : null
+}
+
+function SharePress({ glyph, words, disabled, onPress }: { readonly glyph: IconName; readonly words: string; readonly disabled: boolean; readonly onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-disabled={disabled}
+      className={cx(COMPACT_PRESS, "flex-none aria-disabled:cursor-default aria-disabled:opacity-40")}
+      onClick={() => {
+        if (!disabled) onPress()
+      }}
+    >
+      <Icon name={glyph} size={NAV_GLYPH} />
+      {words}
+    </button>
+  )
 }
 
 function StashChips({ stash, onRestore, onDiscard }: { readonly stash: readonly string[]; readonly onRestore: (index: number) => void; readonly onDiscard: (index: number) => void }) {
@@ -436,7 +453,7 @@ export function Composer(props: ComposerProps) {
     <div className="relative mt-auto pb-[6px] pt-2 touch:pt-3 touch:pb-2" data-composer="" data-sharing={shared?.id}>
       {shared?.failure ? <p role="alert" className="m-0 px-2 pb-2 text-meta wrap-anywhere text-red">{shared.failure}</p> : null}
       {menu === null ? null : <BoxMenu menu={menu} selected={chosen} onHover={setSelected} />}
-      <div className={cx("rounded-card border border-line bg-surface", BOX_FOCUS_RING)}>
+      <ComposerBox>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
         {files.length === 0 && cards.length === 0 ? null : <BoxFiles locked={locked} files={files} onRemove={onRemove} cards={cards} onPutBack={onPutBack} />}
         <div className="relative">
@@ -484,8 +501,8 @@ export function Composer(props: ComposerProps) {
         >
           {shared === null ? null : (
             <>
-              <GlyphPress glyph="clock" look="quiet" words="Later" keys={null} current={false} disabled={shared.busy} onPress={shared.later} />
-              <GlyphPress glyph="trash" look="quiet" words="Discard" keys={null} current={false} disabled={locked} onPress={shared.discard} />
+              <SharePress glyph="clock" words="Later" disabled={shared.busy} onPress={shared.later} />
+              <SharePress glyph="trash" words="Discard" disabled={locked} onPress={shared.discard} />
               {shared.status === null ? null : <span className="text-meta text-muted" role="status">{shared.status}</span>}
             </>
           )}
@@ -493,11 +510,12 @@ export function Composer(props: ComposerProps) {
           {shared !== null || routing === null ? null : routing.drops(<RoutePress route={route} />)}
           <span className="flex-1" />
           {shared === null ? <GlyphPress glyph="inbox" words={TEND} keys={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} /> : null}
+          {shared === null && garden.move !== null ? <GlyphPress glyph="swap" words={`Move ${garden.name} to another garden`} keys={null} look="quiet" current={false} disabled={false} onPress={garden.move} /> : null}
           {shared !== null || garden.start === null ? null : <GlyphPress glyph="sprout" words={START} keys={printedFor("start", "⌘")} look="quiet" current={false} disabled={false} onPress={garden.start} />}
           {shared === null && onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} keys={garden.escStops ? printedFor("out", "none") : null} look="quiet" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}
           {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph={shared?.delivered ? "check" : "up"} words={shared?.delivered ? "Clear sent share" : SEND} keys={printedForBox("send")} look="filled" current={false} disabled={shared?.busy === true} onPress={() => onSend("now")} />}
         </div>
-      </div>
+      </ComposerBox>
       {shared === null && isLongMessage(draft.trim()) ? (
         <p role="status" data-sent-as-file="" className="m-0 px-3 pt-[5px] text-meta text-muted">
           {SENT_AS_FILE}

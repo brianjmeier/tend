@@ -239,6 +239,15 @@ test("what waits on the person behind Details is counted on More while it is clo
   expect([count, more.getAttribute("aria-label"), item.querySelector("[data-waits]")?.textContent ?? null]).toEqual(["2", "More for Home, 2 waiting on you", "2"])
 })
 
+test("a Details whose databases list is not on this board is left out of More, so it never opens an empty sheet, and Answered still opens as a sheet with its heading", async () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Head([details])])\ndetails = More("Details", "list", [Listed("nowhere")])', fixture(), FERN)
+  await opened(moreIn(view.container))
+  expect(itemsOf().slice(0, 2).map(([words]) => words)).toEqual(["Answered", "Open terminal"])
+  await chosen(/^Answered/)
+  const sheet = view.getByRole("dialog", { name: "Answered" })
+  expect(within(sheet).getByRole("heading", { level: 2, name: "Answered" })).toBeTruthy()
+})
+
 test("at Home More holds no Archive, since Home is never archived", async () => {
   const { view } = drawnLive(GARDEN_HEAD, fixture())
   await opened(moreIn(view.container))

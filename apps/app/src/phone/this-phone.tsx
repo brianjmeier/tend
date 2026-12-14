@@ -2,8 +2,11 @@ import { useId, useState } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME, homeOf, isListed, shownNameOf, type Data } from "../../../../packages/view/src/index"
+import { DEVICE_SETTING } from "../../../../packages/view/src/palette"
+import type { PhoneWords } from "../../../../packages/view/src/phone-line"
 import { Reading } from "../descriptions/live"
 import { Sprite } from "../face/sprite"
+import { Confirm } from "../kit/confirm"
 import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
 import { Switch } from "../kit/switch"
@@ -52,7 +55,7 @@ function TendyPick({ read, onAsk }: { readonly read: SurfaceRead; readonly onAsk
           if (chosen !== undefined) onAsk({ kind: "pin", id: chosen.id, name: chosen.name })
         }
         return (
-          <div className={cx(ROW, "flex-wrap")}>
+          <div data-setting={DEVICE_SETTING.opens} className={cx(ROW, "flex-wrap")}>
             <label htmlFor={field} className="min-w-0 flex-[1_1_11rem] font-semibold">
               Tendy the widget and bubble open
             </label>
@@ -86,7 +89,7 @@ function NativeRows({ native }: { readonly native: Extract<NativePhone, { readon
   const { words, press } = PUSH_SHOWN[read.push.kind]
   return (
     <>
-      <div className={ROW}>
+      <div data-setting={DEVICE_SETTING.alerts} className={ROW}>
         <div className="min-w-0 flex-1">
           <span className="font-semibold">Alerts</span>
           {native.pushFailure === null
@@ -101,7 +104,7 @@ function NativeRows({ native }: { readonly native: Extract<NativePhone, { readon
         )}
       </div>
       <TendyPick read={read} onAsk={ask} />
-      <div className={ROW}>
+      <div data-setting={DEVICE_SETTING.bubble} className={ROW}>
         <div className="min-w-0 flex-1">
           <span className="font-semibold">{BUBBLE_LABEL[read.platform]}</span>
           {read.platform === "android" && read.bubble ? <p className="m-0 text-meta text-muted">Tap the bubble icon on your Tendy’s notification to float it.</p> : null}
@@ -117,16 +120,41 @@ function NativeRows({ native }: { readonly native: Extract<NativePhone, { readon
   )
 }
 
-export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
-  const native = useNative()
-  const [leaving, setLeaving] = useState(false)
+type Forgetting = "resting" | "asking" | "leaving"
+
+const forgetsWords = (device: string): string => `${device} stops reaching the computer, and the computer is asked to remove it from its list. To use Tend here again, pair with a new code from the computer.`
+
+export function ForgetPairing({ name, words, onForget }: { readonly name: string; readonly words: PhoneWords; readonly onForget: () => Promise<void> }) {
+  const [forgetting, setForgetting] = useState<Forgetting>("resting")
   const forget = (): void => {
-    setLeaving(true)
-    void phone.forget()
+    setForgetting("leaving")
+    void onForget()
   }
   return (
+    <div className="flex flex-col gap-2">
+      <button type="button" disabled={forgetting === "leaving"} className={cx(pressClass("danger"), "self-start phone:w-full phone:justify-center")} onClick={() => setForgetting("asking")}>
+        <Icon name="trash" size={14} />
+        Forget this pairing
+      </button>
+      {forgetting === "asking" ? (
+        <Confirm title={`Forget the pairing on ${name}?`} verb="Forget pairing" icon="trash" press="danger" onConfirm={forget} onCancel={() => setForgetting("resting")}>
+          {forgetsWords(words.title)}
+        </Confirm>
+      ) : null}
+      {forgetting === "leaving" ? (
+        <p role="status" className="m-0 text-ui text-muted">
+          {words.leaving}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
+  const native = useNative()
+  return (
     <section aria-label={phone.words.title} data-this-phone="">
-      <dl className="m-0 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 border-b border-line py-4 text-row-title row-inset">
+      <dl data-setting={DEVICE_SETTING.pairing} className="m-0 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 border-b border-line py-4 text-row-title row-inset">
         <dt className="text-muted">Paired as</dt>
         <dd className="m-0 font-semibold wrap-anywhere">{phone.name}</dd>
         <dt className="text-muted">Through</dt>
@@ -134,15 +162,7 @@ export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
       </dl>
       {native.kind === "native" ? <NativeRows native={native} /> : null}
       <div className="flex flex-col gap-2 py-4 row-inset">
-        <button type="button" disabled={leaving} className={cx(pressClass("danger"), "self-start phone:w-full phone:justify-center")} onClick={forget}>
-          <Icon name="trash" size={14} />
-          Forget this pairing
-        </button>
-        {leaving ? (
-          <p role="status" className="m-0 text-ui text-muted">
-            {phone.words.leaving}
-          </p>
-        ) : null}
+        <ForgetPairing name={phone.name} words={phone.words} onForget={phone.forget} />
       </div>
     </section>
   )

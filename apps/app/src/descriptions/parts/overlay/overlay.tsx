@@ -9,7 +9,7 @@ import { Cover } from "../../place"
 export function ClosePress({ close }: { readonly close: Acting }) {
   return (
     <PressButton look="ghost" glyph="x" tells={close}>
-      <span aria-hidden="true">
+      <span aria-hidden="true" className="phone:hidden">
         <Kbd>Esc</Kbd>
       </span>
     </PressButton>

@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 
 import { Plot } from "../../../../../../packages/kit/src/parts/plot/plot"
 import { standingOf, stateWordsOf } from "../../../../../../packages/view/src/fill"
+import type { At } from "../../../../../../packages/protocol/src/index"
 import { type AskWho, type Pose, type Tendy } from "../../../../../../packages/view/src/index"
 import { faceIn } from "../../../../../../packages/view/src/calls"
 import { heardWords } from "../../../../../../packages/view/src/machines"
@@ -17,10 +18,13 @@ import { NeedBox, NeedLine } from "../need/need"
 import { NO_GARDEN } from "../garden/garden"
 import { OpensWith } from "../../frame-state"
 import { SayTo } from "../../region-kinds/say"
+import { useSnoozeClock, wakeWhen } from "../../region-kinds/snooze-menu"
 
 const SHOWN_NEEDS = 2
 
-export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly standing: string; readonly word: string; readonly since: readonly string[]; readonly needs: readonly Needed[] }
+export type Sleep = { readonly kind: "awake" } | { readonly kind: "asleep"; readonly until: At }
+
+export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly standing: string; readonly word: string; readonly since: readonly string[]; readonly needs: readonly Needed[]; readonly sleep: Sleep }
 
 const questionsWords = (count: number): string => (count === 1 ? "1 question" : `${count} questions`)
 
@@ -30,7 +34,9 @@ export const grownOf = (live: Live, id: string): Grown | null => {
   if (tendy === null || who === null) return null
   const said = stateWordsOf(live.data, tendy, live.now)
   const needs = needsUnder(live, tendy.id)
-  return { tendy, who, pose: faceIn(live.data, tendy).pose, standing: standingOf(tendy.standing, live.now), word: said.word, since: tendy.standing.kind === "set" ? [] : said.age, needs }
+  const snooze = live.data.snoozes.find((one) => one.garden === tendy.id)
+  const sleep: Sleep = snooze === undefined ? { kind: "awake" } : { kind: "asleep", until: snooze.until }
+  return { tendy, who, pose: faceIn(live.data, tendy).pose, standing: standingOf(tendy.standing, live.now), word: said.word, since: tendy.standing.kind === "set" ? [] : said.age, needs, sleep }
 }
 
 export type GrownAs = "card" | "row"
@@ -44,8 +50,11 @@ function Status({ grown, column, live, as }: { readonly grown: Grown; readonly c
   const heard = heardWords(live.data, grown.tendy.machine, live.now)
   const mobile = usePhoneApp()
   const asked = grown.needs.filter((need) => need.on === "you").length
-  const questions = mobile || asked === 0 ? [] : [questionsWords(asked)]
-  const lead = [...(grown.word === column ? [] : [grown.word]), ...questions, ...grown.since]
+  const clock = useSnoozeClock()
+  const asleep = grown.sleep.kind === "asleep"
+  const questions = (mobile && !asleep) || asked === 0 ? [] : [questionsWords(asked)]
+  const wakes = grown.sleep.kind === "asleep" ? [`wakes ${wakeWhen(grown.sleep.until, clock)}`] : []
+  const lead = [...(grown.word === column ? [] : [grown.word]), ...questions, ...wakes, ...grown.since]
   const hidden = runsWhereItGrows(live, grown.tendy)
   const here = lead.length > 0 ? PARTS + place : place
   return (
@@ -92,16 +101,17 @@ export type NeedsAs = "lines" | "boxes"
 
 export function Grows({ grown, live, ties, as, needs, column }: { readonly grown: Grown; readonly live: Live; readonly ties: ReactNode; readonly as: GrownAs; readonly needs: NeedsAs; readonly column: string | null }) {
   const mobile = usePhoneApp()
-  const more = grown.needs.length - SHOWN_NEEDS
-  const lower = grown.needs.length > 0 || ties !== null
-  const boxed = needs === "boxes" && grown.needs.length > 0
+  const shown = grown.sleep.kind === "asleep" ? [] : grown.needs
+  const more = shown.length - SHOWN_NEEDS
+  const lower = shown.length > 0 || ties !== null
+  const boxed = needs === "boxes" && shown.length > 0
   return (
     <Face as={as}>
       <Identity grown={grown} as={as} live={live} column={column} />
       {grown.standing === "" ? null : <p className={cx("m-0 min-w-0 max-w-full text-meta text-ink touch:text-ui [overflow-wrap:anywhere]", as === "row" ? "flex-1" : "")}>{grown.standing}</p>}
       {lower ? (
         <div className={cx("flex w-full min-w-0 flex-col items-stretch gap-1", as === "card" && "self-stretch pt-1", mobile && "gap-1.5")}>
-          {grown.needs.slice(0, SHOWN_NEEDS).map((need) => (
+          {shown.slice(0, SHOWN_NEEDS).map((need) => (
             needs === "boxes" ? <NeedBox key={need.key} need={need} own={grown.tendy.id} live={live} /> : <NeedLine key={need.key} need={need} live={live} />
           ))}
           {more > 0 ? (
