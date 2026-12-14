@@ -1,3 +1,4 @@
+import { SDK_REVIEW } from "../../../../packages/protocol/src/toolkit-help"
 import type { BuildId } from "../../../../packages/protocol/src/index"
 import { thrownWords, type World } from "../../../../packages/world/src/index"
 import { stateDir, installUnder } from "../../../../packages/world/src/install"
@@ -49,13 +50,11 @@ const moreWords = (broken: readonly Broken[]): string => (broken.length > MOST_N
 
 const errorsWords = (count: number): string => `${count} ${count === 1 ? "error" : "errors"}`
 
-const ASK = "Ask Home to review these files against the new SDK, then try the update again."
-
 const breaksWords = (preparing: Preparing, folder: string, broken: readonly Broken[], under: Under): string => {
   const named = `${broken.slice(0, MOST_NAMED).map(brokenWords).join("; ")}${moreWords(broken)}`
   const doesNot = `the code in ${folder} does not type-check against the SDK build ${preparing.build} carries, so the current build keeps running: ${named}.`
-  if (under.kind === "compared") return `the code in ${folder} has type errors under the SDK build ${preparing.build} carries that it does not have under the running build, so the current build keeps running: ${named}. ${ASK}`
-  return `${doesNot} Whether the running build has these errors too is unknown (${under.why}), so they all count. ${ASK}`
+  if (under.kind === "compared") return `the code in ${folder} has type errors under the SDK build ${preparing.build} carries that it does not have under the running build, so the current build keeps running: ${named}. ${SDK_REVIEW}`
+  return `${doesNot} Whether the running build has these errors too is unknown (${under.why}), so they all count. ${SDK_REVIEW}`
 }
 
 const codeWords = (preparing: Preparing, folder: string, checked: CodeChecked): Prepared => {

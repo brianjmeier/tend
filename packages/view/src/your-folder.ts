@@ -1,10 +1,11 @@
 import type { FolderNames, FolderRefusal, PluginLine, YourFolder } from "../../protocol/src/index"
+import { displaySource } from "../../protocol/src/toolkit-help"
 
 export type YourFolderReading = { readonly kind: "reading" } | { readonly kind: "read"; readonly folder: YourFolder } | { readonly kind: "refused"; readonly why: string }
 
 export type YourFolderTone = "quiet" | "noted" | "working" | "refused"
 
-export type YourFolderLine = { readonly label: string; readonly names: string }
+export type YourFolderLine = { readonly label: string; readonly names: string; readonly toolkits?: readonly string[]; readonly refused?: true }
 
 export type YourFolderView = { readonly tone: YourFolderTone; readonly words: string | null; readonly lines: readonly YourFolderLine[] }
 
@@ -14,7 +15,7 @@ const holdsNothing = (names: FolderNames): boolean => names.roles.length === 0 &
 
 const linesOf = (names: FolderNames, roles: string, toolkits: string): readonly YourFolderLine[] => [
   { label: roles, names: namesOf(names.roles) },
-  { label: toolkits, names: namesOf(names.toolkits) },
+  { label: toolkits, names: namesOf(names.toolkits), toolkits: names.toolkits },
 ]
 
 const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`
@@ -23,7 +24,7 @@ const ownStillRunning = (shipped: FolderNames): YourFolderLine => ({ label: "Sti
 
 const stillRunning = (names: FolderNames): readonly YourFolderLine[] => (holdsNothing(names) ? [] : linesOf(names, "Roles still running from your folder", "Toolkits still running from your folder"))
 
-const refusedLines = (refused: readonly FolderRefusal[]): readonly YourFolderLine[] => refused.map((one) => ({ label: one.name, names: one.why }))
+const refusedLines = (refused: readonly FolderRefusal[]): readonly YourFolderLine[] => refused.map((one) => ({ label: one.name, names: one.why, refused: true }))
 
 const refusedWords = (refused: readonly FolderRefusal[]): readonly string[] => (refused.length === 0 ? [] : [`Tend refused ${refused.length === 1 ? "one" : refused.length} of its toolkits and roles`])
 
@@ -56,11 +57,14 @@ export const yourFolderView = (reading: YourFolderReading): YourFolderView => {
   return folderView(reading.folder)
 }
 
-export type YourPluginRow = { readonly name: string; readonly label: string; readonly names: string }
+export type YourPluginRow = Pick<PluginLine, "name" | "state"> & { readonly label: string; readonly names: string; readonly source: string }
 
 const NO_ROWS: readonly YourPluginRow[] = []
 
 export const yourPluginsView = (reading: YourFolderReading): readonly YourPluginRow[] => {
   if (reading.kind !== "read" || (reading.folder.kind !== "current" && reading.folder.kind !== "refused")) return NO_ROWS
-  return reading.folder.plugins.map((line) => ({ name: line.name, label: `${line.name} ${line.version}`, names: `From ${line.from}, ${placedWords(line)}.` }))
+  return reading.folder.plugins.map((line) => {
+    const source = displaySource(line.from)
+    return { name: line.name, state: line.state, label: `${line.name} ${line.version}`, names: `From ${source}, ${placedWords(line)}.`, source }
+  })
 }

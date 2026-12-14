@@ -108,7 +108,7 @@ export const answersOn = (call: Call): Answering => ({
   deleteComment: ({ thread }) => asked(() => call("comments.delete", { thread }), commentAnswerOf, (why) => ({ kind: "refused", why: `The comment was not deleted: ${FAILED}: ${why}` })),
   clearComments: ({ tendy }) => asked(() => call("comments.clear", { tendy }), commentAnswerOf, (why) => ({ kind: "refused", why: `The resolved comments were not cleared: ${FAILED}: ${why}` })),
   resolveComment: ({ thread, resolved }) => asked(() => call("comments.resolve", { thread, resolved }), commentAnswerOf, (why) => ({ kind: "refused", why: `The thread was not ${resolved ? "resolved" : "reopened"}: ${FAILED}: ${why}` })),
-  sayTo: ({ tendy, words, id }) => asked(() => call("tendies.say", { tendy, words, id, goes: "now", files: [], pointed: [] }), sayAnswerOf, (why) => ({ kind: "refused", why: `Your line was not sent: ${FAILED}: ${why}` })),
+  sayTo: ({ tendy, words, id, goes }) => asked(() => call("tendies.say", { tendy, words, id, goes: goes ?? "now", files: [], pointed: [] }), sayAnswerOf, (why) => ({ kind: "refused", why: `Your line was not sent: ${FAILED}: ${why}` })),
   readLinks: () => asked(() => call("machines.links", {}), linksAnswerOf, () => ({ kind: "unread" })),
   readArchive: () => call("tendies.archived", {}).then(archiveAnswerOf),
   restoreTendy: ({ tendy }) => call("tendies.restore", { tendy }).then((called) => archivedAnswerOf(called, RESTORE_REFUSED)),

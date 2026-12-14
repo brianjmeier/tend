@@ -36,6 +36,7 @@ import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
 import { reachedAgain, type Link, type ListedAt, type Served } from "./link/index"
 import { loadCode, type Build } from "./loader/index"
+import { personalRefusals } from "./loader/personal"
 import { yoursOf } from "./loader/yours"
 import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
@@ -664,6 +665,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     ended: () => {},
   }
+  const personal = personalRefusals({
+    world, writer, code: loaded.code,
+    home: () => here.kind === "dialing" && roster.homeOn() === machine ? roster.root() : null,
+    folder: () => here.kind === "dialing" ? named()[0] ?? null : null,
+    say: (input) => roster.say(input, []),
+  })
   const typedSecrets = secretHandles(world)
   runtime.scope("serve").own(() => typedSecrets.stop())
   const askOpening = await openAsks({
@@ -681,7 +688,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     wakes: (tendy) => snoozing.wakes(tendy),
     touched: changes.touch,
     pick: (tendy, toolkit, call) => running.pickOffered(tendy, toolkit, call),
-    inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld },
+    inName: { proposal: proposals, safety: refusedHeld, reminder: personal.reminders(refusedHeld) },
     report,
     life: life.signal,
   })
@@ -862,7 +869,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   loaded.code.watch(() => looking.reload(), loading.signal)
   loaded.code.watch(() => machines.codeReloaded(), loading.signal)
   loaded.code.watch(() => void roster.reloaded().catch((error: unknown) => report("holding each live run to its role's answer after the code was loaded again", error)), loading.signal)
-  loaded.code.watch(() => changes.touch(), loading.signal)
+  loaded.code.watchLoads((load) => {
+    personal.loaded(load)
+    changes.touch()
+  }, loading.signal)
 
   const gardenChecks = { settings, registry, programsIn, shown: (garden: TendyId) => shownNamesOf(adapters, programsIn(garden)), root: roster.root }
   const writeSetting = gardenWrite(gardenChecks)
@@ -1604,6 +1614,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }, signal))
   await asks.resume()
   await proposals.resume()
+  ownTask(runtime.scope("serve"), "following refused personal code", report, (signal) => eachChange(changes, () =>
+    personal.reconcile(asks).catch((error: unknown) => report("checking personal code for this notice", error)), signal))
   await steps.next("the revive")
   await shelf?.start()
   await snoozing.wakeDue()

@@ -5,9 +5,11 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 import { RUNS_WITH_ALL, SettingId, TendyId, type ListedSetting, type PluginSheet } from "../../../../../../packages/protocol/src/index"
+import { toolkitHelp } from "../../../../../../packages/protocol/src/toolkit-help"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
 import { drawnSettings, settingsData } from "../../../../test-support/settings-page"
 import { PLUGIN_LABEL } from "../../../settings/plugins"
+import { YOUR_FOLDER_EVERY_MS } from "../../../settings/your-folder"
 
 afterEach(cleanup)
 
@@ -57,6 +59,7 @@ const daemonWith = (script: Script) => {
       "code.yours": () => answered(script.yours),
       "plugins.look": () => answered(script.look()),
       "plugins.press": () => answered(script.press()),
+      "tendies.say": () => answered({ kind: "done", done: { delivered: true } }),
     },
   })
 }
@@ -198,15 +201,64 @@ describe("updating and removing a plugin from this machine's settings", () => {
     ] as never)
   })
 
-  test("an update refused for a copy changed by hand is said in its words, with nothing to press", async () => {
+  test("an unchanged plugin offers an update and a separate, cancellable question to Home", async () => {
+    const client = daemonWith({ look: () => ({}), press: () => ({}), yours: WITH_REVIEWERS })
+    const folder = await opened(client)
+    const row = within(rowOf(folder, "Reviewers"))
+    expect(row.getByRole("button", { name: "Update" })).toBeTruthy()
+    fireEvent.click(row.getByRole("button", { name: "Ask Home" }))
+    const sheet = within(document.body).getByRole("alertdialog")
+    expect(sheet.textContent).toContain(toolkitHelp({ kind: "installed", name: PLACED.name, source: PLACED.from, reason: "" }))
+    fireEvent.click(within(sheet).getByRole("button", { name: "Cancel" }))
+    expect(callsOf(client, "tendies.say")).toEqual([])
+    expect(callsOf(client, "plugins.look")).toEqual([])
+  })
+
+  test("a copy changed by hand can ask Home to preserve its edits without fetching or replacing anything", async () => {
+    const changed = { ...PLACED, state: "changed", from: "https://a:secret@example.test/reviewers.git, at commit 0123456789" }
+    const client = daemonWith({ look: () => ({}), press: () => ({}), yours: { ...LOADED, plugins: [changed] } })
+    const folder = await opened(client)
+    const row = within(rowOf(folder, changed.name))
+    expect(row.queryByRole("button", { name: "Update" })).toBeNull()
+    expect(row.getByRole("button", { name: "Remove" })).toBeTruthy()
+    expect(folder.textContent).not.toContain("secret@")
+    const words = toolkitHelp({ kind: "edited", name: changed.name, source: changed.from, reason: "" })
+    fireEvent.click(row.getByRole("button", { name: "Ask Home" }))
+    expect(callsOf(client, "tendies.say")).toEqual([])
+    const sheet = within(document.body).getByRole("alertdialog")
+    expect(sheet.textContent).toContain(words)
+    expect(sheet.textContent).not.toContain("secret")
+    const send = within(sheet).getByRole("button", { name: "Send to Home" })
+    await act(async () => { fireEvent.click(send); fireEvent.click(send) })
+    expect(callsOf(client, "tendies.say")).toEqual([{ tendy: HOME, words, id: expect.any(String), goes: "after", files: [], pointed: [] }])
+    expect([...callsOf(client, "plugins.look"), ...callsOf(client, "plugins.press")]).toEqual([])
+  })
+
+  test("a copy edited since the last read can still refuse an update, showing the reason", async () => {
     const why = "you changed Reviewers by hand since it was placed, so Tend keeps your edit and does not update it: remove it and install it again to take its source's files, which deletes your edit"
-    const client = daemonWith({ look: () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }), press: () => ({ kind: "done", done: {} }), yours: { ...LOADED, plugins: [{ ...PLACED, state: "changed" }] } })
+    const client = daemonWith({ look: () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }), press: () => ({ kind: "done", done: {} }), yours: WITH_REVIEWERS })
     const folder = await opened(client)
     const row = await waitFor(() => rowOf(folder, "Reviewers"))
     const said = row.textContent
     await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Update" })))
     await waitFor(() => expect(folder.textContent).toContain(why))
-    expect([said?.includes("and changed by hand since it was placed."), within(folder).queryAllByRole("region").length, callsOf(client, "plugins.press")]).toEqual([true, 0, []] as never)
+    expect([said?.includes("as it was placed."), within(folder).queryAllByRole("region").length, callsOf(client, "plugins.press")]).toEqual([true, 0, []] as never)
+  })
+
+  test("an open update preview closes when the next folder reading reports a local edit", async () => {
+    const plugin = { ...PLACED }
+    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: UPDATE } }), press: () => ({}), yours: { ...LOADED, plugins: [plugin] } })
+    const { clock } = await act(async () => drawnSettings(settingsData(HOME, [], "mac", []), { call: client.call, opensOn: "machines", appearance: RESTING_APPEARANCE, updates: null, onShown: () => {} }))
+    const row = document.querySelector<HTMLElement>('[data-plugin="Reviewers"]')!
+    await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Update" })))
+    const title = "Update Reviewers from 0.1.0 to 0.2.0"
+    expect(within(document.body).getByRole("region", { name: title })).toBeTruthy()
+    plugin.state = "changed"
+    await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS))
+    expect(within(document.body).queryByRole("region", { name: title })).toBeNull()
+    expect(within(row).queryByRole("button", { name: "Update" })).toBeNull()
+    expect(within(row).getByRole("button", { name: "Ask Home" })).toBeTruthy()
+    expect(callsOf(client, "plugins.press")).toEqual([])
   })
 
   test("while a plugin's Update or Remove sheet is open, its row no longer offers Update and Remove, so each word shows once", async () => {

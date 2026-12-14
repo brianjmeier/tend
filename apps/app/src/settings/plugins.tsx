@@ -8,6 +8,7 @@ import { cx } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { closesOnEscape, NOTHING_MORE } from "../kit/use-overlay-focus"
 import { noticeOf, outcomeOf } from "../outcome"
+import { AskHome } from "./ask-home"
 import { Opener, useFocusBack } from "./focus-back"
 import { Note } from "./note"
 import { MARK } from "./row"
@@ -41,35 +42,40 @@ const sheetIn = (heard: Heard): Step => {
   return read.kind === "decoded" ? { kind: "sheet", sheet: read.value } : { kind: "refused", why: UNANSWERED }
 }
 
-function Rows({ rows, open, onLook }: { readonly rows: readonly YourPluginRow[]; readonly open: string | null; readonly onLook: (asking: PluginAsking) => void }) {
+function Rows({ rows, machine, open, onLook }: { readonly rows: readonly YourPluginRow[]; readonly machine: string; readonly open: string | null; readonly onLook: (asking: PluginAsking) => void }) {
   if (rows.length === 0) return null
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-2">
       {rows.map((row) => (
         <div key={row.name} data-plugin={row.name} className="flex flex-wrap items-center gap-3 py-[2px] text-meta">
-          <span className="w-[220px] flex-none break-words text-muted">{row.label}</span>
-          <span className={cx("min-w-0 flex-1 break-words", MARK)}>{row.names}</span>
-          {open === row.name ? null : <RowPresses name={row.name} onLook={onLook} />}
+          <div className="min-w-0 flex-[1_1_220px] [overflow-wrap:anywhere]">
+            <span className="font-medium">{row.label}</span>
+            <span className={cx("block text-muted", MARK)}>{row.names}</span>
+            {row.state === "changed" && <span className="text-muted">Ask Home to keep your edits. Remove deletes them.</span>}
+          </div>
+          {open === row.name ? null : <RowPresses row={row} machine={machine} onLook={onLook} />}
         </div>
       ))}
     </div>
   )
 }
 
-function RowPresses({ name, onLook }: { readonly name: string; readonly onLook: (asking: PluginAsking) => void }) {
+function RowPresses({ row, machine, onLook }: { readonly row: YourPluginRow; readonly machine: string; readonly onLook: (asking: PluginAsking) => void }) {
+  const { name, state, source } = row
   return (
-    <>
-      <Opener name={`update:${name}`}>
+    <div className="flex flex-wrap items-center gap-1">
+      <AskHome machine={machine} topic={{ name, kind: state === "changed" ? "edited" : "installed", source, reason: "" }} />
+      {state === "as-placed" && <Opener name={`update:${name}`}>
         <Press kind="ghost" icon={PLUGIN_GLYPH.update} onClick={() => onLook({ kind: "update", name })}>
           Update
         </Press>
-      </Opener>
+      </Opener>}
       <Opener name={`remove:${name}`}>
         <Press kind="ghost" icon={PLUGIN_GLYPH.remove} onClick={() => onLook({ kind: "remove", name })}>
           Remove
         </Press>
       </Opener>
-    </>
+    </div>
   )
 }
 
@@ -113,9 +119,13 @@ function Sheet({ sheet, onPress, onAway }: { readonly sheet: PluginSheet; readon
   )
 }
 
-export function Plugins({ calls, rows }: { readonly calls: PluginCalls; readonly rows: readonly YourPluginRow[] }) {
+export function Plugins({ calls, rows, machine }: { readonly calls: PluginCalls; readonly rows: readonly YourPluginRow[]; readonly machine: string }) {
   const [draft, setDraft] = useState("")
   const [step, setStep] = useState<Step>({ kind: "idle" })
+  const changed = step.kind === "sheet" && step.sheet.kind === "update" && !rows.some(row => row.name === step.sheet.name && row.state === "as-placed")
+  useEffect(() => {
+    if (changed) setStep({ kind: "refused", why: "This copy changed since you looked. Your files were left alone." })
+  }, [changed])
   const { root, backTo } = useFocusBack()
   const field = useId()
   const lookAt = async (asking: PluginAsking): Promise<void> => setStep(sheetIn(heardOf(await calls.look(asking))))
@@ -139,9 +149,9 @@ export function Plugins({ calls, rows }: { readonly calls: PluginCalls; readonly
     void look()
   }
   return (
-    <div ref={root} role="group" aria-label={PLUGINS} className="flex flex-col gap-2 py-2">
+    <div ref={root} role="group" aria-label={PLUGINS} className="row-inset flex flex-col gap-2 py-2">
       <p className="m-0 pb-1 text-meta font-medium text-muted">{PLUGINS}</p>
-      <Rows rows={rows} open={openFor(step)} onLook={(asking) => void lookAt(asking)} />
+      <Rows rows={rows} machine={machine} open={openFor(step)} onLook={(asking) => void lookAt(asking)} />
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor={field} className="text-meta text-muted">
           {PLUGIN_LABEL}
@@ -151,7 +161,7 @@ export function Plugins({ calls, rows }: { readonly calls: PluginCalls; readonly
           type="text"
           placeholder={PLUGIN_HINT}
           value={draft}
-          className={cx(FIELD, "w-[420px] max-w-full font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint")}
+          className={cx(FIELD, "min-w-0 max-w-full flex-[1_1_220px] font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint")}
           onChange={(event) => setDraft(event.currentTarget.value)}
           onKeyDown={onKey}
         />
@@ -161,7 +171,7 @@ export function Plugins({ calls, rows }: { readonly calls: PluginCalls; readonly
           </Press>
         </Opener>
       </div>
-      {step.kind === "sheet" ? <Sheet key={sheetKey(step.sheet)} sheet={step.sheet} onPress={() => void press(step.sheet)} onAway={() => away(step.sheet)} /> : null}
+      {step.kind === "sheet" && !changed ? <Sheet key={sheetKey(step.sheet)} sheet={step.sheet} onPress={() => void press(step.sheet)} onAway={() => away(step.sheet)} /> : null}
       {step.kind === "refused" ? <Note notice={{ words: step.why, tone: "error" }} /> : null}
       {step.kind === "pressed" ? (
         <p role="status" className="m-0 break-words pb-1 text-meta text-muted">

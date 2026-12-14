@@ -117,9 +117,9 @@ const ranThenWords = (settled: string): string => `What you picked was done, and
 
 export type Chose = { readonly labels: readonly string[]; readonly edits: readonly SettingEdit[] }
 
-export type Taken = { readonly kind: "taken"; readonly said: readonly (readonly string[])[] } | { readonly kind: "refused"; readonly refusal: Refusal }
+type TakenWhole = { readonly kind: "taken"; readonly said: readonly (readonly string[])[] } | { readonly kind: "spoken" }
 
-type TakenWhole = Extract<Taken, { readonly kind: "taken" }>
+export type Taken = TakenWhole | { readonly kind: "refused"; readonly refusal: Refusal }
 
 const NOTHING_TAKEN: TakenWhole = { kind: "taken", said: [] }
 
@@ -886,10 +886,10 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const answered = async (seen: Part, given: Answering, replies: readonly AskReply[], taken: TakenWhole): Promise<AnswerRead> => {
     const now = nowAt(world.clock)
     const notice = isNotice(seen.ask)
-    const letter: Letter | null = notice ? null : { from: TEND_HAND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, replies, taken.said), about: ABOUT_ANSWER, handed: false }
+    const letter: Letter | null = notice || taken.kind === "spoken" ? null : { from: TEND_HAND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, replies, taken.said), about: ABOUT_ANSWER, handed: false }
     const page = pageNow(seen.ask)
     const settled = await settle(seen, { kind: "answered", at: now, replies, order: nextOrder(), letter })
-    await heardPicks(seen.ask, given.replies, now, page)
+    if (taken.kind !== "spoken") await heardPicks(seen.ask, given.replies, now, page)
     if (!notice) await resume(seen.ask.from).catch((error: unknown) => report(`${seen.ask.from} was not resumed by the answer to ${seen.ask.id}`, error))
     send(settled)
     return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: given.replies, undoUntil: now } }

@@ -63,7 +63,7 @@ type Asks = {
   readonly resolveComment: { readonly thread: ThreadId; readonly resolved: boolean }
   readonly deleteComment: { readonly thread: ThreadId }
   readonly clearComments: { readonly tendy: TendyId }
-  readonly sayTo: { readonly tendy: TendyId; readonly words: string; readonly id: SayId }
+  readonly sayTo: { readonly tendy: TendyId; readonly words: string; readonly id: SayId; readonly goes?: "after" }
   readonly readLinks: Record<never, never>
   readonly readReport: { readonly machine: string }
   readonly giveUpWorktree: { readonly machine: string; readonly owner: TendyId }

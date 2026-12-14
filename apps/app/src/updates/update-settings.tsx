@@ -1,3 +1,7 @@
+import { needsSdkReview } from "../../../../packages/protocol/src/toolkit-help"
+import { hereMachineOf } from "../../../../packages/view/src/machines"
+import { useLive } from "../descriptions/live"
+import { AskHome } from "../settings/ask-home"
 import { useState, type ReactNode } from "react"
 
 import type { Clock } from "../../../../packages/world/src/index"
@@ -68,6 +72,13 @@ export function UpdateSlot({ port, daemon }: { readonly port: UpdatesPort; reado
 
 const newsOf = (line: UpdateLine | null): string | null => (line === null || line.kind === "running" ? null : line.words)
 
+function SdkHelp() {
+  const { data } = useLive()
+  const machine = hereMachineOf(data)
+  if (machine === null) return null
+  return <AskHome machine={machine} topic={{ kind: "upgrade", name: "", source: "", reason: "" }} />
+}
+
 export function UpdateSettings({ port, machines }: { readonly port: UpdatesPort; readonly machines: string | null }) {
   const { snapshot, failure, accept, fail } = useUpdateSnapshot(port)
   const line = snapshot === null ? null : updateLineOf(snapshot)
@@ -78,6 +89,7 @@ export function UpdateSettings({ port, machines }: { readonly port: UpdatesPort;
       <div data-update-row="" className={cx(ROW, "flex-wrap")}>
         <RowLabel label={snapshot === null ? "…" : versionWordsOf(snapshot)} sub={subLine([newsOf(line), progress, machines])} />
         {snapshot === null ? null : <Status tone={updateStatusOf(snapshot).tone} words={updateStatusOf(snapshot).words} />}
+        {snapshot?.phase === "failed" && needsSdkReview(snapshot.message) ? <SdkHelp /> : null}
         {line === null || line.kind !== "news" || line.press === null ? null : <UpdatePressButton look="primary" port={port} press={line.press} accept={accept} fail={fail} />}
       </div>
       {kept === null || snapshot === null || snapshot.kept === null ? null : (

@@ -527,7 +527,14 @@ function Shell(props: ShellProps) {
     )
   }
 
-  const shippedPorts = (settings: SettingsPort): Ports => shippedPortsOf({ window: windowPorts, presses, renaming }, { data, now, here: home.id, inView: GARDEN_IN_VIEW }, IN_THE_GARDEN, { kind: "inside", acts: frameActs, screen: frameState.screen }, frameListing, settings)
+  const shippedPorts = (settings: SettingsPort): Ports => {
+    const ports = shippedPortsOf({ window: windowPorts, presses, renaming }, { data, now, here: home.id, inView: GARDEN_IN_VIEW }, IN_THE_GARDEN, { kind: "inside", acts: frameActs, screen: frameState.screen }, frameListing, settings)
+    if (settings.kind !== "open") return ports
+    return {
+      ...ports,
+      seats: { ...ports.seats, beside: { ...NOTHING_BESIDE, open: tendy => { openFromNotice(tendy); setTalkWanted(tendy) } } },
+    }
+  }
 
   const shippedOf = (text: string): ReactNode => <Surface text={text} ports={shippedPorts(NO_SETTINGS)} />
 

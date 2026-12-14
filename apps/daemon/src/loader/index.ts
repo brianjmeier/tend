@@ -14,10 +14,13 @@ type Kept = { readonly kind: CodeState["kind"]; readonly since: At; readonly fol
 
 type Served = { readonly registry: Registry; readonly from: CameFrom; readonly modules: ReadonlyMap<string, unknown> }
 
+export type LoadReport = { readonly folders: readonly FolderState[]; hash(path: string): string | null }
+
 export type Code = {
   now(): Registry
   state(): CodeState
   watch(heard: (registry: Registry) => void, signal: AbortSignal): void
+  watchLoads(heard: (load: LoadReport) => void, signal: AbortSignal): void
   reread(): Promise<void>
 }
 
@@ -244,6 +247,14 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
   let state: Kept = { kind: kindOf(folders), since: nowAt(world.clock), folders }
   let stale = false
   const hearing = new Set<(registry: Registry) => void>()
+  const loads = new Set<(load: LoadReport) => void>()
+  const report = (files: Fingerprint): LoadReport => ({ folders, hash: (path) => files.get(path)?.hash.toString() ?? null })
+  let last = report(seen)
+
+  const announce = (files: Fingerprint): void => {
+    last = report(files)
+    for (const heard of loads) heard(last)
+  }
 
   const serve = (served: Served, paths: readonly string[]): void => {
     current = served
@@ -251,7 +262,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     for (const heard of [...hearing]) heard(current.registry)
   }
 
-  const rebuild = async (paths: readonly string[]): Promise<void> => {
+  const rebuild = async (paths: readonly string[], files: Fingerprint): Promise<void> => {
     const was = state
     state = { kind: "building", since: nowAt(world.clock), folders }
     const next = await attempt(world.files, build, paths, provided, current.modules, signal)
@@ -264,19 +275,21 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     if (next.kind === "refused") {
       folders = shippedRefused(folders, paths, next.why)
       state = { kind: "refused", since: nowAt(world.clock), folders }
+      announce(files)
       if (!running.every((path) => paths.includes(path))) serve(alone, running.slice(0, 1))
       return
     }
     folders = next.joined.folders
     state = { kind: kindOf(folders), since: nowAt(world.clock), folders }
+    announce(files)
     if (state.kind === "refused" && sameList(paths, running)) return
     alone = next.joined.alone
     serve(next.joined.served, paths)
   }
 
   let building: Promise<void> = Promise.resolve()
-  const queued = (paths: readonly string[]): Promise<void> => {
-    const next = building.then(() => rebuild(paths))
+  const queued = (paths: readonly string[], files: Fingerprint): Promise<void> => {
+    const next = building.then(() => rebuild(paths, files))
     building = next.catch(() => {})
     return next
   }
@@ -293,7 +306,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     stale = false
     seen = now
     asked = paths
-    return !signal.aborted && changed ? queued(paths) : building
+    return !signal.aborted && changed ? queued(paths, now) : building
   }
 
   const beats = async (): Promise<void> => {
@@ -302,6 +315,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
   void beats().catch((error: unknown) => {
     folders = folders.map(({ folder }): FolderState => ({ folder, kind: "refused", why: `the loader stopped: ${thrownWords(error)}` }))
     state = { kind: "refused", since: nowAt(world.clock), folders }
+    announce(seen)
   })
 
   return {
@@ -317,6 +331,12 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
         }),
       }),
       reread: fresh,
+      watchLoads: (heard, until) => {
+        if (until.aborted) return
+        loads.add(heard)
+        until.addEventListener("abort", () => loads.delete(heard), { once: true })
+        heard(last)
+      },
       watch: (heard, until) => {
         if (until.aborted) return
         hearing.add(heard)
