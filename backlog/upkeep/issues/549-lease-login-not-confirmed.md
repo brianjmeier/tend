@@ -1,7 +1,8 @@
 # UPK-549 — A database lease whose stack is up confirms its own login and becomes ready
 
 ID: UPK-549
-Status: ready-for-agent
+Status: done
+Landed: 83ca540e4b
 Type: bug
 Created: 2026-12-14
 Project: upkeep
@@ -30,3 +31,5 @@ Devbox, 3 filings. Last revision, report key prefix and build for each group
 14 December 2026. Reserved to Codex's private Database lane as P0. It investigates with disposable PostgreSQL only and keeps isolation, existing volumes and credentials. No other lane edits `toolkits/databases` while this is open. No live records, setup, devbox work, install or release.
 
 14 December 2026, later. Revision 191 is the same login failure: the lease stayed at building after earlier advertised-port errors. The Database lane reproduced the role grant failure on an isolated Supabase 17 image, and checked a narrow fix to how the login is first set up, with isolation kept, through Tend's own subprocesses. Its branch is coming.
+
+14 December 2026. Landed in 83ca540e4b. The lease login is created only by the local Supabase bootstrap role (`supabase_admin`), with its secrets passed over stdin. Its pending login is written down before the grant runs, so a restart or an interrupted grant keeps the same identity, and the next poll checks that login before it creates any role. After three failed polls the lease stops with one actionable failure and keeps its stack and volume, and a re-ask resumes the same volume. Proof in `toolkits/databases`: "only provisioning runs as the local Supabase administrator, and its secrets pass over stdin", "a refused grant on a running auth stack is retried after restart without changing its identity or rebuilding", "an interrupted grant can already have committed, so the next poll checks that login before creating any role" and "a persistent grant/probe failure reaches one actionable failure, and a re-ask resumes the same volume".
