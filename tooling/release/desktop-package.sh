@@ -39,8 +39,8 @@ if [[ "$PUBLISHED" == true ]]; then
   LC_ALL=C grep -Fa -q "https://github.com/$DISTRIBUTION/releases/latest/download/latest.json" "$out/old/$app/$bin/tend-window"
   LC_ALL=C grep -Fa -q -f "$out/old/pubkey" "$out/old/$app/$bin/tend-window"
 else
-  [[ "$CURRENT" == 0.1.77 ]] || exit 1
-  echo "The local baseline has no public trust root. Exercising a first installation with data retained."
+  [[ "$CURRENT" == 0.0.0 ]] || exit 1
+  echo "The rehearsal fixture has no public trust root. Exercising a first installation with data retained."
 fi
 if [[ "$RELEASE" != true ]]; then
   bun run build
@@ -57,15 +57,15 @@ mv "${new[0]}/$app" "$out/new/"
 new_id=$("$out/new/$app/$bin/tend-daemon" --version)
 [[ "$new_id" == "$(basename "${new[0]}")" ]] || exit 1
 tar -czf "$out/new/update.tar.gz" -C "$out/new" "$app"
-# The installed updater decides what it can accept. The first Linux release
+# The installed updater decides what it can accept. The Linux fixture
 # predates self-update, so only that transition uses an external installer.
 source_dir=$previous
-if [[ "$TARGET" == linux-* && "$CURRENT" == 0.1.77 && "$PUBLISHED" == false ]]; then
+if [[ "$TARGET" == linux-* && "$CURRENT" == 0.0.0 && "$PUBLISHED" == false ]]; then
   grep -q 'Err(LINUX_UPDATES.into())' "$previous/native/shell/src/platform/linux.rs"
-  echo 'Linux 0.1.77 requires an external upgrade. Exercising the signed installer against its running profile.'
+  echo 'Linux 0.0.0 requires an external upgrade. Exercising the signed installer against its running profile.'
   source_dir=$PWD
 elif [[ ! -e "$previous/native/shell/examples/upgrade.rs" ]]; then
-  [[ "$CURRENT" == 0.1.77 ]] || exit 1
+  [[ "$CURRENT" == 0.0.0 ]] || exit 1
   mkdir -p "$previous/native/shell/examples"
   cp native/shell/examples/upgrade.rs "$previous/native/shell/examples/"
 fi

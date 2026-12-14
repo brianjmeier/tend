@@ -29,8 +29,10 @@ The baseline is the latest stable release in the public downloads repository.
 The manifest must name the same version and source commit as its source tag.
 The desktop binaries and signed APK come from that release. Before there is
 a public release, the checks use a [pinned source snapshot](../tooling/release/bootstrap.commit)
-of 0.1.77. Each repository pins its own commit. The public source history
-keeps a separately reviewed snapshot on a branch with no release tag.
+at 0.0.0. This fixture is the reviewed 0.1.77 source with only its three
+version pins changed. It lives on the separate branch `codex/public-zero-base`
+and must never be tagged or distributed. The first public version is 0.0.1.
+The first rehearsal upgrades 0.0.0 to 0.0.1, then 0.0.1 to 0.0.2.
 A checkout missing the exact pinned commit fails before packaging.
 The first APK pair uses the same signing identity. CI can exercise an
 unchanged version pin by incrementing the patch in its disposable checkout.
@@ -44,10 +46,17 @@ The Mac and both Linux builds then run the candidate's own updater and
 verify the next launch, saved settings, edited toolkit and linked conversation.
 This extra build never enters the download channel.
 
-The first Linux transition is special. Version 0.1.77 cannot update itself,
-so the new installer runs against the old profile from outside the app.
-Anyone on that version or the loopback development channel needs to install
-the first public build once. Linux self-update requires a user-owned app
+The Linux test fixture predates self-update, so its first transition
+uses the external installer against the running profile. Subsequent
+transitions must exercise the previous release's own updater.
+
+The public and private development channels have separate version histories.
+The public series starts below the old development builds. A 0.1.x desktop
+must stay on its existing channel, with its current data. A switch to 0.0.1
+is a downgrade. Never force that switch or reset an existing profile.
+For public testing, use a fresh profile in a separate OS account.
+
+Linux self-update requires a user-owned app
 folder, atomic directory exchange and a running `dev.tend.daemon.service`
 with automatic restart. Update detached or package-managed installs through
 their installer. Refresh remains the person's choice.
@@ -130,8 +139,11 @@ before moving to signed builds.
 4. Configure [phone signing and TestFlight](phone-betas.md) in
    `phone-android` and, for signed Apple delivery, `phone-ios` and
    `deliver-ios`. The phone build number
-   is major × 1,000,000 + minor × 1,000 + patch. Minor and patch must each
-   be below 1,000. Choose a version above existing distributed builds.
+   is 2,000 + major × 1,000,000 + minor × 1,000 + patch. Minor and patch
+   must each be below 1,000. This reserves a positive build for the test
+   fixture and leaves the first public build (2001) above the development
+   rehearsals (1077 and 1078). Keep a single signing identity for each
+   platform and verify that the code exceeds all prior distributed builds.
 5. Create `upgrade-macos-arm64`, `upgrade-linux-x64` and
    `upgrade-linux-arm64`. In each, set `TEND_UPGRADE_HOST` to
    `user@host` on port 22 and `TEND_UPGRADE_KNOWN_HOSTS` to the verified
@@ -156,11 +168,11 @@ receive the release signing keys.
 Choose the reviewed current tip of main whose three [version pins](../apps/channel/src/pins.ts)
 agree. A maintainer creates and pushes the matching stable source tag.
 Keep main at that commit until delivery completes.
-For example, for a reviewed commit pinned at 0.1.78, the commands would be
+For example, for a reviewed commit pinned at 0.0.1, the commands would be
 
 ```sh
-git tag -a v0.1.78 <reviewed-commit> -m 'Tend 0.1.78'
-git push origin refs/tags/v0.1.78
+git tag -a v0.0.1 <reviewed-commit> -m 'Tend 0.0.1'
+git push origin refs/tags/v0.0.1
 ```
 
 After the checks, CD notarizes the Mac app in signed Apple mode.

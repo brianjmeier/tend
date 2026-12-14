@@ -86,7 +86,7 @@ test("the current desktop supplies the verification key and installer except for
   expect(pack).toContain('grep -Fa -q -f "$out/old/pubkey"')
   expect(await script("probe-desktop.sh")).toContain("check-transport.ts")
   expect(pack).toContain('source_dir=$previous')
-  expect(pack).toContain('if [[ "$TARGET" == linux-* && "$CURRENT" == 0.1.77 && "$PUBLISHED" == false ]]')
+  expect(pack).toContain('if [[ "$TARGET" == linux-* && "$CURRENT" == 0.0.0 && "$PUBLISHED" == false ]]')
   expect(pack).toContain('(cd "$source_dir" && cargo build')
   expect(await script("remote-upgrade.sh")).toContain('cp "$out/latest.json"')
   expect(await script("notarize.sh")).toContain('bash tooling/release/mac-peer.sh')

@@ -4,9 +4,9 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "$BASELINE" =~ ^[a-f0-9]{40}$ ]] || exit 1
 [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || exit 1
 if [[ "${PUBLISHED:?}" == false ]]; then
-  [[ "$CURRENT" == 0.1.77 && "$BASELINE" == "$(cat tooling/release/bootstrap.commit)" ]] || exit 1
+  [[ "$CURRENT" == 0.0.0 && "$BASELINE" == "$(cat tooling/release/bootstrap.commit)" ]] || exit 1
 else
-  [[ "$PUBLISHED" == true && "$CURRENT" != 0.1.77 && "$(git rev-parse --verify "refs/tags/v$CURRENT^{commit}")" == "$BASELINE" ]] || exit 1
+  [[ "$PUBLISHED" == true && "$CURRENT" != 0.0.0 && "$(git rev-parse --verify "refs/tags/v$CURRENT^{commit}")" == "$BASELINE" ]] || exit 1
   git merge-base --is-ancestor "$BASELINE" "$GITHUB_SHA"
 fi
 previous="$RUNNER_TEMP/current"

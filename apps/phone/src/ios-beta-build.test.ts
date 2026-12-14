@@ -332,7 +332,7 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
       expect(await bench.files.kind(IPA)).toEqual({ kind: "missing" })
       return why
     }
-    expect(await refusals({ ...SETUP, info: { ...GOOD_INFO, CFBundleShortVersionString: "0.0.1", CFBundleVersion: "41", CFBundleSupportedPlatforms: ["iPhoneSimulator"] } })).toBe(
+    expect(await refusals({ ...SETUP, info: { ...GOOD_INFO, CFBundleShortVersionString: "0.0.0", CFBundleVersion: "41", CFBundleSupportedPlatforms: ["iPhoneSimulator"] } })).toBe(
       `${APP}/Info.plist is not what Tend needs:\n- its version is not ${VERSION_PIN}\n- its build number is not 42\n- it is not built for an iPhone or iPad device`,
     )
     expect(await refusals({ ...SETUP, verifies: false })).toBe(`${APP} is not soundly signed: ${APP}: a sealed resource is missing or invalid`)

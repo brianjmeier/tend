@@ -16,10 +16,11 @@ export type Input = {
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const COMMIT = /^[a-f0-9]{40}$/
-const BOOTSTRAP = "v0.1.77"
+const BOOTSTRAP = "v0.0.0"
+const PHONE_BUILD_BASE = 2000
 export const baselineRef = (current: string, published: boolean) => {
   if (published) {
-    if (mobileCode(current.slice(1)) <= mobileCode(BOOTSTRAP.slice(1))) throw new Error("Expected a public release newer than the local baseline")
+    if (mobileCode(current.slice(1)) <= mobileCode(BOOTSTRAP.slice(1))) throw new Error("Expected a public release newer than the rehearsal fixture")
     return `refs/tags/${current}`
   }
   if (current !== BOOTSTRAP) throw new Error("Missing release tag for a published build")
@@ -32,15 +33,16 @@ export const mobileCode = (version: string): number => {
   const parsed = SEMVER.exec(version)
   if (!parsed) throw new Error("Expected a stable major.minor.patch version")
   const major = Number(parsed[1]), minor = Number(parsed[2]), patch = Number(parsed[3])
-  const code = major * 1000000 + minor * 1000 + patch
-  if (minor >= 1000 || patch >= 1000 || code < 1 || code > 2100000000) throw new Error("Version cannot be represented as a monotonic phone build number")
+  const code = PHONE_BUILD_BASE + major * 1000000 + minor * 1000 + patch
+  if (minor >= 1000 || patch >= 1000 || code > 2100000000) throw new Error("Version cannot be represented as a monotonic phone build number")
   return code
 }
 
 export const followingPatch = (pins: readonly string[], current: string) => {
   if (pins.length !== PINS.length || pins.some(each => each !== current)) throw new Error("Candidate version pins disagree")
   const next = mobileCode(current) + 1
-  const version = [Math.floor(next / 1000000), Math.floor(next / 1000) % 1000, next % 1000].join(".")
+  const ordinal = next - PHONE_BUILD_BASE
+  const version = [Math.floor(ordinal / 1000000), Math.floor(ordinal / 1000) % 1000, ordinal % 1000].join(".")
   if (mobileCode(version) !== next) throw new Error("No next mobile build")
   return version
 }

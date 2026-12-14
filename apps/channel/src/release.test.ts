@@ -158,7 +158,7 @@ describe("the build stage, which holds no signing key", () => {
       { change: () => {}, channel: { ...BUILDING, machine: { ...BUILDING.machine, arch: "x64" } }, why: "a release is built on darwin-arm64, and this is darwin-x64" },
       { change: (held) => held.bench.processes.scriptArgs("git", ["status", "--porcelain"], { kind: "ends", output: ended(0, "?? stray.txt\n") }), channel: BUILDING, why: `${REPO} has changes or untracked files, and a release is built from its commit alone` },
       { change: (held) => held.bench.processes.scriptArgs("git", ["rev-parse", "HEAD"], { kind: "ends", output: ended(0, `${OTHER_SHA}\n`) }), channel: BUILDING, why: `${REPO} is at ${OTHER_SHA}, not ${SHA}` },
-      { change: (held) => held.bench.files.writeAtomic(`${REPO}/native/shell/Cargo.lock`, encoded('[[package]]\nname = "tend-window"\nversion = "0.0.1"\n')), channel: BUILDING, why: `native/shell/Cargo.lock pins 0.0.1, not ${VERSION}` },
+      { change: (held) => held.bench.files.writeAtomic(`${REPO}/native/shell/Cargo.lock`, encoded('[[package]]\nname = "tend-window"\nversion = "0.0.0"\n')), channel: BUILDING, why: `native/shell/Cargo.lock pins 0.0.0, not ${VERSION}` },
     ]
     for (const one of cases) {
       const held = await benched()
@@ -173,7 +173,7 @@ describe("the build stage, which holds no signing key", () => {
       { shape: { made: (one) => ({ ...one, failed: ["linux-arm64"] }) }, why: "linux-arm64 did not build, and a release ships every target" },
       { shape: { made: () => ({ kind: "refused", why: "the page did not build: boom" }) }, why: "the page did not build: boom" },
       { shape: { made: (one) => ({ ...one, commit: commitOf(OTHER_SHA) }) }, why: `the daemon says it was built from ${OTHER_SHA}, not ${SHA}` },
-      { shape: { made: (one) => ({ ...one, build: BuildId.spelled("0.0.1+0123456789ab") }) }, why: `0.0.1+0123456789ab is not a build of ${VERSION}, written ${VERSION}+ and its 12-letter source digest` },
+      { shape: { made: (one) => ({ ...one, build: BuildId.spelled("0.0.0+0123456789ab") }) }, why: `0.0.0+0123456789ab is not a build of ${VERSION}, written ${VERSION}+ and its 12-letter source digest` },
       { shape: { made: (one) => ({ ...one, build: BuildId.spelled(`${VERSION}+0123456789ab-dirty`) }) }, why: `${VERSION}+0123456789ab-dirty is not a build of ${VERSION}, written ${VERSION}+ and its 12-letter source digest` },
       { shape: { made: (one) => ({ ...one, app: "/elsewhere/Tend.app" }) }, why: `the build put its app at /elsewhere/Tend.app, not ${APP_PLACE}` },
       { shape: { plist: infoPlist(CONF, `${VERSION}+ffffffffffff`) }, why: `${APP_PLACE} names build ${VERSION}+ffffffffffff, not ${BUILD}` },

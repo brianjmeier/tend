@@ -1,18 +1,35 @@
 import { expect, test } from "bun:test"
-import { baselineRef, followingPatch, plan, previousRelease, publicManifest, type Input, type ReleaseFeed } from "./upgrade"
+import { baselineRef, followingPatch, mobileCode, plan, previousRelease, publicManifest, type Input, type ReleaseFeed } from "./upgrade"
 
 test("the first rehearsal uses the reviewed snapshot and later ones require published tags", () => {
-  expect(baselineRef("v0.1.77", false)).toMatch(/^[a-f0-9]{40}$/)
-  expect(() => baselineRef("v0.1.78", false)).toThrow()
-  expect(() => baselineRef("v0.1.77", true)).toThrow()
-  expect(baselineRef("v0.1.78", true)).toBe("refs/tags/v0.1.78")
+  expect(baselineRef("v0.0.0", false)).toMatch(/^[a-f0-9]{40}$/)
+  expect(() => baselineRef("v0.0.1", false)).toThrow()
+  expect(() => baselineRef("v0.0.0", true)).toThrow()
+  expect(baselineRef("v0.0.1", true)).toBe("refs/tags/v0.0.1")
 })
 
 const sha = "a".repeat(40)
 const base = "b".repeat(40)
+test("the public series starts at 0.0.1 over the rehearsal only snapshot and keeps native builds increasing", () => {
+  const first: Input = { current: "0.0.0", pinned: Array(3).fill("0.0.1"), tag: "v0.0.1", sha, baseline: base, onMain: true }
+  const candidate = plan(first)
+  expect(candidate).toMatchObject({ current: "0.0.0", version: "0.0.1", previous: "2000", number: "2001", release: true, repin: false })
+  expect(plan({ ...first, tag: null, onMain: false })).toMatchObject({ version: "0.0.1", repin: false, release: false })
+  const second = { ...first, current: "0.0.1" }
+  expect(plan({ ...second, tag: null, onMain: false })).toMatchObject({ version: "0.0.2", previous: "2001", number: "2002", release: false, repin: true })
+  expect(plan({ ...second, pinned: Array(3).fill("0.0.2"), tag: "v0.0.2" })).toMatchObject({ version: "0.0.2", previous: "2001", number: "2002", release: true })
+  expect(previousRelease([{ tag_name: "v0.0.1", draft: false, prerelease: false }], "v0.0.0")).toBe("v0.0.1")
+  expect(() => plan(second)).toThrow()
+  expect(() => plan({ ...first, current: "0.1.78" })).toThrow()
+  expect(() => plan({ ...first, pinned: Array(3).fill("0.0.0"), tag: "v0.0.0" })).toThrow()
+  expect(followingPatch(Array(3).fill("0.0.999"), "0.0.999")).toBe("0.1.0")
+  expect(mobileCode("2099.998.0")).toBe(2100000000)
+  expect(() => mobileCode("2099.998.1")).toThrow()
+})
+
 const initial: Input = { tag: "v0.2.1", current: "0.2.0", pinned: ["0.2.1", "0.2.1", "0.2.1"], sha, onMain: true, baseline: base }
 test("only the exact pinned forward tag on main can request release, including annotated tags resolved to their commits", () => {
-  expect(plan(initial)).toMatchObject({ current: "0.2.0", version: "0.2.1", release: true, baseline: base, number: "2001" })
+  expect(plan(initial)).toMatchObject({ current: "0.2.0", version: "0.2.1", release: true, baseline: base, number: "4001" })
   for (const patch of [{ tag: "v0.2.0" }, { tag: "v0.02.1" }, { tag: "v0.2.1-rc" }, { tag: "v0.2.2" }, { tag: "v0.2.1\nfoo" }, { pinned: ["0.2.1"] }, { pinned: ["0.2.1","0.2.0","0.2.1"] }, { current: "0.3.0" }, { onMain: false }, { baseline: sha }, { baseline: "" }]) expect(() => plan({ ...initial, ...patch })).toThrow()
 })
 
