@@ -15,7 +15,7 @@ test("a tag only requests delivery of the exact reviewed default branch commit",
 const config = {
   main: { protected: true },
   rules: [{ target: "tag", enforcement: "active", conditions: { ref_name: { include: ["refs/tags/v*"], exclude: [] } }, rules: ["creation", "update", "deletion"].map(type => ({ type })) }],
-  environment: { deployment_branch_policy: { custom_branch_policies: true, protected_branches: false }, protection_rules: [{ type: "required_reviewers", prevent_self_review: true, reviewers: [{ type: "User" }] }] },
+  environment: { can_admins_bypass: false, deployment_branch_policy: { custom_branch_policies: true, protected_branches: false }, protection_rules: [{ type: "required_reviewers", prevent_self_review: true, reviewers: [{ type: "User" }] }] },
   policies: { total_count: 1, branch_policies: [{ type: "branch", name: "main" }] },
 }
 test("the release gate fails closed for unprotected tags, missing reviews or a signing environment usable from other refs", () => {
@@ -31,4 +31,11 @@ test("the release gate fails closed for unprotected tags, missing reviews or a s
     { policies: { total_count: 1, branch_policies: [{ name: "main", type: "tag" }] } },
     { policies: { ...config.policies, total_count: 2 } },
   ]) expect(() => checkProtection({ ...config, ...patch })).toThrow()
+})
+
+test("signing requires explicit evidence that administrators cannot bypass approval", () => {
+  const { can_admins_bypass, ...omitted } = config.environment
+  expect(can_admins_bypass).toBe(false)
+  expect(() => checkProtection({ ...config, environment: omitted })).toThrow("bypass")
+  expect(() => checkProtection({ ...config, environment: { ...omitted, can_admins_bypass: true } })).toThrow("bypass")
 })

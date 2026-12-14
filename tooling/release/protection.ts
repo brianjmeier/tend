@@ -25,6 +25,7 @@ type Protection = {
   main: { protected: boolean }
   rules: Ruleset[]
   environment: {
+    can_admins_bypass?: boolean
     deployment_branch_policy: { custom_branch_policies: boolean; protected_branches: boolean }
     protection_rules: { type: string; prevent_self_review: boolean; reviewers: unknown[] }[]
   }
@@ -41,6 +42,7 @@ export const checkProtection = ({ main, rules, environment, policies }: Protecti
   for (const required of ["creation", "update", "deletion"]) {
     if (!protectedTags.some(set => set.rules.some(rule => rule.type === required))) throw new Error("Missing tag protection for " + required)
   }
+  if (environment.can_admins_bypass !== false) throw new Error("GitHub must explicitly report administrator bypass disabled (can_admins_bypass: false).")
   const policy = environment.deployment_branch_policy
   const [branch] = policies.branch_policies
   if (!policy || policy.custom_branch_policies !== true || policy.protected_branches !== false ||
