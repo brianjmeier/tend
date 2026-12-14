@@ -580,7 +580,7 @@ export const snoozedIn = (data: Data): Data => {
 
 export const snoozedFixture = (): Data => snoozedIn(fixture())
 
-export const ASK_WOKE = AskId.spelled("ask-woke")
+const ASK_WOKE = AskId.spelled("ask-woke")
 
 const wokeAsk = (): Ask => ({
   id: ASK_WOKE,

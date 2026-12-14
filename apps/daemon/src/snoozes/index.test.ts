@@ -95,7 +95,7 @@ const proposing = async (mailed: (to: TendyId, body: string) => Promise<Answer> 
       wakeOut: async (garden, told): Promise<WokeOut> => {
         const one = snoozes.get(garden)
         snoozes.delete(garden)
-        return one === undefined ? { kind: "awake" } : { kind: "woken", snoozed: one, woken: { grown: garden, id: one.id, until: one.until, woke: one.until, parent: M, after: null, grewIn: M, ...told(one) } }
+        return one === undefined ? { kind: "awake" } : { kind: "woken", woken: { grown: garden, id: one.id, until: one.until, woke: one.until, parent: M, after: null, grewIn: M, ...told(one) } }
       },
       woken: () => [],
       wokenTold: async () => {},
@@ -209,7 +209,7 @@ describe("a garden the person wakes past its time", () => {
           snoozes.delete(garden)
           const woke: Awoke = { grown: garden, id: DUE.id, until: DUE.until, woke: new Date(fake.clock.now()).toISOString() as At, parent: M, after: null, grewIn: M, ...told(DUE) }
           owed.push(woke)
-          return { kind: "woken", snoozed: DUE, woken: woke }
+          return { kind: "woken", woken: woke }
         },
         woken: () => owed,
         wokenTold: async (id) => void owed.splice(owed.findIndex((one) => one.id === id), 1),

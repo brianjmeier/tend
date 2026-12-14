@@ -275,7 +275,7 @@ export type SnoozingInto = { readonly garden: TendyId; readonly until: At; reado
 
 export type SnoozedInto = { readonly kind: "snoozed" | "newEnd"; readonly snoozed: Snoozed } | Refused
 
-export type WokeOut = { readonly kind: "woken"; readonly snoozed: Snoozed; readonly woken: Awoke } | { readonly kind: "awake" } | Refused
+export type WokeOut = { readonly kind: "woken"; readonly woken: Awoke } | { readonly kind: "awake" } | Refused
 
 export const BACKYARD_ROLE_LABEL = "The Backyard's role"
 
@@ -1826,7 +1826,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       const after = earlierOf(ids, garden, back.parent, liveParentOf).find((id) => id !== backyardId) ?? null
       const waking: Awoke = { grown: garden, id: one.id, until: one.until, woke: at(), parent: back.parent, after, grewIn: one.place.parent, ...told(one) }
       await commitRoster(rest, null, ids, [{ ...entry, parent: back.parent }], waking)
-      return { kind: "woken", snoozed: one, woken: waking }
+      return { kind: "woken", woken: waking }
     })
 
   const wokenTold = (id: string): Promise<void> =>
