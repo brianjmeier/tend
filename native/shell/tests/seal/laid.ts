@@ -648,7 +648,14 @@ const fixerOn = async (named: Named): Promise<{ readonly fixers: number; readonl
 
 const handledFound = async (holder: HTMLElement, where: string): Promise<Handled> => {
   const found: Finding[] = []
-  const cards = [...holder.querySelectorAll<HTMLElement>("[data-board-column] [data-card]")].filter((one) => one.closest("[data-ask]") === null && one.querySelector("[data-ask]") === null && one.querySelector("h1, h2, h3, h4, h5, h6") !== null && inOpen(holder, one)).sort((one, other) => boxOf(other).top - boxOf(one).top)
+  const titled = () => [...holder.querySelectorAll<HTMLElement>("[data-board-column] [data-card]")].filter((one) => one.closest("[data-ask]") === null && one.querySelector("[data-ask]") === null && one.querySelector("h1, h2, h3, h4, h5, h6") !== null)
+  const open = openOn(holder)
+  const candidates = titled()
+  const first = candidates[0]
+  if (open !== null && first !== undefined && !candidates.some((one) => inOpen(holder, one))) {
+    await panned(holder, boxOf(first).top - open.top - CUT_PX)
+  }
+  const cards = titled().filter((one) => inOpen(holder, one)).sort((one, other) => boxOf(other).top - boxOf(one).top)
   const card = cards[cards.length - 1]
   if (card === undefined) return { ...NOTHING_HANDLED, found: [{ rule: "bar", said: `${where}: no card with a head stood on the canvas to select` }] }
   let bars = 0
