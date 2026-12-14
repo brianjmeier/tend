@@ -19,7 +19,7 @@ const LOOKS: Readonly<Record<GlyphLook, string>> = {
   square: cx("size-7 flex-none rounded-press touch:size-11", QUIET),
   cell: cx("h-7.5 min-w-0 flex-1 rounded-press touch:h-11", QUIET),
   row: cx("size-6 flex-none rounded-press touch:size-11", QUIET),
-  tree: "relative -mx-[5px] size-6 flex-none rounded-press bg-transparent hover:bg-chip touch:before:absolute touch:before:-inset-[10px]",
+  tree: "relative -ml-5 h-6 flex-none rounded-press bg-transparent hover:bg-chip touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-[10px]",
 }
 
 export const glyphPressClass = (look: GlyphLook): string =>
