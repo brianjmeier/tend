@@ -161,9 +161,13 @@ describe("building the Android phone app", () => {
       gradle.includes("compileSdk = 36"),
       gradle.includes("targetSdk = 36"),
       task.includes(JSON.stringify(CLI)),
-      activity.includes("WindowInsetsCompat.Type.ime()"),
+      activity.includes("PhoneEdges.install(this)"),
+      activity.includes("PhoneEdges.watch(webView)"),
+      activity.includes("PhoneEdges.apply(webView)"),
+      activity.includes("PhoneEdges.appearance(this)"),
+      !activity.includes("view.setPadding(bars"),
       patchAndroidMainActivity(activity) === activity,
-    ]).toEqual([[], true, true, true, true, true, true])
+    ]).toEqual([[], true, true, true, true, true, true, true, true, true, true])
     expect(patchAndroidBuildTask('listOf("tauri", "android", "android-studio-script")', CLI)).toBe(`listOf(${JSON.stringify(CLI)}, "android", "android-studio-script")`)
     expect(ran[0]!.env).toContainEqual(["ANDROID_HOME", SDK])
     expect(ran[0]!.env).toContainEqual(["NDK_HOME", NDK])

@@ -636,6 +636,16 @@ describe("a page a Tendy drew, on the phone", () => {
   })
 })
 
+test("a persistent tablet sidebar continues its own background under both system bars", async () => {
+  mountedAs({ ...ON_A_PHONE, screens: heldScreens("tablet", "one"), data: templated(fixture()) })
+  await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+  await settled()
+  const nav = gardenLine(MOSS)!.closest("nav")!
+  expect(nav.className).toContain("before:-top-[var(--safe-area-inset-top)]")
+  expect(nav.className).toContain("before:-bottom-[var(--safe-area-inset-bottom)]")
+  expect(nav.className).toContain("before:bg-inherit")
+})
+
 test("the phone bar keeps the garden switcher, wordmark, trail and Jump together, and the drawer shows who does each job", async () => {
   mountedOnPhone(templated(fixture()))
   await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())

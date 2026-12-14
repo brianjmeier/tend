@@ -70,7 +70,7 @@ export function GardenPicker({ title, choices, current, onPick, onCancel }: { re
         if (event.target === event.currentTarget) onCancel()
       }}
     >
-      <div className="absolute left-1/2 top-[120px] -translate-x-1/2 touch:top-[max(env(safe-area-inset-top),20px)]">
+      <div className="absolute left-1/2 top-[120px] -translate-x-1/2 touch:top-[max(var(--safe-area-inset-top),20px)]">
         <Palette
           title={title}
           placeholder={FIND}

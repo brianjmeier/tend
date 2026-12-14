@@ -85,7 +85,7 @@ export const IN_PLACE: Failing = { kind: "in place" }
 
 export const AT_ROOT: Failing = { kind: "the root" }
 
-const WINDOW_PADDED = "flex h-full min-w-0 flex-col bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink"
+const WINDOW_PADDED = "flex h-full min-w-0 flex-col bg-paper pt-[max(var(--safe-area-inset-top),24px)] pr-[max(var(--safe-area-inset-right),20px)] pb-[max(var(--safe-area-inset-bottom),24px)] pl-[max(var(--safe-area-inset-left),20px)] text-ink"
 
 export const ROOT_FRAME = `${WINDOW_PADDED} min-h-dvh items-center justify-center`
 

@@ -236,21 +236,32 @@ export const patchAndroidGradle = (gradle: string, installedApi: number | null):
 export const patchAndroidBuildTask = (kotlin: string, cli: string): string =>
   kotlin.replace('listOf("tauri", "android", "android-studio-script")', `listOf(${JSON.stringify(cli)}, "android", "android-studio-script")`)
 
-const MAIN_ACTIVITY_INSETS = `import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat`
-
 const APPLY_INSETS = `    super.onCreate(savedInstanceState)
-    val content = findViewById<android.view.View>(android.R.id.content)
-    ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
-      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
-      view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-      insets
-    }`
+    PhoneEdges.install(this)
+  }
+
+  override fun onWebViewCreate(webView: android.webkit.WebView) {
+    super.onWebViewCreate(webView)
+    PhoneEdges.watch(webView)
+  }
+
+  override fun onWebViewHistoryChanged(webView: android.webkit.WebView) {
+    super.onWebViewHistoryChanged(webView)
+    PhoneEdges.apply(webView)
+  }
+
+  override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+    super.onConfigurationChanged(newConfig)
+    PhoneEdges.appearance(this)`
 
 export const patchAndroidMainActivity = (kotlin: string): string => {
-  if (kotlin.includes("WindowInsetsCompat.Type.ime()")) return kotlin
-  const withImports = kotlin.replace("import androidx.activity.enableEdgeToEdge", `import androidx.activity.enableEdgeToEdge\n${MAIN_ACTIVITY_INSETS}`)
-  return withImports.replace("    super.onCreate(savedInstanceState)", APPLY_INSETS)
+  if (kotlin.includes("PhoneEdges.install(this)")) return kotlin
+  return kotlin
+    .replace(/import androidx\.core\.view\.(?:ViewCompat|WindowInsetsCompat)\n/g, "")
+    .replace(/    val content = findViewById<android\.view\.View>\(android\.R\.id\.content\)\n    ViewCompat\.setOnApplyWindowInsetsListener\(content\)[\s\S]+?\n    }\n/, "")
+    .replace("import androidx.activity.enableEdgeToEdge\n", "")
+    .replace("    enableEdgeToEdge()\n", "")
+    .replace("    super.onCreate(savedInstanceState)", APPLY_INSETS)
 }
 
 export const manifestRefusals = (xml: string): readonly string[] => {

@@ -22,7 +22,9 @@ import { GlyphPress } from "../../../kit/glyph-press"
 
 const HIDE = "Hide"
 
-const SHEET = "@max-[720px]/shell:absolute @max-[720px]/shell:-top-[env(safe-area-inset-top)] @max-[720px]/shell:-bottom-[var(--safe-bottom,env(safe-area-inset-bottom))] @max-[720px]/shell:-left-[env(safe-area-inset-left)] @max-[720px]/shell:z-[6] @max-[720px]/shell:w-[min(300px,calc(100%-48px))] @max-[720px]/shell:bg-chrome @max-[720px]/shell:pt-[max(env(safe-area-inset-top),12px)] @max-[720px]/shell:pb-[max(env(safe-area-inset-bottom),8px)] @max-[720px]/shell:pl-[max(env(safe-area-inset-left),var(--spacing-side-in))] @max-[720px]/shell:shadow-pop @max-[720px]/shell:slides-in"
+const SHEET = "@max-[720px]/shell:absolute @max-[720px]/shell:-top-[var(--safe-area-inset-top)] @max-[720px]/shell:-bottom-[var(--safe-bottom,var(--safe-area-inset-bottom))] @max-[720px]/shell:-left-[var(--safe-area-inset-left)] @max-[720px]/shell:z-[6] @max-[720px]/shell:w-[min(300px,calc(100%-48px))] @max-[720px]/shell:bg-chrome @max-[720px]/shell:pt-[max(var(--safe-area-inset-top),12px)] @max-[720px]/shell:pb-[max(var(--safe-area-inset-bottom),8px)] @max-[720px]/shell:pl-[max(var(--safe-area-inset-left),var(--spacing-side-in))] @max-[720px]/shell:shadow-pop @max-[720px]/shell:slides-in"
+
+const UNDER_THE_BARS = "relative isolate before:pointer-events-none before:absolute before:-top-[var(--safe-area-inset-top)] before:right-0 before:-bottom-[var(--safe-area-inset-bottom)] before:-left-[var(--safe-area-inset-left)] before:-z-[1] before:bg-inherit"
 
 const FLOATS = "peeks absolute inset-y-0 left-0 z-[6] rounded-r-pane bg-chrome shadow-pop"
 
@@ -228,7 +230,13 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         ref={nav}
         aria-label={props.name}
         data-peek={peek}
-        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in", "text-ink", NAV_AT[laid], mobile ? "gap-4! bg-surface! tablet:w-[272px] phone:rounded-r-[24px]" : "gap-3!")}
+        className={cx(
+          "flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in text-ink",
+          NAV_AT[laid],
+          mobile ? "gap-4! bg-surface! tablet:w-[272px]" : "gap-3!",
+          mobile && laid === "by width" && UNDER_THE_BARS,
+          mobile && sheet && "phone:rounded-r-[24px]",
+        )}
         onKeyDown={onKeyDown}
         onPointerEnter={peeking.stay}
         onPointerLeave={peeking.leave}

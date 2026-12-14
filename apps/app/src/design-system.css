@@ -771,6 +771,10 @@
 
 @layer base {
   :root {
+    --safe-area-inset-top: var(--android-top,env(safe-area-inset-top,0px));
+    --safe-area-inset-right: var(--android-right,env(safe-area-inset-right,0px));
+    --safe-area-inset-bottom: var(--screen-bottom,var(--android-bottom,env(safe-area-inset-bottom,0px)));
+    --safe-area-inset-left: var(--android-left,env(safe-area-inset-left,0px));
     color-scheme: light;
     font-synthesis: weight style;
   }
@@ -890,6 +894,14 @@
 
 :root:is([data-phone], [data-tablet]) body:has([data-shell]) {
   background-color: var(--color-chrome);
+}
+
+:root[data-phone] [data-window]:has([data-phone-talk]) {
+  background-color: var(--color-surface);
+}
+
+:root[data-phone]:not([data-keyboard]) [data-window]:has([data-phone-talk]) {
+  background-image: linear-gradient(var(--color-chrome) var(--safe-area-inset-top), transparent var(--safe-area-inset-top));
 }
 
 :root:is([data-phone], [data-tablet]) #root {

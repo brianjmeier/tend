@@ -91,7 +91,7 @@ export function BottomSheet({ title, onDismiss, children }: { readonly title: st
     if (event.target === event.currentTarget && onDismiss !== null) onDismiss()
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim p-4 pb-[max(env(safe-area-inset-bottom),16px)] sm:items-center phone:p-0 phone:pt-[max(env(safe-area-inset-top),24px)]" onClick={scrimPressed}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim p-4 pb-[max(var(--safe-area-inset-bottom),16px)] sm:items-center phone:p-0 phone:pt-[max(var(--safe-area-inset-top),24px)]" onClick={scrimPressed}>
       <section
         ref={sheet}
         role="dialog"
@@ -100,7 +100,7 @@ export function BottomSheet({ title, onDismiss, children }: { readonly title: st
         tabIndex={-1}
         data-phone-offer=""
         onKeyDown={keyed}
-        className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card border border-line-strong bg-surface p-5 text-ink shadow-pop outline-none phone:max-w-none phone:gap-4 phone:rounded-b-none phone:border-x-0 phone:border-b-0 phone:px-5 phone:pt-6 phone:pb-[max(env(safe-area-inset-bottom),20px)] tablet:gap-4 tablet:p-6"
+        className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card border border-line-strong bg-surface p-5 text-ink shadow-pop outline-none phone:max-w-none phone:gap-4 phone:rounded-b-none phone:border-x-0 phone:border-b-0 phone:px-5 phone:pt-6 phone:pb-[max(var(--safe-area-inset-bottom),20px)] tablet:gap-4 tablet:p-6"
       >
         <h2 id={heading} className="m-0 text-row-title font-semibold touch:text-pane-title">
           {title}
@@ -182,7 +182,7 @@ export function TendyBubble({ name, onOpen }: { readonly name: string; readonly 
       aria-label={`Open ${name}`}
       title={`Open ${name}`}
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
-      className={cx("fixed top-1/2 right-[max(env(safe-area-inset-right),16px)] z-40 flex size-14 touch-none items-center justify-center rounded-full border border-line bg-surface text-ink shadow-pop select-none", carried ? "" : "motion-safe:transition-transform motion-safe:duration-(--duration-glide)", STEPS_ASIDE, FOCUS_RING)}
+      className={cx("fixed top-1/2 right-[max(var(--safe-area-inset-right),16px)] z-40 flex size-14 touch-none items-center justify-center rounded-full border border-line bg-surface text-ink shadow-pop select-none", carried ? "" : "motion-safe:transition-transform motion-safe:duration-(--duration-glide)", STEPS_ASIDE, FOCUS_RING)}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}

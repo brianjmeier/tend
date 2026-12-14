@@ -177,7 +177,7 @@ function DotThread({ dot, bar, title, titled, name, threads, onClose, children }
   if (seat === null) return null
   const panel = (
     <div ref={setOwn} data-dot-thread="" role="dialog" aria-label={name} tabIndex={-1} className={cx(PANEL, "w-80 max-w-full rounded-card px-2 outline-none")} onKeyDown={escaped(close)}>
-      <div ref={setHeld} data-dot-held="" className={cx("flex flex-none flex-col", seat.sheet !== null && "pb-[env(safe-area-inset-bottom)]")}>
+      <div ref={setHeld} data-dot-held="" className={cx("flex flex-none flex-col", seat.sheet !== null && "pb-[var(--safe-area-inset-bottom)]")}>
         {title === null ? null : <CloseRow title={title} onClose={close} />}
         <BoxedContext.Provider value={true}>
           <TitledContext.Provider value={titled}>{children}</TitledContext.Provider>
