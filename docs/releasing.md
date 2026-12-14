@@ -21,7 +21,7 @@ fails. Every build and artifact transfer takes place in the trusted run.
 | Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora 43, Nix and Arch Linux | Repeat the desktop test on both Linux architectures (x64 only for the official Arch image) under Xvfb and D-Bus. The [Nix filesystem](../tooling/release/nix-runtime.nix) starts from scratch with the locked nixpkgs loader, nix-ld and WebKit. These test user-installed folders with each runtime, without booting the distro or changing a system package. |
 | Linked Mac and Linux | Start the old Home and link an isolated account through a temporary loopback SSH server. Start a Tendy there. Upgrade Home, check that Tend replaced the peer daemon and archive and retired the old process, then read the old conversation and get a new reply. |
 | Android | On a fresh API 35 emulator, install and launch the old APK, verify the pairing page, update in place and launch again. Check both APKs, signer, installed bytes, version codes, first installation time, app user and saved data. |
-| iPhone and iPad | Build simulator apps from the two revisions. Install and launch them in order on each simulator. Check bundle identity, version, visible pairing page, data container and saved data. A distribution IPA runs through signing and Apple validation separately. |
+| iPhone and iPad | Build simulator apps from the two revisions. Each family runs on its own machine. Pair the original app with a temporary Home and open its board. Upgrade in place, authenticate the saved device without a new pairing code and render the replacement board twice. Check bundle identity, exact build number, version and data container. Both jobs must pass. Only signed Apple delivery uploads to TestFlight. |
 | Release only | Repeat the desktop and linked checks over pinned SSH on each remote host with the final signed downloads, the real manifest and the old trusted key. Update the Android emulator with the signed APK that will ship. The full source CI suite must pass too. |
 
 The baseline is the latest stable release in the public downloads repository.
@@ -67,8 +67,8 @@ build and any newer database stay on disk.
 
 ## While Apple enrollment is pending
 
-Branch checks build an unsigned iPhoneOS archive for a physical device
-after testing the simulator upgrade. They verify the architecture, bundle
+The iPhone job also builds an unsigned iPhoneOS archive for a physical
+device after testing the simulator upgrade. They verify the architecture, bundle
 identifiers, version and build of the main app, widget and share extension.
 Only private runs outside pull requests retain the unsigned archive.
 An unsigned archive cannot go to TestFlight or directly onto a phone.
