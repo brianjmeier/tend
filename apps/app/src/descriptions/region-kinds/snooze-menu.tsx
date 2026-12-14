@@ -19,12 +19,11 @@ export const PRESET_WORDS: Readonly<Record<SnoozePreset, string>> = {
 
 export type SnoozeClock = { readonly now: number; readonly zone: string }
 
-export const presetWhen = (preset: SnoozePreset, clock: SnoozeClock): string => {
-  const now = new Date(clock.now).toISOString() as At
-  return whenWords(untilOf(preset, now, clock.zone), now, clock.zone)
-}
+const nowOf = (clock: SnoozeClock): At => new Date(clock.now).toISOString() as At
 
-export const wakeWhen = (until: At, clock: SnoozeClock): string => whenWords(until, new Date(clock.now).toISOString() as At, clock.zone)
+export const wakeWhen = (until: At, clock: SnoozeClock): string => whenWords(until, nowOf(clock), clock.zone)
+
+export const presetWhen = (preset: SnoozePreset, clock: SnoozeClock): string => wakeWhen(untilOf(preset, nowOf(clock), clock.zone), clock)
 
 export const useSnoozeClock = (): SnoozeClock => ({ now: useLive().now, zone: useWindowPorts().viewer.timeZone })
 
@@ -56,11 +55,15 @@ export const snoozeItems = (row: TendyRowHead, act: Acts, pick: () => void): rea
   ]
 }
 
-export function SnoozeDialog({ name, onSnooze, onCancel }: { readonly name: string; readonly onSnooze: (until: SnoozeUntil) => void; readonly onCancel: () => void }) {
+export function SnoozeDialog({ tendy, name, act, onClose }: { readonly tendy: TendyId; readonly name: string; readonly act: Acts; readonly onClose: () => void }) {
   const [picked, setPicked] = useState<number | null>(null)
   const clock = useSnoozeClock()
+  const onSnooze = (until: SnoozeUntil) => {
+    onClose()
+    void act(snoozed(tendy, until))
+  }
   return (
-    <Confirm title={`Snooze ${name} until…`} verb="Snooze" icon="moon" press="primary" onConfirm={picked === null ? null : () => onSnooze({ kind: "at", at: new Date(picked).toISOString() as At })} onCancel={onCancel}>
+    <Confirm title={`Snooze ${name} until…`} verb="Snooze" icon="moon" press="primary" onConfirm={picked === null ? null : () => onSnooze({ kind: "at", at: new Date(picked).toISOString() as At })} onCancel={onClose}>
       <span className="mt-2 flex flex-col gap-1">
         {SNOOZE_PRESETS.map((preset) => (
           <button key={preset} type="button" className={cx(LABELLED_PRESS, "w-full justify-between")} onClick={() => onSnooze({ kind: "preset", preset })}>

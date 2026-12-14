@@ -115,6 +115,11 @@ const dropAt = (at: Point, rows: readonly Measured[], row: TendyRowView): Drop |
   return parent === undefined ? null : { kind: "into", parent }
 }
 
+const droppedOn = (drop: Drop | null): TendyId | null => {
+  if (drop === null || drop.kind === "order") return null
+  return drop.kind === "snooze" ? drop.backyard : drop.parent.value
+}
+
 const refusingWhy = (asked: MoveAsked): WordsAsked => ({ title: `Refuse moving ${asked.name} from ${asked.from} into ${asked.into}?`, label: "Why", verb: "Refuse", icon: "x", press: "danger" })
 
 type Asking =
@@ -180,8 +185,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
   ) : <Leaf glyph={said.glyph} look={look.look} palette={row.palette} ink={MARK[row.palette]} />
   const moving = row.moves.moving
   const held = drag.held?.dragged.id === row.id
-  const target = drag.target
-  const into = ((target?.kind === "into" || target?.kind === "wake") && target.parent.value === row.id) || (target?.kind === "snooze" && target.backyard === row.id)
+  const into = droppedOn(drag.target) === row.id
   const yard = row.snooze.kind === "backyard"
   const wakes = row.snooze.kind === "snoozed" ? wakeWhen(row.snooze.until, seen.clock) : null
   const ground = into ? "bg-accent-wash ring-1 ring-inset ring-accent" : held ? "" : navGround("window", here)
@@ -322,14 +326,7 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
       </div>
       {drag.target?.kind === "order" ? <div aria-hidden="true" data-drop-line="" className="pointer-events-none fixed z-[var(--z-drag)] h-0.5 rounded-full bg-accent" style={{ left: drag.target.line.left, top: drag.target.line.top - 1, width: drag.target.line.width }} /> : null}
       {asking === null ? null : asking.kind === "snooze" ? (
-        <SnoozeDialog
-          name={asking.row.name}
-          onCancel={() => setAsking(null)}
-          onSnooze={(until) => {
-            setAsking(null)
-            void live.act({ kind: "snooze", tendy: asking.row.id, until })
-          }}
-        />
+        <SnoozeDialog tendy={asking.row.id} name={asking.row.name} act={live.act} onClose={() => setAsking(null)} />
       ) : (
         <WordsDialog asked={askedWords(asking)} onSend={answered} onCancel={() => setAsking(null)} />
       )}

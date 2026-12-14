@@ -232,9 +232,10 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     moveRefusal({ tendy, parent: under.id, here: tendy.machine, seatOf: () => ({ name: under.name, machine: under.machine, helping: under.helping, ended: false }), live: data.tendies }) === null
   const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && (under.id === tendy.parent || mayHold(tendy, under))
   const choicesFor = (tendy: Tendy): readonly GardenChoice[] => [...homeChoice, ...gardens.filter(({ under }) => maySit(tendy, under)).map(({ under, depth }) => ({ value: under.id, label: under.name, depth }))]
+  const stays = (tendy: Tendy): boolean => yards.has(tendy.id) || snoozeOf(data, tendy.id) !== null
   const gardenNamed = (id: TendyId): string => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? id))
   const stepsOf = (tendy: Tendy): Pick<Moves, "up" | "down" | "beside"> => {
-    const beside = tendy.parent === null || home === null || tendy.machine !== home.machine || yards.has(tendy.id) || snoozeOf(data, tendy.id) !== null ? [] : startedOf(tendy.parent).map((one) => one.id)
+    const beside = tendy.parent === null || home === null || tendy.machine !== home.machine || stays(tendy) ? [] : startedOf(tendy.parent).map((one) => one.id)
     const at = beside.indexOf(tendy.id)
     if (at < 0) return { up: null, down: null, beside: [] }
     return { up: at === 0 ? null : placedBefore(beside, tendy.id, beside[at - 1]!), down: at === beside.length - 1 ? null : placedBefore(beside, tendy.id, beside[at + 2] ?? null), beside }
@@ -256,7 +257,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     const waits = { moving: movingOf(tendy), asked: movesAskedOf(tendy) }
     if (tendy.helping !== null) return { role: tendy.role, roles: [], parent, parents: [], up: null, down: null, beside: [], ...waits }
     const roles = yards.has(tendy.id) ? [] : offeredOn(data, tendy.machine).roles
-    const parents = yards.has(tendy.id) || snoozeOf(data, tendy.id) !== null ? [] : choicesFor(tendy)
+    const parents = stays(tendy) ? [] : choicesFor(tendy)
     return { role: tendy.role, roles, parent, parents, ...stepsOf(tendy), ...waits }
   }
 

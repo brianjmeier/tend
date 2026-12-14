@@ -247,9 +247,9 @@ const holdingMore = (data: Data): Data => ({
 
 const kitData = (): Data => holdingMore(snoozedIn(linkDownFixture()))
 
-const KIT_DATA: ReadonlyMap<string, () => Data> = new Map([["Gardens", () => ({ ...holdingMore(backyardsIn(linkDownFixture())), moves: [] })]])
+const gardensData = (): Data => ({ ...holdingMore(backyardsIn(linkDownFixture())), moves: [] })
 
-export const kitDataOf = (part: string): (() => Data) => KIT_DATA.get(part) ?? kitData
+export const kitDataOf = (part: string): (() => Data) => (part === "Gardens" ? gardensData : kitData)
 
 const KIT_REPORT: DaemonReport = {
   build: BuildId.spelled("tend-2026.11.11-b4"),

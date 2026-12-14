@@ -3,7 +3,7 @@ import { namingIn } from "./comments/naming"
 import { useTouchBack } from "./screen/back"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY, SayId, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
+import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { asksCalling } from "../../../packages/view/src/calls"
@@ -67,6 +67,7 @@ import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances, Face } from "./settings/appearance"
 import { JumpPalette, useSettingsWhileOpen, type Opens } from "./palette/palette"
 import { HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
+import { wakeWhen } from "./descriptions/region-kinds/snooze-menu"
 import { foldersOnMachine } from "./kit/folder-picker"
 import { FirstPage } from "./first-page"
 import { AboveTheFrame, WindowRoom } from "./window-room"
@@ -575,7 +576,7 @@ function Shell(props: ShellProps) {
       const woken = data.tendies.find((one) => one.id === done["woken"])
       if (woken?.id === parent) return
       const holder = woken === undefined ? null : snoozeOf(data, woken.id)
-      if (woken !== undefined && holder !== null) return setNotice({ words: `${nameIn(data, tendy)} woke back inside ${woken.name}, which is snoozed until ${whenWords(holder.until, new Date(now).toISOString() as At, viewer.timeZone)}.`, tone: "info" })
+      if (woken !== undefined && holder !== null) return setNotice({ words: `${nameIn(data, tendy)} woke back inside ${woken.name}, which is snoozed until ${wakeWhen(holder.until, { now, zone: viewer.timeZone })}.`, tone: "info" })
     }
     return client.call("tendies.move", { tendy, parent, why }).then(told("tendies.move", tendy))
   }

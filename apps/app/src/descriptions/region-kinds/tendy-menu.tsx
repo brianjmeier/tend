@@ -64,16 +64,7 @@ export function useTendyMenu(row: TendyRowHead | null, home: boolean, spot: stri
   const held = (
     <>
       {asking.kind === "downloads" && shelf !== null ? <DownloadsDialog tendy={row.id} name={row.name} view={shelf} onClose={close} /> : null}
-      {asking.kind === "snooze" ? (
-        <SnoozeDialog
-          name={row.name}
-          onCancel={close}
-          onSnooze={(until) => {
-            close()
-            void act({ kind: "snooze", tendy: row.id, until })
-          }}
-        />
-      ) : null}
+      {asking.kind === "snooze" ? <SnoozeDialog tendy={row.id} name={row.name} act={act} onClose={close} /> : null}
       {asking.kind === "garden" ? <GardenPicker title={`Move ${row.name} into…`} choices={row.moves.parents} current={row.moves.parent} onPick={(into) => setAsking({ kind: "why", into })} onCancel={close} /> : null}
       {asking.kind === "why" ? (
         <WordsDialog
