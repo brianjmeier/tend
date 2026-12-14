@@ -7,7 +7,7 @@ private func stage(_ name: StaticString) {
 
 private final class Completion: NSObject, XCTestObservation {
   func testCaseDidFinish(_ testCase: XCTestCase) {
-    if testCase.testRun?.hasSucceeded == true { stage("case-passed") }
+    if testCase is PairingTests && testCase.testRun?.hasSucceeded == true { stage("case-passed") }
   }
 }
 
@@ -26,6 +26,10 @@ final class PairingTests: XCTestCase {
     stage("runner-ready")
   }
 
+  private func fieldCondition(_ field: XCUIElement, _ condition: @escaping (XCUIElement) -> Bool) -> XCTNSPredicateExpectation {
+    XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition(field) }, object: nil)
+  }
+
   func testAcceptOnePairing() throws {
     stage("test-entered")
     continueAfterFailure = false
@@ -42,12 +46,43 @@ final class PairingTests: XCTestCase {
     let page = app.webViews.firstMatch
     let pairingInput = NSPredicate(format: "placeholderValue BEGINSWITH %@ OR label CONTAINS[c] %@", "tend://pair", "pairing link")
     let field = page.textFields.matching(pairingInput).firstMatch
-    XCTAssertTrue(field.waitForExistence(timeout: 20))
+    let ready = fieldCondition(field) { $0.exists && $0.isEnabled && $0.isHittable }
+    XCTAssertTrue(XCTWaiter.wait(for: [ready], timeout: 20) == .completed)
     stage("field-found")
     field.tap()
     stage("typing")
-    field.typeText(link)
-    guard field.value as? String == link else {
+    let input = PairingInput(link, batch: 36)
+    var budget = ReadbackBudget()
+    var focused = false
+    let placeholder = field.placeholderValue
+    func acknowledged(_ element: XCUIElement) -> Bool {
+      let value = element.value as? String
+      return input.observe(value == placeholder ? nil : value) != .waiting
+    }
+    while let part = input.next() {
+      field.typeText(part)
+      if !acknowledged(field) {
+        let received = fieldCondition(field, acknowledged)
+        let completed = budget.wait(now: { ProcessInfo.processInfo.systemUptime }) { remaining in
+          XCTWaiter.wait(for: [received], timeout: remaining) == .completed
+        }
+        guard completed else {
+          stage("input-stalled")
+          XCTFail("The pairing field did not acknowledge the latest prefix")
+          return
+        }
+      }
+      guard input.state == .accepted else {
+        stage("input-mismatch")
+        XCTFail("The pairing field changed the supplied text")
+        return
+      }
+      if !focused {
+        focused = true
+        stage("first-character")
+      }
+    }
+    guard input.complete, field.value as? String == link else {
       stage("input-mismatch")
       XCTFail("The pairing input did not preserve the supplied link")
       return
