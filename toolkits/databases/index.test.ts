@@ -1670,8 +1670,10 @@ describe("two builders sharing room for one database", () => {
     await look(g, MINUTE)
     expectWaiting(await held(second))
 
+    const retry = await request(first)
+    expect(retry).not.toHaveProperty("connect")
+    expectWaiting(await held(second))
     recover()
-    await request(first)
     const original = await address(g, first)
     expectWaiting(await held(second))
     expect(mailsTo(g, idOf(second)).join(" ")).not.toContain("postgresql://")
