@@ -133,3 +133,13 @@ describe("repairing an old description in steps", () => {
     for (const sent of writes) expect(merged(text, sent).kind).toBe("refused")
   })
 })
+
+test("an edit cannot multiply one invalid row through a helper or draw another copy of a part the parser omitted", () => {
+  const row = '["a", "Cut", "", "", ""]'
+  const board = ['root = Stack("stack", [plan])', 'plan = Graph("Plan", nodes, [])', `nodes = [${row}]`].join("\n")
+  expect(merged(board, `nodes = [${row}, ${row}]`).kind).toBe("refused")
+  for (const part of ['Gone("old")', 'Text(1)']) {
+    const kept = `root = Stack("stack", [plan])\nplan = ${part}`
+    expect(merged(kept, 'root = Stack("stack", [plan, plan])').kind).toBe("refused")
+  }
+})

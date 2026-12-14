@@ -120,3 +120,21 @@ test("two old Graph notes do not block adding a note or erasing one note at a ti
   await describing.unreadTold([FERN])
   expect(told).toEqual([])
 })
+
+test("a broken inline Graph may stay when the holder gains or loses a note, and erasing removes every reference", async () => {
+  const { describing, writer } = await opened()
+  const graph = 'Graph("Plan", [["a", "Cut", "", "", ""]], [])'
+  const label = 'Text("Keep [first, first] in these words")'
+  const old = [`root = Stack("stack", [first, first, ${label}, ${graph}])`, `first = Card([Title("First"), ${graph}])`].join("\n")
+  await kept(writer, FERN, old)
+  const added = await describing.write(FERN, { kind: "note", name: "second", title: "Second", statements: 'Markdown("A new note")' })
+  expect(added.kind).toBe("done")
+  const removed = await describing.write(FERN, { kind: "unnote", name: "first" })
+  expect(removed.kind).toBe("done")
+  const text = describing.shown([FERN])[0]!.text
+  expect(text).toContain(label)
+  expect(text).toContain(graph)
+  expect(text).not.toContain("first =")
+  expect(text).toContain("A new note")
+  expect(refusedIn(text)).toHaveLength(1)
+})

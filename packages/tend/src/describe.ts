@@ -73,8 +73,10 @@ const holderWith = (lines: readonly string[], name: string): string | null => {
 }
 
 const withoutListed = (line: string, name: string): string => {
-  const after = line.replace(new RegExp(`,\\s*${name}(?=\\s*[,\\]])`), "")
-  return after === line ? line.replace(new RegExp(`(?<=\\[)\\s*${name}\\s*(,\\s*)?`), "") : after
+  const quoted = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g
+  const later = new RegExp(`,\\s*${name}(?=\\s*[,\\]])`, "g")
+  const first = new RegExp(`(?<=\\[)\\s*${name}(?=\\s*[,\\]])\\s*(,\\s*)?`, "g")
+  return line.split(quoted).map((piece, at) => (at % 2 === 1 ? piece : piece.replace(later, "").replace(first, ""))).join("")
 }
 
 const refusedWith = (why: string): Statements => ({ kind: "refused", answer: refused("invalid", why) })

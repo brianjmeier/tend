@@ -135,6 +135,14 @@ export const statementsIn = (text: string): readonly Statement[] => split(tokeni
 
 const NAMED: ReadonlySet<number> = new Set([16, 17])
 
+export const nameCounts = (text: string): ReadonlyMap<string, number> => {
+  const counts = new Map<string, number>()
+  for (const token of tokenize(text)) {
+    if (NAMED.has(token.t) && typeof token.v === "string") counts.set(token.v, (counts.get(token.v) ?? 0) + 1)
+  }
+  return counts
+}
+
 const CALLED = 1
 const END_CALL = 2
 const COMMA = 7
