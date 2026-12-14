@@ -5,6 +5,14 @@ private func stage(_ name: StaticString) {
   FileHandle.standardError.write(Data("TEND_PAIR_STAGE \(name) at \(now)\n".utf8))
 }
 
+private func assertNoSystemAlert(_ system: XCUIApplication) {
+  guard !system.alerts.firstMatch.exists else {
+    stage("system-alert")
+    XCTFail("A system dialog interrupted the upgrade check")
+    return
+  }
+}
+
 private final class Completion: NSObject, XCTestObservation {
   func testCaseDidFinish(_ testCase: XCTestCase) {
     if testCase is PairingTests && testCase.testRun?.hasSucceeded == true { stage("case-passed") }
@@ -19,9 +27,7 @@ final class PairingTests: XCTestCase {
 
   override func record(_ issue: XCTIssue) {
     let reason = issue.compactDescription.lowercased()
-    if reason.contains("keyboard focus") { stage("keyboard-focus-error") }
-    else if reason.contains("synthesize") { stage("synthesis-error") }
-    else if reason.contains("keyboard") { stage("keyboard-error") }
+    if reason.contains("synthesize") { stage("synthesis-error") }
     else if reason.contains("element") { stage("element-error") }
     else { stage("automation-error") }
     super.record(issue)
@@ -33,106 +39,61 @@ final class PairingTests: XCTestCase {
     XCTAssertNil(ProcessInfo.processInfo.environment["TEND_TEST_LINK"].map { _ in true })
     let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     XCTAssertTrue(system.wait(for: .runningForeground, timeout: 20))
+    assertNoSystemAlert(system)
     stage("runner-ready")
-  }
-
-  private func fieldCondition(_ field: XCUIElement, _ condition: @escaping (XCUIElement) -> Bool) -> XCTNSPredicateExpectation {
-    XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition(field) }, object: nil)
   }
 
   func testAcceptOnePairing() throws {
     stage("test-entered")
     continueAfterFailure = false
     let link = try XCTUnwrap(ProcessInfo.processInfo.environment["TEND_TEST_LINK"])
+    let offer = try XCTUnwrap(PairingInput(link))
+    stage("link-verified")
     let app = XCUIApplication(bundleIdentifier: "dev.tend.window")
     let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    addTeardownBlock {
-      if system.alerts.firstMatch.exists { stage("system-alert") }
-      if app.alerts.firstMatch.exists { stage("app-alert") }
+    func assertNoAlerts() {
+      assertNoSystemAlert(system)
+      guard !app.alerts.firstMatch.exists else {
+        stage("app-alert")
+        XCTFail("An app dialog interrupted pairing")
+        return
+      }
     }
+    addTeardownBlock { assertNoAlerts() }
+    assertNoAlerts()
     stage("activating")
     app.activate()
     stage("app-active")
+    guard #available(iOS 16.4, *) else {
+      XCTFail("System URL delivery requires an iOS 16.4 or newer test runtime")
+      return
+    }
+    XCTAssertTrue(app.state == .runningForeground)
+    assertNoAlerts()
+    XCUIDevice.shared.press(.home)
+    let away = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      app.state == .runningBackground || app.state == .runningBackgroundSuspended
+    }, object: nil)
+    XCTAssertTrue(XCTWaiter.wait(for: [away], timeout: 8) == .completed)
+    stage("app-backgrounded")
+    assertNoSystemAlert(system)
+    XCUIDevice.shared.system.open(offer.url)
+    stage("link-returned")
+    assertNoAlerts()
     let page = app.webViews.firstMatch
-    let pairingInput = NSPredicate(format: "placeholderValue BEGINSWITH %@ OR label CONTAINS[c] %@", "tend://pair", "pairing link")
-    let field = page.textFields.matching(pairingInput).firstMatch
-    let deadline = ProcessInfo.processInfo.systemUptime + 20
-    let ready = fieldCondition(field) { $0.exists && $0.isEnabled && $0.isHittable }
-    XCTAssertTrue(XCTWaiter.wait(for: [ready], timeout: 20) == .completed)
-    stage("field-found")
-    let placeholder = field.placeholderValue
-    field.tap()
-    stage("field-tapped")
-    let keyboard = app.keyboards.firstMatch
-    let key = keyboard.keys.firstMatch
-    var readiness = PairingReadiness.waitingForFocus
-    let canType = fieldCondition(field) {
-      let focused = $0.exists && $0.hasFocus
-      let shown = focused && keyboard.exists && !keyboard.frame.intersection(app.frame).isEmpty
-      let enabled = shown && key.exists && key.isEnabled
-      readiness = PairingReadiness(focused: focused, keyboard: shown, key: enabled)
-      return readiness == .ready
-    }
-    let left = deadline - ProcessInfo.processInfo.systemUptime
-    guard left > 0, XCTWaiter.wait(for: [canType], timeout: left) == .completed,
-      ProcessInfo.processInfo.systemUptime <= deadline else {
-      switch readiness {
-      case .waitingForFocus: stage("focus-missing")
-      case .waitingForKeyboard: stage("keyboard-unreported")
-      case .waitingForKey: stage("keyboard-no-key")
-      case .ready: stage("readiness-expired")
-      }
-      XCTFail("The pairing field and software keyboard were not ready within the shared deadline")
-      return
-    }
-    stage("focus-ready")
-    stage("keyboard-shown")
-    stage("typing")
-    let input = PairingInput(link, batch: 36)
-    var budget = ReadbackBudget()
-    var focused = false
-    func acknowledged(_ element: XCUIElement) -> Bool {
-      let value = element.value as? String
-      return input.observe(value == placeholder ? nil : value) != .waiting
-    }
-    while let part = input.next() {
-      if !focused { stage("first-type-started") }
-      field.typeText(part)
-      if !focused { stage("first-type-returned") }
-      if !acknowledged(field) {
-        let received = fieldCondition(field, acknowledged)
-        let completed = budget.wait(now: { ProcessInfo.processInfo.systemUptime }) { remaining in
-          XCTWaiter.wait(for: [received], timeout: remaining) == .completed
-        }
-        guard completed else {
-          stage("input-stalled")
-          XCTFail("The pairing field did not acknowledge the latest prefix")
-          return
-        }
-      }
-      guard input.state == .accepted else {
-        stage("input-mismatch")
-        XCTFail("The pairing field changed the supplied text")
-        return
-      }
-      if !focused {
-        focused = true
-        stage("first-character")
-      }
-    }
-    guard input.complete, field.value as? String == link else {
-      stage("input-mismatch")
-      XCTFail("The pairing input did not preserve the supplied link")
-      return
-    }
-    stage("input-verified")
-    let submit = app.buttons["Pair"].firstMatch
-    XCTAssertTrue(submit.waitForExistence(timeout: 10))
-    submit.tap()
-    stage("submitted")
     let pair = app.buttons["Pair with the computer"].firstMatch
     XCTAssertTrue(pair.waitForExistence(timeout: 15))
     stage("offer-visible")
+    guard app.state == .runningForeground,
+      offer.matches(page.staticTexts.allElementsBoundByAccessibilityElement.map { $0.label })
+    else {
+      stage("code-mismatch")
+      XCTFail("Tend did not display the expected pairing code")
+      return
+    }
+    stage("code-confirmed")
+    assertNoAlerts()
+    XCTAssertTrue(pair.isHittable)
     pair.tap()
     stage("confirmed")
     XCTAssertTrue(pair.waitForNonExistence(timeout: 8))

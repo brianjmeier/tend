@@ -304,7 +304,7 @@ test("a stalled XCTest process reports the watchdog and last known milestone, ne
     chmod 700 "$scratch/mobile-ios"
     start_peer() { mkdir "$peer"; printf ready >"$peer/old.health"; }
     bounded() {
-      echo "TEND_PAIR_STAGE input-verified ${privateLink}" >&2
+      echo "TEND_PAIR_STAGE link-verified ${privateLink}" >&2
       echo "TEND_PAIR_STAGE ${privateLink}" >&2
       touch "$UI_WATCHDOG"
       return 143
@@ -313,12 +313,12 @@ test("a stalled XCTest process reports the watchdog and last known milestone, ne
   `)
   expect(result.code).toBe(1)
   expect(result.log).toContain("180-second watchdog")
-  expect(result.log).toContain("input-verified")
+  expect(result.log).toContain("link-verified")
   expect(result.log).toContain("relay-health")
   expect(result.log).not.toContain(privateLink)
 })
 
-test("a startup timeout is distinguishable from any attempt to enter a link", () => {
+test("a startup timeout is distinguishable from any attempt to deliver a link", () => {
   const result = probe(`
     scratch="$TMPDIR"
     family=iPad
@@ -331,20 +331,45 @@ test("a startup timeout is distinguishable from any attempt to enter a link", ()
   expect(result.code).toBe(1)
   expect(result.log).toContain("180-second watchdog")
   expect(result.log).toContain("before-test-entry")
-  expect(result.log).not.toContain("input-verified")
+  expect(result.log).not.toContain("link-verified")
 })
 
-test("the simulator compares the entered value before tapping Pair, without printing either value", () => {
+test("the initialized app must receive the system link and show its exact code before the only tap", () => {
   const swift = readFileSync(resolve(import.meta.dir, "pairing/Pairing.swift"), "utf8")
-  const verified = swift.indexOf("field.value as? String == link")
-  expect(swift).not.toContain("field.typeText(link)")
-  expect(swift).not.toContain("UIPasteboard")
-  const typed = swift.indexOf("field.typeText(part)")
-  expect(typed).toBeGreaterThan(swift.indexOf("while let part = input.next()"))
-  expect(swift.indexOf("input.state == .accepted")).toBeGreaterThan(typed)
-  expect(verified).toBeGreaterThan(swift.indexOf("input.state == .accepted"))
-  expect(swift.indexOf("submit.tap()")).toBeGreaterThan(verified)
-  expect(swift).not.toContain("XCTAssertEqual")
+  const order = [
+    "app.activate()", "XCUIDevice.shared.press(.home)", 'stage("app-backgrounded")',
+    "XCUIDevice.shared.system.open(offer.url)", "pair.waitForExistence(timeout: 15)",
+    "offer.matches", 'stage("code-confirmed")', "pair.tap()",
+    'stage("confirmed")', 'stage("original-board")',
+  ].map(item => swift.indexOf(item))
+  expect(order.every(index => index >= 0)).toBe(true)
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  expect(swift.match(/\.tap\(\)/g)).toHaveLength(1)
+  expect(swift).toContain("!system.alerts.firstMatch.exists")
+  expect(swift).toContain("!app.alerts.firstMatch.exists")
+  expect(swift).toContain("super.record(issue)")
+  expect(swift).not.toMatch(/typeText|UIPasteboard|XCTAssertEqual|addUIInterruptionMonitor/)
+})
+
+test("a dialog disqualifies even a successful UI runner without printing its contents", () => {
+  for (const alert of ["system-alert", "app-alert"]) {
+    const result = probe(`
+      scratch="$TMPDIR"
+      family=iPhone
+      udid=fixture
+      peer="$scratch"
+      bounded() {
+        echo "TEND_PAIR_STAGE code-confirmed"
+        echo "TEND_PAIR_STAGE ${alert} private-dialog-content"
+        echo "TEND_PAIR_STAGE original-board"
+        echo "TEND_PAIR_STAGE case-passed"
+      }
+      ui_test pairing fixture testAcceptOnePairing "$scratch/runner.log"
+    `)
+    expect(result.code).toBe(1)
+    expect(result.log).toContain(alert)
+    expect(result.log).not.toContain("private-dialog-content")
+  }
 })
 
 test("both UI checks run serially without coverage, performance traces or failure diagnostics", () => {
@@ -474,14 +499,24 @@ test("boot failure cannot run the app or leave the scratch owner waiting forever
   expect(result.log).not.toContain("unexpected-install")
 })
 
-test("typing requires simultaneous focus and a visible software keyboard within the original field deadline", () => {
-  const testCase = readFileSync(resolve(import.meta.dir, "pairing/Pairing.swift"), "utf8")
-  const order = ["field.tap()", "$0.hasFocus", "keyboard.exists", "keyboard.frame.intersection(app.frame)", "key.exists && key.isEnabled", "readiness == .ready", "deadline - ProcessInfo.processInfo.systemUptime", 'stage("focus-ready")', 'stage("keyboard-shown")', 'stage("typing")', 'stage("first-type-started")', "field.typeText(part)", 'stage("first-type-returned")', 'stage("first-character")'].map(item => testCase.indexOf(item))
-  expect(order.every(index => index >= 0)).toBe(true)
-  expect(order).toEqual([...order].sort((a, b) => a - b))
-  expect(testCase).toContain("super.record(issue)")
-  expect(testCase).toContain("let deadline = ProcessInfo.processInfo.systemUptime + 20")
-  expect(testCase).toContain("timeout: left")
-  expect(testCase.match(/field\.tap\(\)/g)).toHaveLength(1)
-  expect(testCase).not.toContain("key.tap()")
+test("an authenticated stream and a rendered board cannot substitute for matching the offer code", () => {
+  const result = probe(`
+    scratch="$TMPDIR"
+    family=iPad
+    udid=fixture
+    mkdir -p "$scratch/tests/Build/Products" "$scratch/iPad"
+    touch "$scratch/tests/Build/Products/fixture.xctestrun"
+    printf paired >"$scratch/iPad/old.connected"
+    printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
+    chmod 700 "$scratch/mobile-ios"
+    start_peer() { :; }
+    bounded() {
+      for milestone in link-verified app-backgrounded link-returned offer-visible confirmed offer-dismissed original-board; do
+        echo "TEND_PAIR_STAGE $milestone"
+      done
+    }
+    pair_ios
+  `)
+  expect(result.code).toBe(1)
+  expect(result.log).toContain("did not confirm code-confirmed")
 })
