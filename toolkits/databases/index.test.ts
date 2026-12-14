@@ -215,7 +215,7 @@ const builtUp = (tendy: string, needs: "db" | "auth" | "full"): (readonly string
   ["docker", "update", "--restart=no", "c1", "c2"],
   ["supabase", "status", "-o", "json", "--workdir", workdirOf(tendy)],
   ["docker", ...published(tendy)],
-  ["docker", "exec", "-i", `supabase_db_${projectOf(tendy)}`, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"],
+  ["docker", "exec", "-i", `supabase_db_${projectOf(tendy)}`, "psql", "-X", "-w", "-q", "-v", "ON_ERROR_STOP=1", "-U", "supabase_admin", "-d", "postgres"],
   ["docker", "exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh", "-c", LOGIN_CHECK],
 ]
 
@@ -348,6 +348,22 @@ describe("database lease isolation", () => {
     expect(argsSince(g, 0).filter((one) => one.includes("psql") && one.includes("-i"))).toHaveLength(1)
   })
 
+  test("only provisioning runs as the local Supabase administrator, and its secrets pass over stdin", async () => {
+    const { g, tend } = await readyOne("db")
+    const commands = g.world.processes.ran()
+    const admin = commands.filter((one) => one.args.includes("supabase_admin"))
+    expect(admin).toHaveLength(1)
+    expect(admin[0]!.args.slice(-4)).toEqual(["-U", "supabase_admin", "-d", "postgres"])
+    const login = new URL((leaseOf(await tend.call("databases.held", {})) as { connect: { dbUrl: string } }).connect.dbUrl)
+    expect(login.username).toMatch(/^tend_[a-f0-9]{32}$/)
+    const sql = new TextDecoder().decode(admin[0]!.stdin)
+    expect(sql).toContain(`CREATE ROLE ${login.username} LOGIN NOINHERIT`)
+    expect(sql).toContain("IN ROLE postgres")
+    expect(sql).not.toContain("supabase_admin")
+    expect(new TextDecoder().decode(commands.find((one) => one.args.includes(LOGIN_CHECK))!.stdin)).toBe(`${login.username}\n${login.password}\n`)
+    expect(commands.some((one) => one.args.join(" ").includes(login.password))).toBe(false)
+  })
+
   test("a refused lease login publishes no address, runs no seed and leaves the volume intact", async () => {
     const { g, tend, tendy } = await withRecipe(RECIPE)
     notUpOnce(g, tendy)
@@ -356,6 +372,72 @@ describe("database lease isolation", () => {
     await look(g, BUILD_LOOK_MS)
     expect([stateOf(await tend.call("databases.held", {})), seeds(g).length, argsSince(g, 0).some((args) => args.includes("rm"))]).toEqual(["building", 0, false])
     expect(JSON.stringify(await outcomes(g))).not.toContain("private input")
+  })
+
+  test("a refused grant on a running auth stack is retried after restart without changing its identity or rebuilding", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    notUpOnce(g, tendy)
+    const container = `supabase_db_${projectOf(tendy)}`
+    g.world.processes.scriptOnce("docker", ["exec", "-i", container, "psql"], ends(3, "", "permission denied to grant role"))
+    g.world.processes.scriptOnce("docker", ["exec", "-i", container, "sh"], ends(2, "", "login missing"))
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("building")
+    g.restart()
+    await look(g, BUILD_LOOK_MS)
+    const held = await g.tendOf(tendy).call("databases.held", {})
+    const grants = g.world.processes.ran().filter((one) => one.args.includes("supabase_admin"))
+    expect(grants).toHaveLength(2)
+    expect(grants[0]!.stdin).toEqual(grants[1]!.stdin)
+    expect([stateOf(held), seeds(g).length, mailsTo(g, tendy).length]).toEqual(["ready", 1, 1])
+    expect(argsSince(g, 0).filter((one) => ["start", "rm", "stop"].includes(one[1]!)).map((one) => one[1])).toEqual(["start"])
+  })
+
+  test("an interrupted grant can already have committed, so the next poll checks that login before creating any role", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptOnce("docker", ["exec", "-i"], RUNS)
+    await tend.call("databases.lease", { needs: "db" })
+    await g.advance(BUILD_LOOK_MS)
+    for (let n = 0; n < 2000 && !argsSince(g, 0).some((one) => one.includes("supabase_admin")); n++) await Promise.resolve()
+    expect(argsSince(g, 0).some((one) => one.includes("supabase_admin"))).toBe(true)
+    g.restart()
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, 0).filter((one) => one.includes("supabase_admin"))).toHaveLength(1)
+    expect(argsSince(g, 0).some((one) => one.includes("rm"))).toBe(false)
+    expect(leaseOf(await g.tendOf(tendy).call("databases.held", {}))).toMatchObject({ kind: "ready", connect: { dbUrl: FIRST_URL } })
+  })
+
+  test.each(["grant", "probe"])("a persistent %s failure reaches one actionable failure, and a re-ask resumes the same volume", async (step) => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    notUpOnce(g, tendy)
+    const command = ["exec", "-i", `supabase_db_${projectOf(tendy)}`]
+    const stopped = ends(2, "", "sensitive stderr")
+    if (step === "grant") g.world.processes.scriptArgs("docker", [...command, "psql"], stopped)
+    g.world.processes.scriptArgs("docker", [...command, "sh"], stopped)
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    g.restart()
+    await look(g, 4 * BUILD_LOOK_MS)
+    const holder = g.tendOf(tendy)
+    const held = leaseOf(await holder.call("databases.held", {}))
+    expect(held).toMatchObject({ kind: "failed", needs: "auth" })
+    expect(JSON.stringify(held)).toContain(step === "grant" ? "create" : "verify")
+    expect(JSON.stringify(held)).toContain("databases.lease")
+    expect(JSON.stringify(held)).not.toContain("sensitive stderr")
+    expect(mailsTo(g, tendy)).toHaveLength(1)
+    expect(seeds(g)).toHaveLength(0)
+    const before = ranCount(g)
+    await look(g, BUILD_LOOK_MS * 3)
+    expect(ranCount(g)).toBe(before)
+    g.world.processes.scriptArgs("docker", [...command, "psql"], ends(0, "", ""))
+    g.world.processes.scriptArgs("docker", [...command, "sh"], ends(0, "postgres\n", ""))
+    if (step === "grant") g.world.processes.scriptOnce("docker", [...command, "sh"], stopped)
+    await holder.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    expect(stateOf(await holder.call("databases.held", {}))).toBe("ready")
+    expect(seeds(g)).toHaveLength(1)
+    expect(argsSince(g, 0).filter((one) => ["start", "rm", "stop"].includes(one[1]!)).map((one) => one[1])).toEqual(["start"])
   })
 
   test("the same project prefix can never authorize a second Tendy to acquire the first stack", async () => {
@@ -400,6 +482,36 @@ describe("database lease isolation", () => {
 })
 
 describe("the running stack is the authority on its ports", () => {
+  test("published ports alone never make an unreachable or replaced PostgreSQL server ready", async () => {
+    const { g, tend, tendy } = await readyOne("auth")
+    const probe = ["exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh"]
+    const before = ranCount(g)
+    for (const failure of [ends(1, "", "no such container"), ends(2, "", "credentials omitted"), ends(0, "wrong_role", "")]) {
+      g.world.processes.scriptOnce("docker", probe, failure)
+      const reply = await tend.call("databases.held", {})
+      expect(kindOf(reply)).toBe("unreachable")
+      expect(why(reply)).toContain("login")
+      expect(why(reply)).not.toContain("credentials omitted")
+      expect(JSON.stringify(reply)).not.toContain("postgresql://")
+      g.world.processes.scriptOnce("docker", probe, failure)
+      expect(kindOf(await tend.call("databases.lease", { needs: "auth" }))).toBe("unreachable")
+      await look(g, BUILD_LOOK_MS)
+    }
+    expect(argsSince(g, before).some((args) => args.includes("supabase_admin") || ["rm", "stop", "start"].includes(args[1]!))).toBe(false)
+    expect(leaseOf(await tend.call("databases.held", {}))).toMatchObject({ kind: "ready", connect: { dbUrl: SECOND_URL } })
+    expect(mailsTo(g, tendy)).toHaveLength(1)
+  })
+
+  test("a timed-out ready check withholds the address without discarding a healthy lease", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    g.world.processes.scriptOnce("docker", ["exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh"], RUNS)
+    const checked = tend.call("databases.held", {})
+    for (let n = 0; n < 500; n++) await Promise.resolve()
+    g.clock.advance(10_000)
+    expect(kindOf(await checked)).toBe("unreachable")
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+  })
+
   test("empty listings cannot override activity from the project's running server", async () => {
     const { g, tend, tendy } = await readyOne("db")
     g.world.processes.scriptArgs("docker", published(tendy), ends(0, "", ""))
@@ -618,12 +730,12 @@ describe("databases.lease", () => {
     expect(g.world.processes.ran()).toEqual([])
   })
 
-  test("the same ask again on a ready database checks the ports and builds nothing", async () => {
+  test("the same ask again on a ready database checks the ports and login and builds nothing", async () => {
     const { g, tend, tendy } = await readyOne("db")
     const before = ranCount(g)
     expect(stateOf(await tend.call("databases.lease", { needs: "db" }))).toBe("ready")
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, before)).toEqual([["docker", ...published(tendy)]])
+    expect(argsSince(g, before)).toEqual([["docker", ...published(tendy)], ["docker", "exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh", "-c", LOGIN_CHECK]])
   })
 
   test("a changed migration asks again: the old one is taken down without its data and the new one built", async () => {

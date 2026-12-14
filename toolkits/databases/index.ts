@@ -107,10 +107,12 @@ const heldAnswer = async (tend: Tend, tendy: string | null, intent: "read" | "le
   const held: Held = heldOf(tendy === null ? null : (leases[tendy] ?? null), leases, settingOf(tend, MOST, whole), tend.world.clock.now())
   if (held.kind !== "ready" || tendy === null) return done("lease", held as unknown as Json)
   const seen = leases[tendy]!
-  const live = await serving(driverOf(tend), projectOf(tendy), held.connect)
+  const driver = driverOf(tend)
+  const project = projectOf(tendy)
+  const live = await serving(driver, project, held.connect)
   if (live.kind === "unknown") return refused("unreachable", live.why)
   if (live.kind === "missing") {
-    const counters = await activity(driverOf(tend), projectOf(tendy), held.connect)
+    const counters = await activity(driver, project, held.connect)
     if (!confirmedDown(counters)) return refused("unreachable", "the database was absent from the list but its shutdown could not be confirmed. Do not use the saved address.")
   }
   if (live.kind === "missing" && intent === "read") return done("lease", { kind: "failed", needs: held.needs, why: `${live.why}. Ask again with databases.lease.` })
@@ -122,6 +124,13 @@ const heldAnswer = async (tend: Tend, tendy: string | null, intent: "read" | "le
       return [withLease(all, tendy, { ...own, state: { kind: "asked", building: false, since: now, lookedAt: now, toldStuck: false } }), null]
     })
     return queued.kind === "written" ? heldAnswer(tend, tendy, "read") : refused("gone", CLOSED)
+  }
+  const login = seen.built?.login ?? null
+  if (login === null) {
+    if (typeof await activity(driver, project, held.connect) === "string") return refused("unreachable", "the database did not answer its activity check. Do not use the saved address. Retry with databases.held.")
+  } else {
+    const matches = seen.block !== null && belongsTo(held.connect, seen.block) && leaseUrl(held.connect.dbUrl, login) === held.connect.dbUrl
+    if (!matches || !(await confirmsLogin(driver, project, login).catch(() => false))) return refused("unreachable", "the database port is published but the lease login could not be verified. Do not use the saved address. Retry with databases.held.")
   }
   const current = (await leasesIn(tend))[tendy] ?? null
   if (!sameReady(current, seen) || current.usedAt !== seen.usedAt) return refused("unreachable", "the lease changed while its ports were checked. Ask again with databases.held.")
@@ -292,7 +301,7 @@ const claim = (tendy: string, most: number, at: number) => (leases: Leases): rea
   if (!now.state.building && !hasRoom(leases, now, most, at)) return [withLease(leases, tendy, { ...now, state: { ...now.state, lookedAt: at } }), null]
   const block = now.block ?? freeBlock(leases, tendy, [])
   if (block === null) return [leases, null]
-  const built: Built = now.built !== null && sameBuild(now.built, now) ? now.built : { apiSeed: null, login: null, digest: now.wanted, needs: now.needs, seeded: null }
+  const built: Built = now.built !== null && sameBuild(now.built, now) ? now.built : { admission: null, apiSeed: null, login: null, digest: now.wanted, needs: now.needs, seeded: null }
   const next: Lease = { ...now, block, state: { ...now.state, building: true } }
   return [withLease(leases, tendy, next), { lease: next, block, built, reuse: now.built !== null && sameBuild(now.built, now) }]
 }
@@ -420,18 +429,34 @@ const withEnvFile = (tendy: string, path: string) => (leases: Leases): readonly 
   return [now === null ? leases : withLease(leases, tendy, { ...now, envFile: path }), null]
 }
 
+const LOGIN_ATTEMPTS = 3
+
 const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: Recipe, raw: Connect): Promise<CheckedOut> => {
   const prior = claimed.built
-  const login = prior.login ?? leaseLogin(tend.world)
+  const login = prior.login ?? prior.admission?.login ?? leaseLogin(tend.world)
   const project = projectOf(claimed.lease.tendy)
-  const built = { ...prior, login }
-  const unconfirmed = (waiting: Built): CheckedOut => ({
-    up: { kind: "uncertain", why: "the database did not confirm its lease login. No connection was given out.", retained: true },
+  const admission = { login, attempts: (prior.admission?.attempts ?? 0) + 1 }
+  const waiting = { ...prior, admission }
+  const unconfirmed = (why: string, built: Built): CheckedOut => ({
+    up: { kind: "uncertain", why, retained: true },
     env: NO_ENV,
-    built: waiting,
+    built,
   })
-  if (prior.login === null && !(await admitLease(driver, project, login).catch(() => false))) return unconfirmed(prior)
-  if (!(await confirmsLogin(driver, project, login).catch(() => false))) return unconfirmed(built)
+  const recorded = await change(tend, (leases) => {
+    const held = leases[claimed.lease.tendy] ?? null
+    if (held === null || held.state.kind !== "asked" || !sameBuild(prior, held)) return [leases, false]
+    return [withLease(leases, held.tendy, { ...held, built: waiting }), true]
+  })
+  if (recorded.kind !== "written" || !recorded.value) return unconfirmed("the lease changed before the login was checked", prior)
+  const verify = () => confirmsLogin(driver, project, login).catch(() => false)
+  const confirmed = (prior.login !== null || prior.admission !== null) && await verify()
+  if (!confirmed && prior.login === null && !(await admitLease(driver, project, login).catch(() => false))) {
+    return unconfirmed("the local Supabase stack could not create its lease login", waiting)
+  }
+  if (!confirmed && (prior.login !== null || !(await verify()))) {
+    return unconfirmed("the local Supabase stack could not verify its lease login", { ...waiting, login })
+  }
+  const built = { ...prior, login, admission: null }
   const connect = { ...raw, dbUrl: leaseUrl(raw.dbUrl, login) }
   const up: Up = { kind: "up", connect, retained: claimed.reuse }
   const worktree = entryOf(tend, claimed.lease.tendy)?.worktree ?? null
@@ -439,7 +464,7 @@ const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: 
   const env = await envWritten(tend, worktree, recipe, connect)
   if (env.kind === "written") await change(tend, withEnvFile(claimed.lease.tendy, env.path))
   if (recipe.seed.length === 0 || built.seeded !== null) return { up, env, built }
-  if (claimed.reuse) await forgetBuild(tend, claimed.lease)
+  await forgetBuild(tend, claimed.lease)
   const seeded = await seed(driver, worktree, recipe.seed, envLinesOf(recipe, connect))
   if (seeded.kind === "failed") return { up: { kind: "failed", why: seeded.why }, env, built }
   const live = await serving(driver, projectOf(claimed.lease.tendy), connect)
@@ -460,16 +485,23 @@ const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
   const candidate = prior.needs === "db" || prior.apiSeed !== null ? claimed.value : { ...claimed.value, built: { ...prior, apiSeed: leaseLogin(tend.world) } }
   const up = await startedUp(tend, driver, candidate)
   const replaced = (up.kind === "up" || up.kind === "uncertain") && !up.retained
-  const actual = replaced ? { ...candidate, reuse: false, built: { ...candidate.built, login: null, seeded: null } } : candidate
+  const actual = replaced ? { ...candidate, reuse: false, built: { ...candidate.built, admission: null, login: null, seeded: null } } : candidate
   const wanted = up.kind === "up" && (await stillWanted(tend, actual))
   const checked: CheckedOut = wanted && up.kind === "up" ? await checkedOut(tend, driver, actual, recipe, up.connect) : { up, env: NO_ENV, built: actual.built }
   if (checked.up.kind === "uncertain") {
-    await change(tend, (leases) => {
+    const why = checked.up.why
+    const attempts = checked.built.admission?.attempts ?? 0
+    const heldBack = await change<string | null>(tend, (leases) => {
       const held = leases[own.tendy] ?? null
       if (held === null || held.state.kind !== "asked") return [leases, null]
-      return [withLease(leases, own.tendy, { ...held, built: checked.built }), null]
+      const next = { ...held, built: checked.built }
+      if (attempts < LOGIN_ATTEMPTS || !sameBuild(checked.built, held)) return [withLease(leases, own.tendy, next), null]
+      const reason = `${why} after ${attempts} attempts. No connection was given out. Your stack and volume are kept. Retry with databases.lease.`
+      return [withLease(leases, own.tendy, { ...next, state: { kind: "failed", why: reason, resume: true } }), reason]
     })
-    return failedOutcome(checked.up.why)
+    if (heldBack.kind !== "written") return failedOutcome(CLOSED)
+    if (heldBack.value !== null) return tell(tend, heldBack.value)
+    return attempts > 0 ? SETTLED : failedOutcome(why)
   }
   const stays = checked.up.kind === "up" && (await stillWanted(tend, claimed.value))
   const downWhy = stays || nothingStarted(checked.up) ? null : await tookDown(driver, claimed.value.lease)
