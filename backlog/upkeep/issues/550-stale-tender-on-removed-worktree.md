@@ -9,7 +9,7 @@ Priority: P2
 
 ## Why
 
-On 0.1.79, a pull request still had a tender recorded after that tender's worktree had been removed. A stale tender makes the pull request look held, so nobody picks it up as an orphan.
+On 0.1.78, a pull request still had a tender recorded after that tender's worktree had been removed. A stale tender makes the pull request look held, so nobody picks it up as an orphan.
 
 ## How it is proved
 
@@ -19,7 +19,7 @@ To be settled at triage, once the report has been read.
 
 Devbox, 1 filing. Last revision, report key prefix and build
 
-- 184 `4bf39cc6b939` (0.1.79)
+- 184 `4bf39cc6b939` (0.1.78)
 
 ## Comments
 
