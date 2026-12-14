@@ -107,10 +107,12 @@ const heldAnswer = async (tend: Tend, tendy: string | null, intent: "read" | "le
   const held: Held = heldOf(tendy === null ? null : (leases[tendy] ?? null), leases, settingOf(tend, MOST, whole), tend.world.clock.now())
   if (held.kind !== "ready" || tendy === null) return done("lease", held as unknown as Json)
   const seen = leases[tendy]!
-  const live = await serving(driverOf(tend), projectOf(tendy), held.connect)
+  const driver = driverOf(tend)
+  const project = projectOf(tendy)
+  const live = await serving(driver, project, held.connect)
   if (live.kind === "unknown") return refused("unreachable", live.why)
   if (live.kind === "missing") {
-    const counters = await activity(driverOf(tend), projectOf(tendy), held.connect)
+    const counters = await activity(driver, project, held.connect)
     if (!confirmedDown(counters)) return refused("unreachable", "the database was absent from the list but its shutdown could not be confirmed. Do not use the saved address.")
   }
   if (live.kind === "missing" && intent === "read") return done("lease", { kind: "failed", needs: held.needs, why: `${live.why}. Ask again with databases.lease.` })
@@ -122,6 +124,13 @@ const heldAnswer = async (tend: Tend, tendy: string | null, intent: "read" | "le
       return [withLease(all, tendy, { ...own, state: { kind: "asked", building: false, since: now, lookedAt: now, toldStuck: false } }), null]
     })
     return queued.kind === "written" ? heldAnswer(tend, tendy, "read") : refused("gone", CLOSED)
+  }
+  const login = seen.built?.login ?? null
+  if (login === null) {
+    if (typeof await activity(driver, project, held.connect) === "string") return refused("unreachable", "the database did not answer its activity check. Do not use the saved address. Retry with databases.held.")
+  } else {
+    const matches = seen.block !== null && belongsTo(held.connect, seen.block) && leaseUrl(held.connect.dbUrl, login) === held.connect.dbUrl
+    if (!matches || !(await confirmsLogin(driver, project, login).catch(() => false))) return refused("unreachable", "the database port is published but the lease login could not be verified. Do not use the saved address. Retry with databases.held.")
   }
   const current = (await leasesIn(tend))[tendy] ?? null
   if (!sameReady(current, seen) || current.usedAt !== seen.usedAt) return refused("unreachable", "the lease changed while its ports were checked. Ask again with databases.held.")

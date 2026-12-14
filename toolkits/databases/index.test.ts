@@ -482,6 +482,36 @@ describe("database lease isolation", () => {
 })
 
 describe("the running stack is the authority on its ports", () => {
+  test("published ports alone never make an unreachable or replaced PostgreSQL server ready", async () => {
+    const { g, tend, tendy } = await readyOne("auth")
+    const probe = ["exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh"]
+    const before = ranCount(g)
+    for (const failure of [ends(1, "", "no such container"), ends(2, "", "credentials omitted"), ends(0, "wrong_role", "")]) {
+      g.world.processes.scriptOnce("docker", probe, failure)
+      const reply = await tend.call("databases.held", {})
+      expect(kindOf(reply)).toBe("unreachable")
+      expect(why(reply)).toContain("login")
+      expect(why(reply)).not.toContain("credentials omitted")
+      expect(JSON.stringify(reply)).not.toContain("postgresql://")
+      g.world.processes.scriptOnce("docker", probe, failure)
+      expect(kindOf(await tend.call("databases.lease", { needs: "auth" }))).toBe("unreachable")
+      await look(g, BUILD_LOOK_MS)
+    }
+    expect(argsSince(g, before).some((args) => args.includes("supabase_admin") || ["rm", "stop", "start"].includes(args[1]!))).toBe(false)
+    expect(leaseOf(await tend.call("databases.held", {}))).toMatchObject({ kind: "ready", connect: { dbUrl: SECOND_URL } })
+    expect(mailsTo(g, tendy)).toHaveLength(1)
+  })
+
+  test("a timed-out ready check withholds the address without discarding a healthy lease", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    g.world.processes.scriptOnce("docker", ["exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh"], RUNS)
+    const checked = tend.call("databases.held", {})
+    for (let n = 0; n < 500; n++) await Promise.resolve()
+    g.clock.advance(10_000)
+    expect(kindOf(await checked)).toBe("unreachable")
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+  })
+
   test("empty listings cannot override activity from the project's running server", async () => {
     const { g, tend, tendy } = await readyOne("db")
     g.world.processes.scriptArgs("docker", published(tendy), ends(0, "", ""))
@@ -700,12 +730,12 @@ describe("databases.lease", () => {
     expect(g.world.processes.ran()).toEqual([])
   })
 
-  test("the same ask again on a ready database checks the ports and builds nothing", async () => {
+  test("the same ask again on a ready database checks the ports and login and builds nothing", async () => {
     const { g, tend, tendy } = await readyOne("db")
     const before = ranCount(g)
     expect(stateOf(await tend.call("databases.lease", { needs: "db" }))).toBe("ready")
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, before)).toEqual([["docker", ...published(tendy)]])
+    expect(argsSince(g, before)).toEqual([["docker", ...published(tendy)], ["docker", "exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh", "-c", LOGIN_CHECK]])
   })
 
   test("a changed migration asks again: the old one is taken down without its data and the new one built", async () => {

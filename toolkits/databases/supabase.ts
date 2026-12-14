@@ -484,12 +484,14 @@ export const admitLease = async (driver: Driver, project: string, login: string)
   return succeeded(answer)
 }
 
+const LOGIN_CHECK_MS = 10_000
+
 export const LOGIN_CHECK = 'IFS= read -r PGUSER && IFS= read -r PGPASSWORD && export PGUSER PGPASSWORD && exec psql -X -w -h 127.0.0.1 -d postgres -Atqc "select current_user"'
 
 export const confirmsLogin = async (driver: Driver, project: string, login: string): Promise<boolean> => {
   const command = commandOf(driver, "docker", ["exec", "-i", `supabase_db_${project}`, "sh", "-c", LOGIN_CHECK])
   const input = encoder.encode(`${roleOf(login)}\n${login}\n`)
-  const answer = await ranCommand(driver, { ...command, stdin: input }, ANSWER_LIMIT_MS, "the database did not answer with the lease login in time")
+  const answer = await ranCommand(driver, { ...command, stdin: input }, LOGIN_CHECK_MS, "the database did not answer with the lease login in time")
   return succeeded(answer) && textOf(answer.stdout).trim() === "postgres"
 }
 
