@@ -176,7 +176,7 @@ jobs:
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
           rustup target add aarch64-apple-ios
-          command -v xcodegen >/dev/null || brew install xcodegen
+          bash tooling/release/ios-tools.sh
           bun install --frozen-lockfile
       - run: bun run build:page
       - id: identity

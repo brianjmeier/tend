@@ -212,7 +212,7 @@ jobs:
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-          command -v xcodegen >/dev/null || brew install xcodegen
+          bash tooling/release/ios-tools.sh
           bash tooling/release/prepare-source.sh
       - name: Exercise the installed pairing in a single simulator
         env:
