@@ -80,7 +80,7 @@ jobs:
       - name: Set up build tools
         run: |
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || exit 1
-          sdkmanager "platforms;android-37" "build-tools;35.0.0" "ndk;27.2.12479018"
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
