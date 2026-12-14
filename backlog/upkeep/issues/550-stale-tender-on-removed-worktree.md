@@ -17,9 +17,9 @@ To be settled at triage, once the report has been read.
 
 ## Reports
 
-Devbox, 1 filing. Last revision and build; report key prefix to be supplied by the reporting lane
+Devbox, 1 filing. Last revision, report key prefix and build
 
-- 184 (0.1.79)
+- 184 `4bf39cc6b939` (0.1.79)
 
 ## Comments
 

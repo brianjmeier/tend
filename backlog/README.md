@@ -794,7 +794,7 @@ are preserved; project grouping does not reclassify those outcomes.
 The devbox held 175 filings through revision 175, 17 of them new since revision 158, in 16 groups. The Mac had none.
 Revision 159 was filed on 0.1.76 and joins UPK-525. Revisions 160–175 were filed on 0.1.77 and 0.1.78, which already carry the 13 December fixes, so each is a new case.
 Main after 0.1.78, through 87852fcf96, holds no newer fix for these areas.
-Revisions 176–182 were filed on 0.1.78: five false health repeats join UPK-543, 180 is UPK-547 and 176 is UPK-548. Revision 183 is one more repeat of UPK-543. Revisions 184–189 were filed on 0.1.79: 185 and 186 are UPK-549, 184 is UPK-550, and 187–189 are UPK-551. The Mac has no filings.
+Revisions 176–182 were filed on 0.1.78: five false health repeats join UPK-543, 180 is UPK-547 and 176 is UPK-548. Revision 183 is one more repeat of UPK-543. Revisions 184–191 were filed on 0.1.79: 185, 186 and 191 are UPK-549, 184 is UPK-550, 187–189 are UPK-551 and 190 is UPK-552. The Mac has no filings.
 
 | Ticket | Priority | Type | Status |
 | --- | --- | --- | --- |
@@ -809,6 +809,7 @@ Revisions 176–182 were filed on 0.1.78: five false health repeats join UPK-543
 | [UPK-549 — A database lease whose stack is up confirms its own login and becomes ready](upkeep/issues/549-lease-login-not-confirmed.md) | P0 | bug | ready-for-agent |
 | [UPK-550 — A pull request's tender is let go when its worktree is removed](upkeep/issues/550-stale-tender-on-removed-worktree.md) | P2 | bug | needs-triage |
 | [UPK-551 — review-loop.look finishes within its time on 0.1.79](upkeep/issues/551-review-loop-look-timeouts-on-0-1-79.md) | P1 | bug | needs-triage |
+| [UPK-552 — A held lease whose stack has gone is never read as ready](upkeep/issues/552-held-lease-reads-ready-after-stack-gone.md) | P1 | bug | ready-for-agent |
 
 ### Reports checked on 13 December 2026
 

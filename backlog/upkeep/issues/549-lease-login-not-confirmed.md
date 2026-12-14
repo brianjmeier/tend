@@ -19,11 +19,14 @@ A lease on a fresh stack, and on a resumed stack whose volume holds an older lea
 
 ## Reports
 
-Devbox, 2 filings. Last revision and build for each; report key prefixes to be supplied by the reporting lane
+Devbox, 3 filings. Last revision, report key prefix and build for each group
 
-- 185 (0.1.79)
-- 186 (0.1.79)
+- 185 `3065e506b654` (0.1.79)
+- 186 `1d3ff7ba74c3` (0.1.79)
+- 191 `d7e75acc68d2` (0.1.79)
 
 ## Comments
 
 14 December 2026. Reserved to Codex's private Database lane as P0. It investigates with disposable PostgreSQL only and keeps isolation, existing volumes and credentials. No other lane edits `toolkits/databases` while this is open. No live records, setup, devbox work, install or release.
+
+14 December 2026, later. Revision 191 is the same login failure: the lease stayed at building after earlier advertised-port errors. The Database lane reproduced the role grant failure on an isolated Supabase 17 image, and checked a narrow fix to how the login is first set up, with isolation kept, through Tend's own subprocesses. Its branch is coming.

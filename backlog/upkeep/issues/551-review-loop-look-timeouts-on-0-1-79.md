@@ -17,11 +17,9 @@ To be settled at triage: first whether the timeouts come from the bounded reads 
 
 ## Reports
 
-Devbox, 3 filings. Last revision and build for each; report key prefixes to be supplied by the reporting lane
+Devbox, 3 filings. Last revision, report key prefix and build for each group
 
-- 187 (0.1.79)
-- 188 (0.1.79)
-- 189 (0.1.79)
+- 189 `0f3c02add595` × 3, revisions 187, 188 and 189 (0.1.79)
 
 ## Comments
 
