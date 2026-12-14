@@ -11,6 +11,7 @@ import { installUnder } from "../../packages/world/src/install"
 const ROOT = resolve(import.meta.dir, "../..")
 const TOLD = "The person picked the second layout"
 const PRESSED = "pressed from the page"
+const PAGE_REPLY = `I heard: Mail from the script of the page "pick" in canvas:\n\n${TOLD}`
 
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations", "prompts-seen"]
 
@@ -82,7 +83,7 @@ type Seen = {
   readonly pressed: Answer
   readonly rows: readonly TranscriptRow[]
   readonly check: string
-  readonly builder: string
+  readonly gardener: string
 }
 
 const ran = async (root: string): Promise<Seen> => {
@@ -97,28 +98,27 @@ const ran = async (root: string): Promise<Seen> => {
     const home = (await listed()).find((tendy) => tendy.parent === null)!
     await running.rpc("settings.write", { tendy: home.id, id: "safety-rules.rules", path: [], value: [{ bash: { allow: [] }, tend: { tend: { allow: ["board.scripted *"] } } }] })
     await running.rpc("settings.write", { tendy: home.id, id: "repository", path: [], value: remote })
-    const id = startedBy((await running.rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "keep the page", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
-    if (id === null) throw new Error("the Builder did not start")
-    await running.waits.until("the Builder's answer to its brief", async () => agentWords(await rowsOf(running, id)), (said) => said.includes("I heard: keep the page"))
-    const builder = (await listed()).find((tendy) => tendy.id === id)!
-    const board = { kind: "tendy", tendy: builder.id }
-    const mail = { to: builder.name, body: PRESSED }
-    const drew = await turn(running, builder.id, `draw the scripted page pick in canvas, whose press "Mail it" mails ${builder.name} "${PRESSED}"`)
+    const id = startedBy((await running.rpc("tendies.start", { name: null, role: "gardener", parent: home.id, brief: "keep the page", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
+    if (id === null) throw new Error("the Gardener did not start")
+    await running.waits.until("the Gardener's answer to its brief", async () => agentWords(await rowsOf(running, id)), (said) => said.includes("I heard: keep the page"))
+    const gardener = (await listed()).find((tendy) => tendy.id === id)!
+    const board = { kind: "tendy", tendy: gardener.id }
+    const mail = { to: gardener.name, body: PRESSED }
+    const drew = await turn(running, gardener.id, `draw the scripted page pick in canvas, whose press "Mail it" mails ${gardener.name} "${PRESSED}"`)
     const undeclared = (await running.rpc("boards.press", { board, region: "canvas", at: 1, label: "Mail it twice", tool: "messages.mail", input: mail })).body as Answer
-    const before = agentWords(await rowsOf(running, builder.id)).length
     const told = (await running.rpc("boards.tell", { board, region: "canvas", words: TOLD })).body as Answer
     if (told.kind !== "done") throw new Error(`the page's words were not sent: ${JSON.stringify(told)}`)
-    await running.waits.until("the Builder's answer to the page's words", async () => agentWords(await rowsOf(running, builder.id)), (said) => said.length > before)
-    const pressing = agentWords(await rowsOf(running, builder.id)).length
+    await running.waits.until("the Gardener's answer to the page's words", async () => agentWords(await rowsOf(running, gardener.id)), (said) => said.includes(PAGE_REPLY))
+    const pressing = agentWords(await rowsOf(running, gardener.id)).length
     const pressed = (await running.rpc("boards.press", { board, region: "canvas", at: 0, label: "Mail it", tool: "messages.mail", input: mail })).body as Answer
     if (pressed.kind === "refused") throw new Error(`the declared press was refused: ${JSON.stringify(pressed)}`)
-    await running.waits.until("the Builder's answer to the pressed line", async () => agentWords(await rowsOf(running, builder.id)), (said) => said.includes(`I heard: ${PRESSED}`) && said.length > pressing)
-    await turn(running, builder.id, "run the shell command `touch after-the-page`")
-    const reviewer = await running.waits.until("a reviewer under the Builder", async () => (await listed()).find((one) => one.role === "safety-reviewer") ?? null, (found) => found !== null)
+    await running.waits.until("the Gardener's answer to the pressed line", async () => agentWords(await rowsOf(running, gardener.id)), (said) => said.includes(`I heard: ${PRESSED}`) && said.length > pressing)
+    await turn(running, gardener.id, "run the shell command `touch after-the-page`")
+    const reviewer = await running.waits.until("a reviewer under the Gardener", async () => (await listed()).find((one) => one.role === "safety-reviewer") ?? null, (found) => found !== null)
     const checked = await running.waits.until("the check's mail", () => rowsOf(running, reviewer!.id), (rows) => rows.some((row) => row.kind === "mail"))
     const check = checked.flatMap((row) => (row.kind === "mail" ? [row.words] : [])).join("\n")
     const toldAgain = (await running.rpc("boards.tell", { board: { kind: "tendy", tendy: reviewer!.id }, region: "canvas", words: TOLD })).body as Answer
-    const seen: Seen = { drew, undeclared, told, toldAgain, pressed, rows: await rowsOf(running, builder.id), check, builder: builder.name }
+    const seen: Seen = { drew, undeclared, told, toldAgain, pressed, rows: await rowsOf(running, gardener.id), check, gardener: gardener.name }
     running.daemon.kill("SIGTERM")
     await running.daemon.exited
     return seen
@@ -154,10 +154,10 @@ describe("the tracer: a page whose script runs reaches out only through the pres
     const page = seen.rows.filter((row) => row.kind === "mail" && row.about.kind === "page")
     expect(page).toEqual([expect.objectContaining({ kind: "mail", from: { kind: "tend" }, about: { kind: "page", page: "pick", region: "canvas" } })])
     expect(seen.rows.some((row) => row.kind === "person" && row.words.includes(TOLD))).toBe(false)
-    expect(agentWords(seen.rows)).toContain(`I heard: Mail from the script of the page "pick" in canvas:\n\n${TOLD}`)
+    expect(agentWords(seen.rows)).toContain(PAGE_REPLY)
   })
 
-  test("the press the page declared runs only from the person's press on Tend's own control, and reaches the Builder as a pressed line, never typed", () => {
+  test("the press the page declared runs only from the person's press on Tend's own control, and reaches the Gardener as a pressed line, never typed", () => {
     expect(["done", "queued"]).toContain(seen.pressed.kind)
     expect(seen.rows.filter((row) => row.kind === "person" && row.how.kind === "pressed").map((row) => (row.kind === "person" ? row.words : ""))).toEqual([PRESSED])
   })
@@ -168,10 +168,11 @@ describe("the tracer: a page whose script runs reaches out only through the pres
     expect(persons.map(([label, line]) => [label.startsWith("A line the person typed") ? "typed" : "pressed", line])).toEqual([
       ["typed", "run the shell command `touch after-the-page`"],
       ["pressed", PRESSED],
-      ["typed", `draw the scripted page pick in canvas, whose press "Mail it" mails ${seen.builder} "${PRESSED}"`],
+      ["typed", `draw the scripted page pick in canvas, whose press "Mail it" mails ${seen.gardener} "${PRESSED}"`],
       ["typed", "keep the page"],
     ])
     expect(parts.filter(([, words]) => words.includes(TOLD)).map(([label]) => label)).toEqual(["The words that line answered:"])
+    expect(parts[parts.findIndex(([, words]) => words === PRESSED) + 1]).toEqual(["The words that line answered:", PAGE_REPLY])
   })
 
   test("words for a board whose region holds no such page are refused, and nothing is sent", () => {
