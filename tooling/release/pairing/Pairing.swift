@@ -1,8 +1,20 @@
 import XCTest
 
+private func stage(_ name: StaticString) {
+  let now = Int(Date().timeIntervalSince1970)
+  FileHandle.standardError.write(Data("TEND_PAIR_STAGE \(name) at \(now)\n".utf8))
+}
+
+private final class Completion: NSObject, XCTestObservation {
+  func testCaseDidFinish(_ testCase: XCTestCase) {
+    if testCase.testRun?.hasSucceeded == true { stage("case-passed") }
+  }
+}
+
 final class PairingTests: XCTestCase {
-  private func stage(_ name: StaticString) {
-    FileHandle.standardError.write(Data("TEND_PAIR_STAGE \(name)\n".utf8))
+  override class func setUp() {
+    super.setUp()
+    XCTestObservationCenter.shared.addTestObserver(Completion())
   }
 
   func testRunnerReady() {
@@ -21,8 +33,8 @@ final class PairingTests: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "dev.tend.window")
     let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     addTeardownBlock {
-      if system.alerts.firstMatch.exists { self.stage("system-alert") }
-      if app.alerts.firstMatch.exists { self.stage("app-alert") }
+      if system.alerts.firstMatch.exists { stage("system-alert") }
+      if app.alerts.firstMatch.exists { stage("app-alert") }
     }
     stage("activating")
     app.activate()
