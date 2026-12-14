@@ -333,7 +333,8 @@ describe("alerts on this phone", () => {
     fireEvent.click(within(document.querySelector("[data-shell-side]") as HTMLElement).getByRole("button", { name: "Settings" }))
     const section = await waitFor(() => within(body().getByRole("region", { name: "This phone" })))
     expect(section.getAllByRole("term").map((term) => term.textContent)).toEqual(["Paired as", "Through"])
-    expect(section.getByRole("combobox", { name: "Tendy the widget and bubble open" }).id).not.toBe("")
+    const picker = section.getByRole("combobox", { name: "Tendy the widget and bubble open" })
+    expect(picker.className.split(" ")).toEqual(expect.arrayContaining(["touch:h-11", "appearance-none"]))
   })
 
   test("Settings turns alerts on through the phone, picks the Tendy the widget opens, and turns the bubble on", async () => {

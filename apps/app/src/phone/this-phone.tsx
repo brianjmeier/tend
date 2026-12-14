@@ -56,15 +56,18 @@ function TendyPick({ read, onAsk }: { readonly read: SurfaceRead; readonly onAsk
             <label htmlFor={field} className="min-w-0 flex-[1_1_11rem] font-semibold">
               Tendy the widget and bubble open
             </label>
-            <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-2 tablet:max-w-xs">
+            <div className="relative flex min-w-0 flex-[1_1_10rem] items-center gap-2 tablet:max-w-xs">
               <Sprite palette={pinnedPalette(read.pin === null ? HOME_NAME : read.pin.name)} pose="quiet" size="mark" ahead={null} />
-              <select id={field} value={pickedIn(choices, read.pin)} onChange={(event) => pick(event.target.value)} className={cx(FIELD, "min-w-0 flex-1")}>
+              <select id={field} value={pickedIn(choices, read.pin)} onChange={(event) => pick(event.target.value)} className={cx(FIELD, "min-w-0 flex-1 cursor-pointer appearance-none pr-9 touch:h-11")}>
                 {choices.map((one) => (
                   <option key={one.id} value={one.id}>
                     {one.name}
                   </option>
                 ))}
               </select>
+              <span aria-hidden="true" className="pointer-events-none absolute right-3 flex text-muted">
+                <Icon name="chevron_d" size={16} />
+              </span>
             </div>
           </div>
         )
