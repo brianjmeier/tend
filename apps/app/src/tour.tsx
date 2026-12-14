@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react"
 import { FIXTURE_NOW } from "../../../packages/view/src/fake"
 import { manualClock } from "../../../packages/world/src/manual-clock"
 import { Sprite } from "./face/sprite"
@@ -83,12 +83,19 @@ export default function Tour({ ports, onReturn }: { readonly ports: TourPorts; r
   if (!current) return null
   const find = () => arrivals.hand({ kind: "question", tendy: FERN })
   const stop = () => run(false)
+  const shortcut = (event: KeyboardEvent<HTMLElement>) => {
+    if (step !== 2 || !waiting || event.key !== "t" || event.defaultPrevented || event.nativeEvent.isComposing) return
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    event.preventDefault()
+    event.stopPropagation()
+    find()
+  }
   return (
     <div data-tour={step} className="flex h-full min-h-0 flex-col justify-center bg-paper text-ink">
       {current.scene && <div key={step} ref={board} className="min-h-0 flex-1 overflow-y-auto [&>[data-window]]:h-full [&>[data-window]]:min-h-[620px]" onPointerDownCapture={stop} onKeyDownCapture={stop}>
         <Example arrivals={arrivals} make={current.scene} ports={ports} board={board} />
       </div>}
-      <section ref={instructions} tabIndex={-1} aria-label="Practice garden" className={cx("overflow-y-auto px-3 py-3 pb-[max(12px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom)))] outline-none", current.scene && "max-h-[50%]")}>
+      <section ref={instructions} onKeyDown={shortcut} tabIndex={-1} aria-label="Practice garden" className={cx("overflow-y-auto px-3 py-3 pb-[max(12px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom)))] outline-none", current.scene && "max-h-[50%]")}>
         <div className="mx-auto flex max-w-[680px] items-start justify-center gap-2">
           <Sprite palette="home" pose={step === 0 ? "quiet" : "presenting"} size={current.scene ? "garden" : "big"} ahead={ports.leaves.still() ? null : 0} />
           <div className={cx("min-w-0 rounded-card border border-line bg-card p-3", !current.scene && "sm:p-5")}>

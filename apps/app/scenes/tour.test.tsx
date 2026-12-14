@@ -51,3 +51,18 @@ test("the desktop practice tour reaches Fern's question, visits comments, goes b
   await press("Return to Tend")
   expect(page().getByRole("heading").textContent).toBe("Your workspace")
 })
+
+test("the T shortcut in the guide opens Fern without first clicking into the board", async () => {
+  const clock = start(DESK_SCREENS)
+  await press("Next")
+  await press("Next")
+  await act(async () => clock.advance(100))
+  const guide = page().getByRole("region", { name: "Practice garden" })
+  expect(document.activeElement).toBe(guide)
+  expect(page().getByRole("button", { name: "Find Fern" })).toBeDefined()
+  const question = () => document.querySelector('[data-tour] [data-ask="ask-merge-41"]')
+  await act(async () => void fireEvent.keyDown(document.activeElement!, { key: "t", altKey: true }))
+  expect(question()).toBeNull()
+  await act(async () => void fireEvent.keyDown(document.activeElement!, { key: "t" }))
+  expect(question()).not.toBeNull()
+})
