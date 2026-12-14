@@ -163,21 +163,32 @@ const partOf = (writer: Writer, id: AskId): Json | null => writer.doc().part(par
 const NOW = new Date(FAKE_START).toISOString()
 
 describe("raising an ask", () => {
-  test("retiring a reminder follows an in-flight raise, preserving answered reminders and other open questions", async () => {
-    const b = await bench(recording().send)
-    const reminder = askOf(FERN, BLOCKS)
+  test("on upgrade only unanswered missing-result reminders disappear, without sending anything or clearing a real question", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([FERN, MOSS])
+    const b = await opened(fake, roster, recording().send)
+    const reminder = { ...askOf(FERN, BLOCKS), key: "owes-result-build.handIn-build.stop" }
     const answered = idOf(await b.asks.raiseAs(FERN.id, reminder, "reminder"))
     await b.asks.answer({ ask: answered, version: 1, replies: [pickedReply("Nightly", "")] })
     const before = b.asks.answered()
     expect(before.map((one) => one.ask.id)).toEqual([answered])
-    const other = idOf(await b.asks.raiseAs(MOSS.id, reminder, "reminder"))
-    const another = idOf(await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS), "reminder"))
-    const own = idOf(await b.asks.raise(handOf(FERN), reminder))
-    const late = b.asks.raiseAs(FERN.id, reminder, "reminder")
-    const retired = b.asks.retireReminders((from, key) => from === FERN.id && key === reminder.key)
-    await Promise.all([late, retired])
-    expect(b.asks.open().map((ask) => ask.id)).toEqual([other, another, own])
-    expect(b.asks.answered()).toEqual(before)
+    await b.asks.raiseAs(FERN.id, reminder, "reminder")
+    await b.asks.raiseAs(MOSS.id, { ...reminder, key: "owes-result-review.post" }, "reminder")
+    const other = idOf(await b.asks.raiseAs(MOSS.id, askOf(MOSS, { kind: "nothing" }), "reminder"))
+    const real = idOf(await b.asks.raise(handOf(FERN), reminder))
+    expect(b.asks.open()).toHaveLength(4)
+    await settle()
+    await b.asks.stop()
+    await b.writer.close()
+    const mail = recording()
+    const current = await opened(fake, roster, mail.send)
+    await current.asks.resume()
+    await settle()
+    expect(current.asks.open().map((one) => one.id)).toEqual([other, real])
+    expect(current.asks.waiting(MOSS.id)).toBeNull()
+    expect(current.asks.waiting(FERN.id)?.ask).toBe(real)
+    expect(current.asks.answered()).toEqual(before)
+    expect(mail.sent).toEqual([])
   })
 
   test("Tend mints the id and names the asker by the hand that raised it, whatever the ask says; the ask is kept before the answer returns, and waits on the person", async () => {

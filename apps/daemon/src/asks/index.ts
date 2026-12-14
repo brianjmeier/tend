@@ -162,7 +162,6 @@ export type SecretsAsking = { readonly garden: TendyId; readonly context: string
 export type Asks = {
   raise(by: Hand, asked: Raising): Promise<Answer>
   raiseAs(tendy: TendyId, raised: CodeRaising, by: RaisedAs): Promise<Answer>
-  retireReminders(matches: (from: TendyId, key: string) => boolean): Promise<void>
   raiseFor(toolkit: ToolkitId, tendy: TendyId, trouble: Trouble): Promise<Answer>
   raiseSecrets(tendy: TendyId, asking: SecretsAsking): Promise<Answer>
   stateAs(tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<void>
@@ -720,13 +719,6 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const raiseAs = (tendy: TendyId, raised: CodeRaising, by: RaisedAs): Promise<Answer> => serial(() => raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, by, null))
 
-  const retireReminders: Asks["retireReminders"] = (matches) => serial(async () => {
-    for (const part of openParts) {
-      const { id, from, key, askedBy } = part.ask
-      if (askedBy === "reminder" && key !== null && matches(from, key) && !answering.has(id)) await settledBy(part, STATED_EMPTY)
-    }
-  })
-
   const raiseFor = (toolkit: ToolkitId, tendy: TendyId, trouble: Trouble): Promise<Answer> => {
     const raised = raisingOf(trouble)
     return serial(() => raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, "tendy", { toolkit, calls: callsOfOptions(trouble) }))
@@ -1023,6 +1015,8 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const stale = openParts.filter((part) => part.ask.askedBy === "program")
   if (stale.length > 0) await settleAll(stale, (_part, at, order) => ({ kind: "settled", at, why: STARTED_AGAIN, order }))
+  const oldReminders = openParts.filter(({ ask }) => ask.askedBy === "reminder" && ask.key?.startsWith("owes-result-"))
+  if (oldReminders.length > 0) await settleAll(oldReminders, (_part, at, order) => ({ kind: "settled", at, why: STATED_EMPTY, order }))
   const optionless = openParts.filter((part) => part.ask.askedBy !== "program" && part.secrets === null && part.ask.questions.some((one) => one.options.length === 0))
   if (optionless.length > 0) {
     const letter = (part: Part): Letter => ({ from: TEND_HAND, key: `ask-closed-${part.ask.id}`, body: closeBody(part.ask, TEND_NAME, ASKED_IN_WORDS, null), about: ABOUT_NOTHING, handed: false })
@@ -1041,7 +1035,6 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     asks: {
       raise,
       raiseAs,
-      retireReminders,
       raiseFor,
       raiseSecrets,
       stateAs,
