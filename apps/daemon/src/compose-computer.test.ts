@@ -3,8 +3,8 @@ import { cp } from "node:fs/promises"
 import type { Json } from "../../../packages/protocol/src/index"
 import { done } from "../../../packages/tend/src/answers"
 import {
-  ACCEPTANCE, cleanupScratch, ended, FAKE_REPO, homeOf, linkedPairOn, listedOn, mcpCalled, mcpListed,
-  realBuild, ROOT, rpc, scratch, SDK, send, shaping, startOn, tendyToken, unshaped,
+  ACCEPTANCE, cleanupScratch, FAKE_REPO, homeOf, linkedPairOn, listedOn, mcpCalled, mcpListed,
+  realBuild, ROOT, rpc, said, scratch, SDK, send, shaping, startOn, tendyToken, unshaped,
 } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
@@ -24,8 +24,7 @@ test("the same MCP tools return an inline image and act on the person's Mac from
         if (cmd.program !== "/test/tend-computer") return world.processes.run(cmd, signal)
         const input = JSON.parse(new TextDecoder().decode(cmd.stdin))
         ran.push([machine.kind, input])
-        const output = input.action === "screen" ? JSON.stringify({ width: 1280, height: 800, target: "front", image }) : "posted"
-        return { ...ended(0), stdout: new TextEncoder().encode(output) }
+        return said(input.action === "screen" ? JSON.stringify({ width: 1280, height: 800, target: "front", image }) : "posted")
       },
     },
   })
