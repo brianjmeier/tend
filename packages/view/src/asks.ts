@@ -1,4 +1,4 @@
-import { keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type Question, type SettingEdit, type TendyId } from "../../protocol/src/index"
+import { asidesOf, keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type Question, type SettingEdit, type TendyId } from "../../protocol/src/index"
 import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
@@ -27,6 +27,7 @@ const questionView = (ask: Ask, question: Question, index: number): AskQuestionV
   options: ask.field.kind === "choice" ? question.options.map(optionView) : [],
   several: question.several,
   ownWords: question.ownWords,
+  asides: asidesOf(ask.askedBy, question),
   settings: question.settings,
 })
 
@@ -162,9 +163,11 @@ export const tendyAsks = (data: Data, tendy: TendyId, now: number): readonly Ask
   return data.asks.filter((ask) => ask.from === tendy).map((ask) => askViewOf(data, found, ask, now))
 }
 
-export type Chosen = { readonly picked: readonly string[]; readonly words: string; readonly underOptions: Readonly<Record<string, string>>; readonly edits: readonly SettingEdit[] }
+export type Aside = "none" | "skip" | "own"
 
-export const NOTHING_CHOSEN: Chosen = { picked: [], words: "", underOptions: {}, edits: [] }
+export type Chosen = { readonly picked: readonly string[]; readonly aside: Aside; readonly words: string; readonly underOptions: Readonly<Record<string, string>>; readonly edits: readonly SettingEdit[] }
+
+export const NOTHING_CHOSEN: Chosen = { picked: [], aside: "none", words: "", underOptions: {}, edits: [] }
 
 type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>
 
@@ -205,6 +208,8 @@ const pickOf = (labels: readonly string[], words: string, edits: readonly Settin
 export const wordsUnder = (chosen: Chosen, label: string): string => chosen.underOptions[label] ?? ""
 
 const replyOf = (question: AskQuestionView, chosen: Chosen): AskReply | null => {
+  if (chosen.aside === "skip") return { kind: "skipped", words: chosen.words }
+  if (chosen.aside === "own") return chosen.words.trim() === "" ? null : { kind: "words", words: chosen.words }
   const [label] = chosen.picked
   if (question.ownWords === "each option") return label === undefined ? null : pickOf([label], wordsUnder(chosen, label), chosen.edits)
   if (question.ownWords !== "none" && chosen.words.trim() !== "") return { kind: "words", words: chosen.words }
@@ -221,12 +226,16 @@ export const repliesOf = (view: AskView, chosen: readonly Chosen[]): readonly As
 }
 
 export const chose = (question: AskQuestionView, chosen: Chosen, label: string): Chosen => {
-  if (!question.several) return { ...chosen, picked: [label], words: "" }
+  if (!question.several) return { ...chosen, picked: [label], aside: "none", words: question.asides === "offered" ? chosen.words : "" }
   const picked = chosen.picked.includes(label) ? chosen.picked.filter((one) => one !== label) : [...chosen.picked, label]
-  return { ...chosen, picked }
+  return { ...chosen, picked, aside: "none" }
 }
 
-export const wroteUnder = (chosen: Chosen, label: string, words: string): Chosen => ({ ...chosen, picked: [label], underOptions: { ...chosen.underOptions, [label]: words } })
+export const wroteUnder = (chosen: Chosen, label: string, words: string): Chosen => ({ ...chosen, picked: [label], aside: "none", underOptions: { ...chosen.underOptions, [label]: words } })
+
+export const tookAside = (chosen: Chosen, aside: Exclude<Aside, "none">): Chosen => ({ ...chosen, picked: [], aside })
+
+export const wroteAside = (chosen: Chosen, aside: Exclude<Aside, "none">, words: string): Chosen => ({ ...tookAside(chosen, aside), words })
 
 export const boxAnswerOf = (data: Data, tendy: TendyId): BoxAnswer | null => {
   const open = data.asks.filter((ask) => ask.from === tendy && ask.askedBy === "program")
@@ -258,9 +267,12 @@ const ownWordsOf = (reply: KeptReply): string | null => {
   return words === "" ? null : words
 }
 
+export const SKIPPED_WORDS = "Skipped"
+
 export const replyWords = (reply: KeptReply): string => {
   const words = ownWordsOf(reply)
   if (reply.kind === "words" || reply.kind === "withheld") return words ?? ""
+  if (reply.kind === "skipped") return words === null ? SKIPPED_WORDS : `${SKIPPED_WORDS}, “${words}”`
   const labels = reply.labels.join(", ")
   return words === null ? labels : `${labels}, “${words}”`
 }
@@ -269,7 +281,10 @@ export const answeredWords = (view: AskView, replies: readonly AskReply[]): stri
 
 const pickedIn = (reply: KeptReply | undefined, label: string): boolean => (reply?.kind === "picked" || reply?.kind === "edited") && reply.labels.includes(label)
 
-const answeredReply = (reply: KeptReply | undefined): string | null => (reply === undefined ? null : ownWordsOf(reply))
+const answeredReply = (reply: KeptReply | undefined): string | null => {
+  if (reply === undefined) return null
+  return reply.kind === "skipped" ? replyWords(reply) : ownWordsOf(reply)
+}
 
 const answeredQuestionOf = (ask: Ask, question: Question, index: number, reply: KeptReply | undefined): AnsweredQuestionView => ({
   key: `${ask.id}-${index}`,

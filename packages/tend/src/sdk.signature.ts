@@ -168,7 +168,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["Admitted", 23, "d33ef71809a223c1"],
   ["Allowed", 23, "d0918150fcd4ea2a"],
   ["Answer", 23, "db6c7b43dc882cba"],
-  ["Answered", 23, "0287bf863768b0fa"],
+  ["Answered", 41, "37c0c452f73e8949"],
   ["Applies", 23, "f4f30973efa9c8ae"],
   ["ArchivedEntry", 23, "b80bc44a2ab1e21c"],
   ["Ask", 32, "3533303606efabc6"],

@@ -4,7 +4,7 @@ import { askerWords, heldWords, leftOf, NOTHING_CHOSEN, type Chosen } from "../.
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../packages/view/src/index"
 import { glyphOf, inHeldRows, tagOf, useAnswering, type Answering, type HeldDrawing } from "./answering"
 import { ClearPress } from "./clear-all"
-import { OptionWords, QuestionWords } from "./question-words"
+import { AsideChoices, OptionWords, QuestionWords } from "./question-words"
 import { AskStanding } from "./standing"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
@@ -37,7 +37,7 @@ type QuestionProps = {
   readonly held: boolean
   readonly pressed: string | null
   readonly onPick: (at: number, label: string) => void
-  readonly answering: Pick<Answering, "write" | "writeUnder" | "entered" | "hold">
+  readonly answering: Pick<Answering, "write" | "writeUnder" | "entered" | "hold" | "aside" | "writeAside" | "send">
   readonly rows: HeldDrawing | null
 }
 
@@ -101,6 +101,7 @@ function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPic
           })}
         </div>
       )}
+      <AsideChoices at={at} question={question} chosen={chosen} held={held || (ask.sendsOnPick && pressed !== null)} className="col-span-full mt-1" answering={answering} />
       <QuestionWords at={at} question={question} chosen={chosen} held={held} className="col-span-full mt-1 w-full" answering={answering} />
     </div>
   )
@@ -165,7 +166,7 @@ export function AskCard({ ask, onAct, opens, rows }: { readonly ask: AskView; re
     pick(found.question, found.label)
   }
 
-  const sendable = !ask.sendsOnPick && ask.questions.length > 0
+  const sendable = (!ask.sendsOnPick && ask.questions.length > 0) || chosen.some((one) => one.aside === "own")
   const left = ask.questions.length > 1 ? leftOf(ask, chosen) : 0
   return (
     <article

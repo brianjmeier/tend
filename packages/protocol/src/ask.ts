@@ -130,12 +130,17 @@ export type AskReply =
   | { readonly kind: "picked"; readonly labels: readonly string[]; readonly words: string }
   | { readonly kind: "edited"; readonly labels: readonly string[]; readonly words: string; readonly edits: readonly SettingEdit[] }
   | { readonly kind: "words"; readonly words: string }
+  | { readonly kind: "skipped"; readonly words: string }
 
-export const askReply = union<AskReply>({ picked: { labels: list(text), words: text }, edited: { labels: list(text), words: text, edits: list(settingEdit) }, words: { words: text } })
+export const askReply = union<AskReply>({ picked: { labels: list(text), words: text }, edited: { labels: list(text), words: text, edits: list(settingEdit) }, words: { words: text }, skipped: { words: text } })
+
+export type Asides = "offered" | "none"
+
+export const asidesOf = (askedBy: AskedBy, question: Question): Asides => (raisedInName(askedBy) === null && question.ownWords === "each option" && question.options.length > 0 ? "offered" : "none")
 
 export type KeptReply = AskReply | { readonly kind: "withheld" }
 
-export const keptReply = union<KeptReply>({ picked: { labels: list(text), words: text }, edited: { labels: list(text), words: text, edits: list(settingEdit) }, words: { words: text }, withheld: {} })
+export const keptReply = union<KeptReply>({ picked: { labels: list(text), words: text }, edited: { labels: list(text), words: text, edits: list(settingEdit) }, words: { words: text }, skipped: { words: text }, withheld: {} })
 
 export const keptReplyOf = (ownWords: OwnWords, reply: AskReply): KeptReply => (ownWords === "masked" && reply.kind === "words" ? { kind: "withheld" } : reply)
 

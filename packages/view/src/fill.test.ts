@@ -97,6 +97,7 @@ describe("the board filled for Home", () => {
           why: "The rate limiter takes one cap.",
           questions: [
             {
+              asides: "offered",
               key: "ask-cap-0",
               words: "Cap per endpoint, or per plan?",
               options: [

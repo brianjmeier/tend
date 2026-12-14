@@ -338,15 +338,44 @@ describe("words the person writes under an option of a Tendy's question", () => 
     ])
   })
 
-  test("words with no option picked, or two options picked, are refused naming the options, and the ask stays open", async () => {
+  test("blank words of their own, or two options picked, are refused, and the ask stays open", async () => {
     const mail = recording()
     const b = await bench(mail.send)
     const id = await raised(b, FERN, BLOCKS)
-    const loose = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "weekly" }] })
+    const blank = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "  " }] })
     const both = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "picked", labels: ["Nightly", "Hourly"], words: "" }] })
-    const refusal = `Pick one option, with any words of yours under it, to answer "Ship the refunds page nightly?": answer Nightly or Hourly`
-    expect([loose, both].map((one) => (one.kind === "refused" ? one.refusal.why : one.kind))).toEqual([refusal, refusal])
+    expect([blank, both].map((one) => (one.kind === "refused" ? one.refusal.why : one.kind))).toEqual([
+      `"Ship the refunds page nightly?" was answered in your own words, and none were given: write them, or skip it`,
+      `Pick one option, with any words of yours under it, to answer "Ship the refunds page nightly?": answer Nightly or Hourly`,
+    ])
     expect([b.asks.open().map((one) => one.id), b.kept, mail.sent]).toEqual([[id], [], []])
+  })
+
+  test("a question may be skipped or answered in the person's own words instead of an option, and the asker reads which, with no option taken for it", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    const id = idOf(await b.asks.raise(handOf(FERN), threeQuestions(FERN)))
+    const replies = [{ kind: "skipped", words: "see my comment" }, { kind: "words", words: "Only once the payouts page ships" }, pickedReply("Moss", "")] as const
+    expect((await b.asks.answer({ ask: id, version: 1, replies })).kind).toBe("answered")
+    await settle()
+    expect(mail.sent.map((one) => one.body.split("\n").slice(1))).toEqual([
+      [
+        "1. Ship the refunds page nightly? → skipped: the person left it unanswered, so take none of its options, your lean included",
+        "   In their words: see my comment",
+        "2. Anything else for the payouts page? → none of its options: the person answered in their own words",
+        "   In their words: Only once the payouts page ships",
+        "3. Who reviews it? → Moss",
+      ],
+    ])
+    expect(b.kept.map((one) => one.picks.map((pick) => pick.line))).toEqual([["Moss"]])
+  })
+
+  test("an ask Tend raises in its own name takes only its options: a skip or words of their own are refused", async () => {
+    const b = await bench(recording().send)
+    const id = idOf(await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS), "reminder"))
+    const answers = await Promise.all([{ kind: "skipped", words: "" } as const, { kind: "words", words: "weekly" } as const].map((reply) => b.asks.answer({ ask: id, version: 1, replies: [reply] })))
+    expect(answers.map((one) => one.kind)).toEqual(["refused", "refused"])
+    expect(b.asks.open().map((one) => one.id)).toEqual([id])
   })
 })
 
@@ -913,6 +942,15 @@ describe("a question a Tendy's program asks", () => {
     expect(b.programs.handed).toEqual([{ tendy: FERN.id, asked: "toolu_under", answer: { kind: "replies", replies: [{ kind: "words", words: "Nightly: after the backup ends" }] } }])
   })
 
+  test("a program's question that takes words may be skipped or answered in the person's own words, and the program hears either as words", async () => {
+    const b = await bench(recording().send)
+    const question = { words: "When?", options: [{ label: "Nightly", description: "", recommended: false }], several: false, ownWords: "shown" as const }
+    const asked: Asked = { id: askedId("toolu_aside"), title: "Claude Code asks", questions: [question, { ...question, words: "Where?" }], deadlineMs: null }
+    const id = await fromProgram(b, FERN, asked)
+    await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "skipped", words: "" }, { kind: "words", words: "on the devbox" }] })
+    expect(b.programs.handed.map((one) => one.answer)).toEqual([{ kind: "replies", replies: [{ kind: "words", words: "The person skipped this question." }, { kind: "words", words: "on the devbox" }] }])
+  })
+
   test("words under an option of a question that takes its options alone are refused by the program, and the ask stays open", async () => {
     const b = await bench(recording().send)
     const id = await fromProgram(b, FERN, programAsked("toolu_alone", null))
@@ -1208,11 +1246,11 @@ describe("an ask for secrets, opened by secrets.ask", () => {
     expect([JSON.stringify(whys).includes("lin_made_up_1"), b.held, b.asks.open().map((one) => one.id)]).toEqual([false, [], [id]])
   })
 
-  test("a masked words answer to an ask the Tendy raised itself is still refused, and holds nothing", async () => {
+  test("words answered to an ask the Tendy raised itself are the person's own answer, and nothing of them is held as a secret", async () => {
     const b = await bench(recording().send)
     const id = await raised(b, FERN, BLOCKS)
     const read = await b.asks.answer({ ask: id, version: 1, replies: [{ kind: "words", words: "lin_made_up_1" }] })
-    expect([read.kind, b.held]).toEqual(["refused", []])
+    expect([read.kind, b.held]).toEqual(["answered", []])
   })
 
   test("an answer to it is a hidden answer, so one routed to a machine that is away is refused and never kept", async () => {

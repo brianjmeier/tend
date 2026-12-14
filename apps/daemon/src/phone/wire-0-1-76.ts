@@ -1,5 +1,6 @@
 import { beforeCommentPanes, withSourceTones } from "../../../../packages/kit/src/language"
-import { gardenDescription, thread, type CommentAbout, above, appliedTo, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type KeptName, type Lists, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { answeredAsk, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type KeptName, type Lists, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { replyWords } from "../../../../packages/view/src/asks"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
 import type { PhoneWire } from "./wires"
@@ -8,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "s2nkxhvxy2ckw"
+export const PROVEN_ON = "kirhyd4acn2pa"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board"
 
@@ -132,7 +133,15 @@ const descriptionThen = (reader: Reader) => (item: unknown) => {
   return { ...one, text, kit: withoutPanes === one.text ? one.kit : 6 }
 }
 
+const replyThen = (reply: KeptReply): KeptReply => (reply.kind === "skipped" ? { kind: "words", words: replyWords(reply) } : reply)
+
+const answeredThen = (item: unknown) => {
+  const one = decodedAs(answeredAsk, "an answered ask", item)
+  return one.replies.some((reply) => reply.kind === "skipped") ? { ...one, replies: one.replies.map(replyThen) } : one
+}
+
 const itemsThen = (reader: Reader, part: string, items: readonly unknown[]): readonly unknown[] => {
+  if (part === "answered") return items.map(answeredThen)
   if (part === "threads") return items.map(threadThen)
   if (part === "descriptions") return items.map(descriptionThen(reader))
   if (part === "waiting" && reader !== "before-board") return items.flatMap(waitingThen(reader))
@@ -146,14 +155,16 @@ const anything: Decoder<unknown> = { decode: (value) => value }
 
 const partsOf = (parts: readonly string[]): Parts<Lists> => Object.fromEntries(parts.map((part) => [part, anything]))
 
-const dataLinesThen = (reader: Reader) => (): ((text: string) => string) => {
+const skipsThen = (now: Lists): Lists => Object.fromEntries(Object.entries(now).map(([part, items]) => [part, part === "answered" ? items.map(answeredThen) : items]))
+
+const dataLinesThen = (listsThen: (now: Lists) => Lists) => (): ((text: string) => string) => {
   let held: Lists | null = null
   let sent: Texts | null = null
   return (text) => {
     const line = readAs(dataLine, "a line of the data stream", text)
     const applied = appliedTo(held, line, partsOf(Object.keys(line.kind === "whole" ? line.data : (held ?? {}))))
     if (applied.kind === "refused") throw new Error(`a line of the data stream does not apply to what it changes: ${applied.why}`)
-    const then = textsOf(dataThen(reader, applied.document))
+    const then = textsOf(listsThen(applied.document))
     const said = lineBetween(line.kind === "whole" ? null : sent, then, line.sequence)
     held = applied.document
     sent = then
@@ -188,18 +199,22 @@ const priorWire = (reader: Reader, mark: string): PhoneWire => {
     "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(reader, readAs(transcriptPage, "a page of a transcript", text))),
     "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(reader, readAs(above, "the rows above a fork", text))),
     "/v1/live": streamThen(() => liveLineThen(reader)),
-    "/v1/data/stream": streamThen(dataLinesThen(reader)),
+    "/v1/data/stream": streamThen(dataLinesThen((now) => dataThen(reader, now))),
   }
-  return {
-    served: (path, served) => {
-      const adapt = declaredIn(answers, path)
-      return adapt === null || served.status !== 200 ? served : adapt(served)
-    },
-  }
+  return wireOf(answers)
 }
+
+const wireOf = (answers: Readonly<Record<string, (served: Served) => Served>>): PhoneWire => ({
+  served: (path, served) => {
+    const adapt = declaredIn(answers, path)
+    return adapt === null || served.status !== 200 ? served : adapt(served)
+  },
+})
 
 export const WIRE_0_1_76 = priorWire("0.1.76", MARK_0_1_76)
 
 export const preSnoozeWire = (mark: string): PhoneWire => priorWire(mark === MARK_0_1_77 ? "0.1.77" : "before-snoozes", mark)
 
 export const preBoardWire = (mark: string): PhoneWire => priorWire("before-board", mark)
+
+export const preSkipWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(skipsThen)) })

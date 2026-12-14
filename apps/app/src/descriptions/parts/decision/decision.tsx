@@ -6,7 +6,7 @@ import { answeredWords, heldWords, NOTHING_CHOSEN, type Chosen } from "../../../
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { glyphOf, inHeldRows, tagOf, useAnswering, type Answering } from "../../../asks/answering"
 import { useClearAll, useClearOne, type ClearingAll, type ClearingOne } from "../../../asks/clear-all"
-import { OptionWords, QuestionWords } from "../../../asks/question-words"
+import { AsideChoices, OptionWords, QuestionWords } from "../../../asks/question-words"
 import { AskStanding } from "../../../asks/standing"
 import { useShowWords } from "../../../asks/shown-page"
 import { Sprite } from "../../../face/sprite"
@@ -43,7 +43,7 @@ type ChoicesProps = {
   readonly held: boolean
   readonly pressed: string | null
   readonly onPick: (label: string) => void
-  readonly answering: Pick<Answering, "write" | "writeUnder" | "entered" | "hold">
+  readonly answering: Pick<Answering, "write" | "writeUnder" | "entered" | "hold" | "aside" | "writeAside" | "send">
 }
 
 function Choices({ at, view, question, chosen, held, pressed, onPick, answering }: ChoicesProps) {
@@ -87,6 +87,7 @@ function Choices({ at, view, question, chosen, held, pressed, onPick, answering 
           })}
         </div>
       )}
+      <AsideChoices at={at} question={question} chosen={chosen} held={held || (view.sendsOnPick && pressed !== null)} className="" answering={answering} />
       <QuestionWords at={at} question={question} chosen={chosen} held={held} className="w-full" answering={answering} />
     </div>
   )
@@ -134,11 +135,11 @@ const questionAt = (target: EventTarget): number => {
   return held === null ? 0 : Number(held.dataset.question)
 }
 
-const answerable = (view: AskView): boolean => !view.sendsOnPick && view.questions.some((question) => question.options.length > 0 || question.ownWords !== "none")
+const answerable = (view: AskView, chosen: readonly Chosen[]): boolean => (!view.sendsOnPick && view.questions.some((question) => question.options.length > 0 || question.ownWords !== "none")) || chosen.some((one) => one.aside === "own")
 
 const written = (view: AskView): boolean => view.questions.every((question) => question.options.length === 0)
 
-const unreadyOf = (view: AskView): string => (written(view) ? WORDS.unwritten : WORDS.unpicked)
+const unreadyOf = (view: AskView, chosen: readonly Chosen[]): string => (written(view) || chosen.some((one) => one.aside === "own" && one.words.trim() === "") ? WORDS.unwritten : WORDS.unpicked)
 
 const answeredOf = (view: AskView, replies: readonly AskReply[]): Answered => ({ question: view.title, words: answeredWords(view, replies), to: view.who.name })
 
@@ -368,7 +369,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         )}
         {view.waitsFor === null ? null : <p className="m-0 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
         <div ref={foot} className="flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
-          {answerable(view) ? <PressButton look="primary" glyph={sending ? "busy" : "send"} word={replies === null ? unreadyOf(view) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
+          {answerable(view, chosen) ? <PressButton look="primary" glyph={sending ? "busy" : "send"} word={replies === null ? unreadyOf(view, chosen) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
           <PressButton look="ghost" glyph="x" word="Clear" title={view.clear.says} aria-label={view.clear.says} disabled={sending || held || pressed !== null} onPress={clearingOne.press} />
           {view.clearAll === null ? null : <PressButton look="ghost" glyph="close_all" word={view.clearAll.press} disabled={sending || held || pressed !== null} onPress={clearing.ask} />}
           {clearing.confirm}

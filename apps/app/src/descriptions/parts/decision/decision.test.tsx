@@ -35,7 +35,7 @@ test("a Decision shows the question, why it is asked, and every option with what
   const { view } = drawnLive('root = Stack("stack", [Decision("ask-cap")])', fixture())
   expect(view.getByRole("heading", { name: "Cap per endpoint, or per plan?" })).toBeTruthy()
   expect(view.getByText("The rate limiter takes one cap.")).toBeTruthy()
-  const options = view.getAllByRole("radio")
+  const options = within(view.getByRole("radiogroup", { name: "Cap per endpoint, or per plan?" })).getAllByRole("radio")
   expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "false"])
   expect(options[1]!.textContent).toContain("One limit covers every call a plan makes.")
   expect(view.queryByRole("button", { name: "Pick one to answer" })).toBeNull()
@@ -77,7 +77,7 @@ test("Enter on a press inside a Decision is left to the press: Clear clears and 
 })
 
 test("arrows move between an ask's options, across its questions, and wrap", () => {
-  const { view } = drawnLive(DECIDES, asking(reshaped({ several: true })))
+  const { view } = drawnLive(DECIDES, asking(reshaped({ several: true, ownWords: "none" })))
   const [first, second] = view.getAllByRole("checkbox")
   first!.focus()
   fireEvent.keyDown(first!, { key: "ArrowDown" })
@@ -86,6 +86,20 @@ test("arrows move between an ask's options, across its questions, and wrap", () 
   expect(document.activeElement).toBe(first!)
   fireEvent.keyDown(first!, { key: "ArrowUp" })
   expect(document.activeElement).toBe(second!)
+})
+
+test("arrows reach Skip and My own answer after a question's options, and wrap back to its first option", () => {
+  const { view } = drawnLive(DECIDES, asking(reshaped({ several: true })))
+  const [first, second] = view.getAllByRole("checkbox")
+  const skip = view.getByRole("radio", { name: "Skip" })
+  const own = view.getByRole("radio", { name: "My own answer" })
+  second!.focus()
+  fireEvent.keyDown(second!, { key: "ArrowDown" })
+  expect(document.activeElement === skip).toBe(true)
+  fireEvent.keyDown(skip, { key: "ArrowDown" })
+  expect(document.activeElement === own).toBe(true)
+  fireEvent.keyDown(own, { key: "ArrowDown" })
+  expect(document.activeElement === first).toBe(true)
 })
 
 test("with several questions, the letter keys pick in the question that holds the focus", () => {
@@ -205,7 +219,7 @@ test("a single choice answers on the pick itself, through the asks call, with no
 
 test("each option carries its letter, and the letter picks it", () => {
   const { view, seen } = drawnLive(DECIDES, fixture())
-  expect(view.getAllByRole("radio").map((one) => one.getAttribute("aria-keyshortcuts"))).toEqual(["A", "B"])
+  expect(within(view.getByRole("radiogroup", { name: "Cap per endpoint, or per plan?" })).getAllByRole("radio").map((one) => one.getAttribute("aria-keyshortcuts"))).toEqual(["A", "B"])
   fireEvent.keyDown(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }), { key: "b" })
   expect(seen.acts).toEqual([answer("Per plan")])
 })
@@ -233,6 +247,27 @@ test("a Tendy's question has a words field under every option, and the pick send
   typed(view.getByRole("textbox", { name: "Your words on Per plan" }), "double for the free tier")
   fireEvent.keyDown(view.getByRole("textbox", { name: "Your words on Per plan" }), { key: "Enter" })
   expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per plan"], words: "double for the free tier" }] }])
+})
+
+test("a Tendy's question can always be skipped or answered in the person's own words: a single choice sends a skip at once, and an own answer waits for its words", () => {
+  const { view, seen } = drawnLive(DECIDES, asking(reshaped({ ownWords: "each option" })))
+  const asides = view.getByRole("radiogroup", { name: /Instead of an option/ })
+  fireEvent.click(within(asides).getByRole("radio", { name: "My own answer" }))
+  expect([seen.acts, view.getByRole("button", { name: "Write your answer to send it" }).hasAttribute("disabled")]).toEqual([[], true])
+  typed(view.getByPlaceholderText("Your answer"), "Per plan, but only after launch")
+  fireEvent.click(view.getByRole("button", { name: "Answer" }))
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "words", words: "Per plan, but only after launch" }] }])
+})
+
+test("Skip on a single choice answers at once, as skipped", () => {
+  const { view, seen } = drawnLive(DECIDES, asking(reshaped({ ownWords: "each option" })))
+  fireEvent.click(view.getByRole("radio", { name: "Skip" }))
+  expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "skipped", words: "" }] }])
+})
+
+test("a question that takes its options alone offers no skip and no own answer", () => {
+  const { view } = drawnLive(DECIDES, asking(reshaped({ ownWords: "none" })))
+  expect([view.queryAllByRole("radio", { name: "Skip" }).length, view.queryAllByRole("radio", { name: "My own answer" }).length, view.getAllByRole("radio").length]).toEqual([0, 0, 2])
 })
 
 test("free text is written and sent, with no option to pick", () => {

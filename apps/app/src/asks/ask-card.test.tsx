@@ -28,7 +28,7 @@ const CARD: AskView = {
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
-  questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: [{ key: "A", label: "Per endpoint", consequence: "", lean: false }, { key: "B", label: "Per plan", consequence: "", lean: true }], several: false, ownWords: "none", settings: null }],
+  questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: [{ key: "A", label: "Per endpoint", consequence: "", lean: false }, { key: "B", label: "Per plan", consequence: "", lean: true }], several: false, ownWords: "none", asides: "none", settings: null }],
   sendsOnPick: true,
   raisedBy: "itself",
   clear: { act: { kind: "dismiss", ask: CAP }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
@@ -61,9 +61,27 @@ test("every option of a Tendy's question has its own words field, words typed un
   expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per plan"], words: "and the free plan gets half" }] }])
 })
 
+test("a card of a Tendy's question offers Skip and My own answer: Skip answers at once, and an own answer is sent with Enter once it has words", () => {
+  const offered: AskView = { ...CARD, questions: CARD.questions.map((one) => ({ ...one, ownWords: "each option", asides: "offered" })) }
+  const skipping: Act[] = []
+  const skip = render(<AskCard ask={offered} onAct={(act) => void skipping.push(act)} opens={false} rows={null} />)
+  fireEvent.click(skip.getByRole("radio", { name: "Skip" }))
+  expect(skipping).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "skipped", words: "" }] }])
+  cleanup()
+  const acts: Act[] = []
+  const view = render(<AskCard ask={offered} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
+  fireEvent.click(view.getByRole("radio", { name: "My own answer" }))
+  const field = view.getByPlaceholderText("Your answer")
+  fireEvent.keyDown(field, { key: "Enter" })
+  expect(acts).toEqual([])
+  fireEvent.change(field, { target: { value: "Per plan, after launch" } })
+  fireEvent.keyDown(field, { key: "Enter" })
+  expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "words", words: "Per plan, after launch" }] }])
+})
+
 test("on a card of several questions, words written under an option pick it, and Enter in the field sends the whole card", () => {
   const acts: Act[] = []
-  const second = { key: "cap-1", words: "Who reviews it?", options: [{ key: "A", label: "Fern", consequence: "", lean: false }, { key: "B", label: "Moss", consequence: "", lean: true }], several: false, ownWords: "each option" as const, settings: null }
+  const second = { key: "cap-1", words: "Who reviews it?", options: [{ key: "A", label: "Fern", consequence: "", lean: false }, { key: "B", label: "Moss", consequence: "", lean: true }], several: false, ownWords: "each option" as const, asides: "none" as const, settings: null }
   const two: AskView = { ...CARD, sendsOnPick: false, questions: [{ ...CARD.questions[0]!, ownWords: "each option" }, second] }
   const view = render(<AskCard ask={two} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
   fireEvent.click(view.getByRole("button", { name: /Per endpoint/ }))
@@ -103,7 +121,7 @@ test("a card whose question changed starts its picks over and keeps the words be
 })
 
 test("a card whose questions moved keeps the words under each option with its own question, and a question new at that place starts with none", () => {
-  const deleting = (name: string) => ({ key: `delete-${name}`, words: `Delete ${name} for good?`, options: [{ key: "A", label: "Delete", consequence: "", lean: false }, { key: "B", label: "Keep", consequence: "", lean: false }], several: false, ownWords: "each option" as const, settings: null })
+  const deleting = (name: string) => ({ key: `delete-${name}`, words: `Delete ${name} for good?`, options: [{ key: "A", label: "Delete", consequence: "", lean: false }, { key: "B", label: "Keep", consequence: "", lean: false }], several: false, ownWords: "each option" as const, asides: "none" as const, settings: null })
   const card: AskView = { ...CARD, sendsOnPick: false, questions: [deleting("Clover"), deleting("Sorrel")] }
   const view = render(<AskCard ask={card} onAct={() => {}} opens={false} rows={null} />)
   const keepField = (at: number) => within(view.container.querySelectorAll<HTMLElement>("[data-ask-question]")[at]!).getByRole("textbox", { name: "Your words on Keep" }) as HTMLTextAreaElement
@@ -128,7 +146,7 @@ test("a card whose question was reworded in place keeps the words being typed an
 })
 
 test("two questions worded alike each keep their own words when the card changes", () => {
-  const deleting = { key: "delete", words: "Delete it for good?", options: [{ key: "A", label: "Delete", consequence: "", lean: false }, { key: "B", label: "Keep", consequence: "", lean: false }], several: false, ownWords: "each option" as const, settings: null }
+  const deleting = { key: "delete", words: "Delete it for good?", options: [{ key: "A", label: "Delete", consequence: "", lean: false }, { key: "B", label: "Keep", consequence: "", lean: false }], several: false, ownWords: "each option" as const, asides: "none" as const, settings: null }
   const card: AskView = { ...CARD, sendsOnPick: false, questions: [deleting, { ...deleting, key: "delete-2" }] }
   const view = render(<AskCard ask={card} onAct={() => {}} opens={false} rows={null} />)
   const keepField = (at: number) => within(view.container.querySelectorAll<HTMLElement>("[data-ask-question]")[at]!).getByRole("textbox", { name: "Your words on Keep" }) as HTMLTextAreaElement
