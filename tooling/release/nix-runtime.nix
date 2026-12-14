@@ -17,6 +17,8 @@ in pkgs.runCommand "tend-nix-runtime" {} ''
   mkdir -p "$out"/{etc,lib,lib64,bin,usr/bin,tmp}
   ln -s ${pkgs.nix-ld}/libexec/nix-ld "$out/${interpreter}"
   ln -s ${pkgs.bash}/bin/bash "$out/bin/sh"
+  ln -s ${pkgs.dbus}/etc/dbus-1 "$out/etc/dbus-1"
+  test -r "$out/etc/dbus-1/session.conf"
   ln -s ${pkgs.coreutils}/bin/env "$out/usr/bin/env"
   echo 112233445566778899aabbccddeeff00 > "$out/etc/machine-id"
   cat >"$out/bin/run" <<'SH'

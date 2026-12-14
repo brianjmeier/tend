@@ -60,7 +60,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
   })
 
   test("the page is built before each phone build, and signing follows a checked transfer", () => {
-    for (const [name, command] of [["android", 'bun apps/phone/src/android-beta.ts "$BUILD_NUMBER"'], ["phone-ios", 'bun apps/phone/src/ios-beta.ts "$BUILD_NUMBER"']] as const) {
+    for (const [name, command] of [["android", 'bash tooling/release/build-apk.sh "$BUILD_NUMBER"'], ["phone-ios", 'bun apps/phone/src/ios-beta.ts "$BUILD_NUMBER"']] as const) {
       const built = at(name, ran(command))
       expect(at(name, ran("bun run build:page"))).toBeGreaterThan(-1)
       expect(at(name, ran("bun run build:page"))).toBeLessThan(built)

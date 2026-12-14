@@ -87,7 +87,7 @@ jobs:
           rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
           bun install --frozen-lockfile
       - run: bun run build:page
-      - run: bun apps/phone/src/android-beta.ts "$BUILD_NUMBER"
+      - run: bash tooling/release/build-apk.sh "$BUILD_NUMBER"
       - id: bundle
         run: |
           apk=.cache/tend/phone/android/unsigned.apk

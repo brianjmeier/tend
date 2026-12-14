@@ -1,4 +1,5 @@
 #!/bin/bash
+set +x
 set -euo pipefail
 umask 077
 
@@ -68,6 +69,15 @@ sha256_of() {
 token() { od -An -tx1 -N"$1" /dev/urandom | tr -d ' \n'; }
 
 heading='Pair this [A-Za-z]+ with Tend'
+board_label="Blue Orchard"
+
+visible_board() {
+  local check=$1
+  poll 60 "$check" || fail "the upgraded app never displayed $board_label"
+  sleep 1
+  "$check" || fail "$board_label disappeared after the first frame"
+  say "the upgraded app rendered $board_label in two consecutive observations"
+}
 
 expect_number() {
   local platform_name=$1 which=$2 actual=$3 expected
@@ -88,7 +98,7 @@ stop_peer() {
 }
 
 peer_wrote() {
-  kill -0 "$peer_pid" 2>/dev/null || fail "pairing fixture stopped: $(tail -n 4 "$scratch/peer.log")"
+  kill -0 "$peer_pid" 2>/dev/null || fail "the pairing fixture stopped before completing the check"
   [[ -s "$peer/$1" ]]
 }
 
@@ -234,8 +244,26 @@ ui_says_ready() {
   grep -qE "(text|content-desc)=\"$heading\"" <<<"$ours" && grep -qF 'class="android.widget.EditText"' <<<"$ours"
 }
 
-ui_texts() {
-  grep -oE '(text|content-desc)="[^"]+"' "$scratch/ui.xml" 2>/dev/null | sed -E 's/^[a-z-]+="//; s/"$//' | tr '\n' '|' || true
+android_board() {
+  ensure_owned
+  on_device shell uiautomator dump /data/local/tmp/tend-upgrade-board.xml >/dev/null 2>&1 || return 1
+  on_device exec-out cat /data/local/tmp/tend-upgrade-board.xml >"$scratch/board.xml" 2>/dev/null || return 1
+  python3 - "$scratch/board.xml" "$package" "$board_label" <<'PYTHON'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1])
+except ET.ParseError:
+    sys.exit(1)
+for item in root.iter("node"):
+    words = (item.get("text", ""), item.get("content-desc", ""))
+    if item.get("package") == sys.argv[2] and any(sys.argv[3] in word for word in words):
+        bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", item.get("bounds", ""))
+        if bounds and item.get("visible-to-user") != "false":
+            x, y, right, bottom = map(int, bounds.groups())
+            if right > x and bottom > y:
+                sys.exit(0)
+sys.exit(1)
+PYTHON
 }
 
 launch_android() {
@@ -251,10 +279,11 @@ launch_android() {
   [[ "$(on_device shell readlink "/proc/$pid/ns/mnt")" != "$(on_device shell readlink /proc/1/ns/mnt)" ]] || fail "expected a private mount namespace"
   on_device shell "toybox nsenter -t $pid -m -- mount -o bind /data/local/tmp/tend-local /apex/com.android.conscrypt/cacerts"
   if [[ "$which" == old ]]; then
-    poll 120 ui_says_ready || fail "the old app never showed its pairing page; the screen said: $(ui_texts)"
+    poll 120 ui_says_ready || fail "the old app never showed its pairing page"
   else
     start_peer new
     connected new
+    visible_board android_board
   fi
   [[ "$(on_device shell dumpsys window | grep -E 'mCurrentFocus=')" == *"$package"* ]] || fail "the $which app is not the focused window"
   if [[ "$which" == old ]]; then ui_says_ready || fail "the old app lost its pairing page"; fi
@@ -282,10 +311,11 @@ pair_android() {
   peer=$scratch/android
   start_peer old
   port=$(cat "$peer/port")
-  link=$(cat "$peer/link")
+  link=$(<"$peer/link")
   ensure_owned
   on_device reverse "tcp:$port" "tcp:$port" >/dev/null
-  on_device shell "am start -W -a android.intent.action.VIEW -d '$link' -n '$package/$old_activity'" >/dev/null
+  on_device shell "am start -W -a android.intent.action.VIEW -d '$link' -n '$package/$old_activity'" >"$scratch/link.log" 2>&1 ||
+    fail "the old app did not open the pairing offer"
   poll 45 pair_button || fail "the old app did not offer to pair"
   read -r x y <"$scratch/point"
   on_device shell input tap "$x" "$y"
@@ -451,10 +481,15 @@ ios_cleanup() {
 
 sim() { bounded 300 xcrun simctl "$@"; }
 
-page_reads() {
+read_screen() {
   sim io "$udid" screenshot --type=png "$scratch/screen.png" >/dev/null 2>&1 || return 1
   "$scratch/mobile-ios" read "$scratch/screen.png" >"$scratch/screen.txt" 2>/dev/null || return 1
-  tr '\n' ' ' <"$scratch/screen.txt" | grep -qE "$heading"
+}
+
+page_reads() { read_screen && grep -qE "$heading" "$scratch/screen.txt"; }
+
+ios_board() {
+  is_running "$pid" && read_screen && grep -iFq "$board_label" "$scratch/screen.txt"
 }
 
 is_running() { [[ "$(ps -o comm= -p "$1" 2>/dev/null)" == */"$executable" ]]; }
@@ -485,6 +520,7 @@ launch_ios() {
     page_reads || fail "the old app lost its pairing page on $family"
   else
     connected new
+    visible_board ios_board
   fi
   is_running "$pid" || fail "the $which app stopped on $family"
   say "the $which app is running on $family in process $pid"
@@ -496,10 +532,11 @@ pair_ios() {
   local spec
   spec=("$scratch/tests/Build/Products/"*.xctestrun)
   [[ ${#spec[@]} == 1 && -f "${spec[0]}" ]] || fail "no single pairing UI test configuration"
-  plutil -replace PairingTests.EnvironmentVariables.TEND_TEST_LINK -string "$(cat "$peer/link")" "${spec[0]}"
+  "$scratch/mobile-ios" prepare "${spec[0]}" "$peer/link" >"$scratch/prepare-test.log" 2>&1 ||
+    fail "the pairing test environment was not written and verified"
   bounded 180 xcodebuild test-without-building -xctestrun "${spec[0]}" -destination "platform=iOS Simulator,id=$udid" \
     -parallel-testing-enabled NO -resultBundlePath "$scratch/$family.xcresult" >"$scratch/ui-test.log" 2>&1 ||
-    fail "the $family UI test did not accept the pairing: $(tail -n 15 "$scratch/ui-test.log")"
+    fail "the $family UI test did not accept the pairing"
   connected old
 }
 

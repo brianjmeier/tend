@@ -21,10 +21,11 @@ elif [[ "$1" == rehearse ]]; then
   : "${BASE_DIR:?}"
   keytool -genkeypair -keystore "$rehearsal/key.jks" -storepass disposable -keypass disposable -keyalg RSA -alias ci -dname "CN=Tend upgrade test" -validity 1
   trap 'rm -f "$rehearsal/key.jks"' EXIT
+  builder=$PWD/tooling/release/build-apk.sh
   build_apk() (
     cd "$1"
     bun run build:page
-    bun apps/phone/src/android-beta.ts "$2"
+    bash "$builder" "$2"
     "$tools/zipalign" -P 16 4 .cache/tend/phone/android/unsigned.apk "$rehearsal/$3-aligned.apk"
     "$tools/apksigner" sign --ks "$rehearsal/key.jks" --ks-pass pass:disposable --out "$rehearsal/$3.apk" "$rehearsal/$3-aligned.apk"
   )

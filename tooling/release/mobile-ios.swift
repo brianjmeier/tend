@@ -51,9 +51,60 @@ func pick(_ listing: String, _ family: String) {
   stop("no available iOS runtime offers an \(family)")
 }
 
+private typealias DictionaryEntry = [String: Any]
+
+private func prepare(_ spec: String, _ source: String) {
+  let path = URL(fileURLWithPath: spec)
+  let key = "TEND_TEST_LINK"
+  let name = "PairingTests"
+  guard let link = try? String(contentsOfFile: source, encoding: .utf8),
+    let url = URL(string: link), url.scheme == "tend", url.host == "pair",
+    link.utf8.count <= 4096
+  else { stop("Invalid pairing fixture") }
+
+  func read() -> DictionaryEntry {
+    guard let data = try? Data(contentsOf: path),
+      let root = try? PropertyListSerialization.propertyList(from: data, format: nil) as? DictionaryEntry
+    else { stop("Cannot read the UI test configuration") }
+    return root
+  }
+
+  func configure(_ original: DictionaryEntry, verify: Bool) -> DictionaryEntry {
+    var target = original
+    var env = target["EnvironmentVariables"] as? DictionaryEntry ?? [:]
+    if verify && env[key] as? String != link { stop("The pairing environment did not round-trip") }
+    env[key] = link
+    target["EnvironmentVariables"] = env
+    return target
+  }
+
+  func configured(_ input: DictionaryEntry, verify: Bool) -> DictionaryEntry {
+    var root = input
+    if let target = root[name] as? DictionaryEntry {
+      root[name] = configure(target, verify: verify)
+    } else {
+      guard var configs = root["TestConfigurations"] as? [DictionaryEntry], configs.count == 1,
+        var targets = configs[0]["TestTargets"] as? [DictionaryEntry], targets.count == 1,
+        targets[0]["BlueprintName"] as? String == name
+      else { stop("Unrecognized pairing test configuration") }
+      targets[0] = configure(targets[0], verify: verify)
+      configs[0]["TestTargets"] = targets
+      root["TestConfigurations"] = configs
+    }
+    return root
+  }
+
+  do {
+    let data = try PropertyListSerialization.data(fromPropertyList: configured(read(), verify: false), format: .binary, options: 0)
+    try data.write(to: path, options: .atomic)
+  } catch { stop("Cannot prepare the pairing test environment") }
+  _ = configured(read(), verify: true)
+}
+
 let args = CommandLine.arguments
 switch (args.count, args.count > 1 ? args[1] : "") {
+case (4, "prepare"): prepare(args[2], args[3])
 case (3, "read"): recognize(args[2])
 case (4, "pick"): pick(args[2], args[3])
-default: stop("usage: mobile-ios read <png> | pick <runtimes.json> iPhone|iPad")
+default: stop("usage: mobile-ios read <png> | pick <runtimes.json> iPhone|iPad | prepare <xctestrun> <link-file>")
 }

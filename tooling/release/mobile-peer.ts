@@ -12,6 +12,15 @@ import { refused } from "../../packages/tend/src/answers"
 import { fixture } from "../../packages/view/src/fake"
 import { realWorld } from "../../packages/world/src/real"
 
+export const upgradeBoard = (step: "old" | "new") => {
+  const data = fixture()
+  if (step === "old") return data
+  const home = data.tendies.find(tendy => tendy.parent === null)
+  const child = data.tendies.find(tendy => tendy.parent === home?.id)
+  if (!home || !child) throw new Error("The upgrade fixture needs a garden under Home")
+  return { ...data, tendies: data.tendies.map(tendy => tendy === child ? { ...tendy, name: "Blue Orchard" } : tendy) }
+}
+
 export const admittedDevice = (devices: readonly string[], expected: string | null): string => {
   const [id] = devices
   if (!id || devices.length !== 1 || (expected !== null && expected !== id)) throw new Error("The original phone pairing did not survive")
@@ -54,7 +63,7 @@ if (import.meta.main) {
     health: { status: "ready", instance: crypto.randomUUID(), build: BuildId.spelled("0.1.77+abcdefabcdef"), startedAt: new Date().toISOString() },
     app, holder: () => null, procedures: [],
     mcp: { list: async () => [], call: async () => refused({ kind: "invalid" }, "No tools on this fixture") },
-    data: fixture,
+    data: () => upgradeBoard(step),
     live: () => ({ kind: "refused", error: "gone", why: "No live transcript" }),
     terminal: () => ({ kind: "refused", error: "invalid", why: "No terminal" }),
     pulse: pulse(), closing: closing.signal,
