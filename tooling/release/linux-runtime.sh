@@ -68,7 +68,7 @@ dockerfile() {
 }
 
 tag=tend-linux-runtime:$distro
-mounts=(--volume "$fixture:/fixture:ro")
+mounts=(--volume "$fixture:/fixture:ro" --volume "$here/personal_upgrade.py:/probe/personal_upgrade.py:ro")
 if [[ "$manager" == nix ]]; then
   command -v nix >/dev/null || refuse "the pinned Nix installer did not run"
   root=$(nix build --no-write-lock-file --no-link --print-out-paths --impure --expr "import $here/nix-runtime.nix {}")

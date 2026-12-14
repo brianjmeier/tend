@@ -148,6 +148,7 @@ describe("a distro runs the real probe in its own non-root container", () => {
     expect(code).toBe(0)
     expect(line).toStartWith("docker run --rm --pull never --platform linux/amd64 --user 1001:118 --read-only --tmpfs /tmp:exec,mode=1777 --shm-size 512m --cap-drop ALL --security-opt no-new-privileges --network none")
     expect(line).toContain(`--volume ${fixtureAt("linux-x64")}:/fixture:ro`)
+    expect(line).toContain("/personal_upgrade.py:/probe/personal_upgrade.py:ro")
     expect(line).toContain(`--volume ${probe}:/probe/desktop-upgrade.py:ro`)
     expect(line).toEndWith(" tend-linux-runtime:debian-12 dbus-run-session -- xvfb-run -a python3 /probe/desktop-upgrade.py /fixture/old /fixture/new 0.1.77 0.1.78 /fixture/driver")
     expect([line.includes("--privileged"), line.includes(":rw"), line.includes("--user 0"), ran.includes("sudo"), ran.includes("nix")]).toEqual([false, false, false, false, false])
