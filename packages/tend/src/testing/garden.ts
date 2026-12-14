@@ -1158,10 +1158,14 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     call: async (tend, within, call, input) => {
       const admission = admit({ caller: tend.caller, within, call, input }, roster.roster(), held)
       if (admission.kind === "refused") return recordedCall(tend.caller, call, { kind: "answered", answer: { kind: "refused", refusal: admission.refusal } })
+      const caller = admission.admitted.caller
       const found = toolAt(call)
-      if (found === null) return recordedCall(admission.admitted.caller, call, { kind: "answered", answer: refused({ kind: "unknown", closest: closest(call, calls()) }, noToolWords(call)) })
-      const outcome = await supervised(admission.admitted.caller, tend.madeBy, call, found, input, tend.machine)
-      return recordedCall(admission.admitted.caller, call, outcome)
+      if (found === null) {
+        const picks = caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])
+        return recordedCall(caller, call, { kind: "answered", answer: refused({ kind: "unknown", closest: closest(call, picks) }, noToolWords(call)) })
+      }
+      const outcome = await supervised(caller, tend.madeBy, call, found, input, tend.machine)
+      return recordedCall(caller, call, outcome)
     },
     proxied: (_tend, toolkit, tool, input) => proxied(toolkit, tool, input),
     onMachine: async (tend, within, machine, call, input) => {
