@@ -4,7 +4,7 @@ import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, se
 import { aheadOf, asJson, asked, claimedToLeave, dueToLeave, durationWords, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, released, sameBuild, unremoved, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
 import { isDue, recorded, sighted, sweepsJson, sweepsOf, SWEEP_GRACE_MS, SWEEP_LOOK_MS, watchOf, withWatch, type Swept, type Watch } from "./sweep"
 import { ASK_AFTER_MS, askedOfThePerson, decided, gardenerLetter, holderLetter, keptWords, personQuestion, releasedWords, sparedFor } from "./room"
-import { activity, BLOCKS, bringUp, heldBlocks, inspect, ourStacks, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, serving, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
+import { activity, admitLease, belongsTo, confirmsLogin, leaseLogin, leaseUrl, BLOCKS, bringUp, heldBlocks, inspect, ourStacks, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, serving, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
 
 const LEASES = "leases"
 
@@ -109,13 +109,17 @@ const heldAnswer = async (tend: Tend, tendy: string | null, intent: "read" | "le
   const seen = leases[tendy]!
   const live = await serving(driverOf(tend), projectOf(tendy), held.connect)
   if (live.kind === "unknown") return refused("unreachable", live.why)
+  if (live.kind === "missing") {
+    const counters = await activity(driverOf(tend), projectOf(tendy), held.connect)
+    if (!confirmedDown(counters)) return refused("unreachable", "the database was absent from the list but its shutdown could not be confirmed. Do not use the saved address.")
+  }
   if (live.kind === "missing" && intent === "read") return done("lease", { kind: "failed", needs: held.needs, why: `${live.why}. Ask again with databases.lease.` })
   if (live.kind === "missing") {
     const now = tend.world.clock.now()
     const queued = await change(tend, (all) => {
       const own = all[tendy] ?? null
       if (!sameReady(own, seen) || own.usedAt !== seen.usedAt) return [all, null]
-      return [withLease(all, tendy, { ...own, built: null, state: { kind: "asked", building: false, since: now, lookedAt: now, toldStuck: false } }), null]
+      return [withLease(all, tendy, { ...own, state: { kind: "asked", building: false, since: now, lookedAt: now, toldStuck: false } }), null]
     })
     return queued.kind === "written" ? heldAnswer(tend, tendy, "read") : refused("gone", CLOSED)
   }
@@ -149,11 +153,14 @@ const lease = async (tend: Tend, needs: Needs): Promise<Answer> => {
   const inspected = await inspect(tend.world, worktree)
   if (inspected.kind === "refused") return refused("invalid", inspected.why)
   const ask = { tendy, needs, wanted: inspected.digest, workdir: `${tend.folder.path}/${tendy}`, at: tend.world.clock.now() }
-  const changed = await change(tend, (leases) => {
+  const changed = await change<Lease | null>(tend, (leases) => {
+    if (Object.keys(leases).some((other) => other !== tendy && projectOf(other) === projectOf(tendy))) return [leases, null]
     const next = asked(leases[tendy] ?? null, ask)
     return [withLease(leases, tendy, next), next]
   })
-  return changed.kind === "written" ? heldAnswer(tend, tendy, "lease") : refused("gone", CLOSED)
+  if (changed.kind === "closed") return refused("gone", CLOSED)
+  if (changed.value === null) return refused("denied", "another lease owns this database project, so nothing was started")
+  return heldAnswer(tend, tendy, "lease")
 }
 
 const RELEASED_FOR_THE_PERSON = "databases.releaseFor is the person's Release press on a database's row, or the Gardener's answer for a Tendy in its garden; a Tendy gives its own back with databases.release"
@@ -285,7 +292,7 @@ const claim = (tendy: string, most: number, at: number) => (leases: Leases): rea
   if (!now.state.building && !hasRoom(leases, now, most, at)) return [withLease(leases, tendy, { ...now, state: { ...now.state, lookedAt: at } }), null]
   const block = now.block ?? freeBlock(leases, tendy, [])
   if (block === null) return [leases, null]
-  const built: Built = now.built !== null && sameBuild(now.built, now) ? now.built : { digest: now.wanted, needs: now.needs, seeded: null }
+  const built: Built = now.built !== null && sameBuild(now.built, now) ? now.built : { apiSeed: null, login: null, digest: now.wanted, needs: now.needs, seeded: null }
   const next: Lease = { ...now, block, state: { ...now.state, building: true } }
   return [withLease(leases, tendy, next), { lease: next, block, built, reuse: now.built !== null && sameBuild(now.built, now) }]
 }
@@ -306,9 +313,10 @@ const forgetBuild = async (tend: Tend, held: Lease): Promise<void> => {
   if (saved.kind !== "written" || !saved.value) throw new Error(CLOSED)
 }
 
-const upWithin = async (tend: Tend, driver: Driver, held: Lease, block: number, tried: readonly number[], reuse: boolean): Promise<Up> => {
+const upWithin = async (tend: Tend, driver: Driver, held: Lease, block: number, tried: readonly number[], reuse: boolean, apiSeed: string | null): Promise<Up> => {
   const project = projectOf(held.tendy)
-  const up = await bringUp(driver, held.workdir, project, held.needs, reuse ? { kind: "resume", forget: () => forgetBuild(tend, held) } : { kind: "fresh" })
+  const up = await bringUp(driver, held.workdir, project, held.needs, reuse ? { kind: "resume", forget: () => forgetBuild(tend, held) } : { kind: "fresh" }, apiSeed)
+  if (up.kind === "up" && !belongsTo(up.connect, block)) return { kind: "uncertain", retained: up.retained, why: "the database address is outside the ports reserved for this lease. No connection was given out." }
   if (up.kind !== "port-taken") return up
   if (tried.length + 1 >= PORT_TRIES) return { kind: "failed", why: `its ports were taken in ${PORT_TRIES} blocks in a row: ${up.why}` }
   if (reuse) await forgetBuild(tend, held)
@@ -316,7 +324,7 @@ const upWithin = async (tend: Tend, driver: Driver, held: Lease, block: number, 
   const moved = await change(tend, moveBlock(held.tendy, [...tried, block, ...(await heldBlocks(driver))]))
   if (moved.kind !== "written" || moved.value === null) return { kind: "failed", why: `its ports were taken and no other block is free: ${up.why}` }
   await reblock(driver.world, held.workdir, project, moved.value)
-  return upWithin(tend, driver, held, moved.value, [...tried, block], false)
+  return upWithin(tend, driver, held, moved.value, [...tried, block], false, apiSeed)
 }
 
 const startedUp = async (tend: Tend, driver: Driver, claimed: Claimed): Promise<Up> => {
@@ -324,9 +332,10 @@ const startedUp = async (tend: Tend, driver: Driver, claimed: Claimed): Promise<
   const worktree = entryOf(tend, held.tendy)?.worktree ?? null
   if (worktree === null) return { kind: "failed", why: "the worktree it is built from is no longer known on this machine" }
   try {
-    await prepare(driver.world, worktree, held.workdir, projectOf(held.tendy), claimed.block)
-    return await upWithin(tend, driver, held, claimed.block, [], claimed.reuse)
+    await prepare(driver.world, worktree, held.workdir, projectOf(held.tendy), claimed.block, claimed.built.apiSeed)
+    return await upWithin(tend, driver, held, claimed.block, [], claimed.reuse, claimed.built.apiSeed)
   } catch (error) {
+    if (claimed.reuse) return { kind: "uncertain", retained: true, why: wordsOf(error) }
     return { kind: "failed", why: wordsOf(error) }
   }
 }
@@ -356,7 +365,7 @@ const nothingStarted = (up: Up): boolean => up.kind === "missing" && up.missing 
 const settle = (tendy: string, checked: CheckedOut, now: number, downWhy: string | null, place: Place) => (leases: Leases): readonly [Leases, Settled] => {
   const { up, built } = checked
   const held = leases[tendy] ?? null
-  const left = downWhy === null ? null : built
+  const left = downWhy === null ? null : { ...built, login: null }
   if (held === null) return [leases, { kind: "gone", cleared: writtenPath(checked.env) }]
   if (held.state.kind === "leaving") return [withLease(leases, tendy, { ...held, built: up.kind === "up" ? built : left }), { kind: "leaving" }]
   if (held.state.kind !== "asked" || !sameBuild(built, held)) {
@@ -411,8 +420,19 @@ const withEnvFile = (tendy: string, path: string) => (leases: Leases): readonly 
   return [now === null ? leases : withLease(leases, tendy, { ...now, envFile: path }), null]
 }
 
-const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: Recipe, connect: Connect): Promise<CheckedOut> => {
-  const built = claimed.built
+const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: Recipe, raw: Connect): Promise<CheckedOut> => {
+  const prior = claimed.built
+  const login = prior.login ?? leaseLogin(tend.world)
+  const project = projectOf(claimed.lease.tendy)
+  const built = { ...prior, login }
+  const unconfirmed = (waiting: Built): CheckedOut => ({
+    up: { kind: "uncertain", why: "the database did not confirm its lease login. No connection was given out.", retained: true },
+    env: NO_ENV,
+    built: waiting,
+  })
+  if (prior.login === null && !(await admitLease(driver, project, login).catch(() => false))) return unconfirmed(prior)
+  if (!(await confirmsLogin(driver, project, login).catch(() => false))) return unconfirmed(built)
+  const connect = { ...raw, dbUrl: leaseUrl(raw.dbUrl, login) }
   const up: Up = { kind: "up", connect, retained: claimed.reuse }
   const worktree = entryOf(tend, claimed.lease.tendy)?.worktree ?? null
   if (worktree === null) return { up: { kind: "failed", why: "the worktree it is built from is no longer known on this machine" }, env: NO_ENV, built }
@@ -436,9 +456,11 @@ const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
   if (first !== null) return first
   const claimed = await change(tend, claim(own.tendy, settingOf(tend, MOST, whole), tend.world.clock.now()))
   if (claimed.kind !== "written" || claimed.value === null) return SETTLED
-  const up = await startedUp(tend, driver, claimed.value)
+  const prior = claimed.value.built
+  const candidate = prior.needs === "db" || prior.apiSeed !== null ? claimed.value : { ...claimed.value, built: { ...prior, apiSeed: leaseLogin(tend.world) } }
+  const up = await startedUp(tend, driver, candidate)
   const replaced = (up.kind === "up" || up.kind === "uncertain") && !up.retained
-  const actual = replaced ? { ...claimed.value, reuse: false, built: { ...claimed.value.built, seeded: null } } : claimed.value
+  const actual = replaced ? { ...candidate, reuse: false, built: { ...candidate.built, login: null, seeded: null } } : candidate
   const wanted = up.kind === "up" && (await stillWanted(tend, actual))
   const checked: CheckedOut = wanted && up.kind === "up" ? await checkedOut(tend, driver, actual, recipe, up.connect) : { up, env: NO_ENV, built: actual.built }
   if (checked.up.kind === "uncertain") {
@@ -470,7 +492,10 @@ const work = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   return SETTLED
 }
 
-const sameReady = (held: Lease | null, seen: Lease): held is Lease => held !== null && held.state.kind === "ready" && held.built !== null && seen.built !== null && held.built.digest === seen.built.digest && held.block === seen.block
+const confirmedDown = (read: Awaited<ReturnType<typeof activity>>): boolean =>
+  typeof read === "string" && /no (such )?container|container .*not running/i.test(read)
+
+const sameReady = (held: Lease | null, seen: Lease): held is Lease => held !== null && held.state.kind === "ready" && held.built !== null && seen.built !== null && held.built.login === seen.built.login && held.built.needs === seen.built.needs && held.built.digest === seen.built.digest && held.block === seen.block
 
 const watch = (tend: Tend, seen: Lease): Promise<Outcome> => withProject<Outcome>(tend, projectOf(seen.tendy), SETTLED, () => watchReady(tend, seen))
 
@@ -483,7 +508,7 @@ const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   const live = await serving(driver, projectOf(seen.tendy), seen.state.connect)
   if (live.kind === "unknown") return SETTLED
   if (live.kind === "missing") {
-    if (typeof read !== "string") return SETTLED
+    if (!confirmedDown(read)) return SETTLED
     await change(tend, (leases) => {
       const held = leases[seen.tendy] ?? null
       if (!sameReady(held, seen) || held.usedAt !== seen.usedAt) return [leases, null]
@@ -498,6 +523,8 @@ const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   const usedAt = used ? now : seen.usedAt
   const touchedAt = touched ? now : seen.touchedAt
   if (!seen.kept && now - usedAt >= settingOf(tend, IDLE, whole)) {
+    const current = (await leasesIn(tend))[seen.tendy] ?? null
+    if (!sameReady(current, seen) || current.kept || current.usedAt !== seen.usedAt || entryOf(tend, seen.tendy)?.state.kind !== "idle") return SETTLED
     await stopKeeping(driver, seen.workdir)
     await change(tend, (leases) => {
       const held = leases[seen.tendy] ?? null

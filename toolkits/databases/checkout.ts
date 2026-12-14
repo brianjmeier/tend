@@ -48,6 +48,7 @@ const envRefuses = (env: unknown): string | null => {
     if (!NAME.test(name)) return `env names "${name}", which is not a name: a name is letters, digits and _, and does not start with a digit`
     if (typeof value !== "string") return `env.${name} is not text: each value is text, such as "{dbUrl}"`
     if (/[\r\n]/.test(value)) return `env.${name} holds a line break: each value is one line`
+    if (value.includes("{dbPort}") && (value !== "{dbPort}" || !Object.values(env).some((other) => typeof other === "string" && other.includes("{dbUrl}")))) return `env.${name} must use {dbUrl} for the lease login. {dbPort} can only be a separate port alongside it.`
     const unknown = [...value.matchAll(MARKED)].find((found) => !isMark(found[1]!))
     return unknown === undefined ? null : `env.${name} holds ${unknown[0]}, which is no mark: the marks are ${markList}`
   })

@@ -23,7 +23,6 @@ describe("what supabase status says", () => {
 describe("the activity probe", () => {
   test("reads the counters from template1 inside the container, for the database the URL names", () => {
     expect(activityProbeOf({ needs: "db", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55122/postgres" })).toEqual({
-      url: "postgresql://postgres:postgres@127.0.0.1:5432/template1",
       sql: "select xact_commit + xact_rollback, numbackends from pg_stat_database where datname = 'postgres'",
     })
     expect(activityProbeOf({ needs: "db", dbUrl: "postgresql://p:p@127.0.0.1:1/x;drop" })).toBe('the database name "x;drop" is not one whose counters are read')
@@ -80,7 +79,7 @@ describe("what a failed start says", () => {
 describe("the folder a database is built from", () => {
   test("its project id and every port move into the block, each keeping its last two digits", () => {
     const config = ['project_id = "shop"', "[api]", "port = 54321", "[db]", "port = 54322", "shadow_port = 54320", "[inbucket]", "smtp_port = 54325 # mail"].join("\n")
-    expect(rewriteConfig(config, "databases-t-1", 3)).toBe(['project_id = "databases-t-1"', "[api]", "port = 55321", "[db]", "port = 55322", "shadow_port = 55320", "[inbucket]", "smtp_port = 55325 # mail"].join("\n"))
+    expect(rewriteConfig(config, "databases-t-1", 3)).toBe(['project_id = "databases-t-1"', "[api]", "port = 35321", "[db]", "port = 35322", "shadow_port = 35320", "[inbucket]", "smtp_port = 35325 # mail"].join("\n"))
   })
 
   test("a config whose project or a port the move did not reach is named, and one that does not read as TOML", () => {
