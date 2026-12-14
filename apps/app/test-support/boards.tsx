@@ -80,6 +80,7 @@ const rowsUnder = (scene: Scene, parent: TendyId): readonly TendyRowView[] =>
     callsHeld: [],
     unrevived: null,
     wake: null,
+    snooze: { kind: "snoozable", backyard: null },
     moves: { role: seed.role.id, roles: ROLES, parent: seed.parent, parents: PARENTS, up: null, down: null, beside: [], moving: null, asked: [] },
     started: rowsUnder(scene, seed.id),
   }))

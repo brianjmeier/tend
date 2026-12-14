@@ -189,13 +189,15 @@ export const slidClear = (chip: Box, edge: Edge, covers: readonly Box[], open: B
   return along.filter((one) => within(one, open) && clear(one)).reduce<Box | null>((best, one) => (best === null || away(one) < away(best) ? one : best), null)
 }
 
-export const keptStill = (before: readonly Card[], after: readonly Card[], camera: Camera, pane: Size): Camera => {
+export const keptStill = (before: readonly Card[], after: readonly Card[], camera: Camera, pane: Size, covered: Box | null): Camera => {
   if (sameCards(before, after)) return camera
   const moved = after.flatMap((card) => {
     const was = before.find((one) => one.region === card.region)
     return was === undefined ? [] : [{ was: was.box, now: card.box }]
   })
-  const anchor = moved.find((one) => areaOf(overlapOf(onScreen(one.was, camera), paneBoxOf(pane))) > 0) ?? moved[0]
+  const anchor = covered === null
+    ? moved.find((one) => areaOf(overlapOf(onScreen(one.was, camera), paneBoxOf(pane))) > 0) ?? moved[0]
+    : moved.find((one) => halfShown(onScreen(one.was, camera), pane, covered))
   if (anchor === undefined) return camera
   return { ...camera, x: camera.x - (anchor.now.x - anchor.was.x) * camera.scale, y: camera.y - (anchor.now.y - anchor.was.y) * camera.scale }
 }

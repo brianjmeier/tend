@@ -1,5 +1,6 @@
 import {
   Activity,
+  LayoutGrid,
   Maximize2,
   Minimize2,
   Moon,
@@ -107,6 +108,7 @@ const ICONS = {
   home: House,
   users: Bot,
   list: List,
+  grid: LayoutGrid,
   grip: GripVertical,
   leaf: Leaf,
   sprout: Sprout,

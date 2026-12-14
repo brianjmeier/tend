@@ -16,7 +16,7 @@ export const ROW_PRESS = cx("-mx-1.5 cursor-pointer rounded-row px-1.5 py-1 text
 
 export const FIELD_LINE_FOCUS = "outline-none focus-visible:border-accent"
 
-export const COMMENT_FIELD = `w-full rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11 touch:text-touch ${FIELD_LINE_FOCUS}`
+export const COMMENT_FIELD = `min-h-10 w-full min-w-0 resize-none rounded-[20px] border border-line bg-paper py-2 pr-11 pl-3 text-ui text-ink field-sizing-content max-h-40 touch:min-h-11 touch:py-4 touch:pr-14 touch:text-touch ${FIELD_LINE_FOCUS}`
 
 export const BOX_FOCUS_RING = "has-[:is(input,textarea):focus-visible]:border-accent"
 
@@ -62,28 +62,40 @@ export function Kbd({ children }: { readonly children: ReactNode }) {
 
 export type PressKind = "primary" | "quiet" | "ghost" | "well" | "danger"
 
+const SOFT = "bg-control text-control-ink enabled:hover:bg-control-hover aria-expanded:bg-selected data-[popup-open]:bg-selected"
+
 const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
-  primary: "bg-accent text-accent-foreground border-transparent",
-  quiet: "bg-transparent text-ink border-line-strong enabled:hover:bg-hover",
-  ghost: "bg-transparent text-muted border-transparent enabled:hover:bg-hover",
-  well: "bg-control text-ink border-transparent enabled:hover:bg-control-hover",
-  danger: "bg-transparent text-red border-line-strong enabled:hover:bg-hover",
+  primary: "bg-accent text-accent-foreground enabled:hover:opacity-90",
+  quiet: SOFT,
+  ghost: "bg-transparent text-muted enabled:hover:bg-hover enabled:hover:text-ink aria-[current=page]:bg-selected",
+  well: SOFT,
+  danger: "bg-red/10 text-red enabled:hover:bg-red/15",
 }
 
 export const STANDING_OFF_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
 
-const PRESS_FOCUS: Readonly<Record<PressKind, string>> = { primary: STANDING_OFF_RING, quiet: FOCUS_RING, ghost: FOCUS_RING, well: FOCUS_RING, danger: FOCUS_RING }
+const PRESS_BASE = cx("press-feedback inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-press border-0 text-ui font-medium touch:min-h-11 touch:px-3", DISABLED)
 
-export const pressClass = (kind: PressKind): string =>
-  cx("press-feedback inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium", "h-6 rounded-press px-2 text-ui touch:min-h-11 touch:px-3", PRESS_LOOK[kind], DISABLED, PRESS_FOCUS[kind])
+export const PRESS_SHAPE = cx(PRESS_BASE, "min-h-8 px-2.5 py-1")
 
-export const labelledPress = (kind: PressKind): string => pressClass(kind).replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]")
+export const COMPACT_PRESS = cx(PRESS_BASE, SOFT, FOCUS_RING, "h-6 px-2 touch:h-auto touch:min-w-11")
+
+export const SIDE_PRESS = cx(PRESS_BASE, SOFT, FOCUS_RING, "min-h-7.5 w-full px-[7px] py-1 text-left whitespace-normal [overflow-wrap:anywhere]")
+
+const actionLook = (kind: PressKind): string => cx(PRESS_SHAPE, PRESS_LOOK[kind], kind === "primary" ? STANDING_OFF_RING : FOCUS_RING)
+
+export const pressClass = (kind: PressKind): string => cx(actionLook(kind), "whitespace-nowrap")
+
+export const labelledPress = (kind: PressKind): string => cx(actionLook(kind), "whitespace-normal break-words text-left [overflow-wrap:anywhere]")
+
+export const choiceClass = (picked: boolean): string =>
+  cx(PRESS_SHAPE, FOCUS_RING, "text-left whitespace-normal [overflow-wrap:anywhere]", picked ? "bg-accent-wash text-accent-text ring-1 ring-inset ring-accent" : SOFT)
 
 export const LABELLED_PRESS = labelledPress("quiet")
 
 export function Press({ kind, icon, children, onClick }: { readonly kind: PressKind; readonly icon: IconName; readonly children: ReactNode; readonly onClick: () => void }) {
   return (
-    <button type="button" className={pressClass(kind)} onClick={onClick}>
+    <button type="button" className={labelledPress(kind)} onClick={onClick}>
       <Icon name={icon} size={14} />
       {children}
     </button>

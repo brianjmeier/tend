@@ -91,8 +91,8 @@ describe("the design system sheet", () => {
 
   test("the garden shell's colours are the sheet's own, scoped to nothing a page has to set", () => {
     expect(stylesheet.includes("data-garden-shell")).toBe(false)
-    expect(["paper", "paper-deep", "line", "line-strong", "selected"].map((name) => hexIn("@theme", name))).toEqual(["#e9eee3", "#dfe6d6", "#d2dbc9", "#b4c2a9", "#d6dfcb"])
-    expect(["paper", "ink", "muted", "line", "selected"].map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#151d18", "#e6ede0", "#aebbae", "#2c3a31", "#2f3e35"])
+    expect(["paper", "paper-deep", "line", "line-strong", "selected"].map((name) => hexIn("@theme", name))).toEqual(["#f4f7f4", "#e8efea", "#d5dfd8", "#b6c9bd", "#dceee4"])
+    expect(["paper", "ink", "muted", "line", "selected"].map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#101915", "#edf6ef", "#b6c7bd", "#304139", "#244836"])
   })
 
   test("the working pulse rests for a person who asks for reduced motion", () => {
@@ -183,9 +183,18 @@ describe("the design system sheet", () => {
     })
   })
 
-  test("the dark appearance's chrome is what it was", () => {
-    const dark = ':root[data-appearance="dark"]'
-    expect(["chrome", "chrome-raised", "chrome-high", "chrome-ink", "chrome-muted", "chrome-focus", "chrome-field"].map((name) => hexIn(dark, name))).toEqual(["#0b120e", "#172019", "#233128", "#dbe4d5", "#93a597", "#a9d480", "#172019"])
+  test("the chrome's shades are the mint palette's own, a cool tint deeper than the page in both appearances", () => {
+    const shades = ["chrome", "chrome-raised", "chrome-high", "chrome-ink", "chrome-muted", "chrome-focus", "chrome-field"]
+    expect(shades.map((name) => hexIn("@theme", name))).toEqual(["#e5ede7", "#dde7e1", "#d0e4d8", "#12271f", "#4a5e54", "#14694d", "#eef3f0"])
+    expect(shades.map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#0a110e", "#16211c", "#213129", "#edf6ef", "#a4b7ad", "#87dfb9", "#16211c"])
+  })
+
+  test("the chrome frames the page and raised things sit above it: chrome deepest, then paper, then the card, in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) => {
+      const [chrome, paper, surface] = ["chrome", "paper", "surface"].map((name) => luminance(hexIn(selector, name)))
+      expect([appearance, chrome! < paper!, paper! < surface!, hexIn(selector, "card") === hexIn(selector, "surface")]).toEqual([appearance, true, true, true])
+    })
+    expect([hexIn("@theme", "surface"), hexIn("@theme", "card")]).toEqual(["#ffffff", "#ffffff"])
   })
 
   test("a keyboard chip on the dark chrome draws what it drew before: its own words' colour on a wash of them, a little faded", () => {
@@ -243,6 +252,17 @@ describe("the design system sheet", () => {
     APPEARANCES.forEach(([appearance, selector]) => expect([appearance, scrimIn(selector, "scrim-strong").alpha > scrimIn(selector, "scrim").alpha]).toEqual([appearance, true]))
   })
 
+  test("the desktop type steps down from the wordmark and pane title through prose, the UI and meta to a fact", () => {
+    const px = (name: string): number => Number(blockOf("@theme").match(new RegExp(`--text-${name}: (\\d+)px;`))?.[1])
+    expect(["wordmark", "pane-title", "prose", "ui", "meta", "fact"].map(px)).toEqual([27, 16, 15, 14, 13, 11])
+  })
+
+  test("cards, presses and rows are a little rounder on the desktop, and rounder still on a phone or tablet", () => {
+    const px = (selector: string, name: string): number => Number(blockOf(selector).match(new RegExp(`--radius-${name}: (\\d+)px;`))?.[1])
+    expect(["card", "press", "row"].map((name) => px("@theme", name))).toEqual([16, 10, 10])
+    expect(["card", "press", "row"].filter((name) => px(":root:is([data-phone], [data-tablet])", name) <= px("@theme", name))).toEqual([])
+  })
+
   test("a measured figure is set larger than a page heading", () => {
     const px = (name: string): number => Number(blockOf("@theme").match(new RegExp(`--text-${name}: (\\d+)px;`))?.[1])
     expect(px("figure") > px("page-heading")).toBe(true)
@@ -258,4 +278,21 @@ describe("the design system sheet", () => {
       ["paper", "card"].forEach((ground) => expect([appearance, ground, contrastRatio(hexIn(selector, "line"), hexIn(selector, ground)) > 1.2]).toEqual([appearance, ground, true])),
     )
   })
+})
+
+test("the phone and tablet share the one palette and only derive their chrome from it", () => {
+  const touchBlocks = stylesheet.match(/^:root:is\(\[data-phone\], \[data-tablet\]\)[^{]*\{[^}]*\}/gm) ?? []
+  expect(touchBlocks.length).toBeGreaterThan(0)
+  expect(touchBlocks.filter((block) => /--color-[a-z0-9-]+: (#|rgb)/.test(block))).toEqual([])
+  expect(stylesheet).not.toContain(":root:is([data-phone], [data-tablet])[data-appearance=")
+})
+
+test("text stays legible across the page, cards, controls and drawer in both appearances", () => {
+  for (const [, theme] of APPEARANCES) {
+    const ratio = (text: string, surface: string) => contrastRatio(hexIn(theme, text), hexIn(theme, surface))
+    for (const background of ["paper", "surface", "card", "turn", "selected"]) {
+      for (const label of ["ink", "muted", "faint", "accent-text"]) expect(ratio(label, background)).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(ratio("accent-foreground", "accent")).toBeGreaterThanOrEqual(4.5)
+  }
 })

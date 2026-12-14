@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { ModelId, ProgramName } from "../../../protocol/src/index"
-import { CredentialName, Effort, NONE, resumeToken, tendGuidance, type LaunchPlan } from "../index"
+import { CredentialName, Effort, NONE, resumeToken, type LaunchPlan } from "../index"
 import { serverName } from "../server"
 import { gateSettings, launchArgs, launchEnv, mcpConfig, refusal, toolsAt, versionRefusal } from "./launch"
 import { installUnder } from "../../../world/src/install"
@@ -14,7 +14,7 @@ const HOOK = { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "ho
 const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   cwd: "/work/tendy",
   folder: "/runs/run-1",
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+  guidance: { items: [] },
   skills: [],
   route: { program: ProgramName.spelled("claude-code"), credential: { kind: "own" }, model: null, effort: null },
   mcp: { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },

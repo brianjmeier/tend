@@ -12,7 +12,6 @@ import {
   WindowName,
   prompt,
   renderGuidance,
-  tendGuidance,
   type Capabilities,
   type Hook,
   type ItemOutcome,
@@ -40,7 +39,7 @@ const hook = (): Hook => ({ command: HELPER, args: ["hook"], env: {} })
 const plan = (withHook: Hook | null): LaunchPlan => ({
   cwd: "/work/hours",
   folder: "/tend/runs/hours",
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+  guidance: { items: ["Your brief: read the shelf"] },
   skills: [],
   route: route("provider-a:large"),
   mcp: { command: HELPER, args: ["mcp"], env: {} },
@@ -130,7 +129,7 @@ describe("the fake program's launch", () => {
     await w.files.remove(read)
     await launched(program, plan(null))
 
-    expect(new TextDecoder().decode(first)).toBe(renderGuidance(tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }), TOOLS_AT))
+    expect(new TextDecoder().decode(first)).toBe(renderGuidance(plan(null).guidance, TOOLS_AT))
     expect(await w.files.read(read)).toEqual(first)
   })
 
@@ -204,7 +203,7 @@ describe("the fake program's launch", () => {
 
     expect(await pull(events)).toEqual({
       kind: "launched",
-      launched: { guidance: renderGuidance(tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }), TOOLS_AT), toolsAt: TOOLS_AT, mcp: plan(null).mcp, hook: hook() },
+      launched: { guidance: renderGuidance(plan(null).guidance, TOOLS_AT), toolsAt: TOOLS_AT, mcp: plan(null).mcp, hook: hook() },
     })
   })
 })

@@ -95,11 +95,49 @@ test("Esc in the composer closes it and keeps the words as a draft; the next Esc
   expect([closed, on(board)]).toEqual([[null, "true", true], "false"])
 })
 
-test("a press on the board's ground in the mode opens nothing", async () => {
+test("comment mode pins empty space in board coordinates, while an ordinary press leaves no comment", async () => {
   const board = await boardWith(fixture(), WILLOW, {}, 1440)
-  fireEvent.keyDown(document.body, { key: "n" })
-  fireEvent.click(ground(board))
-  expect([composer(board), on(board)]).toEqual([null, "true"])
+  const press = () => fireEvent.click(ground(board), { clientX: 844, clientY: 334 })
+  press()
+  expect(composer(board)).toBeNull()
+  fireEvent.click(modePress(board))
+  press()
+  expect(composer(board)?.textContent).toContain("On the board")
+  add(board, "Put the diagram here.")
+  const pin = within(ground(board)).getByRole("button", { name: /Comment 1 .*on the board/ })
+  fireEvent.click(pin)
+  expect(document.querySelector("[data-dot-thread]")?.textContent).toContain("Put the diagram here.")
+  fireEvent.click(within(ground(board)).getByRole("button", { name: "Send" }))
+  expect(board.sent()[0]).toMatchObject({ letter: { to: WILLOW, comments: [{ about: { kind: "board", x: 820, y: 310 }, body: "Put the diagram here." }] } })
+})
+
+test("a drag on the ground still pans without making a pin", async () => {
+  const board = await boardWith(fixture(), WILLOW, {}, 1440)
+  fireEvent.click(modePress(board))
+  const at = ground(board)
+  fireEvent.pointerDown(at, { button: 0, pointerId: 1, clientX: 400, clientY: 350 })
+  fireEvent.pointerMove(at, { pointerId: 1, clientX: 340, clientY: 320 })
+  fireEvent.pointerUp(at, { pointerId: 1, clientX: 340, clientY: 320 })
+  fireEvent.click(at, { clientX: 340, clientY: 320 })
+  expect(composer(board)).toBeNull()
+})
+
+test("selected words offer Comment beside the selection and keep exactly that quote", async () => {
+  const board = await boardWith(fixture(), WILLOW, {}, 1440)
+  const words = blocks(board)[0]!.querySelector("p")!.firstChild!
+  const selection = document.getSelection()!
+  const range = document.createRange()
+  range.setStart(words, 4)
+  range.setEnd(words, 17)
+  selection.removeAllRanges()
+  selection.addRange(range)
+  fireEvent(document, new window.Event("selectionchange"))
+  fireEvent.click(within(document.body).getByRole("button", { name: "Comment on the selection" }))
+  expect(composer(board)?.textContent).toContain("“invoice lines”")
+  add(board, "Make this bold.")
+  expect(document.querySelector("[data-quote-press]")).toBeNull()
+  fireEvent.click(within(ground(board)).getByRole("button", { name: "Send" }))
+  expect(board.sent()[0]).toMatchObject({ letter: { comments: [{ about: { on: { kind: "element", quote: "invoice lines" } } }] } })
 })
 
 test("turning the mode on with a card selected opens the composer on it", async () => {
@@ -121,31 +159,21 @@ test("in the mode no card is ringed and no card bar is drawn over a card's title
   expect([inMode, on(board), page(board).hasAttribute("data-selected")]).toEqual([[true, [0, 0]], "false", true])
 })
 
-test("on a desktop board the bar of comments to send stands at the board's foot, just above the zoom bar, never over the first card's words at the top", async () => {
-  const board = await boardWith(fixture(), WILLOW, { zoom: { x: 12, y: 854, width: 300, height: 34 }, canvas: { x: 24, y: 24, width: 600, height: 600 } }, 700)
-  fireEvent.keyDown(document.body, { key: "n" })
-  fireEvent.click(blocks(board)[1]!)
-  add(board, "Say which review.")
-  const bar = board.view.container.querySelector<HTMLElement>("[data-canvas-send]")!
-  expect([bar.style.top, bar.style.bottom]).toEqual(["", "58px"])
-})
-
-test("the bar of comments to send and the zoom bar start at the board's inset, where its cards start, and the bar ends where the cards end", async () => {
-  const placed = async (width: number) => {
+test("Comments is next to comment mode in the zoom toolbar and shares its surface, on a phone and a desktop", async () => {
+  for (const width of [320, 390, 700, 1440]) {
     const board = await boardWith(fixture(), WILLOW, {}, width)
-    fireEvent.keyDown(document.body, { key: "n" })
+    fireEvent.click(modePress(board))
     fireEvent.click(blocks(board)[1]!)
     add(board, "Say which review.")
-    const bar = board.view.container.querySelector<HTMLElement>("[data-canvas-send]")!
-    const zoom = board.view.container.querySelector<HTMLElement>("[data-zoom]")!.className.split(" ")
-    const seen = [bar.style.left, bar.style.width, bar.className.split(" ").includes("max-w-reading"), zoom.includes("left-canvas-in"), zoom.includes("left-3")]
+    const toolbar = ground(board).querySelector<HTMLElement>("[data-zoom]")!
+    const list = within(toolbar).getByRole("button", { name: /^Comments/ })
+    expect(modePress(board).compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(list.closest("[data-comment-bar]")?.classList.contains("shadow-card")).toBe(false)
+    expect(within(toolbar).getByRole("button", { name: "Send" })).toBeTruthy()
+    fireEvent.click(list)
+    expect(board.view.container.querySelectorAll("[data-comment-panel]")).toHaveLength(1)
     board.view.unmount()
-    return seen
   }
-  expect([await placed(700), await placed(1440)]).toEqual([
-    ["24px", "652px", true, true, false],
-    ["24px", "1392px", true, true, false],
-  ])
 })
 
 test("in the mode, words typed into a comment on a page stay in its box: the board never takes the focus back while they are typed", async () => {
@@ -204,4 +232,51 @@ test("in the mode a card that takes the focus back after Esc keeps its rounded c
   fireEvent.click(working(board))
   fireEvent.keyDown(within(composer(board)!).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
   expect([document.activeElement === working(board), working(board).classList.contains("rounded-card")]).toEqual([true, true])
+})
+
+test("pins on HTML previews open in the same list, and hiding pins removes them too", async () => {
+  const base = fixture()
+  const reed = TendyId.spelled("t-reed")
+  const page = base.pages.find((one) => one.tendy === reed)!
+  const thread = { ...base.threads[0]!, tendy: reed, about: { kind: "page" as const, page: page.page, on: { kind: "spot" as const, x: 44, y: 33, words: "Invoice", heading: "" } } }
+  const board = await boardWith({ ...base, threads: [thread] }, reed, {}, 1440)
+  const pin = () => board.view.container.querySelector<HTMLElement>("[data-spot-pin]")
+  await waitFor(() => expect(pin()).not.toBeNull())
+  fireEvent.click(within(ground(board)).getByRole("button", { name: /^Comments/ }))
+  fireEvent.click(pin()!)
+  expect(board.view.container.querySelector("[data-comment-panel] article")?.textContent).toContain(thread.body)
+  expect(pin()?.getAttribute("aria-current")).toBe("true")
+  fireEvent.click(within(board.view.container).getByRole("button", { name: "Hide comment pins" }))
+  expect(pin()).toBeNull()
+})
+
+test("a new comment on a paragraph with a thread opens one field and keeps the old reply unread", async () => {
+  const base = fixture()
+  const page = base.pages.find((one) => one.tendy === WILLOW)!
+  const thread = { ...base.threads[0]!, tendy: WILLOW, about: { kind: "page" as const, page: page.page, on: base.threads[0]!.about.on } }
+  const board = await boardWith({ ...base, threads: [thread] }, WILLOW, {}, 1440)
+  fireEvent.click(modePress(board))
+  fireEvent.click(blocks(board)[0]!.querySelector("p")!)
+  const dialog = within(document.body).getByRole("dialog")
+  expect(within(dialog).getAllByRole("textbox")).toHaveLength(1)
+  expect(within(dialog).getAllByRole("button", { name: /^Close/ })).toHaveLength(1)
+  expect(unsentLine(board)).toContain("1 new reply")
+})
+
+test("selecting words again on an already selected page moves Comment to the new quote", async () => {
+  const board = await boardWith(fixture(), WILLOW, {}, 1440)
+  fireEvent.click(page(board))
+  const paragraph = blocks(board)[0]!.querySelector("p")!
+  fireEvent.pointerDown(paragraph, { button: 0, pointerType: "mouse", pointerId: 1 })
+  const range = document.createRange()
+  range.setStart(paragraph.firstChild!, 4)
+  range.setEnd(paragraph.firstChild!, 11)
+  const selection = document.getSelection()!
+  selection.removeAllRanges()
+  selection.addRange(range)
+  fireEvent(document, new window.Event("selectionchange"))
+  fireEvent.pointerUp(paragraph, { pointerId: 1 })
+  fireEvent.click(paragraph)
+  fireEvent.click(within(document.body).getByRole("button", { name: "Comment on the selection" }))
+  expect(composer(board)?.textContent).toContain("“invoice”")
 })

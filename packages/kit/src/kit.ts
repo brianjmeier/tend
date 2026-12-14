@@ -106,6 +106,7 @@ import { Details } from "./parts/details/details"
 import { Holds } from "./parts/holds/holds"
 import { Running } from "./parts/running/running"
 import { Regions } from "./parts/regions/regions"
+import { Comments } from "./parts/comments/comments"
 import { Conversation } from "./parts/conversation/conversation"
 import { More } from "./parts/more/more"
 import { Reports } from "./parts/reports/reports"
@@ -121,7 +122,7 @@ import { PhoneSection } from "./parts/phonesection/phonesection"
 import { LookSection } from "./parts/looksection/looksection"
 import { UpdatesSection } from "./parts/updatessection/updatessection"
 
-const GARDEN_PARTS = [Stack, Section, Card, Title, Wordmark, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Garden, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Jump, Steps, Open, Outlet, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, ProgramMark, RouteField, Markdown, Table, Graph, Explain, Node, Entity, TendyNode, Group, Edge, Pin, Diagram, Code, Side, Compare, Branch, Branches, Split, Records, Item, Plots, Tendies, Page, Listed, Columns, Region, Proposals, Strips, Asks, Answered, Out, Details, Holds, Running, Regions, Conversation, More, SettingRow, GardenSettings, SettingsPage, SignInsSection, SecretsSection, GardensSection, MachinesSection, PhoneSection, LookSection, UpdatesSection] as const
+const GARDEN_PARTS = [Stack, Section, Card, Title, Wordmark, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Garden, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Jump, Steps, Open, Outlet, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, ProgramMark, RouteField, Markdown, Table, Graph, Explain, Node, Entity, TendyNode, Group, Edge, Pin, Diagram, Code, Side, Compare, Branch, Branches, Split, Records, Item, Plots, Tendies, Page, Listed, Columns, Region, Proposals, Strips, Asks, Answered, Out, Details, Holds, Running, Regions, Conversation, Comments, More, SettingRow, GardenSettings, SettingsPage, SignInsSection, SecretsSection, GardensSection, MachinesSection, PhoneSection, LookSection, UpdatesSection] as const
 
 const OWN_PARTS = [Reports, Archived] as const
 

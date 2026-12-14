@@ -30,6 +30,19 @@ export const snoozeRoleOf = (read: SettingValue | null): RoleId => {
   return typeof value === "string" && value !== "" ? RoleId.spelled(value) : RoleId.spelled("gardener")
 }
 
+export const SNOOZE_AT_ONCE = SettingId.spelled("snooze.atOnce")
+
+const AT_ONCE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
+
+export type AtOnce = "free" | (typeof AT_ONCE_COUNTS)[number]
+
+export const SNOOZE_AT_ONCE_SETTING: SettingDecl = { id: SNOOZE_AT_ONCE, label: "Snoozed turns at once", default: "free", control: { kind: "select", options: [{ value: "free", words: "No limit" }, ...AT_ONCE_COUNTS.map((count) => ({ value: String(count), words: String(count) }))] }, refuses: refusesNothing, critical: { why: "it sets how slowly every snoozed garden works" } }
+
+export const atOnceOf = (read: SettingValue | null): AtOnce => {
+  const value = valueOf(read)
+  return AT_ONCE_COUNTS.find((count) => String(count) === value) ?? "free"
+}
+
 export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "gate", options: [{ value: "reviewing", words: SAFETY_WORDS.reviewing }, { value: "yolo", words: SAFETY_WORDS.yolo }] }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } }
 
 const fromWords = (from: From, garden: (id: TendyId) => string): string => {

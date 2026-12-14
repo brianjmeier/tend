@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
+import { join, normalize } from "node:path"
+
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
 import type { Command, Output, Processes } from "../../../packages/world/src/index"
 import { VERSION_PIN } from "../../../packages/world/src/install"
+import { realWorld } from "../../../packages/world/src/real"
 import type { PhoneWorld } from "./build"
-import { ANDROID_GENERATED, ANDROID_GRADLE, ANDROID_MANIFEST, androidDeviceOf, apkOf, buildAndroidRelease, buildForAndroid, manifestRefusals, openAndroidOn, patchAndroidBuildTask, patchAndroidGradle, patchAndroidMainActivity, patchAndroidManifest, startAndroidOn } from "./android"
+import { ANDROID_GENERATED, ANDROID_GRADLE, ANDROID_MANIFEST, ANDROID_SURFACE, FIREBASE_ENV, androidDeviceOf, apkOf, buildAndroidRelease, buildForAndroid, manifestRefusals, openAndroidOn, patchAndroidBuildTask, patchAndroidGradle, patchAndroidMainActivity, patchAndroidManifest, startAndroidOn, type AndroidPush } from "./android"
 
 const REPO = "/checkout"
 const NODE = "/usr/local/bin/node"
@@ -81,6 +84,7 @@ const benched = async (options?: Bench) => {
   await write(`${SHELL}/tauri.conf.json`, JSON.stringify({ productName: "Tend", identifier: "dev.tend.window" }))
   await write(`${REPO}/.cache/tend/page/index.html`, "<!doctype html>")
   await write(CLI, "tauri cli")
+  await write(`${REPO}/${ANDROID_SURFACE}/tend.gradle`, "surface")
   await write(`${JAVA}/release`, "17")
   await write(`${NDK}/source.properties`, "27")
   await write(`${SDK}/platforms/android-36/android.jar`, "36")
@@ -127,6 +131,17 @@ const benched = async (options?: Bench) => {
 
 const read = async (bench: FakeWorld, path: string): Promise<string> => decoded(await bench.files.read(path))
 
+const OFF: AndroidPush = { kind: "off" }
+
+const FIREBASE: readonly (readonly [string, string])[] = [
+  ["TEND_FIREBASE_APP_ID", "1:123456789012:android:0123456789abcdef"],
+  ["TEND_FIREBASE_API_KEY", `AIza${"x".repeat(35)}`],
+  ["TEND_FIREBASE_PROJECT_ID", "tend-phone"],
+  ["TEND_FIREBASE_SENDER_ID", "123456789012"],
+]
+
+const firebaseNamesHandedOn = (ran: readonly Command[]): readonly (readonly string[])[] => ran.map((cmd) => cmd.env.map(([name]) => name).filter((name) => name.startsWith("TEND_FIREBASE_")))
+
 describe("building the Android phone app", () => {
   test("initializes the Android project, patches manifest and gradle to the installed SDK, builds the arm64 debug APK, and returns its path", async () => {
     const { bench, world, ran } = await benched()
@@ -142,12 +157,13 @@ describe("building the Android phone app", () => {
     const activity = await read(bench, `${REPO}/${ANDROID_GENERATED}/app/src/main/java/dev/tend/window/MainActivity.kt`)
     expect([
       manifestRefusals(manifest),
+      gradle.endsWith('apply(from = "../../../android/tend.gradle")\n'),
       gradle.includes("compileSdk = 36"),
       gradle.includes("targetSdk = 36"),
       task.includes(JSON.stringify(CLI)),
       activity.includes("WindowInsetsCompat.Type.ime()"),
       patchAndroidMainActivity(activity) === activity,
-    ]).toEqual([[], true, true, true, true, true])
+    ]).toEqual([[], true, true, true, true, true, true])
     expect(patchAndroidBuildTask('listOf("tauri", "android", "android-studio-script")', CLI)).toBe(`listOf(${JSON.stringify(CLI)}, "android", "android-studio-script")`)
     expect(ran[0]!.env).toContainEqual(["ANDROID_HOME", SDK])
     expect(ran[0]!.env).toContainEqual(["NDK_HOME", NDK])
@@ -157,19 +173,21 @@ describe("building the Android phone app", () => {
   })
 
   test("patching manifest and gradle is idempotent and refuses extra permissions or missing intent filter", () => {
-    const once = patchAndroidManifest(GENERATED_MANIFEST)
-    expect(patchAndroidManifest(once)).toBe(once)
+    const once = patchAndroidManifest(GENERATED_MANIFEST, OFF)
+    expect(patchAndroidManifest(once, OFF)).toBe(once)
     expect(manifestRefusals(once)).toEqual([])
     expect(manifestRefusals(GENERATED_MANIFEST)).toEqual([
       "it does not register the tend link, so a pairing link would not open it",
       'it does not set android:windowSoftInputMode="adjustResize", so the keyboard could bury the composer',
+      'it does not set android:allowBackup="false", so a backup could carry the pairing and shared text off the phone',
+      "it does not declare the Tendy widget, bubble and share target",
     ])
     const withCamera = once.replace("INTERNET\" />", 'INTERNET" /><uses-permission android:name="android.permission.CAMERA" />')
     expect(manifestRefusals(withCamera)).toEqual([
-      "it asks for a permission with android.permission.CAMERA, and the phone app asks for none besides android.permission.INTERNET: remove it",
+      "it asks for a permission with android.permission.CAMERA, and the phone app asks for none besides android.permission.INTERNET and android.permission.POST_NOTIFICATIONS: remove it",
     ])
-    expect(patchAndroidGradle(GENERATED_GRADLE, 35)).toContain("compileSdk = 35")
-    expect(patchAndroidGradle(GENERATED_GRADLE, 37)).toBe(GENERATED_GRADLE)
+    const gradle = patchAndroidGradle(GENERATED_GRADLE, 37)
+    expect([patchAndroidGradle(GENERATED_GRADLE, 35).includes("compileSdk = 35"), gradle.startsWith(GENERATED_GRADLE), patchAndroidGradle(gradle, 37)]).toEqual([true, true, gradle])
   })
 })
 
@@ -272,5 +290,96 @@ describe("starting and opening links on an Android emulator", () => {
     const opened = await openAndroidOn(world, { adb: ADB, device: PHONE, link: "https://example.com" })
     expect(opened.kind).toBe("refused")
     expect(ran).toEqual([])
+  })
+})
+
+describe("the Android surface: widget, bubble, share target and push", () => {
+  test("an ordinary build declares the widget, bubble and share target, asks only for notifications, and hands no Firebase setting to the build", async () => {
+    const { bench, world, ran } = await benched()
+    expect((await buildForAndroid(world, { repo: REPO, node: NODE })).kind).toBe("built")
+    const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`)
+    expect([
+      ['android:name=".ShareActivity"', 'android:name=".BubbleActivity"', 'android:name=".TendyWidget"', "android.permission.POST_NOTIFICATIONS", 'android:allowBackup="false"'].map((piece) => manifest.includes(piece)),
+      manifest.includes(".PushService"),
+      firebaseNamesHandedOn(ran),
+    ]).toEqual([[true, true, true, true, true], false, [[], []]])
+  })
+
+  test("a build given every Firebase setting declares the push service with auto-init off and hands exactly those settings to every Tauri run", async () => {
+    const { bench, world, ran } = await benched()
+    for (const [name, value] of FIREBASE) bench.env.set(name, value)
+    expect((await buildForAndroid(world, { repo: REPO, node: NODE })).kind).toBe("built")
+    const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`)
+    const names = FIREBASE.map(([name]) => name)
+    expect([manifest.includes('android:name=".PushService"'), manifest.includes('"firebase_messaging_auto_init_enabled" android:value="false"'), manifestRefusals(manifest), firebaseNamesHandedOn(ran)]).toEqual([true, true, [], [names, names]])
+  })
+
+  test("the share target takes text, a photo with a caption, or several files of any type, stays alive while it copies, and asks for no storage permission", () => {
+    const manifest = patchAndroidManifest(GENERATED_MANIFEST, OFF)
+    const share = /<activity\s+android:name="\.ShareActivity"[\s\S]*?<\/activity>/.exec(manifest)![0]
+    expect([
+      ["android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE"].map((action) => share.includes(`<action android:name="${action}" />`)),
+      share.includes('<data android:mimeType="*/*" />'),
+      share.includes("Theme.NoDisplay"),
+      share.includes('android:theme="@android:style/Theme.Translucent.NoTitleBar"'),
+      share.includes('android:configChanges="'),
+      [...manifest.matchAll(/<uses-permission\b[^>]*android:name="([^"]+)"/g)].map((found) => found[1]).filter((name) => /STORAGE|MEDIA/.test(name!)),
+      manifestRefusals(manifest),
+    ]).toEqual([[true, true], true, false, true, true, [], []])
+  })
+
+  test("turning push off again removes the push service and keeps one surface block", () => {
+    const firebase: AndroidPush = { kind: "firebase", env: FIREBASE }
+    const withPush = patchAndroidManifest(GENERATED_MANIFEST, firebase)
+    const back = patchAndroidManifest(withPush, OFF)
+    expect([patchAndroidManifest(withPush, firebase) === withPush, back.includes("PushService"), back === patchAndroidManifest(GENERATED_MANIFEST, OFF), back.split("tend:surface -->").length]).toEqual([true, false, true, 3])
+  })
+
+  test("refuses some but not all Firebase settings, or a malformed one, before running anything and without echoing a value", async () => {
+    const cases: readonly (readonly [readonly (readonly [string, string])[], string])[] = [
+      [FIREBASE.slice(0, 2), "TEND_FIREBASE_PROJECT_ID, TEND_FIREBASE_SENDER_ID are not set"],
+      [[...FIREBASE.slice(0, 3), ["TEND_FIREBASE_SENDER_ID", "not-digits"]], "TEND_FIREBASE_SENDER_ID does not look like a Firebase Android setting"],
+    ]
+    for (const [given, why] of cases) {
+      const { bench, world, ran } = await benched()
+      for (const [name, value] of given) bench.env.set(name, value)
+      const built = await buildForAndroid(world, { repo: REPO, node: NODE })
+      expect([built.kind === "refused" && built.why.includes(why), built.kind === "refused" && given.some(([, value]) => built.why.includes(value)), ran]).toEqual([true, false, []])
+    }
+  })
+
+  test("refuses a checkout without the Android surface sources", async () => {
+    const { bench, world, ran } = await benched()
+    await bench.files.remove(`${REPO}/${ANDROID_SURFACE}/tend.gradle`)
+    expect([(await buildForAndroid(world, { repo: REPO, node: NODE })).kind, ran]).toEqual(["refused", []])
+  })
+
+  test("the surface sources in this checkout fit the build: the Gradle hook reaches them, every declared class and resource exists, and the plugin answers surface", async () => {
+    const files = realWorld().files
+    const root = join(import.meta.dir, "..", "..", "..")
+    const surface = join(root, ANDROID_SURFACE)
+    const text = async (path: string) => decoded(await files.read(path))
+    const kotlinIn = async (folder: string) => Promise.all((await files.list(folder)).map(text))
+    const main = (await kotlinIn(join(surface, "src/main/java/dev/tend/window"))).join("\n")
+    const firebase = (await kotlinIn(join(surface, "src/firebase/java/dev/tend/window"))).join("\n")
+    const gradle = await text(join(surface, "tend.gradle"))
+    const manifest = patchAndroidManifest(GENERATED_MANIFEST, { kind: "firebase", env: FIREBASE })
+    const declared = [...manifest.matchAll(/android:name="\.(\w+)"/g)].map((found) => found[1]!).filter((name) => name !== "MainActivity")
+    const hooked = /apply\(from = "([^"]+)"\)/.exec(patchAndroidGradle(GENERATED_GRADLE, null))![1]!
+    const resources = async (kind: string) => (await files.list(join(surface, "src/main/res", kind))).map((path) => path.split("/").at(-1)!.replace(/\.xml$/, ""))
+    const strings = [...(await text(join(surface, "src/main/res/values/tend_surface.xml"))).matchAll(/<string name="(\w+)"/g)].map((found) => found[1]!)
+    const ids = [...(await text(join(surface, "src/main/res/layout/tend_tendy_widget.xml"))).matchAll(/@\+id\/(\w+)/g)].map((found) => found[1]!)
+    const known: Record<string, readonly string[]> = { string: strings, drawable: await resources("drawable"), layout: await resources("layout"), xml: await resources("xml"), id: ids }
+    const unknown = [...`${main}\n${firebase}\n${manifest}`.matchAll(/(?:(?<![\w.])R\.|@)(string|drawable|layout|xml|id)[./](\w+)/g)].filter(([, kind, name]) => !(known[kind!] ?? []).includes(name!)).map((found) => found[0])
+    expect([
+      normalize(join(root, ANDROID_GENERATED, "app", hooked)) === join(surface, "tend.gradle"),
+      ["src/main/java", "src/main/res", "src/firebase/java"].every((dir) => gradle.includes(`"${dir}"`)),
+      FIREBASE_ENV.map(([name]) => gradle.includes(`System.getenv("${name}")`)),
+      declared.filter((name) => !new RegExp(`class ${name}\\b`).test(`${main}\n${firebase}`)),
+      unknown,
+      /@Command\s+fun surface\(invoke: Invoke\)/.test(main) && main.includes("class SurfacePlugin(") && main.includes("package dev.tend.window") && main.includes('"piece" ->'),
+      main.includes("com.google.firebase"),
+      main.includes('Class.forName("dev.tend.window.FirebasePush")') && firebase.includes("object FirebasePush : PushSource"),
+    ]).toEqual([true, true, [true, true, true, true], [], [], true, false, true])
   })
 })

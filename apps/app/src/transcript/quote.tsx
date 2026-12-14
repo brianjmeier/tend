@@ -24,7 +24,11 @@ const inside = (want: number, own: number, from: number, to: number): number => 
 
 export const roomOf = (pane: Box, view: Size): Box => ({ left: Math.max(0, pane.left), top: Math.max(0, pane.top), right: Math.min(view.width, pane.right), bottom: Math.min(view.height, pane.bottom) })
 
-export const pressAt: Placing = (over, own, room) => ({ left: inside(over.right + GAP, own.width, room.left, room.right), top: inside(over.top - own.height - GAP, own.height, room.top, room.bottom) })
+export const pressAt: Placing = (over, own, room) => {
+  const above = over.top - own.height - GAP
+  const top = above < room.top + EDGE ? over.bottom + GAP : above
+  return { left: inside(over.right + GAP, own.width, room.left, room.right), top: inside(top, own.height, room.top, room.bottom) }
+}
 
 export const noteAt: Placing = (over, own, room) => {
   const below = over.bottom + GAP
@@ -41,6 +45,15 @@ const pickedIn = (log: HTMLElement): Picked | null => {
   return { quote, range: selection.getRangeAt(0).cloneRange() }
 }
 
+const selectionBox = (range: Range): Box => {
+  const box = range.getBoundingClientRect()
+  const frame = range.startContainer.ownerDocument?.defaultView?.frameElement
+  if (!(frame instanceof HTMLElement) || frame.offsetWidth === 0) return box
+  const inPage = frame.getBoundingClientRect()
+  const scale = inPage.width / frame.offsetWidth
+  return { left: inPage.left + box.left * scale, right: inPage.left + box.right * scale, top: inPage.top + box.top * scale, bottom: inPage.top + box.bottom * scale }
+}
+
 function Floating({ over, pane, place, look, children }: { readonly over: Range; readonly pane: HTMLElement; readonly place: Placing; readonly look: string; readonly children: ReactNode }) {
   const own = useRef<HTMLDivElement | null>(null)
   const [at, setAt] = useState<At | null>(null)
@@ -50,7 +63,8 @@ function Floating({ over, pane, place, look, children }: { readonly over: Range;
     if (node === null || view === null) return
     const measure = (): void => {
       const size = node.getBoundingClientRect()
-      setAt(place(over.getBoundingClientRect(), { width: size.width, height: size.height }, roomOf(pane.getBoundingClientRect(), { width: view.innerWidth, height: view.innerHeight })))
+      const next = place(selectionBox(over), size, roomOf(pane.getBoundingClientRect(), { width: view.innerWidth, height: view.innerHeight }))
+      setAt((was) => was !== null && was.left === next.left && was.top === next.top ? was : next)
     }
     measure()
     view.addEventListener("resize", measure)
@@ -59,7 +73,7 @@ function Floating({ over, pane, place, look, children }: { readonly over: Range;
       view.removeEventListener("resize", measure)
       node.ownerDocument.removeEventListener("scroll", measure, true)
     }
-  }, [over, pane, place])
+  }, [over, pane, place, children])
   return (
     <div ref={own} className={`fixed z-[var(--z-menu)] ${look}`} style={at === null ? { left: 0, top: 0, visibility: "hidden" } : at}>
       {children}
@@ -117,22 +131,29 @@ export function Quoting({ log }: { readonly log: RefObject<HTMLElement | null> }
       element.ownerDocument.body,
     )
   if (picked === null) return null
+  return <SelectionPress over={picked.range} pane={element} onComment={() => setNoting(picked)} />
+}
+
+export function SelectionPress({ over, pane, onComment }: { readonly over: Range; readonly pane: HTMLElement; readonly onComment: () => void }) {
   return createPortal(
-    <Floating over={picked.range} pane={element} place={pressAt} look="">
+    <Floating over={over} pane={pane} place={pressAt} look="rounded-press bg-surface shadow-pop">
       <button
         type="button"
         aria-label="Comment on the selection"
         aria-keyshortcuts={COMMENT_KEY}
-        className={`${pressClass("quiet")} select-none bg-surface shadow-pop`}
+        className={`${pressClass("quiet")} select-none`}
         data-quote-press=""
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setNoting(picked)}
+        onClick={(event) => {
+          event.stopPropagation()
+          onComment()
+        }}
       >
         <Icon name="comment" size={14} />
         Comment
         <Kbd>{COMMENT_KEY}</Kbd>
       </button>
     </Floating>,
-    element.ownerDocument.body,
+    pane.ownerDocument.body,
   )
 }

@@ -16,7 +16,7 @@ import { blockElementAt, elementsIn, onIn, placeOn, quoteOf, WORDS_CHANGED, type
 import type { Draft } from "./book"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { NumbersContext, ResolvedShownContext } from "./numbered"
-import { focusKept, useCommenting } from "./context"
+import { BoardCommentsContext, focusKept, useCommenting } from "./context"
 import { useNamedCard } from "./naming"
 import { MarksContext, pinName, spotKeyOf, type Marks, type SpotOn } from "./spots"
 import { Dotted, marksOf, THREAD_ROOM_PX, useCommented } from "./dots"
@@ -29,7 +29,7 @@ const DRAWING_CHANGED = "The drawing changed after this comment."
 
 const DOT_IN_HEAD = "relative touch:-m-2.5"
 
-const DOT_ON_BLOCK = "absolute right-1 top-1 origin-right touch:-top-1.5"
+const DOT_ON_BLOCK = "absolute right-1 top-1 origin-right touch:-top-1.5 touch:-right-1"
 
 const AIMING = "Press the spot on the drawing you want to comment on."
 
@@ -96,6 +96,8 @@ type Spots = {
 }
 
 function Spot({ spot, spots }: { readonly spot: string; readonly spots: Spots }) {
+  const seat = useCanvasSeat()
+  if (seat !== null && spots.composing?.spot === spot) return spots.composer(spots.composing)
   const threads = spots.threads.filter((each) => each.spot === spot)
   const drafts = spots.drafts.filter((each) => each.spot === spot)
   const composing = spots.composing?.spot === spot ? spots.composing : null
@@ -151,7 +153,7 @@ function BlockShown({
     </div>
   )
   return (
-    <div data-block={block.selector} className="relative pr-8">
+    <div data-block={block.selector} className="relative pr-8 touch:pr-11">
       <div
         role={targets ? "button" : undefined}
         tabIndex={targets ? 0 : undefined}
@@ -191,7 +193,7 @@ function BlockShown({
 
 function Asking({ onWhole }: { readonly onWhole: () => void }) {
   return (
-    <div data-asking="" className="flex flex-col items-start gap-1 rounded-press border border-line bg-paper p-2 shadow-card">
+    <div data-asking="" className="pointer-events-auto flex flex-col items-start gap-1 rounded-press border border-line bg-paper p-2 shadow-card">
       <p role="status" className="m-0 text-meta text-muted">
         {AIMING}
       </p>
@@ -228,6 +230,7 @@ export function CommentablePage({
   const card = useCard()
   const seat = useCanvasSeat()
   const commenting = useSelection().commenting && seat !== null
+  const commentsBoard = useContext(BoardCommentsContext)
   const [composing, setComposing] = useState<Composing | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const [aiming, setAiming] = useState(false)
@@ -319,6 +322,7 @@ export function CommentablePage({
 
   const backTo = (spot: string): void => focusKept(region.current?.querySelector<HTMLElement>(`[data-comment-target="${spot}"]`) ?? region.current?.closest<HTMLElement>("[data-card]"))
   const compose = (next: Composing): void => {
+    commentsBoard?.showPins(true)
     if (composing !== null && composing.editing === null && composing.spot !== next.spot) drafting.keepAsDraft(spotKey(composing.spot))
     setComposing(next)
     setOpened((was) => new Set([...was, next.spot]))
@@ -395,7 +399,11 @@ export function CommentablePage({
 
   const marks: Marks = {
     aiming: aiming || commenting,
-    pins: spotsIn([...open.map((each) => each.item.about.on), ...drafts.map((each) => each.item.about.on), ...(composing === null ? [] : [composing.on])]).map((on) => ({ on, number: numberOf(spotKeyOf(on)) })),
+    pins: commentsBoard?.pins === false ? [] : spotsIn([...open.map((each) => each.item.about.on), ...drafts.map((each) => each.item.about.on), ...(composing === null ? [] : [composing.on])]).map((on) => {
+      const key = spotKeyOf(on)
+      const thread = open.find((one) => one.spot === key)?.item
+      return { on, number: numberOf(key), thread: thread ?? null }
+    }),
     open: beside,
     box: beside === null ? null : <Spot spot={beside} spots={spots} />,
     onAim: (on) => {
@@ -409,7 +417,11 @@ export function CommentablePage({
       compose({ spot: WHOLE_SPOT, on: WHOLE, editing: null })
     },
     onLeave: () => setAiming(false),
-    onPin: (key) => setBeside((was) => (was === key ? null : key)),
+    onPin: (key) => {
+      const thread = open.find((one) => one.spot === key)?.item
+      if (commentsBoard?.listed && thread !== undefined) return commentsBoard.hold(thread.id)
+      setBeside((was) => (was === key ? null : key))
+    },
     onClose: () => {
       if (beside !== null) closeBox(beside)
     },
@@ -447,8 +459,8 @@ export function CommentablePage({
         place={place}
         bar={card.bar}
         where={onWords(on)}
-        marks={marksOf(here, drafts.filter((each) => each.spot === spot).map((each) => each.item))}
-        threads={here}
+        marks={composing?.spot === spot && spot !== WHOLE_SPOT ? [] : marksOf(here, drafts.filter((each) => each.spot === spot).map((each) => each.item))}
+        threads={composing?.spot === spot ? [] : here}
         open={beside === spot}
         onToggle={() => setBeside((was) => (was === spot ? null : spot))}
         onClose={() => closeBox(spot)}

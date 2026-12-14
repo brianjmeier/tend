@@ -457,6 +457,22 @@ test("a role's words kept in another file beside it, imported under any name or 
   ])
 })
 
+test("a role's imported skill list checks both descriptions and bodies where they are written", async () => {
+  const root = await tree({
+    ...anApp,
+    "roles/keeper/index.ts": 'import { SKILLS } from "./skills"\nexport default defineRole({ tools: [], carries: [], skills: SKILLS })',
+    "roles/keeper/skills.ts": [
+      'const BODY = "Lend with `loans.lend`."',
+      'export const SKILLS = ([{ name: "role", description: "Ask the Builder.", body: BODY }] as const) satisfies readonly SkillDeclaration[]',
+    ].join("\n"),
+    "roles/builder/index.ts": roleFile("builder", [], "Build the shelf."),
+  })
+  expect((await check(root)).violations).toEqual([
+    "roles/keeper/skills.ts:1: names loans.lend, which the role does not pick, carry or hold from a toolkit every role holds: a role's words name only the tools it is listed",
+    "roles/keeper/skills.ts:2: names the role builder: a role's words name no other role: what it hands on and who receives it is a toolkit's to say",
+  ])
+})
+
 test("a role's words read through a namespace import of the file beside it fail the check at that file's line", async () => {
   const root = await tree({
     ...anApp,

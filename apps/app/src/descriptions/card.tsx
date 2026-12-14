@@ -15,6 +15,8 @@ import { Tip } from "../kit/tip"
 import { COMMENT_KEY, ownsLetters } from "../shell/keys"
 import type { Size } from "../kit/measure"
 import { useScroll, useSizeOf } from "../transcript/scroll"
+import { SelectionPress } from "../transcript/quote"
+import { BoardCommentsContext } from "../comments/context"
 import { useWords } from "../transcript/markdown"
 import { useLive } from "./live"
 import { CARD_WORDS_SELECT, cardKeyOf, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat, type Selected } from "./selection"
@@ -58,7 +60,7 @@ export const useCommentClaim = (seat: CardSeat, commenter: Commenter): void => {
 
 const PRESSES = "button, a, input, textarea, select, label, summary, iframe, [contenteditable], [role=button]"
 
-const landsInside = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-comment-target], [data-spot-layer], [data-composer], [data-card-bar], [data-comment-pins]") !== null
+const landsInside = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-comment-target], [data-spot-layer], [data-composer], [data-card-bar], [data-comment-pins], [data-dot-thread], [data-spot-box], [data-spot-pin], [data-quote-press]") !== null
 
 export type CardShape = {
   readonly tendy: TendyId
@@ -322,6 +324,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   useEffect(() => known(pickOf(null)), [key, known])
   const element = useRef<HTMLElement | null>(null)
   const fromWordsPress = useRef(false)
+  const board = useContext(BoardCommentsContext)
+  const [range, setRange] = useState<Range | null>(null)
   const [claimed, setClaimed] = useState<Commenter | null>(null)
   const offered = useOffered()
   const commentable = offered.commentPages && (shape.about.kind !== "page" || claimed !== null)
@@ -347,6 +351,11 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     [drop, key],
   )
   const startComment = (how: How, on: On): void => {
+    board?.showPins(true)
+    if (range !== null) {
+      setRange(null)
+      element.current?.ownerDocument.getSelection()?.removeAllRanges()
+    }
     if (claimed !== null) return claimed(how, on)
     setWriting(on)
   }
@@ -370,6 +379,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   }
   const inWords = (card: HTMLElement): void => {
     const on = selectedOn(card)
+    if (on === null) return setRange(null)
+    setRange(card.ownerDocument.getSelection()!.getRangeAt(0).cloneRange())
     if (!mine || JSON.stringify(on) !== JSON.stringify(inner)) select(pickOf(on))
   }
   const wordsHeld = useRef(inWords)
@@ -377,7 +388,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   useEffect(() => {
     const changed = (): void => {
       const card = element.current
-      if (card === null || fromWordsPress.current || ownsLetters(document.activeElement) || !wordsSelectedIn(card)) return
+      if (card === null || fromWordsPress.current) return
+      if (ownsLetters(document.activeElement) || !wordsSelectedIn(card)) return setRange(null)
       wordsHeld.current(card)
     }
     document.addEventListener("selectionchange", changed)
@@ -386,15 +398,16 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const pressed = (event: MouseEvent<HTMLElement>): void => {
     const fromWords = fromWordsPress.current
     fromWordsPress.current = false
+    if (fromWords && wordsSelectedIn(event.currentTarget) && !commenting) return inWords(event.currentTarget)
     if (commenting && seat !== null) return pressedToComment(event)
     if (pressedOn(event.target, event.currentTarget)) return
     if (adds(event)) return toggle(pickOf(null))
-    if (fromWords && wordsSelectedIn(event.currentTarget)) return inWords(event.currentTarget)
     if (!mine) return selecting(event.currentTarget)
     if (inner !== null) select(pickOf(null))
   }
   const commentPressed = (event: MouseEvent<HTMLElement>): void => {
-    const on = event.target instanceof Node ? onIn(event.currentTarget, event.target, "") : WHOLE
+    const target = event.target instanceof Node ? onIn(event.currentTarget, event.target, "") : WHOLE
+    const on = selectedOn(event.currentTarget) ?? target
     select(pickOf(on.kind === "element" ? on : null))
     startComment("press", on)
   }
@@ -426,8 +439,10 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     event.preventDefault()
     comment("keyboard")
   }
-  const Tag = shape.as
+  const pane = range === null || element.current === null ? null : element.current.closest<HTMLElement>("[data-conversation]")
+  const quoting = range !== null && pane !== null && mine && inner !== null && commentable && !commenting && instead === null
   const placedOn = standsAt === null || seat === null ? null : seat.placed
+  const Tag = shape.as
   const drawnCard = (
     <CardContext.Provider value={given}>
       <Tag
@@ -439,7 +454,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         data-selected={ringed ? "" : undefined}
         data-placed={placedOn === null ? undefined : ""}
         tabIndex={0}
-        className={cx(shape.look, "rounded-card", placedOn === null ? "relative" : "absolute", CARD_WORDS_SELECT, FOCUS_RING, ringed && SELECTED_RING)}
+        className={cx(shape.look, "rounded-card", placedOn === null ? "relative" : "absolute", CARD_WORDS_SELECT, FOCUS_RING, ringed && !quoting && SELECTED_RING, quoting && "[&_[data-comment-wash]]:bg-transparent")}
         style={standingStyle(placedOn === null ? null : standsAt, carried)}
         {...shape.marks}
         onFocus={(event) => {
@@ -467,6 +482,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
             element.current?.focus({ preventScroll: true })
           }}
         />
+        {quoting ? <SelectionPress over={range} pane={pane} onComment={() => startComment("press", inner)} /> : null}
         {mine ? <Bar shape={shape} commentWords={commentWordsOf(shape, inner)} card={element.current} seat={seat} commentable={commentable} commenting={commenting} words={words} instead={instead} size={barSize} placing={placing} onOwn={setBar} onComment={comment} /> : null}
       </Tag>
     </CardContext.Provider>

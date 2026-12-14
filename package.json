@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "guidance": "bun tooling/guidance.ts",
     "dev": "vite --config apps/app/vite.config.ts",
     "dev:kit": "vite --config apps/app/kit-dev/vite.config.ts --port",
     "build": "bun run build:page && bun run apps/pack/src/main.ts",

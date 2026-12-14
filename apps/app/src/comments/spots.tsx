@@ -1,23 +1,24 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as PressEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-import { onWords, type On } from "../../../../packages/protocol/src/index"
+import { onWords, type On, type Thread } from "../../../../packages/protocol/src/index"
 import { cx } from "../kit/icons"
-import { clamp, type Size } from "../kit/measure"
+import type { Size } from "../kit/measure"
 import { FOCUS_RING_OFF_A_MARK } from "../kit/primitives"
 import { focusablesIn } from "../kit/use-overlay-focus"
 import { Tip } from "../kit/tip"
 import { useCardSeat } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
 import { useScroll, useSizeOf } from "../transcript/scroll"
-import { BoxedContext, focusKept } from "./context"
+import { BoardCommentsContext, BoxedContext, focusKept } from "./context"
 import { Dimmed } from "./dots"
-import { wordsAt, wordsBoxAt } from "./frame-words"
+import { FrameSelection } from "./frame-selection"
+import { shareOf, wordsAt, wordsBoxAt } from "./frame-words"
 import { nearestPin, placeBeside, spreadPins } from "./pins"
 
 export type SpotOn = Extract<On, { readonly kind: "spot" }>
 
-export type Numbered = { readonly on: SpotOn; readonly number: number }
+export type Numbered = { readonly on: SpotOn; readonly number: number; readonly thread: Thread | null }
 
 export const pinName = (number: number): string => `Comment ${number}`
 
@@ -37,12 +38,12 @@ export const MarksContext = createContext<Marks | null>(null)
 
 export const spotKeyOf = (on: SpotOn): string => `${on.x}% ${on.y}%`
 
-const shareOf = (offset: number, length: number): number => (length > 0 ? Math.round(clamp((offset / length) * 100, 0, 100) * 10) / 10 : 0)
-
 const tabbedAfter = (all: readonly HTMLElement[], pin: HTMLElement, box: readonly HTMLElement[]): readonly HTMLElement[] => {
   const rest = all.filter((one) => !box.includes(one))
   const at = rest.indexOf(pin)
-  return at === -1 ? all : [...rest.slice(0, at + 1), ...box, ...rest.slice(at + 1)]
+  const header = (element: HTMLElement): boolean => element.closest("[data-thread-actions]") !== null
+  const replyFirst = [...box.filter((one) => !header(one)), ...box.filter(header)]
+  return at === -1 ? all : [...rest.slice(0, at + 1), ...replyFirst, ...rest.slice(at + 1)]
 }
 
 const PIN_SIZES = "[--pin-seen:24px] [--pin-press:var(--pin-seen)] touch:[--pin-press:44px]"
@@ -158,9 +159,10 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
   const drawn = useSizeOf(first, scroll.place).width
   const shrink = Math.min(1, seat === null ? 1 : seat.scale)
   const grow = { "--pin-grow": String(1 / shrink) } as CSSProperties
+  const board = useContext(BoardCommentsContext)
   const ordered = [...marks.pins].sort((one, other) => one.number - other.number)
   const pins = spreadPins(
-    ordered.map(({ on, number }) => ({ on, number, left: (on.x / 100) * size.width, top: (on.y / 100) * size.height })),
+    ordered.map(({ on, number, thread }) => ({ on, number, thread, left: (on.x / 100) * size.width, top: (on.y / 100) * size.height })),
     drawn,
   )
   const open = pins.find((pin) => spotKeyOf(pin.on) === marks.open)
@@ -180,9 +182,11 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
             <button
               type="button"
               data-spot-pin={key}
+              data-comment-pin={pin.thread?.id}
+              aria-current={pin.thread !== null && board?.inPanel === pin.thread.id ? "true" : undefined}
               aria-label={words}
               aria-expanded={marks.open === key}
-              className={cx(PIN_SIZES, PIN_PRESS)}
+              className={cx(PIN_SIZES, PIN_PRESS, "aria-[current=true]:ring-2 aria-[current=true]:ring-focus")}
               style={{ ...grow, left: `${pin.left}px`, top: `${pin.top}px` }}
               onClick={(event) => {
                 const card = drawing.closest<HTMLElement>("[data-card]")
@@ -197,7 +201,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
           </Tip>
         )
       })}
-      {marks.aiming ? <ClearLayer marks={marks} drawing={drawing} /> : null}
+      {marks.aiming ? <ClearLayer marks={marks} drawing={drawing} /> : <FrameSelection drawing={drawing} onAim={marks.onAim} />}
       {open === undefined ? null : (
         <SpotBox at={open} pin={drawn} opener={spotKeyOf(open.on)} drawing={drawing} room={size} onClose={marks.onClose}>
           {marks.box}

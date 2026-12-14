@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { StandingBanner } from "../kit/banner"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { Loader } from "../kit/loader"
-import { FOCUS_RING, TYPED } from "../kit/primitives"
+import { glyphPressClass } from "../kit/glyph-press"
+import { choiceClass, FOCUS_RING, pressClass, TYPED } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import type { Appearances, Face } from "../settings/appearance"
 import type { FileLink } from "../transcript/markdown-links"
@@ -19,8 +20,8 @@ import { findBufferMatches, selectTerminalMatch, type TerminalMatch } from "./se
 import { thrownWords } from "../../../../packages/world/src/index"
 
 export const PAPER: Readonly<Record<Face, { readonly paper: string; readonly ink: string; readonly accent: string }>> = {
-  light: { paper: "#e9eee3", ink: "#16221b", accent: "#35591d" },
-  dark: { paper: "#151d18", ink: "#e6ede0", accent: "#94c468" },
+  light: { paper: "#f4f7f4", ink: "#12271f", accent: "#14694d" },
+  dark: { paper: "#101915", ink: "#edf6ef", accent: "#87dfb9" },
 }
 
 export const FONT_SIZE = 12.5
@@ -655,7 +656,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
             aria-label="Match case"
             aria-pressed={findCaseSensitive}
             onClick={() => setFindCaseSensitive((value) => !value)}
-            className={cx("flex h-6 w-6 items-center justify-center rounded-press font-mono text-meta text-ink hover:bg-hover", findCaseSensitive && "bg-selected font-semibold")}
+            className={cx(glyphPressClass("row"), "font-mono text-meta")}
           >
             Aa
           </button>
@@ -665,7 +666,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
             aria-label="Previous match"
             disabled={findMatches.length === 0}
             onClick={() => stepFind(-1)}
-            className="flex h-6 w-6 items-center justify-center rounded-press text-ink hover:bg-hover disabled:opacity-40"
+            className={glyphPressClass("row")}
           >
             <Icon name="chevron_u" size={14} />
           </button>
@@ -675,7 +676,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
             aria-label="Next match"
             disabled={findMatches.length === 0}
             onClick={() => stepFind(1)}
-            className="flex h-6 w-6 items-center justify-center rounded-press text-ink hover:bg-hover disabled:opacity-40"
+            className={glyphPressClass("row")}
           >
             <Icon name="chevron_d" size={14} />
           </button>
@@ -684,7 +685,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
             title="Close find (Esc)"
             aria-label="Close find"
             onClick={closeFind}
-            className="flex h-6 w-6 items-center justify-center rounded-press text-ink hover:bg-hover"
+            className={glyphPressClass("row")}
           >
             <Icon name="x" size={14} />
           </button>
@@ -711,7 +712,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
             terminalRef.current?.focus()
             setScrolledUp(false)
           }}
-          className="absolute bottom-3 right-5 z-10 flex h-7 w-7 items-center justify-center rounded-press border border-line-strong bg-card text-ink shadow-pop hover:bg-hover"
+          className={cx(glyphPressClass("filled"), "absolute bottom-3 right-5 z-10 shadow-pop")}
         >
           <Icon name="down" size={14} />
         </button>
@@ -747,7 +748,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
           <button
             key={name}
             type="button"
-            className="min-h-10 min-w-10 rounded-press px-2 font-mono text-ui text-ink hover:bg-hover disabled:opacity-40"
+            className={cx(pressClass("quiet"), "min-w-11 flex-none justify-center font-mono")}
             aria-label={name}
             disabled={state.status !== "ready"}
             onPointerDown={(event) => event.preventDefault()}
@@ -762,7 +763,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
         ))}
         <button
           type="button"
-          className="min-h-10 min-w-10 rounded-press px-2 font-mono text-ui text-ink aria-pressed:bg-selected"
+          className={cx(choiceClass(controlArmed), "flex-none font-mono")}
           aria-label="Control next key"
           aria-pressed={controlArmed}
           onPointerDown={(event) => event.preventDefault()}
@@ -775,7 +776,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
         </button>
         <button
           type="button"
-          className="min-h-10 min-w-10 rounded-press px-2 text-ui text-ink hover:bg-hover disabled:opacity-40"
+          className={cx(pressClass("quiet"), "flex-none")}
           aria-label="Paste"
           disabled={state.status !== "ready"}
           onPointerDown={(event) => event.preventDefault()}
@@ -783,7 +784,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine, outside
         >
           Paste
         </button>
-        <button type="button" className="ml-auto inline-flex min-h-10 items-center gap-1.5 rounded-press px-2 text-ui text-ink" aria-label="Show keyboard" onClick={() => terminalRef.current?.focus()}>
+        <button type="button" className={cx(pressClass("ghost"), "ml-auto flex-none")} aria-label="Show keyboard" onClick={() => terminalRef.current?.focus()}>
           <Icon name="keyboard" size={14} />
           Keyboard
         </button>

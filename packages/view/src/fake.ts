@@ -1,4 +1,4 @@
-import { type At, addRegion, AskId, SettingId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type AnsweredAsk, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type ListedSetting, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, A_FREE_TURN, addRegion, AskId, SettingId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, wokeKey, wokeQuestion, type AnsweredAsk, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type ListedSetting, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 import { KIT_VERSION } from "../../kit/src/version"
 
@@ -30,6 +30,7 @@ const REED = TendyId.spelled("t-reed")
 const STILL_SEDGE = TendyId.spelled("t-still-sedge")
 const PALE_RUSH = TendyId.spelled("t-pale-rush")
 export const BACKYARD = TendyId.spelled("t-backyard")
+export const DEVBOX_BACKYARD = TendyId.spelled("t-backyard-devbox")
 
 const leaseRow = (tendy: TendyId, name: string, end: string, word: string, tone: RowTone, address: string | null): Json => ({
   id: tendy,
@@ -133,6 +134,7 @@ const NAMED: Readonly<Record<string, string>> = {
   "t-pale-rush": "Tansy",
   "t-hazel": "Hazel",
   "t-backyard": "Backyard",
+  "t-backyard-devbox": "Backyard",
 }
 
 export const standInName = (id: TendyId): string => {
@@ -169,11 +171,12 @@ export const HOME_DESCRIPTION = [
   "strips = Strips()",
   'asks = Asks("own")',
   'waiting = Proposals("asks")',
-  'talk = Conversation("Talk", [asks, waiting, gardens, databases, safety, regions])',
+  'talk = Conversation("Talk", [asks, waiting, gardens, databases, safety, regions, comments])',
   'gardens = Plots("Growing here", "cards")',
   'databases = Listed("databases")',
   'safety = Listed("safety")',
   "regions = Regions()",
+  'comments = Comments("right")',
 ].join("\n")
 
 export const GARDEN_DESCRIPTION = [
@@ -183,11 +186,12 @@ export const GARDEN_DESCRIPTION = [
   'details = More("Details", "list", [databases])',
   'asks = Asks("inside")',
   'waiting = Proposals("asks")',
-  'talk = Conversation("Talk", [asks, waiting, page, regions, held])',
+  'talk = Conversation("Talk", [asks, waiting, page, regions, held, comments])',
   'page = Page("canvas")',
   'held = Holds("Held here")',
   'databases = Listed("databases")',
   "regions = Regions()",
+  'comments = Comments("right")',
 ].join("\n")
 
 export const LEAD_DESCRIPTION = [
@@ -197,12 +201,13 @@ export const LEAD_DESCRIPTION = [
   'details = More("Details", "list", [databases, safety])',
   'asks = Asks("own")',
   'waiting = Proposals("asks")',
-  'talk = Conversation("Talk", [asks, waiting, regions, work, held])',
+  'talk = Conversation("Talk", [asks, waiting, regions, work, held, comments])',
   'work = Tendies("Working here")',
   'held = Holds("Held here")',
   'databases = Listed("databases")',
   'safety = Listed("safety")',
   "regions = Regions()",
+  'comments = Comments("right")',
 ].join("\n")
 
 export const SNOOZED_DESCRIPTION = [
@@ -211,14 +216,15 @@ export const SNOOZED_DESCRIPTION = [
   "strips = Strips()",
   'asks = Asks("inside")',
   'waiting = Proposals("asks")',
-  'talk = Conversation("Talk", [asks, waiting, gardens, regions])',
+  'talk = Conversation("Talk", [asks, waiting, gardens, regions, comments])',
   'gardens = Tendies("Snoozed here")',
   "regions = Regions()",
+  'comments = Comments("right")',
 ].join("\n")
 
 const describedAs = (tendy: Tendy): string => {
   if (tendy.parent === null) return HOME_DESCRIPTION
-  if (tendy.id === BACKYARD) return SNOOZED_DESCRIPTION
+  if (tendy.id === BACKYARD || tendy.id === DEVBOX_BACKYARD) return SNOOZED_DESCRIPTION
   if (tendy.role === GARDENER) return LEAD_DESCRIPTION
   return GARDEN_DESCRIPTION
 }
@@ -573,6 +579,54 @@ export const snoozedIn = (data: Data): Data => {
 }
 
 export const snoozedFixture = (): Data => snoozedIn(fixture())
+
+const ASK_WOKE = AskId.spelled("ask-woke")
+
+const wokeAsk = (): Ask => ({
+  id: ASK_WOKE,
+  from: QUIET_HERON,
+  askedBy: "reminder",
+  key: wokeKey("s-rowan"),
+  holdsUp: null,
+  version: 1,
+  changes: [],
+  overdue: false,
+  argument: { kind: "none" },
+  context: "It is back in Moss, after Linden.",
+  questions: [{ question: wokeQuestion({ alone: 2, waiting: 1 }), options: [{ label: "Noted", consequence: "The notice clears.", lean: false, whole: null }], several: false, ownWords: "each option", settings: null }],
+  wait: { kind: "nothing" },
+  raisedAt: "2026-11-11T10:45:00Z",
+  answerBy: "2026-11-12T10:45:00Z",
+  field: { kind: "choice" },
+})
+
+export const wokenIn = (asleep: Data): Data => ({
+  ...asleep,
+  snoozes: [],
+  tendies: asleep.tendies.map((tendy) => (tendy.id === QUIET_HERON ? { ...tendy, parent: MOSS } : tendy)),
+  asks: [...asleep.asks, wokeAsk()],
+})
+
+const ROWAN_WAKES: At = "2026-11-13T09:00:00.000Z" as At
+const FERN_WAKES: At = "2026-11-25T09:00:00.000Z" as At
+const EMBER_WAKES: At = "2026-11-27T09:00:00.000Z" as At
+
+export const backyardsIn = (data: Data): Data => {
+  const asleep = snoozedIn(data)
+  const moved = asleep.tendies.map((tendy) => (tendy.id === FERN ? { ...tendy, parent: BACKYARD } : tendy.id === EMBER ? { ...tendy, parent: DEVBOX_BACKYARD } : tendy))
+  const yard = tendyOf({ ...plant(DEVBOX_BACKYARD, GARDENER, JUNIPER, { kind: "idle" }), machine: "devbox", board: shippedBoard("snoozed") })
+  const snoozes = [{ garden: QUIET_HERON, until: ROWAN_WAKES }, { garden: FERN, until: FERN_WAKES }, { garden: EMBER, until: EMBER_WAKES }]
+  return planted({ ...asleep, tendies: moved, snoozes, backyards: [...asleep.backyards, { machine: "devbox", garden: DEVBOX_BACKYARD }] }, [yard])
+}
+
+export const backyardsFixture = (): Data => backyardsIn(fixture())
+
+const pacedState = (tendy: Tendy): WorkState | null => {
+  if (tendy.id === FERN) return { kind: "waits", forStep: A_FREE_TURN }
+  return tendy.parent === FERN && tendy.helping !== null ? { kind: "idle" } : null
+}
+
+export const pacedIn = (data: Data): Data => ({ ...data, tendies: data.tendies.map((tendy) => ({ ...tendy, state: pacedState(tendy) ?? tendy.state })) })
 
 export const gardenerInsideFixture = (): Data => {
   const data = fixture()

@@ -39,6 +39,11 @@ jobs:
     if: inputs.platform == 'android'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      TEND_FIREBASE_APP_ID: ${{ vars.TEND_FIREBASE_APP_ID }}
+      TEND_FIREBASE_PROJECT_ID: ${{ vars.TEND_FIREBASE_PROJECT_ID }}
+      TEND_FIREBASE_API_KEY: ${{ vars.TEND_FIREBASE_API_KEY }}
+      TEND_FIREBASE_SENDER_ID: ${{ vars.TEND_FIREBASE_SENDER_ID }}
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.bundle.outputs.digest }}
@@ -154,6 +159,8 @@ jobs:
           IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
           IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+          IOS_WIDGET_PROVISION: ${{ secrets.IOS_WIDGET_PROVISION }}
+          IOS_SHARE_PROVISION: ${{ secrets.IOS_SHARE_PROVISION }}
         run: bash tooling/release/ios-identity.sh
       - run: bun apps/phone/src/ios-beta.ts "$BUILD_NUMBER"
       - name: Check the IPA against its checksum

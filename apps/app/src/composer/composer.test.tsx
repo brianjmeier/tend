@@ -43,6 +43,7 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
     const [draft, setDraft] = useState("")
     return (
       <Composer
+        shared={null}
         platform="other"
         placeholder="Message…"
         draft={draft}
@@ -189,6 +190,11 @@ describe("the composer box", () => {
     expect(sent).toEqual(["put jam on the shelf", "put jam on the shelf"])
   })
 
+  test("a soft keyboard's return key says send, since ⏎ sends, and starts each sentence with a capital", () => {
+    const { field } = composing(false)
+    expect([field.getAttribute("enterkeyhint"), field.getAttribute("autocapitalize")]).toEqual(["send", "sentences"])
+  })
+
   test("what it runs on says its program and model whole in the kit's tooltip and its name", async () => {
     const { view } = composing(false, chosen({ program: "pi-stand-in", credential: null, model:"plain", effort: null, kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on pi-stand-in · plain." })
@@ -196,10 +202,11 @@ describe("the composer box", () => {
     expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Choose the program and model. Runs on pi-stand-in · plain.", false])
   })
 
-  test("the box around the field is a rounded field with a line all round, the same radius and line as the kit's fields", () => {
+  test("the box around the field is one rounded white field with a soft line all round, the same on desktop and touch", () => {
     const { view } = composing(false)
     const box = view.container.querySelector("[data-composer] textarea")!.parentElement!.parentElement!
-    expect(["rounded-press", "border", "border-line-strong", "border-t"].map((name) => box.classList.contains(name))).toEqual([true, true, true, false])
+    expect(["rounded-card", "border", "border-line", "bg-surface", "border-t"].map((name) => box.classList.contains(name))).toEqual([true, true, true, true, false])
+    expect([...box.classList].some((name) => name.startsWith("touch:"))).toBe(false)
   })
 
   test("a composing ⏎ is left to the IME", () => {
@@ -216,7 +223,8 @@ describe("the composer box", () => {
     expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you", "Start a Tendy", "Send"])
     expect(presses.every((button) => button.querySelector("svg") !== null)).toBe(true)
     expect(presses.map((button) => button.textContent)).toEqual(["", "No model to run on", "", "", ""])
-    expect(presses.filter((button) => button.className.includes("bg-ink")).map((button) => button.getAttribute("aria-label"))).toEqual(["Send"])
+    expect(view.getByRole("button", { name: "Send" }).querySelector("[data-glyph]")?.getAttribute("data-glyph")).toBe("up")
+    expect(presses.filter((button) => button.classList.contains("bg-accent")).map((button) => button.getAttribute("aria-label"))).toEqual(["Send"])
     expect(presses.some((button) => button.hasAttribute("title") && button.getAttribute("data-route-press") === null)).toBe(false)
   })
 
@@ -295,7 +303,7 @@ describe("the composer box", () => {
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high." })
     const model = press.querySelector("[data-route-model]")!
     const row = [...press.parentElement!.querySelectorAll("button")]
-    const quiet = row.filter((one) => one !== press && !one.className.includes("bg-ink"))
+    const quiet = row.filter((one) => one !== press && !one.classList.contains("bg-accent"))
     const send = view.getByRole("button", { name: "Send" })
     expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), model.classList.contains("whitespace-nowrap"), [...model.classList].some((one) => one.startsWith("max-w-")), model.textContent]).toEqual([false, true, false, true, false, "A Very Long Model Name That Goes On And On"])
     expect(quiet.map((one) => [one.classList.contains("flex-none"), one.classList.contains("shrink-[10000]"), one.classList.contains("min-w-6")])).toEqual(quiet.map(() => [false, true, true]))
@@ -455,6 +463,7 @@ const menuing = (working: boolean, first: string) => {
     const [draft, setDraft] = useState(first)
     return (
       <Composer
+        shared={null}
         platform="other"
         placeholder="Message…"
         draft={draft}
@@ -638,6 +647,7 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
       const [forks, setForks] = useState<Forks>({ kind: "open", rows: labels.map((label, at) => ({ key: `${at}`, label, choose: () => chosen.push(label) })), onClose: () => { closed.push("closed"); setForks(FORKS_CLOSED) } })
       return (
         <Composer
+          shared={null}
           platform="other"
           placeholder="Message…"
           draft=""
@@ -714,6 +724,7 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
       const [draft, setDraft] = useState("")
       return (
         <Composer
+          shared={null}
           platform="mac"
           placeholder="Message…"
           draft={draft}

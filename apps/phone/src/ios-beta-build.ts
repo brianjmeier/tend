@@ -2,7 +2,8 @@ import type { Conf } from "../../pack/src/app"
 import { outputWords, succeeded, type Clock, type Output } from "../../../packages/world/src/index"
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { refused, type Found, type Refused } from "./answers"
-import { appRefusal, bulleted, GENERATED, listOf, preparedProject, unmet, type AppTools, type PhoneWorld } from "./build"
+import { appRefusal, bulleted, GENERATED, listOf, NO_XCODEGEN, preparedProject, regenerated, unmet, type AppTools, type PhoneWorld } from "./build"
+import { appexOf, builtSurfaceRefusals, EXTENSIONS, extensionIdOf, surfaceIds, type Surfaces } from "./ios-surfaces"
 
 export type BetaWorld = PhoneWorld & { readonly clock: Pick<Clock, "now"> }
 
@@ -38,6 +39,14 @@ const BUILD_NUMBER = /^[1-9][0-9]*$/
 const TEAM_NAME = "APPLE_DEVELOPMENT_TEAM"
 
 const PROFILE_NAME = "APPLE_PROVISIONING_PROFILE"
+
+const WIDGET_PROFILE_NAME = "APPLE_WIDGET_PROVISIONING_PROFILE"
+
+const SHARE_PROFILE_NAME = "APPLE_SHARE_PROVISIONING_PROFILE"
+
+const PUSH_KEY = "Entitlements.aps-environment"
+
+const GROUPS_KEY = "com.apple.security.application-groups"
 
 const TEAM_LINE = /^([ \t]*)DEVELOPMENT_TEAM[ \t]*:[ \t]*["']?([^"'\s]*)["']?[ \t]*$/gm
 
@@ -75,10 +84,10 @@ export type Profile = { readonly [field in keyof typeof PROFILE_KEYS]: string | 
 
 const ABSENT = "No value at that key path"
 
-const teamsIn = (teams: string | null): readonly unknown[] => {
-  if (teams === null) return []
+const jsonListIn = (text: string | null): readonly unknown[] => {
+  if (text === null) return []
   try {
-    return listOf(JSON.parse(teams))
+    return listOf(JSON.parse(text))
   } catch {
     return []
   }
@@ -97,7 +106,7 @@ export const profileRefusals = (profile: Profile, team: string, conf: Conf, now:
     [profile.debuggable === "false", "it does not forbid a debugger (get-task-allow is not false), so it is a development profile"],
     [profile.devices === null, "it lists devices, so it is for development or ad hoc builds"],
     [profile.allDevices === null || profile.allDevices === "false", "it provisions all devices, so it is an enterprise profile"],
-    [teamsIn(profile.teams).includes(team), `it is not for the Apple team ${team}`],
+    [jsonListIn(profile.teams).includes(team), `it is not for the Apple team ${team}`],
     [profile.app === app, `it is not for the app ${app}`],
     [profile.testFlight === "true", "it does not allow TestFlight (beta-reports-active)"],
   ])
@@ -122,6 +131,39 @@ const setIn = (world: PhoneWorld, name: string): string | null => {
   return value === "" ? null : value
 }
 
+// The widget, share sheet and push need their own profiles and capabilities, so a signed build carries them only when both profiles are named.
+export const betaSurfaces = (team: string, widget: string | null, share: string | null, build: string): Surfaces | Refused => {
+  if (widget === null && share === null) return { kind: "off" }
+  if (widget === null || share === null) {
+    const [set, unset] = widget === null ? [SHARE_PROFILE_NAME, WIDGET_PROFILE_NAME] : [WIDGET_PROFILE_NAME, SHARE_PROFILE_NAME]
+    return refused(`${set} is set and ${unset} is not: name both profiles to ship the widget, share sheet and push, or neither to ship without them.`)
+  }
+  return { kind: "on", push: "production", signing: { kind: "profiles", team, widget, share }, version: { short: VERSION_PIN, build } }
+}
+
+const groupsOf = (read: Output): readonly unknown[] => {
+  if (!succeeded(read)) return []
+  try {
+    const entitlements: unknown = JSON.parse(new TextDecoder().decode(read.stdout))
+    return typeof entitlements === "object" && entitlements !== null && GROUPS_KEY in entitlements ? listOf(entitlements[GROUPS_KEY]) : []
+  } catch {
+    return []
+  }
+}
+
+const groupRefusals = async (extract: Extract, group: string): Promise<readonly string[]> => {
+  const read = await extract("Entitlements", "json")
+  const groups = groupsOf(read)
+  return groups.includes(group) ? [] : [`it does not hold the app group ${group}, so the widget and share sheet could not reach the app`]
+}
+
+const appEntitlementRefusals = async (extract: Extract, identifier: string): Promise<readonly string[]> => {
+  const push = await extract(PUSH_KEY, "raw")
+  const pushes = succeeded(push) && new TextDecoder().decode(push.stdout).trim() === "production"
+  const pushRefusals = pushes ? [] : ["it does not allow production push (aps-environment), so APNs would refuse the app's token"]
+  return [...pushRefusals, ...(await groupRefusals(extract, surfaceIds(identifier).group))]
+}
+
 export const buildForTestFlight = async (world: BetaWorld, asked: BetaAsked): Promise<Beta> => {
   const { files, processes } = world
   const { repo, build } = asked
@@ -130,14 +172,16 @@ export const buildForTestFlight = async (world: BetaWorld, asked: BetaAsked): Pr
   if (team === null) return refused(`${TEAM_NAME} is not set, and a TestFlight build is signed with it.`)
   const profile = setIn(world, PROFILE_NAME)
   if (profile === null) return refused(`${PROFILE_NAME} is not set, and a TestFlight build is signed with it.`)
+  const surfaces = betaSurfaces(team, setIn(world, WIDGET_PROFILE_NAME), setIn(world, SHARE_PROFILE_NAME), build)
+  if (surfaces.kind === "refused") return surfaces
   const xcodegen = asked.xcodegen
-  if (xcodegen === null) return refused("The Xcode project is made again by xcodegen, and xcodegen is not on the PATH.")
+  if (xcodegen === null) return refused(NO_XCODEGEN)
   const ipa = `${repo}/${IPA}`
   const unpacked = `${repo}/${UNPACKED}`
   await files.remove(ipa)
   await files.remove(unpacked)
   const signing = { kind: "team", team } as const
-  const prepared = await preparedProject(world, { repo, node: asked.node, pageBuiltBy: "run bun run build:page first." }, signing)
+  const prepared = await preparedProject(world, { repo, node: asked.node, pageBuiltBy: "run bun run build:page first." }, signing, surfaces)
   if (prepared.kind === "refused") return prepared
   const { conf, env, run } = prepared
   const tool = (program: string, args: readonly string[], cwd: string, stdin: Uint8Array) => processes.run({ program, args, cwd, env, stdin }, null)
@@ -147,7 +191,7 @@ export const buildForTestFlight = async (world: BetaWorld, asked: BetaAsked): Pr
   const signed = signedProject(new TextDecoder().decode(await files.read(project)), team, profile)
   if (signed === null) return refused(`${project} has no DEVELOPMENT_TEAM line for ${team} to sign beside: the Tauri template moved, and apps/phone/src/ios-beta-build.ts must follow it.`)
   await files.writeAtomic(project, new TextEncoder().encode(signed))
-  const generated = await tool(xcodegen, ["generate", "--spec", "project.yml"], `${repo}/${GENERATED}`, new Uint8Array())
+  const generated = await regenerated(world, xcodegen, repo, env)
   if (!succeeded(generated)) return refused(`The signed Xcode project was not made: ${outputWords(generated)}`)
   const release = JSON.stringify({ version: VERSION_PIN, bundle: { iOS: { bundleVersion: build } } })
   const built = await run(["ios", "build", "--target", DEVICE_TARGET, "--export-method", EXPORT_METHOD, "--config", release, "--ci"])
@@ -160,13 +204,30 @@ export const buildForTestFlight = async (world: BetaWorld, asked: BetaAsked): Pr
   if (!succeeded(sealed)) return refused(`${app} is not soundly signed: ${outputWords(sealed)}`)
   const wrong = await appRefusal(world, asked, { cwd: repo, app, conf, env }, signing, releaseRefusals(build))
   if (wrong !== null) return wrong
-  const embedded = `${app}/embedded.mobileprovision`
-  const decoded = await tool(asked.security, ["cms", "-D", "-i", embedded], repo, new Uint8Array())
-  if (!succeeded(decoded)) return refused(`${embedded} could not be read: ${outputWords(decoded)}`)
-  const profileRead = await profileOf((key, format) => tool(asked.plutil, ["-extract", key, format, "-o", "-", "-"], repo, decoded.stdout), embedded)
-  if (profileRead.kind === "refused") return profileRead
-  const refusals = profileRefusals(profileRead.value, team, conf, world.clock.now())
-  if (refusals.length > 0) return refused(bulleted(`${embedded} is not an App Store Connect profile for ${conf.name}`, refusals))
+  const missing = await builtSurfaceRefusals(files, app, surfaces)
+  if (missing.length > 0) return refused(bulleted(`${app} is not what ${conf.name} needs`, missing))
+  const profileIn = async (embedded: string): Promise<Found<Extract>> => {
+    const decoded = await tool(asked.security, ["cms", "-D", "-i", embedded], repo, new Uint8Array())
+    if (!succeeded(decoded)) return refused(`${embedded} could not be read: ${outputWords(decoded)}`)
+    return { kind: "found", value: (key, format) => tool(asked.plutil, ["-extract", key, format, "-o", "-", "-"], repo, decoded.stdout) }
+  }
+  const checked = async (embedded: string, identifier: string, entitled: (extract: Extract) => Promise<readonly string[]>): Promise<Refused | null> => {
+    const extract = await profileIn(embedded)
+    if (extract.kind === "refused") return extract
+    const profileRead = await profileOf(extract.value, embedded)
+    if (profileRead.kind === "refused") return profileRead
+    const refusals = [...profileRefusals(profileRead.value, team, { ...conf, identifier }, world.clock.now()), ...(await entitled(extract.value))]
+    return refusals.length === 0 ? null : refused(bulleted(`${embedded} is not an App Store Connect profile for ${conf.name}`, refusals))
+  }
+  const appWrong = await checked(`${app}/embedded.mobileprovision`, conf.identifier, (extract) => (surfaces.kind === "on" ? appEntitlementRefusals(extract, conf.identifier) : Promise.resolve([])))
+  if (appWrong !== null) return appWrong
+  if (surfaces.kind === "on") {
+    const ids = surfaceIds(conf.identifier)
+    for (const extension of EXTENSIONS) {
+      const extensionWrong = await checked(`${appexOf(app, extension)}/embedded.mobileprovision`, extensionIdOf(ids, extension), (extract) => groupRefusals(extract, ids.group))
+      if (extensionWrong !== null) return extensionWrong
+    }
+  }
   await files.createDirAll(`${repo}/${IPA_FOLDER}`)
   await files.rename(exported, ipa)
   return { kind: "built", ipa }

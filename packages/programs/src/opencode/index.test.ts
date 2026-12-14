@@ -9,7 +9,7 @@ import type { Output } from "../../../world/src/index"
 import { installUnder } from "../../../world/src/install"
 import { realWorld } from "../../../world/src/real"
 import { programContract } from "../contract"
-import { askedId, CredentialName, Effort, itemRef, prompt, resumeToken, tendGuidance, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
+import { askedId, CredentialName, Effort, itemRef, prompt, resumeToken, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
 import { lineBytes, lines } from "../lines"
 import { MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS, UNSAID } from "../models"
 import { TAPE } from "./fixtures"
@@ -34,7 +34,7 @@ const skill = (name: string): Skill => ({ name: SkillName.spelled(name), body: `
 const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   cwd: "/work/tendy",
   folder: "/runs/run-1",
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+  guidance: { items: ["Your brief: read the shelf"] },
   skills: [skill("review")],
   route: route("stand-in/large"),
   mcp: { command: BUN, args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
@@ -431,7 +431,7 @@ describe("what a launch writes", () => {
     expect(await w.files.list("/runs/run-1")).toEqual(["/runs/run-1/skills", "/runs/run-1/tend-opencode.md"])
     expect(await w.files.list("/runs/run-1/skills")).toEqual(["/runs/run-1/skills/a.b_c-2", "/runs/run-1/skills/review"])
     const guidance = new TextDecoder().decode(await w.files.read("/runs/run-1/tend-opencode.md"))
-    for (const item of tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }).items) expect(guidance).toContain(item)
+    for (const item of plan({}).guidance.items) expect(guidance).toContain(item)
     const first = await nextEvent(bench)
     expect(first.kind === "launched" ? first.launched.guidance : null).toBe(guidance)
   })

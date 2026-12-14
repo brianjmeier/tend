@@ -30,7 +30,7 @@ describe("a Tendy's terminal (from packages/renderer/src/platform/TerminalAttach
   test("keeps the flat paper defaults without rewriting application ANSI colours", () => {
     const terminal = createTendyTerminal("light", false)
     try {
-      expect(terminal.options.theme).toMatchObject({ background: "#e9eee3", foreground: "#16221b" })
+      expect(terminal.options.theme).toMatchObject({ background: "#f4f7f4", foreground: "#12271f" })
       expect(terminal.options.theme?.red).toBeUndefined()
       expect(terminal.options.minimumContrastRatio).toBe(1)
     } finally {
@@ -41,7 +41,7 @@ describe("a Tendy's terminal (from packages/renderer/src/platform/TerminalAttach
   test("uses dark paper defaults and preserves application colours", () => {
     const terminal = createTendyTerminal("dark", false)
     try {
-      expect(terminal.options.theme).toMatchObject({ background: "#151d18", foreground: "#e6ede0" })
+      expect(terminal.options.theme).toMatchObject({ background: "#101915", foreground: "#edf6ef" })
       expect(terminal.options.theme?.red).toBeUndefined()
       expect(terminal.options.minimumContrastRatio).toBe(1)
     } finally {
@@ -53,7 +53,7 @@ describe("a Tendy's terminal (from packages/renderer/src/platform/TerminalAttach
     const terminal = createTendyTerminal("light", false)
     try {
       applyTerminalAppearance(terminal, "dark")
-      expect(terminal.options.theme?.background).toBe("#151d18")
+      expect(terminal.options.theme?.background).toBe("#101915")
       expect(terminal.options.minimumContrastRatio).toBe(1)
     } finally {
       terminal.dispose()

@@ -1,11 +1,18 @@
+import { useId, useState } from "react"
+
 import { Holds } from "../../../../../../packages/kit/src/parts/holds/holds"
 import type { HeldView, HoldingView, ListenerLine } from "../../../../../../packages/view/src/index"
-import { cx } from "../../../kit/icons"
+import { cx, Icon } from "../../../kit/icons"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { RoleChip } from "../../../kit/role-chip"
 import { holdsIn, Reading } from "../../live"
-import { drawn, Named } from "../drawing"
+import { drawn } from "../drawing"
 
 const NOT_HERE = { words: "The garden in view is not here." }
+
+const PARTS = " · "
+
+const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`
 
 function Held({ held }: { readonly held: HeldView }) {
   if (held.kind === "only") return <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{held.words}</p>
@@ -54,16 +61,46 @@ function Holding({ holding }: { readonly holding: HoldingView }) {
 
 const worthSaying = (holding: HoldingView): boolean => holding.held.kind === "each" || holding.listeners.length > 0
 
+const whoWords = (tendies: readonly HoldingView[]): string => (tendies.length <= 2 ? tendies.map((one) => one.name).join(", ") : `${tendies.length} Tendies`)
+
+function Fold({ tendies, open, controls, onToggle }: { readonly tendies: readonly HoldingView[]; readonly open: boolean; readonly controls: string; readonly onToggle: () => void }) {
+  const listeners = tendies.flatMap((one) => one.listeners)
+  const failed = listeners.filter((line) => line.trouble).length
+  const said = [whoWords(tendies), ...(listeners.length === 0 ? [] : [counted(listeners.length, "listener")])].join(PARTS)
+  return (
+    <button type="button" aria-expanded={open} aria-controls={controls} onClick={onToggle} className={cx("flex min-h-8 hover:text-ink touch:min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-end gap-1.5 rounded-press border-0 bg-transparent p-0 text-right text-meta text-muted", FOCUS_RING)}>
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {said}
+        {failed === 0 ? null : (
+          <span data-holds-failed="" className="font-medium text-waits-text">
+            {PARTS}
+            {failed} failed
+          </span>
+        )}
+      </span>
+      <Icon name={open ? "chevron_u" : "chevron_d"} size={16} />
+    </button>
+  )
+}
+
 function Shown({ name, tendies }: { readonly name: string; readonly tendies: readonly HoldingView[] }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
   if (tendies.length === 0) return null
   return (
-    <Named name={name} level="h3" className="flex min-w-0 flex-col gap-1 self-stretch">
-      <ul className="m-0 list-none divide-y divide-line p-0">
+    <section aria-labelledby={`${id}-name`} className="flex min-w-0 flex-col gap-1 self-stretch rounded-card border border-line bg-card px-4 py-1.5">
+      <div className="flex min-w-0 items-center gap-3">
+        <h3 id={`${id}-name`} className="m-0 text-row-title font-semibold text-ink">
+          {name}
+        </h3>
+        <Fold tendies={tendies} open={open} controls={`${id}-held`} onToggle={() => setOpen(!open)} />
+      </div>
+      <ul id={`${id}-held`} data-holds-list="" hidden={!open} className="m-0 list-none divide-y divide-line border-t border-line p-0">
         {tendies.map((holding) => (
           <Holding key={holding.tendy} holding={holding} />
         ))}
       </ul>
-    </Named>
+    </section>
   )
 }
 

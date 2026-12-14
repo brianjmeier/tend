@@ -1,5 +1,6 @@
 import type { Drawn as GraphDrawn } from "../../kit/src/parts/graph/graph"
 import {
+  A_FREE_TURN,
   roleNameOf,
   type ArchivedLine,
   type RowAsks,
@@ -16,6 +17,7 @@ import {
   type GardenAutomations,
   type GardenBackyard,
   type GardenSnooze,
+  type SnoozeUntil,
   type GardenRepository,
   type GardenBoard,
   type MachineEntry,
@@ -154,6 +156,8 @@ export const IDLE: Face = quiet("idle")
 
 export const WAITS_FOR_THE_WAKE: Face = quiet("waits for the wake")
 
+export const WAITS_FOR_A_FREE_TURN: Face = quiet(`waits for ${A_FREE_TURN}`)
+
 export const faceOf = (state: WorkState, calls: boolean): Face => {
   if (calls) return NEEDS
   switch (state.kind) {
@@ -162,7 +166,7 @@ export const faceOf = (state: WorkState, calls: boolean): Face => {
     case "stalled":
       return { state: "idle", dot: "stall", pose: "quiet", word: `silent ${span(state.silentFor)}` }
     case "waits":
-      return quiet(`waits for ${state.forStep}`)
+      return state.forStep === A_FREE_TURN ? WAITS_FOR_A_FREE_TURN : quiet(`waits for ${state.forStep}`)
     case "idle":
     case "waitingOnYou":
     case "chooses":
@@ -309,8 +313,11 @@ export type TendyRowHead = {
   readonly callsHeld: readonly string[]
   readonly unrevived: string | null
   readonly wake: string | null
+  readonly snooze: RowSnooze
   readonly moves: Moves
 }
+
+export type RowSnooze = { readonly kind: "snoozable"; readonly backyard: TendyId | null } | { readonly kind: "snoozed"; readonly until: At; readonly wakesInto: readonly GardenChoice[] } | { readonly kind: "backyard" } | { readonly kind: "never" }
 
 export type TendyRowView = TendyRowHead & { readonly started: readonly TendyRowView[] }
 
@@ -399,6 +406,8 @@ export type Act =
   | { readonly kind: "takeRole"; readonly tendy: TendyId; readonly role: RoleId }
   | { readonly kind: "move"; readonly tendy: TendyId; readonly parent: TendyId; readonly why: string }
   | { readonly kind: "order"; readonly tendy: TendyId; readonly after: After }
+  | { readonly kind: "snooze"; readonly tendy: TendyId; readonly until: SnoozeUntil }
+  | { readonly kind: "wakeInto"; readonly tendy: TendyId; readonly parent: TendyId; readonly why: string }
   | { readonly kind: "answerMove"; readonly tendy: TendyId; readonly head: TendyId; readonly answer: MoveAnswer; readonly words: string }
   | { readonly kind: "restart"; readonly tendy: TendyId }
   | { readonly kind: "archive"; readonly tendy: TendyId }

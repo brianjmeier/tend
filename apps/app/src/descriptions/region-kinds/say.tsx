@@ -1,10 +1,12 @@
-import { createContext, useContext, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react"
+import { createContext, useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react"
 
 import { SayId, type TendyId } from "../../../../../packages/protocol/src/index"
+import { usePhoneApp } from "../../kit/offered"
+import { GlyphPress } from "../../kit/glyph-press"
+import { Tip } from "../../kit/tip"
 import { FIELD } from "../../kit/field"
 import { cx, Icon } from "../../kit/icons"
 import { pressClass } from "../../kit/primitives"
-import { PressButton } from "../parts/press/press"
 import { usePresses } from "../presses"
 
 type Saying =
@@ -46,7 +48,19 @@ function Said({ words, tone }: { readonly words: string; readonly tone: "said" |
 
 export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name: string }) {
   const presses = usePresses()
+  const mobile = usePhoneApp()
   const [saying, setSaying] = useSaying(tendy)
+  const button = useRef<HTMLButtonElement>(null)
+  const restore = useRef(false)
+  const cancel = () => {
+    restore.current = true
+    setSaying(SHUT)
+  }
+  useLayoutEffect(() => {
+    if (saying.kind !== "shut" || !restore.current) return
+    restore.current = false
+    button.current?.focus({ preventScroll: true })
+  }, [saying.kind])
   const minted = (): SayId => SayId.spelled(presses.ids.mint())
   const send = async (words: string, id: SayId) => {
     const line = words.trim()
@@ -65,42 +79,51 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
     }
     if (event.key === "Escape") {
       event.preventDefault()
-      setSaying(SHUT)
+      cancel()
     }
   }
+  const start = () => setSaying({ kind: "open", words: "", id: minted(), refused: null, sending: false })
+  const tip = `Message ${name}`
+  if (saying.kind === "shut") return (
+    <>
+      <Tip keys={null} text={tip}>
+        <button ref={button} type="button" data-say={tendy} aria-label={mobile ? tip : SAY} className="absolute top-2.5 right-2.5 z-[1] inline-flex size-[34px] cursor-pointer items-center justify-center rounded-full border-0 bg-accent-wash text-accent-text hover:bg-selected focus-visible:outline-2 focus-visible:outline-focus active:bg-selected touch:top-3 touch:right-3 touch:size-11" onClick={(event) => { keep(event); start() }} onKeyDown={keep}>
+          <Icon name="comment" size={mobile ? 19 : 16} />
+        </button>
+      </Tip>
+      {saying.said === null ? null : <Said words={saying.said} tone="said" />}
+    </>
+  )
   return (
-    <div data-say={tendy} className="relative z-[1] flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 self-stretch" onClick={keep} onKeyDown={keep}>
-      {saying.kind === "open" ? (
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <input
-            type="text"
-            autoFocus
-            autoComplete="off"
-            aria-label={`Say to ${name}`}
-            aria-busy={saying.sending || undefined}
-            readOnly={saying.sending}
-            placeholder={`Say something to ${name}`}
-            className={cx(FIELD, "flex-1 basis-40")}
-            value={saying.words}
-            onChange={(event) => setSaying({ ...saying, words: event.currentTarget.value, id: minted(), refused: null })}
-            onKeyDown={onKeyDown}
-          />
+    <div data-say={tendy} className="relative z-[1] flex w-full min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 self-stretch" onClick={keep} onKeyDown={keep}>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <GlyphPress glyph="x" words={`Cancel message to ${name}`} keys={null} look="square" current={false} disabled={saying.sending} onPress={cancel} />
+        <input
+          type="text"
+          autoFocus
+          autoComplete="off"
+          aria-label={`Say to ${name}`}
+          aria-busy={saying.sending || undefined}
+          readOnly={saying.sending}
+          placeholder={mobile ? "Message…" : `Say something to ${name}`}
+          className={cx(FIELD, "min-w-0 flex-1 basis-40 touch:text-touch")}
+          value={saying.words}
+          onChange={(event) => setSaying({ ...saying, words: event.currentTarget.value, id: minted(), refused: null })}
+          onKeyDown={onKeyDown}
+        />
+        <Tip text={`Send to ${name}`} keys="↵">
           <button
             type="button"
             aria-label={`Send to ${name}`}
             disabled={saying.sending || saying.words.trim() === ""}
-            className={pressClass("primary")}
+            className={cx(pressClass("primary"), "size-[34px] flex-none justify-center rounded-full p-0 touch:size-11")}
             onClick={() => void send(saying.words, saying.id)}
           >
-            <Icon name="send" size={14} />
-            Send
+            <Icon name="send" size={mobile ? 17 : 15} />
           </button>
-        </div>
-      ) : (
-        <PressButton look="ghost" glyph="comment" word={SAY} onPress={() => setSaying({ kind: "open", words: "", id: minted(), refused: null, sending: false })} />
-      )}
-      {saying.kind === "shut" && saying.said !== null ? <Said words={saying.said} tone="said" /> : null}
-      {saying.kind === "open" && saying.refused !== null ? <Said words={saying.refused} tone="refused" /> : null}
+        </Tip>
+      </div>
+      {saying.refused === null ? null : <Said words={saying.refused} tone="refused" />}
     </div>
   )
 }

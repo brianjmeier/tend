@@ -18,7 +18,7 @@ import { NO_WINDOWS, openingOf, type Opening } from "../shell/tabs"
 import { workspaceOf, workspaceText } from "../shell/layout"
 import type { Screens } from "../screen/screen"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { frame } from "../../test-support/dom"
+import { frame, openMenu } from "../../test-support/dom"
 import { pickingNothing } from "../../test-support/files"
 import { heldScreens } from "../../test-support/screens"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
@@ -405,7 +405,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     await opened(MOSS, "Moss")
     await settled()
     const presses = [...document.querySelectorAll<HTMLElement>("[data-bubble] [data-composer] div:has(> textarea) + div button")].map((one) => `${one.querySelector("svg")?.dataset.glyph} ${one.getAttribute("aria-label")}`)
-    expect(presses).toEqual(["inbox Tend: go to what waits on you", "send Send"])
+    expect(presses).toEqual(["inbox Tend: go to what waits on you", "up Send"])
   })
 
   test("a Tendy archived while its tab is open says it has ended, and asks for no archive and offers no Restore", async () => {
@@ -634,4 +634,189 @@ describe("a page a Tendy drew, on the phone", () => {
     await act(async () => void scroll.resize())
     expect([frame.style.height, within(shownBody()).queryAllByRole("button", { name: "Show the rest of Seed list" }).length]).toEqual(["40000px", 1])
   })
+})
+
+test("the phone bar keeps the garden switcher, wordmark, trail and Jump together, and the drawer shows who does each job", async () => {
+  mountedOnPhone(templated(fixture()))
+  await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+  await settled()
+  const bar = document.querySelector<HTMLElement>("[data-side-folded]")!
+  expect(bar.querySelector("[data-wordmark]")?.textContent).toContain("Tend")
+  expect(bar.querySelector("[data-pane-steps]")).not.toBeNull()
+  const actions = within(bar)
+  expect(actions.getByRole("button", { name: "Jump" })).toBeDefined()
+  fireEvent.click(actions.getByRole("button", { name: "Gardens" }))
+  await settled()
+  expect(gardenLine(MOSS)?.querySelector("[data-sprite]")).not.toBeNull()
+  expect(gardenLine(MOSS)?.textContent).toContain("Gardener")
+  expect(document.querySelector("[data-side-foot]")?.textContent).toContain("Settings")
+  fireEvent.click(gardenLine(MOSS)!)
+  await settled()
+  expect(document.querySelector("[data-side-dim]")).toBeNull()
+  expect(body().getByRole("tabpanel", { name: "Moss" })).toBeDefined()
+})
+
+test("the phone keeps board tools in reach without a row of zoom buttons over the work", async () => {
+  mountedAs({ ...ON_A_PHONE, data: templated(fixture()), opening: openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }) })
+  await waitFor(() => expect(document.querySelector("[data-zoom]")).not.toBeNull())
+  await settled()
+  const tools = within(document.querySelector<HTMLElement>("[data-zoom]")!)
+  expect(tools.queryByRole("button", { name: /^Zoom out/ })).toBeNull()
+  openMenu(tools.getByRole("button", { name: /^Board zoom/ }))
+  await settled()
+  const menu = within(body().getByRole("menu", { name: "Board zoom" }))
+  expect(menu.getByRole("menuitem", { name: /Fit/ })).toBeDefined()
+  expect(menu.getByRole("menuitem", { name: /100 %/ })).toBeDefined()
+  fireEvent.click(menu.getByRole("menuitem", { name: /^Zoom out/ }))
+  await settled()
+  expect(tools.getByRole("button", { name: /^Board zoom/ }).textContent).toContain("75")
+})
+
+test("an empty board offers the current Tendy’s conversation without sending a message", async () => {
+  const reed = TendyId.spelled("t-reed")
+  const client = mountedOnPhone({ ...templated(fixture()), drawn: [], pages: [] })
+  await waitFor(() => expect(gardenLine(reed)).not.toBeNull())
+  fireEvent.click(gardenLine(reed)!)
+  await waitFor(() => expect(document.querySelector("[data-conversation]")).not.toBeNull())
+  await settled()
+  fireEvent.click(body().getByRole("button", { name: "Open conversation" }))
+  await settled()
+  expect(body().getByRole("dialog", { name: /^Talking to/ })).toBeDefined()
+  expect(client.calls.filter((one) => one.name === "tendies.say")).toEqual([])
+})
+
+test("a question tapped on Home opens the specific question even when it was folded behind another one", async () => {
+  const data = templated(fixture())
+  const first = data.asks[0]!
+  const next = { ...first, id: AskId.spelled("ask-date"), key: "ship-date", questions: [{ ...first.questions[0]!, question: "Ship tonight?" }] }
+  mountedOnPhone({ ...data, asks: [first, next] })
+  await waitFor(() => expect(document.querySelector("[data-plots]")).not.toBeNull())
+  await settled()
+  const question = within(document.querySelector<HTMLElement>("[data-plots]")!).getByRole("button", { name: /Ship tonight/ })
+  fireEvent.click(question)
+  await settled()
+  await settled()
+  expect(document.querySelector('[data-ask="ask-date"]')).not.toBeNull()
+  expect(document.activeElement?.getAttribute("data-ask")).toBe("ask-date")
+})
+
+test("a Tendy's message button opens an inline reply and never navigates to its board", async () => {
+  const client = mountedOnPhone(templated(fixture()))
+  await waitFor(() => expect(document.querySelector("[data-plots]")).not.toBeNull())
+  await settled()
+  const plots = within(document.querySelector<HTMLElement>("[data-plots]")!)
+  fireEvent.click(plots.getByRole("button", { name: "Message Moss" }))
+  await settled()
+  fireEvent.click(plots.getByRole("button", { name: "Cancel message to Moss" }))
+  expect(plots.queryByRole("textbox", { name: "Say to Moss" })).toBeNull()
+  fireEvent.click(plots.getByRole("button", { name: "Message Moss" }))
+  const field = plots.getByRole("textbox", { name: "Say to Moss" })
+  fireEvent.change(field, { target: { value: "Look at the new report" } })
+  fireEvent.click(plots.getByRole("button", { name: "Send to Moss" }))
+  await settled()
+  const messages = client.calls.filter((one) => one.name === "tendies.say")
+  expect(messages).toHaveLength(1)
+  expect(messages[0]?.input).toMatchObject({ tendy: MOSS, words: "Look at the new report" })
+  expect(body().getByRole("tabpanel", { name: "Home" })).toBeDefined()
+})
+
+test("the Tendy alone opens the conversation and focuses the message field even when a questioning Tendy also has text fields for answers", async () => {
+  const narrow = () => {
+    const scroll = fakeScroll()
+    scroll.wide = 360
+    return scroll
+  }
+  mountedAs({ ...ON_A_PHONE, data: templated(fixture()), scroll: narrow })
+  await waitFor(() => expect(gardenLine(WREN)).not.toBeNull())
+  fireEvent.click(gardenLine(WREN)!)
+  await settled()
+  const opener = body().getByRole("button", { name: /^Say something to Linden/ })
+  expect(opener.textContent).toBe("")
+  expect(opener.querySelector("[data-sprite]")).not.toBeNull()
+  fireEvent.click(opener)
+  await settled()
+  const dialog = within(body().getByRole("dialog", { name: "Talking to Linden" }))
+  expect(document.activeElement === dialog.getByRole("textbox", { name: "Message" })).toBe(true)
+  fireEvent.click(dialog.getByRole("button", { name: "Fold Linden's bubble" }))
+  await settled()
+  expect(document.activeElement === body().getByRole("button", { name: "Say something to Linden" })).toBe(true)
+})
+
+test("the keyboard lifts an inline reply into view without keeping that lift as the phone's board position", async () => {
+  const scroll = fakeScroll()
+  scroll.wide = 384
+  scroll.tall = 610
+  scroll.extent = { width: 336, height: 940 }
+  scroll.boxOf = (one) => {
+    if (one.tagName === "INPUT") return { x: 50, y: 420, width: 200, height: 44 }
+    if (one.hasAttribute("data-board-dock")) return { x: 0, y: scroll.tall - 88, width: 384, height: 88 }
+    return { x: 0, y: 0, width: 0, height: 0 }
+  }
+  mountedAs({ ...ON_A_PHONE, data: templated(fixture()), scroll: () => scroll })
+  await waitFor(() => expect(document.querySelector("[data-plots]")).not.toBeNull())
+  await settled()
+  const position = () => document.querySelector<HTMLElement>("[data-board-column]")!.style.transform
+  const plots = within(document.querySelector<HTMLElement>("[data-plots]")!)
+  fireEvent.wheel(document.querySelector("[data-conversation]")!, { deltaX: 0, deltaY: 75, deltaMode: 0 })
+  await settled()
+  const before = position()
+  fireEvent.click(plots.getByRole("button", { name: "Message Moss" }))
+  scroll.tall = 315
+  await act(async () => scroll.resize())
+  expect(position()).not.toBe(before)
+  fireEvent.click(plots.getByRole("button", { name: "Cancel message to Moss" }))
+  scroll.tall = 610
+  await act(async () => scroll.resize())
+  expect(position()).toBe(before)
+})
+
+test("a phone header reflow doesn't save a pan or strand the board half offscreen when the keyboard closes", async () => {
+  const scroll = fakeScroll()
+  scroll.wide = 384
+  scroll.tall = 610
+  scroll.extent = { width: 336, height: 940 }
+  let top = 162
+  scroll.boxOf = (one) => one.hasAttribute("data-conversation")
+    ? { x: 0, y: top, width: scroll.wide, height: scroll.tall }
+    : { x: 0, y: 0, width: 0, height: 0 }
+  mountedAs({ ...ON_A_PHONE, data: templated(fixture()), scroll: () => scroll })
+  await waitFor(() => expect(document.querySelector("[data-board-column]")).not.toBeNull())
+  await settled()
+  const position = () => document.querySelector<HTMLElement>("[data-board-column]")!.style.transform
+  fireEvent.wheel(document.querySelector("[data-conversation]")!, { deltaX: 0, deltaY: 90, deltaMode: 0 })
+  await settled()
+  const before = position()
+  top = 0
+  scroll.tall = 370
+  await act(async () => scroll.resize())
+  expect(position()).toBe(before)
+})
+
+test("removing a tall question on a phone never pins the next card below the bottom bar", async () => {
+  const reed = TendyId.spelled("t-reed")
+  const data = { ...templated(fixture()), drawn: [], pages: [] }
+  const scroll = fakeScroll()
+  scroll.wide = 380
+  scroll.tall = 530
+  scroll.extent = { width: 332, height: 760 }
+  let after = false
+  scroll.boxOf = (one) => {
+    if (one.hasAttribute("data-board-dock")) return { x: 0, y: 442, width: 380, height: 88 }
+    if (one.hasAttribute("data-page-part")) return { x: 0, y: after ? 0 : 450, width: 332, height: 200 }
+    if (one.hasAttribute("data-card")) return { x: 0, y: 0, width: 332, height: 438 }
+    return { x: 0, y: 0, width: 0, height: 0 }
+  }
+  const client = mountedAs({ ...ON_A_PHONE, data: { ...data, asks: [{ ...data.asks[0]!, from: reed }] }, scroll: () => scroll })
+  await waitFor(() => expect(gardenLine(reed)).not.toBeNull())
+  fireEvent.click(gardenLine(reed)!)
+  await settled()
+  const camera = () => document.querySelector<HTMLElement>("[data-board-column]")!.style.transform
+  expect(document.querySelector("[data-ask]")).not.toBeNull()
+  expect(document.querySelector("[data-page-part]")).not.toBeNull()
+  const before = camera()
+  after = true
+  await act(async () => client.show({ ...data, asks: [] }))
+  await settled()
+  expect(document.querySelector("[data-ask]")).toBeNull()
+  expect(camera()).toBe(before)
 })

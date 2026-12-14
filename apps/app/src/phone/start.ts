@@ -2,6 +2,7 @@ import type { Shell } from "../shell-bridge"
 import { WINDOW_REACH, type GardenReach } from "../kit/offered"
 import type { Links } from "./phone-app"
 import { overlaidIn } from "../overlay/tray"
+import { shellSurface } from "./surface"
 
 export const PHONE_SHELL = "phone"
 
@@ -21,7 +22,7 @@ export const startOf = async (shell: Shell | null, shown: Links["shown"]): Promi
       (opened) => linkOf(opened),
       () => null,
     )
-  return { kind: "phone", links: { take, shown } }
+  return { kind: "phone", links: { take, shown, surface: shellSurface(shell) } }
 }
 
 type ShownEvent = "focus" | "pageshow"

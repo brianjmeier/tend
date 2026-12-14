@@ -4,11 +4,12 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { shippedBoard, TendyId } from "../../../../../../packages/protocol/src/index"
-import { FIXTURE_NOW, fixture, waitsBehindDetailsFixture } from "../../../../../../packages/view/src/fake"
+import { BACKYARD, FIXTURE_NOW, fixture, snoozedFixture, waitsBehindDetailsFixture } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { EVERY_CALL, offeredBy } from "../../../../../../packages/view/src/offered"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
+import { computedStyleOf, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 import { frame, openMenu, tipSaid } from "../../../../test-support/dom"
 import { portsFor, windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { windowOf } from "../../window"
@@ -62,10 +63,12 @@ test("at Home the strip is named Home with its Tendy beside, and has no back and
   expect([strip.getByRole("heading", { level: 1 }).textContent, strip.getAllByText("Juniper").length, strip.queryByRole("button", { name: /^Out/ }), strip.queryByRole("navigation", { name: "Where you are" })]).toEqual(["Home", 1, null, null])
 })
 
-test("the strip's name is drawn at the pane title's size, not the big garden title", () => {
+test("the desktop strip names the garden without a sprite in its breadcrumbs", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Head([])])', fixture(), at("t-ember"))
   const classes = view.getByRole("heading", { level: 1, name: "Poppy" }).className.split(" ")
-  expect([classes.includes("text-pane-title"), classes.includes("text-garden-title")]).toEqual([true, false])
+  expect([classes.includes("text-page-heading"), classes.includes("text-garden-title")]).toEqual([true, false])
+  const face = stripIn(view.container).querySelector("[data-head-identity] [data-sprite]")
+  expect(face?.parentElement?.classList.contains("hidden")).toBe(true)
 })
 
 test("the strip wraps onto a second line rather than cutting a word, the repository's name the one place that may cut, and draws no state or standing line", () => {
@@ -201,7 +204,7 @@ test("the picker the chip opens offers no way back, at Home or where a garden ch
 test("More holds the page's Details and Answered, then the same Tendy items as the garden's row in the sidebar", async () => {
   const { view } = drawnLiveAt(GARDEN_HEAD, fixture(), FERN)
   await opened(moreIn(view.container))
-  expect(itemsOf().map(([words]) => words)).toEqual(["Details", "Answered", "Open terminal", "RenameR", "RoleBuilder", "Grows inHome", "Move up", "Start over", "Archive"])
+  expect(itemsOf().map(([words]) => words)).toEqual(["Details", "Answered", "Open terminal", "RenameR", "RoleBuilder", "Grows inHome", "Move up", "Snooze", "Start over", "Archive"])
 })
 
 test("Rename renames the garden at its name in the strip, Start over starts it over, Archive archives it", async () => {
@@ -353,6 +356,12 @@ test("the name in the strip is a press reached by Tab, named for what it does; o
   expect([name.tagName, name.closest("h1") !== null, view.getByRole("heading", { level: 1, name: "Linden" }) !== null, byPointer, seen.acts]).toEqual(["BUTTON", true, true, [rename], [rename, rename]])
 })
 
+test("a Backyard's name in the strip is its heading alone, with no press that renames it", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Head([])])', snoozedFixture(), BACKYARD)
+  const strip = within(stripIn(view.container))
+  expect([strip.getByRole("heading", { level: 1 }).textContent, strip.queryByRole("button", { name: /^Rename/ })]).toEqual(["Backyard", null])
+})
+
 test("the cluster is the strip's last thing: Home's automations words come before it, never inside it, and the strip keeps no corner for a drawing's presses", () => {
   const { view } = drawnLive('root = Stack("stack", [Head([strips])])\nstrips = Strips()', fixture())
   const strip = stripIn(view.container)
@@ -413,4 +422,39 @@ test("a Safety reviewer's Head is named for the Tendy it reviews and says its ro
   const { view } = drawnLiveAt('root = Stack("stack", [Head([])])', fixture(), at("t-still-sedge"))
   const strip = stripIn(view.container)
   expect([view.getByRole("heading", { level: 1 }).textContent, strip.querySelector("[data-role-chip]") !== null, within(view.getByRole("navigation", { name: "Where you are" })).getAllByRole("button").map((one) => one.textContent)]).toEqual(["Safety reviewer for Fern", false, ["Home", "Fern"]])
+})
+
+const touchOf = (one: Element | null): readonly string[] => (one === null ? [] : one.className.split(" ").filter((name) => name === "hidden" || name.startsWith("touch:") || name.startsWith("keyboard:")))
+
+test("on touch the head is the garden's identity: the trail out on its own row with More at its end, the Tendy's sprite in its palette beside a big name, then role and machine, the sprite folding away and the name shrinking under the keyboard", () => {
+  const { view } = drawnLiveAt(GARDEN_HEAD, fixture(), LINDEN)
+  const strip = stripIn(view.container)
+  const trail = strip.querySelector("[data-head-trail]")!
+  const identity = strip.querySelector("[data-head-identity]")!
+  const sprite = identity.querySelector("[data-sprite]")!
+  expect({
+    trail: [within(trail as HTMLElement).queryByRole("button", { name: "Out" }) !== null, within(trail as HTMLElement).queryByRole("navigation", { name: "Where you are" }) !== null, touchOf(trail)],
+    sprite: [sprite.getAttribute("data-sprite"), touchOf(sprite.parentElement)],
+    name: touchOf(within(identity as HTMLElement).getByRole("heading", { level: 1 })),
+    more: touchOf(clusterIn(view.container)),
+    strip: touchOf(strip),
+  }).toEqual({
+    trail: [true, true, ["touch:col-start-1", "touch:flex", "touch:min-w-0", "touch:items-center", "touch:empty:hidden"]],
+    sprite: ["role-2", ["hidden", "touch:block", "touch:row-span-2", "touch:keyboard:hidden"]],
+    name: ["touch:text-garden-title", "touch:leading-tight", "keyboard:text-pane-title"],
+    more: ["touch:col-start-2", "touch:row-start-1", "touch:self-center"],
+    strip: ["touch:grid", "touch:grid-cols-[minmax(0,1fr)_auto]", "touch:items-center", "touch:gap-x-2", "touch:gap-y-2"],
+  })
+})
+
+test("at Home on touch the trail is empty and folds away, so More sits beside Home's sprite and name", () => {
+  const { view } = drawnLive(GARDEN_HEAD, fixture())
+  const strip = stripIn(view.container)
+  expect([strip.querySelector("[data-head-trail]")!.childElementCount, strip.querySelector("[data-head-identity] [data-sprite]")?.getAttribute("data-sprite")]).toEqual([0, "home"])
+})
+
+test("the phone identity uses its 26 px title even after the desktop page heading changed", () => {
+  const { view } = drawnLive(GARDEN_HEAD, fixture())
+  const name = within(stripIn(view.container)).getByRole("heading", { level: 1 })
+  expect(computedStyleOf(name, PHONE_LIGHT).get("font-size")).toBe("26px")
 })

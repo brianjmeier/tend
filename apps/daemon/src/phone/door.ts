@@ -1,9 +1,11 @@
+import { decodeWith } from "../../../../packages/protocol/src/decode"
+import { pushChoice } from "../../../../packages/protocol/src/notifications"
 import { HEALTH_PATH } from "../../../../packages/protocol/src/health"
 import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
 import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay"
 import { daemonSeal, readSealed, type Seal, type Welcomed } from "../../../../packages/protocol/src/seal"
-import { isWireHealthPath, WIRE_MARK } from "../../../../packages/protocol/src/wire"
+import { isWireHealthPath, wireHealthPath, WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { done } from "../../../../packages/tend/src/answers"
 import type { Cryptography, KeyPair, Random, Serve, Served, Timers } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -11,7 +13,7 @@ import { PHONE_CALLS, PHONE_STREAMS } from "../serve/index"
 import type { Device, Devices } from "./devices"
 import type { PipeCarrier, PipeDoor } from "./link"
 import { TOLD, type ToldCode, type ToldRelay } from "./told"
-import { phoneWires, type PhoneWire } from "./wires"
+import { isPriorMark, phoneWires, PRIOR_MARKS, type PhoneWire, type PriorMark } from "./wires"
 
 export const SEAL_OPEN_MS = 10_000
 
@@ -27,13 +29,13 @@ type Prove = Extract<LineAsk, { readonly kind: "prove" }>
 
 type Filling = { readonly asked: Request; readonly pieces: Uint8Array[]; have: number }
 
-type HealthAsked = "plain" | "its wire"
+type HealthAsked = "plain" | "its wire" | PriorMark
 
 type WireAsked = "nothing" | HealthAsked
 
 type Who = { readonly kind: "stranger"; readonly asked: WireAsked } | { readonly kind: "device"; readonly device: Device; readonly wire: PhoneWire }
 
-export type DoorDevices = Pick<Devices, "pair" | "known" | "holds" | "seen"> & {
+export type DoorDevices = Pick<Devices, "pair" | "known" | "holds" | "seen" | "subscribe"> & {
   opened(id: string, end: () => void): () => void
   unpair(id: string): Promise<boolean>
 }
@@ -69,6 +71,8 @@ const staying = (served: Served): Answered => ({ served, then: null })
 
 export const phoneWay = (method: string, path: string): { readonly kind: "health"; readonly asked: HealthAsked } | { readonly kind: "app" } | { readonly kind: "refused"; readonly served: Served } => {
   if (method === "GET" && path === HEALTH_PATH) return { kind: "health", asked: "plain" }
+  const prior = PRIOR_MARKS.find((mark) => path === wireHealthPath(mark))
+  if (method === "GET" && prior !== undefined) return { kind: "health", asked: prior }
   if (method === "GET" && isWireHealthPath(path)) return { kind: "health", asked: "its wire" }
   if (PHONE_STREAMS.some(([one, at]) => one === method && at === path)) return { kind: "app" }
   if (method === "POST" && path.startsWith(RPC)) {
@@ -160,12 +164,15 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     if (!signal.aborted) await tell({ kind: "end", id })
   }
 
-  const wireOf = (asked: WireAsked): PhoneWire => (asked === "plain" ? wires.unasked : wires.asked)
+  const wireOf = (asked: WireAsked): PhoneWire => {
+    if (isPriorMark(asked)) return wires.prior(asked)
+    return asked === "plain" ? wires.unasked : wires.asked
+  }
 
   // A phone that asked for its own wire keeps it; asking plainly after does not take it back.
   const healthWire = (asked: HealthAsked): PhoneWire => {
     if (who.kind === "device") return who.wire
-    who = { kind: "stranger", asked: who.asked === "its wire" ? who.asked : asked }
+    who = { kind: "stranger", asked: asked === "plain" && who.asked !== "nothing" ? who.asked : asked }
     return wireOf(who.asked)
   }
 
@@ -190,9 +197,23 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     return { served: { kind: "whole", status: 200, headers: JSON_TYPE, body: new TextEncoder().encode(JSON.stringify(done("unpaired", device.id))) }, then: { code: DONE_CODE, reason: TOLD.lineDone } }
   }
 
+  const subscribe = async (device: Device, body: Uint8Array): Promise<Answered> => {
+    let input: unknown
+    try {
+      input = JSON.parse(new TextDecoder().decode(body))
+    } catch {
+      return staying(refusalServed(400, "invalid", "The notification address is not JSON."))
+    }
+    const read = decodeWith(pushChoice, input)
+    if (read.kind === "refused") return staying(refusalServed(400, "invalid", read.why))
+    if (!(await devices.subscribe(device.id, read.value))) return staying(refusalServed(409, "invalid", "Push notifications are not configured on this computer."))
+    return staying({ kind: "whole", status: 200, headers: JSON_TYPE, body: new TextEncoder().encode(JSON.stringify(done("push", read.value.kind))) })
+  }
+
   const servedFor = (asked: Request, body: Uint8Array, signal: AbortSignal): Promise<Answered> => {
     const way = wayOf(asked)
     if (way.kind === "refused") return Promise.resolve(staying(way.served))
+    if (who.kind === "device" && asked.method === "POST" && asked.path === `${RPC}phone.push`) return subscribe(who.device, body)
     if (who.kind === "device" && asked.method === "POST" && asked.path === UNPAIR) return unpaired(who.device)
     if (who.kind === "device") {
       devices.seen(who.device.id).catch((error: unknown) => report("writing when a phone was last seen", error))

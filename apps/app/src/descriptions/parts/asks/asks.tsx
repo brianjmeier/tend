@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useLayoutEffect, useState, useSyncExternalStore } from "react"
 
 import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
@@ -9,6 +9,7 @@ import { callsReach } from "../../../../../../packages/view/src/snooze"
 import { useClearAll, useClearOne } from "../../../asks/clear-all"
 import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
 import { Decided } from "../decision/decision"
+import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { AlertMark, NeedLine } from "../need/need"
 import { PressButton } from "../press/press"
@@ -54,6 +55,12 @@ function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly o
 
 function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Live }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const { shows } = useWindowPorts()
+  const requested = useSyncExternalStore(shows.watch, () => shows.wanted(live.here))
+  const target = requested?.kind === "question" ? waiting.own.find((one) => one.ask === requested.ask) : null
+  useLayoutEffect(() => {
+    if (target) setOpened((was) => was.has(target.key) ? was : new Set([...was, target.key]))
+  }, [target?.key])
   if (waiting.cards.length + waiting.own.length + waiting.inside.length === 0) return null
   const isOpen = (ask: AskView, at: number) => at === 0 || opened.has(ask.key)
   return (

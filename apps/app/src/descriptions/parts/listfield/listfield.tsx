@@ -1,7 +1,7 @@
 import { ListField } from "../../../../../../packages/kit/src/parts/listfield/listfield"
-import { cx, Icon } from "../../../kit/icons"
+import { Icon } from "../../../kit/icons"
 import { PressMenu, type MenuItem } from "../../../kit/menu"
-import { FOCUS_RING } from "../../../kit/primitives"
+import { COMPACT_PRESS } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { FieldRow, useField } from "../fields"
 
@@ -19,7 +19,7 @@ export const DrawnListField = drawn(ListField, ({ props, set }) => {
           key={one}
           type="button"
           aria-label={`Take out ${one}`}
-          className={cx("inline-flex h-6 cursor-pointer items-center justify-center gap-1 rounded-chip border border-line bg-paper-deep pl-2 pr-1.5 text-ui text-ink hover:bg-hover touch:h-auto touch:min-h-11 touch:min-w-11 touch:px-3", FOCUS_RING)}
+          className={COMPACT_PRESS}
           onClick={() => write(held.filter((other) => other !== one))}
         >
           {one}

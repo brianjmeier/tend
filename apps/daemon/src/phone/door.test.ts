@@ -25,9 +25,9 @@ test("a device that stops being held is refused its next call in words, even whi
   const agreement = await crypto.mint("agree")
   const fingerprint = await sealFingerprint(crypto, agreement.public)
   const phoneKey = await crypto.mint("sign")
-  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
+  const device: Device = { id: "the-phone", push: { kind: "off" }, name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
   let holding = true
-  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => holding, seen: async () => {}, opened: () => () => {}, unpair: async () => false }
+  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => holding, seen: async () => {}, subscribe: async () => true, opened: () => () => {}, unpair: async () => false }
   const served: string[] = []
   const serve: Serve = async (asked) => {
     served.push(asked.path)
@@ -64,8 +64,8 @@ test("an ask refused because the door is busy has its body dropped, and the line
   const agreement = await crypto.mint("agree")
   const fingerprint = await sealFingerprint(crypto, agreement.public)
   const phoneKey = await crypto.mint("sign")
-  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
-  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => true, seen: async () => {}, opened: () => () => {}, unpair: async () => false }
+  const device: Device = { id: "the-phone", push: { kind: "off" }, name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
+  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => true, seen: async () => {}, subscribe: async () => true, opened: () => () => {}, unpair: async () => false }
   const held = Promise.withResolvers<void>()
   const serve: Serve = async (asked) => {
     if (asked.path === "/v1/rpc/asks.list") await held.promise
@@ -104,8 +104,8 @@ test("an answer the machine cannot make is cut in words that name no daemon", as
   const agreement = await crypto.mint("agree")
   const fingerprint = await sealFingerprint(crypto, agreement.public)
   const phoneKey = await crypto.mint("sign")
-  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
-  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => true, seen: async () => {}, opened: () => () => {}, unpair: async () => false }
+  const device: Device = { id: "the-phone", push: { kind: "off" }, name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
+  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => true, seen: async () => {}, subscribe: async () => true, opened: () => () => {}, unpair: async () => false }
   const serve: Serve = async () => {
     throw new Error("the disk is full")
   }
@@ -140,7 +140,7 @@ const unpairing = async (): Promise<Unpairing> => {
   const agreement = await crypto.mint("agree")
   const fingerprint = await sealFingerprint(crypto, agreement.public)
   const phoneKey = await crypto.mint("sign")
-  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
+  const device: Device = { id: "the-phone", push: { kind: "off" }, name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
   const ends = new Set<() => void>()
   const removal = Promise.withResolvers<boolean>()
   let holding = true
@@ -150,7 +150,7 @@ const unpairing = async (): Promise<Unpairing> => {
     pair: async () => ({ kind: "paired", device }),
     known: async () => device,
     holds: () => holding,
-    seen: async () => {},
+    seen: async () => {}, subscribe: async () => true,
     opened: (_id, end) => {
       ends.add(end)
       return () => ends.delete(end)

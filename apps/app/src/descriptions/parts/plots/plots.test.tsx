@@ -45,3 +45,10 @@ test("cards fill the room at the plot's own width, as many across as fit", () =>
   const { view } = drawnLive('root = Stack("stack", [Plots("Growing here", "cards")])', fixture())
   expect(view.container.querySelector("[data-plots]")!.className.split(" ")).toContain("grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))]")
 })
+
+test("the heading carries a quiet count of what grows here on every screen, and on touch cards or rows is chosen by glyph, each still named in words", () => {
+  const { view } = drawnLive('root = Stack("stack", [Plots("Growing here", "cards")])', fixture())
+  const count = view.container.querySelector<HTMLElement>("[data-plots-count]")!
+  const glyphs = view.getAllByRole("radio").map((one) => [one.getAttribute("aria-label") ?? one.textContent, [...one.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph), one.querySelector("[data-words]")?.className.split(" ").includes("touch:sr-only")])
+  expect([count.textContent, count.className.split(" ").includes("hidden"), glyphs]).toEqual(["2", false, [["Cards", ["grid"], true], ["Rows", ["list"], true]]])
+})

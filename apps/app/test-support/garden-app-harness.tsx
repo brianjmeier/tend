@@ -153,7 +153,7 @@ export const askIn = (id: string): HTMLElement => document.querySelector(`[data-
 export const talkedTo = async (id: TendyId) => {
   fireEvent.click(await waitFor(() => body().getByRole("button", { name: `Say something to ${nameOf(id)}` })))
 }
-export const cardSaid = (id: TendyId): readonly string[] => (body().queryByRole("heading", { name: nameOf(id), level: 3 })?.closest("article")?.querySelector(":scope > p:last-of-type")?.textContent ?? "").split(" · ")
+export const cardSaid = (id: TendyId): readonly string[] => (body().queryByRole("heading", { name: nameOf(id), level: 3 })?.closest("article")?.querySelector("[data-plot-status]")?.textContent ?? "").split(" · ")
 export const ageOn = (id: TendyId): string => cardSaid(id).find((one) => /^\d+[smhdw]$/.test(one))!
 export const heardOn = (id: TendyId): string | null => cardSaid(id).find((one) => one.startsWith("last heard")) ?? null
 export const startedWhenActive = (data: Data): Data => ({ ...data, tendies: data.tendies.map((one) => ({ ...one, startedAt: one.activeAt })) })

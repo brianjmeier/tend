@@ -7,7 +7,7 @@ import { resolve } from "node:path"
 
 import { ProgramName, TendyId } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
-import { tendGuidance, type LaunchPlan } from "../../../../packages/programs/src/index"
+import { type LaunchPlan } from "../../../../packages/programs/src/index"
 import { localMachine } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { conversations, routeNamesOf, type TurnRow } from "./index"
@@ -50,7 +50,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const plan: LaunchPlan = {
       cwd: `${folder}/work`,
       folder: `${folder}/run`,
-      guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
+      guidance: { items: [] },
       skills: [],
       route: { program: CLAUDE_CODE, credential: { kind: "own" }, model: null, effort: null },
       mcp: { command: process.execPath, args: [`${folder}/mcp.ts`], env: {} },
@@ -63,7 +63,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const program = ADAPTERS["claude-code"].make({ world, homes: `${folder}/homes`, spent: NO_SIGNS }, { kind: "claude-code", name: CLAUDE_CODE, machine: localMachine(), executable: STAND_IN, on: true })
     const launch = await program.launch(plan, life.signal)
     if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
-    const kept = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, signedOut: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
+    const kept = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
     const ended = (async () => {
       for await (const { event } of kept.events.subscribe(life.signal)) if (event.kind === "ended") return
     })()
@@ -79,7 +79,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       { kind: "turn", edge: "ended" },
     ]
     expect((await conversation.page(null)).rows.map((row) => row.row)).toEqual(rows)
-    const reader = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, signedOut: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
+    const reader = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
     expect((await reader.pages(BUILDER).page(null)).rows.map((row) => row.row)).toEqual(rows)
   } finally {
     life.abort()

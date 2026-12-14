@@ -2,33 +2,31 @@ import { expect, test } from "bun:test"
 import { resolve } from "node:path"
 
 import { loadRegistry, type Registry } from "../apps/daemon/src/registry/index"
-import { DERIVED_PROVIDED } from "../apps/daemon/src/settings/test-support/provided"
-import { PROCEDURES } from "../packages/protocol/src/index"
+import { forInspection } from "../apps/daemon/src/registry/provided"
 import { CallName } from "../packages/tend/src/ids"
 import { realWorld } from "../packages/world/src/real"
 
 const ROOT = resolve(import.meta.dir, "..")
-const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
+const CALLS_NAMED = /`([a-z][a-z0-9_-]*\.[a-zA-Z][a-zA-Z0-9_]*)`/g
 
 const registry = async (): Promise<Registry> => {
-  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], DERIVED_PROVIDED)
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], forInspection())
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }
 
-const DERIVED_CALLS: readonly string[] = Object.values(PROCEDURES).flatMap((procedure) => (procedure.tool?.calls ?? []))
-
 const shipped = (code: Registry, call: string): boolean => {
   const parsed = CallName.parse(call)
   if (parsed.kind === "refused") return false
-  return code.tool(parsed.id) !== null || DERIVED_CALLS.includes(call)
+  return code.tool(parsed.id) !== null
 }
 
-test("every tool a shipped tool's words or a shipped role's skill names in backticks is a tool a shipped toolkit has or one Tend derives from its own procedures", async () => {
+test("tools and skills name only tools in the shipped registry", async () => {
   const code = await registry()
   const says = code.toolkits().flatMap((toolkit) => Object.entries(toolkit.tools).map(([name, tool]) => [`${toolkit.id}.${name}`, tool.says] as const))
   const skills = code.roles().flatMap((info) => (code.role(info.id)?.skills ?? []).map((skill) => [`${info.id}'s ${skill.name}`, skill.body] as const))
-  const unknown = [...says, ...skills].flatMap(([where, words]) => [...words.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !shipped(code, call)).map((call) => `${where} names ${call}`))
+  const shared = code.toolkits().flatMap((kit) => kit.skills.map((skill) => [`${kit.id}'s ${skill.name}`, skill.body] as const))
+  const unknown = [...says, ...skills, ...shared].flatMap(([where, words]) => [...words.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !shipped(code, call)).map((call) => `${where} names ${call}`))
   expect(unknown).toEqual([])
 })
 

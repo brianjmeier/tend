@@ -28,7 +28,7 @@ export const isFyi = (about: MailAbout): boolean => about.kind === "fyi" || (abo
 
 export const letterFrom = (from: Hand, about: MailAbout): LetterFrom => {
   const kept = aboutKept(from, about)
-  if (kept.kind === "nothing" || kept.kind === "fyi" || kept.kind === "answer") return from
+  if (kept.kind === "nothing" || kept.kind === "fyi" || kept.kind === "answer" || kept.kind === "shared") return from
   if (kept.kind === "page") return { kind: "page", page: kept.page, region: kept.region }
   if (kept.kind === "code") return { kind: "code", code: kept.code }
   return { kind: kept.kind }

@@ -200,7 +200,7 @@ export function FolderField({ label, value, takes, place, onChoose }: { readonly
   const [open, setOpen] = useState(false)
   const path = typeof value === "string" ? value : ""
   return (
-    <span className="inline-flex min-w-0 max-w-full items-center gap-2">
+    <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <span data-folder-shown="" className={cx("min-w-0 text-meta", BREAKABLE_WORDS, path === "" ? "text-muted" : "font-mono text-ink")}>
         {path === "" ? NOTHING_CHOSEN[takes] : <Breakable text={path} />}
       </span>

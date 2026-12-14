@@ -1,11 +1,13 @@
 import { Radio } from "@base-ui/react/radio"
 import { RadioGroup } from "@base-ui/react/radio-group"
 
-import { cx } from "./icons"
+import { cx, Icon, type IconName } from "./icons"
 import { FOCUS_RING } from "./primitives"
 import { ON_TRACK, RAISED_WHEN_CHECKED, TRACK } from "./track"
 
-export type SegmentedOption<T extends string> = { readonly value: T; readonly label: string }
+type Label<T extends string> = { readonly value: T; readonly label: string }
+
+export type SegmentedOption<T extends string> = Label<T> | (Label<T> & { readonly touchIcon: IconName })
 
 export function Segmented<T extends string>({
   label,
@@ -24,9 +26,15 @@ export function Segmented<T extends string>({
         <Radio.Root
           key={option.value}
           value={option.value}
-          className={cx(ON_TRACK, RAISED_WHEN_CHECKED, FOCUS_RING)}
+          aria-label={"touchIcon" in option ? option.label : undefined}
+          className={cx(ON_TRACK, RAISED_WHEN_CHECKED, FOCUS_RING, "touchIcon" in option && "min-h-8 gap-1.5 rounded-press touch:min-w-11 touch:px-2")}
         >
-          {option.label}
+          {"touchIcon" in option ? (
+            <>
+              <span className="flex"><Icon name={option.touchIcon} size={16} /></span>
+              <span data-words="" className="touch:sr-only">{option.label}</span>
+            </>
+          ) : option.label}
         </Radio.Root>
       ))}
     </RadioGroup>

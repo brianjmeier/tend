@@ -336,7 +336,7 @@ export function TranscriptView({
       ref={scroller}
       role="log"
       aria-label={label}
-      className="min-h-0 flex-1 overflow-y-auto px-5 pt-[14px] [overflow-anchor:none]"
+      className="min-h-0 flex-1 overflow-y-auto px-5 pt-[14px] touch:px-4 [overflow-anchor:none]"
       data-transcript=""
       tabIndex={-1}
       onScroll={(event) => {

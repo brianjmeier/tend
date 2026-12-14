@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { commentWhere, sameCard, WHOLE, type CardAbout, type CommentAbout, type On, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import { useOffered } from "../kit/offered"
@@ -10,6 +10,7 @@ import { useCommenting } from "./context"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { Dotted, marksOf, THREAD_ROOM_PX, useCommented } from "./dots"
 import { placeIn, WORDS_CHANGED, type Where } from "./element"
+import { ResolvedShownContext } from "./numbered"
 import { onLine, ResolvedFold, ThreadShown } from "./thread"
 
 const CARD_SPOT = "card"
@@ -83,7 +84,8 @@ export function CardComments({ tendy, of, name, writing, card, cardElement, onCl
   const onCard = comments && about.kind !== "page"
   const mine = onCard ? threads.filter((thread) => thread.tendy === tendy && sameCard(thread.about, of)) : []
   const drafts = onCard ? drafting.book.drafts.filter((draft) => draft.tendy === tendy && sameCard(draft.about, of)) : []
-  const open = mine.filter((thread) => thread.resolved === null)
+  const resolved = useContext(ResolvedShownContext)
+  const open = mine.filter((thread) => thread.resolved === null || resolved)
   const whereFor = new Map<Thread | Draft, Where>([...open, ...drafts].map((one) => [one, whereOf(one.about.on)]))
   const placed = [...whereFor.values()]
   const spotFor = (one: Thread | Draft): string => spotOf(whereFor.get(one)!)

@@ -12,7 +12,7 @@ import { Surface } from "../descriptions/description"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { IN_THE_BOX } from "./box"
-import { KIT_HERE, KIT_SEATS, KitPage as Page, kitData, kitHere } from "./kit-page"
+import { KIT_HERE, KIT_SEATS, KitPage as Page, kitDataOf, kitHere } from "./kit-page"
 
 const showing = (...parts: readonly string[]) => {
   const scroll = fakeScroll()
@@ -38,7 +38,7 @@ const seenIn = (box: Element): string => {
 }
 
 const kitPortsOf = (name: string) => ({
-  ...portsFor({ data: kitData(), now: FIXTURE_NOW, here: kitHere(name), inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {}),
+  ...portsFor({ data: kitDataOf(name)(), now: FIXTURE_NOW, here: kitHere(name), inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {}),
   seats: KIT_SEATS,
   place: IN_THE_BOX,
 })

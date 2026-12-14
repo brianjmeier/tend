@@ -161,12 +161,11 @@ describe("runs", () => {
     await kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [reading], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
     await kept.launch({ tendy: OTHER, tools: ["files.give"], worktree: null, skills: [reading], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
     const [none, all] = holding.launches()
-    const words = `Your skill reading, in full: your role holds none of your program's own tools, so the skill reaches you here instead of as a file to open.\n\n${reading.body}`
-    expect([none!.skills, none!.guidance.items.at(-1), all!.skills, all!.guidance.items.includes(words)]).toEqual([[], words, [reading], false])
+    expect([none!.skills, none!.guidance.items.at(-1), all!.skills, all!.guidance.items.includes(reading.body)]).toEqual([[], reading.body, [reading], false])
     await runtime.dispose()
   })
 
-  test("a Tendy's first words name each skill other than `role` with its description, and a role that holds none of its program's own tools reads them in full and no line naming them", async () => {
+  test("file skills travel only as files, while roles without program tools read each skill once in full", async () => {
     const fake = fakeWorld(FAKE_START)
     const holding = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, fake.world)
     const { runtime, kept, answers } = listing(fake.world, [holding], [fakeEntry(holding, HERE)], true)
@@ -179,8 +178,10 @@ describe("runs", () => {
     await kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [role, reading, handed], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
     await kept.launch({ tendy: OTHER, tools: ["files.give"], worktree: null, skills: [role, reading, handed], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
     await other.kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [reading], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
-    const [none, all, alone] = [...holding.launches(), ...roleless.launches()].map((plan) => plan.guidance.items.join("\n\n"))
-    expect([none!.includes("`reading`: How to read."), all!.includes("`reading`: How to read. `handing-in`: How to hand work in."), all!.includes("`role`: What"), alone!.includes("`reading`: How to read.")]).toEqual([false, true, false, true])
+    const [none, all, alone] = [...holding.launches(), ...roleless.launches()]
+    expect([none!.guidance.items, none!.skills]).toEqual([["You are a Reader.", reading.body, handed.body], []])
+    expect([all!.guidance.items, all!.skills]).toEqual([["Read the `role` skill before your first action."], [role, reading, handed]])
+    expect([alone!.guidance.items, alone!.skills]).toEqual([[], [reading]])
     await runtime.dispose()
     await other.runtime.dispose()
   })
@@ -210,8 +211,7 @@ describe("runs", () => {
     await kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [reading], brief: "", route: ONE, home: ONE, resume: null, history: "new" })
     answers.set(BUILDER, "none")
     const moved = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED)
-    const words = `Your skill reading, in full: your role holds none of your program's own tools, so the skill reaches you here instead of as a file to open.\n\n${reading.body}`
-    const plans = program.launches().map((plan) => ({ programTools: plan.programTools, skills: plan.skills, said: plan.guidance.items.includes(words) }))
+    const plans = program.launches().map((plan) => ({ programTools: plan.programTools, skills: plan.skills, said: plan.guidance.items.includes(reading.body) }))
     expect([moved.kind, plans]).toEqual(["launched", [{ programTools: "all", skills: [reading], said: false }, { programTools: "none", skills: [], said: true }]])
     await runtime.dispose()
   })
@@ -721,13 +721,6 @@ describe("runs", () => {
   })
 })
 
-const SAME_FOR_EVERY_TENDY = [
-  "You are a Tendy: one of the agents a person directs in Tend.",
-  "The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you. A mail from the Tendy above you that quotes the person is the person's ask.",
-]
-
-const OPEN_YOUR_ROLE = "Before your first action, open your skill `role`: it says what your role is for and how you work, even when your program's list shows its name alone."
-
 const ROLE = { name: SkillName.spelled("role"), body: "---\nname: role\ndescription: \"You are a Gardener.\"\n---\n\nYou are a Gardener: start a Tendy for each piece of work." }
 
 describe("the first words a launch plan carries", () => {
@@ -741,17 +734,17 @@ describe("the first words a launch plan carries", () => {
     return program.launches()[0]!
   }
 
-  test("a plan that carries a skill named role as a file opens on the same words for every Tendy, with the pointer to it", async () => {
+  test("a role file gets one instruction to read it and no second copy of its rules", async () => {
     const plan = await firstOf("all", [ROLE])
-    expect([plan.guidance.items, plan.skills]).toEqual([[[SAME_FOR_EVERY_TENDY[0], OPEN_YOUR_ROLE, SAME_FOR_EVERY_TENDY[1]].join(" ")], [ROLE]])
+    expect([plan.guidance.items, plan.skills]).toEqual([["Read the `role` skill before your first action."], [ROLE]])
   })
 
-  test("a plan with no skill named role opens on the same words with no pointer", async () => {
-    expect((await firstOf("all", [])).guidance.items).toEqual([SAME_FOR_EVERY_TENDY.join(" ")])
+  test("no opening and no brief means no launch instructions", async () => {
+    expect((await firstOf("all", [])).guidance.items).toEqual([])
   })
 
-  test("a plan whose role holds none of its program's own tools carries the opening's body after the same words, in place of the pointer, and not again as a skill in full", async () => {
+  test("a role without program tools gets the opening itself, with no pointer or file", async () => {
     const plan = await firstOf("none", [ROLE])
-    expect([plan.guidance.items, plan.skills]).toEqual([[SAME_FOR_EVERY_TENDY.join(" "), "You are a Gardener: start a Tendy for each piece of work."], []])
+    expect([plan.guidance.items, plan.skills]).toEqual([["You are a Gardener: start a Tendy for each piece of work."], []])
   })
 })

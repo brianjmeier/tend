@@ -207,3 +207,13 @@ test("a question's lines after its first stand under the card's title as words o
   const view = render(<AskCard ask={reasoned} onAct={() => {}} opens={false} rows={null} />)
   expect([view.getAllByText("Delete Clover for good?").length, view.getByText("Its branch was merged.").tagName]).toEqual([1, "P"])
 })
+
+test("an ask distinguishes an unpicked choice, the current pick and the action that sends it", () => {
+  const view = render(<AskCard ask={{ ...CARD, sendsOnPick: false }} onAct={() => {}} opens={false} rows={null} />)
+  const pick = view.getByRole("button", { name: /Per plan/ })
+  expect(pick.classList.contains("bg-control")).toBe(true)
+  fireEvent.click(pick)
+  expect(pick.getAttribute("aria-pressed")).toBe("true")
+  expect(pick.className.split(" ")).toEqual(expect.arrayContaining(["bg-accent-wash", "ring-accent", "touch:min-h-11"]))
+  expect(pick.classList.contains("bg-accent")).toBe(false)
+})

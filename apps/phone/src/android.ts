@@ -48,9 +48,87 @@ const SDK_CANDIDATES = [
   "/usr/local/share/android-commandlinetools",
 ] as const
 
-const ALLOWED_PERMISSION = "android.permission.INTERNET"
+export const ANDROID_SURFACE = `${SHELL}/android`
+
+const SURFACE_GRADLE = `apply(from = "../../../android/tend.gradle")`
+
+const NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
+
+const ALLOWED_PERMISSIONS = ["android.permission.INTERNET", NOTIFICATIONS] as const
+
+const NO_BACKUP = 'android:allowBackup="false"'
 
 const SOFT_INPUT_MODE = 'android:windowSoftInputMode="adjustResize"'
+
+export const FIREBASE_ENV = [
+  ["TEND_FIREBASE_APP_ID", /^1:\d{1,20}:android:[0-9a-f]{1,64}$/],
+  ["TEND_FIREBASE_API_KEY", /^AIza[0-9A-Za-z_-]{35}$/],
+  ["TEND_FIREBASE_PROJECT_ID", /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/],
+  ["TEND_FIREBASE_SENDER_ID", /^\d{1,20}$/],
+] as const
+
+export type AndroidPush = { readonly kind: "off" } | { readonly kind: "firebase"; readonly env: readonly (readonly [string, string])[] }
+
+export const androidPushOf = (env: PhoneWorld["env"]): AndroidPush | Refused => {
+  const given = handedOn(
+    env,
+    FIREBASE_ENV.map(([name]) => name),
+  )
+  if (given.every(([, value]) => value === "")) return { kind: "off" }
+  const missing = FIREBASE_ENV.filter(([name]) => !given.some(([one]) => one === name)).map(([name]) => name)
+  if (missing.length > 0) return refused(`Push on Android needs all of the Firebase settings, and ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not set: set every one or none.`)
+  const malformed = FIREBASE_ENV.filter(([name, shape]) => !given.some(([one, value]) => one === name && shape.test(value))).map(([name]) => name)
+  if (malformed.length > 0) return refused(`${malformed.join(", ")} ${malformed.length === 1 ? "does" : "do"} not look like a Firebase Android setting: copy it from the Firebase console.`)
+  return { kind: "firebase", env: given }
+}
+
+const SURFACE_START = "<!-- tend:surface -->"
+
+const SURFACE_END = "<!-- /tend:surface -->"
+
+const SURFACE_COMPONENTS = `        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:label="@string/tend_share"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".BubbleActivity"
+            android:exported="false"
+            android:allowEmbedded="true"
+            android:documentLaunchMode="always"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            ${SOFT_INPUT_MODE} />
+        <receiver
+            android:name=".TendyWidget"
+            android:exported="false"
+            android:label="@string/tend_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tend_tendy_widget" />
+        </receiver>`
+
+const PUSH_COMPONENTS = `
+        <service android:name=".PushService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />`
+
+const surfaceBlock = (push: AndroidPush): string => `        ${SURFACE_START}\n${SURFACE_COMPONENTS}${push.kind === "firebase" ? PUSH_COMPONENTS : ""}\n        ${SURFACE_END}\n`
 
 const LINK_FILTER = `            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -127,7 +205,7 @@ const highestPlatformApi = async (files: Files, sdk: string | null): Promise<num
   return apis[0] ?? null
 }
 
-export const patchAndroidManifest = (xml: string): string => {
+export const patchAndroidManifest = (xml: string, push: AndroidPush): string => {
   let next = xml
   if (!next.includes("android:windowSoftInputMode=")) {
     next = next.replace(/(<activity\b[^>]*)(>)/, `$1\n            ${SOFT_INPUT_MODE}$2`)
@@ -135,14 +213,22 @@ export const patchAndroidManifest = (xml: string): string => {
   if (!next.includes(`android:scheme="${SCHEME}"`)) {
     next = next.replace(/(\s*<\/activity>)/, `\n${LINK_FILTER}$1`)
   }
-  return next
+  if (!next.includes(`android:name="${NOTIFICATIONS}"`)) {
+    next = next.replace(/(\s*)(<application\b)/, `$1<uses-permission android:name="${NOTIFICATIONS}" />$1$2`)
+  }
+  if (!next.includes("android:allowBackup=")) {
+    next = next.replace(/<application\b/, `<application ${NO_BACKUP}`)
+  }
+  const withoutSurface = next.replace(new RegExp(`[ \\t]*${SURFACE_START}[\\s\\S]*?${SURFACE_END}\\n?`), "")
+  return withoutSurface.replace(/([ \t]*<\/application>)/, `${surfaceBlock(push)}$1`)
 }
 
 export const patchAndroidGradle = (gradle: string, installedApi: number | null): string => {
-  if (installedApi === null) return gradle
-  const compile = /compileSdk\s*=\s*(\d+)/.exec(gradle)
-  if (compile === null || Number(compile[1]) <= installedApi) return gradle
-  return gradle
+  const withSurface = gradle.includes(SURFACE_GRADLE) ? gradle : `${gradle.trimEnd()}\n\n${SURFACE_GRADLE}\n`
+  if (installedApi === null) return withSurface
+  const compile = /compileSdk\s*=\s*(\d+)/.exec(withSurface)
+  if (compile === null || Number(compile[1]) <= installedApi) return withSurface
+  return withSurface
     .replace(/compileSdk\s*=\s*\d+/, `compileSdk = ${installedApi}`)
     .replace(/targetSdk\s*=\s*\d+/, `targetSdk = ${installedApi}`)
 }
@@ -173,10 +259,12 @@ export const manifestRefusals = (xml: string): readonly string[] => {
   const hasScheme = xml.includes(`android:scheme="${SCHEME}"`)
   if (!hasView || !hasScheme) refusals.push(`it does not register the ${SCHEME} link, so a pairing link would not open it`)
   if (!xml.includes(SOFT_INPUT_MODE)) refusals.push(`it does not set ${SOFT_INPUT_MODE}, so the keyboard could bury the composer`)
+  if (!xml.includes(NO_BACKUP)) refusals.push(`it does not set ${NO_BACKUP}, so a backup could carry the pairing and shared text off the phone`)
+  if (!xml.includes(SURFACE_START)) refusals.push("it does not declare the Tendy widget, bubble and share target")
   const permissions = [...xml.matchAll(/<uses-permission\b[^>]*android:name="([^"]+)"/g)].map((found) => found[1]!)
   for (const permission of permissions) {
-    if (permission !== ALLOWED_PERMISSION) {
-      refusals.push(`it asks for a permission with ${permission}, and the phone app asks for none besides ${ALLOWED_PERMISSION}: remove it`)
+    if (!ALLOWED_PERMISSIONS.some((allowed) => allowed === permission)) {
+      refusals.push(`it asks for a permission with ${permission}, and the phone app asks for none besides ${ALLOWED_PERMISSIONS.join(" and ")}: remove it`)
     }
   }
   return refusals
@@ -197,7 +285,10 @@ const preparedProject = async (world: PhoneWorld, asked: AndroidBuildAsked, page
   if (node === null) return refused("The Tauri CLI runs on Node, and node is not on the PATH.")
   const conf = await confOf(files, repo)
   if (typeof conf === "string") return refused(conf)
-  const env = await androidEnv(world)
+  if ((await files.kind(`${repo}/${ANDROID_SURFACE}/tend.gradle`)).kind !== "file") return refused(`The Android surface is not at ${repo}/${ANDROID_SURFACE}: the widget, bubble, share target and push would be missing.`)
+  const push = androidPushOf(world.env)
+  if (push.kind === "refused") return push
+  const env = [...(await androidEnv(world)), ...(push.kind === "firebase" ? push.env : [])]
   const envMap = new Map(env)
   if (!envMap.has("ANDROID_HOME")) return refused("ANDROID_HOME is not set and no Android SDK was found on this Mac.")
   if (!envMap.has("NDK_HOME")) return refused("NDK_HOME is not set and no Android NDK was found under the Android SDK.")
@@ -206,7 +297,7 @@ const preparedProject = async (world: PhoneWorld, asked: AndroidBuildAsked, page
   const made = await run(["android", "init", "--ci"])
   if (!succeeded(made)) return refused(`The Android project was not made: ${outputWords(made)}`)
   const manifestPath = `${repo}/${ANDROID_MANIFEST}`
-  const patchedManifest = patchAndroidManifest(decoded(await files.read(manifestPath)))
+  const patchedManifest = patchAndroidManifest(decoded(await files.read(manifestPath)), push)
   await files.writeAtomic(manifestPath, encoded(patchedManifest))
   const refusals = manifestRefusals(patchedManifest)
   if (refusals.length > 0) return refused(`${manifestPath} is not what ${conf.name} needs:\n${refusals.map((why) => `- ${why}`).join("\n")}`)

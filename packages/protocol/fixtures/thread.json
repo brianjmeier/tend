@@ -174,5 +174,24 @@
     "at": "2026-11-16T09:00:00.000Z",
     "replies": [],
     "resolved": null
+  },
+  {
+    "id": "th-board",
+    "tendy": "t-quiet-heron",
+    "from": {
+      "kind": "person"
+    },
+    "about": {
+      "kind": "board",
+      "x": -20,
+      "y": 480,
+      "on": {
+        "kind": "page"
+      }
+    },
+    "body": "Put the summary here.",
+    "at": "2026-11-16T09:00:00.000Z",
+    "replies": [],
+    "resolved": null
   }
 ]

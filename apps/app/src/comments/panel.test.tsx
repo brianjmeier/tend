@@ -44,7 +44,7 @@ test("the mode opens no list: the bar names the comments and what waits, and the
   const rows = [...shown.querySelectorAll("[data-panel-comment]")].map((row) => [row.querySelector("[data-number]")?.textContent, row.querySelector("[data-panel-words]")?.textContent])
   const facts = [shown.getAttribute("data-comment-panel"), shown.getAttribute("aria-label"), rows, within(shown).queryByText("2 comments to send") !== null, shown.querySelector("[data-panel-to]")?.textContent?.startsWith("To "), bar(board), within(board.view.container).getAllByRole("button", { name: /^Send/ }).length]
   fireEvent.click(within(shown).getByRole("button", { name: "Send 2" }))
-  expect([...before, ...facts, board.sent().length]).toEqual([null, "Comments · 2 to send to Willow", "float", "Board comments", [["1", "Say which review."], ["2", "Name the reviewer."]], true, true, null, 1, 1])
+  expect([...before, ...facts, board.sent().length]).toEqual([null, "Comments · 2 to send to Willow", "dock", "Board comments", [["1", "Say which review."], ["2", "Name the reviewer."]], true, true, null, 1, 1])
 })
 
 test("a draft held back by its tick stays out of Send, and the count says so", async () => {
@@ -72,10 +72,10 @@ test("with every reply read and the mode off, the bar still stands while the boa
   expect([bar(board)?.textContent, within(bar(board)!).queryByRole("button", { name: /^Send/ }), panel(board)]).toEqual(["Comments", null, null])
 })
 
-test("on a narrow board the bar at the foot says what waits and to whom, and opens the list floating", async () => {
+test("on a narrow board the bar at the foot says what waits and to whom, and opens the list as a sheet", async () => {
   const board = await twoWritten(700)
   const before = [panel(board), bar(board)!.textContent?.includes("2 to send to ")]
-  expect([...before, listOpened(board.view.container).getAttribute("data-comment-panel")]).toEqual([null, true, "float"])
+  expect([...before, listOpened(board.view.container).getAttribute("data-comment-panel")]).toEqual([null, true, "sheet"])
 })
 
 test("a comment whose page is no longer drawn stays in the panel in its own group, named by the words it was on, and opens there whole to take a reply", async () => {

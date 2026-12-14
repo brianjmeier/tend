@@ -1,6 +1,8 @@
 import { BUILT_PAGE, confOf, SHELL, type Conf } from "../../pack/src/app"
 import { handedOn, nameOf, outputWords, succeeded, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
+import { VERSION_PIN } from "../../../packages/world/src/install"
 import { jsonOf, refused, type Refused } from "./answers"
+import { builtSurfaceRefusals, withSurfaces, type Surfaces } from "./ios-surfaces"
 
 export type PhoneWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
 
@@ -41,6 +43,10 @@ const SCRATCH_ICONS = ".cache/phone/icons"
 const SIMULATOR_TARGET = "aarch64-sim"
 
 const SIMULATOR_BUILD = `${GENERATED}/build/arm64-sim`
+
+const SIMULATOR_SURFACES: Surfaces = { kind: "on", push: "development", signing: { kind: "unsigned" }, version: { short: VERSION_PIN, build: VERSION_PIN } }
+
+export const NO_XCODEGEN = "The Xcode project is made again by xcodegen, and xcodegen is not on the PATH."
 
 export const HANDED_ON = ["PATH", "HOME", "USER", "TMPDIR", "DEVELOPER_DIR", "CARGO_HOME", "RUSTUP_HOME"] as const
 
@@ -122,7 +128,20 @@ const withTendIcons = async (files: Files, repo: string): Promise<void> => {
 
 const teamEnv = (signing: Signing): Command["env"] => (signing.kind === "none" ? [] : [["APPLE_DEVELOPMENT_TEAM", signing.team]])
 
-export const preparedProject = async (world: PhoneWorld, asked: PrepareAsked, signing: Signing): Promise<Prepared> => {
+export const programOnPath = async (world: PhoneWorld, name: string): Promise<string | null> => {
+  const searched = world.env.var("PATH")
+  if (searched === null) return null
+  for (const folder of searched.split(":").filter((one) => one !== "")) {
+    const path = `${folder}/${name}`
+    if ((await world.files.kind(path)).kind !== "missing" && (await world.files.isProgram(path))) return path
+  }
+  return null
+}
+
+export const regenerated = (world: PhoneWorld, xcodegen: string, repo: string, env: Command["env"]): Promise<Output> =>
+  world.processes.run({ program: xcodegen, args: ["generate", "--spec", "project.yml"], cwd: `${repo}/${GENERATED}`, env, stdin: new Uint8Array() }, null)
+
+export const preparedProject = async (world: PhoneWorld, asked: PrepareAsked, signing: Signing, surfaces: Surfaces): Promise<Prepared> => {
   const { files, processes } = world
   const { repo } = asked
   const shell = `${repo}/${SHELL}`
@@ -139,6 +158,8 @@ export const preparedProject = async (world: PhoneWorld, asked: PrepareAsked, si
   if (!succeeded(made)) return refused(`The Xcode project was not made: ${outputWords(made)}`)
   const drifted = await withLauncher(files, repo, cli, signing)
   if (drifted !== null) return refused(drifted)
+  const unjoined = await withSurfaces(files, `${repo}/${GENERATED}`, conf.identifier, surfaces)
+  if (unjoined !== null) return refused(unjoined)
   const drawn = await run(["icon", `${repo}/${ICON}`, "--output", `${repo}/${SCRATCH_ICONS}`, "--ios-color", ICON_GROUND])
   if (!succeeded(drawn)) return refused(`Tend's icon was not drawn for the phone: ${outputWords(drawn)}`)
   await withTendIcons(files, repo)
@@ -147,15 +168,21 @@ export const preparedProject = async (world: PhoneWorld, asked: PrepareAsked, si
 
 export const buildForSimulator = async (world: PhoneWorld, asked: BuildAsked): Promise<Built> => {
   const { repo } = asked
-  const prepared = await preparedProject(world, { repo, node: asked.node, pageBuiltBy: "run bun run build:phone-sim, which builds it first." }, { kind: "none" })
+  const xcodegen = await programOnPath(world, "xcodegen")
+  if (xcodegen === null) return refused(NO_XCODEGEN)
+  const prepared = await preparedProject(world, { repo, node: asked.node, pageBuiltBy: "run bun run build:phone-sim, which builds it first." }, { kind: "none" }, SIMULATOR_SURFACES)
   if (prepared.kind === "refused") return prepared
   const { conf, env, run } = prepared
+  const generated = await regenerated(world, xcodegen, repo, env)
+  if (!succeeded(generated)) return refused(`The Xcode project with Tend's widget, share sheet and push was not made: ${outputWords(generated)}`)
   const app = appOf(repo, conf)
   await world.files.remove(app)
   const built = await run(["ios", "build", "--debug", "--target", SIMULATOR_TARGET, "--ci"])
   if (!succeeded(built)) return refused(`The app did not build for the simulator: ${outputWords(built)}`)
   const wrong = await appRefusal(world, asked, { cwd: repo, app, conf, env }, { kind: "none" }, () => [])
-  return wrong ?? { kind: "built", app }
+  if (wrong !== null) return wrong
+  const missing = await builtSurfaceRefusals(world.files, app, SIMULATOR_SURFACES)
+  return missing.length === 0 ? { kind: "built", app } : refused(bulleted(`${app} is not what ${conf.name} needs`, missing))
 }
 
 export const bulleted = (why: string, refusals: readonly string[]): string => `${why}:\n${refusals.map((one) => `- ${one}`).join("\n")}`

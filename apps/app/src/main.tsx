@@ -1,7 +1,7 @@
 import "./design-system.css"
 import "@xterm/xterm/css/xterm.css"
 
-import { StrictMode, type ReactElement } from "react"
+import { StrictMode, useEffect, type ReactElement } from "react"
 import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 
@@ -23,6 +23,7 @@ import type { Every } from "./conversation/transcript"
 import type { FilePorts } from "./composer/attachments"
 import type { Stashes } from "./composer/stash"
 import { storedOver, type Stored } from "./stored/stored"
+import { reportActivity } from "./asks/activity"
 import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts"
 import { GardenApp } from "./garden-app"
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
@@ -124,7 +125,26 @@ const focus: WindowFocus = {
   },
 }
 
-const alertsOf = (notifier: Bindings["notifier"]): Alerts => (boardOfQuery(window.location.search) === null ? { kind: "main", notifier, focus } : { kind: "none" })
+function Activity({ client, kind }: { readonly client: Client; readonly kind: "window" | "phone" }) {
+  useEffect(() => reportActivity(window, clock, () => document.visibilityState === "visible" && document.hasFocus(), () => {
+    void client.call("person.activity", { kind }).catch((error: unknown) => console.error("Could not report activity", error))
+  }), [client, kind])
+  return null
+}
+
+const alertsOf = ({ notifier, client }: Bindings): Alerts => {
+  if (boardOfQuery(window.location.search) !== null) return { kind: "none" }
+  if (notifier === QUIET_NOTIFIER) return { kind: "main", notifier, focus }
+  return {
+    kind: "main", focus,
+    notifier: {
+      notify: async (note) => {
+        const presence = await client.call("person.activity", { kind: "check" })
+        if (!("active" in presence && presence.active)) await notifier.notify(note)
+      },
+    },
+  }
+}
 
 const files: FilePorts = {
   pick: () =>
@@ -171,30 +191,33 @@ const overlayShellWhile = (shell: Shell, signal: AbortSignal): OverlayShell => (
 const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
 const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, starts: StartNotes, updates: UpdatesPort | null, overlay: OverlaySwitch | null, reach: GardenReach, screens: Screens) => (
-  <GardenApp
-    stashes={stashes}
-    stored={storedOf(bindings.client)}
-    starts={starts}
-    client={bindings.client}
-    clock={clock}
-    every={every}
-    opening={opening}
-    viewer={viewer}
-    outside={bindings.outside}
-    leaves={leaves}
-    appearance={appearance}
-    ids={ids}
-    scroll={scroll}
-    visibility={visibility}
-    files={files}
-    reveal={bindings.reveal}
-    alerts={alertsOf(bindings.notifier)}
-    updates={updates}
-    overlay={overlay}
-    screens={screens}
-    reach={reach}
-    platform={platform}
-  />
+  <>
+    <Activity client={bindings.client} kind={reach.settings.kind === "own" ? "phone" : "window"} />
+    <GardenApp
+      stashes={stashes}
+      stored={storedOf(bindings.client)}
+      starts={starts}
+      client={bindings.client}
+      clock={clock}
+      every={every}
+      opening={opening}
+      viewer={viewer}
+      outside={bindings.outside}
+      leaves={leaves}
+      appearance={appearance}
+      ids={ids}
+      scroll={scroll}
+      visibility={visibility}
+      files={files}
+      reveal={bindings.reveal}
+      alerts={alertsOf(bindings)}
+      updates={updates}
+      overlay={overlay}
+      screens={screens}
+      reach={reach}
+      platform={platform}
+    />
+  </>
 )
 
 const isHotLink = (hot: unknown): hot is HotLink => typeof hot === "object" && hot !== null && "send" in hot && typeof hot.send === "function" && "on" in hot && typeof hot.on === "function"
@@ -249,7 +272,12 @@ const startOverlay = (shell: Shell): void => {
   startDrawn(
     startPorts,
     async (signal) => ({ appearance: await keptAppearance({ ...appearanceKept(client.call), ...paintedWhile(signal) }), starts: await startsKept }),
-    ({ appearance, starts }) => <OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} platform={platform} />,
+    ({ appearance, starts }) => (
+      <>
+        <Activity client={client} kind="window" />
+        <OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} platform={platform} />
+      </>
+    ),
   )
 }
 

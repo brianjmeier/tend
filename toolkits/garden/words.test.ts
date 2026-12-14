@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 
-import { tendGuidance } from "../../packages/programs/src/index"
 import { PROCEDURES, WHY_AT_MOST } from "../../packages/protocol/src/index"
 import board from "../board/index"
 import build from "../build/index"
@@ -26,9 +25,7 @@ const TOOLS = new Set([...SHIPPED.flatMap((toolkit) => Object.keys(toolkit.tools
 
 const named = (text: string): readonly string[] => [...text.matchAll(/`([a-z][a-z-]*)\.([a-zA-Z]+)`/g)].map((match) => `${match[1]}.${match[2]}`)
 
-const FIRST_WORDS = tendGuidance({ tools: ["files.give"], opening: { kind: "open" }, skills: [] }).items.join("\n")
-
-const TEXTS = [FIRST_WORDS, ...WORDS.map((one) => one.says), garden.tools.about.says, PROCEDURES["tendies.start"].tool.says, PROCEDURES["machines.held"].tool.says, garden.tools.peers.says, messages.tools.mail.says]
+const TEXTS = [...WORDS.map((one) => one.says), garden.tools.about.says, PROCEDURES["tendies.start"].tool.says, PROCEDURES["machines.held"].tool.says, garden.tools.peers.says, messages.tools.mail.says]
 
 describe("the texts a Tendy reads about Tend", () => {
   test("garden says to name a Tendy one starts for its work, since its garden goes by that name", () => {
@@ -62,7 +59,7 @@ describe("the texts a Tendy reads about Tend", () => {
   })
 
   test("the glossary holds the words a Tendy meets, and none a tool's own description already says", () => {
-    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "snooze", "Backyard", "board", "[tend selection]", "kit", "standing", "result", "memory", "ask", "mail", "role", "toolkit", "tool", "listener", "Automations", "settings", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
+    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "snooze", "Backyard", "board", "[tend selection]", "kit", "standing", "result", "memory", "ask", "mail", "brief", "role", "skill", "toolkit", "tool", "listener", "Automations", "settings", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
   })
 
   test("garden.about says when to call it and that a tool it names may not be the caller's", () => {

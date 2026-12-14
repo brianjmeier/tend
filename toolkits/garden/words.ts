@@ -40,7 +40,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "kit",
-    says: "Tend's composable OpenUI parts for `board.note` and `board.describe`: `Diagram` (with `Group`, `Node`, `Entity`, `TendyNode`, `Edge`, `Pin`), `Code`, `Compare`/`Side`, `Branches`/`Branch`, `Split`, `Stack`, `Tabs`, `Board`/`Column`, `Table`, `Graph`, `Explain`, `Reading`, `Meter`, `Badge`, and `Press`. Open the `visual-kit` skill or call `board.kit` for exact signatures and recipes.",
+    says: "Tend's composable OpenUI parts for `board.note` and `board.describe`: `Diagram` (with `Group`, `Node`, `Entity`, `TendyNode`, `Edge`, `Pin`), `Code`, `Compare`/`Side`, `Branches`/`Branch`, `Split`, `Stack`, `Tabs`, `Board`/`Column`, `Table`, `Graph`, `Explain`, `Reading`, `Meter`, `Badge`, and `Press`. Read the `visual-kit` skill or call `board.kit` for exact signatures and recipes.",
   },
   {
     word: "standing",
@@ -56,15 +56,23 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "ask",
-    says: "A question only the person can answer, raised with `messages.ask`. It shows on the boards as waiting on them, and the answer comes back to you as a message. An ask either blocks you or waits on an assumption you act on meanwhile.",
+    says: "A question only the person can answer. With `messages.ask`, choose `blocks` when the work needs their answer. If you go ahead, choose `assumption` and say what you are doing meanwhile. The person sees it on the board. A `lean` marks your recommendation. Their answer comes back as a message. Check what it changes in work you already did.",
   },
   {
     word: "mail",
     says: "Words from one Tendy to another, sent with `messages.mail`, never with your program's own messaging. The receiver is woken with them under \"Mail from\" and your name; nothing comes back unless it mails you. Tend's own notices (a comment on your page, a listener of yours) arrive the same way.",
   },
   {
+    word: "brief",
+    says: "The assignment you get when you start. It says what this work is for. Your role says how you work. When starting a Tendy with `garden.start`, begin its brief with the person's own words and preserve any point where they asked you to wait.",
+  },
+  {
     word: "role",
     says: "What a Tendy is for: a role fixes its tools, skills, listeners, board and folder. `garden.about` with \"you\" lists the roles you can start. A role can change in mid-conversation: by `tendy.takeRole` for yourself, `garden.changeRole` for a Tendy one level down, or the person. The Tendy keeps its conversation, its garden and the Tendies it started, is told who changed it, and starts its next turn with the new role's tools and skills, perhaps on another program. Nobody else is told: `garden.peers` shows the new role. Home's Tendy stays the Gardener.",
+  },
+  {
+    word: "skill",
+    says: "Instructions from your role or a toolkit. If you have a skill named `role`, read it before your first action. Your program lists the other skills. Their descriptions say when to read them. If your role has no program tools, Tend gives you the skills in full.",
   },
   {
     word: "toolkit",

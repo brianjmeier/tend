@@ -8,6 +8,7 @@ import { Steps } from "../../../../../../packages/kit/src/parts/steps/steps"
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
 import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark"
 import { cx } from "../../../kit/icons"
+import { usePhoneApp } from "../../../kit/offered"
 import { focusablesIn, trapTabKey } from "../../../kit/use-overlay-focus"
 import { useTimers } from "../../../kit/timers"
 import { printedFor } from "../../../shell/keys"
@@ -140,6 +141,7 @@ const goes = (event: MouseEvent<HTMLElement>): boolean => {
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const { side: shown, screen, turnSide, restSide } = useFrame()
   const { unfold, narrow } = useShellRoom()
+  const mobile = usePhoneApp()
   const laid = laidOut(shown, screen, narrow)
   const folded = useRef<HTMLDivElement | null>(null)
   const peeking = usePeek()
@@ -192,7 +194,14 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     peeking.drop()
     restSide("press")
   }
-  const press = (
+  const press = mobile && unfold !== null ? (
+    <div ref={folded} data-side-folded="" className={cx("flex w-full min-w-0 items-center gap-1", FOLDED_AT[shown])}>
+      <GlyphPress glyph="tree" words={props.name} keys={null} look="square" current={false} disabled={false} onPress={() => turnSide("press")} />
+      <div className="min-w-0 flex-1 text-accent-text">{held(props.children.filter(isMark))}</div>
+      {held(props.children.filter(isSteps))}
+      <PressShapeContext.Provider value="glyph">{held(props.children.filter(isJump))}</PressShapeContext.Provider>
+    </div>
+  ) : (
     <div ref={folded} data-side-folded="" className={cx("flex min-w-0 flex-wrap items-center gap-1.5", unfold === null && "flex-none p-2", FOLDED_AT[shown])}>
       <PressButton look="ghost" glyph="tree" word={props.name} onPress={() => turnSide("press")} />
       {unfold === null ? null : held(props.children.filter(isSteps))}
@@ -219,7 +228,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         ref={nav}
         aria-label={props.name}
         data-peek={peek}
-        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in", "text-ink", NAV_AT[laid])}
+        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in", "text-ink", NAV_AT[laid], mobile ? "gap-4! bg-surface! tablet:w-[272px] phone:rounded-r-[24px]" : "gap-3!")}
         onKeyDown={onKeyDown}
         onPointerEnter={peeking.stay}
         onPointerLeave={peeking.leave}
@@ -234,16 +243,18 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         }}
       >
         <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between gap-2 pr-2", HEAD_DOWN[screen], ROOM_START_IN_SIDE)}>
-          <div className="min-w-0">{held(props.children.filter(isMark))}</div>
+          <div className="min-w-0 text-accent-text">{held(props.children.filter(isMark))}</div>
           <div data-side-hide="" className="flex flex-none items-center gap-3">
-            {screen === "window" ? <GlyphPress glyph="tree" words={peek === "in" ? PIN : COLLAPSE} keys={SIDEBAR_KEY} look="square" current={false} disabled={false} onPress={collapse} /> : <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} />}
+            {mobile ? <GlyphPress glyph="x" words={HIDE} keys={null} look="square" current={false} disabled={false} onPress={() => turnSide("press")} /> : null}
+            {!mobile && screen === "window" ? <GlyphPress glyph="tree" words={peek === "in" ? PIN : COLLAPSE} keys={SIDEBAR_KEY} look="square" current={false} disabled={false} onPress={collapse} /> : null}
+            {!mobile && screen === "touch" ? <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} /> : null}
             {peek === "in" && props.children.some(isSteps) ? <PeekingSteps /> : null}
           </div>
         </div>
         {props.children.some(isJump) ? <div data-side-jump="" className="flex min-w-0 flex-none flex-col pr-2">{held(props.children.filter(isJump))}</div> : null}
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-2">{held(props.children.filter(inTheColumn)) ?? <Nothing />}</div>
         <div data-side-foot="" className={cx("mr-2 flex min-w-0 flex-col gap-1 border-t pt-2", "border-line")}>
-          <PressShapeContext.Provider value="glyph">{held(props.children.filter(isBar))}</PressShapeContext.Provider>
+          <PressShapeContext.Provider value={mobile ? "words" : "glyph"}>{held(props.children.filter(isBar))}</PressShapeContext.Provider>
         </div>
       </nav>
     </div>

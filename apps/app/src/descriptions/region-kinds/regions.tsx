@@ -35,8 +35,9 @@ import { LastHeard } from "../../kit/heard"
 import { cx, Icon } from "../../kit/icons"
 import { Loader } from "../../kit/loader"
 import { FOCUS_RING, pressClass, StateDot } from "../../kit/primitives"
-import { useOffered } from "../../kit/offered"
-import { boardIn, useLive } from "../live"
+import { useSeats } from "../seats"
+import { useOffered, usePhoneApp } from "../../kit/offered"
+import { boardIn, standingIn, useLive } from "../live"
 import { Tip } from "../../kit/tip"
 import { CommentablePage } from "../../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../../pages/shown"
@@ -452,7 +453,7 @@ function Folding({ label, rows, lines }: { readonly label: string; readonly rows
             <button
               type="button"
               aria-expanded={open}
-              className={cx("inline-flex h-6 cursor-pointer items-center gap-[6px] whitespace-nowrap rounded-press border border-transparent bg-transparent px-2 text-ui font-medium text-muted enabled:hover:bg-hover", FOCUS_RING)}
+              className={pressClass("ghost")}
               onClick={() => setOpen(!open)}
             >
               <Icon name="list" size={14} />
@@ -814,10 +815,33 @@ export const NOTHING_DRAWN = "Nothing is drawn on this board yet."
 
 const NOTHING_ON_IT = "Nothing is drawn on it yet."
 
+function PhoneBoardStatus() {
+  const live = useLive()
+  const { beside } = useSeats()
+  const details = standingIn(live, live.here)
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-3 rounded-card border border-line bg-surface p-4 shadow-card">
+      <div className="flex min-w-0 items-center gap-2 text-meta text-muted">
+        <Icon name="clock" size={16} />
+        <span className="min-w-0 wrap-anywhere">{details?.state}</span>
+      </div>
+      <p className="m-0 text-prose wrap-anywhere">{details?.standing || NOTHING_DRAWN}</p>
+      {beside.talk === null ? null : (
+        <button type="button" className={cx(pressClass("primary"), "w-full justify-center")} onClick={() => beside.open(live.here)}>
+          <Icon name="comment" size={17} />
+          Open conversation
+        </button>
+      )}
+    </div>
+  )
+}
+
 function NothingDrawn() {
   const offered = useOffered()
+  const mobile = usePhoneApp()
   const board = boardIn(useLive(), offered)
   if (offered.arrangeBoards && board !== null && board.regions.some((shown) => shown.proposals.length > 0)) return null
+  if (mobile) return <PhoneBoardStatus />
   return <p className="m-0 text-meta text-muted">{NOTHING_DRAWN}</p>
 }
 

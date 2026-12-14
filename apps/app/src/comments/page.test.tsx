@@ -644,7 +644,7 @@ describe("threads from the data", () => {
   })
 
   test("the heading counts nothing; resolved ones stay out of the flow and are listed in the Resolved fold with who resolved them", async () => {
-    const resolved = threadOf("th-done", on("ul:nth-of-type(1)", "Credits"), { resolved: { by: { kind: "tendy", tendy: OTTER }, at: "2026-11-11T11:25:00.000Z" } })
+    const resolved = threadOf("th-done", on("ul:nth-of-type(1)", "Credits"), { replies: [{ from: { kind: "tendy", tendy: OTTER }, at: "2026-11-11T11:24:00.000Z", body: "The same rule applies." }], resolved: { by: { kind: "tendy", tendy: OTTER }, at: "2026-11-11T11:25:00.000Z" } })
     const { region } = await mounted(markdown, [onEven, resolved, threadOf("th-page", { kind: "page" }, {})], DONE)
     expect(region().querySelector("header")!.textContent).not.toContain("open thread")
     expect(region().querySelector('[data-thread="th-done"]')).toBeNull()
@@ -654,6 +654,7 @@ describe("threads from the data", () => {
     fireEvent.click(fold)
     const row = region().querySelector('[data-resolved-thread="th-done"]') as HTMLElement
     expect(row.textContent).toContain("words of th-done")
+    expect(row.textContent).toContain("The same rule applies.")
     expect(row.textContent).toContain("Resolved by Willow at 11:25 AM")
     expect(within(row).getByRole("button", { name: "Reopen" })).toBeDefined()
   })

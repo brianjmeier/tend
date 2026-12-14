@@ -1,12 +1,13 @@
-import { openMenu } from "../../../../test-support/dom"
+import { frame, openMenu } from "../../../../test-support/dom"
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { AskId, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
-import { FIXTURE_AT, FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
+import { backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../../../packages/view/src/fake"
 import { GARDEN_IN_VIEW } from "../../live"
-import { portsFor, UNSCRIPTED, drawnWith } from "../../../../test-support/descriptions/ports"
+import { portsFor, UNSCRIPTED, drawnWith, windowFactsOn } from "../../../../test-support/descriptions/ports"
+import { windowOf } from "../../window"
 import { drawnLive, drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
@@ -23,6 +24,7 @@ const levels = (view: View) => tree(view).getAllByRole("treeitem").map((item) =>
 
 test("Gardens is a tree: Home first, each garden directly under Home a heading with what grows inside it beneath, and a press steps in", () => {
   const { view, seen } = drawnLive(GARDENS, fixture())
+  expect(tree(view).getByRole("treeitem", { name: "Moss" }).querySelector("[data-garden-role]")?.textContent).toBe("Builder")
   expect(levels(view)).toEqual([
     ["t-juniper", "1"],
     ["t-moss", "2"],
@@ -177,7 +179,7 @@ test("a garden's ⋯ menu offers what the app's tree offers, and acts through th
   const { view, seen } = drawnLive(GARDENS, fixture())
   const moss = tree(view).getByRole("treeitem", { name: "Moss" })
   await act(async () => openMenu(within(moss).getByRole("button", { name: "More: Moss" })))
-  expect(view.getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["Open terminal", "RenameR", expect.stringMatching(/^Role/), expect.stringMatching(/^Grows in/), "Move down", "Start over", "Archive"])
+  expect(view.getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["Open terminal", "RenameR", expect.stringMatching(/^Role/), expect.stringMatching(/^Grows in/), "Move down", "Snooze", "Start over", "Archive"])
   await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Rename" })))
   expect(seen.acts).toEqual([{ kind: "rename", tendy: at("t-moss"), spot: "side:t-moss" }])
   expect(within(tree(view).getByRole("treeitem", { name: "Home" })).queryByRole("button", { name: /^More: / })).toBeNull()
@@ -432,4 +434,148 @@ test("a garden row's fold arrow and its More press each say their whole name in 
     await act(async () => void fireEvent.blur(press))
   }
   expect([tips, [fold, more].map((press) => press.hasAttribute("title")), more.querySelector("svg")?.getAttribute("width")]).toEqual([[fold.getAttribute("aria-label"), "More: Moss"], [false, false], "14"])
+})
+
+const rowsOf = (view: View) => tree(view).getAllByRole("treeitem").map((item) => [item.dataset.garden, item.getAttribute("aria-level"), item.querySelector("[data-row-wakes]")?.textContent ?? null])
+
+const unfolded = (view: View, ...names: readonly (RegExp | string)[]) => {
+  for (const name of names) fireEvent.keyDown(tree(view).getByRole("treeitem", { name }), { key: "ArrowRight" })
+}
+
+test("each Backyard stands after the whole tree, folded at first, a second machine's named for its machine, and holds its gardens soonest wake first, with no time on a garden snoozed inside another", () => {
+  const { view } = drawnLive(GARDENS, backyardsFixture())
+  expect(rowsOf(view).slice(-2)).toEqual([
+    ["t-backyard", "2", null],
+    ["t-backyard-devbox", "2", null],
+  ])
+  expect(tree(view).getByRole("treeitem", { name: "Backyard · devbox" }).getAttribute("aria-expanded")).toBe("false")
+  unfolded(view, "Backyard", "Backyard · devbox", /^Rowan/)
+  expect(rowsOf(view)).toEqual([
+    ["t-juniper", "1", null],
+    ["t-moss", "2", null],
+    ["t-tidal-wren", "3", null],
+    ["t-dusk-otter", "3", null],
+    ["t-reed", "3", null],
+    ["t-backyard", "2", null],
+    ["t-quiet-heron", "3", "Fri 9:00"],
+    ["t-calm-moth", "4", null],
+    ["t-fern", "3", "25 Nov 9:00"],
+    ["t-backyard-devbox", "2", null],
+    ["t-ember", "3", "27 Nov 9:00"],
+  ])
+  expect(tree(view).getByRole("treeitem", { name: /^Rowan/ }).getAttribute("aria-label")).toBe("Rowan, waits for the wake, wakes Fri 9:00")
+})
+
+test("the keys walk from the tree into a Backyard: down reaches it, right unfolds it and steps onto the first garden in it, and Enter opens that garden", () => {
+  const { view, seen } = drawnLive(GARDENS, backyardsFixture())
+  const item = (name: RegExp | string) => tree(view).getByRole("treeitem", { name })
+  act(() => item(/^Thistle/).focus())
+  fireEvent.keyDown(item(/^Thistle/), { key: "ArrowDown" })
+  expect(document.activeElement).toBe(item("Backyard"))
+  fireEvent.keyDown(item("Backyard"), { key: "ArrowRight" })
+  fireEvent.keyDown(item("Backyard"), { key: "ArrowRight" })
+  expect(document.activeElement).toBe(item(/^Rowan/))
+  fireEvent.keyDown(item(/^Rowan/), { key: "Enter" })
+  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: at("t-quiet-heron") } }])
+})
+
+test("a Backyard stands outside the order of the gardens: its row cannot be dragged, a row dropped on its edge is snoozed, never placed after it, and Move down passes it by", async () => {
+  const { view, seen } = drawnLive(GARDENS, snoozedFixture())
+  await dragged(view, "Backyard", "Moss", MIDDLE)
+  await dragged(view, "Fern", "Backyard", BOTTOM)
+  expect([seen.acts, view.getByRole("alertdialog", { name: "Snooze Fern until…" }) !== null]).toEqual([[], true])
+  await act(async () => fireEvent.click(view.getByRole("button", { name: "Cancel" })))
+  const menu = async (name: RegExp | string) => {
+    await act(async () => openMenu(within(tree(view).getByRole("treeitem", { name })).getByRole("button", { name: /^More: / })))
+    return view.getAllByRole("menuitem").map((one) => one.textContent)
+  }
+  expect(await menu("Fern")).not.toContain("Move down")
+  await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Start over" })))
+  await menu("Moss")
+  await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Move down" })))
+  expect(seen.acts).toEqual([
+    { kind: "restart", tendy: at("t-fern") },
+    { kind: "order", tendy: at("t-moss"), after: at("t-fern") },
+  ])
+})
+
+const opened = async (view: View, row: RegExp | string, item: RegExp | string) => {
+  await act(async () => {
+    openMenu(within(tree(view).getByRole("treeitem", { name: row })).getByRole("button", { name: /^More: / }))
+    await frame()
+  })
+  await act(async () => {
+    fireEvent.click(view.getByRole("menuitem", { name: item }))
+    await frame()
+    await frame()
+  })
+}
+
+test("a garden's menu snoozes it until a preset, each with the time it lands on, and the press sends the preset, not a time", async () => {
+  const { view, seen } = drawnLive(GARDENS, backyardsFixture())
+  await opened(view, "Moss", "Snooze")
+  const presets = within(view.getByRole("menu", { name: "Snooze" })).getAllByRole("menuitem")
+  expect(presets.map((one) => one.textContent)).toEqual(["Later today18:00", "Tomorrow morningThu 9:00", "Next MondayMon 9:00", "In a week18 Nov 11:30", "Pick a date…"])
+  await act(async () => fireEvent.click(presets[1]!))
+  expect(seen.acts).toEqual([{ kind: "snooze", tendy: at("t-moss"), until: { kind: "preset", preset: "tomorrowMorning" } }])
+})
+
+test("a snoozed garden's menu wakes it now or sets a new end, and the Backyard's own menu offers nothing that moves, renames, snoozes or ends it", async () => {
+  const { view, seen } = drawnLive(GARDENS, backyardsFixture())
+  unfolded(view, "Backyard")
+  await opened(view, /^Fern/, "Wake now")
+  await opened(view, /^Fern/, "Snooze until")
+  await act(async () => fireEvent.click(within(view.getByRole("menu", { name: "Snooze until" })).getByRole("menuitem", { name: /^In a week/ })))
+  expect(seen.acts).toEqual([
+    { kind: "snooze", tendy: at("t-fern"), until: { kind: "awake" } },
+    { kind: "snooze", tendy: at("t-fern"), until: { kind: "preset", preset: "inAWeek" } },
+  ])
+  await act(async () => openMenu(within(tree(view).getByRole("treeitem", { name: "Backyard" })).getByRole("button", { name: /^More: / })))
+  expect(view.getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["Open terminal", "Start over"])
+})
+
+test("Pick a date opens a moment in the person's zone, and Snooze stays off until one is picked", async () => {
+  const recorded = recordedPresses(UNSCRIPTED)
+  const seen = { acts: recorded.seen }
+  const window = windowOf({ ...windowFactsOn(UNSCRIPTED, []), viewer: { timeZone: "America/New_York", locale: "en-US" } })
+  const data = backyardsFixture()
+  const view = drawnWith(GARDENS, { ...portsFor({ data, now: FIXTURE_NOW, here: at("t-juniper"), inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window })
+  await opened(view, "Moss", "Snooze")
+  await act(async () => fireEvent.click(within(view.getByRole("menu", { name: "Snooze" })).getByRole("menuitem", { name: "Pick a date…" })))
+  const dialog = view.getByRole("alertdialog", { name: "Snooze Moss until…" })
+  const snooze = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Snooze" })
+  expect(snooze.disabled).toBe(true)
+  fireEvent.change(within(dialog).getByLabelText("Pick a date", { selector: "input" }), { target: { value: "2026-12-01T08:30" } })
+  await act(async () => fireEvent.click(snooze))
+  expect(seen.acts).toEqual([{ kind: "snooze", tendy: at("t-moss"), until: { kind: "at", at: "2026-12-01T13:30:00.000Z" } }])
+})
+
+test("a garden dropped on its machine's Backyard is offered the presets in place of a reason, and one press snoozes it", async () => {
+  const { view, seen } = drawnLive(GARDENS, backyardsFixture())
+  await dragged(view, "Moss", "Backyard · devbox", MIDDLE)
+  expect(view.queryByRole("alertdialog")).toBeNull()
+  await dragged(view, "Moss", "Backyard", MIDDLE)
+  const dialog = view.getByRole("alertdialog", { name: "Snooze Moss until…" })
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Next Monday/ })))
+  expect([seen.acts, view.queryByRole("alertdialog")]).toEqual([[{ kind: "snooze", tendy: at("t-moss"), until: { kind: "preset", preset: "nextMonday" } }], null])
+})
+
+test("a snoozed garden dragged out of the Backyard onto a garden wakes it and asks why it moves there; it can be dropped on no garden in a Backyard", async () => {
+  const { view, seen } = drawnLive(GARDENS, backyardsFixture())
+  unfolded(view, "Backyard", /^Rowan/)
+  await dragged(view, /^Fern/, /^Maple/, MIDDLE)
+  expect(view.queryByRole("alertdialog")).toBeNull()
+  await dragged(view, /^Fern/, "Moss", MIDDLE)
+  await answered(view, "Wake Fern and move it into Moss?", "the rounding work is back", "Wake and move")
+  expect(seen.acts).toEqual([{ kind: "wakeInto", tendy: at("t-fern"), parent: at("t-moss"), why: "the rounding work is back" }])
+})
+
+test("Grows in offers no Backyard and no garden asleep in one, and a garden snoozed inside another offers no move at all", async () => {
+  const { view } = drawnLive(GARDENS, backyardsFixture())
+  await opened(view, /^Linden/, /^Grows in/)
+  expect(within(view.getByRole("dialog", { name: "Move Linden into…" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["Home", "Moss", "Willow", "Thistle"])
+  await act(async () => fireEvent.keyDown(within(view.getByRole("dialog")).getByRole("combobox"), { key: "Escape" }))
+  unfolded(view, "Backyard", /^Rowan/)
+  await act(async () => openMenu(within(tree(view).getByRole("treeitem", { name: /^Maple/ })).getByRole("button", { name: /^More: / })))
+  expect(view.getAllByRole("menuitem").map((one) => one.textContent).filter((one) => /^(Grows in|Move)/.test(one ?? ""))).toEqual([])
 })

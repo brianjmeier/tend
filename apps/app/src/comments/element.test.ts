@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { QUOTE_CHARS, type On } from "../../../../packages/protocol/src/index"
+import { selectedSpot } from "./frame-words"
 import { blocksOf } from "./blocks"
 import { onAt, placeIn, placeOn, quoteOf } from "./element"
 
@@ -78,4 +79,18 @@ describe("an element of a card", () => {
     const quoted = placeIn(held, element("", "Ship it?"))
     expect([marked.kind === "element" ? marked.element.getAttribute("data-comment-element") : null, quoted.kind === "element" ? quoted.element.tagName : null]).toEqual(["option Yes of question 1", "P"])
   })
+})
+
+test("a selection in an HTML drawing keeps the words and the relative point, including after zoom", () => {
+  const spot = selectedSpot("  invoice   lines   ", { left: 120, bottom: 90 }, { width: 600, height: 240 })
+  expect(spot).toEqual({ kind: "spot", words: "invoice lines", heading: "", x: 20, y: 37.5 })
+})
+
+test("a card label outside a paragraph takes a quote and the pin returns to that label", () => {
+  const held = card("<div><span>Budget for April</span></div>")
+  const label = held.querySelector("span")!
+  const picked = onAt(held, label.firstChild!, "April", ":scope")
+  expect(picked).toEqual(element(":scope > div:nth-of-type(1) > span:nth-of-type(1)", "April"))
+  const placed = placeIn(held, picked)
+  expect(placed.kind === "element" && placed.element === label).toBe(true)
 })

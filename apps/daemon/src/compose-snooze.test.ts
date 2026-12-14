@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { json, PERSON_ZONE, RoleId, untilOf, type Json, type TendyId, type TendyLine } from "../../../packages/protocol/src/index"
+import { A_FREE_TURN, json, PERSON_ZONE, RoleId, untilOf, wokeKey, type Ask, type At, type Json, type TendyId, type TendyLine } from "../../../packages/protocol/src/index"
+import { realWorld } from "../../../packages/world/src/real"
+import { openWriter } from "./state/index"
+import { WOKEN, wokenPart } from "./tendies/snoozes"
 import { nowAt } from "../../../packages/world/src/index"
 import { NONE } from "../../../packages/programs/src/index"
 import { done } from "../../../packages/tend/src/answers"
 import { backyardStaysWords, BACKYARD_ROLE_WORDS, intoBackyardWords, snoozedWithMovesWords } from "./tendies/index"
 import { openAgainWords } from "./tendies/forks"
-import { awakeWords, wakesWithWords, insideWords, lateWords, nestedWords, newEndFyi, snoozedFyi, wokeFyi } from "./snoozes/index"
-import { answerCard, cutOff, leapedUntil, shelfAsk, buildersAtHome, buildersOn, cleanupScratch, doneWith, firstData, realRolesCode, scratch, farBuilder, homeTendyIn, kindOfBody, launched, linesOf, linkedPair, listedOf, proposalsOf, refusedWhy, rowsOf, rpc, rpcAnswer, sayOf, SHED, startUnder, tendyToken, until, type Builders, type Daemon } from "./test-support/compose-harness"
+import { awakeWords, backInWords, grewEndedWords, wakesWithWords, insideWords, lateWords, nestedWords, newEndFyi, snoozedFyi, wokeFyi } from "./snoozes/index"
+import { answerCard, cutOff, leapedUntil, shelfAsk, buildersAtHome, buildersOn, cleanupScratch, doneWith, firstData, realRolesCode, scratch, farBuilder, homeTendyIn, kindOfBody, launched, linesOf, linkedPair, listedOf, proposalsOf, refusedWhy, rowsOf, rpc, rpcAnswer, sayOf, SHED, startUnder, tendyToken, until, type Builders, type Daemon, type Posted } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -379,6 +382,55 @@ describe("a proposal answered late, and the Backyard's role", () => {
   })
 })
 
+type OneAtOnce = { readonly daemon: Builders; readonly mail: (to: TendyId, body: string) => Promise<Json>; readonly b: TendyId; readonly g: TendyId }
+
+const twoSleepersOneAtOnce = async (snoozedUntil: Json): Promise<OneAtOnce> => {
+  const daemon = await buildersAtHome()
+  await inUtc(daemon)
+  expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "snooze.atOnce", path: [], value: "1" })).body)).toBe("done")
+  const byHome = await tokenOf(daemon, daemon.home)
+  const m = await startUnder(daemon, "builder", daemon.home)
+  await snooze(daemon, m, snoozedUntil)
+  const b = await startUnder(daemon, "builder", m)
+  const g = await startUnder(daemon, "builder", m)
+  return { daemon, mail: (to, body) => rpcAnswer(daemon, "tools.call", byHome, { call: "messages.mail", input: { to, body } }), b, g }
+}
+
+const stateReaches = (daemon: Daemon, tendy: TendyId, kind: string): Promise<Json> => until(async () => (await rpc(daemon, "tendies.state", daemon.app, { tendy })).body, (state) => (state as { readonly kind: string }).kind === kind)
+
+describe("a snoozed garden waits for a free turn", () => {
+  test("with Home's snoozed turns at once set to 1, mail to a second sleeper waits for a free turn and starts when the first turn ends", async () => {
+    const { daemon, mail, b, g } = await twoSleepersOneAtOnce(LATER_TODAY)
+    daemon.program.play([{ kind: "pause" }, { kind: "say", text: "the shelf is tidy" }])
+    await mail(b, "tidy the shelf")
+    await stateReaches(daemon, b, "working")
+    daemon.program.play([{ kind: "say", text: "the jars are sorted" }])
+    await mail(g, "sort the jars")
+    const waiting = await stateReaches(daemon, g, "waits")
+    daemon.program.carryOn()
+    const rows = await until(() => rowsOf(daemon, g), (seen) => seen.some((row) => row.kind === "agent" && row.words === "the jars are sorted"))
+    await daemon.stop()
+    expect([waiting, rows.some((row) => row.kind === "agent")]).toEqual([{ kind: "waits", forStep: A_FREE_TURN }, true])
+  })
+})
+
+describe("a snoozed garden's held turns as Tend starts again", () => {
+  test("mail held for a free turn when Tend stopped starts as it starts again, with nothing else running", async () => {
+    const { daemon, mail, b, g } = await twoSleepersOneAtOnce(TOMORROW)
+    daemon.program.play([{ kind: "pause" }])
+    await mail(b, "tidy the shelf")
+    await stateReaches(daemon, b, "working")
+    await mail(g, "sort the jars")
+    await stateReaches(daemon, g, "waits")
+    await daemon.stop()
+    const again = await daemon.restart()
+    again.program.play([{ kind: "say", text: "the jars are sorted" }])
+    const rows = await until(() => rowsOf(again, g), (seen) => seen.some((row) => row.kind === "agent" && row.words === "the jars are sorted"))
+    await again.stop()
+    expect(rows.filter((row) => row.kind === "mail" && row.words === "sort the jars").length).toBe(1)
+  })
+})
+
 describe("a garden on another machine", () => {
   test("the zone the page tells the machine you sit at reaches the devbox, so a devbox garden's tomorrow morning is the person's", async () => {
     const pair = await linkedPair("yolo")
@@ -421,5 +473,116 @@ describe("a garden on another machine", () => {
     expect(kindOfBody(snoozed)).toBe("done")
     expect(asleep.find((one) => one.id === parentIn(asleep, far))).toMatchObject({ name: "Backyard", machine: "devbox", parent: home })
     expect([woke, parentIn(awake, far)]).toEqual([{ kind: "done", done: { woken: home } }, home])
+  })
+})
+
+const askOf = (key: string, wait: Json): Json => ({ argument: { kind: "none" }, key, holdsUp: "the shelf going out", answerWithinMinutes: 60, context: "shipping the shelf", questions: [{ question: `${key}?`, options: [{ label: "Yes", consequence: "it goes", lean: true }] }], wait })
+
+const ALONE = { kind: "assumption", assumption: "it ships tonight" } as const
+
+const BLOCKS = { kind: "blocks" } as const
+
+const noticesOf = async (daemon: Daemon, garden: TendyId): Promise<readonly Ask[]> => (await firstData(daemon)).data.asks.filter((one) => one.from === garden && one.key?.startsWith("snooze-") === true)
+
+const noticed = (daemon: Daemon, garden: TendyId, count: number): Promise<readonly Ask[]> => until(() => noticesOf(daemon, garden), (seen) => seen.length >= count)
+
+const keptWoken = async (daemon: Posted, g: TendyId, m: TendyId, id: string): Promise<void> => {
+  const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test")
+  if (opened.kind !== "opened") throw new Error("the state did not open")
+  const at = new Date(daemon.clock.now()).toISOString() as At
+  await opened.writer.commit(() => new Map([[WOKEN, wokenPart([{ grown: g, id, until: at, woke: at, why: "asked", alone: 1, waiting: 0, parent: m, after: null, grewIn: m }])]]))
+  await opened.writer.close()
+}
+
+describe("the wake notice", () => {
+  test("two decisions made alone and one question waiting inside G give one notice on G when it wakes, a reminder that says where it went back to and leans on no option, since no Tendy wrote it", async () => {
+    const { daemon, m, b, g } = await threeUnderM()
+    const t = await startUnder(daemon, "builder", g)
+    const [byG, byT] = [await tokenOf(daemon, g), await tokenOf(daemon, t)]
+    await rpcAnswer(daemon, "tools.call", byT, { call: "messages.ask", input: askOf("before", ALONE) })
+    daemon.clock.advance(60_000)
+    await snooze(daemon, g, TOMORROW)
+    for (const [token, key, wait] of [[byG, "lamp", ALONE], [byT, "jars", ALONE], [byT, "lid", BLOCKS]] as const) await rpcAnswer(daemon, "tools.call", token, { call: "messages.ask", input: askOf(key, wait) })
+    await snooze(daemon, g, AWAKE)
+    const notices = await noticed(daemon, g, 1)
+    const lines = await linesOf(daemon)
+    const named = (id: TendyId): string => lines.find((one) => one.id === id)!.name
+    await daemon.stop()
+    expect(notices.map((one) => [one.key?.endsWith("-woke"), one.questions.map((question) => [question.question, question.options.map((option) => [option.label, option.lean])])])).toEqual([[true, [["Back from the Backyard: 2 decisions made alone, 1 question waiting.", [["Noted", false]]]]]])
+    expect([notices[0]?.context, notices[0]?.wait, notices[0]?.askedBy]).toEqual([backInWords(named(m), named(b)), { kind: "nothing" }, "reminder"])
+  })
+
+  test("a question that blocked before the snooze and that G went ahead on while it slept counts as a decision made alone", async () => {
+    const { daemon, g } = await threeUnderM()
+    const byG = await tokenOf(daemon, g)
+    await rpcAnswer(daemon, "tools.call", byG, { call: "messages.ask", input: askOf("lamp", BLOCKS) })
+    daemon.clock.advance(60_000)
+    await snooze(daemon, g, TOMORROW)
+    await rpc(daemon, "tools.call", byG, { call: "messages.revise", input: { ...(askOf("lamp", ALONE) as Record<string, Json>), change: "it ships tonight unless told otherwise" } })
+    await snooze(daemon, g, AWAKE)
+    const [notice] = await noticed(daemon, g, 1)
+    await daemon.stop()
+    expect(notice?.questions[0]?.question).toBe("Back from the Backyard: 1 decision made alone, no questions waiting.")
+  })
+
+  test("F, snoozed inside G, that wakes back inside G while G still sleeps raises no notice of its own, and G's wake raises one that counts F's question", async () => {
+    const { daemon, g } = await threeUnderM()
+    const f = await startUnder(daemon, "builder", g)
+    const byF = await tokenOf(daemon, f)
+    await snooze(daemon, f, LATER_TODAY)
+    await snooze(daemon, g, TOMORROW)
+    await rpcAnswer(daemon, "tools.call", byF, { call: "messages.ask", input: askOf("lid", BLOCKS) })
+    daemon.clock.advance(9 * HOUR_MS)
+    await wokenBack(daemon, f, g)
+    const whileAsleep = await noticesOf(daemon, f)
+    await snooze(daemon, g, AWAKE)
+    const [notice] = await noticed(daemon, g, 1)
+    const fromF = await noticesOf(daemon, f)
+    await daemon.stop()
+    expect([whileAsleep, fromF]).toEqual([[], []])
+    expect(notice?.questions[0]?.question).toBe("Back from the Backyard: no decisions made alone, 1 question waiting.")
+  })
+
+  test("with the garden G grew in ended, the notice says so and where it went instead", async () => {
+    const { daemon, m, b, g, c } = await threeUnderM()
+    const d = await startUnder(daemon, "builder", daemon.home)
+    await snooze(daemon, g, LATER_TODAY)
+    const named = new Map((await linesOf(daemon)).map((one) => [one.id, one.name]))
+    for (const one of [b, c, m]) expect(kindOfBody((await rpc(daemon, "tendies.end", daemon.app, { tendy: one, why: "done" })).body)).toBe("done")
+    daemon.clock.advance(9 * HOUR_MS)
+    const [notice] = await noticed(daemon, g, 1)
+    await daemon.stop()
+    expect(notice?.questions[0]?.question).toBe("Back from the Backyard: no decisions made alone, no questions waiting.")
+    expect(notice?.context).toBe(grewEndedWords(named.get(m)!, "Home", named.get(d)!))
+  })
+
+  test("a wake that came late while Tend was down says so on its notice", async () => {
+    const { daemon, g } = await threeUnderM()
+    await snooze(daemon, g, LATER_TODAY)
+    await daemon.stop()
+    daemon.clock.hold(10 * HOUR_MS)
+    const again = await daemon.restart()
+    const [notice] = await noticed(again, g, 1)
+    await again.stop()
+    expect(notice?.context).toEndWith(lateWords("19:00", "18:00", true))
+  })
+
+  test("a crash after the wake's commit raises its notice as Tend starts, and a crash after the notice raises no second one", async () => {
+    const { daemon, m, g } = await threeUnderM()
+    await snooze(daemon, g, LATER_TODAY)
+    await snooze(daemon, g, AWAKE)
+    const first = await noticed(daemon, g, 1)
+    await daemon.stop()
+    await keptWoken(daemon, g, m, "s-cut")
+    const again = await daemon.restart()
+    const raised = await noticed(again, g, 2)
+    await again.stop()
+    await keptWoken(again, g, m, "s-cut")
+    const third = await again.restart()
+    const kept = await noticesOf(third, g)
+    await third.stop()
+    expect(first.map((one) => one.key)).toHaveLength(1)
+    expect(raised.map((one) => one.key)).toEqual([first[0]!.key, wokeKey("s-cut")])
+    expect(kept.map((one) => one.key)).toEqual([first[0]!.key, wokeKey("s-cut")])
   })
 })

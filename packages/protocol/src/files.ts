@@ -67,6 +67,20 @@ export type Discarded = { readonly kind: "discarded" } | { readonly kind: "refus
 
 export const fileDiscarded = union<Discarded>({ discarded: {}, refused: { refusal } })
 
+export const SHARED_BYTES = 64 * 1024 * 1024
+
+export const SHARED_TOO_LARGE = `What the person shares from their phone is at most ${SHARED_BYTES} bytes in all.`
+
+export const shareStart = struct<FileFacts>({ name: text, mimeType: text, sizeBytes: refined(whole, (size) => (size <= SHARED_BYTES ? null : SHARED_TOO_LARGE)) })
+
+export type SharePiece = { readonly upload: UploadId; readonly offset: number; readonly data: string }
+
+export const sharePiece = struct<SharePiece>({ upload: UploadId, offset: whole, data: piece })
+
+export type ShareUpload = { readonly upload: UploadId }
+
+export const shareUpload = struct<ShareUpload>({ upload: UploadId })
+
 export type Returned = { readonly words: string; readonly files: readonly KeptFile[] }
 
 export const returned = struct<Returned>({ words: text, files: list(keptFile) })

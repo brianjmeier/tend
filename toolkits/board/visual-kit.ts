@@ -117,8 +117,6 @@ export const kitReferenceFor = (topic: KitTopic): string => {
 
 const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 
-The board is the primary communication surface in Tend. Whenever you explain a software system, compare designs, walk through code, or summarize what is going on with work, compose it in \`board.note\` first — without waiting to be asked — then write 1 to 2 short lines in chat pointing to it.
-
 ## Pick the right composition (by what the person asks)
 
 - **"How does X work?" / "walk me through…" / "what talks to what?"** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`
@@ -143,7 +141,7 @@ ${kitReferenceFor("all")}`
 
 export const VISUAL_KIT_SKILL = {
   name: "visual-kit",
-  description: 'How to compose visual boards with `board.note`: `Diagram` for flows/ERDs/modules, `Code`+`Split` for diffs/pseudocode, `Compare` for before/after, `Branches` for weighing options/trade-offs ("X or Y?") or versions (not `Explain`), and live work status. Open before your first `board.note` call.',
+  description: "Read before composing your first board. Show explanations, comparisons and progress on the board before replying in chat. Includes OpenUI layouts and examples.",
   body: SKILL_BODY,
   withTools: ["note", "describe"] as readonly string[],
 }

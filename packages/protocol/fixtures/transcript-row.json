@@ -393,5 +393,22 @@
         }
       }
     ]
+  },
+  {
+    "kind": "mail",
+    "from": {
+      "kind": "tend"
+    },
+    "words": "A photo from the phone.",
+    "about": {
+      "kind": "shared",
+      "files": [
+        {
+          "name": "photo.jpg",
+          "mimeType": "image/jpeg",
+          "sizeBytes": 20
+        }
+      ]
+    }
   }
 ]

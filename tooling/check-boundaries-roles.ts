@@ -108,6 +108,7 @@ const importedAs = (syntax: ts.SourceFile, local: string): Imported | null => {
 }
 
 const wordsOf = async (sources: Sources, source: Source, node: ts.Expression, seen: Set<string>): Promise<readonly Said[]> => {
+  if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) return wordsOf(sources, source, node.expression, seen)
   const key = `${source.path}#${node.pos}`
   if (seen.has(key)) return []
   seen.add(key)
@@ -128,6 +129,11 @@ const wordsOf = async (sources: Sources, source: Source, node: ts.Expression, se
     const imported = importedAs(source.syntax, node.expression.text)
     return imported === null || imported.name !== null ? [] : fromModule(imported.specifier, node.name.text)
   }
+  if (ts.isArrayLiteralExpression(node)) return (await Promise.all(node.elements.map((element) => wordsOf(sources, source, element, seen)))).flat()
+  if (ts.isObjectLiteralExpression(node)) {
+    const fields = ["description", "body"].map((field) => propertyOf(node, field)).filter((field) => field !== null)
+    return (await Promise.all(fields.map((field) => wordsOf(sources, source, field, seen)))).flat()
+  }
   if (ts.isTemplateExpression(node)) {
     const spans = await Promise.all(node.templateSpans.map((span) => wordsOf(sources, source, span.expression, seen)))
     return [{ source, node }, ...spans.flat()]
@@ -141,11 +147,7 @@ const declaredRole = (syntax: ts.SourceFile): Declared | null => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "defineRole" && node.arguments[0] !== undefined && ts.isObjectLiteralExpression(node.arguments[0])) {
       const literal = node.arguments[0]
       const skills = propertyOf(literal, "skills")
-      const said = skills !== null && ts.isArrayLiteralExpression(skills) ? skills.elements.flatMap((skill) => (ts.isObjectLiteralExpression(skill) ? ["description", "body"].flatMap((field) => {
-        const value = propertyOf(skill, field)
-        return value === null ? [] : [value]
-      }) : [])) : []
-      found = { tools: stringsOf(propertyOf(literal, "tools")), carries: stringsOf(propertyOf(literal, "carries")), words: said }
+      found = { tools: stringsOf(propertyOf(literal, "tools")), carries: stringsOf(propertyOf(literal, "carries")), words: skills === null ? [] : [skills] }
     }
     ts.forEachChild(node, visit)
   }

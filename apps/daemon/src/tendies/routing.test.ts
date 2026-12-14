@@ -69,7 +69,7 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const store = heldWriter(opened.writer)
   const choices = models({ world: fake.world, writer: store.writer, ladders: () => items, gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, banned: () => [], credentials: () => credentials, listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
-  const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, async () => null, { forking: () => false, signedOut: (on) => choices.signedOut(accountOf(on)), waitsFor:(tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
+  const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, async () => null, { forking: () => false, signedOut: (on) => choices.signedOut(accountOf(on)), paced: () => false, waitsFor:(tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())

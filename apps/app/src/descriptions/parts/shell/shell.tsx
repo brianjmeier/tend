@@ -6,6 +6,7 @@ import { Outlet } from "../../../../../../packages/kit/src/parts/outlet/outlet"
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
 import { Shell } from "../../../../../../packages/kit/src/parts/shell/shell"
 import { cx } from "../../../kit/icons"
+import { usePhoneApp } from "../../../kit/offered"
 import { useScroll } from "../../../transcript/scroll"
 import { DRAGS, ROOM_DOWN, ROOM_START } from "../../../window-room"
 import { useFrame, type FrameScreen, type Side } from "../../frame-state"
@@ -48,6 +49,7 @@ function Framed({ side, top, crumbs, body, foot, over, toast }: { readonly side:
   const [narrow, setNarrow] = useState(false)
   const shellRoom = useMemo(() => ({ unfold, narrow }), [unfold, narrow])
   const { side: shown, restSide } = useFrame()
+  const mobile = usePhoneApp()
   const scroll = useScroll()
   const room = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
@@ -69,14 +71,14 @@ function Framed({ side, top, crumbs, body, foot, over, toast }: { readonly side:
             </div>
           </ShellRoomHeld.Provider>
         <div data-shell-column="" data-tauri-drag-region="" className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col bg-chrome">
-              <div data-shell-top="" data-ground="chrome" data-tauri-drag-region={DRAGS} className={cx("min-w-0 items-center gap-2 pr-1.5 @max-[720px]/shell:flex-wrap @max-[720px]/shell:gap-1.5", ROOM_DOWN, ROOM_START, top.at)}>
-              <div ref={setUnfold} data-shell-unfold="" className="flex min-w-0 empty:hidden" />
-              <div className="flex min-w-0 flex-1 flex-col gap-1 @max-[720px]/shell:contents">{top.bars}</div>
+              <div data-shell-top="" data-ground="chrome" data-tauri-drag-region={DRAGS} className={cx("min-w-0 items-center gap-2 pr-1.5 @max-[720px]/shell:flex-wrap @max-[720px]/shell:gap-1.5", ROOM_DOWN, ROOM_START, top.at, mobile && "min-h-14! border-b border-line px-3! phone:py-1 [&_[data-glyph]]:size-5 [&_[data-pane-steps]_button[aria-disabled=true]]:hidden")}>
+              <div ref={setUnfold} data-shell-unfold="" className={cx("flex min-w-0 empty:hidden", mobile && "flex-1")} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1 empty:hidden @max-[720px]/shell:contents">{top.bars}</div>
             </div>
-            <div data-shell-pane="" className="relative mt-1.5 mr-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane bg-paper text-ink outline-1 -outline-offset-1 outline-chrome-edge @max-[720px]/shell:ml-1.5">
+            <div data-shell-pane="" className={cx("relative flex min-h-0 flex-1 flex-col overflow-hidden bg-paper text-ink", mobile ? "tablet:rounded-l-[22px] tablet:border-l tablet:border-line" : "mt-1.5 mr-1.5 mb-1.5 rounded-pane outline-1 -outline-offset-1 outline-chrome-edge @max-[720px]/shell:ml-1.5")}>
             <div className="relative flex min-h-0 flex-1 flex-col">
               <main data-shell-body="" className={cx("min-h-0 flex-1 overflow-y-auto", !body.flush && "px-6 py-5 @max-[560px]/shell:px-4", body.flush && "flex flex-col")}>{body.drawn}</main>
-              <div data-shell-toast="" className="pointer-events-none absolute inset-x-0 top-[60%] bottom-3 z-[4] flex flex-col items-center justify-end gap-2 touch:bottom-16">
+              <div data-shell-toast="" className="pointer-events-none absolute inset-x-0 top-[60%] bottom-3 z-[4] flex flex-col items-center justify-end gap-2 touch:bottom-16 touch:[[data-shell-pane]:has([data-board-dock])_&]:bottom-24">
                 {toast}
               </div>
             </div>

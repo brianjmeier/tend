@@ -882,7 +882,7 @@ describe("the machines this one links to", () => {
     expect([view.queryByRole("textbox"), view.getByText("No machine is linked yet.").textContent, view.getByRole("button", { name: "Add a machine" }).textContent]).toEqual([null, "No machine is linked yet.", "Add a machine"])
   })
 
-  test("Add a machine is drawn as every other add press is, outlined and quiet", async () => {
+  test("Add a machine uses the shared quiet action", async () => {
     const { view } = await keptLinked(null, FAR)
     expect(view.getByRole("button", { name: "Add a machine" }).className.split(" ")).toEqual(expect.arrayContaining(pressClass("quiet").split(" ")))
   })

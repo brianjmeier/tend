@@ -1,5 +1,7 @@
 import {
   TEND_HAND,
+  factsOf,
+  PERSON,
   at as atCodec,
   type Above,
   type AboveAt,
@@ -92,6 +94,7 @@ import {
   type NewHome,
   andJoined,
   orJoined,
+  A_FREE_TURN,
 } from "../../../../packages/protocol/src/index"
 import type { KnownByOf } from "./known-by"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
@@ -121,13 +124,15 @@ import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from ".
 import { ranOn, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
 import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading as FolderRead, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
-import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, snoozesPart, SNOOZES, type Grounds, type Replanted, type Snoozed, type Snoozes } from "./snoozes"
+import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, snoozesPart, SNOOZES, WOKEN, wokenIn, wokenPart, type Grounds, type Replanted, type Snoozed, type Snoozes, type Awoke, type WakeTold } from "./snoozes"
 import { givenPlace, placeOf, type HeldRepositories, type Place, type Placing, type Reader } from "./place"
 import { gardenPart } from "../settings/index"
 import { readsIn, readsKey, readsPart } from "./reads"
 import { finishingIn, finishingKey, finishingPart, firstRound, owingOf, type Finishing } from "./finishing"
 
 import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
+
+type Spoken = Saying | (Saying & { readonly shared: true })
 
 export type { HomeRefusal } from "./home-rule"
 
@@ -166,6 +171,7 @@ export type TendiesOptions = {
   readonly fenced: () => string | null
   readonly proposed: (tendy: TendyId) => void
   readonly pointedLines: (to: TendyId, pointed: readonly Pointed[]) => readonly string[]
+  readonly pacedWords: () => string
   readonly report: Report
 }
 
@@ -193,7 +199,7 @@ export type Tendies = {
   keepFinishing(tendy: TendyId, finishing: Finishing): Promise<void>
   pressed(tendy: TendyId): readonly PressKept[]
   keepPressed(tendy: TendyId, press: PressKept): Promise<void>
-  say(saying: Saying, files: readonly KeptFile[]): Promise<Answer>
+  say(saying: Spoken, files: readonly KeptFile[]): Promise<Answer>
   sayPressed(tendy: TendyId, words: string, id: SayId, pressed: Pressed): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
@@ -255,10 +261,13 @@ export type Tendies = {
   above(tendy: TendyId, at: AboveAt | null): Promise<Above>
   waitsFor(tendy: TendyId, why: HeldWhy): string
   backyard(): TendyId | null
+  sleepers(): readonly Pick<Live, "id" | "helping">[]
   snoozes(): Snoozes
   grewIn(tendy: TendyId): TendyId | null
   snoozeInto(snoozing: SnoozingInto): Promise<SnoozedInto>
-  wakeOut(garden: TendyId): Promise<WokeOut>
+  wakeOut(garden: TendyId, told: (snoozed: Snoozed) => WakeTold): Promise<WokeOut>
+  woken(): readonly Awoke[]
+  wokenTold(id: string): Promise<void>
   backyardTakes(role: RoleId): Promise<Answer>
 }
 
@@ -266,7 +275,7 @@ export type SnoozingInto = { readonly garden: TendyId; readonly until: At; reado
 
 export type SnoozedInto = { readonly kind: "snoozed" | "newEnd"; readonly snoozed: Snoozed } | Refused
 
-export type WokeOut = { readonly kind: "woken"; readonly snoozed: Snoozed; readonly parent: TendyId } | { readonly kind: "awake" } | Refused
+export type WokeOut = { readonly kind: "woken"; readonly woken: Awoke } | { readonly kind: "awake" } | Refused
 
 export const BACKYARD_ROLE_LABEL = "The Backyard's role"
 
@@ -305,6 +314,8 @@ type Held = { readonly token: string; readonly program: ProgramName; readonly se
 export const CONTINUE_WORDS = "Continue the interrupted work."
 
 const AT_WORK: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou"]
+
+const PACED: WorkState = { kind: "waits", forStep: A_FREE_TURN }
 
 const OWED: WorkState = { kind: "working", verb: "working" }
 
@@ -474,7 +485,7 @@ const MINTED = /^t-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 
 const partsNaming = (doc: Doc, gone: (segment: string) => boolean): readonly PartKey[] => doc.keys().filter((key) => key.split("/").some(gone))
 
-const HELD: Readonly<Record<Exclude<HeldWhy, "forking">, (name: string) => string>> = {
+const HELD: Readonly<Record<Exclude<HeldWhy, "forking" | "paced">, (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
   stopping: (name) => `${name}'s turn to finish stopping`,
   compacting: (name) => `${name} to finish compacting its conversation`,
@@ -711,6 +722,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const changing = new Map<TendyId, Promise<void>>()
   const owed = new Set<TendyId>()
   const snoozed = snoozesIn(writer.doc())
+  let woke = wokenIn(writer.doc())
   let backyardId = backyardIn(writer.doc())
   let hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
   const root = (): TendyId | null => hostedRoot ?? options.elsewhere().find((one) => one.parent === null)?.id ?? null
@@ -905,7 +917,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const state = (tendy: TendyId): WorkState => {
     const now = turnState(tendy)
-    return now.kind === "idle" ? (waitsOn(tendy) ?? now) : now
+    if (now.kind !== "idle") return now
+    return conversations.of(tendy)?.pace().kind === "waits" ? PACED : (waitsOn(tendy) ?? now)
   }
 
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), turns: entry.turns, result: markOf(entry.result) })
@@ -1596,18 +1609,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return relaunch(entry, "kept")
   }
 
-  const sayAs = async (saying: Saying, files: readonly KeptFile[], pointed: readonly string[], pressed: Pressed | null): Promise<Answer> => {
+  const sayAs = async (saying: Spoken, files: readonly KeptFile[], pointed: readonly string[], pressed: Pressed | null): Promise<Answer> => {
     const answer = await sayOnce(saying, files, pointed, pressed)
     return answer.kind === "replaced" ? (await sayOnce(saying, files, pointed, pressed)).answer : answer.answer
   }
 
-  const say = (saying: Saying, files: readonly KeptFile[]): Promise<Answer> => sayAs(saying, files, options.pointedLines(saying.tendy, saying.pointed), null)
+  const say = (saying: Spoken, files: readonly KeptFile[]): Promise<Answer> => sayAs(saying, files, options.pointedLines(saying.tendy, saying.pointed), null)
 
   const sayPressed = (tendy: TendyId, words: string, id: SayId, pressed: Pressed): Promise<Answer> => sayAs({ tendy, words, id, goes: "after", files: [], pointed: [] }, [], [], pressed)
 
   type Said = { readonly kind: "said" | "replaced"; readonly answer: Answer }
 
-  const sayOnce = async (saying: Saying, files: readonly KeptFile[], pointed: readonly string[], pressed: Pressed | null): Promise<Said> => {
+  const sayOnce = async (saying: Spoken, files: readonly KeptFile[], pointed: readonly string[], pressed: Pressed | null): Promise<Said> => {
     const said = (answer: Answer): Said => ({ kind: "said", answer })
     const entry = live(saying.tendy)
     if (!isLive(entry)) return said(entry)
@@ -1620,7 +1633,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (conversation === null) return said(refused("gone", `${entry.name}'s run ended before it heard you`))
     if (saying.goes === "now") await dismissAsks(entry.id)
     const run = runs.live(entry.id)
-    const delivered = await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes, files, pointed, letter: null, pressed })
+    const letter = "shared" in saying ? { words: saying.words, about: { kind: "shared" as const, files: files.map(factsOf) } } : null
+    const delivered = await conversation.deliver({ by: letter === null ? PERSON : TEND_HAND, words: saying.words, kind: letter === null ? "words" : "mail", id: saying.id, goes: saying.goes, files, pointed, letter, pressed })
     const gone = delivered.kind === "refused" && delivered.refusal.kind.kind === "gone"
     if (gone && run !== null) await runs.over(run.id)
     const replaced = delivered.kind === "refused" && (conversations.of(entry.id) !== conversation || (gone && runs.launching(entry.id) !== null))
@@ -1740,9 +1754,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return orderedAfter(order, tendy, after, (id) => id !== tendy && liveParentOf(id) === back.parent)
   }
 
-  const commitRoster = async (next: Snoozes, yard: TendyId | null, ids: readonly TendyId[], changed: readonly Kept[]): Promise<void> => {
+  const commitRoster = async (next: Snoozes, yard: TendyId | null, ids: readonly TendyId[], changed: readonly Kept[], waking: Awoke | null): Promise<void> => {
     const yardParts: [PartKey, Json][] = yard === null || yard === backyardId ? [] : [[BACKYARD, yard]]
-    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...ids] }], [SNOOZES, snoozesPart(next)], ...yardParts, ...changed.map((record): [PartKey, Json] => [keyOf(record.id), record])]))
+    const notices = waking === null ? woke : [...woke, waking]
+    const wokeParts: [PartKey, Json][] = waking === null ? [] : [[WOKEN, wokenPart(notices)]]
+    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...ids] }], [SNOOZES, snoozesPart(next)], ...yardParts, ...wokeParts, ...changed.map((record): [PartKey, Json] => [keyOf(record.id), record])]))
+    woke = notices
     order.splice(0, order.length, ...ids)
     changed.forEach((record) => records.set(record.id, record))
     snoozed.clear()
@@ -1757,7 +1774,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const ids = back !== null && back.parent === asleep.place.parent ? placedBack(ended.id, back) : order
     const rest = new Map(snoozed)
     rest.delete(ended.id)
-    await commitRoster(rest, null, ids, [ended])
+    await commitRoster(rest, null, ids, [ended], null)
   }
 
   const backyardOf = (home: TendyId, role: RoleId): Live => {
@@ -1789,11 +1806,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       const one: Snoozed = { id: `s-${world.ids.mint()}`, until: asked.until, at: at(), by: asked.by, why: asked.why, place: { parent: entry.parent, earlier: earlierOf(order, entry.id, entry.parent, liveParentOf), above: asked.above } }
       const next = new Map(snoozed).set(entry.id, one)
       const ids = [...order.filter((id) => id !== entry.id), ...(made === null ? [] : [made.id]), entry.id]
-      await commitRoster(next, yard, ids, [...(made === null ? [] : [made]), { ...entry, parent: yard }])
+      await commitRoster(next, yard, ids, [...(made === null ? [] : [made]), { ...entry, parent: yard }], null)
       return { kind: "snoozed", snoozed: one }
     })
 
-  const wakeOut = (garden: TendyId): Promise<WokeOut> =>
+  const wakeOut = (garden: TendyId, told: (snoozed: Snoozed) => WakeTold): Promise<WokeOut> =>
     inTurn(async () => {
       const one = snoozed.get(garden)
       const entry = find(garden)
@@ -1805,8 +1822,19 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       if (refusing !== null) return refusedWith(refusing.kind, refusing.why)
       const rest = new Map(snoozed)
       rest.delete(garden)
-      await commitRoster(rest, null, placedBack(garden, back), [{ ...entry, parent: back.parent }])
-      return { kind: "woken", snoozed: one, parent: back.parent }
+      const ids = placedBack(garden, back)
+      const after = earlierOf(ids, garden, back.parent, liveParentOf).find((id) => id !== backyardId) ?? null
+      const waking: Awoke = { grown: garden, id: one.id, until: one.until, woke: at(), parent: back.parent, after, grewIn: one.place.parent, ...told(one) }
+      await commitRoster(rest, null, ids, [{ ...entry, parent: back.parent }], waking)
+      return { kind: "woken", woken: waking }
+    })
+
+  const wokenTold = (id: string): Promise<void> =>
+    inTurn(async () => {
+      if (!woke.some((one) => one.id === id)) return
+      const rest = woke.filter((one) => one.id !== id)
+      await writer.commit(() => new Map<PartKey, Json | null>([[WOKEN, wokenPart(rest)]]))
+      woke = rest
     })
 
   const backyardTakes = async (role: RoleId): Promise<Answer> => {
@@ -2797,7 +2825,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const forkNames = (starter: TendyId): readonly string[] => (called.get(starter) ?? []).flatMap((fork) => find(fork)?.name ?? [])
 
-  const heldWords = (name: string, tendy: TendyId, why: HeldWhy): string => (why === "forking" ? forkWaitWords(name, forkNames(tendy)) : HELD[why](name))
+  const heldWords = (name: string, tendy: TendyId, why: HeldWhy): string => {
+    if (why === "forking") return forkWaitWords(name, forkNames(tendy))
+    return why === "paced" ? options.pacedWords() : HELD[why](name)
+  }
 
   const turnRuns = (tendy: TendyId): boolean => (conversations.of(tendy)?.state().kind ?? "idle") !== "idle"
 
@@ -2854,10 +2885,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   return {
     backyard: () => backyardId,
+    sleepers: () => alive().filter((entry) => asleepAbove(entry.id) !== null),
     snoozes: () => snoozed,
     grewIn: grewInto,
     snoozeInto,
     wakeOut,
+    woken: () => woke,
+    wokenTold,
     backyardTakes,
     ready,
     forking,

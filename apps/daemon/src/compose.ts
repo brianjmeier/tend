@@ -25,7 +25,7 @@ import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
 import { catalogs, type Catalogs } from "./catalogs/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, type Place } from "./boards/index"
-import { views, viewsToolkit } from "./boards/views"
+import { views } from "./boards/views"
 import { comments } from "./comments/index"
 import type { Diagnostics, LogGroup, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportedGroupsOf, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
@@ -83,33 +83,31 @@ import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, se
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
-import { SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { redefining } from "./mcp-proxy/redefined"
-import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
+import { providedToolkits } from "./registry/provided"
 import { gitReach } from "./git-reach"
 import { carriersIn } from "./plugins/carriers"
 import { gitFetch, GIT_TRANSPORTS } from "./plugins/git"
 import type { HeldRepositories } from "./tendies/place"
 import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type Serving, type YourPlace } from "./plugins/index"
-import { pluginsToolkit } from "./plugins/toolkit"
-import { derivedToolkit } from "../../../packages/tend/src/derived"
-import { moveToolkits } from "../../../packages/tend/src/moves"
 import { asItsTendy } from "../../../packages/tend/src/tend"
-import { settingsChanging, settingsToolkits, type Changing } from "./settings/change"
+import { settingsChanging, type Changing } from "./settings/change"
 import { secretHandles } from "./settings/handles"
 import { openProposals } from "./proposals/index"
 import { toolkitOffers } from "./proposals/toolkits"
 import { regionsProposed, type Garden } from "./proposals/boards"
 import { deletionsProposed, namesProposed } from "./proposals/tendies"
 import { picksRead, roleRuns } from "./settings/roles"
-import { startsByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { fellBackWords, importedWords, keptWords, namedLandings, openBuildWriter, type PartKey } from "./state/index"
 import { openTendies, type Tendies } from "./tendies/index"
 import { snoozesShown } from "./tendies/snoozes"
 import { movesKept, movesOn } from "./tendies/moves"
 import { homeCopy } from "./tendies/home-copy"
+import { onceMedia, onceShared, receiveMedia, receiveShare } from "./phone/shares"
+import { activity } from "./phone/notifications"
 import { FAR_ZONE, zonesTold } from "./machines/zone"
 import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
@@ -121,11 +119,12 @@ import { downloads, localSource, whenEnded, remoteSource, type Asking, type Chan
 import { gives } from "./gives/index"
 import { storedOn } from "./stored/index"
 import { SNOOZING, snoozesOn } from "./snoozes/index"
+import { pacedWords, pacing, type Pacer } from "./snoozes/pace"
 import { worktreeActs } from "./worktrees/acts"
 import { fetchedRepo } from "./worktrees/fetched"
 import { faultWords, strays, sweepEvery, worktrees } from "./worktrees/index"
-import { givenAnswer, strayGroups, worktreesToolkit } from "./worktrees/give-up"
-import { askedAgainAnswer, modelsToolkit } from "./catalogs/again"
+import { givenAnswer, strayGroups } from "./worktrees/give-up"
+import { askedAgainAnswer } from "./catalogs/again"
 import { terminals } from "./terminals/index"
 import { terminalVerbs } from "./terminals/verbs"
 import { terminalFollow } from "./terminals/stream"
@@ -196,6 +195,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   ...PHONE_SETTINGS,
   ...OVERLAY_SETTINGS,
   SNOOZE_ROLE_SETTING,
+  SNOOZE_AT_ONCE_SETTING,
 ]
 
 const KEY_BYTES = 16
@@ -298,6 +298,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const knownByNow = (): KnownByOf => knownByIn(schedule === null ? [] : schedule.published(), knownBySources(registry().toolkits()))
   let asking: Asks | null = null
   let routed: Routing | null = null
+  let pacer: Pacer | null = null
+  const atOnceNow = (): AtOnce => {
+    const home = roster.root()
+    return atOnceOf(home === null ? null : settings.read(home, SNOOZE_AT_ONCE))
+  }
   let catalogued: Catalogs | null = null
   let followed: Promise<void> = Promise.resolve()
   let strayed: Promise<void> = Promise.resolve()
@@ -340,7 +345,22 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, ids: world.ids, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying, redefined.route), pluginsToolkit(plugins), startsByTheTool((tend, input) => running.startBy(tend, input)), derivedToolkit("tendies.order", "Garden", "anyRole", (_tend, input) => roster.order(input)), derivedToolkit("tendies.snooze", "Garden", "anyRole", (tend, input) => asItsTendy(tend, SNOOZING, null, (by) => snoozing.act(input, by))), ...moveToolkits(() => agreed), derivedToolkit("machines.held", "Garden", "anyRole", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing), worktreesToolkit(() => unowned, machine), modelsToolkit(async (input) => linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON)))), viewsToolkit(() => viewing)], loading.signal)
+  const provided = providedToolkits({
+    proxying,
+    route: redefined.route,
+    plugins,
+    start: (tend, input) => running.startBy(tend, input),
+    order: (_tend, input) => roster.order(input),
+    snooze: (tend, input) => asItsTendy(tend, SNOOZING, null, (by) => snoozing.act(input, by)),
+    moves: () => agreed,
+    machines: () => machinesListed(unrouting.signal),
+    changing: () => changing,
+    strays: () => unowned,
+    machine,
+    again: async (input) => linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON))),
+    views: () => viewing,
+  })
+  const loaded = await loadCode(world, build, codeAsked, provided, loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
@@ -446,7 +466,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const stored = storedOn(writer, world.clock)
   const zones = zonesTold({ stored, link: (on) => machines.link(on), reaches: () => (here.kind === "dialing" ? machines.reaches() : []), ids: world.ids, report })
   await given.start()
-  const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), { forking: (tendy) => roster.forking(tendy), signedOut: (on) => choices.signedOut(accountOf(on)), waitsFor:(tendy, why) => roster.waitsFor(tendy, why) }, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
+  const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), { forking: (tendy) => roster.forking(tendy), signedOut: (on) => choices.signedOut(accountOf(on)), paced: (tendy) => pacer?.paced(tendy) ?? false, waitsFor:(tendy, why) => roster.waitsFor(tendy, why) }, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, (tendy, waiting) => roster.endRun(tendy, waiting), report, routeNames, diagnostics.held)
@@ -531,6 +551,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     fenced: () => updating.fence(),
     proposed: (tendy) => proposals.later(tendy),
     pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
+    pacedWords: () => pacedWords(atOnceNow()),
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -575,6 +596,18 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return automationsOf(settings.read(standing.garden, AUTOMATIONS)) === "on" ? { kind: "looks" } : { kind: "stopped", garden: standing.garden }
   }
   const automationsFor = (tendy: TendyId): Automations => (lookingFor(tendy).kind === "looks" ? "on" : "off")
+  const paced = pacing({
+    sleepers: () => roster.sleepers(),
+    cut: () => new Set(roster.cut().map((one) => one.tendy)),
+    atOnce: atOnceNow,
+    talk: (tendy) => talks.of(tendy),
+    live: (tendy) => ran.live(tendy) !== null,
+    heldByProgram: (tendy) => asking?.waiting(tendy)?.program === true,
+    wordsWaiting: (tendy) => talks.wordsWaiting(tendy),
+    wake: async (tendy) => (await roster.wake(tendy)).kind,
+    report,
+  })
+  pacer = paced
   const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch, forget: forgotten, drawnIn, proposed: (tendies) => tendies.forEach(proposals.later) })
   const erasing = eraser({ describe: describing.write, boards: layouts, draws: drawing, roster: roster.roster, note: talks.note })
   const placing = placer({ boards: layouts, described: describing.read })
@@ -608,7 +641,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const told = stored.read(PERSON_ZONE)
     return zoneOr(told.kind === "read" ? told.answer.value : null, world.clock.zone())
   }
-  const snoozing = snoozesOn({ clock: world.clock, ids: world.ids, writer, roster, joined: showing.roster, grownAbove: showing.grownAbove, zone: personZone, role: () => {
+  const snoozing = snoozesOn({ clock: world.clock, ids: world.ids, writer, roster, joined: showing.roster, named: tendyNamed, asks: () => asking?.open() ?? [], raise: (tendy, notice) => (asking === null ? Promise.resolve(refused("unreachable", "the asks are not open yet")) : asking.raiseAs(tendy, notice, "reminder")), grownAbove: showing.grownAbove, zone: personZone, role: () => {
     const home = roster.root()
     return snoozeRoleOf(home === null ? null : settings.read(home, SNOOZE_ROLE))
   }, fyi: (to, body) => letters.fyi(TEND_HAND, to, body, null), mail: toldByTend, own: (what, work) => ownTask(runtime.scope("runs"), what, report, work), proposed: (tendy) => proposals.later(tendy), report })
@@ -1141,6 +1174,27 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return why === null ? start() : refused("invalid", why)
   }
   const relayHere = relayRunner({ processes: world.processes, program: world.program, code: sdk, port: RELAY_HERE_PORT, changed: () => changes.touch(), report })
+  const shareReceipts = appliedOn({ files: world.files, under: `${under}/phone/shares`, report, machine })
+  const shareOnce = onceShared(shareReceipts, machine, world.crypto)
+  const mediaOnce = onceMedia(shareReceipts, machine, world.crypto, world.files)
+  const homeEntry = () => {
+    const home = roster.root()
+    return home === null ? null : getTendy(roster.roster(), home)
+  }
+  const HOME_AWAY = "Home is not available yet. Try sharing again when Home is connected."
+  const homeAway = { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: HOME_AWAY } } as const
+  const forHome = async <A>(work: (home: TendyId) => Promise<A>): Promise<A | typeof homeAway> => {
+    const entry = homeEntry()
+    return entry === null ? homeAway : work(entry.id)
+  }
+  const presence = activity(world.clock)
+  const elsewhere = activity(world.clock)
+  const activeHere = async (signal: AbortSignal, from: MachineId | null): Promise<void> => {
+    await Promise.all(machines.reaches().map(async (on) => {
+      const link = machines.link(on)
+      if (on !== from && link !== null && link.state().kind === "connected") await link.request(world.ids.mint(), TEND_HAND, "person.active", null, signal)
+    }))
+  }
   const phoneHere = phone({ world, folder: `${under}/phone/seal-${SEAL_VERSION}`, serve: (arrived) => door(arrived), app, relayHere, changed: () => changes.touch(), report })
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
@@ -1201,6 +1255,38 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("phone.devices", "app", () => phoneHere.devices()),
       procedure("phone.revoke", "app", (input) => phoneHere.revoke(input.device)),
       procedure("phone.rekey", "app", () => phoneHere.rekey()),
+      procedure("person.activity", "app", async (input, _as, signal) => {
+        if (input.kind === "check") return { active: elsewhere.active() }
+        presence.touch()
+        if (input.kind === "phone") elsewhere.touch()
+        await activeHere(signal, null)
+        return { active: true }
+      }),
+      procedure("phone.push", "app", async () => refused("invalid", "A phone registers notifications on its own paired line.")),
+      procedure("shares.receive", "app", async (input, _as, signal) => {
+        const entry = homeEntry()
+        if (entry === null) return refused("unreachable", HOME_AWAY)
+        return shareOnce(input, () => receiveShare(input, held.holds(entry).tools,
+          (toolkit, call, data) => running.run(toolkit, call, data, signal),
+          (body, key) => letters.send(TEND_HAND, entry.id, body, key, ABOUT_NOTHING)))
+      }),
+      procedure("shares.begin", "app", (input) => forHome((home) => handed.begin(home, { name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes }))),
+      procedure("shares.append", "app", (input) => forHome((home) => handed.append(home, input.upload, input.offset, new Uint8Array(Buffer.from(input.data, "base64"))))),
+      procedure("shares.complete", "app", (input) => forHome((home) => handed.complete(home, input.upload))),
+      procedure("shares.media", "app", async (input, _as, signal) => {
+        const entry = homeEntry()
+        if (entry === null) return refused("unreachable", HOME_AWAY)
+        const kept = await handed.held(entry.id, input.files)
+        if (kept.kind === "refused") return refused("invalid", kept.why)
+        const media = { id: input.id, text: input.text, files: kept.files }
+        return mediaOnce(media, async () => {
+          const answer = await receiveMedia(media, held.holds(entry).tools,
+            (toolkit, call, data) => running.run(toolkit, call, data, signal),
+            (words, id, files) => roster.say({ tendy: entry.id, words, shared: true, id, goes: "after", files: files.map((file) => file.id), pointed: [] }, files))
+          if (answer.kind !== "refused") await handed.mark(entry.id, input.files, "sent")
+          return answer
+        })
+      }),
       procedure("phone.unpair", "app", async () => refused("invalid", UNPAIRS_ITSELF)),
       reading("stored.read", "app", async (input) => stored.read(input.key)),
       procedure("stored.write", "app", (input) => stored.write(input.key, input.value)),
@@ -1395,6 +1481,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     [FAR_HOME]: async (_by, input) => ({ kind: "answered", value: await moves.take(input) }),
     [FAR_HOME_BACK]: async (_by, input, _signal, from) => ({ kind: "answered", value: await moves.callBack(input, from) }),
     [FAR_HOME_COPY]: async (_by, input) => ({ kind: "answered", value: await copy.keep(input) }),
+    "person.active": async (_by, _input, signal, from) => {
+      presence.touch()
+      elsewhere.touch()
+      if (here.kind === "dialing") await activeHere(signal, from)
+      return { kind: "answered", value: null }
+    },
     [FAR_ZONE]: async (_by, input) => ({ kind: "answered", value: await zones.take(input) }),
     [FAR_LISTED]: async (_by, _input, _signal, from) => {
       const listed = listedAt()
@@ -1460,12 +1552,17 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   runtime.scope("serve").own(async () => phoneHere.stop())
   runtime.scope("serve").own(() => relayHere.stop())
   ownTask(runtime.scope("serve"), "following whether the phone is on", report, (signal) => eachChange(changes, () => phoneHere.turn(phoneTurnOf(valueOf(settings.here(PHONE_ON)), valueOf(settings.here(PHONE_RELAY)), valueOf(settings.here(PHONE_RELAY_HERE)))), signal))
+  const notify = phoneHere.notifyWhenIdle(presence.active)
+  ownTask(runtime.scope("serve"), "following questions for paired phones", report, (signal) => eachChange(changes, async () => {
+    notify(joinedData, (task) => ownTask(runtime.scope("serve"), "notifying a phone of a question", report, task))
+  }, signal))
   await asks.resume()
   await proposals.resume()
   await steps.next("the revive")
   await shelf?.start()
   await snoozing.wakeDue()
   ownTask(runtime.scope("serve"), "waking snoozed gardens", report, (signal) => snoozing.follow(signal))
+  ownTask(runtime.scope("serve"), "starting snoozed turns as turns come free", report, (signal) => paced.follow(changes, signal))
   ownTask(runtime.scope("serve"), "giving the Backyard the role its setting chooses", report, (signal) => eachChange(changes, () => snoozing.roleFollows(), signal))
   ownTask(runtime.scope("serve"), "dropping the parts no Tendy holds", report, () => roster.sweep())
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))

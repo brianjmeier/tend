@@ -1,18 +1,20 @@
-import type { BoardView, TendyId } from "../../../../packages/protocol/src/index"
+import type { AskId, BoardView, TendyId } from "../../../../packages/protocol/src/index"
 import type { Ask } from "./acts"
 
 export type Wish = { readonly tendy: TendyId; readonly view: BoardView }
 
+type RequestedView = BoardView | { readonly kind: "question"; readonly ask: AskId }
+
 export type Shows = {
-  readonly want: (wish: Wish) => void
-  readonly wanted: (tendy: TendyId) => BoardView | null
+  readonly want: (wish: { readonly tendy: TendyId; readonly view: RequestedView }) => void
+  readonly wanted: (tendy: TendyId) => RequestedView | null
   readonly drop: (tendy: TendyId) => void
   readonly keepOnly: (shown: readonly TendyId[]) => void
   readonly watch: (changed: () => void) => () => void
 }
 
 export const showsOf = (): Shows => {
-  const held = new Map<TendyId, BoardView>()
+  const held = new Map<TendyId, RequestedView>()
   const watchers = new Set<() => void>()
   const told = (): void => watchers.forEach((changed) => changed())
   return {

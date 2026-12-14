@@ -3,7 +3,7 @@ import { namingIn } from "./comments/naming"
 import { useTouchBack } from "./screen/back"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
+import { REPOSITORY, SayId, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { asksCalling } from "../../../packages/view/src/calls"
@@ -13,10 +13,11 @@ import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWor
 import { actOffered, boardOffered, DONE_ON_THE_COMPUTER } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, homeOf, offeredOn, shownNameOf, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
+import { isBackyard, snoozeOf } from "../../../packages/view/src/snooze"
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
-import type { Clock, Ids } from "../../../packages/world/src/index"
-import type { Alerts } from "./asks/alerts"
+import { stampOf, type Clock, type Ids } from "../../../packages/world/src/index"
+import type { Alerts, WindowFocus } from "./asks/alerts"
 import { AskNotices } from "./asks/notices"
 import { turnOpen } from "../../../packages/view/src/asks"
 import { KitPage } from "./kit-page/kit-page"
@@ -175,6 +176,12 @@ type Undo = { readonly kind: "callBack"; readonly tendy: TendyId } | { readonly 
 type Toasted = { readonly notice: Notice; readonly undo: Undo | null }
 const SEATS_NOTHING = (): ReactNode => null
 
+export const ARRIVED_ELSEWHERE = "That alert came for another pairing of this phone, so it opens nothing here."
+
+export const ARRIVED_GONE = "That Tendy is no longer in the garden, so nothing was opened."
+
+const focusOpening = (focus: WindowFocus, opens: boolean): WindowFocus => (opens ? focus : { focused: focus.focused, onFocus: () => () => {} })
+
 const ASKS_REGION = "asks"
 
 const INERT_SEATS: Seats = { beside: NOTHING_BESIDE, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, steps: SEATS_NOTHING, toast: SEATS_NOTHING }
@@ -292,7 +299,8 @@ const WALKING_ON: Readonly<Record<ScreenKind, Walking>> = {
 function Shell(props: ShellProps) {
   const { client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, ordering, layout, steps, behind, platform } = props
   const reach = useReach()
-  const { offered, tellsTheLine } = reach
+  const { offered, tellsTheLine, arrivals, opensAskedOnFocus } = reach
+  const alertFocus = useMemo(() => (alerts.kind === "none" ? null : focusOpening(alerts.focus, opensAskedOnFocus)), [alerts, opensAskedOnFocus])
   const reached = lost === null
   const frame = useMemo(() => frameFor(offered, reached), [offered, reached])
   const calling = useMemo(() => new Set(asksCalling(data).map((ask) => ask.id)), [data])
@@ -366,7 +374,7 @@ function Shell(props: ShellProps) {
         return left
       })
   }, [])
-  const beside: Beside = { talk: (tendy, asked) => conversation(tendy, asked), drawn: drawnBeside }
+  const beside: Beside = { open: (tendy) => talkTo(tendy), talk: (tendy, asked) => conversation(tendy, asked), drawn: drawnBeside }
   const [talkWanted, setTalkWanted] = useState<TendyId | null>(null)
   const wantedTalk = talkWanted === null ? undefined : besides.get(talkWanted)
   useLayoutEffect(() => {
@@ -374,6 +382,24 @@ function Shell(props: ShellProps) {
     setTalkWanted(null)
     wantedTalk.open()
   }, [wantedTalk])
+  const arrived = useSyncExternalStore(arrivals.watch, arrivals.next)
+  useEffect(() => {
+    if (arrived === null) return
+    arrivals.taken(arrived)
+    if (arrived.kind === "share") {
+      setTalkWanted(home.id)
+      return tabs.open(HOME)
+    }
+    if (arrived.kind === "home") return tabs.open(HOME)
+    if (arrived.kind === "elsewhere") return setNotice({ words: ARRIVED_ELSEWHERE, tone: "info" })
+    if (!data.tendies.some((one) => one.id === arrived.tendy)) return setNotice({ words: ARRIVED_GONE, tone: "info" })
+    if (arrived.kind === "question") {
+      const questions = data.asks.filter((one) => one.from === arrived.tendy)
+      const ask = questions.length === 1 ? questions[0] : null
+      if (ask) shows.want({ tendy: arrived.tendy, view: { kind: "question", ask: ask.id } })
+    }
+    tabs.open(arrived.tendy === home.id ? HOME : { kind: "tendy", tendy: arrived.tendy })
+  }, [arrived])
   const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting.parent) ?? null)
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
@@ -405,7 +431,7 @@ function Shell(props: ShellProps) {
     toast: () => (
       <>
         <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
-        {alerts.kind === "none" ? null : (
+        {alerts.kind === "none" || alertFocus === null ? null : (
           <AskNotices
             asks={data.asks}
             quiet={(ask) => !calling.has(ask.id)}
@@ -413,7 +439,7 @@ function Shell(props: ShellProps) {
             nameOf={(tendy) => nameIn(data, tendy)}
             inView={new Set(panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
             notifier={alerts.notifier}
-            focus={alerts.focus}
+            focus={alertFocus}
             still={leaves.still()}
             onOpenTendy={(tendy) => tabs.open(tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy })}
             onOpenAll={() => tabs.open({ kind: "home" })}
@@ -485,6 +511,8 @@ function Shell(props: ShellProps) {
       ordering(act.tendy, act.after, answer.then((called) => toldOf(called, wordsOf("tendies.order", act.tendy)) === null))
       return answer.then(told("tendies.order", act.tendy))
     }
+    if (act.kind === "snooze") return client.call("tendies.snooze", { of: act.tendy, until: act.until, why: "" }).then(told("tendies.snooze", act.tendy))
+    if (act.kind === "wakeInto") return wakeInto(act.tendy, act.parent, act.why)
     if (act.kind === "answerMove") return client.call("tendies.answerMove", { tendy: act.tendy, head: act.head, answer: act.answer, words: act.words }).then(told("tendies.answerMove", act.tendy))
     if (act.kind === "restart") return startOver(act.tendy)
     if (act.kind === "archive") return archive(act.tendy, "Archived from its row's menu.")
@@ -536,6 +564,20 @@ function Shell(props: ShellProps) {
       void stored.write(seenKey(tendy), null)
       offer({ words: `${name} is archived.`, tone: "info" }, { kind: "restore", tendy, name })
     })
+  }
+
+  const wakeInto = async (tendy: TendyId, parent: TendyId, why: string): Promise<void> => {
+    if (data.snoozes.some((one) => one.garden === tendy)) {
+      const woke = await client.call("tendies.snooze", { of: tendy, until: { kind: "awake" }, why: "" })
+      const outcome = outcomeOf(woke)
+      if (outcome.kind !== "answer" || outcome.answer.kind !== "done") return told("tendies.snooze", tendy)(woke)
+      const done = outcome.answer.done
+      const woken = data.tendies.find((one) => one.id === done["woken"])
+      if (woken?.id === parent) return
+      const holder = woken === undefined ? null : snoozeOf(data, woken.id)
+      if (woken !== undefined && holder !== null) return setNotice({ words: `${nameIn(data, tendy)} woke back inside ${woken.name}, which is snoozed until ${whenWords(holder.until, stampOf(now) as At, viewer.timeZone)}.`, tone: "info" })
+    }
+    return client.call("tendies.move", { tendy, parent, why }).then(told("tendies.move", tendy))
   }
 
   const startOver = (tendy: TendyId): Promise<void> => {
@@ -617,7 +659,7 @@ function Shell(props: ShellProps) {
     if (order.kind === "beside") return tendy === null ? undefined : openBeside({ kind: "tendy", tendy })
     if (order.kind === "rename") return renameHere(target)
     if (tendy === null) return
-    if (order.kind === "archive" && tendy !== home.id) void onAct({ kind: "archive", tendy })
+    if (order.kind === "archive" && tendy !== home.id && !isBackyard(data, tendy)) void onAct({ kind: "archive", tendy })
   }
   const startFrom = (noGarden: "home" | "nothing"): void => {
     const parent = foot ?? (noGarden === "home" ? home.id : null)
@@ -632,8 +674,8 @@ function Shell(props: ShellProps) {
   const renameHere = (target: EventTarget | null): void => {
     const row = rowTendyOf(target)
     const spot = target instanceof Element ? (target.closest("[data-name-spot]")?.getAttribute("data-name-spot") ?? null) : null
-    if (row !== null && spot !== null) return void onAct({ kind: "rename", tendy: row, spot })
-    if (board !== null) void onAct({ kind: "rename", tendy: board.of, spot: HEAD_SPOT })
+    if (row !== null && spot !== null) return isBackyard(data, row) ? undefined : void onAct({ kind: "rename", tendy: row, spot })
+    if (board !== null && !isBackyard(data, board.of)) void onAct({ kind: "rename", tendy: board.of, spot: HEAD_SPOT })
   }
   const gardenOpened = (tendy: TendyId): void => void onAct({ kind: "open", subject: tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy } })
   const nextThatNeedsYou = (target: EventTarget | null): void => {

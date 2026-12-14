@@ -166,7 +166,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }]))
     await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", { by: { kind: "person" }, at: "2026-11-11T11:30:00.000Z" }, [])])))
     const list = listed()
-    fireEvent.click(within(list).getByRole("button", { name: /^Show \d+ resolved$/ }))
+    expect(within(list).getByRole("region", { name: "Resolved" })).toBeTruthy()
     fireEvent.click(within(list).getByRole("button", { name: /^Open comment 1/ }))
     const opened = document.querySelector<HTMLElement>('[data-thread="th-sent"]')!
     expect(opened.textContent).toContain("Resolved by you at 11:30 AM")
@@ -215,6 +215,20 @@ describe("unsent comments are kept on this device through a reload", () => {
     fireEvent.click(await waitFor(() => thistle()))
     await waitFor(() => expect(document.querySelector("[data-conversation] iframe")).not.toBeNull())
   }
+  test("a half-written comment on empty board space has a pin to return to after reload", async () => {
+    const stashes = kept()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    fireEvent.keyDown(document.body, { key: "n" })
+    fireEvent.click(canvas().querySelector<HTMLElement>("[data-conversation]")!, { clientX: 500, clientY: 300 })
+    fireEvent.change(within(canvas()).getByRole("textbox", { name: "Comment" }), { target: { value: "Make room here" } })
+    cleanup()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    fireEvent.click(await within(canvas()).findByRole("button", { name: /Comment .*on the board/ }))
+    expect(canvas().querySelector("[data-dot-thread]")?.textContent).toContain("Make room here")
+  })
+
   const drafted = async (stashes: ReturnType<typeof kept>) => {
     mountedWith([], fixture(), stashes, drawn())
     await openReed()

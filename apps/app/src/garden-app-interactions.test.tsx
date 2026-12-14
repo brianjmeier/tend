@@ -9,7 +9,7 @@ import { KIT_VERSION } from "../../../packages/kit/src/version"
 import { DATABASES, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
 import { addRegion, AskId, shippedBoard, ToolkitId, lockedBoard, PageId, RegionId, RoleId, TendyId, type Row, type TranscriptRow, type ViewAsked } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
-import { CATALOGUE, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
+import { BACKYARD, CATALOGUE, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture, snoozedFixture } from "../../../packages/view/src/fake"
 import { HOME_OPENING } from "./garden-app"
 import { openingOf, type Opening, type OpenTab } from "./shell/tabs"
 import { HOME, opened, split, workspaceOf, workspaceText } from "./shell/layout"
@@ -703,7 +703,7 @@ describe("the design's keys", () => {
     fireEvent.click(within(talk()).getByRole("button", { name: /^Stop Linden/ }))
     await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: WREN }]))
     await act(async () => {})
-    expect([before, read(), /stopping/i.test(document.body.textContent ?? "")]).toEqual([["Linden", "Working · 10m"], ["Linden", "Idle · 10m"], false])
+    expect([before, read(), /stopping/i.test(document.body.textContent ?? "")]).toEqual([["LindenFixer", "Working · 10m"], ["LindenFixer", "Idle · 10m"], false])
   })
 
   test("Stop is offered while a Tendy's turn is held open by its program's ask, and sends the stop; a Tendy resting on its own ask offers none", async () => {
@@ -1229,6 +1229,19 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     await waitFor(() => within(head()).getByRole("heading", { level: 1, name: "Home" }))
     await act(async () => void fireEvent.keyDown(frameOf().querySelector<HTMLElement>("[data-shell-body]")!, { key: "r" }))
     expect([field(head())?.value, within(head()).getByRole("heading", { level: 1 }).textContent]).toEqual(["Juniper", "Home"])
+  })
+
+  test("the Backyard is never renamed or archived from the keys: its head's name is plain, R opens no field on its board or its row, and ⌫ on its row ends nothing", async () => {
+    const { client } = mountedIn(BACKYARD, { stream: [templated(snoozedFixture())], script: { ...RENAMES, "tendies.end": () => answered({ kind: "done", done: { ended: true } }) } })
+    await waitFor(() => within(head()).getByRole("heading", { level: 1, name: "Backyard" }))
+    const pressable = within(head()).queryAllByRole("button").map((one) => one.getAttribute("aria-label") ?? one.textContent)
+    await act(async () => void fireEvent.keyDown(frameOf().querySelector<HTMLElement>("[data-shell-body]")!, { key: "r" }))
+    const onBoard = field(head())
+    const line = sideLine(BACKYARD)
+    line.focus()
+    await act(async () => void fireEvent.keyDown(line, { key: "r" }))
+    await act(async () => void fireEvent.keyDown(line, { key: "Backspace" }))
+    expect([pressable.filter((one) => one?.startsWith("Rename")), onBoard, field(head()), field(sideLine(BACKYARD)), callsTo(client, "tendies.end")]).toEqual([[], null, null, null, []])
   })
 
   test("R on a focused sidebar row opens that row's field", async () => {
@@ -1889,7 +1902,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   })
 
   test("a lead's board that holds a note, or Tendies working there, does not say nothing is drawn on it, wide and narrow", async () => {
-    const NOTED = [LEAD_TEMPLATE.replace("[asks, waiting, regions, work, held]", "[asks, waiting, regions, plan, work, held]"), 'plan = Card([Title("The order"), Markdown("1. Mossfield")])'].join("\n")
+    const NOTED = [LEAD_TEMPLATE.replace("[asks, waiting, regions, work, held, comments]", "[asks, waiting, regions, plan, work, held, comments]"), 'plan = Card([Title("The order"), Markdown("1. Mossfield")])'].join("\n")
     const seen: unknown[] = []
     for (const widened of [true, false]) {
       for (const [who, text] of [[REED, NOTED], [MOSS, LEAD_TEMPLATE]] as const) {

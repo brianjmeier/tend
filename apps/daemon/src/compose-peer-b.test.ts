@@ -282,6 +282,8 @@ test("while Home is moving, every write to it on the machine it leaves is refuse
       await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: "on" }),
       await rpc(pair.home, "boards.propose", pair.home.app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } }),
       await rpc(pair.home, "comments.send", pair.home.app, { letter, key: "draft-moving" }),
+      await rpc(pair.home, "shares.receive", pair.home.app, { id: "moving-share", text: "Incoming" }),
+      await rpc(pair.home, "shares.begin", pair.home.app, { name: "photo.jpg", mimeType: "image/jpeg", sizeBytes: 10 }),
       await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "after the move", id: sayOf("after the move"), goes: "after", files: [], pointed: [] }),
       await rpc(pair.home, "tendies.keepDraft", pair.home.app, { tendy: root, draft: "half a thought" }),
       await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "are you there", id: sayOf("are you there"), goes: "now", files: [], pointed: [] }),
@@ -293,7 +295,7 @@ test("while Home is moving, every write to it on the machine it leaves is refuse
     const there = { settings: await homeSettingsOf(pair.far()), board: boardOn((await firstData(pair.far())).data, root), words: personWords(await rowsOf(pair.far(), root)) }
     const draft = (await rpc(pair.far(), "tendies.draft", pair.far().app, { tendy: root })).body
     await pair.stop()
-    expect(writes).toEqual([WRITES_WAIT, WRITES_WAIT, WRITES_WAIT, WRITES_WAIT, WRITES_WAIT, WRITES_WAIT])
+    expect(writes).toEqual(Array(8).fill(WRITES_WAIT))
     expect([roots, there, draft]).toEqual([[[[root, "devbox"]], [[root, "devbox"]]], before, ""])
   })
 

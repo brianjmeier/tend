@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import type { IconName } from "./icons"
 import { Icon } from "./icons"
 import { useCover } from "./use-overlay-focus"
-import { Press, pressClass, type PressKind } from "./primitives"
+import { Press, labelledPress, type PressKind } from "./primitives"
 
 declare const ANSWERED: unique symbol
 
@@ -44,11 +44,11 @@ export function Confirm({
       >
         <div className="text-pane-title font-semibold text-ink">{title}</div>
         <div className="mt-1 text-ui text-muted">{children}</div>
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <Press kind="quiet" icon="x" onClick={onCancel}>
             Cancel
           </Press>
-          <button type="submit" disabled={onConfirm === null} className={pressClass(press)}>
+          <button type="submit" disabled={onConfirm === null} className={labelledPress(press)}>
             <Icon name={icon} size={14} />
             {verb}
           </button>

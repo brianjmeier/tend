@@ -320,6 +320,22 @@ test("Home started on devbox from the dialing daemon's socket runs there, and th
     expect(pair.reports).toEqual([])
   })
 
+test("activity reaches the daemon with the phone from the other machine and expires without a further heartbeat", async () => {
+    const pair = await devboxPair()
+    const far = pair.far()
+    const read = () => rpcAnswer(far, "person.activity", far.app, { kind: "check" })
+    try {
+      expect(await read()).toEqual({ active: false })
+      await rpcAnswer(pair.home, "person.activity", pair.home.app, { kind: "window" })
+      expect(await read()).toEqual({ active: true })
+      expect(await rpcAnswer(pair.home, "person.activity", pair.home.app, { kind: "check" })).toEqual({ active: false })
+      pair.clock.leap(26_000)
+      expect(await read()).toEqual({ active: false })
+    } finally {
+      await pair.stop()
+    }
+  })
+
 test("devbox holding Home, opened again while the machine that dials it is stopped, shows Home on its own socket, as a page or a phone reaches it, and Home takes words", async () => {
     const pair = await devboxPair()
     const root = await homeOf(pair.home)
@@ -397,9 +413,35 @@ test("the phone paired with devbox, which holds Home, reconnects through the rel
     const phone = await sealedClient(real.lines, real.crypto, route, seal)
     const proved = await phone.prove(device, seal)
     const listed = JSON.parse(new TextDecoder().decode((await phone.request("POST", "/v1/rpc/tendies.list", {})).body)) as readonly TendyLine[]
+    const share = { id: "one-mobile-share", text: "The CSV importer dropped a row." }
+    const received = await phone.request("POST", "/v1/rpc/shares.receive", share)
+    expect(received.status).toBe(200)
+    const shared = await until(async () => far.program.deliveries().filter((one) => one.text.includes(share.text)), (texts) => texts.length === 1)
+    expect(shared[0]!.text).toContain("The person shared this from their phone.")
+    await phone.request("POST", "/v1/rpc/shares.receive", share)
+    const answerOf = (reply: { readonly body: Uint8Array }) => JSON.parse(new TextDecoder().decode(reply.body)) as { kind: string; upload: string; file: { id: string } }
+    const upload = async (name: string, bytes: string) => {
+      const begun = answerOf(await phone.request("POST", "/v1/rpc/shares.begin", { name, mimeType: "image/jpeg", sizeBytes: bytes.length }))
+      await phone.request("POST", "/v1/rpc/shares.append", { upload: begun.upload, offset: 0, data: Buffer.from(bytes).toString("base64") })
+      return answerOf(await phone.request("POST", "/v1/rpc/shares.complete", { upload: begun.upload })).file.id
+    }
+    const media = { id: "one-mobile-photo", text: "The receipt from Tuesday." }
+    const sent = answerOf(await phone.request("POST", "/v1/rpc/shares.media", { ...media, files: [await upload("receipt.jpg", "jpeg bytes")] }))
+    const photo = await until(async () => far.program.deliveries().filter((one) => one.text.includes(media.text)), (found) => found.length === 1)
+    const again = answerOf(await phone.request("POST", "/v1/rpc/shares.media", { ...media, files: [await upload("receipt.jpg", "jpeg bytes")] }))
+    const changed = answerOf(await phone.request("POST", "/v1/rpc/shares.media", { ...media, files: [await upload("receipt.jpg", "other bytes")] }))
+    const outside = await phone.request("POST", "/v1/rpc/files.begin", { tendy: root, name: "a.jpg", mimeType: "image/jpeg", sizeBytes: 1 })
+    expect([sent.kind, again.kind, changed.kind, outside.status]).toEqual(["done", "done", "refused", 403])
+    expect([photo[0]!.text.startsWith("The person shared this from their phone."), photo[0]!.attachments.map((one) => [one.name, one.sizeBytes])]).toEqual([true, [["receipt.jpg", 10]]])
+    const captions = (await rowsOf(far, root)).flatMap((row) => row.kind === "person" && row.id === media.id ? [row.words] : [])
+    expect(captions).toEqual([])
+    const receivedShares = (await rowsOf(far, root)).filter((row) => row.kind === "mail" && row.words.includes(media.text))
+    expect(receivedShares).toMatchObject([{ from: { kind: "tend" }, about: { kind: "shared", files: [{ name: "receipt.jpg", sizeBytes: 10 }] } }])
     const words = "hello Home, from the phone alone"
     const said = await phone.request("POST", "/v1/rpc/tendies.say", { tendy: root, words, id: sayOf(words), goes: "now", files: [], pointed: [] })
     const heard = await until(async () => far.program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes(words))
+    expect(far.program.deliveries().filter((one) => one.text.includes(share.text))).toHaveLength(1)
+    expect(far.program.deliveries().filter((one) => one.text.includes(media.text))).toHaveLength(1)
     phone.close()
     await pair.stopFar()
     await relay.stop()

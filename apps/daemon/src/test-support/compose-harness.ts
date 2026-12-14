@@ -168,7 +168,7 @@ export const UNLAUNCHABLE_REVIEWER_LADDERS: Json = [
   ...asMaps({ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["builder", "gardener"] }),
   ...asMaps({ name: "unlaunchable", rungs: [ownRung("not-installed")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["safety-reviewer"] }),
 ]
-export const programmedAs = (chosen: boolean) => [["programs", STAND_IN_PROGRAMS, chosen], ["models.ladders", STAND_IN_LADDERS, chosen], ["models.banned", [], false], ["models.spent", [], false], ["models.release", "never", false], ["roles.carry", [], false], ["roles.board", [], false], ["first-run", "asks", false], ["snooze.role", "gardener", false]] as const
+export const programmedAs = (chosen: boolean) => [["programs", STAND_IN_PROGRAMS, chosen], ["models.ladders", STAND_IN_LADDERS, chosen], ["models.banned", [], false], ["models.spent", [], false], ["models.release", "never", false], ["roles.carry", [], false], ["roles.board", [], false], ["first-run", "asks", false], ["snooze.role", "gardener", false], ["snooze.atOnce", "free", false]] as const
 export const homeStarted = async (daemon: Pick<Daemon, "socket" | "app">, machine: string): Promise<void> => {
   const lines = await rpcAnswer(daemon, "tendies.list", daemon.app, {})
   if (lines.some((one) => one.parent === null)) return

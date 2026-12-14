@@ -1,6 +1,8 @@
 import { spotWords } from "../../../../packages/protocol/src/index"
 import type { Box, Scroll, Spot } from "../transcript/scroll"
-import { BLOCKS, textsIn } from "./element"
+import { clamp, type Size } from "../kit/measure"
+import type { SpotOn } from "./spots"
+import { BLOCKS, quoteOf, textsIn } from "./element"
 
 export type Worded = { readonly words: string; readonly heading: string }
 
@@ -47,3 +49,13 @@ export const wordsBoxAt = (frame: HTMLIFrameElement | null, drawing: HTMLElement
   if (frame === null || block === null || !drawn(block)) return null
   return boxInFrame(frame, block, drawing, scroll)
 }
+
+export const shareOf = (offset: number, length: number): number => (length > 0 ? Math.round(clamp((offset / length) * 100, 0, 100) * 10) / 10 : 0)
+
+export const selectedSpot = (words: string, at: { readonly left: number; readonly bottom: number }, size: Size): SpotOn => ({
+  kind: "spot",
+  words: quoteOf(words, ""),
+  heading: "",
+  x: shareOf(at.left, size.width),
+  y: shareOf(at.bottom, size.height),
+})

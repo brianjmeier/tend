@@ -46,7 +46,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     expect(jobs["phone-ios"]).toMatchObject({ needs: "verify", if: "inputs.platform == 'ios'", environment: "phone-ios", "runs-on": "macos-26" })
     expect(secretSteps("android")).toEqual([])
     expect(secretSteps("phone-android")).toEqual([["sign", ["ANDROID_CERT_SHA256", "ANDROID_KEYSTORE", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"]]])
-    expect(secretSteps("phone-ios")).toEqual([["identity", ["IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD", "IOS_MOBILE_PROVISION"]]])
+    expect(secretSteps("phone-ios")).toEqual([["identity", ["IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD", "IOS_MOBILE_PROVISION", "IOS_SHARE_PROVISION", "IOS_WIDGET_PROVISION"]]])
     for (const name of Object.keys(jobs)) {
       const { steps, ...rest } = jobs[name]!
       expect(JSON.stringify(rest)).not.toContain("secrets.")
@@ -90,4 +90,12 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     for (const one of uploads) expect(Number(z.object({ "retention-days": z.number() }).loose().parse(one.with)["retention-days"])).toBeLessThanOrEqual(7)
     expect(source).not.toMatch(/gh release|latest\.json|release-main|tend-release|TEND_RELEASE|testflight|altool|upload-app|GH_TOKEN/i)
   })
+})
+
+test("the Android beta can opt into push with only its public Firebase application settings", () => {
+  for (const name of ["APP_ID", "PROJECT_ID", "API_KEY", "SENDER_ID"]) {
+    const key = `TEND_FIREBASE_${name}`
+    expect(source).toContain(`${key}: \${{ vars.${key} }}`)
+  }
+  expect(source).not.toContain("TEND_FCM_CREDENTIALS")
 })

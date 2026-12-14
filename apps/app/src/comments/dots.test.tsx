@@ -147,7 +147,7 @@ test("a dot is drawn inside the thing it marks at 100 % and zoomed out: the whol
   expect([atFull, zoomedOut, box !== null && !cardOf(shown.view).contains(box), box?.querySelector('[data-thread="th-words"]') !== null]).toEqual([[true, true], [true, true], true, true])
 })
 
-test("a thread's box is headed by the words it is on, said once, not by a count; its reply field asks for a reply, and Delete is a press beside Reply and Resolve", async () => {
+test("a thread's box is headed by the words it is on, said once, not by a count; its reply field asks for a reply, and Resolve and Delete stand by the author", async () => {
   const shown = await mounted(withThreads([ON_WORDS]), { canvas: { x: 0, y: 0, width: 600, height: 400 }, "dot p:nth-of-type(1)": { x: 560, y: 120, width: 24, height: 24 } })
   fireEvent.click(dotOf(shown.view, "p:nth-of-type(1)")!)
   const box = shown.view.container.querySelector<HTMLElement>("[data-dot-thread]")!
@@ -157,7 +157,7 @@ test("a thread's box is headed by the words it is on, said once, not by a count;
     "On the words “half to even”",
     2,
     "Reply…",
-    ["Reply", "Resolve", "Delete this comment"],
+    ["Resolve", "Delete this comment", "Reply"],
     true,
   ])
 })
@@ -166,7 +166,7 @@ test("the list files the open comments under Open; resolved ones leave that grou
   const shown = await mounted(withThreads([WHOLE, ON_WORDS, DONE]), {})
   const list = listOpened(shown.view)
   const sent = () => within(list).queryByRole("region", { name: "Open" })?.querySelectorAll("[data-panel-comment]").length ?? 0
-  const first = [sent(), within(list).queryByRole("switch"), within(list).queryByRole("button", { name: /resolved$/ })?.textContent]
+  const first = [sent(), within(list).queryByRole("switch"), within(list).queryByRole("button", { name: /resolved$/ })?.getAttribute("aria-label")]
   fireEvent.click(within(list).getByRole("button", { name: /^Show \d+ resolved$/ }))
   const resolvedRows = within(list).getByRole("region", { name: "Resolved" }).querySelectorAll("[data-panel-comment]").length
   shown.redrawn(withThreads([{ ...WHOLE, resolved: { by: { kind: "person" }, at: "2026-11-11T11:27:00.000Z" } }, ON_WORDS, DONE]))
@@ -175,7 +175,7 @@ test("the list files the open comments under Open; resolved ones leave that grou
 
 test("with no comment on the board the panel says how to leave one", async () => {
   const shown = await mounted(withThreads([]), {})
-  expect(listOpened(shown.view).textContent).toContain("Press a card, or the words on a page, to leave a comment.")
+  expect(listOpened(shown.view).textContent).toContain("Select words or press anywhere on the board in comment mode.")
 })
 
 test("a row of the list brings a pin that was out of view into the open part, marks it open, and opens its thread in the panel, not in a box", async () => {
@@ -331,7 +331,7 @@ test("each comment is its own numbered pin, numbered in the board's order, so on
   expect([onWords.map(([number, state]) => [number, state]), onWords[0]![2].startsWith("Comment 2 (sent · 1 reply · a reply not yet read) on "), panelNumbers]).toEqual([
     [["2", "sent"], ["3", "sent"]],
     true,
-    [["1", "Words of th-whole."], ["2", "Words of th-words."], ["3", "Words of th-second."]],
+    [["1", "Words of th-whole.\nA second line."], ["2", "Words of th-words.\nA second line."], ["3", "Words of th-second.\nA second line."]],
   ])
 })
 

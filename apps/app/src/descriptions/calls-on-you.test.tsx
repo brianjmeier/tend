@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup } from "@testing-library/react"
+import { cleanup, fireEvent } from "@testing-library/react"
 
 import { AskId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
 import { asksCalling } from "../../../../packages/view/src/calls"
 import { callsReach } from "../../../../packages/view/src/snooze"
-import { ASK_PACE, BACKYARD, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../packages/view/src/fake"
+import { ASK_PACE, BACKYARD, FIXTURE_NOW, backyardsFixture, fixture, pacedIn, snoozedFixture } from "../../../../packages/view/src/fake"
 import { fillBoard, gardenFactsOf, homePoseOf, tendyRowOf } from "../../../../packages/view/src/fill"
 import { boardOf, type Data, type ShapeViews } from "../../../../packages/view/src/index"
 import { drawnLive, drawnLiveAt } from "../../test-support/descriptions/seen-live"
@@ -37,9 +37,18 @@ const emberStopped = (revival: Revival, standsIn: Switch, own: Switch): Data => 
   }
 }
 
+const rowIn = (container: HTMLElement, data: Data, id: TendyId): HTMLElement => {
+  const above = (one: TendyId | null): readonly TendyId[] => (one === null ? [] : [...above(data.tendies.find((tendy) => tendy.id === one)?.parent ?? null), one])
+  for (const garden of above(data.tendies.find((tendy) => tendy.id === id)?.parent ?? null)) {
+    const line = container.querySelector<HTMLElement>(`[data-garden="${garden}"][aria-expanded="false"]`)
+    if (line !== null) fireEvent.keyDown(line, { key: "ArrowRight" })
+  }
+  return container.querySelector<HTMLElement>(`[data-garden="${id}"]`)!
+}
+
 const seen = (data: Data, id: TendyId) => {
   const { view } = drawnLive('root = Stack("stack", [Gardens("Gardens")])', data)
-  const row = view.container.querySelector<HTMLElement>(`[data-garden="${id}"]`)!
+  const row = rowIn(view.container, data, id)
   const shown = { look: row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look, told: row.getAttribute("aria-description"), why: row.querySelector("[data-row-unrevived]")?.textContent ?? null }
   cleanup()
   const stop = nearestWaiting({ data, now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW, act: () => {} })
@@ -151,17 +160,26 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     const live = { data, now: FIXTURE_NOW, here: BACKYARD, inView: GARDEN_IN_VIEW, act: () => {} }
     const grown = grownOf(live, QUIET_HERON)!
     const { view } = drawnLive('root = Stack("stack", [Gardens("Gardens")])', data)
-    const row = view.container.querySelector<HTMLElement>(`[data-garden="${QUIET_HERON}"]`)!
-    expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]")?.textContent, row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look]).toEqual(["Rowan, waits for the wake", "waits for the wake", "resting"])
+    const row = rowIn(view.container, data, QUIET_HERON)
+    expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]")?.textContent, row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look]).toEqual(["Rowan, waits for the wake, wakes Fri 9:00", "waits for the wake", "resting"])
     expect([grown.word, grown.pose, gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, data, FIXTURE_NOW).header.facts[0], tendyRowOf(data, FIXTURE_NOW, QUIET_HERON)!.state]).toEqual(["Waits for the wake", "quiet", "waits for the wake", "idle"])
+  })
+
+  test("a snoozed Tendy waiting for a free turn says so quietly on its sidebar row, its plot card and its header", () => {
+    const data = pacedIn(backyardsFixture())
+    const grown = grownOf({ data, now: FIXTURE_NOW, here: BACKYARD, inView: GARDEN_IN_VIEW, act: () => {} }, FERN)!
+    const { view } = drawnLive('root = Stack("stack", [Gardens("Gardens")])', data)
+    const row = rowIn(view.container, data, FERN)
+    expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]")?.textContent, row.querySelector<HTMLElement>("[data-leaf]")!.dataset.look]).toEqual(["Fern, waits for a free turn, wakes 25 Nov 9:00", "waits for a free turn", "resting"])
+    expect([grown.word, grown.pose, gardenFactsOf({ kind: "tendy", tendy: FERN }, data, FIXTURE_NOW).header.facts[0], tendyRowOf(data, FIXTURE_NOW, FERN)!.state]).toEqual(["Waits for a free turn", "quiet", "waits for a free turn", "idle"])
   })
 
   test("a snoozed Tendy with no question waiting shows its real state", () => {
     const data = snoozedFixture()
     const asked: Data = { ...data, asks: data.asks.filter((ask) => ask.from !== QUIET_HERON), tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, state: { kind: "working", verb: "writing" } } : one)) }
     const { view } = drawnLive('root = Stack("stack", [Gardens("Gardens")])', asked)
-    const row = view.container.querySelector<HTMLElement>(`[data-garden="${QUIET_HERON}"]`)!
-    expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]"), gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, asked, FIXTURE_NOW).header.facts[0]]).toEqual(["Rowan", null, "working"])
+    const row = rowIn(view.container, asked, QUIET_HERON)
+    expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]"), gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, asked, FIXTURE_NOW).header.facts[0]]).toEqual(["Rowan, wakes Fri 9:00", null, "working"])
   })
 
   test("a snoozed Tendy that went ahead on its question shows its real state, working or silent, not the wake", () => {

@@ -1,21 +1,25 @@
-import { at, decodeWith, growsFrom, list, nullable, PERSON, struct, text, TendyId, untilOf, whenWords, SNOOZE_LONGEST_MS, type Answer, type At, type Hand, type Json, type RoleId, type Snoozing } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, growsFrom, list, nullable, PERSON, struct, text, TendyId, untilOf, whenWords, wokeKey, wokeQuestion, SNOOZE_LONGEST_MS, type Answer, type Ask, type At, type Hand, type Json, type RoleId, type Snoozing } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { ItsTendyWords } from "../../../../packages/tend/src/tend"
+import { noticeRaising, type CodeRaising } from "../../../../packages/tend/src/trouble"
 import { nowAt, stampOf, type Clock, type Ids } from "../../../../packages/world/src/index"
 import { decidedBy, type Source } from "../proposals/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
 import { backyardStaysWords, type Tendies } from "../tendies/index"
-import type { Snoozed } from "../tendies/snoozes"
+import type { Awoke, Snoozed, WakeTold, WakeWhy } from "../tendies/snoozes"
 
 export type SnoozesOptions = {
   readonly clock: Clock
   readonly ids: Ids
   readonly writer: Writer
-  readonly roster: Pick<Tendies, "snoozeInto" | "wakeOut" | "snoozes" | "backyard" | "backyardTakes">
+  readonly roster: Pick<Tendies, "snoozeInto" | "wakeOut" | "woken" | "wokenTold" | "snoozes" | "backyard" | "backyardTakes">
   readonly joined: () => Roster
+  readonly named: (tendy: TendyId) => string
+  readonly asks: () => readonly Ask[]
+  readonly raise: (tendy: TendyId, notice: CodeRaising) => Promise<Answer>
   readonly grownAbove: (garden: TendyId) => readonly TendyId[]
   readonly zone: () => string
   readonly role: () => RoleId
@@ -51,8 +55,6 @@ const CHECK_MS = 5 * 60_000
 
 const LATE_MS = 60_000
 
-type Why = "asked" | "clock" | "start"
-
 export const insideWords = (name: string): string => `${name} is snoozed, so a proposal would wait unseen until it wakes: ask the person with messages.ask, which reaches them at the wake.`
 
 export const awakeWords = (name: string): string => `${name} is awake`
@@ -71,6 +73,12 @@ export const lapsedWords = (name: string, when: string): string => `Your proposa
 
 export const lateWords = (woke: string, due: string, down: boolean): string => `It woke at ${woke}; its time was ${due}${down ? " while Tend was not running" : ""}.`
 
+const placedWords = (into: string, after: string | null): string => `back in ${into}, ${after === null ? "first" : `after ${after}`}.`
+
+export const backInWords = (into: string, after: string | null): string => `It is ${placedWords(into, after)}`
+
+export const grewEndedWords = (grew: string, into: string, after: string | null): string => `${grew} had ended, so it is ${placedWords(into, after)}`
+
 export const snoozesOn = (options: SnoozesOptions): Snoozer => {
   const { clock, ids, writer, roster, joined, grownAbove, zone, report } = options
   let turn: Promise<unknown> = Promise.resolve()
@@ -85,7 +93,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
 
   const now = (): At => nowAt(clock)
   const when = (moment: At): string => whenWords(moment, now(), zone())
-  const nameOf = (tendy: TendyId): string => getTendy(joined(), tendy)?.name ?? tendy
+  const nameOf = (tendy: TendyId): string => getTendy(joined(), tendy)?.name ?? options.named(tendy)
   const placeName = (tendy: TendyId): string => (getTendy(joined(), tendy)?.parent === null ? "Home" : nameOf(tendy))
 
   const keptAsked = (): readonly Asked[] => {
@@ -163,17 +171,48 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     }
   }
 
-  const woken = async (garden: TendyId, why: Why): Promise<Answer> => {
+  const lateOf = (woke: Awoke): string | null => (woke.why !== "asked" && Date.parse(woke.woke) - Date.parse(woke.until) > LATE_MS ? lateWords(when(woke.woke), when(woke.until), woke.why === "start") : null)
+
+  const noticeOf = (woke: Awoke): CodeRaising => {
+    const into = placeName(woke.parent)
+    const after = woke.after === null ? null : nameOf(woke.after)
+    const place = woke.parent === woke.grewIn ? backInWords(into, after) : grewEndedWords(nameOf(woke.grewIn), into, after)
+    return noticeRaising(wokeKey(woke.id), wokeQuestion(woke), [place, lateOf(woke)].filter((line) => line !== null).join(" "), clock.now())
+  }
+
+  const noticed = async (woke: Awoke): Promise<void> => {
+    const head = getTendy(joined(), woke.grown)
+    if (head !== null && holderOf(woke.grown) === null && !options.asks().some((one) => one.from === woke.grown && one.key === wokeKey(woke.id))) {
+      const raised = await options.raise(woke.grown, noticeOf(woke))
+      if (raised.kind === "refused") return report(`telling the person that ${head.name} woke`, new Error(raised.refusal.why))
+    }
+    await roster.wokenTold(woke.id)
+  }
+
+  const toldOf = (garden: TendyId, one: Snoozed, why: WakeWhy): WakeTold => {
+    const inside = new Set(inGarden(garden).map((entry) => entry.id))
+    const open = options.asks().filter((ask) => inside.has(ask.from))
+    const since = Date.parse(one.at)
+    const madeSince = (ask: Ask): boolean => [ask.raisedAt, ...ask.changes.map((change) => change.at)].some((moment) => Date.parse(moment) >= since)
+    return { why, alone: open.filter((ask) => ask.wait.kind === "assumption" && madeSince(ask)).length, waiting: open.filter((ask) => ask.wait.kind === "blocks").length }
+  }
+
+  const woken = async (garden: TendyId, why: WakeWhy): Promise<Answer> => {
     const name = nameOf(garden)
-    const out = await roster.wakeOut(garden)
+    const out = await roster.wakeOut(garden, (one) => toldOf(garden, one, why))
     if (out.kind === "refused") return out
     if (out.kind === "awake") return refused("invalid", awakeWords(name))
     retryAt.delete(garden)
-    const late = clock.now() - Date.parse(out.snoozed.until) > LATE_MS && why !== "asked"
-    const lateLine = late ? ` ${lateWords(when(now()), when(out.snoozed.until), why === "start")}` : ""
-    await tellAll(garden, `${wokeFyi(name, placeName(out.parent))}${lateLine}`)
-    return done("woken", out.parent)
+    const late = lateOf(out.woken)
+    await tellAll(garden, `${wokeFyi(name, placeName(out.woken.parent))}${late === null ? "" : ` ${late}`}`)
+    await noticed(out.woken)
+    return done("woken", out.woken.parent)
   }
+
+  const noticesLeft = (): Promise<void> =>
+    inTurn(async () => {
+      for (const woke of roster.woken()) await noticed(woke)
+    })
 
   const snoozedNow = async (garden: TendyId, until: At, by: Hand, why: string): Promise<Answer> => {
     const entry = getTendy(joined(), garden)
@@ -192,7 +231,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     left.forEach((one) => options.proposed(one.by))
   }
 
-  const performed = (garden: TendyId, until: At | null, by: Hand, why: string, reason: Why): Promise<Answer> =>
+  const performed = (garden: TendyId, until: At | null, by: Hand, why: string, reason: WakeWhy): Promise<Answer> =>
     inTurn(async () => {
       const answer = until === null ? await woken(garden, reason) : await snoozedNow(garden, until, by, why)
       if (answer.kind !== "refused") await overtaken(garden, until)
@@ -200,7 +239,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
       return answer
     })
 
-  const wakeDueNow = (why: Why): Promise<void> =>
+  const wakeDueNow = (why: WakeWhy): Promise<void> =>
     inTurn(async () => {
       const due = [...roster.snoozes()].filter(([garden, one]) => dueAt(garden, one) <= clock.now()).sort(([, one], [, other]) => one.until.localeCompare(other.until))
       for (const [garden] of due) {
@@ -310,6 +349,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     act,
     proposals,
     wakeDue: async () => {
+      await noticesLeft()
       await wakeDueNow("start")
       await lapseDue()
     },

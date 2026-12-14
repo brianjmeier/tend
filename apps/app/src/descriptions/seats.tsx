@@ -12,9 +12,9 @@ export type Transcript = "shown" | "hidden"
 
 export type Shown = { readonly asks: Asked; readonly transcript: Transcript }
 
-export type Beside = { readonly talk: ((tendy: TendyId, shown: Shown) => ReactNode) | null; readonly drawn: (tendy: TendyId, talking: Talking) => () => void }
+export type Beside = { readonly open: (tendy: TendyId) => void; readonly talk: ((tendy: TendyId, shown: Shown) => ReactNode) | null; readonly drawn: (tendy: TendyId, talking: Talking) => () => void }
 
-export const NOTHING_BESIDE: Beside = { talk: null, drawn: () => () => {} }
+export const NOTHING_BESIDE: Beside = { open: () => {}, talk: null, drawn: () => () => {} }
 
 export type StepsAt = "folded" | "peeking"
 

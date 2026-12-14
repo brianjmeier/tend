@@ -6,6 +6,8 @@ import { sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../../packages/tend/src/declare"
 import { FileError, stampOf, type KeyPair, type Serve, type World } from "../../../../packages/world/src/index"
+import { notifications } from "./notifications"
+import { providers } from "./providers"
 import type { Report } from "../scope/task"
 import type { Read } from "../serve/index"
 import { devices as openDevices, type Devices } from "./devices"
@@ -37,6 +39,7 @@ export type PhoneState = { readonly kind: "off" } | { readonly kind: "no-relay" 
 export type PhoneKeys = { readonly signing: KeyPair; readonly agreement: KeyPair }
 
 export type Phone = {
+  notifyWhenIdle(active: () => boolean): ReturnType<typeof notifications>
   turn(turned: PhoneTurn): Promise<void>
   state(): PhoneState
   shown(): Promise<PhoneShown>
@@ -49,7 +52,7 @@ export type Phone = {
 }
 
 export type PhoneOptions = {
-  readonly world: Pick<World, "clock" | "crypto" | "files" | "lines" | "random">
+  readonly world: Pick<World, "clock" | "crypto" | "files" | "lines" | "random" | "env" | "http" | "processes">
   readonly folder: string
   readonly serve: Serve
   readonly app: string
@@ -109,10 +112,11 @@ const shownDevice = (device: PhoneDevice): PhoneDevice => ({ id: device.id, name
 
 const NOT_DIALLING = "the phone is not on with a relay's address: turn it on and give the relay's address first"
 
-type Running = { readonly relay: string; readonly keys: PhoneKeys; readonly route: string; readonly fingerprint: string; readonly link: RelayLink }
+type Running = { readonly store: Devices; readonly relay: string; readonly keys: PhoneKeys; readonly route: string; readonly fingerprint: string; readonly link: RelayLink }
 
 export const phone = (options: PhoneOptions): Phone => {
   const { world } = options
+  const delivery = providers(world)
   let turned: PhoneTurn = { on: false, relay: "", here: false }
   let address = ""
   let running: Running | null = null
@@ -161,7 +165,13 @@ export const phone = (options: PhoneOptions): Phone => {
     const store = await deviceStore()
     const route = await routeOf(world, keys)
     const fingerprint = await fingerprintOf(world, keys)
-    const doorDevices = { pair: store.pair, known: store.known, holds: store.holds, seen: store.seen, opened, unpair: remove }
+    const subscribe: Devices["subscribe"] = async (id, push) => {
+      if (push.kind !== "off" && !delivery.configured(push.kind)) return false
+      const kept = await store.subscribe(id, push)
+      if (kept) options.changed()
+      return kept
+    }
+    const doorDevices = { subscribe, pair: store.pair, known: store.known, holds: store.holds, seen: store.seen, opened, unpair: remove }
     const link = relayLink({
       relay,
       key: keys.signing,
@@ -173,7 +183,7 @@ export const phone = (options: PhoneOptions): Phone => {
       changed: options.changed,
       report: options.report,
     })
-    running = { relay, keys, route, fingerprint, link }
+    running = { store, relay, keys, route, fingerprint, link }
   }
 
   const started = async (relay: string): Promise<void> => {
@@ -227,6 +237,7 @@ export const phone = (options: PhoneOptions): Phone => {
   }
 
   return {
+    notifyWhenIdle: (active) => notifications(world, () => running?.store ?? null, active, delivery),
     turn: (next) => inTurn(() => follow(next)),
     state,
     shown: async () => {

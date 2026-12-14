@@ -63,7 +63,7 @@ const NO_DAEMON = "The seal bed has no daemon."
 
 const noDaemon: Call = () => Promise.reject(new Error(NO_DAEMON))
 
-const NO_DRAFTS: Drafting = { book: { drafts: [], unsent: new Map(), sends: new Map() }, add: () => {}, reword: () => {}, remove: () => {}, keepUnsent: () => {},
+const NO_DRAFTS: Drafting = { replies: new Map(), reply: () => {}, book: { drafts: [], unsent: new Map(), sends: new Map() }, add: () => {}, reword: () => {}, remove: () => {}, keepUnsent: () => {},
     keepAsDraft: () => {}, send: () => {}, sendDraft: () => {}, sendThese: () => {}, sendOn: () => {}, retry: () => {} }
 
 const kept = new Map<string, string>()
@@ -230,7 +230,7 @@ const spilled = (box: HTMLElement, where: string): readonly string[] =>
 const LONGEST_ROUTE: Route = { program: "claude-code", credential: null, model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "claude-code" }
 
 const composing = (route: Route) =>
-  createElement(ScrollContext.Provider, { value: browserScroll }, createElement(TimersContext.Provider, { value: timers }, createElement(Composer, { platform: "mac", placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route: { kind: "chosen", route }, routing: { open: false, drops: (press) => press }, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, cards: [], onPutBack: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED, garden: { name: "Moss", tend: () => {}, start: () => {}, escStops: true } })))
+  createElement(ScrollContext.Provider, { value: browserScroll }, createElement(TimersContext.Provider, { value: timers }, createElement(Composer, { shared: null, platform: "mac", placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route: { kind: "chosen", route }, routing: { open: false, drops: (press) => press }, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, cards: [], onPutBack: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED, garden: { name: "Moss", tend: () => {}, start: () => {}, escStops: true } })))
 
 const STAND_IN_ROUTE: Route = { program: "pi-stand-in", credential: null, model: "plain", effort: null, kind: "pi" }
 
@@ -647,7 +647,7 @@ const STEPS_SEEN = 6
 
 function HomeShell({ pane }: { readonly pane: Ports }) {
   const held = useTabs(HOME_OPENING, () => null, KIT_HERE, true, "panes", WINDOW_REACH.offered)
-  const ports: Ports = { ...pane, seats: { ...KIT_SEATS, beside: { talk: (tendy: TendyId, shown: Shown) => createElement("div", { "data-seal-talk": tendy, style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0 } }, talking(`home ${shown.transcript}`, "nothing", shown.transcript)), drawn: () => () => {} } } }
+  const ports: Ports = { ...pane, seats: { ...KIT_SEATS, beside: { ...KIT_SEATS.beside, talk: (tendy: TendyId, shown: Shown) => createElement("div", { "data-seal-talk": tendy, style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0 } }, talking(`home ${shown.transcript}`, "nothing", shown.transcript)), drawn: () => () => {} } } }
   return createElement(GardenShell, {
     layout: "panes",
     held,

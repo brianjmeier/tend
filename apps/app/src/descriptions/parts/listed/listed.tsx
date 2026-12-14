@@ -4,7 +4,7 @@ import { Listed } from "../../../../../../packages/kit/src/parts/listed/listed"
 import type { BoardRegion, ListView, PressedOn, RowsRead } from "../../../../../../packages/view/src/index"
 import { ListRow } from "../../../kit/list-row"
 import { useOffered } from "../../../kit/offered"
-import { Icon } from "../../../kit/icons"
+import { cx, Icon } from "../../../kit/icons"
 import { pressClass } from "../../../kit/primitives"
 import { usePresses } from "../../presses"
 import { useWindowPorts } from "../../window"
@@ -12,7 +12,7 @@ import { regionIn, Unread, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { againWords, ageWords } from "./age"
 
-const WORDS = { nothing: "Nothing is listed here yet.", unread: "Nothing has arrived here yet.", again: "Again", from: (name: string) => `from ${name}` } as const
+const WORDS = { unread: "Nothing has arrived here yet.", again: "Again", from: (name: string) => `from ${name}` } as const
 
 const PARTS = " · "
 
@@ -79,13 +79,15 @@ export function SourceHead({ heading, from, fed }: { readonly heading: ReactNode
   )
 }
 
-export function RowsHead({ title, view, count }: { readonly title: string; readonly view: ListView; readonly count: ReactNode }) {
+const TITLE = "m-0 text-pane-title font-semibold text-ink"
+
+function TitledHead({ title, look, view, count }: { readonly title: string; readonly look: string; readonly view: ListView; readonly count: ReactNode }) {
   return (
     <>
       <SourceHead
         heading={
           <>
-            <h3 className="m-0 text-pane-title font-semibold text-ink">{title}</h3>
+            <h3 className={look}>{title}</h3>
             {count}
           </>
         }
@@ -97,12 +99,16 @@ export function RowsHead({ title, view, count }: { readonly title: string; reado
   )
 }
 
+export function RowsHead({ title, view, count }: { readonly title: string; readonly view: ListView; readonly count: ReactNode }) {
+  return <TitledHead title={title} look={TITLE} view={view} count={count} />
+}
+
 function Rows({ title, view, act }: { readonly title: string; readonly view: ListView; readonly act: Live["act"] }) {
   if (!view.here) return null
+  const empty = view.items.length === 0
   return (
-    <section aria-label={title} className="flex min-w-0 flex-col self-stretch">
-      <RowsHead title={title} view={view} count={<span className="font-mono text-fact text-faint">{view.items.length}</span>} />
-      {view.items.length === 0 && view.read.at !== null ? <p className="m-0 text-meta text-muted">{WORDS.nothing}</p> : null}
+    <section aria-label={title} className={cx("flex min-w-0 flex-col self-stretch", empty && "border-t border-line pt-2.5")}>
+      <TitledHead title={title} look={empty ? "m-0 text-ui font-medium text-muted" : TITLE} view={view} count={<span className="rounded-full bg-control px-2 font-mono text-meta text-muted">{view.items.length}</span>} />
       {view.items.map((item) => (
         <ListRow key={item.id} item={item} on={view.on} onOpen={(tendy) => act({ kind: "open", subject: { kind: "tendy", tendy } })} />
       ))}

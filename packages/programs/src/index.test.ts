@@ -5,7 +5,6 @@ import { ModelId, ProgramName } from "../../protocol/src/index"
 import {
   callsInCode,
   CredentialName,
-  FILES_GIVE,
   NONE,
   gated,
   providerReason,
@@ -14,9 +13,7 @@ import {
   renderGuidance,
   sameRoute,
   sharedTakes,
-  tendGuidance,
   type CallTable,
-  type Tending,
   type Route,
 } from "./index"
 
@@ -36,76 +33,13 @@ describe("capabilities", () => {
   })
 })
 
-const FERN: Tending = { tools: ["files.give"], opening: { kind: "none" }, skills: [] }
-
-const SAME = "You are a Tendy: one of the agents a person directs in Tend. The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you. A mail from the Tendy above you that quotes the person is the person's ask."
-
-describe("Tend's guidance", () => {
-  test("it renders every item and then where the program's own setup puts Tend's tools", () => {
-    const rendered = renderGuidance(tendGuidance(FERN), "PLACE")
-    for (const item of tendGuidance(FERN).items) expect(rendered).toContain(item)
-    expect(rendered).toContain("Tend's tools are at PLACE.")
+describe("rendering the launch plan", () => {
+  test("every item reaches the program in order, then the tool location", () => {
+    expect(renderGuidance({ items: ["Read the ledger.", "Your brief: find the total"] }, "PLACE")).toBe("Read the ledger.\n\nYour brief: find the total\n\nTend's tools are at PLACE.\n")
   })
 
-  test("its first words are the same for every Tendy: a Tendy, the boards, and garden.about for its name, role and garden", () => {
-    expect(tendGuidance(FERN).items[0]).toBe(SAME)
-  })
-
-  test("a Tendy whose role skill is a file to open is pointed at it by name, even when its program lists the name alone", () => {
-    expect(tendGuidance({ ...FERN, opening: { kind: "open" }, skills: [] }).items[0]).toBe(
-      "You are a Tendy: one of the agents a person directs in Tend. Before your first action, open your skill `role`: it says what your role is for and how you work, even when your program's list shows its name alone. The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you. A mail from the Tendy above you that quotes the person is the person's ask.",
-    )
-  })
-
-  test("a Tendy whose role skill reaches it in words reads its body right after the same first words, and no pointer", () => {
-    expect(tendGuidance({ ...FERN, opening: { kind: "inline", body: "You are a Reader." } }).items).toEqual([SAME, "You are a Reader.", FILES_GIVE])
-  })
-
-  test("a Tendy's first words name each of its other skills with its description, on one line after the same words", () => {
-    const skills = [{ name: "pull-requests", description: "How to open one." }, { name: "saving", description: "How to save." }]
-    expect([tendGuidance({ ...FERN, opening: { kind: "open" }, skills }).items[0]!.split("\n")[1], tendGuidance({ ...FERN, skills }).items[0]!.split("\n")[1]]).toEqual([
-      "Your other skills, each to open before the act it names: `pull-requests`: How to open one. `saving`: How to save.",
-      "Your skills, each to open before the act it names: `pull-requests`: How to open one. `saving`: How to save.",
-    ])
-  })
-
-  test("it names no tool that Tend does not have", () => {
-    const rendered = renderGuidance(tendGuidance(FERN), "PLACE")
-    for (const missing of ["code.save", "code.run"]) expect(rendered).not.toContain(missing)
-  })
-
-  test("files.give names its trigger", () => {
-    expect(tendGuidance(FERN).items).toContain(FILES_GIVE)
-    expect(FILES_GIVE).toContain("Whenever you would point the person at a path on your machine")
-    expect(FILES_GIVE).toContain("`files.give`")
-  })
-
-  test("files.give is told only to a role that holds it", () => {
-    expect(tendGuidance({ ...FERN, tools: [] }).items).not.toContain(FILES_GIVE)
-  })
-
-  test("a role that holds a tool that draws the parts, board.note or board.describe, is told once what a board is for, after its first words and before files.give", () => {
-    const items = tendGuidance({ ...FERN, tools: ["board.note", "files.give"] }).items
-    const described = tendGuidance({ ...FERN, tools: ["board.describe"] }).items
-    expect([items.length, described.length, items[0], items[2], items[1]]).toEqual([3, 2, SAME, FILES_GIVE, described[1]])
-    expect(items[1]).toContain("visual first by default, without waiting to be asked")
-    expect(items[1]).toContain("`board.note`")
-    expect(items[1]).toContain("`visual-kit`")
-    expect(items[1]).toContain("`board.kit`")
-    expect(items[1]).toContain("Never draw ASCII box-and-arrow diagrams")
-  })
-
-  test("a role that holds no board tool is not told what a board is for", () => {
-    expect(tendGuidance(FERN).items).toEqual([SAME, FILES_GIVE])
-  })
-
-  test("a role whose board tools draw no parts, as board.page or board.threads, is not told to draw an answer with them", () => {
-    expect(tendGuidance({ ...FERN, tools: ["board.page", "board.threads", "files.give"] }).items).toEqual([SAME, FILES_GIVE])
-  })
-
-  test("it names no tool or place of one program's setup", () => {
-    const rendered = renderGuidance(tendGuidance({ ...FERN, opening: { kind: "open" }, skills: [] }), "PLACE").toLowerCase()
-    for (const particular of ["codemode", "code-mode", "code mode", "mcp__", "tool_code"]) expect(rendered).not.toContain(particular)
+  test("an empty plan adds only the program's tool location", () => {
+    expect(renderGuidance({ items: [] }, "PLACE")).toBe("Tend's tools are at PLACE.\n")
   })
 })
 

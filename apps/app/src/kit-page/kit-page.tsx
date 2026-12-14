@@ -3,7 +3,7 @@ import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } 
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
 import { replyWords } from "../../../../packages/view/src/asks"
-import { archivedFixture, BACKYARD, fallbacksFixture, FIXTURE_NOW, fixtureBodies, linkDownFixture, settingsFixture, snoozedIn, standInName } from "../../../../packages/view/src/fake"
+import { archivedFixture, BACKYARD, fallbacksFixture, FIXTURE_NOW, backyardsIn, fixtureBodies, linkDownFixture, pacedIn, settingsFixture, snoozedIn, standInName } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/seq-ids"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
@@ -245,7 +245,13 @@ const holdingMore = (data: Data): Data => ({
   }),
 })
 
-export const kitData = (): Data => holdingMore(snoozedIn(linkDownFixture()))
+const kitData = (): Data => holdingMore(snoozedIn(linkDownFixture()))
+
+const pacedBackyards = (): Data => holdingMore(pacedIn(backyardsIn(linkDownFixture())))
+
+const KIT_DATA: ReadonlyMap<string, () => Data> = new Map([["Gardens", () => ({ ...pacedBackyards(), moves: [] })], ["Plot", pacedBackyards]])
+
+export const kitDataOf = (part: string): (() => Data) => KIT_DATA.get(part) ?? kitData
 
 const KIT_REPORT: DaemonReport = {
   build: BuildId.spelled("tend-2026.11.11-b4"),
@@ -323,6 +329,8 @@ const KIT_OFFERS = { folders: KIT_FOLDERS, routes: KIT_ROUTES } as const
 const NOOP = (): void => {}
 
 const KIT_DRAFTING: Drafting = {
+  replies: new Map(),
+  reply: NOOP,
   book: { drafts: [], unsent: new Map(), sends: new Map() },
   add: NOOP,
   reword: NOOP,
@@ -364,7 +372,15 @@ const Samples = memo(function Samples({
 
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
-  const data = useMemo(kitData, [])
+  const dataOf = useMemo(() => {
+    const made = new Map<() => Data, Data>()
+    return (part: string): Data => {
+      const make = kitDataOf(part)
+      const known = made.get(make) ?? make()
+      made.set(make, known)
+      return known
+    }
+  }, [])
   const presses = useMemo(() => kitPresses((words) => setPressed(`The last press did ${JSON.stringify(words)}.`)), [])
   const given = useWindowPorts()
   const wordsRef = useRef(given.words)
@@ -429,7 +445,7 @@ export function KitPage() {
           {
             writer: "tend",
             window,
-            live: { data, now: FIXTURE_NOW, here: kitHere(part.name), inView: GARDEN_IN_VIEW },
+            live: { data: dataOf(part.name), now: FIXTURE_NOW, here: kitHere(part.name), inView: GARDEN_IN_VIEW },
             presses,
             toTendy: (one) => setPressed(toldWords(part, one)),
             seats: KIT_SEATS,
@@ -443,7 +459,7 @@ export function KitPage() {
           },
         ]),
       ),
-    [data, window, presses, listing],
+    [dataOf, window, presses, listing],
   )
 
   const scroller = useRef<HTMLDivElement | null>(null)

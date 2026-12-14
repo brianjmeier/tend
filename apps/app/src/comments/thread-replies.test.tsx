@@ -107,7 +107,7 @@ test("a reply and a resolve on a page's comment thread reach the daemon from the
   fireEvent.click(within(document.querySelector<HTMLElement>("[data-zoom]")!).getByRole("button", { name: "Comment mode (N)" }))
   fireEvent.click(within(document.querySelector<HTMLElement>("[data-comment-bar]")!).getByRole("button", { name: /^Comments/ }))
   const list = document.querySelector<HTMLElement>("[data-comment-panel]")!
-  fireEvent.click(within(list).getByRole("button", { name: /^Show \d+ resolved$/ }))
+  expect(within(list).getByRole("region", { name: "Resolved" })).toBeTruthy()
   fireEvent.click(within(list).getByRole("button", { name: /^Open comment 1/ }))
   fireEvent.click(within(list).getByRole("button", { name: "Reopen" }))
   await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-kept", resolved: true }, { thread: "th-kept", resolved: false }]))
@@ -147,4 +147,33 @@ test("a resolve whose call fails before the daemon answers says what failed by t
   await waitFor(() => expect(sent()).toHaveLength(2))
   await waitFor(() => expect(within(thread()).queryByRole("alert")).toBeNull())
   expect(sent()).toEqual([{ thread: "th-kept", resolved: true }, { thread: "th-kept", resolved: true }])
+})
+
+test("a board pin can be placed while the chat composer is open", async () => {
+  const client = fakeClient({ live: [], reachable: true, script: SCRIPT, stream: [withThread(null)] })
+  await openedOn(client)
+  fireEvent.click(canvas().querySelector<HTMLElement>('[data-comment-dot="p:nth-of-type(1)"]')!)
+  const board = canvas().closest<HTMLElement>("[data-conversation]")!
+  expect(board.querySelector('[data-composer=""]')).not.toBeNull()
+  fireEvent.click(within(board).getByRole("button", { name: "Comment mode (N)" }))
+  fireEvent.click(board, { clientX: 844, clientY: 334 })
+  expect(board.querySelector("[data-composer-head]")?.textContent).toContain("On the board")
+})
+
+test("reopening a thread during a slow reply cannot send it twice or lose the next draft", async () => {
+  const client = fakeClient({ live: [], reachable: true, script: SCRIPT, stream: [withThread(null)] })
+  await openedOn(client)
+  const reply = () => within(thread()).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement
+  const toggle = () => fireEvent.click(canvas().querySelector<HTMLElement>('[data-comment-dot="p:nth-of-type(1)"]')!)
+  const release = client.holds()
+  fireEvent.change(reply(), { target: { value: "Thanks." } })
+  fireEvent.keyDown(reply(), { key: "Enter", metaKey: true })
+  toggle()
+  expect(thread()).toBeNull()
+  toggle()
+  fireEvent.keyDown(reply(), { key: "Enter", metaKey: true })
+  expect(client.calls.filter((call) => call.name === "comments.reply")).toHaveLength(1)
+  fireEvent.change(reply(), { target: { value: "One more thing." } })
+  await act(async () => release())
+  expect(reply().value).toBe("One more thing.")
 })

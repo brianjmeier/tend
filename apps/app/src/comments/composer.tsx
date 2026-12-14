@@ -9,6 +9,8 @@ import { BoxedContext, focusKept, useCommenting, useFramed } from "./context"
 import { BoardCommentsContext } from "./context"
 import { useNamedCard } from "./naming"
 import { NumberChip, NumbersContext } from "./numbered"
+import { CommentInput, ThreadAction } from "./input"
+import { Tip } from "../kit/tip"
 import { glyphPressClass } from "../kit/glyph-press"
 
 export const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`)
@@ -64,52 +66,42 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
       <div data-composer-head="" className="flex items-start gap-2">
         <NumberChip number={number} state="draft" />
         <p className="m-0 min-w-0 flex-1 text-meta text-muted [overflow-wrap:anywhere]">{heading}</p>
-        <button type="button" aria-label="Close" className={glyphPressClass("row")} onClick={close}>
-          <Icon name="x" size={14} />
-        </button>
+        {editing === null ? null : (
+          <ThreadAction name="Delete draft" glyph="trash" busy={false} onPress={() => {
+            drafting.remove(editing.id)
+            onClose()
+          }} />
+        )}
+        <Tip text="Close" keys="Esc">
+          <button type="button" aria-label="Close" className={glyphPressClass("action")} onClick={close}>
+            <Icon name="x" size={16} />
+          </button>
+        </Tip>
       </div>
-      <textarea
-        ref={focusKept}
-        aria-label="Comment"
-        placeholder="Leave a comment…"
-        rows={2}
-        value={words}
-        className={`resize-y ${COMMENT_FIELD}`}
-        onChange={(event) => {
-          setWords(event.target.value)
-          keep(event.target.value)
-        }}
-        onKeyDown={(event) => {
-          if (isCommit(event)) {
+      <CommentInput name={editing === null ? "Add comment" : "Save"} glyph={editing === null ? "plus" : "check"} busy={false} disabled={words.trim() === ""} onPress={commit}>
+        <textarea
+          ref={focusKept}
+          aria-label="Comment"
+          placeholder="Leave a comment…"
+          rows={1}
+          value={words}
+          className={COMMENT_FIELD}
+          onChange={(event) => {
+            setWords(event.target.value)
+            keep(event.target.value)
+          }}
+          onKeyDown={(event) => {
+            if (isCommit(event)) {
+              event.preventDefault()
+              commit()
+            }
+            if (event.key !== "Escape") return
             event.preventDefault()
-            commit()
-          }
-          if (event.key !== "Escape") return
-          event.preventDefault()
-          close()
-        }}
-      />
-      <div data-composer-foot="" className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-meta text-muted">Draft · not sent</span>
-        <span className="ml-auto flex items-center gap-1">
-          {editing === null ? null : (
-            <button
-                type="button"
-                aria-label="Delete draft"
-                className={glyphPressClass("row")}
-                onClick={() => {
-                  drafting.remove(editing.id)
-                  onClose()
-                }}
-              >
-                <Icon name="trash" size={14} />
-              </button>
-          )}
-          <Press kind="primary" icon={editing === null ? "plus" : "check"} onClick={commit}>
-            {editing === null ? "Add comment" : "Save"}
-          </Press>
-        </span>
-      </div>
+            close()
+          }}
+        />
+      </CommentInput>
+      <span data-composer-foot="" className="text-meta text-muted">Draft · not sent</span>
     </div>
   )
 }
@@ -132,12 +124,8 @@ function DraftWhole({ draft, onEdit }: { readonly draft: Draft; readonly onEdit:
       <div data-draft-state="" className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-meta">
         <span className="font-medium text-amber">{`Not sent · to ${whoOf({ kind: "tendy", tendy: draft.tendy })}`}</span>
         <span className="ml-auto flex items-center gap-1">
-          <Press kind="ghost" icon="pencil" onClick={onEdit}>
-            Edit
-          </Press>
-          <Press kind="ghost" icon="trash" onClick={() => drafting.remove(draft.id)}>
-            Delete
-          </Press>
+          <ThreadAction name="Edit" glyph="pencil" busy={false} onPress={onEdit} />
+          <ThreadAction name="Delete" glyph="trash" busy={false} onPress={() => drafting.remove(draft.id)} />
         </span>
       </div>
     </div>

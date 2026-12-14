@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
-import { decodedOr, decodeWith, droppedSince, letter, list, sameCard, shownRegions, struct, text, type CardAbout, type CommentAbout, type Letter, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { decodedOr, decodeWith, droppedSince, letter, list, sameCard, shownRegions, struct, text, type CardAbout, type CommentAbout, type Letter, type TendyId, type ThreadId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { isAboutTendy } from "../../../../packages/view/src/waiting"
 import type { Ids } from "../../../../packages/world/src/index"
 import { readKept, writeKept } from "../composer/stash"
+import type { Ask } from "../descriptions/acts"
 import { outcomeOf } from "../outcome"
 import type { Place } from "../shell/tabs"
 
@@ -23,7 +24,15 @@ export type Book = {
   readonly sends: ReadonlyMap<string, Sending>
 }
 
+type ReplyAttempt = { readonly kind: "going" } | { readonly kind: "refused"; readonly why: string; readonly body: string }
+
+export const replySpot = (thread: ThreadId): string => `reply:${thread}`
+
+export const isReply = (spot: string): boolean => spot.startsWith("reply:")
+
 export type Drafting = {
+  readonly replies: ReadonlyMap<ThreadId, ReplyAttempt>
+  readonly reply: (thread: ThreadId, ask: Ask) => void
   readonly book: Book
   readonly add: (tendy: TendyId, about: CommentAbout, body: string) => void
   readonly reword: (draft: string, body: string) => void
@@ -114,13 +123,15 @@ const tendyIn = (data: Data, tendy: TendyId): boolean => data.tendies.some((one)
 const standing = (book: Book, data: Data, mint: () => string): Book => {
   const drafts = book.drafts.filter((draft) => tendyIn(data, draft.tendy))
   const kept = [...book.unsent].filter(([, one]) => tendyIn(data, one.tendy))
-  const unsent = kept.filter(([, one]) => standsIn(data, one))
-  const left = kept.filter(([, one]) => !standsIn(data, one)).map(([, one]): Draft => ({ id: mint(), tendy: one.tendy, about: one.about, body: one.words }))
+  const unsent = kept.filter(([spot, one]) => isReply(spot) || standsIn(data, one))
+  const left = kept.filter(([spot, one]) => !isReply(spot) && !standsIn(data, one)).map(([, one]): Draft => ({ id: mint(), tendy: one.tendy, about: one.about, body: one.words }))
   return drafts.length === book.drafts.length && unsent.length === book.unsent.size ? book : { ...book, drafts: [...drafts, ...left], unsent: new Map(unsent) }
 }
 
 export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Place): Drafting => {
   const [book, setBook] = useState<Book>(() => keptBook(place))
+  const [replies, setReplies] = useState<ReadonlyMap<ThreadId, ReplyAttempt>>(() => new Map())
+  const pending = useRef(new Set<ThreadId>())
   const latest = useRef(book)
   latest.current = book
   const waiting = data === null ? NO_WAITING : data.waiting
@@ -148,6 +159,23 @@ export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Plac
   }
   return {
     book,
+    replies,
+    reply: (thread, ask) => {
+      const spot = replySpot(thread)
+      const draft = latest.current.unsent.get(spot)
+      if (pending.current.has(thread) || draft === undefined || draft.words.trim() === "") return
+      pending.current.add(thread)
+      setReplies((was) => new Map(was).set(thread, { kind: "going" }))
+      void ask({ kind: "replyComment", thread, body: draft.words }).then((answer) => {
+        pending.current.delete(thread)
+        if (answer.kind === "refused") {
+          setReplies((was) => new Map(was).set(thread, { ...answer, body: draft.words }))
+          return
+        }
+        setReplies((was) => without(was, thread))
+        setBook((was) => was.unsent.get(spot) === draft ? { ...was, unsent: without(was.unsent, spot) } : was)
+      })
+    },
     add: (tendy, about, body) => {
       const id = ids.mint()
       setBook((was) => ({ ...was, drafts: [...was.drafts, { id, tendy, about, body }] }))
@@ -176,7 +204,7 @@ export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Plac
       new Set(these.map((draft) => draft.tendy)).forEach((tendy) => deliver(tendy, ids.mint(), these.filter((draft) => draft.tendy === tendy)))
     },
     sendOn: (card) => {
-      const typed = [...latest.current.unsent].filter(([, one]) => sameCard(one.about, card))
+      const typed = [...latest.current.unsent].filter(([spot, one]) => !isReply(spot) && sameCard(one.about, card))
       const made = typed.map(([, one]): Draft => ({ id: ids.mint(), tendy: one.tendy, about: one.about, body: one.words }))
       const on = [...free().filter((draft) => sameCard(draft.about, card)), ...made]
       setBook((was) => ({ ...was, drafts: [...was.drafts, ...made], unsent: new Map([...was.unsent].filter(([spot]) => !typed.some(([held]) => held === spot))) }))

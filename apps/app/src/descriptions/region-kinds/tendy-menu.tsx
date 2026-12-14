@@ -11,6 +11,7 @@ import { useOffered } from "../../kit/offered"
 import { WordsDialog, type WordsAsked } from "../../kit/words-dialog"
 import { printedFor } from "../../shell/keys"
 import { usePresses } from "../presses"
+import { snoozeItems, SnoozeDialog } from "./snooze-menu"
 
 export const terminalOf = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "terminal", tendy } })
 
@@ -22,11 +23,12 @@ const stepItem = (tendy: TendyId, act: Acts, label: string, icon: IconName, afte
 
 const currentOf = (row: TendyRowHead): string => row.moves.parents.find((choice) => choice.value === row.moves.parent)?.label ?? row.place
 
-type Opens = { readonly downloads: number; readonly showDownloads: () => void; readonly growsIn: () => void }
+type Opens = { readonly downloads: number; readonly showDownloads: () => void; readonly growsIn: () => void; readonly pickDate: () => void }
 
 const groupsOf = (row: TendyRowHead, home: boolean, act: Acts, offers: Offered, spot: string, opens: Opens): readonly (readonly MenuItem[])[] => {
   const terminal: readonly MenuItem[] = offeredOnly(offers.openTerminals, [{ kind: "glyph", label: "Open terminal", icon: "terminal", onSelect: () => void act(terminalOf(row.id)) }])
-  const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies, [{ kind: "verb", label: "Rename", icon: "pencil", keys: printedFor("rename", "none"), enabled: true, onSelect: () => void act({ kind: "rename", tendy: row.id, spot }) }])
+  const yard = row.snooze.kind === "backyard"
+  const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies && !yard, [{ kind: "verb", label: "Rename", icon: "pencil", keys: printedFor("rename", "none"), enabled: true, onSelect: () => void act({ kind: "rename", tendy: row.id, spot }) }])
   const downloads: readonly MenuItem[] = opens.downloads === 0 ? [] : [{ kind: "glyph", label: `Downloads (${String(opens.downloads)})`, icon: "download", onSelect: opens.showDownloads }]
   const moves: readonly MenuItem[] = offeredOnly(offers.tendTendies && !home, [
     {
@@ -39,14 +41,15 @@ const groupsOf = (row: TendyRowHead, home: boolean, act: Acts, offers: Offered, 
     ...stepItem(row.id, act, "Move up", "up", row.moves.up),
     ...stepItem(row.id, act, "Move down", "down", row.moves.down),
   ])
+  const snooze: readonly MenuItem[] = offeredOnly(offers.tendTendies, snoozeItems(row, act, opens.pickDate))
   const ends: readonly MenuItem[] = offeredOnly(offers.tendTendies, [
     { kind: "glyph", label: "Start over", icon: "retry", onSelect: () => void act({ kind: "restart", tendy: row.id }) },
-    ...(home ? [] : [{ kind: "glyph", label: "Archive", icon: "archive", onSelect: () => void act({ kind: "archive", tendy: row.id }) } as const]),
+    ...(home || yard ? [] : [{ kind: "glyph", label: "Archive", icon: "archive", onSelect: () => void act({ kind: "archive", tendy: row.id }) } as const]),
   ])
-  return [[...terminal, ...rename, ...downloads], moves, ends]
+  return [[...terminal, ...rename, ...downloads], moves, snooze, ends]
 }
 
-type Asking = { readonly kind: "none" } | { readonly kind: "downloads" } | { readonly kind: "garden" } | { readonly kind: "why"; readonly into: GardenChoice }
+type Asking = { readonly kind: "none" } | { readonly kind: "downloads" } | { readonly kind: "garden" } | { readonly kind: "why"; readonly into: GardenChoice } | { readonly kind: "snooze" }
 
 export type TendyMenu = { readonly groups: readonly (readonly MenuItem[])[]; readonly held: ReactNode }
 
@@ -57,10 +60,11 @@ export function useTendyMenu(row: TendyRowHead | null, home: boolean, spot: stri
   const [asking, setAsking] = useState<Asking>({ kind: "none" })
   if (row === null) return { groups: [], held: null }
   const close = () => setAsking({ kind: "none" })
-  const groups = groupsOf(row, home, act, offers, spot, { downloads: downloadsOf(shelf, row.id).length, showDownloads: () => setAsking({ kind: "downloads" }), growsIn: () => setAsking({ kind: "garden" }) })
+  const groups = groupsOf(row, home, act, offers, spot, { downloads: downloadsOf(shelf, row.id).length, showDownloads: () => setAsking({ kind: "downloads" }), growsIn: () => setAsking({ kind: "garden" }), pickDate: () => setAsking({ kind: "snooze" }) })
   const held = (
     <>
       {asking.kind === "downloads" && shelf !== null ? <DownloadsDialog tendy={row.id} name={row.name} view={shelf} onClose={close} /> : null}
+      {asking.kind === "snooze" ? <SnoozeDialog tendy={row.id} name={row.name} act={act} onClose={close} /> : null}
       {asking.kind === "garden" ? <GardenPicker title={`Move ${row.name} into…`} choices={row.moves.parents} current={row.moves.parent} onPick={(into) => setAsking({ kind: "why", into })} onCancel={close} /> : null}
       {asking.kind === "why" ? (
         <WordsDialog

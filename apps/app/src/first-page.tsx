@@ -8,6 +8,7 @@ import { linkedWith, linkedWithout, type LinkStage, type PlaceRow, type ProgramL
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { PICK_FIRST, reviewerLadders, SAFETY_QUESTION, SAFETY_SAYS, SKIPPED_WORDS } from "../../../packages/view/src/safety-setup"
 import type { Every } from "./conversation/transcript"
+import { TendMark } from "./kit/wordmark"
 import { LastHeard } from "./kit/heard"
 import { cx, Icon } from "./kit/icons"
 import { FOCUS_RING, pressClass } from "./kit/primitives"
@@ -327,7 +328,8 @@ export function FirstPage({ client, data, now, every, onOpen }: { readonly clien
   return (
     <div className="flex min-h-full items-center justify-center bg-paper py-10 text-ink" data-app="" data-first-page={onSafety ? "safety" : shown.kind}>
       <section aria-labelledby="first-page-question" className="flex w-full max-w-[460px] flex-col gap-4 px-6">
-        <h1 id="first-page-question" className="m-0 text-pane-title font-semibold">
+        <div className="-ml-2 self-start text-accent-text"><TendMark /></div>
+        <h1 id="first-page-question" className="m-0 text-page-heading font-semibold">
           {onSafety ? SAFETY_QUESTION : shown.question}
         </h1>
         {shown.kind === "place" ? (

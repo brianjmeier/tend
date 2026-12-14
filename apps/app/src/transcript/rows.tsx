@@ -6,7 +6,7 @@ import { ProgramMark } from "../kit/program-mark"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FileChip } from "../kit/file-chip"
 import { GivenFileCard } from "../files/downloads"
-import { FOCUS_RING, Press } from "../kit/primitives"
+import { FOCUS_RING, labelledPress, Press } from "../kit/primitives"
 import { useCardsBeside, type CardsBeside } from "./cards"
 import { useDetail } from "./detail-context"
 import { FileEdits } from "./diff"
@@ -176,11 +176,15 @@ const PLACE = "inline-flex min-w-0 max-w-full items-center gap-1 self-start font
 
 const CARD_AS_A_WHOLE = "The card as a whole"
 
-const aboutPlaceWords = (about: CommentAbout): string => (about.kind !== "page" && about.on.kind === "page" ? CARD_AS_A_WHOLE : placeWords(about.on))
+const aboutPlaceWords = (about: CommentAbout): string => {
+  if (about.kind === "board") return `(${about.x}, ${about.y})`
+  return about.kind !== "page" && about.on.kind === "page" ? CARD_AS_A_WHOLE : placeWords(about.on)
+}
 
 const UNNAMED: CardNaming = { page: (page) => page, region: roleNameOf, ask: () => null }
 
 const aboutName = (about: CommentAbout, named: CardNaming): string => {
+  if (about.kind === "board") return "Board"
   if (about.kind === "page") return named.page(about.page)
   if (about.kind === "ask") return named.ask(about.ask)?.question ?? "an ask"
   return about.kind === "part" ? about.name : named.region(about.region)
@@ -244,6 +248,13 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
   switch (shown.kind) {
     case "answer":
       return action
+    case "shared":
+      return (
+        <FoldedTurn icon="paperclip" verb="Shared from" party="phone" gist={gistOf(shown.files.map((file) => file.name).join(", "))} action={action} open={open} onToggle={toggle}>
+          <SentFiles files={shown.files} />
+          <Markdown text={words} drawnIn="row" />
+        </FoldedTurn>
+      )
     case "nothing":
       return (
         <FoldedTurn icon="inbox" verb="Message from" party={<Party from={letterFrom(from, shown)} nameOf={nameOf} />} gist={gistOf(words)} action={action} open={open} onToggle={toggle}>
@@ -320,11 +331,9 @@ const asEdits = (text: string): Read<readonly FileEdit[]> => {
 
 const MIB = 1024 * 1024
 
-const LINK = "cursor-pointer border-0 bg-transparent p-0 font-mono text-fact text-faint underline-offset-2 hover:text-ink hover:underline disabled:cursor-default"
-
 function RestPress({ icon, disabled, onPress, children }: { readonly icon: IconName; readonly disabled: boolean; readonly onPress: () => void; readonly children: string }) {
   return (
-    <button type="button" className={cx("inline-flex items-center gap-1 rounded-chip", LINK, FOCUS_RING)} disabled={disabled} onClick={onPress}>
+    <button type="button" className={labelledPress("ghost")} disabled={disabled} onClick={onPress}>
       <Icon name={icon} size={11} />
       {children}
     </button>

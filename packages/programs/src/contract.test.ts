@@ -2,12 +2,11 @@ import { describe, expect, test } from "bun:test"
 
 import { ModelId, ProgramName } from "../../protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../world/src/fake"
-import { checkProgram, checkTranslation, programClauses, type ProgramSubject } from "./contract"
+import { checkProgram, checkTranslation, CONTRACT_BRIEF, programClauses, type ProgramSubject } from "./contract"
 import { fakeProgram, type FakeProgram, type Step } from "./fake"
 import {
   CredentialName,
   Effort,
-  FILES_GIVE,
   NONE,
   WindowName,
   itemRef,
@@ -301,7 +300,7 @@ describe("the contract fails an adapter", () => {
 
   test("whose launch drops a guidance item, or leaves the guidance to the MCP server's instructions", async () => {
     const w = fakeWorld(FAKE_START)
-    const dropped = bent(fake(w, BLOCKING), launchedAs((seen) => ({ guidance: seen.guidance.replace(FILES_GIVE, "") })))
+    const dropped = bent(fake(w, BLOCKING), launchedAs((seen) => ({ guidance: seen.guidance.replace(CONTRACT_BRIEF, "") })))
     const empty = bent(fake(fakeWorld(FAKE_START), BLOCKING), launchedAs(() => ({ guidance: "" })))
 
     expect(await brokenBy(w, dropped)).toContain("guidance lacks")

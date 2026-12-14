@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test"
 
-import { BuildId, type DaemonHealth, type Row } from "../../../../packages/protocol/src/index"
+import { generateKeyPairSync } from "node:crypto"
+import { openTicket, pushKey } from "../../../../packages/protocol/src/notifications"
+import { AskId, BuildId, TendyId, type DaemonHealth, type Row } from "../../../../packages/protocol/src/index"
 import { base64UrlOf } from "../../../../packages/protocol/src/keys"
 import { proveMessage } from "../../../../packages/protocol/src/phone"
 import { phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { welcomed } from "../../../../packages/protocol/test-support/handshake"
 import { wireHealthPath, WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { MARK_0_1_76 } from "./wire-0-1-76"
+import { fixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { KeyPair, Serve } from "../../../../packages/world/src/index"
@@ -410,4 +413,68 @@ test("pairing answers a code, a link that carries the relay, the route, the code
     new Date(FAKE_START + PAIRING_MS).toISOString(),
   ])
   side.owner.stop()
+})
+
+test("only an admitted phone registers its own push address and a token never appears in a listing", async () => {
+  const side = await answering(HEALTH)
+  const stranger = await side.phone(await side.fingerprint())
+  const path = "/v1/rpc/phone.push"
+  expect((await stranger.request("POST", path, null)).status).toBe(401)
+  const { client } = await paired(side)
+  expect((await client.request("POST", path, { kind: "off", device: "other" })).status).toBe(400)
+  const address = { kind: "fcm", key: "A".repeat(43), token: "private-token" }
+  side.fake.env.set("TEND_FCM_CREDENTIALS", "/config/push.json")
+  const reply = await client.request("POST", path, address)
+  expect(jsonOf(reply.body)).toEqual({ kind: "done", done: { push: "fcm" } })
+  expect(JSON.stringify(await side.owner.shown())).not.toContain(address.token)
+  expect(JSON.stringify(await side.owner.devices())).not.toContain(address.key)
+  expect((await client.request("POST", path, { kind: "off" })).status).toBe(200)
+  side.owner.stop()
+})
+
+for (const previous of ["cstacmnl6vuky", "5safrvgzu66na", "xpzxd3suzlxtm", "n6jqaehej3aug", "enliaz2yywdp6", "t44dgbbybswtk"]) {
+  test(`a phone built on ${previous}, before or after snoozes, keeps its wire through pairing and receives the same rows`, async () => {
+    const side = await answering(HEALTH)
+    const fingerprint = await side.fingerprint()
+    const client = await side.phone(fingerprint)
+    expect(await healthOf(client, wireHealthPath(previous))).toEqual([200, previous])
+    await client.pair(await side.code(), await side.device(), "phone", fingerprint)
+    expect(await healthOf(client, "/v1/health")).toEqual([200, previous])
+    expect(await toolRowOf(client)).toEqual(NOW_ROW)
+    side.owner.stop()
+  })
+}
+
+test("a sleeping phone gets a sealed route for the asking Tendy after disconnecting from the relay", async () => {
+  const side = await answering(HEALTH)
+  const { client, device } = await paired(side)
+  const { fake, owner } = side
+  const token = "test-android-endpoint"
+  const key = await pushKey(fake.world.crypto, device.secret, (await owner.devices())[0]!.id)
+  const account = generateKeyPairSync("rsa", { modulusLength: 2048 })
+  const privateKey = account.privateKey.export({ type: "pkcs8", format: "pem" })
+  const json = (data: unknown) => new TextEncoder().encode(JSON.stringify(data))
+  fake.env.set("TEND_FCM_CREDENTIALS", "/admin/push.json")
+  await fake.files.writePrivate("/admin/push.json", json({ project_id: "test", client_email: "sender@example.test", private_key: privateKey }))
+  const register = await client.request("POST", "/v1/rpc/phone.push", { kind: "fcm", token, key })
+  expect(register.status).toBe(200)
+  client.close()
+  const url = "https://fcm.googleapis.com/v1/projects/test/messages:send"
+  fake.http.respond("POST", "https://oauth2.googleapis.com/token", { kind: "response", status: 200, headers: [], body: json({ access_token: "only-for-this-test" }) })
+  fake.http.respond("POST", url, { kind: "response", status: 200, headers: [], body: json({}) })
+  const from = TendyId.spelled("t-asking-builder")
+  const notify = owner.notifyWhenIdle(() => false)
+  const running: Promise<void>[] = []
+  notify(() => DATA, () => { throw new Error("nothing was open") })
+  notify(() => ({ ...DATA, asks: [{ ...fixture().asks[0]!, from, id: AskId.spelled("ask-123"), changes: [], overdue: false }] }), (job) => running.push(job(new AbortController().signal)))
+  fake.clock.advance(2000)
+  await Promise.all(running)
+  const request = fake.http.sent().find((one) => one.url === url)
+  const body = new TextDecoder().decode(request?.body)
+  expect(body).not.toContain(from)
+  expect(body).not.toContain(key)
+  const { message } = JSON.parse(body)
+  expect(message.token).toBe(token)
+  expect(await openTicket(fake.world.crypto, key, message.data.ticket)).toBe(from)
+  owner.stop()
 })

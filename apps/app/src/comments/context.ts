@@ -39,6 +39,8 @@ export const focusKept = (element: HTMLElement | null | undefined): void => elem
 export type Commented = { readonly key: string; readonly name: string; readonly threads: readonly Thread[]; readonly open: (thread: ThreadId) => void }
 
 export type BoardKept = {
+  readonly pins: boolean
+  readonly showPins: (show: boolean) => void
   readonly enter: (entry: Commented) => () => void
   readonly unread: (thread: Thread) => boolean
   readonly fresh: (thread: Thread) => number

@@ -4,6 +4,8 @@ export const BLOCKS = "p, li, tr, dt, dd, h1, h2, h3, h4, h5, h6, blockquote, pr
 
 const ELEMENT = `[data-comment-element], ${BLOCKS}`
 
+const LABEL = "span, strong, em, small, code, time, label"
+
 const APART = "[data-card-comments], [data-card-bar], [data-composer]"
 
 export const WORDS_CHANGED = "The words it was on have changed."
@@ -56,13 +58,17 @@ const selectorIn = (root: Element, element: Element, under: string): string => {
 
 const elementOf = (root: Element, node: Node): Element | null => {
   const from = node instanceof Element ? node : node.parentElement
-  const found = from?.closest(ELEMENT) ?? null
+  const found = from?.closest(ELEMENT) ?? from?.closest(LABEL) ?? null
   return found !== null && found !== root && root.contains(found) && found.closest(APART) === null ? found : null
 }
 
 type Found = Candidate & { readonly element: Element }
 
-export const elementsIn = (root: Element, under: string): readonly Found[] => [...root.querySelectorAll(ELEMENT)].filter((element) => element.closest(APART) === null).map((element) => ({ element, selector: selectorIn(root, element, under), words: wordsIn(element) }))
+export const elementsIn = (root: Element, under: string): readonly Found[] => {
+  const blocks = [...root.querySelectorAll(ELEMENT)]
+  const labels = under === CARD ? [...root.querySelectorAll(LABEL)].filter((element) => element.closest(ELEMENT) === null) : []
+  return [...blocks, ...labels].filter((element) => element.closest(APART) === null).map((element) => ({ element, selector: selectorIn(root, element, under), words: wordsIn(element) }))
+}
 
 export const onAt = (root: Element, node: Node, selected: string, under: string): On => {
   const element = elementOf(root, node)
@@ -86,7 +92,9 @@ export const onIn = (card: Element, node: Node, selected: string): On => {
 export const selectedOn = (card: Element): On | null => {
   const selection = card.ownerDocument.getSelection()
   if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return null
-  const on = onIn(card, selection.getRangeAt(0).startContainer, selection.toString())
+  const range = selection.getRangeAt(0)
+  if (!card.contains(range.startContainer) || !card.contains(range.endContainer) || selection.toString().trim() === "") return null
+  const on = onIn(card, range.startContainer, selection.toString())
   return on.kind === "element" ? on : null
 }
 

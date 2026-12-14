@@ -13,7 +13,7 @@ const parsedArguments = (text: string): { readonly kind: "read"; readonly value:
   }
 }
 
-export const mcpProxyToolkit = (proxying: McpProxy, route: (target: string) => Route): Toolkit =>
+export const mcpProxyToolkit = (proxying: Pick<McpProxy, "search" | "describe" | "call">, route: (target: string) => Route): Toolkit =>
   defineToolkit({
     id: "mcp_proxy",
     name: "MCP proxy",

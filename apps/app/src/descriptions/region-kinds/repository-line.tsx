@@ -4,7 +4,7 @@ import { repositoryName, type RepositoryLine as Line } from "../../../../../pack
 import { waitsWords } from "../../../../../packages/view/src/waiting"
 import type { Presses, RepositoryAnswer } from "../acts"
 import { cx, Icon } from "../../kit/icons"
-import { pressClass } from "../../kit/primitives"
+import { COMPACT_PRESS } from "../../kit/primitives"
 import { NOTICE_LOOK, noticeRole, type Notice } from "../../kit/refusal"
 import { FolderPicker } from "../../kit/folder-picker"
 import type { MenuItem } from "../../kit/menu"
@@ -38,7 +38,7 @@ export function useRepositoryPress(line: Line | null, presses: Presses): Reposit
   const name = line.value === "" ? NONE : repositoryName(line.value)
   const said = saidOf(line, name)
   const press = (
-    <button type="button" aria-label={said} title={said} className={cx(pressClass("quiet"), "min-w-0 max-w-full")} onClick={() => setPicking(true)}>
+    <button type="button" aria-label={said} title={said} className={COMPACT_PRESS} onClick={() => setPicking(true)}>
       <Icon name="folder" size={14} />
       <span data-repository-name="" className="min-w-[6ch] max-w-[24ch] truncate">
         {name}

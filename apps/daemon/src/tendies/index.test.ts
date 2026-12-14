@@ -6,7 +6,7 @@ import { resolve } from "node:path"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { NO_STANDING, TEND_HAND, AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
-import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type Delivered, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
+import { CredentialName, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type Delivered, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, foldered, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -331,7 +331,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   }
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tendy) => (opened.kind === "opened" ? opened.tendies.ready(tendy) : Promise.resolve(null)), { forking: (tendy) => opened.kind === "opened" && opened.tendies.forking(tendy), signedOut: () => false, waitsFor: (tendy, why) => (opened.kind === "opened" ? opened.tendies.waitsFor(tendy, why) : why) }, (tool) => tool, life.signal, touched, async () => "no move in this test", (tendy, waiting) => (opened.kind === "opened" ? opened.tendies.endRun(tendy, waiting) : Promise.resolve()), (what, error) => { throw new Error(`${what}: ${String(error)}`) }, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
+  const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tendy) => (opened.kind === "opened" ? opened.tendies.ready(tendy) : Promise.resolve(null)), { forking: (tendy) => opened.kind === "opened" && opened.tendies.forking(tendy), signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => (opened.kind === "opened" ? opened.tendies.waitsFor(tendy, why) : why) }, (tool) => tool, life.signal, touched, async () => "no move in this test", (tendy, waiting) => (opened.kind === "opened" ? opened.tendies.endRun(tendy, waiting) : Promise.resolve()), (what, error) => { throw new Error(`${what}: ${String(error)}`) }, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
   const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: setup.machine, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), spent: () => [], scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits, on) => { kept.open(tendy, running, able, limits, on) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder), carry: (tendy) => void kept.of(tendy)?.carry(), answer: (tendy) => (opened.kind === "opened" ? programToolsFor(setup.registry, opened.tendies.roster(), tendy) : "none"), noSignIn: async () => null })
   const choices = models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap(itemsOf), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role, name) => programToolsRefusal(programToolsOf(setup.registry, role), { ...program, name }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, banned: () => setup.banned, credentials: () => setup.credentials, listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   const forgotten: TendyId[] = []
@@ -392,6 +392,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     fenced: () => null,
     proposed: (tendy) => void proposed.push(tendy),
     pointedLines: (_to, pointed) => pointed.map((one) => `${one.tendy} ${one.about.kind}`),
+    pacedWords: () => "a free turn",
     report: (what, error) => {
       if (setup.reported === null) throw new Error(`${what}: ${String(error)}`)
       setup.reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
@@ -4776,7 +4777,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     const lead = await builderUnder(b, root)
     const under = await builderUnder(b, lead)
     await b.stop()
-    const firsts = b.program.launches().map((plan) => plan.guidance.items[0])
+    const firsts = b.program.launches().map((plan) => plan.guidance.items.join("\n"))
     expect([firsts[0] === firsts[1], [lead, under].filter((tendy) => firsts.some((first) => first!.includes(nameIn(b, tendy))))]).toEqual([true, []])
   })
 
@@ -4785,12 +4786,12 @@ describe("a start sends the brief as the Tendy's first words", () => {
       const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: changed(REGISTRY, BUILDER, (held) => ({ ...held, skills: role.skills })) })
       await builderUnder(b, b.roster.root()!)
       await b.stop()
-      return b.program.launches()[0]!.guidance.items[0]!
+      return b.program.launches()[0]!.guidance.items.join("\n")
     }
     const gardener = await firstWordsAs(realGardener)
     const builder = await firstWordsAs(realBuilder)
     const safety = await firstWordsAs(realSafetyReviewer)
-    const pointed = (words: string): boolean => words.includes("Before your first action, open your skill `role`")
+    const pointed = (words: string): boolean => words.includes("Read the `role` skill before your first action.")
     expect([gardener, builder, safety].map(pointed)).toEqual([true, true, false])
   })
 
@@ -4804,14 +4805,14 @@ describe("a start sends the brief as the Tendy's first words", () => {
     expect(b.program.launches().map((plan) => plan.guidance.items.filter((item) => item.includes("Sorrel") || item.includes("t-on-home")))).toEqual([[]])
   })
 
-  test("only a role that holds files.give is told to give the person files", async () => {
+  test("a file tool brings its own guidance without an extra launch instruction", async () => {
     const registry = changed(REGISTRY, REVIEWER, (role) => ({ ...role, tools: role.tools.filter((tool) => tool !== "files.give") }))
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry })
     const root = b.roster.root()!
     await builderUnder(b, root)
     startedTendy(await b.roster.start({ name: null, role: REVIEWER, parent: root, brief: "read the shelf", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))
     await b.stop()
-    expect(b.program.launches().map((plan) => plan.guidance.items.includes(FILES_GIVE))).toEqual([true, false])
+    expect(b.program.launches().map((plan) => [plan.guidance.items.some((item) => item.includes("files.give")), plan.guidance.items.some((item) => item.includes("board.note"))])).toEqual([[false, false], [false, false]])
   })
 
   test("a start in a role no one is called is refused with every role the starter can start, one a line, with what its skill role says it is for or its name alone", async () => {
@@ -7150,6 +7151,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
 
 describe("a garden snoozed in this machine's Backyard", () => {
   const UNTIL = new Date(FAKE_START + 60 * 60_000).toISOString() as At
+  const NOTHING_TOLD = () => ({ why: "asked" as const, alone: 0, waiting: 0 })
 
   test("a helper is never snoozed alone: it stands under the Tendy it helps", async () => {
     const b = await bench(fakeWorld(FAKE_START))
@@ -7226,6 +7228,24 @@ describe("a garden snoozed in this machine's Backyard", () => {
     await b.stop()
   })
 
+  test("a garden woken twice before its first notice is raised owes both notices, and telling one leaves the other owed", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const m = await builderUnder(b, b.roster.root()!)
+    const g = await builderUnder(b, m)
+    const snoozeAndWake = async (): Promise<string> => {
+      await b.roster.snoozeInto({ garden: g, until: UNTIL, by: PERSON, why: "", above: [], role: GARDENER })
+      const woke = await b.roster.wakeOut(g, NOTHING_TOLD)
+      return woke.kind === "woken" ? woke.woken.id : woke.kind
+    }
+    const first = await snoozeAndWake()
+    const second = await snoozeAndWake()
+    const both = b.roster.woken().map((one) => [one.grown, one.id])
+    await b.roster.wokenTold(first)
+    const left = b.roster.woken().map((one) => one.id)
+    await b.stop()
+    expect([first === second, both, left]).toEqual([false, [[g, first], [g, second]], [second]])
+  })
+
   test("every touch of the roster sees a snoozed garden under the Backyard and only a snoozed one there, through the snooze, the wake and an end while asleep", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const m = await builderUnder(b, b.roster.root()!)
@@ -7234,7 +7254,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
     const from = b.sightings().length
     await b.roster.snoozeInto({ garden: g, until: UNTIL, by: PERSON, why: "", above: [], role: GARDENER })
     await b.roster.snoozeInto({ garden: f, until: UNTIL, by: PERSON, why: "", above: [], role: GARDENER })
-    await b.roster.wakeOut(g)
+    await b.roster.wakeOut(g, NOTHING_TOLD)
     await b.roster.end(f, PERSON, "not needed")
     const torn = b.sightings().slice(from).flatMap((seen) => seen.gardens.filter(([, parent, asleep]) => asleep !== (seen.backyard !== null && parent === seen.backyard)).map(([id]) => id))
     expect([b.sightings().length > from, torn]).toEqual([true, []])
@@ -7250,11 +7270,11 @@ describe("a garden snoozed in this machine's Backyard", () => {
     await b.roster.snoozeInto({ garden: g, until: UNTIL, by: PERSON, why: "", above: [], role: GARDENER })
     const ending = b.roster.end(g, PERSON, "not now")
     await reached.promise
-    const woke = await b.roster.wakeOut(g)
+    const woke = await b.roster.wakeOut(g, NOTHING_TOLD)
     gate.resolve()
     const ended = await ending
     const archived = b.roster.archived().find((one) => one.id === g)
-    expect([woke.kind === "woken" ? woke.parent : woke.kind, ended.kind, archived?.parent, b.roster.snoozes().has(g)]).toEqual([m, "done", m, false])
+    expect([woke.kind === "woken" ? woke.woken.parent : woke.kind, ended.kind, archived?.parent, b.roster.snoozes().has(g)]).toEqual([m, "done", m, false])
     expect((await b.roster.restore(g, PERSON)).kind).toBe("done")
     expect(recordOf(b, g).parent).toBe(m)
     await b.stop()

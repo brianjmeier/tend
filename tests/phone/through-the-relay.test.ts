@@ -5,7 +5,9 @@ import { procedure, serve } from "../../apps/daemon/src/serve/index"
 import { pulse } from "../../apps/daemon/src/serve/pulse"
 import { base64UrlOf, fromBase64Url } from "../../packages/protocol/src/keys"
 import { SEAL_FINISH_BYTES, SEAL_HELLO_BYTES, SEAL_WELCOME_BYTES } from "../../packages/protocol/src/seal"
-import { BuildId, RoleId, TendyId, type DaemonHealth, type LiveLine } from "../../packages/protocol/src/index"
+import { done } from "../../packages/tend/src/answers"
+import { pushKey } from "../../packages/protocol/src/notifications"
+import { BuildId, SayId, RoleId, TendyId, type DaemonHealth, type LiveLine } from "../../packages/protocol/src/index"
 import { readPairingLink } from "../../packages/protocol/src/phone"
 import { ackBatcher, routeIdOf } from "../../packages/protocol/src/relay"
 import { WIRE_MARK } from "../../packages/protocol/src/wire"
@@ -94,6 +96,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
     app: APP,
     holder: () => null,
     procedures: [
+      procedure("shares.receive", "app", async () => (done("accepted", true))),
       procedure(CALLED, "app", async (input) => {
         asked.push(input)
         return ANSWERED
@@ -133,6 +136,12 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
   await until(() => seen.length === 1)
   stop.abort()
   await reading
+  fake.env.set("TEND_FCM_CREDENTIALS", "/test/credentials")
+  const token = "registration-secret-android"
+  const key = await pushKey(crypto, paired.pairing.key.secret, paired.pairing.device)
+  const shared = "What I shared from the browser"
+  expect(await client.call("phone.push", { kind: "fcm", key, token })).toEqual(done("push", "fcm"))
+  expect(await client.call("shares.receive", { id: SayId.spelled("share-01"), text: shared })).toEqual(done("accepted", true))
   const refused = await client.call(REFUSED_CALL, {})
   const left = await unpairFrom(client, fake.clock)
   for (let at = 0; at < 50; at += 1) await turn()
@@ -145,6 +154,9 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
 
   const carried = relay.carried()
   const markers: readonly Marker[] = [
+    textMarker("the shared text", shared),
+    textMarker("the push key", key),
+    textMarker("the push address", token),
     textMarker("the pairing code", link.code),
     textMarker("the device's name", NAME),
     textMarker("the paired device's id", paired.pairing.device),

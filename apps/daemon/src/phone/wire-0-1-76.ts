@@ -1,16 +1,20 @@
-import { above, appliedTo, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type KeptName, type Lists, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { beforeCommentPanes, withSourceTones } from "../../../../packages/kit/src/language"
+import { gardenDescription, thread, type CommentAbout, above, appliedTo, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type KeptName, type Lists, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
 import type { PhoneWire } from "./wires"
 
 export const MARK_0_1_76 = "36q4hnmhriyto"
+export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "n6jqaehej3aug"
+export const PROVEN_ON = "s2nkxhvxy2ckw"
+
+type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board"
 
 type ToolRow = Extract<TranscriptRow, { readonly kind: "tool" }>
 type ToolRowThen = Omit<ToolRow, "called" | "edits"> & { readonly edits: Pick<ToolRow["edits"], "files" | "cut"> }
-type AboutThen = Exclude<MailAbout, { readonly kind: "code" }>
+type AboutThen = Exclude<MailAbout, { readonly kind: "shared" }>
 type MailRow = Extract<TranscriptRow, { readonly kind: "mail" }>
 type MailRowThen = Omit<MailRow, "about"> & { readonly about: AboutThen }
 type RowThen = Omit<Row, "row"> & { readonly row: Exclude<TranscriptRow, ToolRow | MailRow> | ToolRowThen | MailRowThen }
@@ -38,35 +42,51 @@ const FYI_THEN: AboutThen = { kind: "fyi" }
 
 const NOTHING_THEN: AboutThen = { kind: "nothing" }
 
-const aboutThen = (about: MailAbout): AboutThen => (about.kind !== "code" ? about : about.told === "fyi" ? FYI_THEN : NOTHING_THEN)
+const locationThen = (about: CommentAbout): CommentAbout =>
+  about.kind === "board" ? { kind: "part", name: `Board at ${about.x}, ${about.y}`, on: about.on } : about
 
-const transcriptRowThen = (row: TranscriptRow): RowThen["row"] => {
-  if (row.kind === "tool") return { kind: "tool", tool: row.tool, input: row.input, output: row.output, outcome: row.outcome, cut: row.cut, edits: { files: row.edits.files, cut: row.edits.cut } }
-  if (row.kind === "mail") return { ...row, about: aboutThen(row.about) }
+const aboutThen = (reader: Reader, about: MailAbout): AboutThen => {
+  if (about.kind === "shared") return NOTHING_THEN
+  if (about.kind === "comments") return { ...about, threads: about.threads.map((one) => ({ ...one, about: locationThen(one.about) })) }
+  if (about.kind === "reply") return { ...about, thread: { ...about.thread, about: locationThen(about.thread.about) } }
+  if (about.kind === "code" && reader !== "before-board") return about.told === "fyi" ? FYI_THEN : NOTHING_THEN
+  return about
+}
+
+const transcriptRowThen = (reader: Reader, row: TranscriptRow): RowThen["row"] => {
+  if (reader === "0.1.76" && row.kind === "tool") return { kind: "tool", tool: row.tool, input: row.input, output: row.output, outcome: row.outcome, cut: row.cut, edits: { files: row.edits.files, cut: row.edits.cut } }
+  if (row.kind === "mail") return { ...row, about: aboutThen(reader, row.about) }
   return row
 }
 
-const sayThen = (say: QueuedSay): SayThen => ({ ...say, about: aboutThen(say.about) })
+const sayThen = (reader: Reader) => (say: QueuedSay): SayThen => ({ ...say, about: aboutThen(reader, say.about) })
 
-const rowThen = (row: Row): RowThen => ({ n: row.n, at: row.at, row: transcriptRowThen(row.row) })
+const rowThen = (reader: Reader, row: Row): RowThen => ({ n: row.n, at: row.at, row: transcriptRowThen(reader, row.row) })
 
-const pageThen = (page: TranscriptPage): PageThen => ({ rows: page.rows.map(rowThen), older: page.older, newer: page.newer })
+const pageThen = (reader: Reader, page: TranscriptPage): PageThen => ({ rows: page.rows.map((row) => rowThen(reader, row)), older: page.older, newer: page.newer })
 
-const aboveThen = (said: Above): AboveThen => (said.kind === "read" ? { ...said, rows: said.rows.map(rowThen) } : said)
+const aboveThen = (reader: Reader, said: Above): AboveThen => (said.kind === "read" ? { ...said, rows: said.rows.map((row) => rowThen(reader, row)) } : said)
 
 const openThen = (open: OpenItem): OpenThen => (open.kind === "tool" ? { kind: "tool", item: open.item, tool: open.tool, input: open.input, output: open.output } : open)
 
 const grownThen = (grown: Grown): GrownThen => (grown.kind === "called" ? NOTHING_GREW : grown)
 
-const changeThen = (change: LiveChange): ChangeThen => {
-  if (change.kind === "row") return { kind: "row", row: rowThen(change.row) }
+const changeThen = (reader: Reader, change: LiveChange): ChangeThen => {
+  if (change.kind === "row") return { kind: "row", row: rowThen(reader, change.row) }
   if (change.kind === "opened") return { kind: "opened", open: openThen(change.open) }
   if (change.kind === "grew") return { kind: "grew", item: change.item, grown: grownThen(change.grown) }
-  if (change.kind === "queued") return { kind: "queued", queued: change.queued.map(sayThen) }
+  if (change.kind === "queued") return { kind: "queued", queued: change.queued.map(sayThen(reader)) }
   return change
 }
 
-const lineThen = (line: LiveLine): LineThen => (line.kind === "stand" ? { ...line, page: pageThen(line.page), open: line.open.map(openThen), queued: line.queued.map(sayThen) } : { kind: "change", n: line.n, change: changeThen(line.change) })
+const lineThen = (reader: Reader, line: LiveLine): LineThen | LiveLine => {
+  if (line.kind === "stand") {
+    const open = reader === "0.1.76" ? line.open.map(openThen) : line.open
+    return { ...line, page: pageThen(reader, line.page), open, queued: line.queued.map(sayThen(reader)) }
+  }
+  if (reader !== "0.1.76" && (line.change.kind === "opened" || line.change.kind === "grew")) return line
+  return { kind: "change", n: line.n, change: changeThen(reader, line.change) }
+}
 
 const decodedAs = <T>(decoder: Decoder<T>, what: string, value: unknown): T => {
   const read = decodeWith(decoder, value)
@@ -85,7 +105,7 @@ const wholeThen =
     return { ...served, body: encoder.encode(JSON.stringify(adapt(new TextDecoder().decode(served.body)))) }
   }
 
-const liveLineThen = (text: string): string => `${JSON.stringify(lineThen(readAs(liveLine, "a line of changes", text)))}\n`
+const liveLineThen = (reader: Reader) => (text: string): string => `${JSON.stringify(lineThen(reader, readAs(liveLine, "a line of changes", text)))}\n`
 
 const PARTS_SINCE: readonly (keyof Data)[] = ["snoozes", "backyards"]
 
@@ -93,28 +113,47 @@ const readThen = (part: string): boolean => !PARTS_SINCE.some((one) => one === p
 
 const KEPT_THEN: readonly KeptName[] = ["settings.write", "boards.propose", "boards.drop", "boards.keep", "tendies.end", "tendies.say", "tendies.takeRole", "tendies.rename", "tendies.move", "tendies.answerMove", "tendies.order", "tendies.pin", "tendies.unpin", "asks.answer", "asks.dismiss", "comments.send", "comments.reply", "comments.resolve", "comments.delete", "comments.clear", "mail.deliver"]
 
-const waitingThen = (item: unknown): readonly WaitingCall[] => {
+const waitingThen = (reader: Reader) => (item: unknown): readonly WaitingCall[] => {
   const call = decodedAs(waitingCall, "a call waiting on a link", item)
-  if (!KEPT_THEN.includes(call.procedure)) return []
+  if (!KEPT_THEN.includes(call.procedure) && !(reader !== "0.1.76" && call.procedure === "tendies.snooze")) return []
   return [call.from.kind === "code" ? { ...call, from: call.hand } : call]
 }
 
-const WAITING: keyof Data = "waiting"
+const threadThen = (item: unknown) => {
+  const one = decodedAs(thread, "a comment thread", item)
+  return { ...one, about: locationThen(one.about) }
+}
 
-const dataThen = (now: Lists): Lists => Object.fromEntries(Object.entries(now).flatMap(([part, items]) => (readThen(part) ? [[part, part === WAITING ? items.flatMap(waitingThen) : items]] : [])))
+const descriptionThen = (reader: Reader) => (item: unknown) => {
+  const one = decodedAs(gardenDescription, "a board description", item)
+  const withoutPanes = beforeCommentPanes(one.text)
+  const text = reader === "0.1.77" ? withSourceTones(withoutPanes) : withoutPanes
+  if (text === one.text) return one
+  return { ...one, text, kit: withoutPanes === one.text ? one.kit : 6 }
+}
+
+const itemsThen = (reader: Reader, part: string, items: readonly unknown[]): readonly unknown[] => {
+  if (part === "threads") return items.map(threadThen)
+  if (part === "descriptions") return items.map(descriptionThen(reader))
+  if (part === "waiting" && reader !== "before-board") return items.flatMap(waitingThen(reader))
+  return items
+}
+
+const dataThen = (reader: Reader, now: Lists): Lists =>
+  Object.fromEntries(Object.entries(now).filter(([part]) => reader === "before-board" || readThen(part)).map(([part, items]) => [part, itemsThen(reader, part, items)]))
 
 const anything: Decoder<unknown> = { decode: (value) => value }
 
 const partsOf = (parts: readonly string[]): Parts<Lists> => Object.fromEntries(parts.map((part) => [part, anything]))
 
-const dataLinesThen = (): ((text: string) => string) => {
+const dataLinesThen = (reader: Reader) => (): ((text: string) => string) => {
   let held: Lists | null = null
   let sent: Texts | null = null
   return (text) => {
     const line = readAs(dataLine, "a line of the data stream", text)
     const applied = appliedTo(held, line, partsOf(Object.keys(line.kind === "whole" ? line.data : (held ?? {}))))
     if (applied.kind === "refused") throw new Error(`a line of the data stream does not apply to what it changes: ${applied.why}`)
-    const then = textsOf(dataThen(applied.document))
+    const then = textsOf(dataThen(reader, applied.document))
     const said = lineBetween(line.kind === "whole" ? null : sent, then, line.sequence)
     held = applied.document
     sent = then
@@ -141,17 +180,26 @@ const streamThen =
     return { ...served, lines: linesThen(served.lines, linesAs()) }
   }
 
-const ANSWERED: Readonly<Record<string, (served: Served) => Served>> = {
-  [HEALTH_PATH]: wholeThen((text) => ({ ...readAs(health, "the daemon's health", text), wire: MARK_0_1_76 })),
-  "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(readAs(transcriptPage, "a page of a transcript", text))),
-  "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(readAs(above, "the rows above a fork", text))),
-  "/v1/live": streamThen(() => liveLineThen),
-  "/v1/data/stream": streamThen(dataLinesThen),
+const healthFor = (mark: string) => wholeThen((text) => ({ ...readAs(health, "the daemon's health", text), wire: mark }))
+
+const priorWire = (reader: Reader, mark: string): PhoneWire => {
+  const answers: Readonly<Record<string, (served: Served) => Served>> = {
+    [HEALTH_PATH]: healthFor(mark),
+    "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(reader, readAs(transcriptPage, "a page of a transcript", text))),
+    "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(reader, readAs(above, "the rows above a fork", text))),
+    "/v1/live": streamThen(() => liveLineThen(reader)),
+    "/v1/data/stream": streamThen(dataLinesThen(reader)),
+  }
+  return {
+    served: (path, served) => {
+      const adapt = declaredIn(answers, path)
+      return adapt === null || served.status !== 200 ? served : adapt(served)
+    },
+  }
 }
 
-export const WIRE_0_1_76: PhoneWire = {
-  served: (path, served) => {
-    const adapt = declaredIn(ANSWERED, path)
-    return adapt === null || served.status !== 200 ? served : adapt(served)
-  },
-}
+export const WIRE_0_1_76 = priorWire("0.1.76", MARK_0_1_76)
+
+export const preSnoozeWire = (mark: string): PhoneWire => priorWire(mark === MARK_0_1_77 ? "0.1.77" : "before-snoozes", mark)
+
+export const preBoardWire = (mark: string): PhoneWire => priorWire("before-board", mark)

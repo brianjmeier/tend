@@ -58,6 +58,7 @@ import {
 import {
   faceOf,
   WAITS_FOR_THE_WAKE,
+  WAITS_FOR_A_FREE_TURN,
   restingPose,
   type Pose,
   HOME_NAME,
@@ -90,6 +91,7 @@ import {
   type Tendy,
   type TendyHeaderView,
   type TendyRowHead,
+  type RowSnooze,
   type TendyRowView,
   type WaitingLine,
   type RowsQuiet,
@@ -176,7 +178,19 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const children = new Map<string, Tendy[]>()
   for (const tendy of data.tendies) if (tendy.parent !== null) children.set(tendy.parent, children.get(tendy.parent) ?? []).get(tendy.parent)!.push(tendy)
   const childrenOf = (id: TendyId): readonly Tendy[] => children.get(id) ?? []
-  const startedOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter(isListed)
+  const yards = new Map(data.backyards.map((one) => [one.garden, one.machine]))
+  const untils = new Map(data.snoozes.map((one) => [one.garden, one.until]))
+  const wakeOf = (tendy: Tendy): number => {
+    const until = untils.get(tendy.id)
+    return until === undefined ? Number.MAX_SAFE_INTEGER : Date.parse(until)
+  }
+  const soonest = (rows: readonly Tendy[]): readonly Tendy[] => [...rows].sort((a, b) => wakeOf(a) - wakeOf(b))
+  const startedOf = (id: TendyId): readonly Tendy[] => {
+    const listed = childrenOf(id).filter(isListed)
+    if (yards.has(id)) return soonest(listed)
+    return id === homeId ? listed.filter((tendy) => !yards.has(tendy.id)) : listed
+  }
+  const backyardsOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter((tendy) => yards.has(tendy.id))
   const helpersOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter((tendy) => !isListed(tendy))
   const insideOf = (id: TendyId): readonly Tendy[] => childrenOf(id).flatMap((child) => [child, ...insideOf(child.id)])
   const waits = new Map<string, string[]>()
@@ -189,6 +203,17 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     return byId.get(tendy.parent)?.name ?? tendy.parent
   }
   const machineOf = (tendy: Tendy): string | null => (home === null || tendy.machine === home.machine ? null : machineWords(tendy.machine))
+  const yardOn = (machine: string): TendyId | null => data.backyards.find((one) => one.machine === machine)?.garden ?? null
+  const snoozeIn = (tendy: Tendy): RowSnooze => {
+    if (yards.has(tendy.id)) return { kind: "backyard" }
+    if (tendy.parent === null || tendy.helping !== null) return { kind: "never" }
+    const until = untils.get(tendy.id)
+    return until === undefined ? { kind: "snoozable", backyard: snoozeOf(data, tendy.id) === null ? yardOn(tendy.machine) : null } : { kind: "snoozed", until, wakesInto: choicesFor(tendy) }
+  }
+  const nameOf = (tendy: Tendy): string => {
+    const machine = yards.get(tendy.id)
+    return machine === undefined || home === null || machine === home.machine ? tendy.name : `${tendy.name} · ${machineWords(machine)}`
+  }
   const heardOf = (tendy: Tendy): string | null => heardWords(data, tendy.machine, now)
   const askOf = (tendy: Tendy): Ask | undefined => {
     const waits = askIdOf(tendy.state)
@@ -207,9 +232,11 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
     moveRefusal({ tendy, parent: under.id, here: tendy.machine, seatOf: () => ({ name: under.name, machine: under.machine, helping: under.helping, ended: false }), live: data.tendies }) === null
   const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && (under.id === tendy.parent || mayHold(tendy, under))
+  const choicesFor = (tendy: Tendy): readonly GardenChoice[] => [...homeChoice, ...gardens.filter(({ under }) => maySit(tendy, under)).map(({ under, depth }) => ({ value: under.id, label: under.name, depth }))]
+  const stays = (tendy: Tendy): boolean => yards.has(tendy.id) || snoozeOf(data, tendy.id) !== null
   const gardenNamed = (id: TendyId): string => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? id))
   const stepsOf = (tendy: Tendy): Pick<Moves, "up" | "down" | "beside"> => {
-    const beside = tendy.parent === null || home === null || tendy.machine !== home.machine ? [] : startedOf(tendy.parent).map((one) => one.id)
+    const beside = tendy.parent === null || home === null || tendy.machine !== home.machine || stays(tendy) ? [] : startedOf(tendy.parent).map((one) => one.id)
     const at = beside.indexOf(tendy.id)
     if (at < 0) return { up: null, down: null, beside: [] }
     return { up: at === 0 ? null : placedBefore(beside, tendy.id, beside[at - 1]!), down: at === beside.length - 1 ? null : placedBefore(beside, tendy.id, beside[at + 2] ?? null), beside }
@@ -230,7 +257,9 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     const parent = tendy.parent ?? owner.id
     const waits = { moving: movingOf(tendy), asked: movesAskedOf(tendy) }
     if (tendy.helping !== null) return { role: tendy.role, roles: [], parent, parents: [], up: null, down: null, beside: [], ...waits }
-    return { role: tendy.role, roles: offeredOn(data, tendy.machine).roles, parent, parents: [...homeChoice, ...gardens.filter(({ under }) => maySit(tendy, under)).map(({ under, depth }) => ({ value: under.id, label: under.name, depth }))], ...stepsOf(tendy), ...waits }
+    const roles = yards.has(tendy.id) ? [] : offeredOn(data, tendy.machine).roles
+    const parents = stays(tendy) ? [] : choicesFor(tendy)
+    return { role: tendy.role, roles, parent, parents, ...stepsOf(tendy), ...waits }
   }
 
   const rowHeadOf = (tendy: Tendy): TendyRowHead => {
@@ -238,7 +267,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     const face = faceIn(data, tendy)
     return {
       id: tendy.id,
-      name: tendy.name,
+      name: nameOf(tendy),
       role: role.name,
       palette: role.palette,
       place: placeOf(tendy),
@@ -249,12 +278,13 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       heard: heardOf(tendy),
       callsHeld: waits.get(tendy.id) ?? [],
       unrevived: snoozeOf(data, tendy.id) === null ? unrevivedOf(tendy) : null,
-      wake: face === WAITS_FOR_THE_WAKE ? face.word : null,
+      wake: face === WAITS_FOR_THE_WAKE || face === WAITS_FOR_A_FREE_TURN ? face.word : null,
+      snooze: snoozeIn(tendy),
       moves: movesOf(tendy),
     }
   }
   const rowOf = (tendy: Tendy): TendyRowView => ({ ...rowHeadOf(tendy), started: startedOf(tendy.id).map(rowOf) })
-  return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowHeadOf, rowOf }
+  return { home, homeId, byId, childrenOf, startedOf, backyardsOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowHeadOf, rowOf }
 }
 
 export const placedBefore = (beside: readonly TendyId[], tendy: TendyId, before: TendyId | null): After | null => {
@@ -284,13 +314,13 @@ export const gardenPathOf = (data: Data, here: TendyId): readonly GardenLine[] =
   return [...(tendy.parent === null ? [] : gardenPathOf(data, tendy.parent)), gardenLineOf(data, tendy)]
 }
 
-export type GardenTree = { readonly home: TendyRowView; readonly gardens: readonly TendyRowView[]; readonly lineOf: (row: TendyRowView) => GardenLine }
+export type GardenTree = { readonly home: TendyRowView; readonly gardens: readonly TendyRowView[]; readonly backyards: readonly TendyRowView[]; readonly lineOf: (row: TendyRowView) => GardenLine }
 
 export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
   const home = homeOf(data)
   if (home === null) return null
-  const { startedOf, rowOf } = lookupsOf(data, now, home)
-  return { home: rowOf(home), gardens: startedOf(home.id).map(rowOf), lineOf: (row) => lineIn(home.id, row) }
+  const { startedOf, backyardsOf, rowOf } = lookupsOf(data, now, home)
+  return { home: rowOf(home), gardens: startedOf(home.id).map(rowOf), backyards: backyardsOf(home.id).map(rowOf), lineOf: (row) => lineIn(home.id, row) }
 }
 
 

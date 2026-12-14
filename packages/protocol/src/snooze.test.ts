@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { snoozing, untilOf, whenWords, zoneOr } from "./snooze"
+import { snoozing, untilOf, whenWords, wokeQuestion, zoneOr } from "./snooze"
 
 const MONDAY_NINE = "2026-01-05T09:00:00.000Z"
 
@@ -29,5 +29,11 @@ describe("a preset becomes one instant in the person's zone", () => {
   test("a moment carries its zone, so a wall clock time alone is refused", () => {
     expect(decodeWith(snoozing, { of: "t-a", until: { kind: "at", at: "2026-01-06T09:00:00" }, why: "" }).kind).toBe("refused")
     expect(decodeWith(snoozing, { of: "t-a", until: { kind: "at", at: "2026-01-06T09:00:00+01:00" }, why: "" }).kind).toBe("decoded")
+  })
+})
+
+describe("the wake notice counts in words", () => {
+  test("none, one and several each read as words, never as a bare 0", () => {
+    expect([wokeQuestion({ alone: 0, waiting: 0 }), wokeQuestion({ alone: 1, waiting: 3 })]).toEqual(["Back from the Backyard: no decisions made alone, no questions waiting.", "Back from the Backyard: 1 decision made alone, 3 questions waiting."])
   })
 })

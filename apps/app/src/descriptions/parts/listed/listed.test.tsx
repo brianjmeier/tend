@@ -51,9 +51,22 @@ test("pressing the Tendy a row is about opens that Tendy", () => {
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-fern") } }])
 })
 
-test("Listed of a region whose toolkit lists nothing draws its heading and one line that nothing is listed yet", () => {
+test("Listed shows its empty count once, keeping the refresh action", () => {
   const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', homeReading(fixture(), { from: "Databases", groups: [], items: [] }))
-  expect([view.queryByRole("heading", { name: "Databases" }) === null, view.queryByText("Nothing is listed here yet.") === null]).toEqual([false, false])
+  expect([view.queryByRole("heading", { name: "Databases" }) === null, view.queryByText("Nothing is listed here yet.") === null, view.queryByRole("button", { name: "Again" }) === null]).toEqual([false, true, false])
+})
+
+test("an empty list is one quiet line, its title and a readable count, with no words that nothing is listed; a list with rows keeps its title's weight", () => {
+  const classesOf = (view: ReturnType<typeof drawnLive>["view"]) => {
+    const heading = view.getByRole("heading", { name: "Databases" })
+    const seen = [heading.classList.contains("font-medium"), heading.nextElementSibling!.textContent, heading.nextElementSibling!.classList.contains("text-meta")]
+    cleanup()
+    return seen
+  }
+  expect([classesOf(drawnLive('root = Stack("stack", [Listed("databases")])', homeReading(fixture(), { from: "Databases", groups: [], items: [] })).view), classesOf(drawnLive('root = Stack("stack", [Listed("databases")])', unpressed(fixture())).view)]).toEqual([
+    [true, "0", true],
+    [false, "2", true],
+  ])
 })
 
 test("Listed of a region whose toolkit says its list is not here draws nothing at all", () => {

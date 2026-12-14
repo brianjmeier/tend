@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test"
+import { roleHeld } from "../../packages/tend/src/holding"
+import { skillDescription } from "../../packages/tend/src/role"
 import { drawnAnswer, pagedAnswer } from "../../packages/tend/src/answers"
 
 import { COMPONENTS, decodeView, defineRole, defineToolkit, done, DRAWN_KINDS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TYPE, unreadIn, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
@@ -424,6 +426,17 @@ describe("a region the person has not locked yet", () => {
 })
 
 describe("board.comment", () => {
+  test("a Tendy can pin a comment to the board outside a card and read where it landed", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const input = { tendy: tendyOf(drawer.caller.who), card: "board", name: "-12, 340", element: "", quote: "", body: "Room here." }
+    const commenter = g.wear("commenter")
+    expect(await commenter.call("board.comment", input)).toEqual(done("sent", 1))
+    expect(g.record().threads[0]!.about).toEqual({ kind: "board", x: -12, y: 340, on: { kind: "page" } })
+    expect(g.record().mails[0]!.body).toContain("On the board at (-12, 340)")
+    expect(whyOf(await commenter.call("board.comment", { ...input, name: "here" }))).toContain("x,y")
+  })
+
   test("a Tendy's comment is the person's Comment: the same thread is kept, on the same words, and the same sentence is mailed, naming who left it", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
@@ -715,7 +728,10 @@ describe("the board toolkit's components", () => {
 
   test("ships a template for Home, a lead, a garden and the Backyard, each a description the kit draws with no problems", () => {
     expect(Object.keys(board.templates)).toEqual(["home", "garden", "lead", "snoozed"])
-    Object.values(board.templates).forEach((text) => expect(problemsIn(text)).toEqual([]))
+    Object.values(board.templates).forEach((text) => {
+      expect(problemsIn(text)).toEqual([])
+      expect(partsIn(text).filter((one) => one.part === "Comments").map((one) => one.props.side)).toEqual(["right"])
+    })
   })
 })
 
@@ -807,7 +823,7 @@ describe("board.note", () => {
     const first = await noter.call("board.note", PLAN)
     const again = await noter.call("board.note", { ...PLAN, statements: 'Markdown("1. Bramblegate")' })
     const now = text()
-    expect([first.kind, again.kind, now.includes('plan = Card([Title("Order of the projects"), Markdown("1. Bramblegate")])'), now.includes("[asks, waiting, plan, page, regions, held]"), now.split("plan,").length, g.board(tendy).proposals]).toEqual(["done", "done", true, true, 2, []] as never)
+    expect([first.kind, again.kind, now.includes('plan = Card([Title("Order of the projects"), Markdown("1. Bramblegate")])'), now.includes("[asks, waiting, plan, page, regions, held, comments]"), now.split("plan,").length, g.board(tendy).proposals]).toEqual(["done", "done", true, true, 2, []] as never)
   })
 
   test("on a lead's board a note stands right after Working here, and a second note stands before the first, never under its table", async () => {
@@ -819,24 +835,24 @@ describe("board.note", () => {
       return now.kind === "described" ? now.text : ""
     }
     await lead.call("board.note", PLAN)
-    const one = text().includes("[asks, waiting, regions, work, plan, held]")
+    const one = text().includes("[asks, waiting, regions, work, plan, held, comments]")
     await lead.call("board.note", { ...PLAN, name: "project-order" })
     await lead.call("board.note", { ...PLAN, statements: 'Markdown("1. Bramblegate")' })
-    expect([shown.kind, one, text().includes("[asks, waiting, regions, work, projectOrder, plan, held]")]).toEqual(["described", true, true] as never)
+    expect([shown.kind, one, text().includes("[asks, waiting, regions, work, projectOrder, plan, held, comments]")]).toEqual(["described", true, true] as never)
   })
 
   test("on a board with a page a second note stands before the first", async () => {
     const { noter, text } = noting()
     await noter.call("board.note", PLAN)
     await noter.call("board.note", { ...PLAN, name: "project-order" })
-    expect(text().includes("[asks, waiting, projectOrder, plan, page, regions, held]")).toBe(true)
+    expect(text().includes("[asks, waiting, projectOrder, plan, page, regions, held, comments]")).toBe(true)
   })
 
   test("takes a name of words joined by -, and the same name again rewrites the one card", async () => {
     const { noter, text } = noting()
     await noter.call("board.note", { ...PLAN, name: "project-order" })
     const again = await noter.call("board.note", { ...PLAN, name: "project-order", title: "The order" })
-    expect([again.kind, text().includes('projectOrder = Card([Title("The order"), '), text().includes("[asks, waiting, projectOrder, page, regions, held]")]).toEqual(["done", true, true] as never)
+    expect([again.kind, text().includes('projectOrder = Card([Title("The order"), '), text().includes("[asks, waiting, projectOrder, page, regions, held, comments]")]).toEqual(["done", true, true] as never)
   })
 
   test("is refused, saying what to pass, for a name that is not a note name or that names another part of the board, and the board keeps what it showed", async () => {
@@ -980,6 +996,31 @@ describe("board.note", () => {
     const essay = await noter.call("board.note", { ...PLAN, statements: 'Explain(["Rows hang by number. Fern sees it.", "tested"], [], [["One.", "tested"], ["Two.", "tested"], ["Three.", "tested"], ["Four.", "tested"]], [], [], [], [], [], [])' })
     const why = whyOf(essay)
     expect([kindOf(essay), why.includes('Explain "finding": the finding is one sentence'), why.includes('Explain "context": context is at most 3 sentences, and this one holds 4'), text()]).toEqual(["invalid", true, true, before] as never)
+  })
+
+  test("either drawing tool gives the visual-kit skill once, even when the role has only board.describe", () => {
+    const held = (...tools: string[]) => {
+      const drawer = role("drawer", tools)
+      return roleHeld({ role: () => drawer, toolkit: (id) => (id === board.id ? board : null) }, drawer.id)
+    }
+    for (const tools of [["board.note"], ["board.describe"], ["board.note", "board.describe"]]) {
+      const { skills } = held(...tools)
+      expect(skills.map((skill) => String(skill.name))).toEqual(["visual-kit"])
+      const description = skillDescription(skills[0]!)
+      expect(description).toContain("before replying in chat")
+      expect(description).not.toContain("board.note")
+    }
+    expect(held("board.page").skills).toEqual([])
+    expect(board.tools.describe.says).toContain("visual-kit")
+  })
+
+  test("board.note tells a Tendy when to draw first and leaves composition recipes to the skill and board.kit", () => {
+    const says = board.tools.note.says
+    expect(says).toContain("without waiting to be asked")
+    expect(says).toContain("quick clarifications")
+    expect(says).toContain("visual-kit")
+    expect(says).toContain("board.kit")
+    expect(says).not.toContain("Diagram(name,")
   })
 
   test("their words: board.note names the Explain, its fields in order and its three marks, and says the chat then points in one line and repeats nothing", () => {

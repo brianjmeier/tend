@@ -159,7 +159,7 @@ describe("the sidebar's leaf", () => {
     }
     const halo = (strength: number, base: string): string => `0 0 0 2px color-mix(in srgb, currentColor ${strength}%, ${base})`
     const more: Asked = { ...ASKED, contrast: "more" }
-    expect([haloOf(bedAsking(ASKED), "waits"), haloOf(dark(bedAsking(ASKED)), "waits"), haloOf(bedAsking(more), "waits"), haloOf(dark(bedAsking(more)), "waits")]).toEqual([halo(8, "#ffffff"), halo(30, "#000000"), halo(8, "#ffffff"), halo(30, "#000000")])
+    expect([haloOf(bedAsking(ASKED), "waits"), haloOf(dark(bedAsking(ASKED)), "waits"), haloOf(bedAsking(more), "waits"), haloOf(dark(bedAsking(more)), "waits")]).toEqual([halo(2, "#ffffff"), halo(30, "#000000"), halo(2, "#ffffff"), halo(30, "#000000")])
     const waits = /&\[data-look="waits"\] \{ background-color: ([^;]+); box-shadow: 0 0 0 2px ([^;]+); \}/.exec(stylesheet)
     expect(waits === null ? null : waits[1]).toBe(waits === null ? "" : waits[2]!)
     expect(["working", "stuck", "resting"].map((look) => haloOf(bedAsking(ASKED), look))).toEqual(["", "", ""])

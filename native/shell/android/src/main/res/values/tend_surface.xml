@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tend_home">Home</string>
+    <string name="tend_you">You</string>
+    <string name="tend_questions">Questions from Tendies</string>
+    <string name="tend_question">A Tendy has a question</string>
+    <string name="tend_tendy">Your Tendy</string>
+    <string name="tend_bubble">Tap to talk</string>
+    <string name="tend_widget">Open your Tendy</string>
+    <string name="tend_share">Share with Tend</string>
+    <string name="tend_share_failed">Could not save this share. Share fewer or smaller files or shorter text, or open Tend to send the shares already waiting.</string>
+</resources>
