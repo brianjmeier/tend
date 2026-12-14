@@ -1,7 +1,8 @@
 # UPK-553 — A failed lease admission keeps its running slot until its stack is confirmed stopped
 
 ID: UPK-553
-Status: ready-for-agent
+Status: done
+Landed: f8a71f404c
 Type: bug
 Created: 2026-12-14
 Project: upkeep
@@ -22,3 +23,5 @@ None. Found in review of the UPK-549 landing, 14 December 2026.
 ## Comments
 
 14 December 2026. Reserved to Codex's private Database lane, which has the regression and the code underway. Kept apart from UPK-552, which landed in 3cc27ea5c0.
+
+14 December 2026. Landed in f8a71f404c. A lease whose admission failed with its stack kept, or that is leaving, still counts as running. It keeps its slot through restart and retry, and a re-ask by its own holder takes that slot straight back without waiting behind another builder. A second holder waits through the release until the stack is gone. A confirmed idle stop or a shutdown seen by the watcher frees the slot. Grant and probe failures were both reproduced with two builders and one slot before the fix. Proof in `toolkits/databases`: "one slot stays with a failed grant/probe until its retry succeeds and the holder releases", "a watcher-confirmed shutdown keeps its volume eligible for resume without occupying the only slot" and "a confirmed idle stop frees the only slot, and a resume waits for the new holder".

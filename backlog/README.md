@@ -810,7 +810,7 @@ Revisions 176–182 were filed on 0.1.78: five false health repeats join UPK-543
 | [UPK-550 — A pull request's tender is let go when its worktree is removed](upkeep/issues/550-stale-tender-on-removed-worktree.md) | P2 | bug | needs-triage |
 | [UPK-551 — review-loop.look finishes within its time on 0.1.79](upkeep/issues/551-review-loop-look-timeouts-on-0-1-79.md) | P1 | bug | needs-triage |
 | [UPK-552 — A held lease whose stack has gone is never read as ready](upkeep/issues/552-held-lease-reads-ready-after-stack-gone.md) | P1 | bug | done |
-| [UPK-553 — A failed lease admission keeps its running slot until its stack is confirmed stopped](upkeep/issues/553-failed-admission-frees-running-slot.md) | P0 | bug | ready-for-agent |
+| [UPK-553 — A failed lease admission keeps its running slot until its stack is confirmed stopped](upkeep/issues/553-failed-admission-frees-running-slot.md) | P0 | bug | done |
 
 ### Reports checked on 13 December 2026
 
