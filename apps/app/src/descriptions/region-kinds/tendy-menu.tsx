@@ -41,7 +41,7 @@ const groupsOf = (row: TendyRowHead, home: boolean, act: Acts, offers: Offered, 
     ...stepItem(row.id, act, "Move up", "up", row.moves.up),
     ...stepItem(row.id, act, "Move down", "down", row.moves.down),
   ])
-  const snooze: readonly MenuItem[] = offeredOnly(offers.tendTendies && !home, snoozeItems(row, act, opens.pickDate))
+  const snooze: readonly MenuItem[] = offeredOnly(offers.tendTendies, snoozeItems(row, act, opens.pickDate))
   const ends: readonly MenuItem[] = offeredOnly(offers.tendTendies, [
     { kind: "glyph", label: "Start over", icon: "retry", onSelect: () => void act({ kind: "restart", tendy: row.id }) },
     ...(home || yard ? [] : [{ kind: "glyph", label: "Archive", icon: "archive", onSelect: () => void act({ kind: "archive", tendy: row.id }) } as const]),

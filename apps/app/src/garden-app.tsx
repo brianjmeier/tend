@@ -16,7 +16,7 @@ import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/w
 import { isBackyard, snoozeOf } from "../../../packages/view/src/snooze"
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
-import type { Clock, Ids } from "../../../packages/world/src/index"
+import { stampOf, type Clock, type Ids } from "../../../packages/world/src/index"
 import type { Alerts, WindowFocus } from "./asks/alerts"
 import { AskNotices } from "./asks/notices"
 import { turnOpen } from "../../../packages/view/src/asks"
@@ -575,7 +575,7 @@ function Shell(props: ShellProps) {
       const woken = data.tendies.find((one) => one.id === done["woken"])
       if (woken?.id === parent) return
       const holder = woken === undefined ? null : snoozeOf(data, woken.id)
-      if (woken !== undefined && holder !== null) return setNotice({ words: `${nameIn(data, tendy)} woke back inside ${woken.name}, which is snoozed until ${whenWords(holder.until, new Date(now).toISOString() as At, viewer.timeZone)}.`, tone: "info" })
+      if (woken !== undefined && holder !== null) return setNotice({ words: `${nameIn(data, tendy)} woke back inside ${woken.name}, which is snoozed until ${whenWords(holder.until, stampOf(now) as At, viewer.timeZone)}.`, tone: "info" })
     }
     return client.call("tendies.move", { tendy, parent, why }).then(told("tendies.move", tendy))
   }

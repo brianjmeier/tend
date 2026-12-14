@@ -2,6 +2,7 @@ import { useState } from "react"
 
 import { SNOOZE_PRESETS, untilOf, whenWords, type At, type SnoozePreset, type SnoozeUntil, type TendyId } from "../../../../../packages/protocol/src/index"
 import type { Acts, TendyRowHead } from "../../../../../packages/view/src/index"
+import { stampOf } from "../../../../../packages/world/src/index"
 import { Confirm } from "../../kit/confirm"
 import { cx, Icon } from "../../kit/icons"
 import type { MenuItem } from "../../kit/menu"
@@ -19,7 +20,7 @@ export const PRESET_WORDS: Readonly<Record<SnoozePreset, string>> = {
 
 export type SnoozeClock = { readonly now: number; readonly zone: string }
 
-const nowOf = (clock: SnoozeClock): At => new Date(clock.now).toISOString() as At
+const nowOf = (clock: SnoozeClock): At => stampOf(clock.now) as At
 
 export const wakeWhen = (until: At, clock: SnoozeClock): string => whenWords(until, nowOf(clock), clock.zone)
 
@@ -63,7 +64,7 @@ export function SnoozeDialog({ tendy, name, act, onClose }: { readonly tendy: Te
     void act(snoozed(tendy, until))
   }
   return (
-    <Confirm title={`Snooze ${name} until…`} verb="Snooze" icon="moon" press="primary" onConfirm={picked === null ? null : () => onSnooze({ kind: "at", at: new Date(picked).toISOString() as At })} onCancel={onClose}>
+    <Confirm title={`Snooze ${name} until…`} verb="Snooze" icon="moon" press="primary" onConfirm={picked === null ? null : () => onSnooze({ kind: "at", at: stampOf(picked) as At })} onCancel={onClose}>
       <span className="mt-2 flex flex-col gap-1">
         {SNOOZE_PRESETS.map((preset) => (
           <button key={preset} type="button" className={cx(LABELLED_PRESS, "w-full justify-between")} onClick={() => onSnooze({ kind: "preset", preset })}>

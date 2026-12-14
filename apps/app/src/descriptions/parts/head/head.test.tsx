@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { shippedBoard, TendyId } from "../../../../../../packages/protocol/src/index"
-import { FIXTURE_NOW, fixture, waitsBehindDetailsFixture } from "../../../../../../packages/view/src/fake"
+import { BACKYARD, FIXTURE_NOW, fixture, snoozedFixture, waitsBehindDetailsFixture } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { EVERY_CALL, offeredBy } from "../../../../../../packages/view/src/offered"
 import { Surface } from "../../description"
@@ -354,6 +354,12 @@ test("the name in the strip is a press reached by Tab, named for what it does; o
   fireEvent.click(name, { detail: 0 })
   const rename = { kind: "rename", tendy: LINDEN, spot: "head" } as const
   expect([name.tagName, name.closest("h1") !== null, view.getByRole("heading", { level: 1, name: "Linden" }) !== null, byPointer, seen.acts]).toEqual(["BUTTON", true, true, [rename], [rename, rename]])
+})
+
+test("a Backyard's name in the strip is its heading alone, with no press that renames it", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Head([])])', snoozedFixture(), BACKYARD)
+  const strip = within(stripIn(view.container))
+  expect([strip.getByRole("heading", { level: 1 }).textContent, strip.queryByRole("button", { name: /^Rename/ })]).toEqual(["Backyard", null])
 })
 
 test("the cluster is the strip's last thing: Home's automations words come before it, never inside it, and the strip keeps no corner for a drawing's presses", () => {
