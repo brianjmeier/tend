@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 
 usage="usage: bash tooling/release/mobile-upgrade.sh android|ios <absolute old APK or simulator .app> <absolute new APK or simulator .app> <old version> <new version>"
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 refuse() { printf 'mobile-upgrade refused: %s\n' "$*" >&2; exit 2; }
 fail() { printf 'mobile-upgrade failed: %s\n' "$*" >&2; exit 1; }
@@ -470,10 +470,12 @@ ios_preflight() {
 }
 
 devices=""
+booting=""
 ios_cleanup() {
   local status=$?
   set +e
   stop_peer
+  if [[ -n "$booting" ]]; then wait "$booting" || true; fi
   local owned
   for owned in $devices; do
     bounded 120 xcrun simctl shutdown "$owned" >/dev/null 2>&1
@@ -542,7 +544,7 @@ ui_test() {
     -destination "platform=iOS Simulator,id=$udid" "${selection[@]}" \
     -parallel-testing-enabled NO -enableCodeCoverage NO -enablePerformanceTestsDiagnostics NO -collect-test-diagnostics never \
     -resultBundlePath "$scratch/$family-$phase.xcresult" >"$log" 2>&1 || status=$?
-  for marker in runner-started runner-ready test-entered activating app-active field-found typing first-character input-stalled input-mismatch input-verified submitted offer-visible confirmed offer-dismissed original-board system-alert app-alert case-passed; do
+  for marker in runner-started runner-ready test-entered activating app-active field-found field-tapped focus-ready focus-missing keyboard-shown keyboard-unreported typing first-type-started first-type-returned first-character input-stalled input-mismatch input-verified submitted offer-visible confirmed offer-dismissed original-board system-alert app-alert keyboard-focus-error synthesis-error keyboard-error element-error automation-error case-passed; do
     if grep -Fq "TEND_PAIR_STAGE $marker" "$log"; then
       entered=true
       elapsed=$(awk -v marker="$marker" -v start="$epoch" '
@@ -603,7 +605,7 @@ pair_ios() {
   say "the original $family board displayed Amber Grove"
 }
 
-run_ios_device() {
+begin_ios_boot() {
   family=$1
   local pair runtime type
   pair=$("$scratch/mobile-ios" pick "$scratch/runtimes.json" "$family") || fail "no simulator offers an $family"
@@ -613,9 +615,22 @@ run_ios_device() {
   devices="$devices $udid"
   say "booting $family ($type on $runtime) as $udid"
   local started=$SECONDS
-  sim bootstatus "$udid" -b >"$scratch/$family-boot.log" 2>&1 || fail "$family did not boot"
-  say "$family boot completed in $((SECONDS - started))s"
+  (
+    sim bootstatus "$udid" -b >"$scratch/$family-boot.log" 2>&1 || exit 1
+    say "$family boot completed in $((SECONDS - started))s"
+  ) &
+  booting=$!
+}
 
+await_ios_boot() {
+  local result=0
+  wait "$booting" || result=$?
+  booting=""
+  (( result == 0 )) || fail "$family did not boot"
+}
+
+run_ios_device() {
+  family=$1
   warm_ios
   sim install "$udid" "$old" || fail "the old app did not install on $family"
   installed_app "$old_version" old
@@ -637,11 +652,14 @@ run_ios_device() {
 }
 
 prepare_ios() {
-  ios_preflight
   make_scratch
   trap ios_cleanup EXIT
   trap 'exit 130' INT TERM
   bounded 300 xcrun swiftc -O -o "$scratch/mobile-ios" "$here/mobile-ios.swift" >"$scratch/swiftc.log" 2>&1 || fail "the simulator helper did not build: $(tail -n 5 "$scratch/swiftc.log" | tr '\n' ' ')"
+  sim list runtimes --json >"$scratch/runtimes.json" || fail "the simulator's runtimes could not be listed"
+}
+
+build_ui_runner() {
   mkdir "$scratch/ui"
   cp "$here/pairing/"{Pairing.swift,PairingInput.swift,EntryTests.swift,project.yml} "$scratch/ui/"
   (cd "$scratch/ui" && xcodegen generate && xcodebuild -quiet -project PairingGate.xcodeproj -scheme PairingGate \
@@ -651,11 +669,10 @@ prepare_ios() {
   spec=("$scratch/tests/Build/Products/"*.xctestrun)
   [[ ${#spec[@]} == 1 && -f "${spec[0]}" ]] || fail "no single pairing UI test configuration"
   "$scratch/mobile-ios" preflight "${spec[0]}" || fail "could not configure the UI runner"
-  sim list runtimes --json >"$scratch/runtimes.json" || fail "the simulator's runtimes could not be listed"
 }
 
 run_ios() {
-  local target
+  local target build=${1:-} first=true
   local -a families=(iPhone iPad)
   if [[ -n "${TEND_IOS_FAMILY+x}" ]]; then
     case "$TEND_IOS_FAMILY" in
@@ -663,8 +680,23 @@ run_ios() {
       *) refuse "TEND_IOS_FAMILY must be iPhone or iPad when set" ;;
     esac
   fi
+  if [[ -z "$build" ]]; then ios_preflight; fi
   prepare_ios
-  for target in "${families[@]}"; do run_ios_device "$target"; done
+  for target in "${families[@]}"; do
+    begin_ios_boot "$target"
+    if [[ "$first" == true ]]; then
+      build_ui_runner
+      if [[ -n "$build" ]]; then
+        "$build"
+        ios_preflight
+      fi
+      first=false
+    fi
+    await_ios_boot
+    run_ios_device "$target"
+  done
 }
 
-if [[ "$platform" == android ]]; then run_android; else run_ios; fi
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  if [[ "$platform" == android ]]; then run_android; else run_ios; fi
+fi
