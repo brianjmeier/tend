@@ -797,9 +797,9 @@ Main after 0.1.78, through 87852fcf96, holds no newer fix for these areas.
 
 | Ticket | Priority | Type | Status |
 | --- | --- | --- | --- |
-| [UPK-541 — A restore writes only through the lease it holds, never through an address a failed lease once had](upkeep/issues/541-restore-stale-address.md) | P0 | bug | ready-for-agent |
-| [UPK-542 — A lease in use is never torn down](upkeep/issues/542-teardown-in-use.md) | P0 | bug | ready-for-agent |
-| [UPK-543 — Health calls a lease failed only when its own stack is down](upkeep/issues/543-false-health-failure.md) | P1 | bug | ready-for-agent |
+| [UPK-541 — A restore writes only through the lease it holds, never through an address a failed lease once had](upkeep/issues/541-restore-stale-address.md) | P0 | bug | done |
+| [UPK-542 — A lease in use is never torn down](upkeep/issues/542-teardown-in-use.md) | P0 | bug | done |
+| [UPK-543 — Health calls a lease failed only when its own stack is down](upkeep/issues/543-false-health-failure.md) | P1 | bug | done |
 | [UPK-544 — pr.watch and fixer.owed sign in wherever pr.owes does](upkeep/issues/544-listener-auth.md) | P1 | bug | ready-for-agent |
 | [UPK-545 — A cut check list and superseded cancelled runs never block pr.askBot or pr.gates](upkeep/issues/545-superseded-ci-bot.md) | P0 | bug | ready-for-agent |
 | [UPK-546 — review-loop.look, pr.orphans and fixer.owed finish on long histories and stop once a pull request is closed](upkeep/issues/546-slow-closed-pr-listeners.md) | P0 | bug | ready-for-agent |

@@ -1,7 +1,8 @@
 # UPK-542 — A lease in use is never torn down
 
 ID: UPK-542
-Status: ready-for-agent
+Status: done
+Landed: 23a615e0bd
 Type: bug
 Created: 2026-12-14
 Project: upkeep
@@ -25,3 +26,5 @@ Devbox, 3 filings. Last revision, report key prefix and build for each group
 ## Comments
 
 14 December 2026. Reserved for Codex's Database lane, with UPK-541 and UPK-543.
+
+14 December 2026. Landed in 23a615e0bd. An uncertain health or port read now keeps the stack and its volume. A failed lease keeps its ports reserved. The idle stop re-reads the current lease and checks that its holder is idle before stopping. Proof in `toolkits/databases/index.test.ts`: "the first uncertain port check holds the running database until it can seed safely" and "an uncertain port check after seeding retries without dropping the volume or running the seed twice".

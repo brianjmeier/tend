@@ -1,7 +1,8 @@
 # UPK-543 — Health calls a lease failed only when its own stack is down
 
 ID: UPK-543
-Status: ready-for-agent
+Status: done
+Landed: 23a615e0bd
 Type: bug
 Created: 2026-12-14
 Project: upkeep
@@ -28,3 +29,5 @@ Devbox, 5 filings. Last revision, report key prefix and build for each group
 ## Comments
 
 14 December 2026. Reserved for Codex's Database lane, with UPK-541 and UPK-542.
+
+14 December 2026. Landed in 23a615e0bd. Health counts a lease as missing only once its own project is confirmed down. A read it could not make is uncertain, and a neighbour on the port is named as one, never a failure. Leases that older builds recorded as failed are read back as resumable. Proof in `toolkits/databases/index.test.ts` and `toolkits/databases/lease.test.ts`.

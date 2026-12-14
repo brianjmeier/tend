@@ -1,7 +1,8 @@
 # UPK-541 — A restore writes only through the lease it holds, never through an address a failed lease once had
 
 ID: UPK-541
-Status: ready-for-agent
+Status: done
+Landed: 23a615e0bd
 Type: bug
 Created: 2026-12-14
 Project: upkeep
@@ -26,3 +27,5 @@ Devbox, 1 filing. Last revision, report key prefix and build for each group
 14 December 2026. Reserved for Codex's private Database lane, with UPK-542 and UPK-543. Nobody else held this work: the two Database sessions have been idle since 9 December. Disposable regressions only. No live data, recovery of the overwritten rows, SSH debugging, setup change or install in this lane. Recovery of the holder's rows is a separate decision for Brian.
 
 14 December 2026. The lane split the filings: 167 and the 171–172 group are teardowns (UPK-542), and 164–166 and 169–170 are health reports (UPK-543). The lane's regression shows the old address refused on a disposable PostgreSQL stack reused by another holder, with that holder's row unchanged. Its review is pending.
+
+14 December 2026. Landed in 23a615e0bd. Checkout, seed and restore now go through a per-lease Postgres login that only this lease's stack accepts. An address outside the lease's ports, or a port another stack now serves, is refused before anything is written. Proof in `toolkits/databases/index.test.ts`: "a port released and reused never accepts the previous lease's login, even for the same holder" and "a neighbour on the advertised port never receives a seed or a ready letter". Recovery of the overwritten rows stays a separate decision for Brian.
