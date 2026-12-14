@@ -28,7 +28,7 @@ import { moveToolkits } from "../../../../../packages/tend/src/moves"
 import { movesKept, movesOn } from "../../tendies/moves"
 import { machinesHeld } from "../../../../../packages/tend/src/machines"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
-import { KIT_DESCRIBER } from "../../../../../packages/kit/src/index"
+import { KIT_DESCRIBER, refusedIn } from "../../../../../packages/kit/src/index"
 import { descriptions } from "../../descriptions/index"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
@@ -253,7 +253,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const trees = worktrees(working, world.files, `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
-  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })
+  const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words, key) => send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })
   const tending = await openTendies({
     world,
     machine,

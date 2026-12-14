@@ -1,5 +1,6 @@
 import { decodeWith, described as describedCodec, NOT_DESCRIBED, TendyId as TendyIds, type Answer, type Described, type GardenDescription, type GardenPress, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
+import { shownKey } from "../../../../packages/tend/src/shown"
 import { describedBy, keptText, pressFoundIn, type DescribedBy, type Describer, type Describing, type KeptTendy, type TendyKept } from "../../../../packages/tend/src/describe"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Place } from "../boards/index"
@@ -8,10 +9,11 @@ import type { Doc, PartKey, Writer } from "../state/index"
 
 export type DescriptionsOptions = {
   readonly describer: Describer
+  readonly unread: (text: string) => readonly string[]
   readonly writer: Writer
   readonly place: (tendy: TendyId) => Place
   readonly touched: () => void
-  readonly tell: (tendy: TendyId, words: string) => Promise<Answer>
+  readonly tell: (tendy: TendyId, words: string, key: string | null) => Promise<Answer>
   readonly template: (tendy: TendyId) => string | null
   readonly kept: () => readonly KeptTendy[]
 }
@@ -21,7 +23,10 @@ export type Descriptions = {
   read(tendy: TendyId): Described
   press(press: GardenPress): Promise<Answer>
   shown(live: readonly TendyId[]): readonly GardenDescription[]
+  unreadTold(tendies: readonly TendyId[]): Promise<readonly UnreadTold[]>
 }
+
+export type UnreadTold = { readonly tendy: TendyId; readonly answer: Answer }
 
 const descriptionKey = (tendy: TendyId): PartKey => partKey(["descriptions", tendy])
 
@@ -52,7 +57,14 @@ const standingIn = (id: string, place: (tendy: TendyId) => Place): TendyKept => 
   return parsed.kind === "id" ? place(parsed.id).kind : "unknown"
 }
 
-export const descriptions = ({ describer, writer, place, touched, tell, template, kept }: DescriptionsOptions): Descriptions => ({
+const unreadWords = (reasons: readonly string[]): string =>
+  [
+    "Your garden's description no longer reads in this version of Tend, so what these name is not drawn and the person sees the problems under your board:",
+    ...reasons.map((reason) => `- ${reason}`),
+    "Write those statements again with board.describe, in the shape each problem gives. Until all of them read, board.describe refuses every write to your garden.",
+  ].join("\n")
+
+export const descriptions = ({ describer, unread, writer, place, touched, tell, template, kept }: DescriptionsOptions): Descriptions => ({
   write: async (tendy, describing) => {
     const placed = placedOf(place(tendy), tendy, "described")
     if (placed.kind === "refused") return placed.answer
@@ -78,12 +90,21 @@ export const descriptions = ({ describer, writer, place, touched, tell, template
       return shown.kind === "described" ? [{ tendy, text: shown.text, kit: shown.kit }] : []
     })
   },
+  unreadTold: async (tendies) => {
+    const doc = writer.doc()
+    const toTell = tendies.flatMap((tendy) => {
+      const kept = describedIn(doc, tendy)
+      const reasons = place(tendy).kind === "here" && kept.kind === "described" ? unread(kept.text) : []
+      return reasons.length === 0 ? [] : [{ tendy, words: unreadWords(reasons) }]
+    })
+    return Promise.all(toTell.map(async ({ tendy, words }) => ({ tendy, answer: await tell(tendy, words, `description-unread:${tendy}:${shownKey(words)}`) })))
+  },
   press: async ({ tendy, ...pressing }) => {
     const placed = placedOf(place(tendy), tendy, "pressed")
     if (placed.kind === "refused") return placed.answer
     const found = pressFoundIn(describer, placed.name, shownOf(writer.doc(), tendy, describer, template), pressing)
     if (found.kind === "refused") return found.answer
-    const told = await tell(tendy, found.words)
+    const told = await tell(tendy, found.words, null)
     return told.kind === "done" ? done("told", tendy) : told
   },
 })

@@ -30,7 +30,7 @@ import { comments } from "./comments/index"
 import type { Diagnostics, LogGroup, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportedGroupsOf, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
 import { draws, drawnIn, forgotten } from "./draws/index"
-import { KIT_DESCRIBER } from "../../../packages/kit/src/index"
+import { KIT_DESCRIBER, refusedIn } from "../../../packages/kit/src/index"
 import { descriptions } from "./descriptions/index"
 import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
@@ -493,7 +493,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     noSignIn: (route) => accountsHere.noSignIn(accountOf(route)),
   })
   await steps.next("the Tendies")
-  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words) => toldByTend(tendy, words), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })
+  const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words, key) => letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })
   const opening = await openTendies({
     world,
     machine,
@@ -1567,6 +1567,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("serve"), "dropping the parts no Tendy holds", report, () => roster.sweep())
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "waking the Tendies whose words wait on a signed-out account", report, () => roster.wakeHeldForSignIn())
+  ownTask(runtime.scope("serve"), "telling the Tendies whose kept description no longer reads", report, async () => {
+    for (const told of await describing.unreadTold(heldIds())) if (told.answer.kind === "refused") report(`${told.tendy} was not told its description no longer reads`, new Error(told.answer.refusal.why))
+  })
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
   ownTask(runtime.scope("serve"), "running again the toolkits' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))
   ownTask(runtime.scope("serve"), "moving Home on once the machine it moves to answers", report, (signal) => moves.follow(machines.connected, signal))

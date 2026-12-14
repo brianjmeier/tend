@@ -2,7 +2,7 @@ import type { Merged } from "../../tend/src/describe"
 import { mergedText, statementsIn } from "./language"
 import { partsIn } from "./presses"
 import { problemsIn, refusedAtWrite } from "./check"
-import { problemWords } from "./said"
+import { groupedWords } from "./said"
 import { KIT_VERSION } from "./version"
 
 export const DESCRIPTION_CHARS = 131_072
@@ -17,9 +17,9 @@ const pagedTwiceIn = (text: string): readonly string[] => {
   return twice.map((region) => `the region "${region}" is drawn by Page more than once: draw each region's Page once`)
 }
 
-const refusedFor = (text: string): readonly string[] => {
+export const refusedIn = (text: string): readonly string[] => {
   if (text.length > DESCRIPTION_CHARS) return [`the description would hold ${text.length} characters, and a garden's description holds at most ${DESCRIPTION_CHARS}: ${FEWER}`]
-  const problems = problemsIn(text).map(refusedAtWrite).map(problemWords)
+  const problems = groupedWords(problemsIn(text).map(refusedAtWrite))
   return problems.length > 0 ? problems : pagedTwiceIn(text)
 }
 
@@ -28,7 +28,7 @@ export const merged = (kept: string, statements: string): Merged => {
   const sent = statementsIn(statements)
   if (sent.length === 0) return { kind: "refused", reasons: [NO_STATEMENT] }
   const text = mergedText(kept.trim() === "" ? statements : kept, statements)
-  const reasons = refusedFor(text)
+  const reasons = refusedIn(text)
   if (reasons.length > 0) return { kind: "refused", reasons }
   const now = statementsIn(text).map((one) => one.name)
   const before = [...statementsIn(kept).map((one) => one.name), ...sent.filter((one) => !one.removes).map((one) => one.name)]

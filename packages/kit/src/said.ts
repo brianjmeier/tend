@@ -11,7 +11,9 @@ export const problemPieces = (problem: Problem): readonly Piece[] => {
   return [piece("words", "In "), piece("statement", problem.statement), piece("words", ", "), piece("part", problem.part), piece("words", ` ${problem.message}`)]
 }
 
-export const problemWords = (problem: Problem): string => problemPieces(problem).map((one) => one.text).join("")
+const textOf = (pieces: readonly Piece[]): string => pieces.map((one) => one.text).join("")
+
+export const problemWords = (problem: Problem): string => textOf(problemPieces(problem))
 
 export type Grouped = { readonly said: readonly Piece[]; readonly each: readonly (readonly Piece[])[] }
 
@@ -45,6 +47,8 @@ export const problemsGrouped = (problems: readonly Problem[]): readonly Grouped[
     return alike[0] === own ? [groupedTogether(own, alike)] : []
   })
 }
+
+export const groupedWords = (problems: readonly Problem[]): readonly string[] => problemsGrouped(problems).map((one) => (one.each.length === 0 ? textOf(one.said) : `${textOf(one.said)} ${one.each.map(textOf).join("; ")}`))
 
 export const said = (text: string): readonly string[] => problemsIn(text).map(problemWords)
 
