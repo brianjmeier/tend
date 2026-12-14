@@ -1,7 +1,8 @@
 # UPK-546 — review-loop.look, pr.orphans and fixer.owed finish on long histories and stop once a pull request is closed
 
 ID: UPK-546
-Status: ready-for-agent
+Status: done
+Landed: 5f39e4cbf8
 Type: bug
 Created: 2026-12-14
 Project: upkeep
@@ -28,3 +29,5 @@ Devbox, 3 filings.
 14 December 2026. Nobody held this. Codex takes it after UPK-545.
 
 14 December 2026, later. Triaged from the filings by Codex's lane, which holds UPK-541 to 546 as one lane.
+
+14 December 2026. Landed in 5f39e4cbf8. `review-loop.look` reads only the head and its checks, and a slow look carries on with the next pull. `pr.orphans` works within a time budget and starts its next look where the last one stopped. `fixer.owed` drops a closed or merged pull request after telling its ending once, and a pull that is missing for now stays quiet and is retried. A step-back test was fixed to wait for both holds before answering them, with no production change. Proof: "a slow review look continues with the next pull instead of spending a minute on the first ones", "one stalled orphan yields to the next one on the following look", "a closed or merged pull request sends only its ending and leaves the owed listener" and "the next look cannot forget a held closure just because more than 200 pulls ended".

@@ -1,7 +1,8 @@
 # UPK-545 — A cut check list and superseded cancelled runs never block pr.askBot or pr.gates
 
 ID: UPK-545
-Status: ready-for-agent
+Status: done
+Landed: 5f39e4cbf8
 Type: bug
 Created: 2026-12-14
 Project: upkeep
@@ -26,3 +27,5 @@ Devbox, 1 filing.
 14 December 2026. Nobody held this. Codex takes it after UPK-544.
 
 14 December 2026, later. Triaged from the filings by Codex's lane, which holds UPK-541 to 546 as one lane.
+
+14 December 2026. Landed in 5f39e4cbf8. Checks are read across every page for one head before CI is judged or the review bot is asked. A cut list is never read as green, and a cancelled run is replaced by its rerun on a later page of the same head. A changed head, a stalled cursor, missing rows or a changing count leave the checks incomplete, which blocks. Proof: "later context pages complete the checks for the bot and replace superseded cancellations at the same head", "a different head, stalled cursor, missing rows or changing count leaves the checks incomplete", "a new independent failure on the last page still blocks the head" and "a cancellation on the first page cannot prevent asking when its replacement on the next page passed".
