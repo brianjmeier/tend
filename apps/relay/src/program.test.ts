@@ -204,3 +204,28 @@ process.exit(0)`
   while ((await answers()) && clock.monotonic() - started < WAIT_MS) await Bun.sleep(50)
   expect(await answers()).toBe(false)
 })
+
+test("the relay observes a parent lost at the instant it announces its address", async () => {
+  const child = `
+    process.argv = [process.execPath, ${JSON.stringify(MAIN)}, "--port", "0", "--ends-with-parent"]
+    let parent = process.ppid
+    Object.defineProperty(process, "ppid", { get: () => parent })
+    const announce = process.stdout.write.bind(process.stdout)
+    process.stdout.write = (line) => {
+      const sent = announce(line)
+      parent = 1
+      return sent
+    }
+    await import(${JSON.stringify(MAIN)})
+  `
+  const spawned = await world.processes.pipe(command(process.execPath, ["-e", child], import.meta.dir))
+  if (spawned.kind !== "started") throw new Error("The relay could not be started")
+  const { piped } = spawned
+  try {
+    const ended = await within(clock, WAIT_MS, piped.group.wait(), () => null)
+    expect(ended).toEqual({ kind: "code", code: 0 })
+    expect(new TextDecoder().decode((await piped.output.getReader().read()).value)).toContain("listening on http://127.0.0.1:")
+  } finally {
+    await piped.group.kill()
+  }
+})

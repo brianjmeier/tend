@@ -33,7 +33,6 @@ const started = (): ReturnType<typeof startRelay> => {
   }
 }
 const relay = started()
-process.stdout.write(`${relayListeningLine(relay.url)}\n`)
 
 const stop = (): void => {
   void relay.stop().finally(() => process.exit(0))
@@ -49,3 +48,5 @@ if (args.endsWithParent) {
     stop()
   }, PARENT_EVERY_MS)
 }
+
+process.stdout.write(`${relayListeningLine(relay.url)}\n`)
