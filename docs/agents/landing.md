@@ -1,4 +1,4 @@
-# Landing a change with the Upkeep example
+# Landing a change
 
 These are example rules for a repository you control. Set permissions for
 that repository before enabling any automatic landing.

@@ -114,13 +114,13 @@ describe("a garden started on a repository of its own", () => {
   test("Home with no repository starts a keeper in a garden of its own on one the machine holds, in one call: asked twice with the same once key it is one keeper, working in a worktree of it, and its garden holds it as its own", async () => {
     const { daemon, call } = await homeCallerOn(await realRolesCode(), fakeSecretStore())
     const cleared = await rpcAnswer(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "repository", path: [], value: null })
-    const keeper = { role: "builder", parent: daemon.home, name: "Upkeep", brief: "Keep the shelf.", machine: null, route: null, repository: SHELF, once: "upkeep-keeper" }
+    const keeper = { role: "builder", parent: daemon.home, name: "Clover", brief: "Keep the shelf.", machine: null, route: null, repository: SHELF, once: "shelf-keeper" }
     const first = await call("garden.start", keeper)
     const second = await call("garden.start", keeper)
     const started = startedBy(first)!
     const cwd = daemon.program.launches().at(-1)?.cwd ?? ""
     const own = listedOf((await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: started })) as unknown as Json).find(([id]) => id === "repository")
-    const keepers = (await linesOf(daemon)).filter((one) => one.name === "Upkeep").length
+    const keepers = (await linesOf(daemon)).filter((one) => one.name === "Clover").length
     await daemon.stop()
     expect([cleared.kind, startedBy(second) === started, keepers, cwd.includes(`worktrees`) && cwd.endsWith(started), own]).toEqual(["done", true, 1, true, ["repository", SHELF, true]] as never)
   })

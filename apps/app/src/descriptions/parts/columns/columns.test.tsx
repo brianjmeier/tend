@@ -97,7 +97,7 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
 
   test("a card draws its reference before its title, never its key; a card with no reference starts at its title; a card from a toolkit written before references draws its id as before", () => {
     const held: Json = {
-      from: "Upkeep",
+      from: "Orchard",
       groups: [{ name: "Reported", waits: false }],
       items: [
         card("call:lamp.light:the shelf o/shed## is held by #", "The lamp will not light", "Reported", { reference: "#12" }),

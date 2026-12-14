@@ -255,8 +255,8 @@ describe("a press acts as whoever drew its card", () => {
 describe("troubles", () => {
   const TENDY = TendyId.spelled("t-quiet-heron")
   const ROLE = RoleId.spelled("builder")
-  const TOOLKIT = ToolkitId.spelled("upkeep")
-  const GROUP: ReportedGroup = { kind: "error", reason: "failed", subject: "upkeep.file crashed", words: "upkeep.file crashed: disk full", count: 2, firstSeen: "2026-01-05T09:00:00.000Z", lastSeen: "2026-01-05T09:01:00.000Z", giveUp: null }
+  const TOOLKIT = ToolkitId.spelled("reports")
+  const GROUP: ReportedGroup = { kind: "error", reason: "failed", subject: "reports.file crashed", words: "reports.file crashed: disk full", count: 2, firstSeen: "2026-01-05T09:00:00.000Z", lastSeen: "2026-01-05T09:01:00.000Z", giveUp: null }
   const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
   const host = new Proxy({} as Host, { get: () => () => [GROUP] })
   const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: ROLE, garden: TENDY }
