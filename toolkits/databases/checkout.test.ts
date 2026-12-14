@@ -22,6 +22,13 @@ const LINES: readonly EnvLine[] = [
 const BLOCK = [BLOCK_BEGIN, "SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:55022/postgres", "DB_SSL=false", BLOCK_END].join("\n")
 
 describe("the recipe", () => {
+  test("a port cannot be turned into a shared login for a seed or checkout", () => {
+    for (const env of [{ DB_URL: "postgresql://postgres:postgres@localhost:{dbPort}/postgres" }, { DB_PORT: "{dbPort}" }]) {
+      expect(recipeRefuses({ ...EXAMPLE, env })).toContain("{dbUrl}")
+    }
+    expect(recipeRefuses({ ...EXAMPLE, env: { DB_PORT: "{dbPort}", DB_URL: "{dbUrl}" } })).toBeNull()
+  })
+
   test("accepts the default, which writes and seeds nothing, and the example", () => {
     expect([recipeRefuses(NO_RECIPE), recipeRefuses(EXAMPLE)]).toEqual([null, null])
     const decoded = decodeWith(recipeDecoder, EXAMPLE)

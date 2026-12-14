@@ -1,4 +1,4 @@
-import { folderOf as parentOf, handedOn, isRecord, nameOf as nameIn, sleep, succeeded, thrownWords, type Json, type Output, type World } from "tend"
+import { folderOf as parentOf, handedOn, hexOf, isRecord, nameOf as nameIn, sleep, succeeded, thrownWords, type Json, type Output, type World } from "tend"
 
 type Command = Parameters<World["processes"]["run"]>[0]
 
@@ -86,9 +86,13 @@ export const excludedFor = (needs: Needs): readonly string[] => SERVICES.filter(
 
 const OURS = "databases-"
 
-export const projectOf = (tendy: string): string => `${OURS}${tendy}`
+// The CLI sanitizes project_id before it labels the containers and volumes.
+const PROJECT_LENGTH = 40
 
-export const portBase = (block: number): number => 55_000 + 100 * block
+export const projectOf = (tendy: string): string => `${OURS}${tendy}`.replace(/[^a-zA-Z0-9_.-]+/g, "_").slice(0, PROJECT_LENGTH)
+
+// Older clients may still connect to 55000–64999 as the CLI's shared login.
+export const portBase = (block: number): number => 35_000 + 100 * block
 
 export const rewriteConfig = (config: string, project: string, block: number): string =>
   config
@@ -126,7 +130,9 @@ export const configProblemOf = (moved: string, project: string, block: number): 
   if (read.project_id !== project) return `supabase/config.toml does not name its project on a plain line: ${PLAINLY}`
   const base = portBase(block)
   const stray = portsIn(read, "").find(([, port]) => !(typeof port === "number" && Number.isInteger(port) && port >= base && port < base + 100))
-  return stray === undefined ? null : `supabase/config.toml sets ${stray[0]} where the toolkit cannot move it into your own ports: ${PLAINLY}`
+  if (stray !== undefined) return `supabase/config.toml sets ${stray[0]} where the toolkit cannot move it into your own ports: ${PLAINLY}`
+  if (!isRecord(read.db) || read.db.port === undefined) return `supabase/config.toml needs db.port: ${PLAINLY}`
+  return null
 }
 
 const movedConfig = (config: string, project: string, block: number): string => {
@@ -220,14 +226,11 @@ export const activityOf = (stdout: string): Activity | string => {
   return { transactions, connections }
 }
 
-export const activityProbeOf = (connect: Connect): { readonly url: string; readonly sql: string } | string => {
+export const activityProbeOf = (connect: Connect): { readonly sql: string } | string => {
   const url = new URL(connect.dbUrl)
   const database = url.pathname.slice(1)
   if (!DATABASE_NAME.test(database)) return `the database name "${database}" is not one whose counters are read`
-  url.hostname = "127.0.0.1"
-  url.port = "5432"
-  url.pathname = "/template1"
-  return { url: url.toString(), sql: `select xact_commit + xact_rollback, numbackends from pg_stat_database where datname = '${database}'` }
+  return { sql: `select xact_commit + xact_rollback, numbackends from pg_stat_database where datname = '${database}'` }
 }
 
 const textOf = (bytes: Uint8Array): string => decoder.decode(bytes)
@@ -328,7 +331,24 @@ const copied = async (world: World, from: string, to: string): Promise<void> => 
   await world.files.writeAtomic(to, await world.files.read(from))
 }
 
-export const prepare = async (world: World, worktree: string, workdir: string, project: string, block: number): Promise<void> => {
+export const apiKeys = (seed: string) => {
+  const key = (name: string) => new Bun.CryptoHasher("sha256").update(name).update(seed).digest("hex")
+  return { jwt_secret: key("jwt"), publishable_key: `sb_publishable_${key("public").slice(0, 32)}`, secret_key: `sb_secret_${key("private").slice(0, 32)}` }
+}
+
+const privateApi = (config: string, seed: string): string => {
+  const header = /^[ \t]*\[auth\][ \t]*(?:#.*)?$/m
+  const keys = apiKeys(seed)
+  const lines = Object.entries(keys).map(([name, value]) => `${name} = "${value}"`).join("\n")
+  const moved = header.test(config) ? config.replace(header, `[auth]\n${lines}`) : `${config}\n[auth]\n${lines}\n`
+  const parsed = tomlOf(moved)
+  const auth = typeof parsed === "string" ? null : parsed.auth
+  if (!isRecord(auth) || Object.entries(keys).some(([key, value]) => auth[key] !== value) || auth.anon_key || auth.service_role_key || auth.signing_keys_path) throw new Error("the database lease needs its own API keys. Check the auth settings in supabase/config.toml.")
+  if (typeof parsed === "string" || !isRecord(parsed.api) || parsed.api.port === undefined) throw new Error("the database lease needs api.port in supabase/config.toml")
+  return moved
+}
+
+export const prepare = async (world: World, worktree: string, workdir: string, project: string, block: number, apiSeed: string | null = null): Promise<void> => {
   const source = `${worktree}/supabase`
   const target = `${workdir}/supabase`
   await world.files.remove(target)
@@ -340,12 +360,13 @@ export const prepare = async (world: World, worktree: string, workdir: string, p
     const plain = !(await throughLink(world, worktree, path)) && (await world.files.kind(`${worktree}/${path}`)).kind === "file"
     if (plain) await copied(world, `${worktree}/${path}`, `${workdir}/${path}`)
   }
-  await world.files.writeAtomic(configOf(workdir), encoder.encode(movedConfig(config, project, block)))
+  const moved = movedConfig(config, project, block)
+  await world.files.writePrivate(configOf(workdir), encoder.encode(apiSeed === null ? moved : privateApi(moved, apiSeed)))
 }
 
 export const reblock = async (world: World, workdir: string, project: string, block: number): Promise<void> => {
   const config = textOf(await world.files.read(configOf(workdir)))
-  await world.files.writeAtomic(configOf(workdir), encoder.encode(movedConfig(config, project, block)))
+  await world.files.writePrivate(configOf(workdir), encoder.encode(movedConfig(config, project, block)))
 }
 
 const drained = async (stream: ReadableStream<Uint8Array>): Promise<string> => {
@@ -385,21 +406,34 @@ const graced = async (driver: Driver, logs: Promise<string>): Promise<string> =>
 
 type Status = { readonly kind: "down"; readonly why: string } | { readonly kind: "short"; readonly why: string } | { readonly kind: "up"; readonly connect: Connect }
 
-const status = async (driver: Driver, workdir: string, needs: Needs): Promise<Status> => {
+const signedFor = (token: string, secret: string): boolean => {
+  const [header, payload, signature, extra] = token.split(".")
+  if (!header || !payload || !signature || extra !== undefined) return false
+  return new Bun.CryptoHasher("sha256", secret).update(`${header}.${payload}`).digest("base64url") === signature
+}
+
+const status = async (driver: Driver, workdir: string, needs: Needs, apiSeed: string | null): Promise<Status> => {
   const output = await supabase(driver, workdir, ["status", "-o", "json"], ANSWER_LIMIT_MS)
   if (!succeeded(output)) return { kind: "down", why: `supabase status failed: ${causeOf(saidBy(output))}` }
   const parsed = ((): Json | string => {
     try {
       return JSON.parse(textOf(output.stdout)) as Json
     } catch {
-      return `supabase status did not answer JSON: ${clip(textOf(output.stdout).trim(), SAID_AT_MOST)}`
+      return "supabase status did not answer JSON"
     }
   })()
+  if (apiSeed !== null && isRecord(parsed)) {
+    const keys = apiKeys(apiSeed)
+    const tokens = [named(parsed.ANON_KEY), named(parsed.SERVICE_ROLE_KEY)]
+    if (parsed.PUBLISHABLE_KEY !== keys.publishable_key || parsed.SECRET_KEY !== keys.secret_key || tokens.some((key) => key !== null && !signedFor(key, keys.jwt_secret))) {
+      return { kind: "short", why: "supabase status did not confirm the API keys for this lease. No connection was given out." }
+    }
+  }
   const connect = typeof parsed === "string" ? parsed : connectOf(parsed, needs)
   return typeof connect === "string" ? { kind: "short", why: connect } : { kind: "up", connect }
 }
 
-const start = async (driver: Driver, workdir: string, project: string, needs: Needs): Promise<Up | null> => {
+const start = async (driver: Driver, workdir: string, project: string, needs: Needs): Promise<Extract<Up, { kind: "missing" | "port-taken" | "failed" }> | null> => {
   const watching = new AbortController()
   const logs = followLogs(driver, project, watching.signal)
   const excluded = excludedFor(needs)
@@ -418,22 +452,80 @@ const start = async (driver: Driver, workdir: string, project: string, needs: Ne
   }
 }
 
+export const leaseLogin = (world: Pick<World, "random">): string => {
+  const bytes = new Uint8Array(24)
+  world.random.fill(bytes)
+  return hexOf(bytes)
+}
+
+const roleOf = (login: string): string => `tend_${new Bun.CryptoHasher("sha256").update(login).digest("hex").slice(0, 32)}`
+
+export const leaseUrl = (dbUrl: string, login: string): string => {
+  const url = new URL(dbUrl)
+  url.username = roleOf(login)
+  url.password = login
+  return url.toString()
+}
+
+export const loginSql = (login: string): string => {
+  if (!/^[0-9a-f]{48}$/.test(login)) throw new Error("the database lease's connection is unreadable")
+  const role = roleOf(login)
+  return `BEGIN;
+CREATE ROLE ${role} LOGIN NOINHERIT PASSWORD '${login}' IN ROLE postgres;
+ALTER ROLE ${role} SET role = postgres;
+COMMIT;
+`
+}
+
+export const admitLease = async (driver: Driver, project: string, login: string): Promise<boolean> => {
+  const command = commandOf(driver, "docker", ["exec", "-i", `supabase_db_${project}`, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"])
+  const input = encoder.encode(loginSql(login))
+  const answer = await ranCommand(driver, { ...command, stdin: input }, ANSWER_LIMIT_MS, "the database did not confirm its lease login in time")
+  return succeeded(answer)
+}
+
+export const LOGIN_CHECK = 'IFS= read -r PGUSER && IFS= read -r PGPASSWORD && export PGUSER PGPASSWORD && exec psql -X -w -h 127.0.0.1 -d postgres -Atqc "select current_user"'
+
+export const confirmsLogin = async (driver: Driver, project: string, login: string): Promise<boolean> => {
+  const command = commandOf(driver, "docker", ["exec", "-i", `supabase_db_${project}`, "sh", "-c", LOGIN_CHECK])
+  const input = encoder.encode(`${roleOf(login)}\n${login}\n`)
+  const answer = await ranCommand(driver, { ...command, stdin: input }, ANSWER_LIMIT_MS, "the database did not answer with the lease login in time")
+  return succeeded(answer) && textOf(answer.stdout).trim() === "postgres"
+}
+
 export type Serving = { readonly kind: "serving" } | { readonly kind: "missing" | "unknown"; readonly why: string }
+
+const inBlock = (address: string, block: number, protocols: readonly string[]): boolean => {
+  const url = URL.parse(address)
+  return url !== null && protocols.includes(url.protocol) && !url.search && !url.hash && Number(url.port) >= portBase(block) && Number(url.port) < portBase(block) + 100
+}
+
+export const belongsTo = (connect: Connect, block: number): boolean =>
+  inBlock(connect.dbUrl, block, ["postgresql:", "postgres:"]) && (connect.needs === "db" || inBlock(connect.apiUrl, block, ["http:", "https:"]))
 
 const serves = (rows: readonly string[], container: string, address: string, target: number): boolean => {
   const url = URL.parse(address)
   if (url === null || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || !url.port) return false
-  const bindings = rows.find((row) => row.startsWith(`${container}\t`))?.split("\t")[1]
+  const bindings = rows.find((row) => row.startsWith(`${container}|`))?.split("|")[1]
   if (!bindings) return false
   const hosts = url.hostname === "[::1]" ? ["::", "[::]", "[::1]"] : ["0.0.0.0", "127.0.0.1"]
-  return bindings.split(", ").some((binding) => hosts.some((host) => binding === `${host}:${url.port}->${target}/tcp`))
+  return bindings.split(/,\s*/).some((binding) => hosts.some((host) => binding === `${host}:${url.port}->${target}/tcp`))
+}
+
+const missingProject = async (driver: Driver, project: string, connect: Connect): Promise<Serving> => {
+  const published = linesOf(await docker(driver, ["ps", "--format", "{{.Names}}|{{.Ports}}"]))
+  const port = new URL(connect.dbUrl).port
+  if (published.some((line) => line.startsWith(`supabase_db_${project}|`))) return { kind: "unknown", why: "the database is running but its project label could not be verified" }
+  if (published.some((line) => line.includes(`:${port}->`))) return { kind: "unknown", why: "another stack is using the database port. Do not use the saved address." }
+  return { kind: "missing", why: "your database is no longer running" }
 }
 
 export const serving = async (driver: Driver, project: string, connect: Connect): Promise<Serving> => {
   try {
-    const rows = linesOf(await docker(driver, ["ps", "--filter", labelled(project), "--format", "{{.Names}}\t{{.Ports}}"]))
-    if (!serves(rows, `supabase_db_${project}`, connect.dbUrl, 5432)) return { kind: "missing", why: "your database no longer serves its advertised port" }
-    if (connect.needs !== "db" && !serves(rows, `supabase_kong_${project}`, connect.apiUrl, 8000)) return { kind: "missing", why: "your API no longer serves its advertised port" }
+    const rows = linesOf(await docker(driver, ["ps", "--filter", labelled(project), "--format", "{{.Names}}|{{.Ports}}"]))
+    if (rows.length === 0) return await missingProject(driver, project, connect)
+    if (!serves(rows, `supabase_db_${project}`, connect.dbUrl, 5432)) return { kind: "unknown", why: "could not verify the database port for this lease. Do not use the saved address." }
+    if (connect.needs !== "db" && !serves(rows, `supabase_kong_${project}`, connect.apiUrl, 8000)) return { kind: "unknown", why: "could not verify the API port for this lease. Do not use the saved address." }
     return { kind: "serving" }
   } catch (error) {
     return { kind: "unknown", why: thrownWords(error) }
@@ -445,13 +537,15 @@ export type Prior = { readonly kind: "fresh" } | { readonly kind: "resume"; forg
 const hasVolume = async (driver: Driver, project: string): Promise<boolean> =>
   linesOf(await docker(driver, ["volume", "ls", "--filter", labelled(project), "--format", "{{.Name}}"])).includes(`supabase_db_${project}`)
 
-export const bringUp = async (driver: Driver, workdir: string, project: string, needs: Needs, prior: Prior): Promise<Up> => {
+export const bringUp = async (driver: Driver, workdir: string, project: string, needs: Needs, prior: Prior, apiSeed: string | null = null): Promise<Up> => {
+  let retained = prior.kind === "resume"
+  let startedHere = false
   try {
-    const before = await status(driver, workdir, needs)
-    let retained = prior.kind === "resume"
+    const before = await status(driver, workdir, needs, apiSeed)
     if (prior.kind === "resume" && before.kind !== "up") {
       try {
-        retained = before.kind === "down" && await hasVolume(driver, project)
+        if (before.kind === "short" || (await docker(driver, ["container", "ls", "-q", "--filter", labelled(project)])).trim() !== "") return { kind: "uncertain", retained, why: before.why }
+        retained = await hasVolume(driver, project)
         if (!retained) await prior.forget()
       } catch (error) {
         return { kind: "uncertain", why: thrownWords(error), retained: true }
@@ -459,15 +553,20 @@ export const bringUp = async (driver: Driver, workdir: string, project: string, 
     }
     if (!retained && (before.kind !== "down" || await hasResources(driver, project))) await takeDown(driver, project)
     const started = retained && before.kind === "up" ? null : await start(driver, workdir, project, needs)
-    if (started !== null) return started
+    if (started !== null) {
+      if (retained) return { kind: "uncertain", retained, why: started.kind === "missing" ? "the database could not be restarted" : started.why }
+      return started
+    }
+    startedHere = true
     const ids = await containersOf(driver, project)
     if (ids.length > 0) await docker(driver, ["update", "--restart=no", ...ids])
-    const after = await status(driver, workdir, needs)
-    if (after.kind !== "up") return { kind: "failed", why: `the database started, but ${after.why}` }
+    const after = await status(driver, workdir, needs, apiSeed)
+    if (after.kind !== "up") return { kind: "uncertain", retained, why: `the database started, but ${after.why}` }
     const live = await serving(driver, project, after.connect)
-    if (live.kind === "unknown") return { kind: "uncertain", why: live.why, retained }
-    return live.kind === "serving" ? { ...after, retained } : { kind: "failed", why: live.why }
+    if (live.kind !== "serving") return { kind: "uncertain", why: live.why, retained }
+    return { ...after, retained }
   } catch (error) {
+    if (retained || startedHere) return { kind: "uncertain", retained, why: thrownWords(error) }
     return { kind: "failed", why: thrownWords(error) }
   }
 }
@@ -516,7 +615,7 @@ export const activity = async (driver: Driver, project: string, connect: Connect
   const probe = activityProbeOf(connect)
   if (typeof probe === "string") return probe
   try {
-    const output = await ran(driver, "docker", ["exec", `supabase_db_${project}`, "psql", probe.url, "-tA", "-c", probe.sql], ANSWER_LIMIT_MS)
+    const output = await ran(driver, "docker", ["exec", `supabase_db_${project}`, "psql", "-X", "-U", "postgres", "-d", "template1", "-tA", "-c", probe.sql], ANSWER_LIMIT_MS)
     return succeeded(output) ? activityOf(textOf(output.stdout)) : `the counters could not be read: ${causeOf(saidBy(output))}`
   } catch (error) {
     return `the counters could not be read: ${thrownWords(error)}`

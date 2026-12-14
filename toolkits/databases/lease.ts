@@ -2,7 +2,7 @@ import { decodedOr, decodeWith, filledSince, flag, isRecord, list, nullable, str
 
 import { BLOCKS, NEEDS, type Connect, type Missing, type Needs } from "./supabase"
 
-export type Built = { readonly digest: string; readonly needs: Needs; readonly seeded: readonly string[] | null }
+export type Built = { readonly apiSeed: string | null; readonly login: string | null; readonly digest: string; readonly needs: Needs; readonly seeded: readonly string[] | null }
 
 export type Checkout = { readonly envFile: string | null; readonly seeded: readonly string[] | null }
 
@@ -10,7 +10,7 @@ export type State =
   | { readonly kind: "asked"; readonly building: boolean; readonly since: number; readonly lookedAt: number; readonly toldStuck: boolean }
   | { readonly kind: "ready"; readonly connect: Connect; readonly counted: number | null }
   | { readonly kind: "stopped"; readonly unusedFor: number }
-  | { readonly kind: "failed"; readonly why: string }
+  | { readonly kind: "failed"; readonly why: string; readonly resume: boolean }
   | { readonly kind: "leaving"; readonly tried: number; readonly nextAt: number; readonly why: string | null }
 
 type Leaving = Extract<State, { readonly kind: "leaving" }>
@@ -71,11 +71,11 @@ const state = kinded<State>({
   asked: filledSince({ since: 0, lookedAt: 0, toldStuck: false }, struct({ kind: words(["asked"]), building: flag, since: whole, lookedAt: whole, toldStuck: flag })),
   ready: struct({ kind: words(["ready"]), connect: connectCodec, counted: nullable(whole) }),
   stopped: struct({ kind: words(["stopped"]), unusedFor: whole }),
-  failed: struct({ kind: words(["failed"]), why: text }),
+  failed: filledSince({ resume: false }, struct({ kind: words(["failed"]), why: text, resume: flag })),
   leaving: filledSince({ tried: 0, nextAt: 0, why: null }, struct({ kind: words(["leaving"]), tried: whole, nextAt: whole, why: nullable(text) })),
 })
 
-const builtCodec = struct<Built>({ digest: text, needs, seeded: nullable(list(text)) })
+const builtCodec = filledSince({ apiSeed: null, login: null }, struct<Built>({ apiSeed: nullable(text), login: nullable(text), digest: text, needs, seeded: nullable(list(text)) }))
 
 const leaseStruct = struct<Lease>({
   tendy: text,
@@ -106,7 +106,7 @@ const unreadOf = (value: unknown): Lease | null => {
   const kind = decodedOr(nullable(needs), value.needs ?? null, null)
   const workdir = decodedOr(nullable(text), value.workdir ?? null, null)
   if (tendy === null || kind === null || workdir === null) return null
-  const built = value.built === null || value.built === undefined ? null : decodedOr(builtCodec, value.built, { digest: UNKNOWN_DIGEST, needs: kind, seeded: null })
+  const built = value.built === null || value.built === undefined ? null : decodedOr(builtCodec, value.built, { apiSeed: null, login: null, digest: UNKNOWN_DIGEST, needs: kind, seeded: null })
   return {
     tendy,
     needs: kind,
@@ -121,13 +121,19 @@ const unreadOf = (value: unknown): Lease | null => {
     asking: null,
     askedTimes: 0,
     sparedUntil: 0,
-    state: { kind: "failed", why: UNREAD },
+    state: { kind: "failed", why: UNREAD, resume: false },
   }
 }
 
 const readLease = (value: unknown): Lease | null => {
   const read = decodeWith(lease, value)
-  return read.kind === "decoded" ? read.value : unreadOf(value)
+  if (read.kind !== "decoded") return unreadOf(value)
+  const held = read.value
+  // Before the resume flag, only a watcher failure kept both a build and its block.
+  if (held.state.kind === "failed" && held.built !== null && held.block !== null && isRecord(value) && isRecord(value.state) && !Object.hasOwn(value.state, "resume")) {
+    return { ...held, state: { ...held.state, resume: true } }
+  }
+  return held
 }
 
 export const leasesOf = (kept: Json | null): Leases =>
@@ -177,7 +183,7 @@ export const asked = (before: Lease | null, ask: Ask): Lease => {
   const fresh: Lease = { tendy: ask.tendy, needs: ask.needs, wanted: ask.wanted, built: null, block: null, workdir: ask.workdir, envFile: null, usedAt: ask.at, touchedAt: ask.at, kept: false, asking: null, askedTimes: 0, sparedUntil: 0, state: waiting }
   if (before === null) return fresh
   if (before.state.kind === "leaving") return before
-  if (before.state.kind === "failed") return { ...fresh, block: before.block, workdir: before.workdir, envFile: before.envFile, kept: before.kept }
+  if (before.state.kind === "failed") return { ...fresh, built: before.state.resume ? before.built : null, block: before.block, workdir: before.workdir, envFile: before.envFile, kept: before.kept }
   const same = before.wanted === ask.wanted && before.needs === ask.needs
   if (same && before.state.kind === "stopped") return { ...before, usedAt: ask.at, touchedAt: ask.at, asking: null, state: waiting }
   if (same) return before
