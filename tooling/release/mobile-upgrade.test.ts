@@ -197,3 +197,54 @@ describe.if(process.platform === "darwin")("ios is refused before any simulator 
     expect(readdirSync(join(root, "tmp"))).toEqual([])
   })
 })
+
+test("both platforms require a stable post-upgrade board and never print the peer, device or UI test transcript on failure", () => {
+  const source = readFileSync(script, "utf8")
+  expect(source).toContain('board_label="Blue Orchard"')
+  expect(source).toContain("connected new\n    visible_board android_board")
+  expect(source).toContain("connected new\n    visible_board ios_board")
+  expect(source).not.toMatch(/fail .*\$\(.*(?:peer\.log|ui-test\.log|screen\.txt|ui_texts)/)
+  expect(source).not.toContain('$(cat "$peer/link")')
+})
+
+const probe = (body: string) => {
+  const source = readFileSync(script, "utf8").split('if [[ "$platform" == android ]]; then run_android; else run_ios; fi')[0]!
+  const check = Bun.spawnSync(["bash", "-x", "-c", source + "\n" + body, script, "ios", "/old", "/new", "0.1.77", "0.1.78"], {
+    env: { PATH: "/usr/bin:/bin", HOME: root, TMPDIR: root },
+    stdout: "pipe", stderr: "pipe",
+  })
+  return { code: check.exitCode, log: check.stdout.toString() + check.stderr.toString() }
+}
+
+test("one frame, a missing frame and a stable board give different results", () => {
+  const observe = (times: number) => probe(`
+    sleep() { :; }
+    poll() { "$2"; }
+    calls=0
+    frame() { calls=$((calls + 1)); (( calls <= ${times} )); }
+    visible_board frame
+  `)
+  expect(observe(0).log).toContain("never displayed")
+  expect(observe(1).log).toContain("disappeared")
+  expect(observe(2).code).toBe(0)
+})
+
+test("a UI test failure cannot echo the captured one-time pairing URL into CI", () => {
+  const privateLink = "tend://pair?code=must-not-escape"
+  const result = probe(`
+    scratch="$TMPDIR"
+    family=iPhone
+    udid=fixture
+    mkdir -p "$scratch/tests/Build/Products"
+    touch "$scratch/tests/Build/Products/fixture.xctestrun"
+    printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
+    chmod 700 "$scratch/mobile-ios"
+    start_peer() { :; }
+    bounded() { echo "${privateLink}" >&2; return 1; }
+    pair_ios
+  `)
+  expect(result.code).toBe(1)
+  expect(result.log).toContain("UI test did not accept the pairing")
+  expect(result.log).not.toContain(privateLink)
+  expect(readFileSync(join(root, "ui-test.log"), "utf8")).toContain(privateLink)
+})
