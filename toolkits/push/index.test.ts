@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { CallName, defineRole, done, refused, runTool, type Answer, type Host, type Json, type Tend } from "tend"
+import { actsFor, CallName, defineRole, done, refused, runTool, type Answer, type Host, type Json, type Tend } from "tend"
 import { contract, garden } from "tend/testing"
 
 import push from "./index"
@@ -10,7 +10,7 @@ const LEASE = "0123456789abcdef0123456789abcdef01234567"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const planted = () => garden({ toolkits: [push], roles: [role("builder", ["push.push", "push.squash"]), role("reader", [])] })
+const planted = () => garden({ toolkits: [push], roles: [role("builder", ["push.push", "push.squash", "push.stand"]), role("reader", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -30,9 +30,16 @@ const runOn = (host: Host, worn: Tend, action: "push" | "squash", input: Json): 
   runTool({ host, caller: worn.caller, madeBy: worn.madeBy, machine: worn.machine, build: worn.build, builtFrom: worn.builtFrom, world: worn.world, folders: "/machines/mac/toolkits", store: worn.store, toolkit: push.id }, CallName.spelled(`push.${action}`), push.tools[action]!, input)
 
 describe("push.push", () => {
-  test("asks the host to fast-forward the caller's branch and answers what the host answered", async () => {
+  const onEdge = async () => {
     const g = planted()
     const builder = g.wear("builder")
+    g.worktree(actsFor(builder.caller), "https://example.com/o/shed.git")
+    expect((await builder.call("push.stand", { branch: "feature/edge" })).kind).toBe("done")
+    return { g, builder }
+  }
+
+  test("asks the host to fast-forward the caller's branch and answers what the host answered", async () => {
+    const { g, builder } = await onEdge()
     const answer = await builder.call("push.push", { branch: "feature/edge" })
     expect(answer).toEqual(done("pushed", "refs/heads/feature/edge"))
     expect(g.record().pushes).toEqual([{ by: builder.caller.who, push: { to: "refs/heads/feature/edge", lease: null } } as never])
@@ -40,8 +47,7 @@ describe("push.push", () => {
   })
 
   test("asks the host to replace the remote branch only under the lease the input names", async () => {
-    const g = planted()
-    const builder = g.wear("builder")
+    const { g, builder } = await onEdge()
     await builder.call("push.push", { branch: "feature/edge", lease: LEASE })
     expect(g.record().pushes).toEqual([{ by: builder.caller.who, push: { to: "refs/heads/feature/edge", lease: LEASE } } as never])
   })

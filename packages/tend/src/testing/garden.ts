@@ -164,7 +164,7 @@ import {
   type Ruled,
 } from "../ports"
 import { findWords, detailOfWord, type Words as WordSources } from "../live-words"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, notHeldWords, reservedBranchWords, nobodyRuled, noToolWords, notItsOwnWords, notPinnedWords, notReadWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { ASK_RAISED_BY_ITS_TENDY, ASK_REVISED_BY_ITS_TENDY, AUTOMATIONS_OFF, awayCallsWords, hear, notHeldWords, reservedBranchWords, nobodyRuled, noToolWords, notItsOwnWords, notPinnedWords, notReadWords, ONLY_A_TENDY_LISTENS, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
@@ -1226,7 +1226,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     compact: async (_tend, by, keep) => compactNow(by, keep),
     ask: async (tend, raising) => {
       const who = tend.caller.who
-      if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")
+      if (who.kind !== "tendy") return refused("denied", ASK_RAISED_BY_ITS_TENDY)
       const same = openKeyed(who.tendy, raising.key)
       if (same !== undefined) return refused("invalid", REVISE_THE_ASK(raising.key, same.id))
       if (lacksOptions(raising.questions)) return refused("invalid", NO_OPTIONS)
@@ -1240,7 +1240,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     revise: async (tend, revision) => {
       const who = tend.caller.who
-      if (who.kind !== "tendy") return refused("denied", "an ask is revised by the Tendy that raised it")
+      if (who.kind !== "tendy") return refused("denied", ASK_REVISED_BY_ITS_TENDY)
       const was = openKeyed(who.tendy, revision.key)
       if (was === undefined) return refused("invalid", NO_ASK_KEYED(revision.key))
       if (lacksOptions(revision.questions)) return refused("invalid", NO_OPTIONS)
@@ -1362,7 +1362,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     threads: (tendy) => kept.threads.filter((one) => inThread(one, { kind: "tendy", tendy })),
     listen: async (tend, listener) => {
       const who = tend.caller.who
-      if (who.kind !== "tendy") return refused("denied", "only a Tendy adds a listener; a toolkit or a role declares its own")
+      if (who.kind !== "tendy") return refused("denied", ONLY_A_TENDY_LISTENS)
       const key = `${who.tendy}:${listener.id}`
       sources.set(key, { by: who.tendy, listener })
       since.set(`source:${key}`, ticks())
@@ -1384,8 +1384,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     listeners: (tend) => ownSources(tend.caller.who).map((source) => heldOfSource(source, automationsIn(tend.caller.garden) === "on")),
     push: async (tend, by, push) => {
       const own = worktrees.get(by)
-      if (own !== undefined && push.to !== branchRef(own.branch)) return refused("denied", notHeldWords(branchRef(own.branch), push.to))
-      if (own !== undefined) pushedOn(own.remote).set(own.branch, own.head)
+      if (own === undefined) return refused("invalid", `${worktreeName(by)} has no worktree`)
+      const branch = branchRef(own.branch)
+      if (push.to !== branch) return refused("denied", notHeldWords(branch, push.to))
+      pushedOn(own.remote).set(own.branch, own.head)
       kept.pushes.push({ by: tend.caller.who, push })
       return done("pushed", push.to)
     },

@@ -345,6 +345,12 @@ export const TOOL_DEADLINE_MS = 60_000
 
 const PERSON_ASKS_NOBODY = "the person does not ask themselves: what a tool would ask them, their own press has already said"
 
+export const ASK_RAISED_BY_ITS_TENDY = "an ask is raised by a Tendy, as its own"
+
+export const ASK_REVISED_BY_ITS_TENDY = "an ask is revised by the Tendy that raised it, as its own"
+
+export const ONLY_A_TENDY_LISTENS = "only a Tendy adds a listener, for itself: a toolkit and a role declare their own in listens"
+
 const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds one, and a toolkit or a role declares its own"
 
 export const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"

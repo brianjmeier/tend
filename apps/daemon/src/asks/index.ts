@@ -71,6 +71,7 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
 import type { OfferedCall } from "../../../../packages/tend/src/offer"
+import { ASK_RAISED_BY_ITS_TENDY, ASK_REVISED_BY_ITS_TENDY } from "../../../../packages/tend/src/tend"
 import { ANSWER_UNDER_WAY, callsOfOptions, raisingOf, type CodeRaising, type Trouble } from "../../../../packages/tend/src/trouble"
 import { askedId, type AskAnswer, type Asked, type AskedQuestion, type AskTaken, type Reply, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
@@ -789,11 +790,11 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       return raising(tendy, raised, "itself", "tendy", null, waitsForOwn(tendy, "it", safeChoiceOf(raised.wait), "the person to answer"))
     })
 
-  const raise = (by: Hand, asked: Raising): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, asked) : Promise.resolve(refused("denied", "an ask is raised by a Tendy, as its own")))
+  const raise = (by: Hand, asked: Raising): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, asked) : Promise.resolve(refused("denied", ASK_RAISED_BY_ITS_TENDY)))
 
   const revise = (by: Hand, revision: Revision): Promise<Answer> =>
     serial(async () => {
-      if (by.kind !== "tendy") return refused("denied", "an ask is revised by the Tendy that raised it, as its own")
+      if (by.kind !== "tendy") return refused("denied", ASK_REVISED_BY_ITS_TENDY)
       const part = keyed(by.tendy, revision.key)
       if (part === null) return noneOpen(by.tendy, revision.key)
       if (lacksOptions(revision.questions)) return refused("invalid", NO_OPTIONS)

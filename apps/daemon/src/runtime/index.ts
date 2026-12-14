@@ -35,7 +35,7 @@ import {
   tendyAbove,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, noToolWords, notItsOwnWords, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, noToolWords, notItsOwnWords, ONLY_A_TENDY_LISTENS, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, stampOf, TIP, type BuiltFrom, type MachineId, type ReadingAt, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -207,8 +207,6 @@ const UNWORN = RoleId.spelled("unworn")
 const notWired = (verb: string): Answer => refused("unreachable", `${verb} is not wired in the daemon yet`)
 
 const NOT_ITS_TENDY = refused("denied", DRAWN_BY_ITS_TENDY)
-
-const ONLY_A_TENDY_LISTENS = "only a Tendy adds a listener, for itself: a toolkit and a role declare their own in listens"
 
 const ownCodeOf = (tend: Tend, toolkit: ToolkitId | null, to: TendyId): OwnCode | null => {
   if (tend.caller.kind !== "tendy" || tend.caller.who.tendy !== to) return null
