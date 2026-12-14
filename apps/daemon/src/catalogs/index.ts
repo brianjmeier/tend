@@ -5,6 +5,7 @@ import { nowAt, type Clock, type MachineId } from "../../../../packages/world/sr
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
+import { singleFlight } from "../scope/serial"
 
 export const ANSWERED_AGAIN_MS = 60 * 60_000
 
@@ -48,7 +49,7 @@ const keptAfter = (before: KeptModels | null, answer: ModelsAnswer, stamp: At): 
 
 const jsonOf = (kept: KeptModels): Json => JSON.parse(JSON.stringify(kept)) as Json
 
-type Watch = { flight: Promise<ModelsAnswer> | null; timer: unknown }
+type Watch = { timer: unknown }
 
 const unasked = (why: string): AskedAgain => ({ kind: "unasked", why })
 
@@ -65,7 +66,7 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
   const { writer, clock, report } = options
   const life = new AbortController()
   const watches = new Map<string, Watch>()
-  const flying = new Set<Promise<ModelsAnswer>>()
+  const flying = singleFlight<Watch, ModelsAnswer>()
   let started = false
   let listed: ReadonlyMap<string, ProgramEntry> = new Map()
   let active: ReadonlyMap<string, ProgramEntry> = new Map()
@@ -96,20 +97,15 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
     return answer
   }
 
-  const asked = (key: string, entry: ProgramEntry, watch: Watch): Promise<ModelsAnswer> => {
-    const flight: Promise<ModelsAnswer> = handled(key, entry, watch)
-      .catch((error: unknown): ModelsAnswer => {
+  const asked = (key: string, entry: ProgramEntry, watch: Watch): Promise<ModelsAnswer> =>
+    flying.run(watch, () => {
+      if (watch.timer !== null) clock.clearTimeout(watch.timer)
+      watch.timer = null
+      return handled(key, entry, watch).catch((error: unknown): ModelsAnswer => {
         report(`asking ${entry.name} for its models`, error)
         return { kind: "unavailable", why: `asking ${entry.name} for its models broke` }
       })
-      .finally(() => {
-        flying.delete(flight)
-        if (watch.flight === flight) watch.flight = null
-      })
-    watch.flight = flight
-    flying.add(flight)
-    return flight
-  }
+    })
 
   const removed = async (): Promise<void> => {
     const prefix = `${SCOPE}/`
@@ -124,14 +120,14 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
     active = byKey(here.filter((entry) => entry.on))
     void removed().catch((error: unknown) => report("removing the models of programs no garden lists", error))
     for (const [key, watch] of watches) {
-      if (!active.has(key) && watch.flight === null) {
+      if (!active.has(key) && !flying.pending.has(watch)) {
         clock.clearTimeout(watch.timer)
         watches.delete(key)
       }
     }
     for (const [key, entry] of active) {
       if (!watches.has(key)) {
-        const watch: Watch = { flight: null, timer: null }
+        const watch: Watch = { timer: null }
         watches.set(key, watch)
         asked(key, entry, watch)
       }
@@ -157,9 +153,6 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
       const key = keyOf(entry)
       const watch = watches.get(key) ?? null
       if (watch === null) return unasked(`no garden lists ${program} on this machine`)
-      if (watch.flight !== null) return { kind: "answered", answer: await watch.flight }
-      clock.clearTimeout(watch.timer)
-      watch.timer = null
       return { kind: "answered", answer: await asked(key, entry, watch) }
     },
     heard: () => {
@@ -174,7 +167,7 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
       life.abort()
       for (const watch of watches.values()) clock.clearTimeout(watch.timer)
       watches.clear()
-      await Promise.all([...flying])
+      await Promise.all(flying.pending.values())
     },
   }
 }

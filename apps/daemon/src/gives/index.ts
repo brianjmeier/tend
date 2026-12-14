@@ -4,6 +4,7 @@ import { FileError, nameOf, nowAt, thrownWords, type World } from "../../../../p
 import { FREE_FLOOR_BYTES } from "../attached/index"
 import { partKey } from "../runtime/stores"
 import type { Writer } from "../state/index"
+import { serially } from "../scope/serial"
 
 const FOLDER = "given"
 const SIDE = ".json"
@@ -48,13 +49,7 @@ export const gives = (options: GivesOptions): Gives => {
   const kept = new Map<string, Given>()
   const waiters = new Set<() => void>()
   let revision = 0
-  let chain: Promise<unknown> = Promise.resolve()
-
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const ran = chain.then(work)
-    chain = ran.catch(() => undefined)
-    return ran
-  }
+  const serial = serially()
 
   const folderOf = (tendy: TendyId): string => `${under}/${tendy}/${FOLDER}`
   const copyOf = (tendy: TendyId, id: string): string => `${folderOf(tendy)}/${id}`

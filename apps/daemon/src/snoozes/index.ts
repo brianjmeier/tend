@@ -10,6 +10,7 @@ import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
 import { backyardStaysWords, type Tendies } from "../tendies/index"
 import type { Awoke, Snoozed, WakeTold, WakeWhy } from "../tendies/snoozes"
+import { serially } from "../scope/serial"
 
 export type SnoozesOptions = {
   readonly clock: Clock
@@ -81,15 +82,9 @@ export const grewEndedWords = (grew: string, into: string, after: string | null)
 
 export const snoozesOn = (options: SnoozesOptions): Snoozer => {
   const { clock, ids, writer, roster, joined, grownAbove, zone, report } = options
-  let turn: Promise<unknown> = Promise.resolve()
+  const inTurn = serially()
   let poke: (() => void) | null = null
   const retryAt = new Map<TendyId, number>()
-
-  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = turn.then(work)
-    turn = next.catch(() => undefined)
-    return next
-  }
 
   const now = (): At => nowAt(clock)
   const when = (moment: At): string => whenWords(moment, now(), zone())

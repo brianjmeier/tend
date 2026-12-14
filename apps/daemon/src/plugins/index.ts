@@ -2,6 +2,7 @@ import { placeable, pluginManifestOf, pluginsLockOf, PLUGIN_MANIFEST, PLUGINS_LO
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
 import { hexOf, nameOf, thrownWords, type Files, type Ids } from "../../../../packages/world/src/index"
+import { serially } from "../scope/serial"
 
 export type Hashing = { readonly files: Pick<Files, "read" | "kind" | "stamp">; readonly digest: (bytes: Uint8Array) => Promise<Uint8Array> }
 
@@ -602,19 +603,14 @@ const removePress = (ports: PluginPorts, name: string, sha256: string): Promise<
   })
 
 export const pluginsOf = (ports: PluginPorts): Plugins => {
-  let queue: Promise<unknown> = Promise.resolve()
-  const serially = (work: () => Promise<Answer>): Promise<Answer> => {
-    const next = queue.then(work, work)
-    queue = next.catch(() => null)
-    return next
-  }
+  const serial = serially()
   const look = (asking: PluginAsking, signal: AbortSignal): Promise<Answer> => {
     if (asking.kind === "update") return updateLook(ports, asking.name, signal)
     if (asking.kind === "remove") return removeLook(ports, asking.name)
     return installLook(ports, asking.wanted, signal)
   }
   const press = (pressing: PluginPressing, signal: AbortSignal): Promise<Answer> =>
-    serially(() => {
+    serial(() => {
       if (pressing.kind === "update") return updatePress(ports, pressing.name, pressing.source, pressing.sha256, signal)
       if (pressing.kind === "remove") return removePress(ports, pressing.name, pressing.sha256)
       return installPress(ports, pressing.source, pressing.sha256, signal)

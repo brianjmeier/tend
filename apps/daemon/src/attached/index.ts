@@ -1,6 +1,7 @@
 import { decodeWith, FileId, isImage, struct, text, UploadId, whole, words, type Appended, type Begun, type Completed, type Discarded, type FileFacts, type KeptFile, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Attachment } from "../../../../packages/programs/src/index"
 import { FileError, sleep, type Timers, type World } from "../../../../packages/world/src/index"
+import { serially } from "../scope/serial"
 
 export const UNSENT_KEPT_MS = 24 * 60 * 60 * 1000
 export const STORE_BYTES = 2 * 1024 * 1024 * 1024
@@ -81,13 +82,7 @@ const inlinesOf = (files: readonly { readonly mimeType: string; readonly sizeByt
 export const attached = (world: Pick<World, "files" | "clock" | "ids">, under: string): Attached => {
   const { files, clock, ids } = world
   const staged = new Map<UploadId, Staged>()
-  let chain: Promise<unknown> = Promise.resolve()
-
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const done = chain.then(work)
-    chain = done.catch(() => undefined)
-    return done
-  }
+  const serial = serially()
 
   const folderOf = (tendy: TendyId): string => `${under}/${tendy}/${FOLDER}`
   const pathOf = (tendy: TendyId, id: string): string => `${folderOf(tendy)}/${id}`

@@ -128,6 +128,7 @@ import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, s
 import { givenPlace, placeOf, type HeldRepositories, type Place, type Placing, type Reader } from "./place"
 import { gardenPart, HOME_PART } from "../settings/index"
 import type { FirstHome } from "../settings/first-home"
+import { inFlight, serially, singleFlight } from "../scope/serial"
 import { readsIn, readsKey, readsPart } from "./reads"
 import { finishingIn, finishingKey, finishingPart, firstRound, owingOf, type Finishing } from "./finishing"
 
@@ -697,11 +698,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
   const order: TendyId[] = first.map((record) => record.id)
   const launching = new Map<TendyId, Live>()
-  const relaunching = new Map<TendyId, Promise<Woken>>()
+  const { pending: relaunching, run: launchOnce } = singleFlight<TendyId, Taken>()
   const relaunched = async (tendy: TendyId): Promise<void> => {
     await relaunching.get(tendy)?.catch(() => undefined)
   }
-  const awaiting = new Map<TendyId, Promise<void>>()
+  const { pending: awaiting, run: awaitOnce } = singleFlight<TendyId, void>()
   const called = new Map<TendyId, readonly TendyId[]>()
   const calledFork = (starter: TendyId, fork: TendyId): void => {
     called.set(starter, [...(called.get(starter) ?? []), fork])
@@ -716,11 +717,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
   const ending = new Set<TendyId>()
   const unrevived = new Map<TendyId, string>()
-  const startingOver = new Map<TendyId, Promise<Answer>>()
-  const goingBack = new Map<TendyId, Promise<Answer>>()
+  const startingOver = singleFlight<TendyId, Answer>()
+  const goingBack = serially<TendyId>()
   const setAside = new Map<TendyId, Held>()
   const startedOverFrom = new Map<TendyId, RunRecord["id"]>()
-  const changing = new Map<TendyId, Promise<void>>()
+  const { pending: changing, track: trackChange } = inFlight<TendyId, void>()
   const owed = new Set<TendyId>()
   const snoozed = snoozesIn(writer.doc())
   let woke = wokenIn(writer.doc())
@@ -791,27 +792,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const refusedName = (name: string, goesBy: string, self: TendyId | null): string | null => nameRefusal(name, goesBy, holding(name, self))
 
-  let writing: Promise<unknown> = Promise.resolve()
-  const byRecord = new Map<TendyId, Promise<void>>()
-  let following: Promise<void> = Promise.resolve()
-
-  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    const before = byRecord.size === 0 ? writing : Promise.all([writing, ...byRecord.values()])
-    byRecord.clear()
-    const next = before.then(work)
-    writing = next.catch(() => undefined)
-    return next
-  }
-
-  const onRecord = (tendy: TendyId, work: () => Promise<void>): Promise<void> => {
-    const next = (byRecord.get(tendy) ?? writing).then(work)
-    const finished = (): void => {
-      if (byRecord.get(tendy) === settled) byRecord.delete(tendy)
-    }
-    const settled = next.then(finished, finished)
-    byRecord.set(tendy, settled)
-    return next
-  }
+  const inTurn = serially<TendyId>()
+  const onRecord = inTurn.on
+  const following = serially()
 
   const kept = async (record: Kept): Promise<void> => {
     await writer.commit(() => new Map<PartKey, Json | null>([[keyOf(record.id), record]]))
@@ -1154,7 +1137,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   type Taken = Woken | { readonly kind: "unbegun"; readonly why: string; readonly note: string }
 
   const forkTaken = async (asked: Live, of: TendyId): Promise<Taken> => {
-    await following
+    await following.drain()
     const entry = live(asked.id)
     if (!isLive(entry) || forkIn(writer.doc(), entry.id) !== of) return { kind: "asleep", why: `${asked.name} no longer waits to start` }
     const role = registry().role(entry.role)
@@ -1191,10 +1174,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const takeForks = (of: TendyId): void => {
     const waiting = alive().filter((one) => one.machine === machine && !relaunching.has(one.id) && forkIn(writer.doc(), one.id) === of)
     waiting.forEach((entry) => {
-      const taking = forkTaken(entry, of)
-      relaunching.set(entry.id, taking.then((taken): Woken => (taken.kind === "unbegun" ? { kind: "asleep", why: taken.why } : taken)))
-      void taking
-        .finally(() => relaunching.delete(entry.id))
+      void launchOnce(entry.id, () => forkTaken(entry, of))
         .then((taken) => (taken.kind === "unbegun" ? unbegun(entry.id, of, taken) : undefined))
         .catch((error: unknown) => report(`starting ${entry.name} as a fork of ${of}`, error))
     })
@@ -1539,7 +1519,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const movedHere = (entry: Live): boolean => entry.conversation === null && writer.doc().part(movedKey(entry.id)) !== null
 
   const launchAgain = async (asked: Live, history: History): Promise<Woken> => {
-    await following
+    await following.drain()
     const kept = find(asked.id)
     const entry = kept?.kind === "live" ? kept : asked
     const role = registry().role(entry.role)
@@ -1580,14 +1560,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (runs.accepting()) report(`telling ${entry.name} to continue its interrupted work`, new Error(delivered === null ? "its program ended before it heard" : delivered.refusal.why))
   }
 
-  const relaunch = (entry: Live, history: History): Promise<Woken> => {
-    const running = relaunching.get(entry.id)
-    if (running !== undefined) return running
-    const launch = launchAgain(entry, history)
-    setAside.delete(entry.id)
-    relaunching.set(entry.id, launch)
-    void launch.finally(() => relaunching.delete(entry.id)).catch(() => undefined)
-    return launch
+  const relaunch = async (entry: Live, history: History): Promise<Woken> => {
+    const taken = await launchOnce(entry.id, () => {
+      const launch = launchAgain(entry, history)
+      setAside.delete(entry.id)
+      return launch
+    })
+    return taken.kind === "unbegun" ? { kind: "asleep", why: taken.why } : taken
   }
 
   const answered = (entry: Live, delivered: Delivered): Answer => {
@@ -1598,10 +1577,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const wake = async (tendy: TendyId): Promise<Woken> => {
-    const over = startingOver.get(tendy)
+    const over = startingOver.pending.get(tendy)
     if (over !== undefined) await over.catch(() => undefined)
-    const back = goingBack.get(tendy)
-    if (back !== undefined) await back.catch(() => undefined)
+    const back = goingBack.pending(tendy)
+    if (back !== undefined) await back
     const change = changing.get(tendy)
     if (change !== undefined) await change
     const entry = live(tendy)
@@ -1858,14 +1837,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return reads(entry.role) ? unreading(entry) : worktrees.giveUp(heldAt(entry.worktree, entry.id), null)
   }
 
-  const settling = new Map<TendyId, Promise<Answer>>()
-
-  const oneAtATime = (tendy: TendyId, work: () => Promise<Answer>): Promise<Answer> => {
-    const next = (settling.get(tendy) ?? Promise.resolve(null)).catch(() => undefined).then(work)
-    settling.set(tendy, next)
-    void next.finally(() => { if (settling.get(tendy) === next) settling.delete(tendy) }).catch(() => undefined)
-    return next
-  }
+  const oneAtATime = serially<TendyId>().on
 
   const unkept = (tendy: TendyId): Refused => {
     const ended = [...records.values()].filter((record) => record.kind === "ended").map((record) => record.id)
@@ -2138,7 +2110,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await conversations.of(entry.id)?.rest(by)
     const run = runs.live(entry.id)
     await runs.end(entry.id, by)
-    await following
+    await following.drain()
     if (run !== null) startedOverFrom.set(entry.id, run.id)
     const now = find(entry.id)
     const had = (run === null ? null : heldBy(run)) ?? (now?.kind === "live" ? now.conversation : null)
@@ -2158,11 +2130,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(entry)) return entry
     if (by.kind !== "person") return refused("denied", `${entry.name} is started over by the person alone`)
     if (launching.has(tendy)) return refused("invalid", `${entry.name} is still starting: start it over once it has started`)
-    const running = startingOver.get(tendy)
-    if (running !== undefined) return running
-    const over = overNow(entry, by).finally(() => startingOver.delete(tendy))
-    startingOver.set(tendy, over)
-    return over
+    return startingOver.run(tendy, () => overNow(entry, by))
   }
 
   const backNow = async (entry: Live, row: number, by: Hand): Promise<Answer> => {
@@ -2186,7 +2154,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const noneKept = (name: string): string => `${name} has no earlier conversation to bring back: Tend keeps the one it started over from until something is said in the new one, and not across a restart of Tend`
 
   const broughtBackNow = async (tendy: TendyId): Promise<Answer> => {
-    await startingOver.get(tendy)?.catch(() => undefined)
+    await startingOver.pending.get(tendy)?.catch(() => undefined)
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     const held = setAside.get(tendy)
@@ -2208,10 +2176,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const bringBack = (tendy: TendyId, by: Hand): Promise<Answer> => {
     if (by.kind !== "person") return Promise.resolve(refused("denied", "Only the person brings back a conversation a Tendy started over from."))
-    const back = (goingBack.get(tendy) ?? Promise.resolve(null)).catch(() => undefined).then(() => broughtBackNow(tendy))
-    goingBack.set(tendy, back)
-    void back.finally(() => { if (goingBack.get(tendy) === back) goingBack.delete(tendy) }).catch(() => undefined)
-    return back
+    return goingBack.on(tendy, () => broughtBackNow(tendy))
   }
 
   const goBack = async (tendy: TendyId, row: number, by: Hand): Promise<Answer> => {
@@ -2219,10 +2184,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     if (launching.has(tendy)) return refused("invalid", `${entry.name} is still starting: go back once it has started`)
-    const back = (goingBack.get(tendy) ?? Promise.resolve(null)).catch(() => undefined).then(() => backNow(entry, row, by))
-    goingBack.set(tendy, back)
-    void back.finally(() => { if (goingBack.get(tendy) === back) goingBack.delete(tendy) }).catch(() => undefined)
-    return back
+    return goingBack.on(tendy, () => backNow(entry, row, by))
   }
 
   const takeable = (): readonly RoleId[] => registry().roles().filter((info) => info.pickable).map((info) => info.id)
@@ -2322,10 +2284,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const changed = <Done>(tendy: TendyId, work: Promise<Done>): Promise<Done> => {
-    const settled: Promise<void> = Promise.allSettled([changing.get(tendy), work]).then(() => {
-      if (changing.get(tendy) === settled) changing.delete(tendy)
-    })
-    changing.set(tendy, settled)
+    trackChange(tendy, Promise.allSettled([changing.get(tendy), work]).then(() => undefined))
     return work
   }
 
@@ -2592,7 +2551,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const follow = async (signal: AbortSignal): Promise<void> => {
     const inOrder = (work: () => Promise<void>): void => {
-      following = following.then(work).catch((error: unknown) => report("keeping a Tendy's record", error))
+      void following(work).catch((error: unknown) => report("keeping a Tendy's record", error))
     }
     const kept = alive().flatMap((one) => {
       const of = forkIn(writer.doc(), one.id)
@@ -2612,7 +2571,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       if (event.kind === "ended" && event.of === "work") inOrder(() => keep(tendy, (was) => ({ ...was, turns: was.turns + 1 })))
       if (event.kind === "ended" && event.of === "work") inOrder(async () => waitForForks(tendy))
     }
-    await following
+    await following.drain()
   }
 
   const atWork = (): number =>
@@ -2842,14 +2801,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const turnRuns = (tendy: TendyId): boolean => (conversations.of(tendy)?.state().kind ?? "idle") !== "idle"
 
-  const awaited = async (tendy: TendyId, forks: readonly TendyId[], taking: readonly Promise<Woken>[]): Promise<void> => {
+  const awaited = async (tendy: TendyId, forks: readonly TendyId[], taking: readonly Promise<Taken>[]): Promise<void> => {
     const bound = new AbortController()
     const readAll = Promise.allSettled(taking).then(() => Promise.all(forks.map((fork) => read(fork, bound.signal))))
     await Promise.race([readAll, sleep(world.clock, FORK_WAIT_MS, bound.signal).catch(() => undefined)])
     bound.abort()
     keepCalled(tendy, (fork) => launching.has(fork))
-    awaiting.delete(tendy)
-    void conversations.of(tendy)?.carry().catch((error: unknown) => report(`carrying on ${tendy} after its forks`, error))
   }
 
   const forksTaken = (tendy: TendyId): Promise<void> => {
@@ -2863,9 +2820,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return Promise.resolve()
     }
     called.set(tendy, [...new Set([...(called.get(tendy) ?? []), ...forks])])
-    const waiting = awaited(tendy, forks, taking)
-    awaiting.set(tendy, waiting)
-    return waiting
+    return awaitOnce(tendy, () => awaited(tendy, forks, taking)).then(() => {
+      void conversations.of(tendy)?.carry().catch((error: unknown) => report(`carrying on ${tendy} after its forks`, error))
+    })
   }
 
   const waitForForks = (tendy: TendyId): void => {

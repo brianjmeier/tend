@@ -3,6 +3,7 @@ import { thrownWords, type Ids, type MachineId } from "../../../../packages/worl
 import type { Link } from "../link/index"
 import type { Report } from "../scope/task"
 import type { Stored } from "../stored/index"
+import { serially } from "../scope/serial"
 
 export const FAR_ZONE = "person.zoneTold"
 
@@ -25,7 +26,7 @@ export type Zones = {
 export const zonesTold = (options: ZonesOptions): Zones => {
   const { stored, report } = options
   const sent = new Map<MachineId, string>()
-  let turn: Promise<unknown> = Promise.resolve()
+  const inTurn = serially()
 
   const told = (): string | null => {
     const read = stored.read(PERSON_ZONE)
@@ -40,14 +41,11 @@ export const zonesTold = (options: ZonesOptions): Zones => {
     else if (link.state().kind === "connected") report(`telling ${machine} the person's time zone`, new Error(forwarded.fault.reason))
   }
 
-  const send = (): Promise<void> => {
-    const next = turn.then(async () => {
+  const send = (): Promise<void> =>
+    inTurn(async () => {
       const zone = told()
       if (zone !== null) for (const machine of options.reaches()) await sendTo(machine, zone)
     })
-    turn = next.catch(() => undefined)
-    return next
-  }
 
   return {
     follow: async (signal) => {

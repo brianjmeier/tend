@@ -62,6 +62,7 @@ import { ASKED, type Made } from "../serve/index"
 import { onceOf, startedAgain, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
 import { partKey, partKeyIn, storeOver } from "./stores"
 import type { Fate } from "../worktrees/index"
+import { serially } from "../scope/serial"
 import { openRecentCalls } from "./calls"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
 
@@ -239,7 +240,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
-  const starting = new Map<string, Promise<Answer>>()
+  const starting = serially<string>().on
 
   const toolkitStore = (toolkit: ToolkitId): Store => storeOver(writer, ["tools", toolkit])
   const tendyStore = (tendy: TendyId): Store => storeOver(writer, tendyStoreScope(tendy))
@@ -370,14 +371,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const startOnce = (scope: readonly string[], asked: Once, key: string, run: (claim: Claim | null) => Promise<Answer>): Promise<Answer> => {
     const named = [...scope, key].join(" ")
-    const kept = (): Promise<Answer> => startKept(scope, asked, key, run)
-    const before = starting.get(named)
-    const next = before === undefined ? kept() : before.then(kept, kept)
-    starting.set(named, next)
-    void next.finally(() => {
-      if (starting.get(named) === next) starting.delete(named)
-    }).catch(() => undefined)
-    return next
+    return starting(named, () => startKept(scope, asked, key, run))
   }
 
   const gatedStart = async (by: Hand, begun: TendyStart, helping: ToolkitId | null, pressed: Pressed | null, claim: Claim | null, fork: Forking): Promise<Answer> => (begun.route === null ? homeUnheard(begun.parent) : null) ?? start(by, begun, helping, pressed, claim, fork)

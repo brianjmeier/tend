@@ -79,6 +79,7 @@ import { nowAt, stampOf, thrownWords, type World } from "../../../../packages/wo
 import type { Report } from "../scope/task"
 import { parsePartKey, type Doc, type PartKey, type Writer } from "../state/index"
 import type { Wake } from "../snoozes/index"
+import { serially, singleFlight } from "../scope/serial"
 
 export const ASKS_KEPT = 100
 
@@ -521,15 +522,9 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return { kind: "refused", why: thrownWords(error) }
   }
   const sending = new Set<Promise<void>>()
-  const answering = new Map<AskId, Promise<void>>()
+  const { pending: answering, run: answerOnce } = singleFlight<AskId, AnswerRead>()
   const deadlines = new Map<AskId, unknown>()
-  let chain: Promise<unknown> = Promise.resolve()
-
-  const serial = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work)
-    chain = next.catch(() => undefined)
-    return next
-  }
+  const serial = serially()
 
   const keep = async (changed: readonly Part[]): Promise<void> => {
     const others = [...parts.values()].filter((part) => !changed.some((one) => one.ask.id === part.ask.id))
@@ -745,7 +740,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const revisedTo = (part: Part, revision: Revision): Promise<void> => changedTo(part, revised(part.ask, revision, nowAt(world.clock)))
 
-  type Stating = { readonly kind: "stated" } | { readonly kind: "answering"; readonly done: Promise<void> }
+  type Stating = { readonly kind: "stated" } | { readonly kind: "answering"; readonly done: Promise<AnswerRead> }
 
   const STATED: Stating = { kind: "stated" }
 
@@ -767,7 +762,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const stateAs = async (tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<void> => {
     let stating = await statedNow(tendy, key, raised, by, identical)
     while (stating.kind === "answering") {
-      await stating.done
+      await stating.done.catch(() => undefined)
       stating = await statedNow(tendy, key, raised, by, identical)
     }
   }
@@ -863,16 +858,11 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const answer = async (given: Answering): Promise<AnswerRead> => {
     const begun = await begin(given)
     if (begun.kind === "read") return begun.read
-    const { promise, resolve } = Promise.withResolvers<void>()
-    answering.set(given.ask, promise)
-    try {
+    return answerOnce(given.ask, async () => {
       const taken = await taking(begun.part, begun.replies)
       if (taken.kind === "refused") return { kind: "refused", refusal: taken.refusal }
-      return await settledAfter(given, begun.replies, taken)
-    } finally {
-      answering.delete(given.ask)
-      resolve()
-    }
+      return settledAfter(given, begun.replies, taken)
+    })
   }
 
   const answered = async (seen: Part, given: Answering, replies: readonly AskReply[], taken: TakenWhole): Promise<AnswerRead> => {
@@ -1086,7 +1076,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       stop: async () => {
         disarm()
         await Promise.allSettled([...answering.values(), ...sending])
-        await chain
+        await serial.drain()
       },
     },
   }

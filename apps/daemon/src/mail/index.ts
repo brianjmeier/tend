@@ -33,6 +33,7 @@ import { hexOf, nameOf, type MachineId, type World } from "../../../../packages/
 import type { Report } from "../scope/task"
 import type { Woken } from "../tendies/index"
 import type { Conversations, Delivered, LetterRow } from "../turns/index"
+import { serially } from "../scope/serial"
 
 
 export const PREVIEW_CHARS = 600
@@ -128,15 +129,9 @@ const undelivered = (to: string, why: string): string => `Your mail to ${to} was
 export const mail = (options: MailOptions): Mail => {
   const { world, lookup, roles, conversations, wake, asked, under, machine, life, report } = options
   const { files, ids } = world
-  const chains = new Map<string, Promise<unknown>>()
+  const inTurn = serially<string>().on
   const parked = new Set<TendyId>()
   const pageLetters = new Map<string, SayId>()
-
-  const inTurn = <T>(on: string, work: () => Promise<T>): Promise<T> => {
-    const next = (chains.get(on) ?? Promise.resolve()).then(work)
-    chains.set(on, next.catch(() => undefined))
-    return next
-  }
 
   const readJson = async <T>(path: string, codec: Decoder<T>): Promise<T | null> => {
     if ((await files.kind(path)).kind === "missing") return null

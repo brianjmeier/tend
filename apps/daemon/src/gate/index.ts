@@ -4,6 +4,7 @@ import { done, refused } from "../../../../packages/tend/src/answers"
 import { gatedWords, judgedAs, type Allowed, type Checked, type Checker, type Gated, type GatedCall, type RefusedBy, type RefusedCall, type Roster, type Stands, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
 import { nowAt, type World } from "../../../../packages/world/src/index"
+import { serially, type Serial } from "../scope/serial"
 
 export const CHECK_WAIT_MS = 45_000
 export const LATE_PASS_MS = 180_000
@@ -105,7 +106,7 @@ type Held = {
   passes: Pass[]
   readonly standing: Map<string, readonly Allowed[]>
   deciding: Deciding[]
-  tail: Promise<void>
+  readonly serial: Serial
 }
 
 type Waited<T> = { readonly kind: "got"; readonly value: T } | { readonly kind: "late" }
@@ -179,7 +180,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
   const heldOf = (tendy: TendyId): Held => {
     const found = held.get(tendy)
     if (found !== undefined) return found
-    const made: Held = { stretch: 0, refused: [], heldUntilSpoken: new Set(), stopped: false, passes: [], standing: new Map(), deciding: [], tail: Promise.resolve() }
+    const made: Held = { stretch: 0, refused: [], heldUntilSpoken: new Set(), stopped: false, passes: [], standing: new Map(), deciding: [], serial: serially() }
     held.set(tendy, made)
     return made
   }
@@ -409,9 +410,9 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
 
   const queued = async (call: GatedCall, tendy: TendyId, deadline: number, signal: AbortSignal | null): Promise<Judgment> => {
     const h = heldOf(tendy)
-    const before = h.tail
+    const before = h.serial.drain()
     const turn = Promise.withResolvers<void>()
-    h.tail = before.then(() => turn.promise)
+    h.serial(() => turn.promise)
     try {
       const ready = await until(before, deadline, signal)
       if (ready.kind === "late") return { kind: "pending", check: call.check }
