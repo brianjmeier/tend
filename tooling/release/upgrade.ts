@@ -37,6 +37,14 @@ export const mobileCode = (version: string): number => {
   return code
 }
 
+export const followingPatch = (pins: readonly string[], current: string) => {
+  if (pins.length !== PINS.length || pins.some(each => each !== current)) throw new Error("Candidate version pins disagree")
+  const next = mobileCode(current) + 1
+  const version = [Math.floor(next / 1000000), Math.floor(next / 1000) % 1000, next % 1000].join(".")
+  if (mobileCode(version) !== next) throw new Error("No next mobile build")
+  return version
+}
+
 export const plan = ({ tag, current, pinned, sha, onMain, baseline }: Input) => {
   if (!COMMIT.test(sha) || !COMMIT.test(baseline)) throw new Error("Expected two resolved source commit ids")
   const pin = pinned[0]
@@ -44,7 +52,7 @@ export const plan = ({ tag, current, pinned, sha, onMain, baseline }: Input) => 
   const release = tag !== null
   if (release && (!onMain || tag !== "v" + pin || sha === baseline)) throw new Error("A release needs a new tag matching a reviewed main commit and all three version pins")
   const repin = !release && pin === current
-  const version = repin ? pin.replace(/\d+$/, (patch) => String(Number(patch) + 1)) : pin
+  const version = repin ? followingPatch(pinned, pin) : pin
   const number = mobileCode(version)
   const previous = mobileCode(current)
   if (number <= previous) throw new Error("Upgrade must advance past the current release")
@@ -139,8 +147,12 @@ const workflowPlan = async () => {
 
 const rehearse = (version: string) => {
   if (process.env.GITHUB_REF_TYPE === "tag" || process.env.GITHUB_EVENT_NAME === "workflow_run" || process.env.GITHUB_ACTIONS !== "true") throw new Error("Only disposable branch CI can adjust the test version")
-  const current = pinTexts()[0]!
-  if (mobileCode(current) + 1 !== mobileCode(version)) throw new Error("The test version must advance one patch")
+  const pins = pinTexts()
+  if (followingPatch(pins, pins[0]!) !== version) throw new Error("The test version must advance one patch")
+  setTestPins(version)
+}
+
+const setTestPins = (version: string) => {
   for (const pin of PINS) {
     const changed = repinned(pin, readFileSync(pin.path, "utf8"), version)
     if (!changed) throw new Error("No version in " + pin.path)
@@ -148,9 +160,23 @@ const rehearse = (version: string) => {
   }
 }
 
+const nextInClone = (current: string) => {
+  const parent = needed("GITHUB_WORKSPACE")
+  const copy = git("rev-parse", "--show-toplevel")
+  if (process.env.GITHUB_ACTIONS !== "true" || !copy.startsWith(needed("RUNNER_TEMP") + "/tend-next-") ||
+      copy === parent || git("remote", "get-url", "origin") !== parent ||
+      git("rev-parse", "HEAD") !== git("-C", parent, "rev-parse", "HEAD")) {
+    throw new Error("Only the disposable copy of the candidate may change")
+  }
+  const version = followingPatch(pinTexts(), current)
+  setTestPins(version)
+  console.log(version)
+}
+
 if (import.meta.main) {
   const [verb, arg] = process.argv.slice(2)
   if (verb === "plan") await workflowPlan()
   else if (verb === "rehearse" && arg) rehearse(arg)
-  else throw new Error("Expected plan or rehearse VERSION")
+  else if (verb === "next" && arg) nextInClone(arg)
+  else throw new Error("Expected plan, rehearse VERSION or next VERSION")
 }

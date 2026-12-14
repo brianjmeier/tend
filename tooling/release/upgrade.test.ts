@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { baselineRef, plan, previousRelease, publicManifest, type Input, type ReleaseFeed } from "./upgrade"
+import { baselineRef, followingPatch, plan, previousRelease, publicManifest, type Input, type ReleaseFeed } from "./upgrade"
 
 test("the first rehearsal uses the reviewed snapshot and later ones require published tags", () => {
   expect(baselineRef("v0.1.77", false)).toMatch(/^[a-f0-9]{40}$/)
@@ -37,4 +37,12 @@ test("all signed architecture downloads name the same release and source commit"
   expect(() => publicManifest(mac, "owner/tend", plan(initial), { ...linux, "linux-arm64": "" })).toThrow()
   expect(() => publicManifest({ ...mac, commit: base }, "owner/tend", plan(initial), linux)).toThrow()
   expect(() => publicManifest(mac, "owner/another", plan(initial), linux)).toThrow()
+})
+
+test("only consistent candidate pins advance to a disposable next build", () => {
+  expect(followingPatch(["0.1.78", "0.1.78", "0.1.78"], "0.1.78")).toBe("0.1.79")
+  expect(followingPatch(["0.1.999", "0.1.999", "0.1.999"], "0.1.999")).toBe("0.2.0")
+  for (const pins of [["0.1.78"], ["0.1.78", "0.1.78", "0.1.79"], ["0.1.77", "0.1.77", "0.1.77"]]) {
+    expect(() => followingPatch(pins, "0.1.78")).toThrow()
+  }
 })
