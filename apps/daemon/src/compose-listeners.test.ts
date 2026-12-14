@@ -2491,17 +2491,23 @@ describe("a Tendy forks itself, through the daemon's socket, with the real Build
     daemon.program.refuseDelivery("the stand-in hears nothing yet")
     const child = startedBy(await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { name: "Check the second shelf", role: "builder", brief: "Check the second shelf.", place: "inside" } }))!
     await launched(daemon, 2)
-    const before = daemon.program.launches().map((plan) => plan.resume)
+    const [starter, copy] = daemon.program.launches()
     const told = daemon.program.deliveries().length
-    await daemon.stop()
-    const again = await buildersIn(under, forks)
-    const first = await until(async () => again.program.deliveries().map((one) => one.text).find((text) => text.endsWith("Your brief: Check the second shelf.")) ?? null, (seen) => seen !== null)
-    const after = again.program.launches().map((plan) => plan.resume)
+    const again = await daemon.restart()
     const name = (await rpcAnswer(again, "tendies.list", again.app, {})).find((one) => one.id === child)!.name
+    const toldStarter = (texts: readonly string[]) => texts.some((text) => text.includes(idleTwiceWords(name)))
+    const texts = await until(async () => again.program.deliveries().map((one) => one.text), toldStarter)
+    const after = again.program.launches()
     await again.stop()
-    const forked = before[1]!
-    expect(conversation).toBe(forked?.token)
-    expect([forked?.kind, told, after.filter((resume) => resume !== null), first?.startsWith(`You are ${name} now`)]).toEqual(["fork", 0, [forked], true])
+    const inCheckout = (cwd: string) => after.filter((plan) => plan.cwd === cwd).map((plan) => plan.resume)
+    if (!starter || copy?.resume?.kind !== "fork") throw new Error("The Builder did not launch its fork")
+    expect(conversation).toBe(copy.resume.token)
+    expect(told).toBe(0)
+    expect(inCheckout(copy.cwd)).toEqual([copy.resume])
+    expect(inCheckout(starter.cwd)).toEqual([{ kind: "continue", token: copy.resume.token }])
+    expect(toldStarter(texts)).toBe(true)
+    expect(texts[0]).toStartWith(`You are ${name} now`)
+    expect(texts[0]).toEndWith("Your brief: Check the second shelf.")
   })
 })
 
