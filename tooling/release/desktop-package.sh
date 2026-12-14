@@ -10,8 +10,9 @@ export COPYFILE_DISABLE=1
 previous="$RUNNER_TEMP/current"
 out="$RUNNER_TEMP/$TARGET"
 mkdir -p "$out/old" "$out/new"
-jq -er '.plugins.updater.pubkey | select(length > 0)' "$previous/native/shell/tauri.conf.json" >"$out/old/pubkey"
-cmp "$out/old/pubkey" <(jq -er '.plugins.updater.pubkey' native/shell/tauri.conf.json)
+if [[ "$PUBLISHED" == true || "$RELEASE" == true ]]; then
+  bun tooling/release/desktop.ts key > "$out/old/pubkey"
+fi
 if [[ "$PUBLISHED" == true ]]; then
   (cd "$previous" && bun run build:page)
   url="https://github.com/$DISTRIBUTION/releases/download/v$CURRENT/Tend-$CURRENT-$suffix"
@@ -29,7 +30,12 @@ else
     for file in manifest.json macos-arm64 macos-arm64.tar.gz code; do mv "${old[0]}/$file" "$out/old/"; done
   fi
 fi
-LC_ALL=C grep -Fa -q -f "$out/old/pubkey" "$out/old/$app/$bin/tend-window"
+if [[ "$PUBLISHED" == true ]]; then
+  LC_ALL=C grep -Fa -q -f "$out/old/pubkey" "$out/old/$app/$bin/tend-window"
+else
+  [[ "$CURRENT" == 0.1.77 ]] || exit 1
+  echo "The local baseline has no public trust root. Exercising a first installation with data retained."
+fi
 if [[ "$RELEASE" != true ]]; then
   bun run build
 elif [[ "$TARGET" == macos-arm64 ]]; then

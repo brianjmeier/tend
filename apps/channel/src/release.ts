@@ -3,7 +3,7 @@ import { nowAt, outputWords, parseCommitId, succeeded, type CommitId, type Files
 import { appName, appPlistValue, BUILD_KEY, confOf, VERIFY, WINDOW } from "../../pack/src/app"
 import { DIGEST_LENGTH, isDigest } from "../../pack/src/digest"
 import { PROGRAM } from "../../pack/src/index"
-import { artifactOf, BUILDS, gitText, isSigning, LOCAL_UPDATES_ORIGIN, MANIFEST_NAME, placed, Refusal, signingIn, updaterAsset, type Channel, type ChannelWorld, type Made, type Pairs } from "./index"
+import { productionKey, artifactOf, BUILDS, gitText, isSigning, LOCAL_UPDATES_ORIGIN, MANIFEST_NAME, placed, Refusal, signingIn, updaterAsset, type Channel, type ChannelWorld, type Made, type Pairs } from "./index"
 import { isReleaseVersion, PINS, pinnedIn, releaseTag } from "./pins"
 import type { Say } from "../../install/src/index"
 
@@ -19,7 +19,7 @@ export type Stage = "build" | "sign"
 
 export type ReleaseCommand = { readonly kind: "asked"; readonly stage: Stage; readonly asked: ReleaseAsked } | { readonly kind: "refused"; readonly why: string }
 
-export type Make = (feed: string) => Promise<Made>
+export type Make = (feed: string, publicKey: string) => Promise<Made>
 
 export type ReleaseTools = { readonly codesign: string; readonly xcrun: string }
 
@@ -109,7 +109,10 @@ const appPlace = async (files: Files, repo: string, build: BuildId): Promise<str
 
 const bytesOf = (files: Files, path: string): Promise<Buffer> => files.read(path).then((bytes) => Buffer.from(bytes), () => Buffer.alloc(0))
 
-const isBound = async (files: Files, repo: string, place: string, asked: ReleaseAsked, build: BuildId): Promise<void> => {
+const releaseKey = ({ world, channel }: Context) =>
+  productionKey(world.files, channel.repo, channel.env.find(([name]) => name === "TEND_UPDATER_PUBLIC_KEY")?.[1] ?? "")
+
+const isBound = async (files: Files, repo: string, place: string, asked: ReleaseAsked, build: BuildId, publicKey: string): Promise<void> => {
   const app = `${repo}/${place}`
   const named = await appPlistValue(files, app, BUILD_KEY)
   if (named !== build) throw new Refusal(named === null ? `${place} names no build` : `${place} names build ${named}, not ${build}`)
@@ -122,6 +125,7 @@ const isBound = async (files: Files, repo: string, place: string, asked: Release
   const feed = feedOf(asked.repository)
   const window = await bytesOf(files, `${app}/Contents/MacOS/${WINDOW}`)
   if (!window.includes(feed)) throw new Refusal(`${place}/Contents/MacOS/${WINDOW} does not check for updates at ${feed}`)
+  if (!window.includes(publicKey)) throw new Refusal("The Mac window does not trust the production updater key.")
   if (window.includes(LOCAL_FEED)) throw new Refusal(`${place}/Contents/MacOS/${WINDOW} still names the local update channel ${LOCAL_FEED}`)
 }
 
@@ -145,14 +149,15 @@ export const releaseBuild = (world: ChannelWorld, channel: Channel, asked: Relea
     const record = `${channel.repo}/${BUILT_RECORD}`
     await world.files.remove(record)
     const feed = feedOf(asked.repository)
-    const made = await make(feed)
+    const publicKey = await releaseKey(context)
+    const made = await make(feed, publicKey)
     if (made.kind === "refused") throw new Refusal(made.why)
     if (made.failed.length > 0) throw new Refusal(`${made.failed.join(" and ")} did not build, and a release ships every target`)
     if (made.commit !== asked.commit) throw new Refusal(`the daemon says it was built from ${made.commit}, not ${asked.commit}`)
     const build = buildOfVersion(made.build, asked.version)
     const place = await appPlace(world.files, channel.repo, build)
     if (made.app !== `${channel.repo}/${place}`) throw new Refusal(`the build put its app at ${made.app}, not ${place}`)
-    await isBound(world.files, channel.repo, place, asked, build)
+    await isBound(world.files, channel.repo, place, asked, build, publicKey)
     await atCommit(context, asked)
     const built: BuiltRecord = { repository: repositoryText(asked.repository), commit: asked.commit, version: asked.version, build }
     await world.files.writeAtomic(record, encoded(built))
@@ -228,10 +233,11 @@ export const releaseSign = (world: ChannelWorld, channel: Channel, asked: Releas
     if (`${record.repository} ${record.commit} ${record.version}` !== wanted) throw new Refusal(`${BUILT_RECORD} records ${record.repository} ${record.commit} ${record.version}, not ${wanted}`)
     const build = buildOfVersion(record.build, asked.version)
     const place = await appPlace(world.files, channel.repo, build)
+    const publicKey = await releaseKey(context)
     await isReachedDirectly(world.files, channel.repo, place)
-    await isBound(world.files, channel.repo, place, asked, build)
+    await isBound(world.files, channel.repo, place, asked, build, publicKey)
     const signer = await notarizedSigner(world.processes, tools, env, channel.repo, place)
-    const artifact = await artifactOf(context, `${channel.repo}/${place}`, asked.version, signing)
+    const artifact = await artifactOf(context, `${channel.repo}/${place}`, asked.version, signing, { publicKey })
     const manifest: UpdateManifest = {
       version: asked.version,
       notes: notesOf(build, "tested"),

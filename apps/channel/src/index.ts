@@ -356,7 +356,16 @@ const updaterKey = async (files: Files, repo: string): Promise<string> => {
 
 export type Artifact = { readonly tarball: string; readonly signature: string }
 
-export const artifactOf = async (context: Context, app: string, version: string, signing: Pairs): Promise<Artifact> => {
+export const productionKey = async (files: Files, repo: string, encoded: string): Promise<string> => {
+  const local = minisignPublicKey(await updaterKey(files, repo))
+  const production = minisignPublicKey(encoded)
+  if (!production || !local || production.key.equals(local.key) || production.id.equals(local.id)) {
+    throw new Refusal("Set TEND_UPDATER_PUBLIC_KEY to a valid production verification key distinct from the local updater key.")
+  }
+  return encoded.trim()
+}
+
+export const artifactOf = async (context: Context, app: string, version: string, signing: Pairs, channelKey: "local" | { readonly publicKey: string }): Promise<Artifact> => {
   const { world, channel } = context
   const stage = `${channel.repo}/${STAGE}/${version}`
   await world.files.remove(stage)
@@ -371,9 +380,9 @@ export const artifactOf = async (context: Context, app: string, version: string,
   if (tarballs.length !== 1) throw new Refusal(`Expected one .app.tar.gz in ${stage}; found ${tarballs.length}`)
   const signature = (await readText(world.files, `${tarball}.sig`))?.trim()
   if (signature === undefined || signature === "") throw new Refusal(`${tarball}.sig is missing; the build signed no update artifact`)
-  const key = minisignPublicKey(await updaterKey(world.files, channel.repo))
+  const key = minisignPublicKey(channelKey === "local" ? await updaterKey(world.files, channel.repo) : channelKey.publicKey)
   if (key === null) throw new Refusal(`the updater public key in ${channel.repo}/${SHELL}/tauri.conf.json is not a minisign key; nothing was published`)
-  if (!verifyMinisign(await world.files.read(tarball), signature, key)) throw new Refusal(`${tarball} does not verify against the updater key committed in tauri.conf.json; TAURI_SIGNING_PRIVATE_KEY is another key`)
+  if (!verifyMinisign(await world.files.read(tarball), signature, key)) throw new Refusal(channelKey !== "local" ? "The archive does not verify against the production updater key." : `${tarball} does not verify against the updater key committed in tauri.conf.json; TAURI_SIGNING_PRIVATE_KEY is another key`)
   return { tarball, signature }
 }
 
@@ -444,7 +453,7 @@ const finish = async (world: ChannelWorld, channel: Channel, version: string, mo
     if (versionOfBuild(built.build) !== version) throw new Refusal(`The build is ${built.build}, not version ${version}; nothing was published`)
     const receipt = await receiptFor(world.files, channel.repo, before.digest)
     if (receipt === null || receipt.digest !== before.digest || receipt.untested !== (mode === "untested")) throw new Refusal(`${receiptPath(channel.repo, before.digest)} is not the receipt this run wrote for ${before.digest}; nothing was published`)
-    const artifact = await artifactOf(context, built.app, version, signing)
+    const artifact = await artifactOf(context, built.app, version, signing, "local")
     const folder = `${main}/${UPDATES}`
     const manifest: UpdateManifest = {
       version,

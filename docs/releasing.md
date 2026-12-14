@@ -5,6 +5,14 @@ on pull requests, pushes to main and manual branch runs. Only pushing a new
 stable version tag starts delivery. The workflow never creates a source tag.
 Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
 
+The [tag request](../.github/workflows/request-release.yml) has no token
+permissions, checkout, signing environment or artifacts. Its successful
+completion starts the [default branch workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
+That workflow verifies the request came from this repository, the workflow
+path, the event and the tag. The tag must resolve to the exact protected
+main commit being checked out. A request for an older or unrelated commit
+fails. Every build and artifact transfer takes place in the trusted run.
+
 ## What the checks prove
 
 | Target | Upgrade check |
@@ -35,26 +43,50 @@ folder, atomic directory exchange and a running `dev.tend.daemon.service`
 with automatic restart. Update detached or package-managed installs through
 their installer. Refresh remains the person's choice.
 
+On Linux, the old folder remains beside the app as `app.previous` after
+the atomic swap. The next update can replace it only after the daemon
+answers for the installed build. Quit the window and run `bun run rollback:local`
+from a Tend checkout to inspect the recovery plan. With `--yes`, Tend
+stops its systemd user service, restores the previous app and its matching
+database, restarts the service and checks its build. If the newer daemon
+never migrated the database, the database stays in place. The displaced
+build and any newer database stay on disk.
+
 ## Configure GitHub once
 
 1. Set the repository variable `TEND_RELEASE_REPOSITORY` to a public
    `owner/name` under the source repository's owner with a default branch.
    The downloads include readable SDK, toolkit and role code. Keep the
    downloads repository separate when the source is private.
-2. Protect main and restrict creation of `v*` tags to release maintainers.
-   Prevent updates and deletion of those tags. Configure the environments
-   below before the first release. Restrict deployment to protected version
-   tags, except where private phone builds also require protected main.
-   Keep credentials in their named environments. Configure reviewers as
-   appropriate for the repository.
-3. In `release`, set `APPLE_SIGNING_IDENTITY` to the complete Developer ID
-   Application identity. Set `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` for
-   notarization. Store the base64 PKCS#12 identity in `APPLE_CERTIFICATE`,
-   its password in `APPLE_CERTIFICATE_PASSWORD` and the API key PEM in
-   `APPLE_API_PRIVATE_KEY`. Store `TAURI_SIGNING_PRIVATE_KEY` and
-   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` for the committed updater key.
-   Give `TEND_RELEASE_TOKEN` contents write access only to the downloads
-   repository. Back up signing keys securely.
+2. Protect main. Use active GitHub tag rulesets covering `refs/tags/v*`
+   without exclusions. Restrict creation, updates and deletion, with creation
+   reserved for a release identity outside agent control. Configure every
+   signing, remote and delivery environment below with exactly one deployment
+   policy of type branch named `main`. Require independent reviewers and
+   prevent self-review. Disable administrator bypass in GitHub settings. The checks read the
+   [rulesets](https://docs.github.com/en/rest/repos/rules) and
+   [environment policies](https://docs.github.com/en/rest/deployments/environments)
+   before any protected job. Missing, unreadable or insufficient protections
+   block signing. Administrator bypass and secret scope need separate checks
+   by the owner. Remove signing secrets from repository and organization
+   scopes before enabling releases. A modified workflow on an arbitrary
+   ref could otherwise read them regardless of these checks.
+3. Provision a separate production updater key pair outside the development
+   environment. Set the repository variable `TEND_UPDATER_PUBLIC_KEY` to the
+   base64 Tauri public verification key. Only the `release` environment gets
+   `PUBLIC_UPDATER_SIGNING_KEY` and `PUBLIC_UPDATER_PASSWORD`. The local
+   key is refused even with a changed comment. For the first public build
+   the bootstrap probe uses this new public key. Later releases must find
+   the same key in the actual previous public window.
+
+   In `release`, set `APPLE_SIGNING_IDENTITY` to the full Developer ID
+   Application identity. Store the base64 PKCS#12 identity in
+   `APPLE_CERTIFICATE` and its password in `APPLE_CERTIFICATE_PASSWORD`.
+   Use a notarization-only credential with no TestFlight upload rights.
+   Set distinct repository variables `NOTARY_API_KEY_ID` and
+   `TESTFLIGHT_API_KEY_ID`. Set `NOTARY_API_ISSUER` and the PEM secret
+   `NOTARY_API_PRIVATE_KEY` in `release`. Give `TEND_RELEASE_TOKEN` contents
+   write access only to the downloads repository. Back up signing keys securely.
 4. Configure [phone signing and TestFlight](phone-betas.md) in
    `phone-android`, `phone-ios` and `deliver-ios`. The phone build number
    is major × 1,000,000 + minor × 1,000 + patch. Minor and patch must each
@@ -76,7 +108,7 @@ receive the release signing keys.
 
 ## Cut a release
 
-Choose a reviewed commit on main whose three [version pins](../apps/channel/src/pins.ts)
+Choose the reviewed current tip of main whose three [version pins](../apps/channel/src/pins.ts)
 agree. A maintainer creates and pushes the matching stable source tag.
 For example, for a reviewed commit pinned at 0.1.78, the commands would be
 

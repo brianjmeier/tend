@@ -14,7 +14,7 @@ export const BUILD_FILE = "build.json"
 
 export const SHIPS = "ships"
 
-export type Updates = { readonly kind: "local" } | { readonly kind: "release"; readonly feed: string }
+export type Updates = { readonly kind: "local" } | { readonly kind: "release"; readonly feed: string; readonly publicKey: string }
 
 const CARGO_OUT: Readonly<Record<Updates["kind"], string>> = { local: ".cache/cargo", release: ".cache/cargo-release" }
 
@@ -173,9 +173,9 @@ export const appBuildMetadata = async (files: Pick<Files, "read">, app: string):
   }
 }
 
-export const releaseOverlay = (feed: string): string => JSON.stringify({ plugins: { updater: { endpoints: [feed], dangerousInsecureTransportProtocol: false } } })
+export const releaseOverlay = (feed: string, publicKey: string): string => JSON.stringify({ plugins: { updater: { pubkey: publicKey, endpoints: [feed], dangerousInsecureTransportProtocol: false } } })
 
-const overlaid = (updates: Updates): EnvPairs => (updates.kind === "release" ? [["TAURI_CONFIG", releaseOverlay(updates.feed)]] : [])
+const overlaid = (updates: Updates): EnvPairs => (updates.kind === "release" ? [["TAURI_CONFIG", releaseOverlay(updates.feed, updates.publicKey)]] : [])
 
 export const windowBuild = (repo: string, cargo: string, env: EnvPairs, updates: Updates): Command => ({
   program: cargo,

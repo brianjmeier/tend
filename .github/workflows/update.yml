@@ -4,14 +4,17 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ['v*']
+  workflow_run:
+    workflows: [Request Tend release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: tend-upgrade-${{ github.ref_type == 'tag' && 'release' || github.run_id }}
+  group: tend-upgrade-${{ github.event_name == 'workflow_run' && 'release' || github.run_id }}
   cancel-in-progress: false
 
 defaults:
@@ -20,15 +23,17 @@ defaults:
 
 env:
   DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
+  TEND_UPDATER_PUBLIC_KEY: ${{ vars.TEND_UPDATER_PUBLIC_KEY }}
   CARGO_BUILD_JOBS: '2'
   CARGO_PROFILE_RELEASE_DEBUG: '0'
 
 jobs:
   plan:
-    if: github.ref_type != 'tag' || (github.event_name == 'push' && github.event.created && !github.event.deleted && !github.event.forced)
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
+      tag: ${{ steps.plan.outputs.tag }}
       current: ${{ steps.plan.outputs.current }}
       baseline: ${{ steps.plan.outputs.baseline }}
       version: ${{ steps.plan.outputs.version }}
@@ -43,6 +48,15 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile --ignore-scripts
+      - if: github.event_name == 'workflow_run'
+        env:
+          CHANNEL_TOKEN: ${{ github.token }}
+          NOTARY_ID: ${{ vars.NOTARY_API_KEY_ID }}
+          TESTFLIGHT_ID: ${{ vars.TESTFLIGHT_API_KEY_ID }}
+        run: |
+          [[ -n "$NOTARY_ID" && -n "$TESTFLIGHT_ID" && "$NOTARY_ID" != "$TESTFLIGHT_ID" ]] || exit 1
+          bun tooling/release/protection.ts release
+          bun tooling/release/desktop.ts key >/dev/null
       - id: plan
         env:
           CHANNEL_TOKEN: ${{ github.token }}
@@ -193,7 +207,7 @@ jobs:
   mobile:
     name: Verify source and build signed phones
     needs: [plan, ready]
-    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     uses: ./.github/workflows/phone-beta.yml
     with:
       platform: both
@@ -201,7 +215,7 @@ jobs:
 
   sign:
     needs: [plan, ready, mobile]
-    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: macos-15
     environment: release
     timeout-minutes: 60
@@ -209,6 +223,7 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       BASELINE: ${{ needs.plan.outputs.baseline }}
       CURRENT: ${{ needs.plan.outputs.current }}
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
       APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,9 +249,9 @@ jobs:
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
-          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
-          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          APPLE_API_ISSUER: ${{ vars.NOTARY_API_ISSUER }}
+          APPLE_API_KEY_ID: ${{ vars.NOTARY_API_KEY_ID }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.NOTARY_API_PRIVATE_KEY }}
         run: bash tooling/release/notarize.sh
       - name: Prove the notarized daemon starts and names the tested build
         run: |
@@ -246,13 +261,13 @@ jobs:
           "$daemon" --prepare --under "$RUNNER_TEMP/unused-profile"
       - id: sign
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.PUBLIC_UPDATER_SIGNING_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.PUBLIC_UPDATER_PASSWORD }}
         run: bash tooling/release/sign-desktop.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-desktop
-          path: .cache/tend/release/${{ github.ref_name }}/
+          path: .cache/tend/release/${{ needs.plan.outputs.tag }}/
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
@@ -260,7 +275,7 @@ jobs:
   remote:
     name: Signed desktop and linked upgrade over SSH · ${{ matrix.target }}
     needs: [plan, ready, sign]
-    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -296,7 +311,7 @@ jobs:
 
   signed-android:
     needs: [plan, ready, mobile]
-    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: ubuntu-24.04
     environment: phone-android
     timeout-minutes: 40
@@ -337,7 +352,7 @@ jobs:
 
   draft:
     needs: [plan, ready, remote, signed-android]
-    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 30
@@ -355,26 +370,27 @@ jobs:
           path: out
       - id: stage
         env:
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           GH_TOKEN: ${{ secrets.TEND_RELEASE_TOKEN }}
         run: |
           cd out
           shasum -a 256 -c SHA256SUMS
           shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256"
-          jq -e --arg sha "$GITHUB_SHA" --arg tag "$GITHUB_REF_NAME" '.commit == $sha and ("v" + .version) == $tag and (.platforms | length == 3)' latest.json
+          jq -e --arg sha "$GITHUB_SHA" --arg tag "$RELEASE_TAG" '.commit == $sha and ("v" + .version) == $tag and (.platforms | length == 3)' latest.json
           [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
-          gh release create "$GITHUB_REF_NAME" --draft --repo "$DISTRIBUTION" --title "Tend ${GITHUB_REF_NAME#v}" \
+          gh release create "$RELEASE_TAG" --draft --repo "$DISTRIBUTION" --title "Tend ${RELEASE_TAG#v}" \
             --notes "Source commit $GITHUB_SHA" ./*.tar.gz ./*.sig latest.json SHA256SUMS "Tend-$BUILD_NUMBER.apk" "Tend-$BUILD_NUMBER.apk.sha256"
           compare=$(mktemp -d)
-          gh release download "$GITHUB_REF_NAME" --repo "$DISTRIBUTION" --dir "$compare"
+          gh release download "$RELEASE_TAG" --repo "$DISTRIBUTION" --dir "$compare"
           for name in *; do cmp "$name" "$compare/$name"; done
           echo "digest=$(shasum -a 256 ./* | shasum -a 256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          id=$(gh release view "$GITHUB_REF_NAME" --repo "$DISTRIBUTION" --json databaseId --jq '.databaseId')
+          id=$(gh release view "$RELEASE_TAG" --repo "$DISTRIBUTION" --json databaseId --jq '.databaseId')
           [[ "$id" =~ ^[0-9]+$ ]] || exit 1
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   testflight:
     needs: [plan, ready, draft]
-    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     environment: deliver-ios
     runs-on: macos-26
     timeout-minutes: 90
@@ -395,9 +411,9 @@ jobs:
           shasum -a 256 -c "Tend-$BUILD_NUMBER.ipa.sha256"
       - name: Validate and upload the approved IPA
         env:
-          ASC_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
-          ASC_ISSUER: ${{ vars.APPLE_API_ISSUER }}
-          ASC_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          ASC_KEY_ID: ${{ vars.TESTFLIGHT_API_KEY_ID }}
+          ASC_ISSUER: ${{ vars.TESTFLIGHT_API_ISSUER }}
+          ASC_PRIVATE_KEY: ${{ secrets.TESTFLIGHT_API_PRIVATE_KEY }}
         run: |
           umask 077
           [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]+$ ]] || exit 1
@@ -416,7 +432,7 @@ jobs:
 
   publish:
     needs: [plan, ready, draft, testflight]
-    if: github.ref_type == 'tag' && needs.plan.outputs.release == 'true'
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 15
@@ -433,16 +449,17 @@ jobs:
           bun tooling/release/upgrade.ts plan
       - name: Promote only the checked draft
         env:
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           GH_TOKEN: ${{ secrets.TEND_RELEASE_TOKEN }}
           ID: ${{ needs.draft.outputs.release_id }}
           DIGEST: ${{ needs.draft.outputs.digest }}
         run: |
           [[ "$ID" =~ ^[0-9]+$ ]] || exit 1
-          gh api "repos/$DISTRIBUTION/releases/$ID" | jq -e --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" \
+          gh api "repos/$DISTRIBUTION/releases/$ID" | jq -e --arg tag "$RELEASE_TAG" --arg sha "$GITHUB_SHA" \
             '.tag_name == $tag and .draft and .body == ("Source commit " + $sha) and (.assets | length == 10)'
           compare=$(mktemp -d)
-          gh release download "$GITHUB_REF_NAME" --repo "$DISTRIBUTION" --dir "$compare"
+          gh release download "$RELEASE_TAG" --repo "$DISTRIBUTION" --dir "$compare"
           [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
           [[ "$(cd "$compare" && shasum -a 256 ./* | shasum -a 256 | cut -d' ' -f1)" == "$DIGEST" ]] || exit 1
           gh api --method PATCH "repos/$DISTRIBUTION/releases/$ID" -F draft=false -f make_latest=true |
-            jq -e --arg tag "$GITHUB_REF_NAME" '.tag_name == $tag and .draft == false and .prerelease == false'
+            jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .prerelease == false'

@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, appendFileSync } from "node:fs"
 import { PINS, pinnedIn, repinned } from "../../apps/channel/src/pins"
 import { updaterAsset } from "../../apps/channel/src/index"
 import { updateManifest } from "../../packages/protocol/src/update"
+import { requestedVersion } from "./protection"
 import { decodeWith } from "../../packages/protocol/src/decode"
 
 export type Input = {
@@ -106,10 +107,13 @@ const fromChannel = async (repo: string) => {
 }
 
 const workflowPlan = async () => {
-  const tag = process.env.GITHUB_REF_TYPE === "tag" ? needed("GITHUB_REF_NAME") : null
+  if (process.env.GITHUB_REF_TYPE === "tag") throw new Error("Tagged code cannot run delivery")
+  const trusted = process.env.GITHUB_EVENT_NAME === "workflow_run"
+  if (trusted && needed("GITHUB_REF") !== "refs/heads/main") throw new Error("Release requires the trusted default branch")
+  const tag = trusted ? requestedVersion(JSON.parse(readFileSync(needed("GITHUB_EVENT_PATH"), "utf8")).workflow_run, needed("GITHUB_REPOSITORY"), needed("GITHUB_SHA")) : null
   const sha = git("rev-parse", "HEAD")
   if (sha !== needed("GITHUB_SHA")) throw new Error("Checkout differs from the requested commit")
-  if (tag && (process.env.GITHUB_EVENT_NAME !== "push" || git("rev-parse", "--verify", `refs/tags/${tag}^{commit}`) !== sha)) throw new Error("Release requires a pushed tag at this commit")
+  if (tag && (git("rev-parse", "origin/main") !== sha || git("rev-parse", "--verify", `refs/tags/${tag}^{commit}`) !== sha)) throw new Error("Release requires a pushed tag at this commit")
   const distribution = tag ? needed("DISTRIBUTION") : process.env.DISTRIBUTION ?? ""
   const { current, published } = await fromChannel(distribution)
   const baseline = git("rev-parse", "--verify", `refs/tags/${current}^{commit}`)
@@ -118,13 +122,13 @@ const workflowPlan = async () => {
   if (tag) git("merge-base", "--is-ancestor", sha, "origin/main")
   const request = plan({ tag, current: current.slice(1), pinned: pinTexts(), sha, baseline, onMain: tag !== null })
   if (tag && process.env.EXPECT_CURRENT && process.env.EXPECT_CURRENT !== current) throw new Error("Release channel advanced during checks")
-  const fields = { ...request, published }
+  const fields = { ...request, published, tag: tag ?? "" }
   console.log(fields)
   for (const [key, value] of Object.entries(fields)) appendFileSync(needed("GITHUB_OUTPUT"), `${key}=${value}\n`)
 }
 
 const rehearse = (version: string) => {
-  if (process.env.GITHUB_REF_TYPE === "tag" || process.env.GITHUB_ACTIONS !== "true") throw new Error("Only disposable branch CI can adjust the test version")
+  if (process.env.GITHUB_REF_TYPE === "tag" || process.env.GITHUB_EVENT_NAME === "workflow_run" || process.env.GITHUB_ACTIONS !== "true") throw new Error("Only disposable branch CI can adjust the test version")
   const current = pinTexts()[0]!
   if (mobileCode(current) + 1 !== mobileCode(version)) throw new Error("The test version must advance one patch")
   for (const pin of PINS) {

@@ -5,28 +5,34 @@ import { feedOf, releaseAskedOf } from "../../apps/channel/src/release"
 import { planOf, built, hostTarget } from "../../apps/pack/src/index"
 import { packAppFor, appBuildMetadata } from "../../apps/pack/src/app"
 import { realWorld } from "../../packages/world/src/real"
-import { VERSION_PIN } from "../../packages/world/src/install"
+import { PINS, pinnedIn } from "../../apps/channel/src/pins"
+import { productionKey } from "../../apps/channel/src/index"
 import { LINUX, plan, publicManifest, type Linux } from "./upgrade"
 
-const root = process.cwd()
-const world = realWorld()
-const key = JSON.parse(readFileSync("native/shell/tauri.conf.json", "utf8")).plugins.updater.pubkey
-const platform = hostTarget(process.platform, process.arch)
 const fail = (why: string): never => { throw new Error(why) }
 const env = (name: string): string => process.env[name] || fail("Missing " + name)
 
-const check = (file: string, signature: string) => {
+export const desktopPins = (version: string, read: (path: string) => string) => PINS.map(pin => {
+  const value = pinnedIn(pin, read(pin.path))
+  if (value !== version) throw new Error(pin.path + " does not pin " + version)
+  return value
+})
+
+const check = (file: string, bytes: Uint8Array, signature: string, key: string) => {
   const publicKey = minisignPublicKey(key)
-  if (!publicKey || !verifyMinisign(readFileSync(file), signature, publicKey)) fail("The embedded updater key did not verify " + file)
+  if (!publicKey || !verifyMinisign(bytes, signature, publicKey)) fail("The embedded updater key did not verify " + file)
 }
 
-const linux = async () => {
+const linux = async (publicKey: string) => {
+  const root = process.cwd()
+  const world = realWorld()
+  const platform = hostTarget(process.platform, process.arch)
   if (!platform || platform.folder === "macos-arm64") throw new Error("Build on the target Linux architecture")
   const commit = env("GITHUB_SHA")
   const version = env("VERSION")
   const args = releaseAskedOf(["build", env("DISTRIBUTION"), commit, version])
   if (args.kind === "refused") throw new Error(args.why)
-  if (version !== VERSION_PIN) fail("Unexpected release version")
+  desktopPins(version, path => readFileSync(path, "utf8"))
   const feed = feedOf(args.asked.repository)
   const ready = await planOf(world, { repo: root, out: root + "/.cache/tend/build", bun: process.execPath, dirty: false })
   if (ready.kind === "refused") throw new Error(ready.why)
@@ -34,38 +40,53 @@ const linux = async () => {
   const packed = await built(world, ready.plan)
   if (packed.kind === "refused") throw new Error(packed.why)
   if (packed.failed.length) fail("Incomplete linked-machine packages")
-  const result = await packAppFor(world, packed, { repo: root, target: platform.folder, cargo: Bun.which("cargo"), codesign: "", updates: { kind: "release", feed } })
+  const result = await packAppFor(world, packed, { repo: root, target: platform.folder, cargo: Bun.which("cargo"), codesign: "", updates: { kind: "release", feed, publicKey } })
   if (result.kind === "refused") throw new Error(result.why)
   const metadata = await appBuildMetadata(world.files, result.app)
   if (metadata?.version !== version || metadata.build !== result.manifest.build || metadata.identifier !== "dev.tend.window") fail("Wrong Linux bundle")
   const window = readFileSync(join(result.app, "bin/tend-window"))
   const daemon = readFileSync(join(result.app, "bin/tend-daemon"))
-  if (!window.includes(feed) || window.includes("http://127.0.0.1:5197/latest.json") || !daemon.includes(commit) || !daemon.includes(result.manifest.build)) fail("Unexpected feed or commit in Linux package")
+  if (!window.includes(publicKey) || !window.includes(feed) || window.includes("http://127.0.0.1:5197/latest.json") || !daemon.includes(commit) || !daemon.includes(result.manifest.build)) fail("Unexpected feed or commit in Linux package")
 }
 
-const assemble = (folder: string) => {
-  const version = env("VERSION")
-  const sha = env("GITHUB_SHA")
-  const request = plan({ tag: env("GITHUB_REF_NAME"), current: env("CURRENT"), sha, baseline: env("BASELINE"), onMain: true, pinned: [VERSION_PIN, VERSION_PIN, VERSION_PIN] })
-  const file = join(folder, "latest.json")
-  const raw = JSON.parse(readFileSync(file, "utf8"))
-  const signature = (target: Linux) => readFileSync(join(folder, `Tend-${version}-${target}.tar.gz.sig`), "utf8").trim()
-  const manifest = publicManifest(raw, env("DISTRIBUTION"), request, { "linux-x64": signature("linux-x64"), "linux-arm64": signature("linux-arm64") })
+export const assemble = (
+  request: ReturnType<typeof plan>, mac: unknown, distribution: string, key: string,
+  read: (name: string) => Uint8Array, buildOf: (name: string) => string,
+) => {
+  const archive = (target: Linux) => `Tend-${request.version}-${target}.tar.gz`
+  const signature = (file: string) => new TextDecoder().decode(read(file + ".sig")).trim()
+  const manifest = publicManifest(mac, distribution, request, { "linux-x64": signature(archive("linux-x64")), "linux-arm64": signature(archive("linux-arm64")) })
   for (const entry of Object.values(manifest.platforms)) {
-    const path = join(folder, entry.url.split("/").at(-1)!)
-    if (entry.signature !== readFileSync(path + ".sig", "utf8").trim()) fail("Detached signature mismatch")
-    check(path, entry.signature)
+    const name = entry.url.split("/").at(-1)!
+    if (entry.signature !== signature(name)) fail("Detached signature mismatch")
+    check(name, read(name), entry.signature, key)
   }
   for (const target of LINUX) {
-    const filename = join(folder, `Tend-${version}-${target}.tar.gz`)
-    const metadata = Bun.spawnSync(["tar", "-xOzf", filename, "Tend/share/tend/build.json"])
-    if (metadata.exitCode !== 0 || JSON.parse(metadata.stdout.toString()).build !== manifest.notes) fail("Source digests differ between " + target + " and the Mac")
+    if (buildOf(archive(target)) !== manifest.notes) fail("Source digests differ between " + target + " and the Mac")
   }
+  return manifest
+}
+
+const writeManifest = (folder: string, key: string) => {
+  const version = env("VERSION")
+  const pinned = desktopPins(version, path => readFileSync(path, "utf8"))
+  const request = plan({ tag: env("RELEASE_TAG"), current: env("CURRENT"), sha: env("GITHUB_SHA"), baseline: env("BASELINE"), onMain: true, pinned })
+  const file = join(folder, "latest.json")
+  const mac = JSON.parse(readFileSync(file, "utf8"))
+  const manifest = assemble(request, mac, env("DISTRIBUTION"), key, name => readFileSync(join(folder, name)), name => {
+    const metadata = Bun.spawnSync(["tar", "-xOzf", join(folder, name), "Tend/share/tend/build.json"])
+    if (metadata.exitCode !== 0) fail("Missing build metadata for " + name)
+    return JSON.parse(metadata.stdout.toString()).build
+  })
   writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n")
 }
 
-const [verb, path] = process.argv.slice(2)
-if (verb === "linux") await linux()
-else if (verb === "assemble" && path) assemble(path)
-else if (verb === "verify" && path) check(path, readFileSync(path + ".sig", "utf8").trim())
-else throw new Error("Expected linux, assemble DIR, verify FILE")
+if (import.meta.main) {
+  const [verb, path] = process.argv.slice(2)
+  const key = await productionKey(realWorld().files, process.cwd(), env("TEND_UPDATER_PUBLIC_KEY"))
+  if (verb === "linux") await linux(key)
+  else if (verb === "assemble" && path) writeManifest(path, key)
+  else if (verb === "verify" && path) check(path, readFileSync(path), readFileSync(path + ".sig", "utf8").trim(), key)
+  else if (verb === "key") console.log(key)
+  else throw new Error("Expected linux, assemble DIR, verify FILE or key")
+}

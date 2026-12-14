@@ -25,7 +25,7 @@ if (typeof channel === "string") {
 
 const CODESIGN = "/usr/bin/codesign"
 
-const make: Make = (feed) => madeApp(world, { repo, bun: channel.bun, env: channel.env, cargo: Bun.which("cargo"), codesign: CODESIGN }, { kind: "release", feed })
+const make: Make = (feed, publicKey) => madeApp(world, { repo, bun: channel.bun, env: channel.env, cargo: Bun.which("cargo"), codesign: CODESIGN }, { kind: "release", feed, publicKey })
 
 const released =
   command.stage === "build"

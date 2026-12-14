@@ -11,15 +11,15 @@ for that platform. The app version comes from the checked-in version pins.
 The workflow verifies the same commit with CI before packaging. Review
 the resulting artifact and checksum from the run.
 
-Allow protected main and version tags in the signing environments.
-Restrict the delivery environment to protected version tags.
+Allow only the protected main branch in each environment, including for
+tag-triggered delivery. Follow the [release protections](releasing.md).
 Use environment secrets and require an independent reviewer for delivery.
 
 | Environment | Inputs |
 | --- | --- |
 | `phone-android` | Set the `ANDROID_CERT_SHA256` variable to the expected signing certificate's 64 hexadecimal digits. Secrets are the single-line base64 `ANDROID_KEYSTORE`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`. |
 | `phone-ios` | Set `APPLE_DEVELOPMENT_TEAM` to the signing team ID. Secrets are a base64 Apple Distribution identity in `IOS_CERTIFICATE`, its `IOS_CERTIFICATE_PASSWORD`, and a base64 App Store distribution profile in `IOS_MOBILE_PROVISION`. |
-| `deliver-ios` | Set `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` for an App Store Connect team key. Keep the PEM contents in the `APPLE_API_PRIVATE_KEY` secret. |
+| `deliver-ios` | Use the repository variable `TESTFLIGHT_API_KEY_ID` and set `TESTFLIGHT_API_ISSUER` in this environment. Keep the PEM contents in `TESTFLIGHT_API_PRIVATE_KEY`. Use a separate identity for Mac notarization. |
 
 For Android push, the build reads the four public Firebase app variables.
 For the iOS widget, share extension and push, the identity step also reads

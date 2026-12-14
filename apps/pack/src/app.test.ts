@@ -14,7 +14,7 @@ const APP = `${AT}/Tend.app`
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"]] as const
 const LOCAL: Updates = { kind: "local" }
 const FEED = "https://github.com/someone/tend/releases/latest/download/latest.json"
-const RELEASE: Updates = { kind: "release", feed: FEED }
+const RELEASE: Updates = { kind: "release", publicKey: "public-test", feed: FEED }
 const ASKED: AppAsked = { repo: REPO, target: "macos-arm64", cargo: CARGO, codesign: CODESIGN }
 const SMUGGLED = JSON.stringify({ plugins: { updater: { endpoints: ["http://evil.invalid/latest.json"] } } })
 const CONF = { name: "Tend", identifier: "dev.tend.window" }
@@ -119,13 +119,13 @@ describe("the app the build command makes", () => {
     expect(windowBuild(REPO, CARGO, ENV, LOCAL).env).toEqual(ENV)
   })
 
-  test("a release window is built into its own cargo folder, told only where its updates come from, over HTTPS; the key and policy stay the shell's own", async () => {
+  test("a release window is built into its own cargo folder, with the production verification key and HTTPS endpoint", async () => {
     const { bench, world, ran } = await benched()
     bench.env.set("TAURI_CONFIG", SMUGGLED)
     expect((await packAppFor(world, BUILT, { ...ASKED, updates: RELEASE })).kind).toBe("packed")
     const cargo = ran.find((one) => one.program === CARGO)!
     expect(cargo.args).toEqual(["build", "--release", "--locked", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo-release`])
-    expect(cargo.env).toEqual([...ENV, ["TAURI_CONFIG", JSON.stringify({ plugins: { updater: { endpoints: [FEED], dangerousInsecureTransportProtocol: false } } })]])
+    expect(cargo.env).toEqual([...ENV, ["TAURI_CONFIG", JSON.stringify({ plugins: { updater: { pubkey: "public-test", endpoints: [FEED], dangerousInsecureTransportProtocol: false } } })]])
     expect(await read(bench, `${APP}/Contents/MacOS/tend-window`)).toBe("the release window")
   })
 
@@ -245,7 +245,7 @@ describe("what stops the build command from making the app", () => {
 
   test("a release whose updates are not over HTTPS is refused, and nothing is built", async () => {
     const { world, ran } = await benched()
-    const answer = await packAppFor(world, BUILT, { ...ASKED, updates: { kind: "release", feed: "http://127.0.0.1:5197/latest.json" } })
+    const answer = await packAppFor(world, BUILT, { ...ASKED, updates: { kind: "release", publicKey: "public-test", feed: "http://127.0.0.1:5197/latest.json" } })
     expect([answer, ran]).toEqual([{ kind: "refused", why: "A released Tend checks for updates over HTTPS, and http://127.0.0.1:5197/latest.json is not." }, []])
   })
 

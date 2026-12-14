@@ -167,7 +167,7 @@ describe("the artifact (from tooling/release/local-channel.ts releaseLocal)", ()
       for (const marked of [app, `${app}/Contents`]) Bun.spawnSync(["/usr/bin/xattr", "-w", "dev.tend.test", "kept by macOS", marked])
     }
     const signing = [["TAURI_SIGNING_PRIVATE_KEY", await readFile(`${keys}/test.key`, "utf8")], ["TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "a test password"]] as const
-    const artifact = await artifactOf({ world: realWorld(), channel: channelAt(repo) }, app, "0.1.1", signing)
+    const artifact = await artifactOf({ world: realWorld(), channel: channelAt(repo) }, app, "0.1.1", signing, "local")
     expect(artifact.tarball).toBe(`${repo}/.cache/tend/publish/0.1.1/Tend-0.1.1-macos-arm64.app.tar.gz`)
     const bytes = await readFile(artifact.tarball)
     const listed = entriesOf(Bun.gunzipSync(bytes))
