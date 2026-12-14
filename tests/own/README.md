@@ -116,7 +116,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 
 ## Pulls: one list, two roles, a press on each row
 
-**The situation.** In Brian's words, one list "can also replace things like the Reviewers list of prs ... The same component maybe is also used by Fixers." Without a press on a row, an agent draws a copy of the list with presses on it, and the copy goes stale.
+**The situation.** Reviewers and Fixers can work from the same list of pull requests. Without a press on a row, an agent draws a copy of the list with presses on it, and the copy goes stale.
 
 **What code decides.**
 - The source `pulls.waiting` in `tests/own/toolkits/pulls/index.ts` takes `which`, review or fix. Each row it reads carries a press, "Open #12", that names `pulls.open`.
@@ -176,7 +176,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 
 ## Reviewers: pull requests other people opened
 
-**The situation.** Brian's own pull requests stay in their project's garden, and "There will a reviewers garden for prs from others". Asked in prose to watch a repository and review what others open, an agent forgets to look, reviews one pull request twice, keeps reviewing one that merged, or posts an approval nobody stands behind. And the Tendy that knows a change best is often one already changing the same files: "By knowing who's working on what, it should figure out who's the best guardian to review that PR, if any. If the answer is [none], then it should just take it itself."
+**The situation.** A dedicated garden reviews pull requests from other contributors. Asked in prose to watch a repository and review what others open, an agent forgets to look, reviews one pull request twice, keeps reviewing one that merged, or posts an approval nobody stands behind. And the Tendy that knows a change best is often one already changing the same files: "By knowing who's working on what, it should figure out who's the best guardian to review that PR, if any. If the answer is [none], then it should just take it itself."
 
 **What code decides.**
 - The listener `look` in `tests/own/toolkits/reviewers/index.ts` runs as the Lookout, the Tendy that heads the garden, every five minutes, only where the setting "Watch this repository's pull requests here" (`reviewers.watch`) is on, and lists the open pull requests of the garden's repository with `github.pulls`.
