@@ -21,7 +21,7 @@ Fern needs you to pick a day for the newsletter. Press <kbd>T</kbd> to
 jump to the question. Answer it, then press <kbd>T</kbd> again to find
 the next one.
 
-<img src="docs/boards/fern.png" width="354" alt="Fern asks whether the newsletter should go out on Tuesday or Thursday.">
+<img src="docs/boards/fern.png" width="354" alt="Fern is waiting for a decision on the newsletter. The choices are Tuesday and Thursday.">
 
 ## Can a Tendy walk me through my code?
 
@@ -43,30 +43,32 @@ the same [components](apps/app/src/descriptions/drawn.tsx) Tend uses.
 
 ## How does one phone reach agents on several machines?
 
-**Your phone pairs with one computer that connects to the others.**
-Here the laptop links to machines A and B over SSH and combines their
-board updates with its own.
+**Your phone pairs with one computer at a time.** Pair it with the
+computer that links to your other machines and you can see their agents
+on the same board. Home can run on a different machine.
 
-Your phone and laptop both connect to the same [relay](apps/relay/README.md).
-When you answer a question from an agent on B, the relay carries your
-encrypted reply to the laptop. The laptop forwards it over B’s SSH link
-to the agent that asked.
+Both the phone and the paired computer connect to a [relay](apps/relay/README.md).
+The relay carries encrypted messages between them. When you answer a
+question from a linked machine, the paired computer forwards your reply
+over SSH to the machine that holds the question.
 
-<img src="docs/boards/phone.png" width="857" alt="Clematis’s architecture diagram. The phone and laptop both connect out to a relay. The laptop runs its own agent and has separate SSH links to machines A and B, each with its own agent.">
+<img src="docs/boards/phone.png" width="850" alt="The paired daemon connects to a relay and reaches other machines over SSH. The phone connects to the same relay. Push notifications wake the phone separately.">
 
 ## What’s a listener in Tend?
 
-> A listener is a piece of code that checks something outside the conversation on a timer, such as a pull request's CI checks. It mails a Tendy only when there's a reason to wake it, so the Tendy never sits in a turn waiting. Listeners run only while the garden's Automations setting is on.
+> A listener is a small piece of code that watches something outside your conversation on a timer and mails a Tendy only when there is a reason to wake it.
 
-You can ask a Tendy about Tend itself. Lily looked up “listener” with
-`garden.about` and drew this example.
+That’s how Daffodil explained it. Listeners run while **Automations** are
+on for that garden. In a separate session, we asked Lily to draw an
+example on the board.
 
 ![A listener checks CI periodically while Automations are on. Running checks need no action. A failed check sends the agent a message.](docs/boards/listener.png)
 
-These are real boards from isolated Tend sessions with Claude Code.
-The agents had no access to Tend’s repository. Petunia used a sample
-function and garden layout. Clematis, running Fable, drew the phone
-architecture from Tend’s built-in glossary.
+The examples come from isolated Tend sessions with Claude Code.
+For the phone diagram, we asked Fable just the question above. It used
+[`garden.source`](toolkits/garden/source.ts) to check the
+[public source](https://github.com/brianjmeier/tend-app) at the running
+daemon’s commit. If the exact revision is unavailable, the tool says so.
 
 ## Get started
 
