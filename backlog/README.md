@@ -1704,7 +1704,7 @@ as code, from the 2026-09-10 SDK audit.
 | [SDK-07 — A validate read for context source](sdk-generality/issues/07-validate-read.md) | task | ready-for-agent |
 | [SDK-08 — A durable request from one context to another](sdk-generality/issues/08-inter-context-requests.md) | task | done |
 | [SDK-09 — Board-authoring verbs in the kit](sdk-generality/issues/09-board-authoring-verbs.md) | task | done |
-| [SDK-10 — What belongs to Tend's core, not to a user's configuration](sdk-generality/issues/10-core-not-user-config.md) | task | needs-triage |
+| [SDK-10 — What belongs to Tend's core, not to a user's configuration](sdk-generality/issues/10-core-not-user-config.md) | task | wontfix |
 | [SDK-14 — Clean up the records a provider keeps after Tend is done with them](sdk-generality/issues/14-provider-record-cleanup.md) | task | needs-triage |
 | [SDK-15 — What Pi 1.0 could give Tend: per-feature proposals and verdicts](sdk-generality/issues/15-pi-1-0-opportunities.md) | research | needs-triage |
 

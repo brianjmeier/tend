@@ -49,7 +49,7 @@ Exemplary and untouched: opaque draws end to end, `present(ctx)`, mail, `Termina
 | [SDK-07 — A validate read for context source](issues/07-validate-read.md) | task | ready-for-agent |
 | [SDK-08 — A durable request from one context to another](issues/08-inter-context-requests.md) | task | done |
 | [SDK-09 — Board-authoring verbs in the kit](issues/09-board-authoring-verbs.md) | task | done |
-| [SDK-10 — What belongs to Tend's core, not to a user's configuration](issues/10-core-not-user-config.md) | task | needs-triage |
+| [SDK-10 — What belongs to Tend's core, not to a user's configuration](issues/10-core-not-user-config.md) | task | wontfix |
 
 ## Reconciled ticket index
 
