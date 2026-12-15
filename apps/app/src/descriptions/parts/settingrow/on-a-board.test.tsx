@@ -83,7 +83,7 @@ test("on the shipped Settings page, the same press on Safety writes at once, wit
 
 const NEVER = new Promise<never>(() => {})
 
-const STILL: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER, restart: () => NEVER }
+const STILL: UpdatesPort = { state: () => NEVER, prepare: () => NEVER, cancel: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER, restart: () => NEVER }
 
 test("a garden's board holding a SettingsPage of the seven sections draws all seven and their rail, and its Gardens section shows the board's own garden first, then Home", async () => {
   const client = daemon()

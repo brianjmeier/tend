@@ -2330,8 +2330,8 @@ describe("a machine out of reach, on the page", () => {
   })
 })
 
-describe("an update line that cannot draw", () => {
-  test("costs only its own line: the out-of-reach banner and the frame still stand", async () => {
+describe("a sidebar update that cannot draw", () => {
+  test("leaves the out-of-reach banner and the frame intact", async () => {
     const unreadable = {
       revision: 1,
       get phase(): "idle" {
@@ -2339,7 +2339,7 @@ describe("an update line that cannot draw", () => {
       },
       currentVersion: "0.1.1", version: null, token: null, downloaded: null, total: null, message: null, notes: null, staged: null, waiting: null, kept: null,
     } satisfies UpdateSnapshot
-    const port: UpdatesPort = { state: async () => unreadable, install: async () => unreadable, switchNow: async () => unreadable, retry: async () => unreadable, subscribe: async () => () => {}, builds: async () => ({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" }), restart: async () => {} }
+    const port: UpdatesPort = { state: async () => unreadable, prepare: async () => unreadable, cancel: async () => unreadable, install: async () => unreadable, switchNow: async () => unreadable, retry: async () => unreadable, subscribe: async () => () => {}, builds: async () => ({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" }), restart: async () => {} }
     const away: Data = { ...linkDownFixture(), machines: linkDownFixture().machines.map((one) => (one.kind === "notConnected" && one.reach.kind === "down" ? { ...one, reach: { ...one.reach, alerting: true } } : one)) }
     mountedWith({ stream: [away] }, HOME_OPENING, { runs: [] }, port, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
     await waitFor(() => expect(document.querySelector("[data-could-not-draw]")).not.toBeNull())
@@ -2348,7 +2348,7 @@ describe("an update line that cannot draw", () => {
       banner: document.querySelector('[data-out-of-reach="devbox"]') !== null,
       home: body().queryByRole("tabpanel", { name: "Home" }) !== null,
       window: document.querySelector("[data-could-not-draw-window]"),
-    }).toEqual({ line: "The update line could not draw: the snapshot cannot be read", banner: true, home: true, window: null })
+    }).toEqual({ line: "The sidebar update could not draw: the snapshot cannot be read", banner: true, home: true, window: null })
   })
 })
 

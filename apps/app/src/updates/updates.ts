@@ -4,7 +4,7 @@ import type { StatusTone } from "../kit/status"
 
 export const UPDATE_STATE_EVENT = "tend://update-state"
 
-export const UPDATE_PHASES = ["unavailable", "idle", "checking", "downloading", "staging", "ready", "staged", "waiting", "installing", "failed", "incomplete"] as const
+export const UPDATE_PHASES = ["unavailable", "idle", "checking", "available", "downloaded", "downloading", "staging", "ready", "staged", "waiting", "installing", "failed", "incomplete"] as const
 export type StagedBuild = { readonly buildId: string; readonly untested: boolean }
 
 export type UpdateWaiting = { readonly conversations: number; readonly remote: number; readonly deploy: string | null }
@@ -24,7 +24,7 @@ type Offered = { readonly version: string; readonly token: string }
 export type UpdateSnapshot = Basis &
   (
     | { readonly phase: "unavailable" | "idle" | "checking" | "incomplete"; readonly version: string | null; readonly token: string | null; readonly message: string | null; readonly waiting: null }
-    | ({ readonly phase: "downloading" | "staging"; readonly message: string | null; readonly waiting: null } & Offered)
+    | ({ readonly phase: "available" | "downloaded" | "downloading" | "staging"; readonly message: string | null; readonly waiting: null } & Offered)
     | ({ readonly phase: "staged"; readonly staged: StagedBuild; readonly message: string | null; readonly waiting: null } & Offered)
     | ({ readonly phase: "waiting"; readonly waiting: UpdateWaiting | null; readonly message: string | null } & Offered)
     | ({ readonly phase: "ready"; readonly message: string; readonly waiting: null } & Offered)
@@ -36,6 +36,8 @@ export type Builds = { readonly kind: "same"; readonly build: string } | { reado
 
 export type UpdatesPort = {
   readonly state: () => Promise<UpdateSnapshot>
+  readonly prepare: (token: string, step: "download" | "stage") => Promise<UpdateSnapshot>
+  readonly cancel: () => Promise<UpdateSnapshot>
   readonly install: (token: string) => Promise<UpdateSnapshot>
   readonly switchNow: () => Promise<UpdateSnapshot>
   readonly retry: () => Promise<UpdateSnapshot>
@@ -48,7 +50,7 @@ const PHASES = new Set<string>(UPDATE_PHASES)
 const FIELDS = ["revision", "phase", "currentVersion", "version", "token", "downloaded", "total", "message", "notes", "staged", "waiting", "kept"]
 const STAGED_FIELDS = ["buildId", "untested"]
 const WAITING_FIELDS = ["conversations", "remote", "deploy"]
-const OFFERED = new Set(["downloading", "staging", "ready", "staged", "waiting"])
+const OFFERED = new Set(["available", "downloaded", "downloading", "staging", "ready", "staged", "waiting"])
 
 const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
@@ -72,6 +74,7 @@ export const decodeUpdateSnapshot = (value: unknown): UpdateSnapshot => {
   if (!countOrNull(row.downloaded) || !countOrNull(row.total)) throw refused()
   if (count(row.downloaded) && count(row.total) && row.downloaded > row.total) throw refused()
   if (OFFERED.has(row.phase) && (!text(row.version) || !text(row.token))) throw refused()
+  if (row.phase === "downloaded" && (!count(row.downloaded) || row.downloaded === 0 || row.total !== row.downloaded)) throw refused()
   if (row.phase === "ready" && !text(row.message)) throw refused()
   if (row.phase === "installing" && !text(row.version)) throw refused()
   if (row.phase === "failed" && (!text(row.message) || row.token !== null)) throw refused()
@@ -106,6 +109,8 @@ export const updatesPortOf = (shell: ShellCommands): UpdatesPort => {
   const command = async (name: string, args: Readonly<Record<string, unknown>>): Promise<UpdateSnapshot> => accept(await shell.invoke(name, args))
   return {
     state: () => command("native_update_state", {}),
+    prepare: (token, step) => command("native_update_prepare", { token, step }),
+    cancel: () => command("native_update_cancel", {}),
     install: (token) => command("native_update_install", { token }),
     switchNow: () => command("native_update_switch_now", {}),
     retry: () => command("native_update_check", {}),
@@ -140,17 +145,20 @@ export const updatesPortOf = (shell: ShellCommands): UpdatesPort => {
 }
 
 export type UpdatePress =
-  | { readonly label: "Refresh to install"; readonly icon: IconName; readonly act: "install"; readonly token: string }
+  | { readonly label: "Download"; readonly icon: IconName; readonly act: "download"; readonly token: string }
+  | { readonly label: "Install"; readonly icon: IconName; readonly act: "stage"; readonly token: string }
+  | { readonly label: "Refresh"; readonly icon: IconName; readonly act: "install"; readonly token: string }
   | { readonly label: "Switch now"; readonly icon: IconName; readonly act: "switchNow" }
-  | { readonly label: "Retry"; readonly icon: IconName; readonly act: "retry" }
+  | { readonly label: "Cancel"; readonly icon: IconName; readonly act: "cancel" }
+  | { readonly label: "Retry" | "Check for updates"; readonly icon: IconName; readonly act: "retry" }
 
 export type UpdateLine = { readonly kind: "news"; readonly words: string; readonly press: UpdatePress | null } | { readonly kind: "running"; readonly words: string }
 
-const refresh = (token: string): UpdatePress => ({ label: "Refresh to install", icon: "retry", act: "install", token })
+const refresh = (token: string): UpdatePress => ({ label: "Refresh", icon: "retry", act: "install", token })
 const SWITCH_NOW: UpdatePress = { label: "Switch now", icon: "play", act: "switchNow" }
 const RETRY: UpdatePress = { label: "Retry", icon: "retry", act: "retry" }
 
-const releaseName = (version: string): string => {
+export const releaseName = (version: string): string => {
   const dash = version.indexOf("-")
   return dash === -1 ? version : version.slice(dash + 1)
 }
@@ -169,6 +177,10 @@ const news = (words: string, press: UpdatePress | null): UpdateLine => ({ kind: 
 
 export const updateLineOf = (snapshot: UpdateSnapshot): UpdateLine => {
   switch (snapshot.phase) {
+    case "available":
+      return news(`Tend ${releaseName(snapshot.version)} is available`, { label: "Download", icon: "download", act: "download", token: snapshot.token })
+    case "downloaded":
+      return news(snapshot.message ?? `Tend ${releaseName(snapshot.version)} downloaded`, { label: "Install", icon: "package", act: "stage", token: snapshot.token })
     case "staged": {
       const name = releaseName(snapshot.version)
       const ready = snapshot.staged.untested ? `${name} ready, untested` : `${name} ready`
@@ -213,6 +225,10 @@ export const updateStatusOf = (snapshot: UpdateSnapshot): UpdateStatus => {
   switch (snapshot.phase) {
     case "idle":
       return { tone: "fine", words: "up to date" }
+    case "available":
+      return { tone: "needs", words: "available" }
+    case "downloaded":
+      return { tone: "fine", words: "downloaded" }
     case "staged":
       return { tone: "needs", words: "update ready" }
     case "waiting":
@@ -235,7 +251,7 @@ const MEGABYTE = 1_048_576
 
 const megabytes = (bytes: number): string => (bytes / MEGABYTE).toFixed(1)
 
-const downloadedOf = (downloaded: number, total: number | null): string => (total === null ? `${megabytes(downloaded)} MB` : `${megabytes(downloaded)} of ${megabytes(total)} MB`)
+export const downloadedOf = (downloaded: number, total: number | null): string => (total === null ? `${megabytes(downloaded)} MB` : `${megabytes(downloaded)} of ${megabytes(total)} MB`)
 
 export const progressOf = (snapshot: UpdateSnapshot): string | null => {
   switch (snapshot.phase) {
@@ -248,6 +264,8 @@ export const progressOf = (snapshot: UpdateSnapshot): string | null => {
     case "unavailable":
     case "idle":
     case "incomplete":
+    case "available":
+    case "downloaded":
     case "staged":
     case "waiting":
     case "ready":

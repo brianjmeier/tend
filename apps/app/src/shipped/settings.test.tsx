@@ -31,7 +31,7 @@ const ACCOUNTS: readonly ProgramAccounts[] = [{ program: ProgramName.spelled("wo
 
 const NEVER = new Promise<never>(() => {})
 
-const STILL: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER, restart: () => NEVER }
+const STILL: UpdatesPort = { state: () => NEVER, prepare: () => NEVER, cancel: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER, restart: () => NEVER }
 
 const SETTINGS: Script = {
   "settings.list": () => answered([SAFETY, DECISIONS, TOKEN, ...HOME_RUNS]),

@@ -2195,7 +2195,7 @@ describe("a window whose page is older than its daemon", () => {
   const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.1.1", version: null, token: null, downloaded: null, total: null, message: null, notes: null, staged: null, waiting: null, kept: null }
   const answering = (first: Builds) => {
     const told = { builds: first }
-    const port: UpdatesPort = { state: async () => idle, install: async () => idle, switchNow: async () => idle, retry: async () => idle, subscribe: async () => () => {}, builds: async () => told.builds, restart: async () => {} }
+    const port: UpdatesPort = { state: async () => idle, prepare: async () => idle, cancel: async () => idle, install: async () => idle, switchNow: async () => idle, retry: async () => idle, subscribe: async () => () => {}, builds: async () => told.builds, restart: async () => {} }
     return { told, port }
   }
 
@@ -2471,7 +2471,7 @@ describe("the top strip of every page the desktop window shows", () => {
   const NO_HOME: Data = { ...fixture(), tendies: [] }
   const ALONE: Data = { ...NO_HOME, machines: [{ kind: "here", machine: "local", newHome: { kind: "offered" }, unreached: null }] }
   const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.1.1", version: null, token: null, downloaded: null, total: null, message: null, notes: null, staged: null, waiting: null, kept: null }
-  const differing: UpdatesPort = { state: async () => idle, install: async () => idle, switchNow: async () => idle, retry: async () => idle, subscribe: async () => () => {}, builds: async () => ({ kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }), restart: async () => {} }
+  const differing: UpdatesPort = { state: async () => idle, prepare: async () => idle, cancel: async () => idle, install: async () => idle, switchNow: async () => idle, retry: async () => idle, subscribe: async () => () => {}, builds: async () => ({ kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }), restart: async () => {} }
 
   test("the daemon down: the window drags by a strip above the page that keeps the stoplights' room, and the update line sits under it", async () => {
     mounted({ reachable: false })

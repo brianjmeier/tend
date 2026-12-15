@@ -450,7 +450,6 @@ function Shell(props: ShellProps) {
   }, [arrived])
   const startingIn = starting === null ? null : (parents.find((each) => each.id === starting.parent) ?? null)
   const draftingGarden = starting?.visible === true
-  const showingSettings = !draftingGarden && (layout === "panes" ? panesOf(tabs.tabs.workspace.panes).some((leaf) => leaf.active.kind === "settings") : tabs.tabs.active.kind === "settings")
   const draftTitle = starting?.unstarted?.draft.name.trim() || NEW_TENDY
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
@@ -1020,15 +1019,16 @@ function Shell(props: ShellProps) {
   const face = useSyncExternalStore(appearance.watch, appearance.face)
   const windowPorts = windowOf(windowFactsOf(props, { reach, data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "kept", aim, keep: setAim }, downloads }))
 
+  const update = updates === null ? null : (
+    <Guard name="The sidebar update" given={[updates]} failing={IN_PLACE}>
+      <UpdateSlot port={updates} daemon="up" />
+    </Guard>
+  )
+
   const workspace = (
     <WindowGiven window={windowPorts}>
     <div className={cx("relative flex h-full flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
       <AboveTheFrame at={layout === "panes" ? "in the strip" : "in the page"}>
-        {updates === null || showingSettings ? null : (
-          <Guard name="The update line" given={[updates]} failing={IN_PLACE}>
-            <UpdateSlot port={updates} daemon="up" />
-          </Guard>
-        )}
         {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} signIn={offered.signInMachines ? (machine) => machineSignInCalls(client.call, machine) : null} onRefuse={setRefusal} /> : null}
       </AboveTheFrame>
       <GardenDraft.Provider value={offered.startTendies ? {
@@ -1036,7 +1036,7 @@ function Shell(props: ShellProps) {
         draft: starting === null ? null : { title: draftTitle, busy: starting.pending !== null, visible: starting.visible },
       } : null}>
         <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
-          <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing, NO_SETTINGS)} />
+          <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens, update }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing, NO_SETTINGS)} />
         </div>
       </GardenDraft.Provider>
       {jumping === null ? null : (
@@ -1257,11 +1257,7 @@ export function GardenApp(props: GardenAppProps) {
     if (daemon.kind === "down")
       return (
         <div className="flex h-full flex-col items-center justify-center gap-3 bg-paper text-ink" data-app="">
-          {props.updates === null ? null : (
-            <div className="absolute inset-x-0 top-0">
-              <UpdateSlot port={props.updates} daemon="down" />
-            </div>
-          )}
+          {props.updates === null ? null : <UpdateSlot port={props.updates} daemon="down" />}
           <h1 className="m-0 text-pane-title font-semibold">The daemon is not reachable</h1>
           <p role="alert" className="m-0 text-ui text-muted">
             {daemon.why}

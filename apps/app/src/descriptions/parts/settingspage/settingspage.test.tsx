@@ -19,7 +19,7 @@ afterEach(cleanup)
 
 const NEVER = new Promise<never>(() => {})
 
-const STILL: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER, restart: () => NEVER }
+const STILL: UpdatesPort = { state: () => NEVER, prepare: () => NEVER, cancel: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER, restart: () => NEVER }
 
 const daemonOf = (script: Script) => fakeClient({ live: [], reachable: true, stream: [], script })
 

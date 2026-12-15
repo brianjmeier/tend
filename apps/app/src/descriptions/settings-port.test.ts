@@ -38,6 +38,8 @@ const updatesWorld = () => {
   const done: string[] = []
   const port: UpdatesPort = {
     state: async () => SNAPSHOT,
+    prepare: async (_, step) => { done.push(step); return SNAPSHOT },
+    cancel: async () => { done.push("cancel"); return SNAPSHOT },
     install: async (token) => {
       done.push(`install ${token}`)
       return SNAPSHOT
@@ -116,14 +118,20 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
   const world = updatesWorld()
   const gate = refusing()
   const port = askingUpdates(world.port, gate.asks)
-  const answers = [await port.install("staged-86"), await port.switchNow(), await port.retry()]
+  const answers = [
+    await port.prepare("offer", "download"), await port.prepare("offer", "stage"), await port.cancel(),
+    await port.install("staged-86"), await port.switchNow(), await port.retry(),
+  ]
   expect([gate.said, world.done, answers]).toEqual([
     [
-      { title: "Install the new build of Tend?", why: "Tend restarts for every garden on this machine" },
+      { title: "Download the Tend update?", why: "Your current version stays open until you refresh" },
+      { title: "Install the Tend update?", why: "Your current version stays open until you refresh" },
+      { title: "Cancel the pending update?", why: "Tend keeps running the current version" },
+      { title: "Refresh Tend to use the new version?", why: "Tend restarts for every garden on this machine" },
       { title: "Switch Tend to the new build now?", why: "Tend restarts for every garden on this machine" },
       { title: "Retry the update of Tend?", why: "Tend restarts for every garden on this machine" },
     ],
     [],
-    [SNAPSHOT, SNAPSHOT, SNAPSHOT],
+    [SNAPSHOT, SNAPSHOT, SNAPSHOT, SNAPSHOT, SNAPSHOT, SNAPSHOT],
   ])
 })

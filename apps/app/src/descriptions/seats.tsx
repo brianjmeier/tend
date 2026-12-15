@@ -18,7 +18,7 @@ export const NOTHING_BESIDE: Beside = { open: () => {}, talk: null, drawn: () =>
 
 export type StepsAt = "folded" | "peeking"
 
-export type Seats = { readonly beside: Beside; readonly outlet: () => ReactNode; readonly theme: () => ReactNode; readonly steps: (at: StepsAt) => ReactNode; readonly toast: () => ReactNode }
+export type Seats = { readonly update?: ReactNode; readonly beside: Beside; readonly outlet: () => ReactNode; readonly theme: () => ReactNode; readonly steps: (at: StepsAt) => ReactNode; readonly toast: () => ReactNode }
 
 const Seated = createContext<Seats | null>(null)
 
@@ -27,6 +27,8 @@ export const NO_SEATS = "What a description's talk seat holds is handed in where
 export function SeatsIn({ seats, children }: { readonly seats: Seats; readonly children: ReactNode }) {
   return <Seated.Provider value={seats}>{children}</Seated.Provider>
 }
+
+export const useUpdateSeat = (): ReactNode => useContext(Seated)?.update
 
 export const useSeats = (): Seats => {
   const seats = useContext(Seated)

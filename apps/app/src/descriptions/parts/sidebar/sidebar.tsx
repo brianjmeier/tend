@@ -137,7 +137,7 @@ const inTheColumn = (child: unknown): boolean => !isBar(child) && !isMark(child)
 
 const goes = (event: MouseEvent<HTMLElement>): boolean => {
   const target = event.target as Element
-  return target.closest("[data-side-hide]") === null && target.closest('button, a, [role="treeitem"]') !== null
+  return target.closest("[data-side-hide], [data-update-slot], [data-update-trigger]") === null && target.closest('button, a, [role="treeitem"]') !== null
 }
 
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {

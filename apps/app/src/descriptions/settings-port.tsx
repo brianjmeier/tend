@@ -171,12 +171,15 @@ export const askingSections = (sections: SectionCalls, asks: AsksFirst, named: N
   }
 }
 
-const UPDATE_ASKED = { install: "Install the new build of Tend?", switchNow: "Switch Tend to the new build now?", retry: "Retry the update of Tend?" } as const
+const UPDATE_ASKED = { install: "Refresh Tend to use the new version?", switchNow: "Switch Tend to the new build now?", retry: "Retry the update of Tend?" } as const
 
 export const askingUpdates = (port: UpdatesPort, asks: AsksFirst): UpdatesPort => {
-  const asked = async (title: string, call: () => Promise<UpdateSnapshot>): Promise<UpdateSnapshot> => ((await asks(async () => ({ title, why: "Tend restarts for every garden on this machine" }))) ? call() : port.state())
+  const asked = async (title: string, call: () => Promise<UpdateSnapshot>, why = "Tend restarts for every garden on this machine"): Promise<UpdateSnapshot> =>
+    (await asks(async () => ({ title, why }))) ? call() : port.state()
   return {
     state: port.state,
+    prepare: (token, step) => asked(step === "download" ? "Download the Tend update?" : "Install the Tend update?", () => port.prepare(token, step), "Your current version stays open until you refresh"),
+    cancel: () => asked("Cancel the pending update?", port.cancel, "Tend keeps running the current version"),
     install: (token) => asked(UPDATE_ASKED.install, () => port.install(token)),
     switchNow: () => asked(UPDATE_ASKED.switchNow, port.switchNow),
     retry: () => asked(UPDATE_ASKED.retry, port.retry),

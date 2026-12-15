@@ -39,6 +39,8 @@ const updatesPort = (installed: string[]): UpdatesPort => ({
     installed.push(token)
     return STAGED
   },
+  prepare: async () => STAGED,
+  cancel: async () => STAGED,
   switchNow: async () => STAGED,
   retry: async () => STAGED,
   subscribe: async () => () => {},
@@ -162,15 +164,15 @@ test("on a board, Cancel on a daily reset keeps its editor open, and schedules n
   expect([view.container.querySelector("[data-account-schedule]") !== null, asked(client, "accounts.schedule")]).toEqual([true, []])
 })
 
-test("on a board, Refresh to install asks first and Cancel installs nothing", async () => {
+test("on a board, Refresh asks first and Cancel installs nothing", async () => {
   const client = daemon()
   const installed: string[] = []
   const { view } = await onBoard(client, "UpdatesSection", updatesPort(installed))
-  await press(await waitFor(() => view.getByRole("button", { name: "Refresh to install" })))
+  await press(await waitFor(() => view.getByRole("button", { name: "Refresh" })))
   const asking = await askedTitle(view)
   const title = asking.getAttribute("aria-label")
   await press(within(asking).getByRole("button", { name: "Cancel" }))
-  expect([title, asking.textContent?.includes("Tend restarts for every garden on this machine."), view.queryByRole("alertdialog"), installed]).toEqual(["Install the new build of Tend?", true, null, []])
+  expect([title, asking.textContent?.includes("Tend restarts for every garden on this machine."), view.queryByRole("alertdialog"), installed]).toEqual(["Refresh Tend to use the new version?", true, null, []])
 })
 
 test("on a board, a machine's setting that is not critical asks first, naming the setting, the machine and the new value", async () => {
@@ -210,14 +212,14 @@ test("on a board, Pair a phone asks first naming the machine, and makes no code 
   expect([asking.getAttribute("aria-label"), before]).toEqual(["Pair a phone with this machine?", []])
 })
 
-test("on the Settings page, Replace, Remove, a machine's setting and Refresh to install each write at once, with no ask", async () => {
+test("on the Settings page, Replace, Remove, a machine's setting and Refresh each write at once, with no ask", async () => {
   const client = daemon()
   const installed: string[] = []
   const { view } = await onPage(client, updatesPort(installed))
   await replaced(view.container)
   await chooseForAccount(view.container, "work-pi", "team", "Remove")
   await typedEditor(view.container)
-  await press(await waitFor(() => view.getByRole("button", { name: "Refresh to install" })))
+  await press(await waitFor(() => view.getByRole("button", { name: "Refresh" })))
   await waitFor(() => expect([asked(client, "settings.secret").length, asked(client, "accounts.remove").length, asked(client, "settings.writeHere").length, installed]).toEqual([1, 1, 1, ["staged-86"]]))
   expect(view.queryByRole("alertdialog")).toBeNull()
 })

@@ -11,7 +11,7 @@ const news = (words: string, press: UpdatePress | null): UpdateLine => ({ kind: 
 
 describe("the update line", () => {
   test("each update state is one line of words and at most one press with a glyph", () => {
-    const refresh = { label: "Refresh to install", icon: "retry", act: "install", token: "t" } as const
+    const refresh = { label: "Refresh", icon: "retry", act: "install", token: "t" } as const
     const switchNow = { label: "Switch now", icon: "play", act: "switchNow" } as const
     const retry = { label: "Retry", icon: "retry", act: "retry" } as const
     expect(updateLineOf(staged)).toEqual(news("alpha.86 ready", refresh))
@@ -69,7 +69,8 @@ describe("the snapshot the shell sends", () => {
       missing,
       { ...idle, extra: true },
       { ...idle, revision: -1 },
-      { ...idle, phase: "available", version: "2", token: "t" },
+      { ...idle, phase: "available", version: "2" },
+      { ...idle, phase: "downloaded", version: "2", token: "t" },
       { ...idle, phase: "ready" },
       { ...idle, phase: "downloading", version: "2", token: "t", downloaded: -1 },
       { ...idle, downloaded: 9, total: 8 },
@@ -200,12 +201,18 @@ describe("the port over the window's commands", () => {
         return command === "native_builds" ? { kind: "same", build: "0.1.1+aaaaaaaaaaaa" } : idle
       },
     })
+    await port.prepare("offered", "download")
+    await port.prepare("offered", "stage")
+    await port.cancel()
     await port.install("staged-token")
     await port.switchNow()
     await port.retry()
     expect(await port.builds()).toEqual({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" })
     await port.restart()
     expect(calls).toEqual([
+      ["native_update_prepare", { token: "offered", step: "download" }],
+      ["native_update_prepare", { token: "offered", step: "stage" }],
+      ["native_update_cancel", {}],
       ["native_update_install", { token: "staged-token" }],
       ["native_update_switch_now", {}],
       ["native_update_check", {}],

@@ -15,6 +15,23 @@ path, the event and the tag. The tag must resolve to the exact protected
 main commit being checked out. A request for an older or unrelated commit
 fails. Every build and artifact transfer takes place in the trusted run.
 
+## Using a desktop update
+
+In the desktop app, **Updates** is the fourth button in the sidebar footer.
+A dot appears when an update is available. Open the panel and choose
+**Download** to fetch and verify it. **Install** unpacks the new version,
+checks its identity and prepares it alongside the running app. **Refresh**
+waits for active work to finish, switches versions and reopens Tend.
+Closing the panel leaves the operation running. Cancel stops a download
+or a pending wait. Switching immediately requires confirmation because
+it can interrupt work.
+
+Scheduled checks and checks from the panel look for an update without
+automatically downloading it. An explicit local channel request can still
+prefetch a development build. The app that is currently running controls
+the upgrade experience, so older versions retain their previous controls
+until they upgrade.
+
 ## What the checks prove
 
 | Target | Upgrade check |

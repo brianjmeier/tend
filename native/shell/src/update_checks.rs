@@ -176,9 +176,9 @@ pub async fn serve_requests<B: Backend>(listener: tokio::net::UnixListener, reas
     }
 }
 
-pub async fn drive_checks<F: Future<Output = Result<Snapshot, String>>>(check: impl Fn() -> F, mut reasons: mpsc::Receiver<CheckReason>) {
+pub async fn drive_checks<F: Future<Output = Result<Snapshot, String>>>(check: impl Fn(CheckReason) -> F, mut reasons: mpsc::Receiver<CheckReason>) {
     while let Some(reason) = reasons.recv().await {
-        if let Err(message) = check().await {
+        if let Err(message) = check(reason).await {
             eprintln!("[tend] the update check ({reason:?}) did not start: {message}");
         }
     }
@@ -209,9 +209,14 @@ pub fn start_checks<B: Backend>(owner: Arc<Updater<B>>, poke_socket: PathBuf, pl
         }
     });
     tauri::async_runtime::spawn(drive_checks(
-        move || {
+        move |reason| {
             let owner = owner.clone();
-            async move { owner.check(Asked::Schedule).await }
+            async move {
+                match reason {
+                    CheckReason::Poke => owner.check(Asked::Schedule).await,
+                    CheckReason::Wake | CheckReason::Interval => owner.discover(Asked::Schedule).await,
+                }
+            }
         },
         received,
     ));
@@ -412,7 +417,7 @@ mod tests {
         reasons.send(CheckReason::Poke).await.unwrap();
         drop(reasons);
         drive_checks(
-            move || {
+            move |_| {
                 counted.fetch_add(1, Ordering::SeqCst);
                 async { Err::<Snapshot, String>("An update operation is already active.".into()) }
             },
