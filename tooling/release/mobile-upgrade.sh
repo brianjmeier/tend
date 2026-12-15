@@ -544,7 +544,7 @@ ui_test() {
     -destination "platform=iOS Simulator,id=$udid" "${selection[@]}" \
     -parallel-testing-enabled NO -enableCodeCoverage NO -enablePerformanceTestsDiagnostics NO -collect-test-diagnostics never \
     -resultBundlePath "$scratch/$family-$phase.xcresult" >"$log" 2>&1 || status=$?
-  for marker in runner-started runner-ready test-entered link-verified activating app-active app-backgrounded link-returned link-foreground offer-resumed offer-visible code-mismatch code-confirmed confirmed offer-dismissed original-board system-alert app-alert synthesis-error element-error automation-error case-passed; do
+  for marker in runner-started runner-ready test-entered link-verified activating app-active app-backgrounded link-returned link-foreground offer-resumed offer-visible code-mismatch code-confirmed confirmed offer-dismissed pair-refused board-timeout original-board system-alert app-alert synthesis-error element-error automation-error case-passed; do
     if grep -Fq "TEND_PAIR_STAGE $marker" "$log"; then
       entered=true
       if [[ "$marker" == system-alert || "$marker" == app-alert ]]; then alerted=true; fi
@@ -595,6 +595,12 @@ pair_ios() {
   if ! ui_test pairing "$config" testAcceptOnePairing "$scratch/ui-test.log"; then
     if [[ -s "$peer/old.connected" ]]; then
       fail "the old $family app authenticated but the UI test did not confirm Amber Grove"
+    fi
+    if grep -Fq 'TEND_PAIR_STAGE offer-dismissed' "$scratch/ui-test.log"; then
+      local stopped="before relay health"
+      if [[ -s "$peer/old.health" ]]; then stopped="before registration"; fi
+      if [[ -s "$peer/old.paired" ]]; then stopped="before the board stream"; fi
+      fail "$family pairing stopped $stopped after the offer closed"
     fi
     fail "the $family UI test did not accept the pairing or open an authenticated board stream"
   fi

@@ -1,5 +1,25 @@
 import Foundation
 
+enum BoardArrival {
+  case visible, refused, timedOut
+}
+
+// The offer vanishes before dialing, sealing and admission. Give those the
+// same connection budget as the peer, but stop on a terminal refusal.
+func waitForBoard(
+  now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+  visibleWithin: (TimeInterval) -> Bool,
+  refused: () -> Bool
+) -> BoardArrival {
+  let deadline = now() + 75
+  while true {
+    let left = deadline - now()
+    if left <= 0 { return .timedOut }
+    if visibleWithin(min(3, left)) { return .visible }
+    if refused() { return .refused }
+  }
+}
+
 struct PairingInput {
   let url: URL
   private let code: String

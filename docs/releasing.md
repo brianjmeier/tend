@@ -96,9 +96,16 @@ build and any newer database stay on disk.
 
 ## Apple distribution modes
 
-The iPhone job also builds an unsigned iPhoneOS archive for a physical
-device after testing the simulator upgrade. They verify the architecture, bundle
-identifiers, version and build of the main app, widget and share extension.
+Two runners build the previous and candidate simulator apps in parallel.
+The iPhone and iPad tests use the same pair of archives by artifact ID and
+check their SHA-256 sums before extraction. Pairing can take longer than
+opening the link. After the tap, the test allows up to 75 seconds for the
+original board and fails early if the manual pairing form becomes active
+again. A matching authenticated stream and the original process are required.
+
+A separate job builds an unsigned iPhoneOS archive for a physical
+device in parallel. It verifies the architecture, bundle identifiers,
+version and build of the main app, widget and share extension.
 Only private runs outside pull requests retain the unsigned archive.
 An unsigned archive cannot go to TestFlight or directly onto a phone.
 
@@ -141,6 +148,10 @@ before moving to signed builds.
 
    Keep signing secrets in the corresponding environments only. Remove
    any old repository or organization copies after verifying backups.
+   The [release caller](../.github/workflows/update.yml) must pass each
+   [phone workflow](../.github/workflows/phone-beta.yml) secret by name
+   even when the secret only exists in the job's environment. GitHub
+   [resolves omitted secrets to empty strings](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows).
 3. Provision a separate production updater key pair outside the development
    environment. Set the repository variable `TEND_UPDATER_PUBLIC_KEY` to the
    base64 Tauri public verification key. Only the `release` environment gets

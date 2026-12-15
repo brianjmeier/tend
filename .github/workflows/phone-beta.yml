@@ -4,6 +4,16 @@ run-name: Phone beta ${{ inputs.platform }} ${{ inputs.build_number }}
 
 on:
   workflow_call:
+    secrets:
+      ANDROID_KEYSTORE: { required: true }
+      ANDROID_KEY_ALIAS: { required: true }
+      ANDROID_KEYSTORE_PASSWORD: { required: true }
+      ANDROID_KEY_PASSWORD: { required: true }
+      IOS_CERTIFICATE: { required: true }
+      IOS_CERTIFICATE_PASSWORD: { required: true }
+      IOS_MOBILE_PROVISION: { required: true }
+      IOS_WIDGET_PROVISION: { required: true }
+      IOS_SHARE_PROVISION: { required: true }
     outputs:
       apk:
         description: Artifact ID of the signed Android build

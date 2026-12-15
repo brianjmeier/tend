@@ -251,8 +251,33 @@ test("a UI test failure cannot echo the captured one-time pairing URL into CI", 
 test("iOS waits for the original fixture garden, even if another text field remains", () => {
   const testCase = readFileSync(resolve(import.meta.dir, "pairing/Pairing.swift"), "utf8")
   expect(testCase).toContain('"Amber Grove"')
-  expect(testCase).toContain("originalGarden.waitForExistence(timeout: 15)")
+  expect(testCase).toContain("originalGarden.waitForExistence(timeout: $0)")
+  expect(testCase).toContain("waitForBoard(")
   expect(testCase).not.toContain("field.waitForNonExistence")
+})
+
+test("after tapping the verified code a failed pairing identifies where it stopped without disclosing the link", () => {
+  for (const [signal, expected] of [["pair-refused", "refused"], ["board-timeout", "before relay health"], ["health", "before registration"], ["paired", "before the board stream"]] as const) {
+    const result = probe(`
+      make_scratch
+      family=iPhone
+      udid=fixture
+      mkdir -p "$scratch/tests/Build/Products" "$scratch/iPhone"
+      touch "$scratch/tests/Build/Products/fixture.xctestrun"
+      printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
+      chmod 700 "$scratch/mobile-ios"
+      start_peer() { printf ready >"$peer/old.${signal}"; }
+      bounded() {
+        echo "TEND_PAIR_STAGE offer-dismissed"
+        echo "TEND_PAIR_STAGE ${signal} tend://pair?code=private"
+        return 65
+      }
+      pair_ios
+    `)
+    expect(result.code).toBe(1)
+    expect(result.log).toContain(expected)
+    expect(result.log).not.toContain("code=private")
+  }
 })
 
 test("a failed original board check distinguishes a connected peer without exposing the UI transcript", () => {

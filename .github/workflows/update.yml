@@ -217,13 +217,16 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
-  ios:
-    name: ${{ matrix.family }} · in-place upgrade
+  ios-build:
+    name: iOS simulator · ${{ matrix.revision }} app
     needs: [plan]
     strategy:
       fail-fast: false
       matrix:
-        family: [iPhone, iPad]
+        revision: [old, new]
+    outputs:
+      old: ${{ steps.bind.outputs.old }}
+      new: ${{ steps.bind.outputs.new }}
     runs-on: macos-26
     timeout-minutes: 120
     env: *phone
@@ -238,18 +241,43 @@ jobs:
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
           bash tooling/release/ios-tools.sh
           bash tooling/release/prepare-source.sh
-      - name: Exercise the installed pairing in a single simulator
+      - run: BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/ios-upgrade.sh "${{ matrix.revision }}"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator-${{ matrix.revision }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sim-${{ matrix.revision }}.tar.gz*
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+      - id: bind
         env:
-          TEND_IOS_FAMILY: ${{ matrix.family }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
         run: |
-          df -h "$RUNNER_TEMP"
-          vm_stat | sed -n '1,7p'
-          BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/ios-upgrade.sh
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
+          echo "${{ matrix.revision }}=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+
+  ios-device:
+    name: iOS · universal device archive
+    needs: [plan]
+    runs-on: macos-26
+    timeout-minutes: 120
+    env: *phone
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+          rustup target add aarch64-apple-ios
+          bash tooling/release/ios-tools.sh
+          bash tooling/release/prepare-source.sh
       - name: Verify the unsigned universal device build once
-        if: matrix.family == 'iPhone'
         run: bash tooling/release/ios-unsigned.sh
       - name: Save the unsigned device archive for offline checks only
-        if: matrix.family == 'iPhone' && github.event_name != 'pull_request' && github.event.repository.private
+        if: github.event_name != 'pull_request' && github.event.repository.private
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-unsigned-${{ needs.plan.outputs.number }}
@@ -257,22 +285,81 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+  ios:
+    name: ${{ matrix.family }} · in-place upgrade
+    needs: [plan, ios-build]
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [iPhone, iPad]
+    runs-on: macos-26
+    timeout-minutes: 120
+    env: *phone
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - name: Require both simulator builds from this run
+        env:
+          OLD_ID: ${{ needs.ios-build.outputs.old }}
+          NEW_ID: ${{ needs.ios-build.outputs.new }}
+        run: |
+          [[ "$OLD_ID" =~ ^[1-9][0-9]*$ && "$NEW_ID" =~ ^[1-9][0-9]*$ && "$OLD_ID" != "$NEW_ID" ]] || exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.ios-build.outputs.old }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/old
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.ios-build.outputs.new }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/new
+      - name: Verify the tested inputs and prepare the simulator
+        run: |
+          for rev in old new; do
+            (
+              cd "$RUNNER_TEMP/$rev"
+              shasum -a 256 -c "sim-$rev.tar.gz.sha256"
+              tar -xzf "sim-$rev.tar.gz"
+            )
+          done
+          command -v xcodegen || brew install --formula xcodegen
+          bun install --frozen-lockfile
+      - name: Exercise the installed pairing in a single simulator
+        env:
+          TEND_IOS_FAMILY: ${{ matrix.family }}
+        run: |
+          bash tooling/release/mobile-upgrade.sh ios "$RUNNER_TEMP/old/Tend.app" "$RUNNER_TEMP/new/Tend.app" "$CURRENT" "$VERSION"
+
   ready:
     name: Upgrade gate
-    needs: [package, linux, android, ios]
+    needs: [package, linux, android, ios, ios-device]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - name: Require every upgrade job to have passed
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'length == 4 and all(.[]; .result == "success")' <<<"$RESULTS"
+        run: jq -e 'length == 5 and all(.[]; .result == "success")' <<<"$RESULTS"
 
   mobile:
     name: Verify source and sign eligible phones
     needs: [plan, ready]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     uses: ./.github/workflows/phone-beta.yml
+    # Environment-only secrets still need a named binding across workflow_call.
+    secrets:
+      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+      IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+      IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+      IOS_WIDGET_PROVISION: ${{ secrets.IOS_WIDGET_PROVISION }}
+      IOS_SHARE_PROVISION: ${{ secrets.IOS_SHARE_PROVISION }}
     with:
       platform: ${{ needs.plan.outputs.apple == 'unsigned' && 'android' || 'both' }}
       build_number: ${{ needs.plan.outputs.number }}

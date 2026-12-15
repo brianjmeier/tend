@@ -1,6 +1,22 @@
 import XCTest
 
 final class EntryTests: XCTestCase {
+  func testSlowPairingAndTerminalOutcomes() {
+    var elapsed = 0.0
+    func board(after delay: TimeInterval, refused: Bool = false) -> BoardArrival {
+      elapsed = 0
+      return waitForBoard(now: { elapsed }, visibleWithin: {
+        elapsed += $0
+        return elapsed >= delay
+      }, refused: { refused })
+    }
+    XCTAssertEqual(board(after: 25), .visible)
+    XCTAssertEqual(board(after: 25, refused: true), .refused)
+    XCTAssertLessThan(elapsed, 15)
+    XCTAssertEqual(board(after: 120), .timedOut)
+    XCTAssertEqual(elapsed, 75)
+  }
+
   private let fixture = "tend://pair?relay=http%3A%2F%2F127.0.0.1%3A12345&route=local&code=ABCDEFG2&seal=test"
 
   func testOnlyTheExactDisplayedCodeMatches() throws {

@@ -29,7 +29,7 @@ test("upgrade jobs run for delivery or an explicit rehearsal, never on pull requ
 })
 
 test("all architecture, OS, real remote desktop, linked and phone tests block publication and TestFlight", () => {
-  for (const gate of ["package", "linux", "android", "ios", "signed-android", "remote", "sign", "mobile"]) {
+  for (const gate of ["package", "linux", "android", "ios", "ios-build", "ios-device", "signed-android", "remote", "sign", "mobile"]) {
     expect(lineage("testflight")).toContain(gate)
     expect(lineage("publish")).toContain(gate)
   }
@@ -41,7 +41,7 @@ test("all architecture, OS, real remote desktop, linked and phone tests block pu
   expect(runs("android")).toContain("android-upgrade.sh rehearse")
   expect(runs("android")).not.toContain("system-images;")
   expect(runs("signed-android")).toContain("system-images;android-35;google_apis;x86_64")
-  expect(runs("ios")).toContain("ios-upgrade.sh")
+  expect(runs("ios")).toContain("mobile-upgrade.sh ios")
   expect(jobs.mobile!.uses).toBe("./.github/workflows/phone-beta.yml")
   expect(runs("testflight")).toContain("--upload-app")
   expect(runs("publish")).toContain("make_latest=true")
@@ -49,6 +49,14 @@ test("all architecture, OS, real remote desktop, linked and phone tests block pu
   expect(runs("publish")).toContain("$DIGEST")
   expect(runs("testflight")).toContain("testflight.ts")
   expect(runs("publish")).toContain("upgrade.ts plan")
+})
+
+test("the release passes each protected phone secret by its exact name and nothing else", async () => {
+  const phone = Bun.YAML.parse(await Bun.file(root + "/.github/workflows/phone-beta.yml").text())
+  const names = ["ANDROID_KEYSTORE", "ANDROID_KEY_ALIAS", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_PASSWORD",
+    "IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD", "IOS_MOBILE_PROVISION", "IOS_WIDGET_PROVISION", "IOS_SHARE_PROVISION"]
+  expect(jobs.mobile?.secrets).toEqual(Object.fromEntries(names.map(key => [key, "${{ secrets." + key + " }}"])))
+  expect(phone.on.workflow_call.secrets).toEqual(Object.fromEntries(names.map(key => [key, { required: true }])))
 })
 
 test("credentials are scoped to protected jobs, signing and final promotion are separate", () => {
@@ -61,7 +69,8 @@ test("credentials are scoped to protected jobs, signing and final promotion are 
   }
   expect(jobs.sign?.environment).toBe("release")
   expect(jobs.mobile?.if).toContain("github.event_name == 'workflow_run'")
-  expect(jobs.ready?.needs?.sort()).toEqual(["android", "ios", "linux", "package"])
+  expect(jobs.ready?.needs?.sort()).toEqual(["android", "ios", "ios-device", "linux", "package"])
+  expect(runs("ready")).toContain("length == 5")
   expect(runs("sign")).toContain("notarize.sh")
   expect(runs("sign")).toContain("sign-desktop.sh")
   expect(runs("draft")).toContain("--draft")
@@ -111,8 +120,8 @@ test("the Linux matrix requires Arch x64 alongside all dual-architecture distrib
 })
 
 test("unsigned Apple builds stay distinct from OTA signing and TestFlight, including a failed delivery", async () => {
-  expect(runs("ios")).toContain("bash tooling/release/ios-unsigned.sh")
-  expect(runs("ios")).toContain("aarch64-apple-ios ")
+  expect(runs("ios-device")).toContain("bash tooling/release/ios-unsigned.sh")
+  expect(runs("ios-device")).toContain("aarch64-apple-ios")
   expect(runs("plan")).toContain("TEND_APPLE_DISTRIBUTION")
   expect(source).toContain("needs.plan.outputs.apple == 'unsigned' && 'android' || 'both'")
   expect(jobs.sign!.steps!.find(one => one.id === "notarize")!.if).toContain("needs.plan.outputs.apple == 'signed'")
@@ -166,11 +175,29 @@ test("each Apple family gets a separate runner and both must pass before any rel
   expect(apple.strategy?.matrix).toEqual({ family: ["iPhone", "iPad"] })
   expect(apple.strategy?.["fail-fast"]).toBe(false)
   expect(jobs.ready!.needs).toContain("ios")
-  const upgrade = apple.steps!.find(step => step.run?.includes("ios-upgrade.sh"))!
+  const upgrade = apple.steps!.find(step => step.run?.includes("mobile-upgrade.sh ios"))!
   expect(upgrade.env?.TEND_IOS_FAMILY).toBe("${{ matrix.family }}")
   expect(upgrade.if).toBeUndefined()
-  expect(apple.steps!.filter(step => step.run?.includes("ios-unsigned.sh")).map(step => step.if)).toEqual(["matrix.family == 'iPhone'"])
-  expect(apple.steps!.find(step => step.uses?.includes("actions/upload-artifact"))?.if).toContain("matrix.family == 'iPhone'")
+  expect(jobs["ios-device"]!.needs).toEqual(["plan"])
+  expect(jobs["ios-device"]!.strategy).toBeUndefined()
+  expect(jobs["ios-device"]!.steps!.find(step => step.uses?.includes("actions/upload-artifact"))?.if).toContain("github.event.repository.private")
+})
+
+test("both simulators consume the same two checked builds by artifact ID without recompiling either app", () => {
+  const build = jobs["ios-build"]!
+  expect(build.strategy?.matrix).toEqual({ revision: ["old", "new"] })
+  expect(build.needs).toEqual(["plan"])
+  expect(runs("ios-build")).toContain("prepare-source.sh")
+  expect(runs("ios-build")).toContain("ios-upgrade.sh")
+  expect(jobs.ios!.needs).toEqual(["plan", "ios-build"])
+  expect(runs("ios")).not.toMatch(/rustup|build:phone-sim|prepare-source/)
+  const pulls = jobs.ios!.steps!.filter(step => step.uses?.includes("actions/download-artifact"))
+  expect(pulls.map(step => step.with)).toEqual(["old", "new"].map(revision => expect.objectContaining({
+    "artifact-ids": "${{ needs.ios-build.outputs." + revision + " }}",
+    "merge-multiple": true,
+  })))
+  expect(runs("ios")).toContain("shasum -a 256 -c")
+  expect(runs("ios").indexOf("shasum -a 256 -c")).toBeLessThan(runs("ios").indexOf("tar -x"))
 })
 
 test("only release staging and promotion can write the source repository's releases", () => {

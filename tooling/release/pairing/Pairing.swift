@@ -117,7 +117,19 @@ final class PairingTests: XCTestCase {
     stage("offer-dismissed")
     let title = NSPredicate(format: "label CONTAINS[c] %@", "Amber Grove")
     let originalGarden = page.descendants(matching: .any).matching(title).firstMatch
-    XCTAssertTrue(originalGarden.waitForExistence(timeout: 15))
-    stage("original-board")
+    let retry = app.buttons["Pair"].firstMatch
+    switch waitForBoard(visibleWithin: { originalGarden.waitForExistence(timeout: $0) }, refused: {
+      // The manual form stays disabled while pairing and disappears on success.
+      retry.exists && retry.isEnabled
+    }) {
+    case .visible:
+      stage("original-board")
+    case .refused:
+      stage("pair-refused")
+      XCTFail("Pairing returned to the manual form")
+    case .timedOut:
+      stage("board-timeout")
+      XCTFail("The original board did not appear")
+    }
   }
 }
