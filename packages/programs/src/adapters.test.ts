@@ -37,10 +37,18 @@ test.each([...KINDS])("%s refuses the root as either launch folder, distinct fro
   const program = ADAPTERS[kind].make(made, { kind, name, machine: localMachine(), executable: `/bin/${kind}`, on: true })
   const plan = planIn(program, { program: name, credential: { kind: "own" }, model: null, effort: null }, "/tend")
   const signal = new AbortController().signal
-  const invalidFolder = { kind: "invalid", why: "the run's folder and the working folder are absolute paths free of `..`" } as const
-  expect(await program.launch({ ...plan, folder: "/" }, signal)).toEqual(invalidFolder)
-  expect(await program.launch({ ...plan, cwd: "/" }, signal)).toEqual(invalidFolder)
-  expect(await program.launch({ ...plan, folder: `${plan.cwd}/run` }, signal)).toEqual({ kind: "invalid", why: "the run's folder and the working folder overlap, and a launch clears its folder" })
+  expect(await program.launch({ ...plan, folder: "/" }, signal)).toEqual({
+    kind: "invalid",
+    why: "the run folder cannot be the root (/). Ask Home to check the assigned folders.",
+  })
+  expect(await program.launch({ ...plan, cwd: "/" }, signal)).toEqual({
+    kind: "invalid",
+    why: "the working folder cannot be the root (/). Ask Home to check the assigned folders.",
+  })
+  expect(await program.launch({ ...plan, folder: `${plan.cwd}/run` }, signal)).toEqual({
+    kind: "invalid",
+    why: "Tend clears the run folder at launch. The run and working folders must be separate, with neither inside the other. Ask Home to check the assigned folders.",
+  })
 })
 
 describe("a role that holds none of its program's own tools", () => {
