@@ -791,7 +791,7 @@ are preserved; project grouping does not reclassify those outcomes.
 
 ### Reports checked on 14 December 2026
 
-Through 22:04 UTC, 202 filings under 164 report keys across the two tables. Two filings on 0.1.81 followed revision 195: tests expecting a postgres session (UPK-554) and a missing-result warning while tests ran (UPK-555). On 0.1.82, a report of GitHub timeouts joins UPK-551. Four reports about the Lookout’s deadline are tracked separately in UPK-556.
+The two tables account for 205 filings under 164 report keys. Two filings on 0.1.81 followed revision 195: tests expecting a postgres session (UPK-554) and a missing-result warning while tests ran (UPK-555). On 0.1.82, a report of GitHub timeouts joins UPK-551. UPK-556 tracks four reports about the Lookout’s deadline on 0.1.82 and three repeats on 0.1.83.
 
 Revision 159 on 0.1.76 joins UPK-525. Revisions 160–175 on 0.1.77 and 0.1.78 account for UPK-541 to 546. On 0.1.78, revisions 176 and 180 are UPK-548 and UPK-547, the other filings through 183 join UPK-543, and 184 is UPK-550. On 0.1.79, revisions 185, 186, 191 and 193–195 are UPK-549, 187–189 and 192 are UPK-551 and 190 is UPK-552.
 
