@@ -6,7 +6,7 @@ import { githubSaidNo } from "../pr/landing"
 import { gardenRepository, readingAtHead } from "../pr/reviewing"
 import { alive } from "../pr/tender"
 import { clipped } from "../pr/train-graph"
-import { findingCodec, reviewedCodec, VERDICTS, type Finding, type Review, type Reviewed, type Verdict } from "../review/index"
+import { findingCodec, quoted, reviewedCodec, VERDICTS, type Finding, type Review, type Reviewed, type Verdict } from "../review/index"
 import { BACK_TO_DRAFT, builderEndedTrouble, CLOSED_LINE, DEQUEUED, DROP_SAYS, droppedWhy, ENDED_LINE, FLOW_NAME, FLOW_PROPOSED, FLOW_SAYS, githubNoReason, HANDED_BACK_WHY, HANDED_IN_AGAIN_WHY, HEAD_MOVED_WHY, landedLetter, landsByYouTrouble, leftOutName, MOVED_LINE, MOVED_SINCE_ASKED, NO_REVIEW_WAITS_WHY, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, otherBriefWords, otherPullWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, reviewerGoneTrouble, STEP_BACK_AFTER, STEP_BACK, CONTINUED_REVIEW, roundLine, reviewDirection, roundsKey, MERGE_SAYS, REVIEW_AGAIN_SAYS, START_SAYS, startedWhy, startingWords, STILL_DRAFT, TAKE_SAYS, tendedNowWhy, unknownWaitWords, waitClosedKey, waitClosedTrouble, waitedOnWords, waitLoopWords, waitsOnLine, type Unlanded } from "./words"
 
 export { BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_NAME, githubNoReason, landedLetter, landsByYouTrouble, leftOutName, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, otherBriefWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, reviewerGoneTrouble, STEP_BACK_AFTER, roundsKey, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords, waitLoopWords } from "./words"
@@ -190,8 +190,9 @@ const pullOf = async (tend: Tend, loop: Loop, hand: Hand | null): Promise<{ read
 
 const againstOf = (assigned: Assigned): string => {
   if (assigned.kind === "taken") return ""
-  if (assigned.findings.length === 0) return assigned.brief
-  return [assigned.brief, "", "The findings this change answers:", ...assigned.findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`)].join("\n")
+  const work = ["the assignment quoted below. Judge the change against it.", quoted(assigned.brief)]
+  if (assigned.findings.length === 0) return work.join("\n")
+  return [...work, "", "The findings this change answers:", ...assigned.findings.map((one) => quoted(`- ${one.path}:${one.line}: ${one.body}`))].join("\n")
 }
 
 const stillHandedIn = async (tend: Tend, loop: Loop, head: string, round: number): Promise<Answer | null> => {

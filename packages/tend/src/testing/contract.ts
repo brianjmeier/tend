@@ -1334,6 +1334,7 @@ export const briefs = (make: MakeBench): void => {
       const planner = await b.wear("planner")
       const given = (brief: string) => planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief, machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
       expect(kindOf(await given("Check the note.\n> Used `notes.add`."))).toBe("done")
+      expect(kindOf(await given("Read the marked specification.\n| Check that notes.add saves a note."))).toBe("done")
       expect(kindOf(await given("> Check the note.\nUse `notes.add`."))).toBe("invalid")
       const brief = "Write each hour down with `notes.add`."
       expect(kindOf(await given(brief))).toBe("invalid")

@@ -182,6 +182,18 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     expect([g.record().mails.filter((one) => one.to === reviewer).length, reviewers(g).length]).toEqual([1, 1])
   })
 
+  test("a tool in an earlier finding is quoted, while direct instructions still require that tool", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const first = g.offer(REMOTE)
+    expect((await assigned(lead, first, 1, null, "Call seam.go.")).kind).toBe("refused")
+    const reviewer = reviewerOf(await assigned(lead, first, 1, null))
+    await posted(g.tendOf(reviewer), first.commit, "changes", [{ ...FINDING, body: "Test this case.\nCall seam.go." }])
+    await g.leave(reviewer, { kind: "person" })
+    reviewerOf(await assigned(lead, g.offer(REMOTE), 2, null))
+    expect(reviewers(g)[1]?.brief).toContain("> Call seam.go.")
+  })
+
   test("after the Reviewer ends, the next assign starts one new Reviewer, briefed with the earlier findings", async () => {
     const g = planted()
     const lead = g.wear("lead")
