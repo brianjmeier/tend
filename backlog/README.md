@@ -39,7 +39,7 @@ Simplify in chunks over the whole tree, two refactors chosen by debate, and prop
 | [REV-06 — A plain deny under a reserved word or another shell stays a refusal](review-2026-12-04/issues/06-a-deny-under-a-reserved-word.md) | question | needs-info |
 | [REV-07 — What ssh, find's sh -c and parallel's arguments run is judged](review-2026-12-04/issues/07-what-ssh-and-a-shell-line-run.md) | bug | needs-triage |
 | [REV-08 — A PR train stays consistent under concurrent edits](review-2026-12-04/issues/08-the-train-under-concurrent-edits.md) | bug | needs-triage |
-| [REV-09 — Rollback prints every step it takes, so its last words are true](review-2026-12-04/issues/09-rollback-prints-every-step-it-takes.md) | bug | ready-for-agent |
+| [REV-09 — Rollback prints every step it takes, so its last words are true](review-2026-12-04/issues/09-rollback-prints-every-step-it-takes.md) | bug | done |
 | [REV-10 — Claude Code refuses the root as a Tendy's folder, as the other programs do](review-2026-12-04/issues/10-claude-codes-folder-is-never-the-root.md) | bug | ready-for-agent |
 | [REV-11 — install's remove says what it did when the agent will not stop](review-2026-12-04/issues/11-removing-says-what-it-did.md) | bug | ready-for-agent |
 | [REV-12 — The phone asks again when the door says busy](review-2026-12-04/issues/12-the-phone-asks-again-when-busy.md) | feature | needs-triage |
