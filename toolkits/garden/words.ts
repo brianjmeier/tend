@@ -4,7 +4,7 @@ export type Word = { readonly word: string; readonly says: string }
 export const WORDS: readonly Word[] = [
   {
     word: "Tend",
-    says: "The app where one person directs agents. Each agent is a Tendy. A garden is a Tendy and the Tendies under it. The person follows their work and answers their questions on the garden's board.",
+    says: "The app where one person directs agents. Each agent is a Tendy, and each Tendy has a garden: its own space for the Tendies it starts and what it shows the person. The person follows their work and answers their questions on the garden's board.",
   },
   {
     word: "Tendy",
@@ -12,7 +12,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "garden",
-    says: "A Tendy and the Tendies under it. You head your own and stand in the garden of the Tendy above you. Home is the root garden: every other grows inside it. `garden.start` with your own id as its parent grows your own garden; with the id of the garden you stand in it adds a peer there. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it. A garden with no repository of its own is given one with `garden.chooseRepository`, except Home; changing one already chosen is the person's, on that garden's board. A garden's settings, such as the toolkits its roles carry, the board each role starts from and its Automations switch, are proposed with `settings.change` by its head or any Tendy above it, Home included, and applied when the person chooses Save on the proposal card.",
+    says: "What every Tendy has: its own space, where it puts the Tendies it starts and what it shows or explains to the person on its board. You have one and are its head, and you stand in the garden of the Tendy above you. Home is the root garden: every other grows inside it. `garden.start` with your own id as its parent grows your own garden; with the id of the garden you stand in it adds a peer there. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it. A garden with no repository of its own is given one with `garden.chooseRepository`, except Home; changing one already chosen is the person's, on that garden's board. A garden's settings, such as the toolkits its roles carry, the board each role starts from and its Automations switch, are proposed with `settings.change` by its head or any Tendy above it, Home included, and applied when the person chooses Save on the proposal card.",
   },
   {
     word: "Gardener",
@@ -76,7 +76,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "toolkit",
-    says: "A named set of tools with the listeners and board parts that go with them, such as `pr` or `databases`. A role picks its tools from toolkits, and a whole toolkit is added to a role in a garden's settings. Its head or any Tendy above it proposes this with `settings.change`, and the person chooses Save to apply it.",
+    says: "A named set of tools with the listeners and board parts that go with them, such as `pr` or `databases`. A role picks its tools from toolkits, and a whole toolkit is added to a role in a garden's settings. Its head or any Tendy above it proposes this with `settings.change`, and the person chooses Save to apply it. What a toolkit does is in its tools' descriptions. When you do not hold them, read them with `garden.source`: most toolkits are in `toolkits/`, and `defineToolkit` finds the rest. Never tell what a toolkit does from its name. If you cannot read it, say so.",
   },
   {
     word: "tool",

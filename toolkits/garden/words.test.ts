@@ -28,9 +28,9 @@ const named = (text: string): readonly string[] => [...text.matchAll(/`([a-z][a-
 const TEXTS = [...WORDS.map((one) => one.says), garden.tools.about.says, PROCEDURES["tendies.start"].tool.says, PROCEDURES["machines.held"].tool.says, garden.tools.peers.says, messages.tools.mail.says]
 
 describe("the texts a Tendy reads about Tend", () => {
-  test("the Tend definition covers every agent and the garden it belongs to", () => {
+  test("the Tend definition covers every agent and the garden each one has", () => {
     expect(WORDS.find(({ word }) => word === "Tend")!.says).toContain("directs agents")
-    expect(WORDS.find(({ word }) => word === "Tend")!.says).toContain("Tendies under it")
+    expect(WORDS.find(({ word }) => word === "Tend")!.says).toContain("each Tendy has a garden")
   })
 
   test("garden says to name a Tendy one starts for its work, since its garden goes by that name", () => {
@@ -70,6 +70,11 @@ describe("the texts a Tendy reads about Tend", () => {
   test("garden.about says when to call it and that a tool it names may not be the caller's", () => {
     const says = garden.tools.about.says
     expect([says.startsWith("Explains one word of Tend: what it is, the tool for it, and what only the person does."), says.endsWith("It names tools as toolkit.tool: one that is not among your tools is not yours to call.")]).toEqual([true, true])
+  })
+
+  test("the toolkit word sends a Tendy to the source for what a toolkit does, and never to its name", () => {
+    const says = WORDS.find((one) => one.word === "toolkit")!.says
+    expect([says.includes("`garden.source`"), says.includes("`toolkits/`"), says.includes("`defineToolkit`"), says.endsWith("Never tell what a toolkit does from its name. If you cannot read it, say so.")]).toEqual([true, true, true, true])
   })
 
   test("the tool word ends on telling the person which tool stopped the work", () => {

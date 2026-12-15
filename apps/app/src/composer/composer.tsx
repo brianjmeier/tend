@@ -23,7 +23,7 @@ import { GlyphPress, glyphPressClass } from "../kit/glyph-press"
 
 export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>
 
-export type Route = { readonly program: string; readonly credential: PickedCredential | null; readonly model: string | null; readonly effort: string | null; readonly kind: string | null }
+export type Route = { readonly program: string; readonly credential: PickedCredential | null; readonly model: string | null; readonly effort: string | null; readonly ran: string | null; readonly kind: string | null }
 
 export type RouteShown =
   | { readonly kind: "chosen"; readonly route: Route }
@@ -253,7 +253,7 @@ const UNREAD_ROUTE = `${CHOOSE_ROUTE} Runs on an unknown program.`
 const sentence = (why: string): string => (/[.!?…]$/.test(why) ? why : `${why}.`)
 
 export const routeWords = (route: Omit<Route, "kind">): string => {
-  const model = route.model === null ? PROGRAMS_OWN_CHOICE : shortModel(route.model)
+  const model = route.model === null ? (route.ran === null ? PROGRAMS_OWN_CHOICE : `${route.ran} (${PROGRAMS_OWN_CHOICE})`) : shortModel(route.model)
   return [route.program, ...(route.credential === null ? [] : [standsOnWords(route.credential)]), model, ...(route.effort === null ? [] : [route.effort])].join(" · ")
 }
 
@@ -265,7 +265,8 @@ type Pressed = { readonly words: string; readonly kind: string | null; readonly 
 
 const drawnOf = (route: Route): Drawn => {
   const account = route.credential === null ? null : accountNamed(route.credential)
-  return route.model === null ? { account, model: PROGRAMS_OWN_CHOICE, short: OWN_CHOICE_SHORT, effort: route.effort } : { account, model: shortModel(route.model), short: null, effort: route.effort }
+  if (route.model !== null) return { account, model: shortModel(route.model), short: null, effort: route.effort }
+  return route.ran === null ? { account, model: PROGRAMS_OWN_CHOICE, short: OWN_CHOICE_SHORT, effort: route.effort } : { account, model: route.ran, short: null, effort: route.effort }
 }
 
 const pressedOf = (shown: RouteShown): Pressed => {

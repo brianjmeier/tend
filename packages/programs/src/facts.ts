@@ -1,4 +1,4 @@
-import type { Fact } from "../../protocol/src/index"
+import { MODEL_FACT, shortModel, type Fact } from "../../protocol/src/index"
 
 const compactNumber = (value: number): string => (Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, ""))
 
@@ -14,6 +14,8 @@ export const contextFact = (tokens: number, window: number | null): Fact => {
   const percent = window === null || window <= 0 ? "" : ` (${wholePercent((tokens / window) * 100)}%)`
   return { id: "context", label: "context", value: `${tokensOf(tokens)}${window === null ? "" : ` / ${tokensOf(window)}`}${percent}` }
 }
+
+export const modelFact = (model: string): Fact => ({ id: MODEL_FACT, label: "model", value: shortModel(model) })
 
 export const amountOf = (cost: number): string => (cost >= 10 ? cost.toFixed(0) : cost.toFixed(2))
 

@@ -1,4 +1,4 @@
-import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type After,
   type AskAnswer,
@@ -13,6 +13,7 @@ import {
   type Delivery as ProgramDelivery,
   type Mode,
   type ProgramEvent,
+  sameRoute,
   type Route,
   type Running,
   type TendyTurnEvent,
@@ -148,7 +149,7 @@ export type Pages = {
 export type Warning = { readonly window: string; readonly utilization: number }
 
 export type Conversations = {
-  facts(tendy: TendyId): readonly Fact[]
+  facts(tendy: TendyId, on: Route | null): readonly Fact[]
   widgets(tendy: TendyId): readonly ProgramWidget[]
   warning(tendy: TendyId): Warning | null
   open(tendy: TendyId, running: Running, can: Capabilities, limits: TurnLimits, on: Route): Conversation
@@ -326,6 +327,7 @@ type Owner = {
   readonly says: Map<SayId, Promise<Delivered>>
   readonly drafts: Serial
   facts: readonly Fact[]
+  saidOn: Route | null
   widgets: readonly ProgramWidget[]
   warning: (Warning & { readonly fresh: boolean }) | null
 }
@@ -1023,6 +1025,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     }
     if (event.kind === "facts" && event.facts.length > 0) {
       owner.facts = event.facts
+      owner.saidOn = on
       touched()
     }
     if (event.kind === "limit-warning") {
@@ -1514,7 +1517,7 @@ export const conversations = (
   const ownerOf = (tendy: TendyId): Owner => {
     const found = owners.get(tendy)
     if (found !== undefined) return found
-    const made: Owner = { run: serially(), current: null, started: null, transcript: transcript(world.files, world.clock, rowsAt(tendy), WHOLES_BYTES), says: new Map(), drafts: serially(), facts: [], widgets: [], warning: null }
+    const made: Owner = { run: serially(), current: null, started: null, transcript: transcript(world.files, world.clock, rowsAt(tendy), WHOLES_BYTES), says: new Map(), drafts: serially(), facts: [], saidOn: null, widgets: [], warning: null }
     owners.set(tendy, made)
     return made
   }
@@ -1581,7 +1584,11 @@ export const conversations = (
   }
 
   return {
-    facts: (tendy) => owners.get(tendy)?.facts ?? [],
+    facts: (tendy, on) => {
+      const owner = owners.get(tendy)
+      if (owner === undefined) return []
+      return on !== null && owner.saidOn !== null && sameRoute(owner.saidOn, on) ? owner.facts : owner.facts.filter((fact) => fact.id !== MODEL_FACT)
+    },
     widgets: (tendy) => owners.get(tendy)?.widgets ?? [],
     warning: (tendy) => {
       const warned = owners.get(tendy)?.warning ?? null
@@ -1624,6 +1631,7 @@ export const conversations = (
     startedOver: (tendy) => {
       const owner = ownerOf(tendy)
       owner.facts = []
+      owner.saidOn = null
       owner.widgets = []
       owner.warning = null
       return written(tendy, async (kept) => {
@@ -1671,6 +1679,7 @@ export const conversations = (
       })
       const owner = ownerOf(tendy)
       owner.facts = []
+      owner.saidOn = null
       owner.widgets = []
       owner.warning = null
       hub.reset(tendy)

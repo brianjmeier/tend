@@ -11,10 +11,11 @@ const { jobs } = workflow
 const runs = (name: string) => jobs[name]!.steps!.map((one) => one.run ?? "").join("\n")
 const lineage = (name: string): string[] => (jobs[name]!.needs ?? []).flatMap((one) => [one, ...lineage(one)])
 
-test("ordinary builds and a manual version tag use the same upgrade gates, only a new tag can release", () => {
-  expect(workflow.on.push).toEqual({ branches: ["main"] })
+test("upgrade jobs run for delivery or an explicit rehearsal, never on pull requests or branch pushes", () => {
+  expect(Object.keys(workflow.on).sort()).toEqual(["workflow_dispatch", "workflow_run"])
   expect(workflow.on.workflow_run).toEqual({ workflows: ["Request Tend release"], types: ["completed"] })
-  expect(Object.hasOwn(workflow.on, "pull_request")).toBe(true)
+  expect(workflow.on).not.toHaveProperty("pull_request")
+  expect(workflow.on).not.toHaveProperty("push")
   expect(workflow.permissions).toEqual({ contents: "read", actions: "read" })
   expect(workflow.concurrency["cancel-in-progress"]).toBe(false)
   expect(runs("plan")).toContain("protection.ts release")

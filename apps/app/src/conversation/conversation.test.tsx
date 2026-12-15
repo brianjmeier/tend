@@ -1004,6 +1004,9 @@ describe("the conversation region", () => {
     hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:null, effort: null } }
     show(fixture())
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · the program's own choice." })).toBeDefined()
+    hosted.current = { ...hosted.current, facts: [{ id: "model", label: "model", value: "claude-opus-9" }, { id: "cost", label: "cost", value: "$0.04" }] }
+    show(fixture())
+    expect((await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (the program's own choice)." })).querySelector("[data-route-model]")?.textContent).toBe("claude-opus-9")
     hosted.current = { ...HOSTING, runsOn: null }
     show(fixture())
     expect(await body().findByRole("button", { name: "Choose the program and model." })).toBeDefined()

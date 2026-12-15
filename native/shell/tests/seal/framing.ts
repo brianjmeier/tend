@@ -227,12 +227,12 @@ const spilled = (box: HTMLElement, where: string): readonly string[] =>
     return [...outside, ...over]
   })
 
-const LONGEST_ROUTE: Route = { program: "claude-code", credential: null, model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "claude-code" }
+const LONGEST_ROUTE: Route = { program: "claude-code", credential: null, model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", ran: null, kind: "claude-code" }
 
 const composing = (route: Route) =>
   createElement(ScrollContext.Provider, { value: browserScroll }, createElement(TimersContext.Provider, { value: timers }, createElement(Composer, { shared: null, platform: "mac", placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route: { kind: "chosen", route }, routing: { open: false, drops: (press) => press }, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, cards: [], onPutBack: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED, garden: { name: "Moss", tend: () => {}, start: () => {}, move: null, escStops: true } })))
 
-const STAND_IN_ROUTE: Route = { program: "pi-stand-in", credential: null, model: "plain", effort: null, kind: "pi" }
+const STAND_IN_ROUTE: Route = { program: "pi-stand-in", credential: null, model: "plain", effort: null, ran: null, kind: "pi" }
 
 const NARROW_COMPOSERS = [348, 240] as const
 

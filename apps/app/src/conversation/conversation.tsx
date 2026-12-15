@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, heldLimitWords, isLongMessage, longMessageFile, pointedLine, SayId, type Pointed, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
+import { COMPACTING, isImage, OWN_SIGN_IN, ranModelOf, untilWords, heldLimitWords, isLongMessage, longMessageFile, pointedLine, SayId, type Pointed, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { MoveGarden } from "../spawn/move"
@@ -84,7 +84,8 @@ import { starterOpener, useAbove } from "./above"
 import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
-import { NewHome, OpenTour, TakeTour } from "../first-home"
+import { NewHome } from "../first-home"
+import { SetupTour } from "../setup-tour"
 import { Banner } from "../kit/banner"
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away"
 import { machineSignInCalls } from "../reach/sign-in"
@@ -179,9 +180,9 @@ type Stepped = { readonly on: RunsOn; readonly effort: Effort }
 
 const keptOf = (hosting: Hosting): readonly KeptProgram[] => lastRead(hosting)?.programs ?? []
 
-const shownRoute = (on: RunsOn | null, kept: KeptProgram | null, stepped: Stepped | null): Route | null => {
+const shownRoute = (on: RunsOn | null, kept: KeptProgram | null, stepped: Stepped | null, ran: string | null): Route | null => {
   if (on === null) return null
-  const shown = { ...on, program: kept?.shown ?? on.program, kind: kept?.kind ?? null }
+  const shown = { ...on, program: kept?.shown ?? on.program, ran, kind: kept?.kind ?? null }
   return stepped === null || stepped.on !== on ? shown : { ...shown, effort: stepped.effort }
 }
 
@@ -611,7 +612,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const runsOn = runsOnOf(hosting)
   const kept = keptOf(hosting)
   const programOf: ProgramOf = (program) => kept.find((one) => one.name === program) ?? null
-  const route = shownRoute(runsOn, runsOn === null ? null : programOf(runsOn.program), stepped)
+  const route = shownRoute(runsOn, runsOn === null ? null : programOf(runsOn.program), stepped, ranModelOf(lastRead(hosting)?.facts ?? []))
 
   const lastPicks = useRef<Picks>(READING)
   const picksRead = useRef(0)
@@ -801,7 +802,6 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
   const cutOff = lastRead(hosting)?.continues ?? false
   const fresh = useContext(NewHome)
-  const tour = useContext(OpenTour)
   const firstTalk = fresh !== null && fresh.home === tendy.id && drawsTranscript === "shown"
   const invited = firstTalk && fresh.failure === null && transcript.kind === "read" && rows.length === 0 && !history.earlier && !working && open.length === 0 && asks.length === 0 && nothingOnTheWay && !lost
   const offered = offers.continueTurns && cutOff && !working && asks.length === 0 && boxAnswer === null && nothingOnTheWay
@@ -862,13 +862,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
           {firstTalk && fresh.failure !== null && rows.length === 0 ? (
             <Banner press={{ label: "Open settings", icon: "settings", onPress: () => onSettings(tendy.id) }}>{fresh.failure}</Banner>
           ) : null}
-          {invited ? (
-            <div className="min-h-0 overflow-y-auto px-5 pt-5">
-              <h2 className="m-0 font-hand text-[30px] leading-tight font-semibold text-ink">What would you like to work on?</h2>
-              <p className="mt-1 mb-0 text-body text-muted">Home is running with {fresh.program}. Ask Tendy to help you get started.</p>
-              {tour && <div className="mt-4"><TakeTour begin={tour} /></div>}
-            </div>
-          ) : null}
+          {invited ? <SetupTour client={client} data={data} home={tendy} onYours={focusMessage} onAsk={(words) => dispatch(words, "now", [], [])} /> : null}
           <WholesContext.Provider value={wholes}>
             <NotesContext.Provider value={notes}>
               <PlacesContext.Provider value={places}>
