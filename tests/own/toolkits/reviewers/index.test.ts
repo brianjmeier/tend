@@ -4,18 +4,60 @@ import { defineRole, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import github from "../../../../toolkits/github/index"
-import { answer, ok, signedIn, status, TEND } from "../../../../toolkits/github/fixtures"
+import { answer, drive, ends, ok, signedIn, status, TEND } from "../../../../toolkits/github/fixtures"
 import memory from "../../../../toolkits/memory/index"
 import pr from "../../../../toolkits/pr/index"
 import review from "../../../../toolkits/review/index"
 import { otherReviewWords } from "../../../../toolkits/review/index"
 import { commented } from "../../../../toolkits/garden/voice"
 import reviewers, { ALREADY_POSTED, AUTO_REVIEW, briefOf, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, LOOK_MS, NOT_OPEN, REVIEWER_ROLE, UNKEPT, WATCH } from "./index"
-import { asksForChanges, BOT, leadOn, leave, lettersTo, lookerOn, roundLetter, failing, headOf, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, refusal, REPOSITORY, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, ROLES, shownAt, shownWith, SIGNED_IN } from "./fixtures"
+import { localSettings, plantedWith, settingsFor, asksForChanges, BOT, leadOn, leave, lettersTo, lookerOn, roundLetter, failing, headOf, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, refusal, REPOSITORY, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, ROLES, shownAt, shownWith, SIGNED_IN } from "./fixtures"
 
 const briefAt = (g: Garden, brief: string, version: number, posted: string | null): boolean => [LINK, headOf(g, 7, version), briefOf(posted, false), "review.post"].every((part) => brief.includes(part))
 
 describe("reviewers, carried by the Lookout of a garden, reviews what others open in its repository", () => {
+  test("the watcher reads its own garden even when Home has watching and Auto Review off", async () => {
+    let watched = ""
+    const settings = settingsFor((garden, id, inherited) => {
+      const here = garden === watched && [WATCH, AUTO_REVIEW].includes(id) ? true : inherited
+      return { here, now: here }
+    })
+    const { g, head, lookStarting, starts } = plantedWith(false, "reviewers.desk", settings)
+    watched = idOf(head)
+    g.choose(WATCH, false)
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
+    expect(starts()).toHaveLength(1)
+  })
+
+  test("inheriting a watch does not start another watcher", async () => {
+    const settings = settingsFor((_garden, id, now) => ({ here: id === WATCH ? null : now, now }))
+    const { starts, lookStarting } = plantedWith(true, "reviewers.desk", settings)
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
+    expect(starts()).toHaveLength(0)
+  })
+
+  test("a stuck repository lookup keeps the pending review and recovers on the next look", async () => {
+    const { g, lookStarting, starts, living } = planted(true)
+    const first = opened(7, 1, KIM)
+    const second = opened(8, 1, KIM)
+    await lookStarting([first], [first])
+    const before = living()
+    expect(before).toHaveLength(1)
+    g.choose("repository", "/source")
+    const args = ["-C", "/source", "remote", "get-url", "origin"]
+    g.world.processes.scriptOnce("git", args, { kind: "runs" })
+    const { waited } = await drive(g, g.advance(LOOK_MS), 500, 15_000)
+    expect(waited).toBeGreaterThan(0)
+    expect(living()).toEqual(before)
+    g.world.processes.scriptArgs("git", args, ends(0, REPOSITORY))
+    await lookStarting([first], [])
+    expect(living()).toEqual(before)
+    g.choose("repository", REPOSITORY)
+    await lookStarting([first, second], [second])
+    expect(starts()).toHaveLength(2)
+    expect(living()).toContain(before[0]!)
+  })
+
   test("a Reviewer it starts leaves its review with review.post alone: its own call of pr.review or pr.reply is refused, and its brief names neither", async () => {
     const { g, as, starts } = await reviewerOn()
     const ref = { owner: "o", repo: "r", number: 7 }
@@ -166,7 +208,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
   })
 
   test("a Lookout whose Reviewer of a pull request another assigner also holds has ended counts its next round from its own reviews, not the other's", async () => {
-    const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory], roles: [leadOn("board.garden"), defineRole({ id: "other", tools: ["pr.assignReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }), ...ROLES] })
+    const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory, localSettings], roles: [leadOn("board.garden"), defineRole({ id: "other", tools: ["pr.assignReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }), ...ROLES] })
     signedIn(g.world.processes, "t0ken")
     g.choose("repository", REPOSITORY)
     g.choose(AUTO_REVIEW, true)

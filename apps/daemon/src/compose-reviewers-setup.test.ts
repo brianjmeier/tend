@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { TendyId, type Answer, type Json } from "../../../packages/protocol/src/index"
 import { NONE } from "../../../packages/programs/src/index"
 import { fakeSecretStore } from "./settings/fake"
-import { buildersWith, cleanupScratch, kindOfBody, listedOf, pressCard, rowsOf, rpc, rpcAnswer, sayOf, scratch, settingsCard, shedCode, tendyToken, until, type Builders } from "./test-support/compose-harness"
+import { buildersInWorld, buildersWith, cleanupScratch, firstData, GITHUB_SHED, githubStandIn, kindOfBody, listedOf, pressCard, rowsOf, rpc, rpcAnswer, sayOf, scratch, settingsCard, shedCode, startUnder, tendyToken, until, type Builders, type GitHubStandIn } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -12,8 +12,9 @@ const SET_UP = ["roles.carry", "roles.board", "automations", "reviewers.watch", 
 
 type Home = { readonly daemon: Builders; readonly call: (name: string, input: Json) => Promise<Answer> }
 
-const homeCarryingReviewers = async (): Promise<Home> => {
-  const daemon = await buildersWith(await scratch(), NONE, await shedCode(), fakeSecretStore())
+const homeCarryingReviewers = async (): Promise<Home> => carryingReviewers(await buildersWith(await scratch(), NONE, await shedCode(), fakeSecretStore()))
+
+const carryingReviewers = async (daemon: Builders): Promise<Home> => {
   await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "roles.carry", path: [], value: [{ role: "gardener", toolkit: "reviewers" }] })
   daemon.program.play([{ kind: "say", text: "hello" }])
   const said = await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.home, words: "set up reviews", id: sayOf("set up reviews"), goes: "now", files: [], pointed: [] })
@@ -71,6 +72,48 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
       ["reviewers.watch", true, true],
       ["reviewers.guardians", "show", true],
     ] as never)
+  })
+
+  test("one Gardener watches its own repository after five minutes while Home, its sibling and a child inheriting watch stay off", async () => {
+    const github: GitHubStandIn = { shown: null, asked: [], opened: [], tips: new Map(), merged: [] }
+    const daemon = await buildersInWorld(await scratch(), NONE, await shedCode(), fakeSecretStore(), (world) => githubStandIn(world, github))
+    try {
+      const home = await carryingReviewers(daemon)
+      const sibling = await startUnder(daemon, "gardener", daemon.home)
+      const enabled = await rpcAnswer(daemon, "settings.write", daemon.app, { tendy: daemon.home, id: "reviewers.watch", path: [], value: true })
+      expect(enabled.kind).toBe("done")
+      await home.call("reviewers.setUp", ANSWERS)
+      const garden = await gardenId(home)
+      const card = await settingsCard(daemon, daemon.home)
+      await pressCard(daemon, daemon.home, card.presses[0]!)
+      const write = async (tendy: TendyId, id: string, value: Json) => {
+        const written = await rpcAnswer(daemon, "settings.write", daemon.app, { tendy, id, path: [], value })
+        if (written.kind !== "done") throw new Error(JSON.stringify(written))
+      }
+      await write(garden, "repository", GITHUB_SHED)
+      await write(daemon.home, "reviewers.watch", false)
+      await write(daemon.home, "automations", "on")
+      const child = await startUnder(daemon, "gardener", garden)
+      const watchers = async () => {
+        const { data } = await firstData(daemon)
+        return [daemon.home, sibling, child, garden].map((id) => data.tendies.find((entry) => entry.id === id)?.holds?.listeners.find(({ of }) => of.kind === "toolkit" && of.toolkit === "reviewers" && of.id === "look"))
+      }
+      const ready = await until(watchers, (seen) => seen.every((listener) => listener !== undefined))
+      expect(ready.map((listener) => listener?.looked)).toEqual([null, null, null, null])
+      expect(github.asked).toEqual([])
+      daemon.clock.advance(5 * 60_000)
+      const looked = await until(watchers, (seen) => github.asked.length > 0 && seen.every((listener) => listener?.looked != null))
+      expect(looked.map((listener) => [listener?.looked != null, listener?.acted != null, listener?.failed])).toEqual([
+        [true, false, null],
+        [true, false, null],
+        [true, false, null],
+        [true, true, null],
+      ])
+      expect(github.asked).toEqual([{ owner: "o", name: "shed", after: null }])
+      expect(github.opened).toEqual([])
+    } finally {
+      await daemon.stop()
+    }
   })
 
   test("asked again once it is set up, it starts nothing and proposes nothing", async () => {

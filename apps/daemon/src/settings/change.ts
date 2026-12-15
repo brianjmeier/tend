@@ -413,6 +413,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const away = awayOn(garden)
     const listed = settings.listed(garden)
     if (away !== null && listed.some((one) => one.from.kind === "unheard")) return refused("unreachable", `unheard: ${nameOf(garden)}'s settings have not come from ${away} yet, so nothing was read: read them again in a moment`)
+    const exact = listed.find((one) => one.setting.id === input.find && one.setting.control.kind !== "secret")
+    if (exact !== undefined) return doneAll({ garden: nameOf(garden), find: input.find, settings: [rowOf(garden, exact, true)] })
     const found = await foundIn(changer, garden, listed)
     return input.find === null ? doneAll({ garden: nameOf(garden), sections: sectionsOf(found, options.machine) }) : foundAnswer(garden, input.find, found)
   }

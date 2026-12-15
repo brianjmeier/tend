@@ -10,7 +10,7 @@ import memory from "../../../../toolkits/memory/index"
 import pr from "../../../../toolkits/pr/index"
 import review from "../../../../toolkits/review/index"
 import type { Script } from "../../../../packages/world/src/fake"
-import { leave, asksForChanges, lettersTo, readerStarts, roundLetter, COMMENTS, FILES, headOf, idOf, KIM, LINK, leadOn, lookerOn, opened, refusal, REPOSITORY, REVIEWS, reviewsSent, ROLES, shownAt } from "./fixtures"
+import { localSettings, leave, asksForChanges, lettersTo, readerStarts, roundLetter, COMMENTS, FILES, headOf, idOf, KIM, LINK, leadOn, lookerOn, opened, refusal, REPOSITORY, REVIEWS, reviewsSent, ROLES, shownAt } from "./fixtures"
 import reviewers, { AUTO_REVIEW, CLOSED_ENDS, GUARDIANS, TAKE_MS, WATCH } from "./index"
 import { askedWords, HELD_FOR_THE_PERSON, POSTED_ENDS, endedFirstWords, guardsWords, hereWords, lostWords, noWorktreeWords, refusedRowWords, refusedStartWords, reviewedAbout, staleWords, LOOKOUT_ENDS, wouldGuardWords } from "./words"
 
@@ -44,7 +44,7 @@ const scripted = (g: Garden, one: Worktree): void => {
 }
 
 const plantedAs = async (guarding: Guarding, role: GuardianRole) => {
-  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory], roles: [leadOn("reviewers.desk"), ...ROLES, builder, bystander] })
+  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory, localSettings], roles: [leadOn("reviewers.desk"), ...ROLES, builder, bystander] })
   signedIn(g.world.processes, "t0ken")
   g.clone(REPOSITORY)
   g.choose(AUTO_REVIEW, true)

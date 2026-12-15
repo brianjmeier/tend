@@ -56,6 +56,14 @@ const settingIn = async (tend: Tend, garden: string, id: string): Promise<Read<r
   return read.kind === "refused" ? read : { kind: "read", value: read.value.filter((one) => one.id === id).map((one) => ({ id, now: one.now ?? null, here: one.here ?? null })) }
 }
 
+export const watchSetting = async (tend: Tend, garden: string, id: string): Promise<Setting> => {
+  const read = await settingIn(tend, garden, id)
+  if (read.kind === "refused") throw new Error(read.answer.kind === "refused" ? read.answer.refusal.why : `Could not read ${id} in this garden`)
+  const setting = read.value.find((one) => one.id === id)
+  if (setting === undefined) throw new Error(`No setting named ${id} in this garden`)
+  return setting
+}
+
 const settingsIn = async (tend: Tend, garden: string): Promise<Read<readonly Setting[]>> => {
   const settings: Setting[] = []
   for (const id of READ) {
@@ -81,7 +89,7 @@ const changesOf = (settings: readonly Setting[], guardians: string): readonly Js
   })
   const values = [{ id: "automations", value: "on" }, { id: "reviewers.watch", value: true }, { id: "reviewers.guardians", value: guardians }].flatMap(({ id, value }) => {
     const setting = at(id)
-    return same(setting.now, value) ? [] : [{ id, value, was: setting.here }]
+    return same(id === "reviewers.watch" ? setting.here : setting.now, value) ? [] : [{ id, value, was: setting.here }]
   })
   return [...lists, ...values]
 }

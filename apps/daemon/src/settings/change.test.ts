@@ -77,6 +77,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
   const hostings = new Map<string, Hosting>([[String(FERN), { kind: "away", machine: "devbox" as MachineId }]])
   let farHeard = true
   let farLate = false
+  let runReads = 0
   let machinesRead: Json = []
   const SPENT_ERRORS = Array.from({ length: 30 }, (_, at) => ({ status: 400 + at, words: `budget ${at} exceeded` }))
   const listedOf = (id: string, label: string, control: Control, value: Json, heading: string, chosen: boolean, from: From): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, control, value }, heading, chosen, from, above: { kind: "default" }, aboveValue: null, default: null, items: null, critical: null })
@@ -120,7 +121,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       },
       hereRefusal: async (_id: SettingId, value: Json) => (value === "/own/notes.md" ? "/own/notes.md is not a folder on local" : null),
       offered: (garden: TendyId) => ({ roles: [], toolkits: garden === FERN ? [{ id: "fern-kit", name: "Fern kit", needs: "Needs nothing beside it." }] : [{ id: "lamp", name: "Lamp", needs: "Needs nothing beside it." }], boards: [] }),
-      runs: { compose: async () => ({ kind: "composed", own: null, lines: [] }), read: async () => ({ runs: [], machines: machinesRead }), worded: async () => [], under: async () => [] },
+      runs: { compose: async () => ({ kind: "composed", own: null, lines: [] }), read: async () => { runReads++; return { runs: [], machines: machinesRead } }, worded: async () => [], under: async () => [] },
       writer: { doc, commit: async (change) => { change(doc()).forEach((value, key) => (value === null ? parts.delete(key) : parts.set(key, value))); return doc() } },
       proposed,
       handles: secretHandles(fakeWorld(0).world),
@@ -144,6 +145,13 @@ describe("a Tendy's set with a setting the question says as code or not in words
   test("a read with no search lists each setting by section, by id and label, and never a value, with this machine's own in a section of their own", async () => {
     const read = await changingOf(new Map()).read(tendy, { garden: HOME, find: null })
     expect(read).toEqual(doneAll({ garden: "Home", sections: [{ section: "Models", items: [{ id: "models.spent", label: "Errors that mean a key is spent" }] }, { section: "Tend", items: [{ id: "hours.limits", label: "Limits" }] }, { section: "Toolkits", items: [{ id: "lamp", label: "Lamp" }] }, { section: "This machine (local)", items: [{ id: "code.own", label: "Your folder of toolkits/ and roles/" }] }] }) as never)
+  })
+
+  test("an exact garden setting does not wait for machine and program discovery", async () => {
+    const before = runReads
+    const read = await changingOf(new Map()).read(tendy, { garden: HOME, find: "hours.limits" })
+    expect(read).toMatchObject({ kind: "done", done: { settings: [{ id: "hours.limits", now: 0 }] } })
+    expect(runReads).toBe(before)
   })
 
   test("a machine is found by its name and what its programs, models and accounts are called, never by the words its answer is written in", async () => {

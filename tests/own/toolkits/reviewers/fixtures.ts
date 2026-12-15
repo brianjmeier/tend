@@ -1,6 +1,6 @@
 import { expect } from "bun:test"
 
-import { defineRole, type Answer, type CommitId, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, doneAll, json, type Answer, type CommitId, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { RegionId } from "../../../../packages/protocol/src/index"
@@ -29,6 +29,29 @@ export const LINK = "https://github.com/o/r/pull/7"
 export const REPOSITORY = "https://github.com/o/r"
 
 export const ROLES = [lookoutReviewer, draftChecker]
+
+export const settingsFor = (override: (garden: string, id: string, inherited: Json) => { here: Json; now: Json }) => defineToolkit({
+  id: "settings",
+  name: "Settings",
+  needs: "The test's settings.",
+  settings: [], secrets: [],
+  tools: {
+    read: {
+      says: "Read the requested garden setting.",
+      input: { garden: "string", find: "string" },
+      onlyReads: true,
+      call: async (tend, { garden, find }) => {
+        const current = tend.setting(find, json)
+        if (current.kind !== "value") return current
+        return doneAll({ settings: [{ id: find, ...override(garden, find, current.value) }] })
+      },
+    },
+  },
+  listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [],
+  ended: async () => {},
+})
+
+export const localSettings = settingsFor((_garden, _id, now) => ({ here: now, now }))
 
 const offered = new WeakMap<Garden, Map<string, CommitId>>()
 
@@ -116,8 +139,10 @@ export const lookerOn = (g: Garden) => {
   return { queue, look, lookStarting, lookAnswering, detailed, starts, living, said }
 }
 
-export const plantedOn = (auto: boolean, board: string) => {
-  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory], roles: [leadOn(board), ...ROLES] })
+export const plantedOn = (auto: boolean, board: string) => plantedWith(auto, board, localSettings)
+
+export const plantedWith = (auto: boolean, board: string, settings: typeof localSettings) => {
+  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory, settings], roles: [leadOn(board), ...ROLES] })
   signedIn(g.world.processes, "t0ken")
   g.choose("repository", REPOSITORY)
   g.choose(AUTO_REVIEW, auto)

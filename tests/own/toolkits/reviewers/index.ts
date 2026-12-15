@@ -7,7 +7,7 @@ import { linesOf, splitReview, VERDICTS, wordsWith, type Patch, type Split, type
 import { claimOf, eligibleOf, guard, guardianOf, hereOf, isSameRepository, refusedOf, repositoryIn, seen, takenOf, waitedOn, type At, type Guard, type Head, type Known, type Pick, type Repository, type Seen, type Waiting } from "./guardians"
 import { CLEARED, draftCard, heldCard, hold, isHeld, REASONS, reviewBoard, type HeldDraft, type HeldStanding, type Hold, type Settled } from "./hold"
 import { asksOf, facts, intakeOf, isBot, roundAt, shape, type Facts, type Intake } from "./intake"
-import { choicesOf, setUpOf, tearDownOf } from "./setup"
+import { choicesOf, setUpOf, tearDownOf, watchSetting } from "./setup"
 import { HELD_FOR_THE_PERSON, lostWords, refusedStartWords, reviewedAbout, unlistedWords, unseenWords, LOOKOUT_ENDS, ADR_WHY, ALREADY_POSTED, BEING_POSTED, RECORD_GONE, APPROVAL_KEPT, APPROVAL_ALREADY_KEPT, HELD_AGAIN, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, POSTED_ENDS, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, UNKNOWN_WHY, waitLetter, waitsWords, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, unmovedWords, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, TAKEN_OFF_BY_THE_PERSON, UNKEPT, allDroppedLetter, BEING_CHECKED, CHECKED_BEFORE, CHECKED_FIRST, CHECKING_OVER, CHECKER_FIRST, checkerBrief, draftHeldWords, NOTHING_DRAFTED, NOTHING_TO_CHECK, notPostedLetter, notShownWords, ONE_SENTENCE, ONLY_THE_PERSON_POSTS, unchangedLineWords, unchangedPathWords, unstartedWhy } from "./words"
 
 export { ALREADY_POSTED, BEING_POSTED, ADR_WHY, NOTHING_HELD, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, APPROVAL_KEPT, APPROVAL_ALREADY_KEPT, ASK_INSTEAD, POST_ASKS, AUTO_OFF, NOT_WANTED, briefOf, CLEAR_LETTER, waitLetter, waitsWords, CLOSER_LOOK, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
@@ -157,22 +157,38 @@ const isOwnedBy = (tendy: string): ((key: string) => boolean) => {
   return (key) => prefixes.some((prefix) => key.startsWith(prefix)) || key === guardsKey(tendy)
 }
 
-const originOf = async (tend: Tend, folder: string): Promise<Repository | null> => {
+const originOf = async (tend: Tend, folder: string): Promise<Repository | "delayed" | null> => {
   const env = PASSED.flatMap((name) => {
     const value = tend.world.env.var(name)
     return value === null ? [] : [[name, value] as const]
   })
-  const output = await tend.world.processes.run({ program: "git", args: ["-C", folder, "remote", "get-url", "origin"], cwd: folder, env, stdin: new Uint8Array() }, tend.signal)
-  return succeeded(output) ? repositoryIn(new TextDecoder().decode(output.stdout)) : null
+  const limit = new AbortController()
+  const timer = tend.world.clock.setTimeout(() => limit.abort(), 10_000)
+  try {
+    const signal = AbortSignal.any([tend.signal, limit.signal])
+    const output = await tend.world.processes.run({ program: "git", args: ["-C", folder, "remote", "get-url", "origin"], cwd: folder, env, stdin: new Uint8Array() }, signal)
+    if (limit.signal.aborted) return "delayed"
+    return succeeded(output) ? repositoryIn(new TextDecoder().decode(output.stdout)) : null
+  } catch (error) {
+    if (limit.signal.aborted) return "delayed"
+    throw error
+  } finally {
+    tend.world.clock.clearTimeout(timer)
+  }
 }
 
 type Chosen = { readonly kind: "none" } | { readonly kind: "repository"; readonly repository: Repository } | { readonly kind: "unnamed"; readonly chosen: string }
 
 const chosenOf = async (tend: Tend): Promise<Chosen> => {
   const read = tend.setting(REPOSITORY, text)
-  const chosen = read.kind === "value" ? read.value.trim() : ""
+  return chosenRepository(tend, read.kind === "value" ? read.value : null)
+}
+
+const chosenRepository = async (tend: Tend, value: Json): Promise<Chosen> => {
+  const chosen = typeof value === "string" ? value.trim() : ""
   if (chosen === "") return { kind: "none" }
   const repository = repositoryIn(chosen) ?? (await originOf(tend, chosen))
+  if (repository === "delayed") return { kind: "none" }
   return repository === null ? { kind: "unnamed", chosen } : { kind: "repository", repository }
 }
 
@@ -220,15 +236,12 @@ const changedAuthors = (now: Json | null, change: (was: Authors) => Authors): Js
   return read.kind === "decoded" ? change(read.value) : now
 }
 
-const isOn = (tend: Tend, id: typeof AUTO_REVIEW | typeof WATCH): boolean => {
-  const read = tend.setting(id, flag)
+const autoReview = (tend: Tend): boolean => {
+  const read = tend.setting(AUTO_REVIEW, flag)
   return read.kind === "value" && read.value
 }
 
-const guardingOf = (tend: Tend): Guarding => {
-  const read = tend.setting(GUARDIANS, words<Guarding>(GUARDING))
-  return read.kind === "value" ? read.value : "off"
-}
+const guardingOf = (value: Json): Guarding => decodedOr(words<Guarding>(GUARDING), value, "off")
 
 type Lookout = { readonly auto: boolean; readonly repository: Repository | null }
 
@@ -238,7 +251,7 @@ const keptAuto = async (tend: Tend, lookout: string): Promise<boolean> => (await
 const lookoutOf = async (tend: Tend, lookout: string, reviewer: string): Promise<Lookout> => {
   if (isStartedBy(tend, reviewer, lookout)) {
     const chosen = await chosenOf(tend)
-    return { auto: isOn(tend, AUTO_REVIEW), repository: chosen.kind === "repository" ? chosen.repository : null }
+    return { auto: autoReview(tend), repository: chosen.kind === "repository" ? chosen.repository : null }
   }
   const seenThere = await snapshotOf(tend, lookout)
   return { auto: await keptAuto(tend, lookout), repository: seenThere === null ? null : repositoryOf(seenThere) }
@@ -637,15 +650,20 @@ const firstRefused = (answers: readonly Answer[]): Outcome => {
   return failed === undefined ? SETTLED : outcomeOf(failed)
 }
 
-const looking = async (tend: Tend): Promise<Chosen | null> => {
-  if (watcherOf(tend) === null || !isOn(tend, WATCH)) return null
-  const chosen = await chosenOf(tend)
-  return chosen.kind === "none" ? null : chosen
+type Watching = { readonly chosen: Exclude<Chosen, { kind: "none" }>; readonly guarding: Guarding; readonly automatic: boolean }
+
+const looking = async (tend: Tend): Promise<Watching | null> => {
+  const me = watcherOf(tend)
+  if (me === null || (await watchSetting(tend, me, WATCH)).here !== true) return null
+  const [repo, mode, approval] = await Promise.all([watchSetting(tend, me, REPOSITORY), watchSetting(tend, me, GUARDIANS), watchSetting(tend, me, AUTO_REVIEW)])
+  const chosen = await chosenRepository(tend, repo.now)
+  if (chosen.kind === "none") return null
+  return { chosen, guarding: guardingOf(mode.now), automatic: approval.now === true }
 }
 
-const lookThen = async (tend: Tend, chosen: Chosen): Promise<Outcome> => {
+const lookThen = async (tend: Tend, { chosen, guarding, automatic }: Watching): Promise<Outcome> => {
   const me = whoOf(tend)
-  if (me === null || chosen.kind === "none") return SETTLED
+  if (me === null) return SETTLED
   if (chosen.kind === "unnamed") return outcomeOf(refused("invalid", noRepositoryWords(chosen.chosen)))
   const repository = chosen.repository
   const read = valueOf(await tend.call("github.pulls", repository), "items", list(json))
@@ -666,10 +684,10 @@ const lookThen = async (tend: Tend, chosen: Chosen): Promise<Outcome> => {
     }),
   )
   if (noted.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
-  const auto = isOn(tend, AUTO_REVIEW)
+  const auto = automatic && (await watchSetting(tend, me, AUTO_REVIEW)).now === true
   const keptAutoNow = await tend.store.put(autoKey(me), auto)
   if (keptAutoNow.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
-  const look: Look = { me, repository, guarding: guardingOf(tend), authors: seenAuthors.now, seeing: readOnce(() => readSeeing(tend)), taking: readOnce(() => takingNow(tend)) }
+  const look: Look = { me, repository, guarding, authors: seenAuthors.now, seeing: readOnce(() => readSeeing(tend)), taking: readOnce(() => takingNow(tend)) }
   const reviewing = await inOrder(shown, (one) => taken(tend, look, one, auto))
   const keys = await tend.store.keys()
   const records = `${me}/`.toLowerCase()
@@ -1235,10 +1253,10 @@ const pullsOf = async (tend: Tend): Promise<Json> => {
   await refusedLook(tend, garden)
   const seen = await snapshotOf(tend, garden)
   const repository = seen === null ? null : repositoryOf(seen)
-  if (seen === null || repository === null) return boardOf("this garden's repository", isOn(tend, AUTO_REVIEW), [])
+  if (seen === null || repository === null) return boardOf("this garden's repository", autoReview(tend), [])
   const roster = tend.roster()
   const isAlive = (tendy: string): boolean => getTendy(roster, tendy as TendyId) !== null
-  return boardOf(seen.repository, isOn(tend, AUTO_REVIEW), await Promise.all(seen.pulls.map((one) => standingOf(tend, isAlive, garden, repository, one))))
+  return boardOf(seen.repository, autoReview(tend), await Promise.all(seen.pulls.map((one) => standingOf(tend, isAlive, garden, repository, one))))
 }
 
 const startOf = async (tend: Tend, input: { readonly pullRequest: string }): Promise<Answer> => {

@@ -647,9 +647,12 @@ export type Builders = Restarting & { readonly home: TendyId; readonly builder: 
 export const buildersAtHome = async (): Promise<Builders> => buildersIn(await scratch(), NONE)
 export const buildersIn = async (under: string, can: Capabilities): Promise<Builders> => buildersOn(under, can, await realRolesCode())
 export const buildersOn = (under: string, can: Capabilities, code: string): Promise<Builders> => buildersWith(under, can, code, fakeSecretStore())
-export const postedOn = async (under: string, home: string, clock: ManualClock, can: Capabilities, code: string, secrets: SecretStore): Promise<Restarting> => {
+export const postedOn = (under: string, home: string, clock: ManualClock, can: Capabilities, code: string, secrets: SecretStore): Promise<Restarting> =>
+  postedInWorld(under, home, clock, can, code, secrets, (world) => world)
+
+const postedInWorld = async (under: string, home: string, clock: ManualClock, can: Capabilities, code: string, secrets: SecretStore, shape: (world: World) => World): Promise<Restarting> => {
   const reports: string[] = []
-  const world = { ...helperStandIn(realWorld()), clock }
+  const world = shape({ ...helperStandIn(realWorld()), clock })
   const runtime = createDaemonRuntime()
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), can, world)
   const repo = fakeRepo()
@@ -663,11 +666,12 @@ export const postedOn = async (under: string, home: string, clock: ManualClock, 
   const stop = (): Promise<void> => runtime.dispose()
   return yolo({ under, socket: opened.socket, app, program, code: "", clock, reports, stop, restart: async () => {
     await stop()
-    return postedOn(under, home, clock, can, code, secrets)
+    return postedInWorld(under, home, clock, can, code, secrets, shape)
   } })
 }
-export const buildersWith = async (under: string, can: Capabilities, code: string, secrets: SecretStore): Promise<Builders> => {
-  const daemon = await postedOn(under, await scratch(), manualClock(FAKE_START), can, code, secrets)
+export const buildersWith = (under: string, can: Capabilities, code: string, secrets: SecretStore): Promise<Builders> => buildersInWorld(under, can, code, secrets, (world) => world)
+export const buildersInWorld = async (under: string, can: Capabilities, code: string, secrets: SecretStore, shape: (world: World) => World): Promise<Builders> => {
+  const daemon = await postedInWorld(under, await scratch(), manualClock(FAKE_START), can, code, secrets, shape)
   const home = await homeOf(daemon)
   for (const [id, value] of [["gate.safety", "yolo"], ["repository", SHELF]] as const) {
     const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
@@ -1644,6 +1648,7 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
       if (asked.query.includes("branch: ref(qualifiedName:")) return githubAnswer({ data: handedInLook(github, asked.variables as { readonly head: string }) })
       if (asked.query.includes("pullRequests(headRefName:")) return githubAnswer({ data: lookFor(github, asked.variables as { readonly head: string; readonly headRef: string; readonly baseRef: string }) })
       github.asked.push(asked.variables)
+      if (asked.query.includes("pullRequests(states: OPEN")) return githubAnswer({ data: { rateLimit: RATE, repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } })
       const data = { rateLimit: RATE, viewer: { login: "tend-agent" }, repository: { defaultBranchRef: { name: "main" }, pullRequest: github.shown } }
       return githubAnswer({ data })
     },
