@@ -24,6 +24,15 @@ describe("a page read for the phone", () => {
     expect(onTheWire(body)).toEqual({ kind: "decoded", value: expected })
   })
 
+  test.each([
+    ["a script quoting a template end tag", `<template><script>const demo = '</template><title>'</script></template>`],
+    ["a self-closing SVG", "<svg/>"],
+    ["a self-closing MathML element", "<math/>"],
+  ])("only the document title crosses after %s", (_, before) => {
+    const body: PageBody = { kind: "scripted", html: `${before}<title>Seed plan</title>`, presses: [], tells: false }
+    expect(onTheWire(body)).toEqual({ kind: "decoded", value: { kind: "notCrossed", revision: 3, title: "Seed plan" } })
+  })
+
   test("a drawing's SVG label is not the title of an untitled page", () => {
     const body: PageBody = { kind: "scripted", html: "<svg><title>One bean</title></svg>", presses: [], tells: false }
     expect(onTheWire(body)).toEqual({ kind: "decoded", value: { kind: "notCrossed", revision: 3, title: "" } })
