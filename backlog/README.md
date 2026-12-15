@@ -1889,7 +1889,7 @@ Fable 5.1 High builds the frontend, with Opus 5 High availability fallback.
 | [SS-02 — Highlight and comment on diffs](session-sheets/issues/02-diff-review.md) | task | ready-for-agent |
 | [SS-03 — Show and inspect browser pages beside a session](session-sheets/issues/03-browser-sheets.md) | task | ready-for-agent |
 | [SS-04 — Write code and discuss it through the board](session-sheets/issues/04-human-code-contributions.md) | task | ready-for-agent |
-| [SS-05 — Teach and verify visual pairing through agent skills](session-sheets/issues/05-visual-pairing-skills.md) | task | needs-triage |
+| [SS-05 — Teach and verify visual pairing through agent skills](session-sheets/issues/05-visual-pairing-skills.md) | task | needs-info |
 
 ## The Worker desk
 

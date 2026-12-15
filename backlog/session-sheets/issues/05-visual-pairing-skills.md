@@ -1,9 +1,10 @@
 # SS-05 — Teach and verify visual pairing through agent skills
 
 ID: SS-05
-Status: needs-triage
+Status: needs-info
 Created: 2026-09-09
 Type: task
+Project: session-sheets
 Priority: unprioritized
 Blocked by: [CFG-03](../../configuration/issues/03-user-owned-guidance.md), SS-01–04 and WB-04–05 for final integrated verification; incremental guidance starts with each primitive
 Spec: [Feature context](../spec.md)
@@ -39,7 +40,7 @@ Ship discoverable agent skills that help the human and agent pair through the bo
 
 ## Open questions / prerequisites
 
-Develop guidance with each SS-01–04/WB-04–05 slice and distribute it through CFG-03. Pi is the supported program in this delivery. Test the five-step motivation scenario with actually loaded guidance, scoring exact references, preserved human focus, correct response to human code and whether feedback changes the next proposal. Final completion requires every interaction path. Tools come from context actions; skills neither add permissions nor create automatic workflow authority.
+Develop guidance alongside SS-01–04 and WB-04–05. Use the role and toolkit skills described in [What a Tendy reads](../../../docs/agents/guidance.md). Keep the pairing preference replaceable (CFG-03). A skill grants no tools. The [completion proof](../../success.md#ticket-completion-map) calls for a real Pi session, not a Pi-only feature.
 
 ## Design reference and collaboration
 
@@ -84,3 +85,11 @@ Needs Brian:
 Still waits on: CFG-03, SS-01, SS-02, SS-03, SS-04, WB-04, WB-05.
 
 Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+### 15 December 2026 — What is missing
+
+The shipped `visual-kit` skill already teaches board composition. `bun run guidance` lists it for roles that pick `board.note` or `board.describe`. Pointing at an element of a board page is not proof of picking an element in a live browser or referring to an exact revision of code the person just wrote.
+
+Before the integrated trial, identify the working, user-selectable skill and the calls on main that carry those browser and file references beside the board. Record the supporting tickets or commits here. Until those paths exist, keep the guidance for each available action with that action.
+
+All five steps in [the demonstration](../motivation.md#demonstration-that-proves-the-goal) must pass. Record the exact references at each handoff, whether focus stayed with the person, and the change the Tendy made in response to the person’s code. A lost reference, stolen focus or an ignored contribution fails that step even if the tool succeeded.

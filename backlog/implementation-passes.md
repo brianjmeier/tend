@@ -221,7 +221,7 @@ Readiness describes the brief, not completion. Dependencies still govern start.
 | [SS-02](session-sheets/issues/02-diff-review.md) | 2 · shared references / surfaces | ready-for-agent | SS-01 |
 | [SS-03](session-sheets/issues/03-browser-sheets.md) | 0 → 2 · shared references / surfaces | ready-for-agent | none |
 | [SS-04](session-sheets/issues/04-human-code-contributions.md) | 0 → 2 · shared references / surfaces | ready-for-agent | SS-01 |
-| [SS-05](session-sheets/issues/05-visual-pairing-skills.md) | 2 → 4 · shared references / surfaces | needs-triage | CFG-03 |
+| [SS-05](session-sheets/issues/05-visual-pairing-skills.md) | 2 → 4 · shared references / surfaces | needs-info | CFG-03; SS-01–04 and WB-04–05 for the integrated trial |
 | [TEL-01](telemetry/issues/01-contract-and-traced-interaction.md) | 1 · runtime/configuration | ready-for-agent | EFF-01 |
 | [TEL-02](telemetry/issues/02-resource-and-lifecycle-signals.md) | 1 · runtime/configuration | ready-for-agent | TEL-01 |
 | [TEL-03](telemetry/issues/03-configurable-capture-and-inspection.md) | 1 · runtime/configuration | ready-for-agent | TEL-01 |
