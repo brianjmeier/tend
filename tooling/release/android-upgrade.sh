@@ -20,10 +20,8 @@ if [[ "$1" == signed ]]; then
     cp ".cache/tend/phone/android/Tend-$OLD_NUMBER.apk" "$rehearsal/old.apk"
   fi
   cp "$RUNNER_TEMP/phone-android/Tend-$BUILD_NUMBER.apk" "$rehearsal/new.apk"
-  for build in old new; do
-    cert=$("$tools/apksigner" verify --print-certs "$rehearsal/$build.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-    [[ "$cert" == "$(printf '%s' "$ANDROID_CERT_SHA256" | tr 'A-F' 'a-f')" && -n "$cert" ]] || exit 1
-  done
+  bash tooling/release/verify-apk.sh "$rehearsal/old.apk" "$CURRENT" "$OLD_NUMBER"
+  bash tooling/release/verify-apk.sh "$rehearsal/new.apk" "$VERSION" "$BUILD_NUMBER"
 elif [[ "$1" == rehearse ]]; then
   : "${BASE_DIR:?}"
   keytool -genkeypair -keystore "$rehearsal/key.jks" -storepass disposable -keypass disposable -keyalg RSA -alias ci -dname "CN=Tend upgrade test" -validity 1

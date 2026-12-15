@@ -4,6 +4,13 @@ run-name: Phone beta ${{ inputs.platform }} ${{ inputs.build_number }}
 
 on:
   workflow_call:
+    outputs:
+      apk:
+        description: Artifact ID of the signed Android build
+        value: ${{ jobs.phone-android.outputs.artifact }}
+      ipa:
+        description: Artifact ID of the signed iOS build
+        value: ${{ jobs.phone-ios.outputs.artifact }}
     inputs:
       platform: { required: true, type: string }
       build_number: { required: true, type: string }
@@ -65,6 +72,7 @@ jobs:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.bundle.outputs.digest }}
+      version: ${{ steps.bundle.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,6 +105,7 @@ jobs:
       - run: bash tooling/release/build-apk.sh "$BUILD_NUMBER"
       - id: bundle
         run: |
+          bun -e 'import { VERSION_PIN } from "./packages/world/src/install"; console.log("version=" + VERSION_PIN)' >> "$GITHUB_OUTPUT"
           apk=.cache/tend/phone/android/unsigned.apk
           [[ -s "$apk" && ! -L "$apk" ]] || exit 1
           cp "$apk" "$RUNNER_TEMP/unsigned.apk"
@@ -113,7 +122,11 @@ jobs:
   phone-android:
     needs: android
     runs-on: ubuntu-24.04
+    outputs:
+      artifact: ${{ steps.signed.outputs.artifact-id }}
     environment: phone-android
+    env:
+      VERSION: ${{ needs.android.outputs.version }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -147,7 +160,8 @@ jobs:
           mkdir "$out"
           cp ".cache/tend/phone/android/Tend-$BUILD_NUMBER.apk" ".cache/tend/phone/android/Tend-$BUILD_NUMBER.apk.sha256" "$out/"
           (cd "$out" && shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256")
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: signed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tend-android-${{ inputs.build_number }}
           path: ${{ runner.temp }}/phone-android/
@@ -159,6 +173,8 @@ jobs:
     needs: verify
     if: inputs.platform == 'ios' || inputs.platform == 'both'
     runs-on: macos-26
+    outputs:
+      artifact: ${{ steps.signed.outputs.artifact-id }}
     environment: phone-ios
     timeout-minutes: 90
     env:
@@ -196,7 +212,8 @@ jobs:
           mkdir "$out"
           cp "$ipa" "$out/Tend-$BUILD_NUMBER.ipa"
           (cd "$out" && shasum -a 256 "Tend-$BUILD_NUMBER.ipa" > "Tend-$BUILD_NUMBER.ipa.sha256" && shasum -a 256 -c "Tend-$BUILD_NUMBER.ipa.sha256")
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: signed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tend-ios-${{ inputs.build_number }}
           path: ${{ runner.temp }}/phone-ios/

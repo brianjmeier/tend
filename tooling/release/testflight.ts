@@ -4,6 +4,10 @@ import { readFileSync } from "node:fs"
 type Build = { readonly attributes: { readonly processingState: string; readonly expired: boolean; readonly version: string } }
 type Find = () => Promise<readonly Build[]>
 
+export const requireUnusedBuild = async (number: string, find: Find) => {
+  if ((await find()).length !== 0) throw new Error("TestFlight already has build " + number + ". Review the previous upload before retrying.")
+}
+
 export const waitForTestFlight = async (number: string, find: Find, sleep: () => Promise<void>) => {
   for (let attempt = 0; attempt < 60; attempt++) {
     const builds = await find()
@@ -33,6 +37,8 @@ const token = (key: string, now: number) => {
 }
 
 if (import.meta.main) {
+  const mode = process.argv[2]
+  if (mode !== "check" && mode !== "wait") throw new Error("Expected check or wait")
   const key = readFileSync(needed("ASC_KEY_PATH"), "utf8")
   const number = needed("BUILD_NUMBER")
   const bundle = JSON.parse(readFileSync("native/shell/tauri.conf.json", "utf8")).identifier
@@ -47,6 +53,10 @@ if (import.meta.main) {
   const apps = await request("apps", { "filter[bundleId]": bundle })
   if (apps.length !== 1 || apps[0].attributes.bundleId !== bundle) throw new Error("Expected one App Store Connect app for " + bundle)
   const filters = { "filter[app]": apps[0].id, "filter[version]": number, "filter[preReleaseVersion.version]": needed("VERSION"), "filter[preReleaseVersion.platform]": "IOS" }
-  await waitForTestFlight(number, () => request("builds", filters), () => Bun.sleep(30000))
-  console.log("TestFlight processed build " + number)
+  const find = () => request("builds", filters)
+  if (mode === "check") await requireUnusedBuild(number, find)
+  else {
+    await waitForTestFlight(number, find, () => Bun.sleep(30000))
+    console.log("TestFlight processed build " + number)
+  }
 }

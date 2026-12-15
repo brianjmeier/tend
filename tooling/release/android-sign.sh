@@ -9,6 +9,7 @@ umask 077
 : "${ANDROID_KEY_ALIAS:?Missing key alias}"
 : "${ANDROID_CERT_SHA256:?Missing trusted signing certificate fingerprint}"
 : "${RUNNER_TEMP:?Use a disposable signing workspace}"
+: "${VERSION:?Missing the Android version name}"
 : "${BUILD_NUMBER:?Missing the Android version code}"
 [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ && "$BUILD_NUMBER" -le 2100000000 ]] || exit 1
 [[ "$ANDROID_CERT_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || exit 1
@@ -28,10 +29,6 @@ unset ANDROID_KEYSTORE
   --out "$tmp/signed.apk" "$tmp/aligned.apk"
 unset ANDROID_KEY_PASSWORD ANDROID_KEYSTORE_PASSWORD
 "$tools/zipalign" -c -P 16 4 "$tmp/signed.apk"
-certificate=$("$tools/apksigner" verify --print-certs "$tmp/signed.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-[[ "$certificate" == "$(printf '%s' "$ANDROID_CERT_SHA256" | tr 'A-F' 'a-f')" ]] || exit 1
-badging=$("$tools/aapt2" dump badging "$tmp/signed.apk")
-[[ "$badging" == "package: name='dev.tend.window' versionCode='$BUILD_NUMBER' "* ]] || exit 1
-[[ "$badging" != *"application-debuggable"* ]] || exit 1
+bash tooling/release/verify-apk.sh "$tmp/signed.apk" "$VERSION" "$BUILD_NUMBER"
 cp "$tmp/signed.apk" "$dest"
 (cd "$dir" && shasum -a 256 "Tend-$BUILD_NUMBER.apk" > "Tend-$BUILD_NUMBER.apk.sha256")

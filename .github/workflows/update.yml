@@ -258,6 +258,8 @@ jobs:
     needs: [plan, ready, mobile]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: macos-15
+    outputs:
+      artifact: ${{ steps.signed.outputs.artifact-id }}
     environment: release
     timeout-minutes: 60
     env:
@@ -312,7 +314,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.PUBLIC_UPDATER_SIGNING_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.PUBLIC_UPDATER_PASSWORD }}
         run: bash tooling/release/sign-desktop.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: signed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-desktop
           path: .cache/tend/release/${{ needs.plan.outputs.tag }}/
@@ -336,6 +339,12 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       TARGET: ${{ matrix.target }}
     steps:
+      - id: require-artifacts
+        name: Require the signing jobs’ artifact IDs
+        env:
+          DESKTOP_ID: ${{ needs.sign.outputs.artifact }}
+        run: |
+          [[ "$DESKTOP_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -346,7 +355,8 @@ jobs:
           path: ${{ runner.temp }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: signed-desktop
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
+          merge-multiple: true
           path: ${{ runner.temp }}/signed
       - run: |
           bun install --frozen-lockfile --ignore-scripts
@@ -365,11 +375,18 @@ jobs:
     timeout-minutes: 40
     env: *phone
     steps:
+      - id: require-artifacts
+        name: Require the signing jobs’ artifact IDs
+        env:
+          APK_ID: ${{ needs.mobile.outputs.apk }}
+        run: |
+          [[ "$APK_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: tend-android-${{ needs.plan.outputs.number }}
+          artifact-ids: ${{ needs.mobile.outputs.apk }}
+          merge-multiple: true
           path: ${{ runner.temp }}/phone-android
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
@@ -388,6 +405,7 @@ jobs:
         if: needs.plan.outputs.published == 'false'
         env:
           BUILD_NUMBER: ${{ needs.plan.outputs.previous }}
+          VERSION: ${{ needs.plan.outputs.current }}
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -404,7 +422,7 @@ jobs:
           bash tooling/release/android-upgrade.sh signed
 
   draft:
-    needs: [plan, ready, remote, signed-android]
+    needs: [plan, ready, mobile, sign, remote, signed-android]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: ubuntu-24.04
     environment: release
@@ -416,11 +434,23 @@ jobs:
     env:
       BUILD_NUMBER: ${{ needs.plan.outputs.number }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: signed-desktop, path: out }
+      - id: require-artifacts
+        name: Require the signing jobs’ artifact IDs
+        env:
+          DESKTOP_ID: ${{ needs.sign.outputs.artifact }}
+          APK_ID: ${{ needs.mobile.outputs.apk }}
+        run: |
+          [[ "$DESKTOP_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "$APK_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: tend-android-${{ needs.plan.outputs.number }}
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
+          merge-multiple: true
+          path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.mobile.outputs.apk }}
+          merge-multiple: true
           path: out
       - id: stage
         env:
@@ -449,7 +479,7 @@ jobs:
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   testflight:
-    needs: [plan, ready, draft]
+    needs: [plan, ready, mobile, draft]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' && needs.plan.outputs.apple == 'signed'
     environment: deliver-ios
     runs-on: macos-26
@@ -458,13 +488,20 @@ jobs:
       BUILD_NUMBER: ${{ needs.plan.outputs.number }}
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
+      - id: require-artifacts
+        name: Require the signing jobs’ artifact IDs
+        env:
+          IPA_ID: ${{ needs.mobile.outputs.ipa }}
+        run: |
+          [[ "$IPA_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: tend-ios-${{ needs.plan.outputs.number }}
+          artifact-ids: ${{ needs.mobile.outputs.ipa }}
+          merge-multiple: true
           path: ${{ runner.temp }}/verified
       - run: |
           cd "$RUNNER_TEMP/verified"
@@ -486,9 +523,10 @@ jobs:
           unset ASC_PRIVATE_KEY
           ipa="$RUNNER_TEMP/verified/Tend-$BUILD_NUMBER.ipa"
           auth=(--api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER")
-          xcrun altool --validate-app -f "$ipa" "${auth[@]}"
+          ASC_KEY_PATH="$key" bun tooling/release/testflight.ts check
+          xcrun altool --validate-app "$ipa" "${auth[@]}"
           xcrun altool --upload-app -f "$ipa" --wait "${auth[@]}"
-          ASC_KEY_PATH="$key" bun tooling/release/testflight.ts
+          ASC_KEY_PATH="$key" bun tooling/release/testflight.ts wait
 
   publish:
     needs: [plan, ready, draft, testflight]
