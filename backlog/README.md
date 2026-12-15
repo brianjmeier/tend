@@ -791,7 +791,7 @@ are preserved; project grouping does not reclassify those outcomes.
 
 ### Reports checked through 15 December 2026
 
-The two tables account for 215 filings under 174 report keys. Since revision 195, three filings concern lease session identity during checkout and seed (UPK-554), one a missing-result warning while tests ran (UPK-555), and one GitHub timeouts (UPK-551). UPK-556 tracks four Lookout deadline filings on 0.1.82 and nine on 0.1.83, including three repeats. Two more filings on 0.1.83 concern red CI after a retry passed (UPK-557) and a missing mail reply tool (UPK-558).
+The two tables account for 216 filings under 175 report keys. Since revision 195, three filings concern lease session identity during checkout and seed (UPK-554), one a missing-result warning while tests ran (UPK-555), and one GitHub timeouts (UPK-551). UPK-556 tracks four Lookout deadline filings on 0.1.82 and nine on 0.1.83, including three repeats. Three more filings on 0.1.83 concern red CI after a retry passed (UPK-557), a missing mail reply tool (UPK-558) and publishing a rebased review round without rewriting the earlier one (UPK-559).
 
 Revision 159 on 0.1.76 joins UPK-525. Revisions 160–175 on 0.1.77 and 0.1.78 account for UPK-541 to 546. On 0.1.78, revisions 176 and 180 are UPK-548 and UPK-547, the other filings through 183 join UPK-543, and 184 is UPK-550. On 0.1.79, revisions 185, 186, 191 and 193–195 are UPK-549, 187–189 and 192 are UPK-551 and 190 is UPK-552.
 
@@ -815,6 +815,7 @@ Revision 159 on 0.1.76 joins UPK-525. Revisions 160–175 on 0.1.77 and 0.1.78 a
 | [UPK-556 — The Lookout misses its 60-second deadline](upkeep/issues/556-reviewers-look-deadline.md) | P1 | bug | needs-info |
 | [UPK-557 — A cancelled check still counts as a CI failure after a reported retry passed](upkeep/issues/557-cancelled-check-after-retry.md) | P0 | bug | needs-info |
 | [UPK-558 — Mail asks the keeper to reply with a tool it does not have](upkeep/issues/558-keeper-mail-replies.md) | P1 | bug | needs-triage |
+| [UPK-559 — A Builder can publish a rebased review round without replacing the previous one](upkeep/issues/559-publish-a-rebased-review-round.md) | P0 | bug | ready-for-agent |
 
 ### Reports checked on 13 December 2026
 
