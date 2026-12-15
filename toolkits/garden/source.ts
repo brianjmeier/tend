@@ -120,7 +120,7 @@ function* hits(files: readonly File[], find: string) {
 
 export const source = async (tend: Tend, { path, find, from }: Query): Promise<Answer> => {
   if (!Number.isSafeInteger(from) || from < 1) return refused("invalid", "Start from 1 or use the next number from the previous page.")
-  if (tend.builtFrom.kind === "unknown" || tend.build.endsWith("-dirty")) return refused("gone", "This build has no exact source commit. Tell the person you cannot verify this build from public source.")
+  if (tend.builtFrom.kind === "unknown" || tend.build.endsWith("-dirty")) return refused("gone", "This build has no exact source commit, so its public source cannot be read. Say what you could not check. Never guess it.")
   const commit = tend.builtFrom.commit
   const snapshot = await read(tend, commit)
   if (snapshot.kind === "missing") return refused("unreachable", `${snapshot.why} The source for this build is unavailable. Do not substitute another revision.`)

@@ -71,6 +71,7 @@ import { foldersOnMachine } from "./kit/folder-picker"
 import { FirstPage } from "./first-page"
 import { AboveTheFrame, WindowRoom } from "./window-room"
 import { FirstHome, FirstWindow, NewHome, OpenTour, useFirstHome } from "./first-home"
+import { SetupTourPlace } from "./setup-tour"
 import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
@@ -1319,7 +1320,9 @@ export function GardenApp(props: GardenAppProps) {
     const canPractice = firstWindow === "main" && screen.kind === "desktop" && props.reach.settings.kind === "every" && known.kind === "home" && lost === null && !fresh?.failure
     return (
       <NewHome.Provider value={fresh}>
-        <Shell {...props} practice={canPractice ? props.practice : undefined} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+        <SetupTourPlace>
+          <Shell {...props} practice={canPractice ? props.practice : undefined} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+        </SetupTourPlace>
       </NewHome.Provider>
     )
   }

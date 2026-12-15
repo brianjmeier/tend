@@ -1,0 +1,15 @@
+export const TOPICS = [
+  { word: "board", asks: "What's a board?" },
+  { word: "role", asks: "What roles are there?" },
+  { word: "toolkit", asks: "What's a toolkit?" },
+  { word: "toolkit", asks: "What toolkits come with Tend?" },
+  { word: "toolkit", asks: "Can you explain what each does?" },
+  { word: "Automations", asks: "What are Automations?" },
+  { word: "memory", asks: "What do gardens remember?" },
+  { word: "machine", asks: "Can Tendies run on another machine?" },
+  { word: "snooze", asks: "How do I snooze a garden?" },
+  { word: "fallback", asks: "What if a program runs out?" },
+  { word: "person's folder", asks: "How do I add my own roles?" },
+] as const
+
+export const TOPICS_REGION = { id: "topics", title: "Ask about Tend", component: "bound-list", source: { name: "garden.topics", params: {} } } as const

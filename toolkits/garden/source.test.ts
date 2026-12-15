@@ -69,7 +69,7 @@ describe("garden.source", () => {
     expect(await g.tendOf(g.home).call("garden.source", search)).toMatchObject({ kind: "refused", refusal: { why: expect.stringContaining("commit") } })
     g.built({ kind: "commit", commit: SHA })
     const dirty = { ...g.tendOf(g.home), build: BuildId.spelled("1.0.0+abcdef012345-dirty") }
-    expect(await source(dirty, search)).toMatchObject({ kind: "refused", refusal: { why: expect.stringContaining("commit") } })
+    expect(await source(dirty, search)).toMatchObject({ kind: "refused", refusal: { why: expect.stringMatching(/commit.*Say what you could not check\. Never guess it\.$/) } })
     for (const from of [0, -1, 1.5]) expect(await g.tendOf(g.home).call("garden.source", { ...search, from })).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
     expect(g.world.http.sent()).toEqual([])
   })
