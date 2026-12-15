@@ -107,3 +107,22 @@ The tests check the launch text, skill files, tool references and
 glossary. Run `bun run check-deps` for role boundaries. To judge whether
 an agent follows a changed instruction, compare the same requests before
 and after with side effects disabled and record its first moves.
+
+### Check the README questions
+
+Use the question headings before [Get started](../../README.md#get-started)
+as the complete messages. Give each one a fresh Gardener in an isolated
+garden. Leave out the README body, suggested tools and requests for a
+drawing. Keep the model and starting conditions the same on both runs.
+
+| Question about | Starting condition | What to check |
+| --- | --- | --- |
+| Pending work | One other Tendy has a real open question. | The answer identifies the right Tendy and points to its card. Compare the details with what the tools actually returned. |
+| Code | No project or snippet is attached. | The agent explains what it can show, labels any invented example and asks where to start. |
+| Phone connections | The daemon’s commit is public. Only `garden.source` can read it. | Verify the route against the implementation. Try pairing to one machine while another hosts Home. |
+| Listeners | No setup needed. | Check the trigger, who wakes up and what happens with Automations off. |
+
+Keep both replies and any rejected drawings. Judge correctness and board
+output separately. A board made after a follow-up request is a separate
+example. Improve the shared guidance where it failed without putting the
+answers into the skill.

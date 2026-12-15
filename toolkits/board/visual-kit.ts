@@ -1,3 +1,5 @@
+export const GRAPH_LIMITS = "Graph allows up to 8 words per title, 8 per detail, 3 per state and 3 per edge label."
+
 export const KIT_TOPICS = ["all", "diagram", "code", "compare", "branches", "work"] as const
 
 export type KitTopic = (typeof KIT_TOPICS)[number]
@@ -128,7 +130,7 @@ const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 
 ## Readability rules (enforced by code)
 
-1. **Name boxes and arrows concisely:** Node title ≤ 8 words, detail line ≤ 10 words (at most 4 lines), Edge label ≤ 4 words, Pin note ≤ 24 words.
+1. ${GRAPH_LIMITS} For Diagram, Node title ≤ 8 words, detail line ≤ 10 words (at most 4 lines), Edge label ≤ 4 words, Pin note ≤ 24 words.
 2. **Never put 5+ unlinked nodes on a flat plane:** Join related items with \`Edge\`s and \`Group\`s, or use a \`Table\` or \`Board\` for flat lists.
 3. **Avoid hairballs:** Keep each node ≤ 10 edges; group modules into \`Group\`s or split complex views into \`Branches\` or \`Tabs\`.
 4. **Annotate on top with \`Pin\`:** Anchor remarks directly to a node/group id or \`"from->to"\` edge instead of writing paragraphs below.
