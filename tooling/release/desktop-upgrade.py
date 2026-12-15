@@ -282,6 +282,9 @@ def exercise(root, old, new, previous, version_name, driver, systemd):
     profile = dict(HOME=str(root), TMPDIR=str(root), XDG_CONFIG_HOME=str(root / 'config'),
                    XDG_DATA_HOME=str(root / 'share'), XDG_CACHE_HOME=str(root / 'cache'),
                    XDG_STATE_HOME=str(root / 'state'), PATH=os.environ['PATH'])
+    if not MAC:
+        # A WebKit subprocess can still write Mesa shaders after the test window exits.
+        profile['MESA_SHADER_CACHE_DISABLE'] = 'true'
     os.environ.update(profile)
     (root / 'disposable').touch()
     target = 'darwin-aarch64' if MAC else 'linux-' + platform.machine()
