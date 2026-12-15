@@ -10,59 +10,46 @@ what’s blocked, and which decisions are yours.
 
 ## What’s waiting on me?
 
-Press <kbd>T</kbd> to find the nearest agent waiting for your answer.
-Here, Fern needs a date for a newsletter. Open the question, answer it,
-then press <kbd>T</kbd> again to find the next one.
+Press <kbd>T</kbd> to jump to a question on your board. Here, Fern needs
+a date for a newsletter. Open the question, answer it, then press
+<kbd>T</kbd> again to find the next one.
 
 <img src="docs/boards/fern.png" width="354" alt="Fern asks whether the newsletter should go out on Tuesday or Thursday.">
 
 ## How does this code work?
 
-> Show me on the board how this function decides whether to retry. What happens on a second 429?
+Point an agent at a function in your project or paste a snippet. Ask it
+to trace an input through the code and draw each step on the board.
+You can comment on any step to dig deeper.
 
-Lily drew both paths. The function retries once. If the server responds
-with another 429, the caller gets that response.
+For example, when nothing on your board needs you, <kbd>T</kbd> looks
+for the [nearest waiting agent](apps/app/src/frame/next.ts). We gave
+Petunia a simplified version of the distance calculation.
 
-<details>
-<summary>See Lily’s diagram and the sample function</summary>
+> How does this function work for any two paths? Use the diagram to explain what the loop skips and what the return value means.
 
-```js
-async function load(url) {
-  const first =
-    await fetch(url)
-  if (first.status !== 429)
-    return first
-  await sleep(1000)
-  return fetch(url)
-}
-```
+The loop skips the part of the path both agents share. The function
+then counts the links up to the fork and down the other side. From Draft,
+Fern is two links away and Moss is four. **Fern comes up first, even
+though Moss asked earlier.**
 
-<img src="docs/boards/retry.png" width="565" alt="On a 429, load waits one second and returns the second fetch. Every other status returns immediately.">
-
-</details>
+<img src="docs/boards/distance.png" width="729" alt="Petunia’s board connects a tree diagram to the distance function and a table of four calls. Draft and Fern share Home and Newsletter, so only one link up and one down count.">
 
 ## How does Tend work?
 
-Ask a **Tendy**. That’s what we call each agent in Tend. We asked Lily
-for an example.
+Ask a **Tendy**. That’s what we call each agent in Tend.
 
 > What’s a listener in Tend? Show me on the board with a simple example.
 
-Lily showed how a listener can check on a test run and wake an agent
-when a check fails. You can turn **Automations** on or off for each garden.
-
-<details>
-<summary>See Lily’s board and answer</summary>
-
-![A listener checks CI periodically while Automations are on. Running checks need no action. A failed check sends the agent a message.](docs/boards/listener.png)
+Lily looked up “listener” with `garden.about` and drew an example.
 
 > A listener is a piece of code that checks something outside the conversation on a timer, such as a pull request's CI checks. It mails a Tendy only when there's a reason to wake it, so the Tendy never sits in a turn waiting. Listeners run only while the garden's Automations setting is on.
 
-</details>
+![A listener checks CI periodically while Automations are on. Running checks need no action. A failed check sends the agent a message.](docs/boards/listener.png)
 
-These are real board captures from an isolated session with Claude Code.
-The agents had no access to Tend’s source. Lily looked up “listener”
-with `garden.about`.
+These boards came from isolated Tend sessions with Claude Code. The agents
+had no access to Tend’s repository. We supplied the sample function and
+garden layout, then verified the result by pressing <kbd>T</kbd> from Draft.
 
 ## Get started
 
