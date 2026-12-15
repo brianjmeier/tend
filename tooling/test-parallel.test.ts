@@ -43,3 +43,13 @@ describe("the tests run as many at a time as the machine has cores free", () => 
     expect(chosen(machine(16, 12.94), "suite").words).toBe("bun test runs 3 at a time: 16 cores, 12.9 load over the last minute, at most 8 for the suite")
   })
 })
+
+test("a hosted Linux suite runs browser tests once in isolation across all three shards", () => {
+  const suite = ["--no-isolate", "--path-ignore-patterns=**/tests/tracer/**", "./apps", "./packages", "./tests"]
+  const runs = [1, 2, 3].flatMap(n => batches("dedicated", [...suite, `--shard=${n}/3`]))
+  const browsers = runs.filter(args => args.includes(".browser.test.ts"))
+  expect(browsers).toEqual([[".browser.test.ts"]])
+  const rest = runs.filter(args => args.includes("./apps"))
+  expect(rest).toHaveLength(3)
+  for (const args of rest) expect(args).toContain("--path-ignore-patterns=**/*.browser.test.ts")
+})

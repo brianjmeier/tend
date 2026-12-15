@@ -27,8 +27,16 @@ const runOf = (word: string | undefined): Run => {
   throw new Error(`the first word names the run, suite or lane, not ${word}`)
 }
 
+const BROWSER_TESTS = ".browser.test.ts"
+
 export const batches = (use: Machine["use"], args: readonly string[]): readonly (readonly string[])[] => {
-  if (use === "shared" || !args.includes("./apps") || !args.includes("./tests") || args.some((arg) => arg.includes("tests/tracer"))) return [args]
+  if (use === "shared" || !args.includes("./apps") || !args.includes("./tests")) return [args]
+  if (args.includes("--path-ignore-patterns=**/tests/tracer/**")) {
+    const shard = args.find(arg => arg.startsWith("--shard="))
+    if (!shard) return [args]
+    const suite = [...args, `--path-ignore-patterns=**/*${BROWSER_TESTS}`]
+    return shard.startsWith("--shard=1/") ? [[BROWSER_TESTS], suite] : [suite]
+  }
   return [args.filter((arg) => arg !== "./tests"), args.filter((arg) => !arg.startsWith("./") || arg === "./tests")]
 }
 
@@ -37,7 +45,8 @@ if (import.meta.main) {
   const { parallel, words } = chosen(realMachine, runOf(word))
   console.log(words)
   for (const batch of batches(realMachine.use, args)) {
-    const tests = Bun.spawn([process.execPath, "test", `--parallel=${parallel}`, ...batch], { stdio: ["inherit", "inherit", "inherit"] })
+    const workers = batch.includes(BROWSER_TESTS) ? 1 : parallel
+    const tests = Bun.spawn([process.execPath, "test", `--parallel=${workers}`, ...batch], { stdio: ["inherit", "inherit", "inherit"] })
     const result = await tests.exited
     if (result !== 0) process.exit(result)
   }
