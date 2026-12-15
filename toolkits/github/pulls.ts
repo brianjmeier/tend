@@ -92,7 +92,7 @@ const pageBack = async <T>(github: Client, variables: { readonly [key: string]: 
 type CheckPage = { readonly repository: { readonly pullRequest: { readonly headRefOid: string; readonly commits: HeadCommit } | null } }
 const checkPage = shape<CheckPage>({ repository: shape({ pullRequest: absentOr(shape({ headRefOid: text, commits: headCommit }), null) }) })
 
-const allChecks = async (github: Client, variables: { readonly [key: string]: Json }, raw: RawHead): Promise<Read<Rollup | null>> => {
+export const allChecks = async (github: Client, variables: { readonly [key: string]: Json }, raw: Pick<RawHead, "headRefOid" | "commits">): Promise<Read<Rollup | null>> => {
   const rollup = raw.commits.rollup
   if (!rollup?.contexts) return { kind: "read", value: rollup }
   const checks = [...rollup.contexts.checks]

@@ -246,8 +246,15 @@ test("a superseded review job is absent from the head, its CI debt and its logs"
   const statusCheckRollup = { state: "FAILURE", contexts: { totalCount: 2, pageInfo: { hasNextPage: false }, nodes } }
   const pullAtHead = { ...pull(1, 1), commits: { nodes: [{ commit: { oid: head(1, 1), statusCheckRollup } }] } }
   for (const name of ["pr.view", "pr.owes", "pr.logs"]) {
-    answer(g.world.http, detailOf(pullAtHead, { login: TEND }))
-    if (name === "pr.logs") g.world.http.respond("GET", RUNS, ok({ total_count: 1, check_runs: [{ ...checkRun(11, "verify", "cancelled") as Record<string, Json>, check_suite: { id: 7 } }] }))
+    if (name === "pr.logs") {
+      for (const [index, job] of nodes.entries()) {
+        const contexts = { totalCount: 2, pageInfo: { hasNextPage: index === 0, endCursor: "next" }, nodes: [job] }
+        answer(g.world.http, detailOf({ ...pullAtHead, commits: { nodes: [{ commit: { oid: head(1, 1), statusCheckRollup: { ...statusCheckRollup, contexts } } }] } }, { login: TEND }))
+      }
+      g.world.http.respond("GET", RUNS, ok({ total_count: 1, check_runs: [{ ...checkRun(11, "verify", "cancelled") as Record<string, Json>, check_suite: { id: 7 } }] }))
+    } else {
+      answer(g.world.http, detailOf(pullAtHead, { login: TEND }))
+    }
     const done = doneOf(await call(g, name, ONE))
     if (name === "pr.view") expect(done.facts).toMatchObject({ ci: "green", failedChecks: [] })
     if (name === "pr.owes") expect(JSON.stringify(done.owed)).not.toContain("ci:")

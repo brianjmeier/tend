@@ -560,27 +560,29 @@ const pullJob = (one: Check): string | null => {
 const ofNewestRuns = (checks: readonly Check[]): readonly Check[] => {
   const named = withSuiteRuns(checks)
   const newest = newestRuns(named)
+  const current = named.filter((one) => one.kind !== "run" || one.run === null || newest.get(lineOf(one.run)) === one.run.number)
   const jobs = new Map<string, number>()
-  for (const one of named) {
+  for (const one of current) {
     const key = pullJob(one)
     const run = runOf(one)
-    if (key !== null && run !== null) jobs.set(key, Math.max(jobs.get(key) ?? 0, run.number))
+    if (key !== null && run !== null && one.kind === "run" && one.conclusion !== "SKIPPED") jobs.set(key, Math.max(jobs.get(key) ?? 0, run.number))
   }
-  return named.filter((one) => {
-    if (one.kind !== "run" || one.run === null) return true
-    if (newest.get(lineOf(one.run)) !== one.run.number) return false
+  return current.filter((one) => {
+    if (one.kind !== "run" || one.run === null || one.conclusion !== "CANCELLED") return true
     const key = pullJob(one)
-    return one.conclusion !== "CANCELLED" || key === null || jobs.get(key) === one.run.number
+    return key === null || jobs.get(key) === one.run.number
   })
 }
+
+export const suiteJob = (suite: number, name: string): string => JSON.stringify([suite, name])
 
 export const supersededCancellations = (read: Rollup | null): ReadonlySet<string> => {
   const contexts = read?.contexts
   if (!contexts || contexts.cut || (contexts.total != null && contexts.total !== contexts.checks.length)) return new Set()
-  const runs = withSuiteRuns(contexts.checks)
+  const runs = contexts.checks
   const current = new Set(ofNewestRuns(runs))
   return new Set(runs.flatMap((one) =>
-    one.kind === "run" && one.suite !== null && one.conclusion === "CANCELLED" && !current.has(one) ? [JSON.stringify([one.suite, one.name])] : [],
+    one.kind === "run" && one.suite !== null && one.run !== null && one.conclusion === "CANCELLED" && !current.has(one) ? [suiteJob(one.suite, one.name)] : [],
   ))
 }
 

@@ -197,6 +197,10 @@ describe("CI follows the latest run of each workflow at the head", () => {
     }
     expect(await ciOf(withChecks("FAILURE", false, [pending, cancelled]))).toBe("running")
     expect(await ciOf(withChecks("FAILURE", true, [cancelled, passed]))).toBe("red")
+    const skipped = runIn(CI_AGAIN, "test", "COMPLETED", "SKIPPED", "2026-01-01T10:01:00Z")
+    const later = runIn({ ...CI_AGAIN, run: 43, suite: 9043 }, "other", "COMPLETED", "SUCCESS", "2026-01-01T10:02:00Z")
+    expect(await ciOf(withChecks("FAILURE", false, [cancelled, skipped]))).toBe("red")
+    expect(await ciOf(withChecks("FAILURE", false, [cancelled, passed, later]))).toBe("red")
     for (const other of [{ ...CI_AGAIN, id: "other" }, { ...CI_AGAIN, event: "push" }, { ...CI_AGAIN, run: 40 }]) {
       expect(await ciOf(withChecks("FAILURE", false, [cancelled, runIn(other, "test", "COMPLETED", "SUCCESS", "2026-01-01T10:01:00Z")]))).toBe("red")
     }

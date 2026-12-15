@@ -1,8 +1,8 @@
 import { decodeWith, flag, GITHUB, githubRepositoryOf, list, text, whole, type Decoder, type Json, type Tend } from "tend"
 
 import { client, faultWords, isGone, isSignInFault, type Client, type Fault, type Read } from "../github/client"
-import { absentOr, CHECKS, headCommit, shape, supersededCancellations, type HeadCommit, type PrFacts, type PullState } from "../github/facts"
-import { pull } from "../github/pulls"
+import { absentOr, CHECKS, headCommit, shape, suiteJob, supersededCancellations, type HeadCommit, type PrFacts, type PullState } from "../github/facts"
+import { allChecks, pull } from "../github/pulls"
 
 export type PrRef = { readonly owner: string; readonly repo: string; readonly number: number }
 
@@ -322,14 +322,22 @@ const headAnswer = shape<{ readonly repository: { readonly pullRequest: { readon
 })
 
 const headOf = async (github: Client, ref: PrRef, within: number): Promise<{ readonly kind: "head"; readonly head: string; readonly superseded: ReadonlySet<string> } | Refused> => {
-  const read = await github.within(within, (bounded) => bounded.graphql(HEAD_QUERY, { owner: ref.owner, name: ref.repo, number: ref.number }))
+  const variables = { owner: ref.owner, name: ref.repo, number: ref.number }
+  const read = await github.within<{ head: string; superseded: ReadonlySet<string> } | null>(within, async (bounded) => {
+    const raw = await bounded.graphql(HEAD_QUERY, variables)
+    if (raw.kind === "fault") return raw
+    const answered = decodeWith(headAnswer, raw.value)
+    if (answered.kind === "refused") return { kind: "fault", fault: { kind: "decode", why: answered.why } }
+    const pull = answered.value.repository.pullRequest
+    if (pull === null) return { kind: "read", value: null }
+    const { headRefOid, commits } = pull
+    if (commits?.oid !== headRefOid) return { kind: "read", value: { head: headRefOid, superseded: new Set() } }
+    const checks = await allChecks(bounded, variables, { headRefOid, commits })
+    if (checks.kind === "fault") return checks
+    return { kind: "read", value: { head: headRefOid, superseded: supersededCancellations(checks.value) } }
+  })
   if (read.kind === "fault") return readRefusal(ref, read.fault)
-  const answered = decodeWith(headAnswer, read.value)
-  if (answered.kind === "refused") return faultRefusal({ kind: "decode", why: answered.why })
-  const pull = answered.value.repository.pullRequest
-  if (pull === null) return missing(ref)
-  const rollup = pull.commits?.oid === pull.headRefOid ? pull.commits.rollup : null
-  return { kind: "head", head: pull.headRefOid, superseded: supersededCancellations(rollup) }
+  return read.value === null ? missing(ref) : { kind: "head", ...read.value }
 }
 
 export const LOGS_WITHIN_MS = 30_000
@@ -362,7 +370,7 @@ export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
   const listed = decodeWith(runs, read.value)
   if (listed.kind === "refused") return faultRefusal({ kind: "decode", why: listed.why })
   const failed = listed.value.check_runs
-    .filter((run) => run.conclusion !== "cancelled" || !found.superseded.has(JSON.stringify([run.check_suite?.id, run.name])))
+    .filter((run) => run.conclusion !== "cancelled" || run.check_suite === null || !found.superseded.has(suiteJob(run.check_suite.id, run.name)))
     .map((run): Run => ({ id: run.id, name: run.name, status: run.status, conclusion: run.conclusion, url: run.html_url }))
     .filter(failing)
   const checks: CheckLog[] = []
