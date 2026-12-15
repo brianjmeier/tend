@@ -438,7 +438,7 @@ describe("what a launch writes", () => {
   })
 
   test("is refused before anything is written or run when the plan carries no hook, a fork, an account home, a key tag, an effort, a relative or overlapping folder, or a server or hook not named by absolute path", async () => {
-    const overlap = "Tend clears the run folder at launch. The run and working folders must be separate, with neither inside the other. Ask Home to check the assigned folders."
+    const overlap = "Tend can clear the run folder at launch. The run and working folders must be separate, with neither inside the other. Ask Home to check the assigned folders."
     const refused: readonly (readonly [Partial<LaunchPlan>, string])[] = [
       [{ hook: null }, "OpenCode is gated by its own permission asks, which Tend's hook answers, so every launch takes a hook"],
       [{ resume: { kind: "fork", token: resumeToken(OPENED) } }, "OpenCode has no fork before a message: it copies a whole conversation, so a branch is a new conversation"],

@@ -17,7 +17,7 @@ export const placesRefusal = (plan: LaunchPlan, hook: Hook): LaunchRefusal | nul
   }
   if (!plainFolder(plan.folder) || !plainFolder(plan.cwd)) return invalid("the run's folder and the working folder are absolute paths free of `..`")
   if (inside(plan.folder, plan.cwd) || inside(plan.cwd, plan.folder)) {
-    return invalid("Tend clears the run folder at launch. The run and working folders must be separate, with neither inside the other. Ask Home to check the assigned folders.")
+    return invalid("Tend can clear the run folder at launch. The run and working folders must be separate, with neither inside the other. Ask Home to check the assigned folders.")
   }
   return null
 }

@@ -47,7 +47,7 @@ test.each([...KINDS])("%s refuses the root as either launch folder, distinct fro
   })
   expect(await program.launch({ ...plan, folder: `${plan.cwd}/run` }, signal)).toEqual({
     kind: "invalid",
-    why: "Tend clears the run folder at launch. The run and working folders must be separate, with neither inside the other. Ask Home to check the assigned folders.",
+    why: "Tend can clear the run folder at launch. The run and working folders must be separate, with neither inside the other. Ask Home to check the assigned folders.",
   })
 })
 
