@@ -1649,7 +1649,7 @@ idiom, and a fault harness. Brian's focus after the audit.
 | [CS-09 — A refused stream object says why, instead of reading as a dead socket](core-stability/issues/09-stream-refusal-carries-its-reason.md) | bug | ready-for-agent |
 | [CS-10 — Every Worker that was running is working again after a reset](core-stability/issues/10-work-resumes-after-reset.md) | feature | wontfix |
 | [CS-11 — An agent hears the daemon's sentence, not "Tend's agent tools are unavailable."](core-stability/issues/11-agent-hears-the-refusal.md) | bug | done |
-| [CS-12 — The full suite answers in minutes, not half an hour](core-stability/issues/12-full-suite-in-minutes.md) | task | needs-triage |
+| [CS-12 — The full suite answers in minutes, not half an hour](core-stability/issues/12-full-suite-in-minutes.md) | task | wontfix |
 | [CS-13 — The boot sweep's revive outlives the remote handover](core-stability/issues/13-boot-revive-outlives-the-handover.md) | bug | needs-triage |
 | [CS-14 — A remote spawn or revive waits for the agent to stand, not five seconds](core-stability/issues/14-remote-spawn-waits-for-the-agent.md) | bug | done |
 | [CS-15 — The hosting daemon revives what it stopped: an update needs no client](core-stability/issues/15-the-hosting-daemon-revives-what-it-stopped.md) | feature | ready-for-agent |
