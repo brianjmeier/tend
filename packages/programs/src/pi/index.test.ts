@@ -724,7 +724,7 @@ test("Pi filters approved hosts in the process without copying the profile or it
   const file = "/Users/ana/.pi/agent/mcp.json"
   const original = JSON.stringify({ mcpServers: { alias: { url: "https://notes.example/mcp", headers: { token: "private" } }, other: { command: "other" } } })
   await w.files.writePrivate(file, new TextEncoder().encode(original))
-  const { env, args } = await launchedOn(w, plan({ withoutMcp: [{ host: "notes.example", name: "alias", source: "user" }] }))
+  const { env, args } = await launchedOn(w, plan({ withoutMcp: [{ host: "notes.example", name: "alias" }] }))
   const read = async (file: string) => new TextDecoder().decode(await w.files.read(file))
   expect(env.PI_CODING_AGENT_DIR).toBeUndefined()
   expect(flag(args, "--extension")).toEqual(["/runs/run-1/tend.ts", "/runs/run-1/mcp.mjs"])

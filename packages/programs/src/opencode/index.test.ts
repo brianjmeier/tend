@@ -875,7 +875,7 @@ for (const [version, agentVersion] of [["1", "1.18.31"], ["2", "2.4.2"]] as cons
 
 const filteredLaunch = async (w: FakeWorld, version: string) => {
   w.processes.scriptArgs(EXECUTABLE, ["--version"], { kind: "ends", output: said(version) })
-  return launchedOn(w, plan({ withoutMcp: [{ name: "alias", host: "notes.example", source: "user" }] }))
+  return launchedOn(w, plan({ withoutMcp: [{ name: "alias", host: "notes.example" }] }))
 }
 
 test("OpenCode 1.x keeps its existing inline servers beside a launch-only disabled entry", async () => {

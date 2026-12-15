@@ -16,5 +16,5 @@ export const openCodeMcps: NativeMcps = async (world, place) => {
   const inline = personsLayer(env.var(CONFIG))
   if (inline.kind === "layer") layers.push(inline.layer)
   const entries = Object.fromEntries(layers.flatMap((layer) => Object.entries(mcpSection(layer).servers)))
-  return remoteMcps(entries, "user")
+  return remoteMcps(entries)
 }

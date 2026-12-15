@@ -15,7 +15,7 @@ test("Pi reads the selected agent folder and reports only enabled connections by
   const { w, write, twin } = await config()
   w.env.set("PI_CODING_AGENT_DIR", "/agent")
   await write("/agent/mcp.json", { mcpServers: { alias: twin, stopped: { ...twin, enabled: false }, local: { command: "notes" } } })
-  expect(await ADAPTERS.pi.mcps(w.world, null)).toEqual([{ name: "alias", host: "notes.example", source: "user" }])
+  expect(await ADAPTERS.pi.mcps(w.world, null)).toEqual([{ name: "alias", host: "notes.example" }])
 })
 
 test("Claude Code discovers user, project and enabled plugin MCPs, including plugin names unlike the configured server", async () => {

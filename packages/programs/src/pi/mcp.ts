@@ -15,10 +15,8 @@ export const piMcps: NativeMcps = async (world, place) => {
   const home = personalHome(HOME, world.env)
   if (home === null) return []
   const user = await configAt(world, `${home.primary}/mcp.json`)
-  const personal = remoteMcps(user.mcpServers, "user")
-  if (place === null) return personal
-  const local = await configAt(world, `${place.cwd}/.pi/mcp.json`)
-  if (!local.mcpServers || !await isTrusted(world, home.primary, place.cwd)) return personal
-  const project = fieldsOf(local.mcpServers)
-  return [...personal.filter(({ name }) => !Object.hasOwn(project, name)), ...remoteMcps(project, "project")]
+  const local = place === null ? {} : await configAt(world, `${place.cwd}/.pi/mcp.json`)
+  const trusted = place !== null && !!local.mcpServers && await isTrusted(world, home.primary, place.cwd)
+  const project = trusted ? fieldsOf(local.mcpServers) : {}
+  return remoteMcps({ ...fieldsOf(user.mcpServers), ...project })
 }

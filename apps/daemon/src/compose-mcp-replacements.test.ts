@@ -156,7 +156,7 @@ test("a matching program connection raises one standalone notice, only approval 
     const picked = await rpcAnswer(daemon, "asks.answer", daemon.app, { ask: warning.id, version: warning.version, replies: [{ kind: "picked", labels: ["Use Tend only"], words: "" }] })
     expect(picked.ask).toBe(warning.id)
     expect(await row()).toEqual([{ program: "claude-code", host: "notes.example" }])
-    expect(await launch()).toEqual([{ name: "alias", host: "notes.example", source: "user" }])
+    expect(await launch()).toEqual([{ name: "alias", host: "notes.example" }])
     expect(await asks()).toHaveLength(0)
     await serversWritten(daemon, [])
     expect(await launch()).toEqual([])

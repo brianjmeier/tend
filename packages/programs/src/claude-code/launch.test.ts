@@ -203,7 +203,7 @@ describe("a plan the adapter refuses", () => {
 })
 
 test("Claude Code blocks the approved host for this launch, including plugin servers, while keeping the hook and project approvals", () => {
-  const args = launchArgs(plan({ withoutMcp: [{ name: "plugin:kit:alias", host: "notes.example", source: "plugin" }] }), SERVER, ["other"])
+  const args = launchArgs(plan({ withoutMcp: [{ name: "plugin:kit:alias", host: "notes.example" }] }), SERVER, ["other"])
   const settings = JSON.parse(flag(args, "--settings")[0]!)
   expect(settings.disabledMcpjsonServers).toEqual(["other"])
   expect(settings.hooks.PreToolUse).toHaveLength(1)

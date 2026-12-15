@@ -6,7 +6,7 @@ import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { programMcps } from "./programs"
 
 const server: McpProxyServer = { name: "notes", url: "https://notes.example/mcp", pinned: [], signIn: { kind: "registers" } }
-const alias = { host: "notes.example", name: "alias", source: "user" } as const
+const alias = { host: "notes.example", name: "alias" } as const
 
 const launching = () => {
   let configured: readonly McpProxyServer[] = [server]
