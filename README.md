@@ -2,34 +2,17 @@
 
 <img align="right" width="136" src="apps/site/tendy/peek.webp" alt="Tendy peeking over the edge">
 
-**Tendy loves Gardens.** He loves them so much he has a Garden of Gardens.
-He calls it **Home**.
+**Tend is a desktop app for working with agents.** Assign tasks and
+follow the work on live boards, where you can leave comments and
+answer questions.
 
-He doesn’t trust anyone else to take care of them, so he clones himself.
+Each agent is a **Tendy**. A Tendy and the agents it starts form a
+**garden** with its own board. You start in **Home**, your garden of
+gardens.
 
-The clone, of course, feels exactly the same way.
-
-Before long, you call out “Tendy!” and they all turn around.
-
-That’s how Sprig, Moss, and Fern got their names.
-
-Every Tendy is an **agent**. Each has a **role**, a Garden of their own,
-and the same bright idea about how to get more help.
-
-“How am I supposed to keep track of all of you?”
-
-Tendy shows you the **Board**. Every Garden has one. It’s where the
-Tendies show you their work and you can leave a note right on it.
-
-You can also see how the work [**flows**](https://tend.brianmeier.dev/docs/flows.html)
-between them. When Sprig finishes a draft, it goes straight to Moss for
-review. If Moss has notes, they go straight back to Sprig.
-
-Then you hear someone calling *your* name.
-
-It’s Fern.
-
-## Try Tend
+Say you want Sprig to write a draft and Moss to review it. Their **roles**
+give them the tools and rules for each job. A **flow** sends the draft
+to Moss and the review notes back to Sprig.
 
 [**Try the practice garden**](https://tend.brianmeier.dev/) · [Run locally](#run-it-locally) · [Docs](https://tend.brianmeier.dev/docs/) · [Contribute](#contributing)
 
@@ -42,11 +25,10 @@ It’s Fern.
   </picture>
 </a>
 
-In [Plotmate, the practice garden](https://tend.brianmeier.dev/), the
-Tendies are working on a software release. Fern wants to know whether
-to merge the code while Moss is still writing the error message.
-Choose **Wait** to leave the pull request open, then **Try again** and
-**Now** to watch Fern merge it. Only the example changes.
+In the [practice garden](https://tend.brianmeier.dev/), Fern asks whether
+to merge a change while Moss is still writing the error message. Try
+**Wait**, then **Try again** and **Now** to see both outcomes. Your
+answer only changes the example.
 
 ## Run it locally
 
@@ -69,23 +51,13 @@ without a daemon or an agent account.
 [build the desktop app](#desktop-builds) on Apple silicon Macs and Linux
 (x64 or arm64).
 
-On [first run](https://tend.brianmeier.dev/docs/install.html#first-run),
-Tend looks for **Claude Code**, **Pi**, or **OpenCode** on your computer.
-Choose one for **Home**, your first garden. Tell its Gardener what you
-need, or choose **New Tendy** to start an agent yourself.
-
-Every Tendy has a garden of its own and can start more Tendies. Open
-any Tendy’s board to see its work, comment on a drawing, or answer it
-directly.
-
-A role gives a Tendy its tools and rules. A **flow** is how work moves
-between Tendies. You choose what each garden is for and how the Tendies
-work together. The [review toolkit](toolkits/review-loop) shows how to
-write a flow for code review.
-
-The [Greeter role](tests/own/roles/greeter.ts) and its
-[Greeting toolkit](tests/own/README.md#greeting-the-smallest-toolkit)
-show how to give an agent a tool and a board of its own.
+1. On [first run](https://tend.brianmeier.dev/docs/install.html#first-run),
+   choose an agent program for Home. Tend looks for **Claude Code**,
+   **Pi**, and **OpenCode** on your computer.
+2. Tell Home’s agent, the **Gardener**, what you need. You can also
+   choose **New Tendy** to pick a role and start an agent yourself.
+3. Open a Tendy’s board to see its work or leave a comment. Press
+   <kbd>T</kbd> to jump to the next agent waiting for your answer.
 
 ## Explore the code
 
@@ -93,6 +65,8 @@ show how to give an agent a tool and a board of its own.
 | --- | --- |
 | Change how a board looks | [React app](apps/app) · [UI kit](apps/app/src/kit) · [Tauri window](native/shell) |
 | Write a role or toolkit | [SDK](packages/tend) · [Roles](roles) · [Toolkits](toolkits) · [Worked examples](tests/own/README.md) |
+| Try a small example | [Greeter role](tests/own/roles/greeter.ts) · [Greeting toolkit](tests/own/README.md#greeting-the-smallest-toolkit) |
+| See how a flow works | [Guide to flows](https://tend.brianmeier.dev/docs/flows.html) · [Review toolkit](toolkits/review-loop) |
 | Follow a request | [Client](packages/client) · [Protocol](packages/protocol) · [Daemon](apps/daemon) · [Agent programs](packages/programs) |
 | Connect another device | [Machine helper](apps/helper) · [Phone relay](apps/relay/README.md) |
 | Build or update the app | [Packaging](apps/pack) · [Installer](apps/install) · [Update channel](apps/channel) · [Releases](docs/releasing.md) |
