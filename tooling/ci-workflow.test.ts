@@ -60,6 +60,14 @@ describe("CI reads the repository and holds nothing it could leak", () => {
 })
 
 describe("CI runs every gate and suite on the Bun and Rust the repository names", () => {
+  test("the Linux digest tests start with the pinned Rust compiler already available", () => {
+    const rust = /^rust = \{ version = "([^"]+)"/m.exec(MISE)![1]
+    const commands = jobRunning("test:suite")![1].steps.map((step) => step.run ?? "")
+    const ready = commands.findIndex((run) => run.includes(`rustup default ${rust}`) && run.includes("rustc --version"))
+    expect(ready).toBeGreaterThan(-1)
+    expect(ready).toBeLessThan(commands.findIndex((run) => suiteStep("test:suite").test(run)))
+  })
+
   test("both Linux compilers are ready before the Mac suite starts packing concurrent daemons", () => {
     const commands = jobRunning("test:mac")![1].steps.map((step) => step.run ?? "")
     const warm = commands.findIndex((step) => step.includes("bun build --compile --target=bun-linux-x64"))
