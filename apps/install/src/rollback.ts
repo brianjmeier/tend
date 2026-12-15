@@ -130,7 +130,13 @@ const putNewerApplicationBack = async (files: Files, plan: Change, say: Said): P
 
 const restoreKeptDatabase = async (files: Files, plan: Plan, say: Said): Promise<void> => {
   const { state, slot, aside } = plan
-  await moveDatabase(files, state, aside)
+  try {
+    await moveDatabase(files, state, aside)
+  } catch (error) {
+    const backup = databasePath(aside)
+    if ((await files.size(backup)) === 0) say("out", `Left an empty file at ${backup}. The live state database did not move.`)
+    throw error
+  }
   try {
     await moveDatabase(files, slot, state)
   } catch (error) {
