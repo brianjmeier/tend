@@ -52,7 +52,8 @@ test("all architecture, OS, real remote desktop, linked and phone tests block pu
 })
 
 test("the release passes each protected phone secret by its exact name and nothing else", async () => {
-  const phone = Bun.YAML.parse(await Bun.file(root + "/.github/workflows/phone-beta.yml").text())
+  const phone = z.object({ on: z.object({ workflow_call: z.object({ secrets: z.record(z.string(), z.unknown()) }) }) })
+    .parse(Bun.YAML.parse(await Bun.file(root + "/.github/workflows/phone-beta.yml").text()))
   const names = ["ANDROID_KEYSTORE", "ANDROID_KEY_ALIAS", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_PASSWORD",
     "IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD", "IOS_MOBILE_PROVISION", "IOS_WIDGET_PROVISION", "IOS_SHARE_PROVISION"]
   expect(jobs.mobile?.secrets).toEqual(Object.fromEntries(names.map(key => [key, "${{ secrets." + key + " }}"])))
