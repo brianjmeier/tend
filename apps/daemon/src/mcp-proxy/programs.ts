@@ -109,7 +109,7 @@ export const programMcps = ({ world, machine, adapters, settings, programs, serv
     const question = `Tend and ${called} both connect to ${host} on ${machine}. Use only Tend’s connection when Tend starts ${called}?`
     const context = "The program’s own connection can bypass your custom tools. Your normal sessions keep their setup."
     const options = [
-      { label: USE_TEND, consequence: `Turn off ${called}’s connection to ${host} from its next Tend launch on ${machine}.`, lean: true, whole: null },
+      { label: USE_TEND, consequence: `Turn off ${called}’s connection to ${host} from its next Tend launch on ${machine}.`, lean: false, whole: null },
       { label: BOTH, consequence: "Leave both connections available.", lean: false, whole: null },
     ]
     return { ...noticeRaising(PREFIX + keyOf({ program, host }), question, context, world.clock.now()), questions: [{ question, options, several: false, settings: null }] }

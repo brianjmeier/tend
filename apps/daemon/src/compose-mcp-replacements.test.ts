@@ -148,6 +148,7 @@ test("a matching program connection raises one standalone notice, only approval 
     const warnings = await until(asks, (seen) => seen.length > 0)
     expect(warnings).toHaveLength(1)
     expect(warnings[0]?.questions[0]?.question).toContain("Claude Code")
+    expect(warnings[0]?.questions[0]?.options.map((option) => option.lean)).toEqual([false, false])
     expect(warnings[0]?.questions[0]?.question).toContain("notes.example")
     expect(JSON.stringify(warnings)).not.toMatch(/private|hidden/)
     expect(await row()).toEqual([])

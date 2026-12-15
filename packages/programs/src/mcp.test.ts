@@ -73,3 +73,19 @@ test("a Claude project’s local command shadows a user URL of the same name bef
   await write("/person/.claude.json", { mcpServers: { notes: twin }, projects: { "/work": { mcpServers: { notes: { command: "local" } } } } })
   expect(await ADAPTERS["claude-code"].mcps(w.world, { cwd: "/work", account: null })).toEqual([])
 })
+
+test("Claude Code takes local MCP aliases and disabled names only from the current project's root", async () => {
+  const { w, write, twin } = await config()
+  await w.files.createDirAll("/work/main/.git")
+  await w.files.createDirAll("/work/main/src")
+  await write("/person/.claude.json", {
+    mcpServers: { alias: { url: "https://other.example" }, keep: twin },
+    projects: {
+      "/work": { mcpServers: { alias: twin }, disabledMcpServers: ["keep"] },
+      "/work/main": { mcpServers: { root: twin } },
+      "/work/main/src": { mcpServers: { child: twin } },
+    },
+  })
+  const entries = await ADAPTERS["claude-code"].mcps(w.world, { cwd: "/work/main/src", account: null })
+  expect(entries.filter((entry) => entry.host === "notes.example").map((entry) => entry.name).sort()).toEqual(["keep", "root"])
+})
