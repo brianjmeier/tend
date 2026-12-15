@@ -7,7 +7,7 @@ import { gates, landingOf, type Landing } from "../gates"
 import { opinions } from "../hands"
 import { blockedNow } from "../landing"
 import { findings, lapsedOf } from "../owes"
-import { diff, find, fresh, logs, missing, notOpen, readRefusal, type Found, type PrRef } from "../reads"
+import { delayedRead, diff, find, fresh, logs, missing, notOpen, readRefusal, type Found, type PrRef } from "../reads"
 import { readRecord, type PrRecord } from "../record"
 import { rulingsOf, type Rulings } from "../rulings"
 import { waitsNow, waitsShownTo, type Wait } from "../waits"
@@ -44,6 +44,7 @@ export const readTools = {
     onlyReads: true,
     call: async (tend, input) => {
       const found = await find(tend, input, { author: input.author ?? null, head: input.head ?? null, base: input.base ?? null, label: input.label ?? null })
+      if (found.kind === "delayed") return doneAll({ delayed: true })
       return found.kind === "found" ? doneAll({ prs: found.rows, shown: found.shown, total: found.total, cut: found.cut }) : refusing(found)
     },
   }),
@@ -54,6 +55,7 @@ export const readTools = {
     call: async (tend, input) => {
       if (input.headOnly === true) {
         const read = await client(tend).within(15_000, (bounded) => pullHead(bounded, input, input.number))
+        if (read.kind === "fault" && delayedRead(tend, read.fault)) return doneAll({ delayed: true })
         if (read.kind === "fault") return refusing(readRefusal(input, read.fault))
         return read.value === null ? refusing(missing(input)) : doneAll({ facts: read.value })
       }

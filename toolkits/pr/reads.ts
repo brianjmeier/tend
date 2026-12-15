@@ -136,13 +136,18 @@ const searchOf = (filters: Filters, ref: { readonly owner: string; readonly repo
     ...(filters.label === null ? [] : [`label:"${filters.label}"`]),
   ].join(" ")
 
-export type FindAnswer = { readonly kind: "found"; readonly rows: readonly Row[]; readonly shown: number; readonly total: number; readonly cut: string | null } | Refused
+export const delayedRead = (tend: Tend, fault: Fault): boolean => {
+  if (fault.kind === "tried") return delayedRead(tend, fault.last)
+  return tend.madeBy.kind === "listener" && fault.kind === "timeout"
+}
+
+export type FindAnswer = { readonly kind: "found"; readonly rows: readonly Row[]; readonly shown: number; readonly total: number; readonly cut: string | null } | { readonly kind: "delayed" } | Refused
 
 export const find = async (tend: Tend, ref: { readonly owner: string; readonly repo: string }, filters: Filters): Promise<FindAnswer> => {
   const refusal = termRefusal(filters, ref)
   if (refusal !== null) return { kind: "refused", refusing: "invalid", why: refusal }
   const data = await client(tend).within(tend.madeBy.kind === "listener" ? 12_000 : READ_STALL_MS, (bounded) => bounded.graphql(SEARCH, { q: searchOf(filters, ref), first: FIND_LIMIT }))
-  if (data.kind === "fault") return faultRefusal(data.fault)
+  if (data.kind === "fault") return delayedRead(tend, data.fault) ? { kind: "delayed" } : faultRefusal(data.fault)
   const read = decodeWith(searched, data.value)
   if (read.kind === "refused") return faultRefusal({ kind: "decode", why: read.why })
   const rows = read.value.search.nodes.map((raw): Row => ({

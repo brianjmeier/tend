@@ -174,11 +174,15 @@ const handOf = async (tend: Tend, loop: Loop, builds: boolean): Promise<{ readon
   return { kind: "hand", hand: result === null || same ? null : { branch: result.branch, head: result.head, round: result.round } }
 }
 
+const isDelayed = (answer: Answer): boolean => answer.kind === "done" && answer.done.delayed === true
+
 const pullOf = async (tend: Tend, loop: Loop, hand: Hand | null): Promise<{ readonly kind: "pull"; readonly pull: Pull | null } | Answer> => {
   if (loop.pull !== null || hand === null) return { kind: "pull", pull: loop.pull }
   const where = await whereOf(tend)
   if (where.kind !== "where") return where
-  const found = valueOf(await tend.call("pr.find", { owner: where.owner, repo: where.repo, head: hand.branch }), "prs", rowsCodec)
+  const search = await tend.call("pr.find", { owner: where.owner, repo: where.repo, head: hand.branch })
+  if (isDelayed(search)) return search
+  const found = valueOf(search, "prs", rowsCodec)
   if (found.kind !== "value") return found
   const row = found.value.find((one) => one.headRef === hand.branch)
   return { kind: "pull", pull: row === undefined ? null : { owner: where.owner, repo: where.repo, number: row.number, url: row.url, state: "open" } }
@@ -416,7 +420,10 @@ const pulledAfter = async (tend: Tend, key: string, loop: Loop): Promise<Answer>
   return found.pull === null ? LOOKED : written(tend, key, { ...loop, pull: found.pull })
 }
 
-const currentHead = async (tend: Tend, pull: Pull) => valueOf(await tend.call("pr.view", { ...refOf(pull), headOnly: true }), "facts", factsCodec)
+const currentHead = async (tend: Tend, pull: Pull) => {
+  const read = await tend.call("pr.view", { ...refOf(pull), headOnly: true })
+  return isDelayed(read) ? read : valueOf(read, "facts", factsCodec)
+}
 
 const lookAt = async (tend: Tend, head: TendyId, key: string): Promise<Answer> => {
   const saved = await loopAt(tend, key)
@@ -626,6 +633,17 @@ const waitedAll = async (tend: Tend, head: TendyId, waits: ReadonlyMap<string, W
   return started
 }
 
+const delayKey = (key: string): string => `delayed/${key}`
+
+const reportDelay = async (tend: Tend, key: string, answer: Answer): Promise<Answer> => {
+  if (answer.kind !== "done") return answer
+  const mark = delayKey(key)
+  const delayed = isDelayed(answer)
+  if (delayed === ((await tend.store.get(mark)) === true)) return answer
+  const saved = delayed ? await tend.store.put(mark, true) : await tend.store.remove(mark)
+  return saved.kind === "written" ? answer : KEPT_NOTHING
+}
+
 const looked = async (tend: Tend, keys: readonly string[]): Promise<Outcome> => {
   const head = actsFor(tend.caller)
   const cursor = `lookFrom/${head}`
@@ -643,12 +661,12 @@ const looked = async (tend: Tend, keys: readonly string[]): Promise<Outcome> => 
       break
     }
     const answer = await lookAt(tend, head, key)
-    answers.push(answer)
-    if (answer.kind === "done") ending.push(key)
+    if (answer.kind === "done" && !isDelayed(answer)) ending.push(key)
+    answers.push(isDelayed(answer) ? await reportDelay(tend, key, answer) : answer)
   }
   if (from !== left && (await tend.store.put(cursor, left)).kind !== "written") answers.push(KEPT_NOTHING)
   const waits = await waitsOf(tend, head)
-  answers.push(...await Promise.all(ending.map((key) => settled(tend, key))))
+  answers.push(...await Promise.all(ending.map(async (key) => reportDelay(tend, key, await settled(tend, key)))))
   const waited = await waitedAll(tend, head, waits)
   return outcomeOf([...answers, ...waited].find((one) => one.kind !== "done") ?? LOOKED)
 }
@@ -858,10 +876,11 @@ const titleOf = (loop: Loop): string => {
 
 const leavesOf = (step: Step): number => (step === "landed" ? 0 : step === "stopped" ? 1 : 2)
 
-const changeOf = async (tend: Tend, garden: TendyId, loop: Loop, own: boolean): Promise<Change> => {
+const changeOf = async (tend: Tend, garden: TendyId, loop: Loop, own: boolean, delayed: boolean): Promise<Change> => {
   const [result, verdict] = await Promise.all([resultOf(tend, loop), verdictOf(tend, loop)])
   const roster = tend.roster()
-  const stands = standsOf(roster, loop, result, verdict)
+  const current = standsOf(roster, loop, result, verdict)
+  const stands = delayed ? { ...current, line: "Waiting for GitHub. Retrying next look." } : current
   return { garden, ticket: loop.assigned.kind === "taken" ? null : loop.assigned.key, title: titleOf(loop), stands, address: loop.pull?.url ?? "", leaves: leavesOf(stands.step), movedAt: loop.movedAt, beside: own ? besideOf(roster, loop) : [], waitsOn: [] }
 }
 
@@ -880,7 +899,7 @@ const waitingChange = (garden: TendyId, waiting: Waiting): Change => ({
 const changesIn = async (tend: Tend, garden: TendyId, keys: readonly string[], own: boolean): Promise<readonly Change[]> => {
   const loops = currentOf(tend, (await Promise.all(keys.filter((key) => key.startsWith(`${garden}/`)).map((key) => loopAt(tend, key)))).flatMap((loop) => (loop === null ? [] : [loop])))
   const waits = (await Promise.all(keys.filter((key) => key.startsWith(waitKeyOf(garden, ""))).map((key) => waitingAt(tend, key)))).flatMap((one) => (one === null ? [] : [one]))
-  return [...(await Promise.all(loops.map((loop) => changeOf(tend, garden, loop, own)))), ...waits.map((one) => waitingChange(garden, one))]
+  return [...(await Promise.all(loops.map((loop) => changeOf(tend, garden, loop, own, keys.includes(delayKey(keyOf(garden, loop.tendy))))))), ...waits.map((one) => waitingChange(garden, one))]
 }
 
 const sizeOf = (changes: readonly Change[]): number => changes.reduce((size, one) => size + 1 + one.beside.length, 0)
@@ -917,7 +936,7 @@ const flowOf = async (tend: Tend, reading: TendyId): Promise<Json> => {
 
 const gardenOfKey = (key: string): string => {
   const [first, second] = key.split("/")
-  return first === "wait" || first === "flow" ? (second ?? "") : (first ?? "")
+  return first === "wait" || first === "flow" || first === "delayed" ? (second ?? "") : (first ?? "")
 }
 
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
