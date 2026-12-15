@@ -4,7 +4,7 @@ import type { At, Fact, Json } from "../../../protocol/src/index"
 import { stampOf } from "../../../world/src/index"
 import { listedCommands } from "../commands"
 import { pairOf, pairsIn, unnumbered, type Pair } from "../edits"
-import { contextFact, costFact } from "../facts"
+import { contextFact, costFact, modelFact } from "../facts"
 import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { ASK_USER_QUESTION } from "./asks"
 import { CALLS } from "./hook"
@@ -332,7 +332,8 @@ export const following = (spent: SpentSigns): Follow => {
 
   const factsOf = (cost: number | null): readonly Fact[] => {
     const window = model === null ? null : (windows.get(model) ?? null)
-    return [...(tokens === null ? [] : [contextFact(tokens, window)]), ...(cost === null ? [] : [costFact(cost)])]
+    const counts = [...(tokens === null ? [] : [contextFact(tokens, window)]), ...(cost === null ? [] : [costFact(cost)])]
+    return model === null || counts.length === 0 ? counts : [modelFact(model), ...counts]
   }
 
   const limited = (frame: Fields): readonly ProgramEvent[] => {

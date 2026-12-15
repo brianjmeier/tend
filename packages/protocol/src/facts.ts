@@ -6,6 +6,10 @@ export type Fact = { readonly id: string; readonly label: string; readonly value
 
 export const fact = struct<Fact>({ id: text, label: text, value: text })
 
+export const MODEL_FACT = "model"
+
+export const ranModelOf = (facts: readonly Fact[]): string | null => facts.find((one) => one.id === MODEL_FACT)?.value ?? null
+
 export type LimitShown =
   | { readonly kind: "spent"; readonly account: string; readonly limit: string; readonly frees: At | null; readonly reason: string | null; readonly then: LimitThen }
   | { readonly kind: "warning"; readonly window: string; readonly utilization: number }

@@ -2453,7 +2453,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         worktree: entry.worktree !== null,
         runsOn: runsOnOf(on),
         programs: options.keptPrograms(gardenOf(entry)),
-        facts: conversations.facts(entry.id),
+        facts: conversations.facts(entry.id, on),
         limit: limitOf(entry.id, on),
         can: offers.can,
         commands: offers.commands,
