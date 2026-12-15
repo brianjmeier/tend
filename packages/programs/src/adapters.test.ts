@@ -5,6 +5,7 @@ import { ProgramName } from "../../protocol/src/index"
 import { FAKE_START, fakeWorld, memFiles } from "../../world/src/fake"
 import { localMachine } from "../../world/src/index"
 import { ADAPTERS, programsFound } from "./adapters"
+import { planIn } from "./contract"
 import { KINDS } from "./entries"
 
 const PROGRAM = new TextEncoder().encode("#!/bin/sh\n")
@@ -28,6 +29,18 @@ describe("the accounts each adapter's program takes", () => {
       elsewhere: { file: ".claude.json", key: "oauthAccount" },
     })
   })
+})
+
+test.each([...KINDS])("%s refuses the root as either launch folder, distinct from an overlap", async (kind) => {
+  const made = { world: fakeWorld(FAKE_START).world, homes: "/homes", spent: NO_SIGNS }
+  const name = ProgramName.spelled(kind)
+  const program = ADAPTERS[kind].make(made, { kind, name, machine: localMachine(), executable: `/bin/${kind}`, on: true })
+  const plan = planIn(program, { program: name, credential: { kind: "own" }, model: null, effort: null }, "/tend")
+  const signal = new AbortController().signal
+  const invalidFolder = { kind: "invalid", why: "the run's folder and the working folder are absolute paths free of `..`" } as const
+  expect(await program.launch({ ...plan, folder: "/" }, signal)).toEqual(invalidFolder)
+  expect(await program.launch({ ...plan, cwd: "/" }, signal)).toEqual(invalidFolder)
+  expect(await program.launch({ ...plan, folder: `${plan.cwd}/run` }, signal)).toEqual({ kind: "invalid", why: "the run's folder and the working folder overlap, and a launch clears its folder" })
 })
 
 describe("a role that holds none of its program's own tools", () => {

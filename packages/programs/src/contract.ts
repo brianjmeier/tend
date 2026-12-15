@@ -81,7 +81,7 @@ const skill = (): Skill => ({
   body: "---\nname: tend-contract\ndescription: Tend's contract suite carries it to see where a launch writes it. Never use it.\n---\n",
 })
 
-const planIn = (program: Program, route: Route, root: string): LaunchPlan => ({
+export const planIn = (program: Program, route: Route, root: string): LaunchPlan => ({
   cwd: `${root}/work`,
   folder: `${root}/run`,
   guidance: { items: [CONTRACT_BRIEF] },

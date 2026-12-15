@@ -1,7 +1,7 @@
 import { gated, renderGuidance, type Capabilities, type HomeKind, type Hook, type LaunchPlan, type LaunchRefusal, type McpServer, type Takes } from "../index"
 import type { Home } from "../home"
 import { onDaemon, type Daemon, type Vars } from "../environment"
-import { invalid } from "../launch-refusals"
+import { invalid, placesRefusal } from "../launch-refusals"
 
 export const HOME: HomeKind = {
   variable: "CLAUDE_CONFIG_DIR",
@@ -98,19 +98,11 @@ const homeOf = (home: Home | null): Vars => (home === null ? [] : [[home.variabl
 export const launchEnv = (plan: LaunchPlan, daemon: Daemon, home: Home | null): Vars =>
   onDaemon(daemon, homeOf(home), Object.entries(plan.mcp.env), Object.entries(plan.hook?.env ?? {}))
 
-const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder.replace(/\/+$/, "")}/`)
-
-const plainFolder = (path: string): boolean => path.startsWith("/") && !path.split("/").includes("..")
-
 export const refusal = (can: Capabilities, plan: LaunchPlan): LaunchRefusal | null => {
-  if ((plan.hook !== null) !== gated(can)) return invalid("Claude Code waits on Tend's gate through its hook, so every launch takes one")
+  if (plan.hook === null || !gated(can)) return invalid("Claude Code waits on Tend's gate through its hook, so every launch takes one")
   if (plan.resume?.kind === "fork" && !can.fork) return invalid("Claude Code here does not fork")
   if (plan.route.credential.kind === "tag") return invalid(`Claude Code runs on an account home or its own sign-in, not on the key tag ${plan.route.credential.name}`)
-  if (!plan.mcp.command.startsWith("/")) return invalid(`Tend's MCP server is named by absolute path, not ${plan.mcp.command}`)
-  if (plan.hook !== null && !plan.hook.command.startsWith("/")) return invalid(`Tend's hook is named by absolute path, not ${plan.hook.command}`)
-  if (!plainFolder(plan.folder) || !plainFolder(plan.cwd)) return invalid("the run's folder and the working folder are absolute paths free of `..`")
-  if (inside(plan.folder, plan.cwd) || inside(plan.cwd, plan.folder)) return invalid("the run's folder and the working folder overlap")
-  return null
+  return placesRefusal(plan, plan.hook)
 }
 
 const versionOf = (printed: string): readonly number[] | null => {
