@@ -71,7 +71,7 @@ import { runs, workFolder, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { outageGroups } from "./gate/outage"
 import { rosterLookup } from "./runtime/ports"
-import { callsOf, holding, programToolsFor, programToolsOf, resultsHeld, roleHeld } from "../../../packages/tend/src/holding"
+import { callsOf, programToolsFor, programToolsOf, resultsHeld } from "../../../packages/tend/src/holding"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { finishing } from "./finishing/index"
@@ -88,7 +88,7 @@ import { firstHome } from "./settings/first-home"
 import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
 import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
-import { redefining } from "./mcp-proxy/redefined"
+import { holdingWithServers, redefining } from "./mcp-proxy/redefined"
 import { providedToolkits } from "./registry/provided"
 import { gitReach } from "./git-reach"
 import { carriersIn } from "./plugins/carriers"
@@ -323,7 +323,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const loading = new AbortController()
   runtime.scope("serve").own(() => loading.abort())
   await steps.next("the code")
-  const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(valueOf(settings.here(MCP_PROXY_SERVERS)))
+  const configuredServers = () => chosenHere(writer.doc(), MCP_PROXY_SERVERS)
+  const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(configuredServers())
   const redefined = redefining(() => registry().toolkits(), mcpProxyServersHere)
   const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, shown: redefined.shown, secrets, fetch: fetchOver(world.http), secretCarrier: composition.mcpSecretCarrier, randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
   const named = (): readonly string[] => ownFoldersOf(chosenHere(writer.doc(), CODE_OWN))
@@ -373,7 +374,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return handedYours(handed, code, loaded.code.state(), await pluginsIn(handedFolders(handed)))
   }
   const registry = (): Registry => loaded.code.now()
-  const held = holding(registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)))
+  const held = holdingWithServers(registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), configuredServers)
   const declared = declarationsOf(registry(), TEND_SETTINGS)
   if (declared.kind === "refused") return { kind: "refused", why: declared.why }
   let declarations: Declarations = declared.declarations
@@ -976,7 +977,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
 
   const proxyRefusal = (whole: Json): string | null => {
     const servers = mcpProxyServersRead(whole)
-    const why = servers === null ? null : mcpProxyServersRefusal(servers, toolkitsInUse(registry(), held, roster.roster().entries))
+    if (servers === null) return null
+    const code = registry()
+    const used = toolkitsInUse(code, held, roster.roster().entries)
+    const why = mcpProxyServersRefusal(servers, used.flatMap((id) => code.toolkit(id) ?? []))
     return why === null ? null : cannotTake(MCP_PROXY_SERVERS, MCP_PROXY_SERVERS_SETTING, why)
   }
 
@@ -1221,7 +1225,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("roles.words", "app", async (input) => {
         const role = registry().role(input.role)
         if (role === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}: the code folder holds ${registry().roles().map((one) => one.id).join(", ")}` }
-        const worn = roleHeld(registry(), role.id)
+        const worn = held.starting(role.id, null)
         return answered({ tools: worn.tools.map((one) => one.call), listens: [...role.listens.map((one) => one.id), ...worn.listens.map((one) => one.listener.id)] })
       }),
       procedure("settings.list", "app", async () => {

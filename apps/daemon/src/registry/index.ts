@@ -45,7 +45,7 @@ export type EntryRefused = { readonly entry: string; readonly name: string; read
 
 export type Loaded = { readonly kind: "loaded"; readonly registry: Registry; readonly from: CameFrom; readonly refused: readonly EntryRefused[] } | { readonly kind: "refused"; readonly why: string }
 
-export const mcpName = (call: CallName): string => call.replaceAll(".", "_")
+export const mcpName = (name: string): string => name.replaceAll(".", "_")
 
 const CODE = /\.ts$/
 const TEST = /\.test\.ts$/

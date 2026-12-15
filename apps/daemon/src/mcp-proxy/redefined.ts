@@ -1,8 +1,11 @@
-import { MCP_PROXY_RESULT, type Answer, type Json, type McpProxyServer } from "../../../../packages/protocol/src/index"
+import { MCP_PROXY_RESULT, mcpProxyHost, mcpProxyServersIn, type Answer, type Json, type McpProxyServer } from "../../../../packages/protocol/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
-import { toolOf, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
+import { holding, type Code, type Held, type Holding, type KeptCarry } from "../../../../packages/tend/src/holding"
+import { toolkitOf, toolOf, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
+import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { expandToJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import type { Redefining, Toolkit } from "../../../../packages/tend/src/toolkit"
+import { mcpName, type Registry } from "../registry/index"
 import { mcpProxyPress, proxiedAnswer, splitName, type McpProxy, type McpProxyTool } from "./index"
 
 export type Shown = (server: McpProxyServer, tools: readonly McpProxyTool[]) => readonly McpProxyTool[]
@@ -17,10 +20,61 @@ export type Redefined = {
 
 type Over = { readonly toolkit: Toolkit; readonly redefines: Redefining }
 
-const hostOf = (server: McpProxyServer): string | null => (URL.canParse(server.url) ? new URL(server.url).host : null)
+type Carried = (entry: RosterEntry) => readonly KeptCarry[]
+
+const configuredHolding = (code: Registry, carried: Carried, servers: readonly McpProxyServer[]): Holding => {
+  const absent = new Set<ToolkitId>()
+  const internal = new Set<string>()
+  for (const { id, redefines } of code.toolkits()) {
+    if (redefines !== null) {
+      const matching = servers.filter((server) => mcpProxyHost(server.url) === redefines.host)
+      if (matching.length === 0) absent.add(id)
+      for (const tool of Object.values(redefines.tools)) if (tool.kind === "changed") internal.add(tool.to)
+      const named = matching.find((server) => server.name === id)
+      if (named !== undefined) {
+        for (const name of [...Object.keys(redefines.tools), ...named.pinned]) internal.add(`${id}.${mcpName(name)}`)
+      }
+    }
+  }
+
+  const active: Code = {
+    role: (id) => {
+      const role = code.role(id)
+      if (role === null || absent.size === 0) return role
+      return { ...role, tools: role.tools.filter((call) => !absent.has(toolkitOf(call))), carries: role.carries.filter((id) => !absent.has(id)) }
+    },
+    toolkit: (id) => absent.has(id) ? null : code.toolkit(id),
+  }
+  const held = holding(() => active, carried)
+  if (internal.size === 0) return held
+  // The toolkit still owns its listeners even when all its tools run behind server names.
+  const exposed = (all: Held): Held => ({ ...all, tools: all.tools.filter(({ call }) => !internal.has(call)) })
+  return {
+    holds: (entry) => exposed(held.holds(entry)),
+    starting: (role, under) => exposed(held.starting(role, under)),
+    everyRoleReads: (call) => !internal.has(call) && held.everyRoleReads(call),
+  }
+}
+
+export const holdingWithServers = (registry: () => Registry, carried: Carried, configured: () => Json): Holding => {
+  let previous: { code: Registry; setting: Json; held: Holding } | null = null
+  const current = (): Holding => {
+    const code = registry()
+    const setting = configured()
+    if (previous === null || code !== previous.code || setting !== previous.setting) {
+      previous = { code, setting, held: configuredHolding(code, carried, mcpProxyServersIn(setting)) }
+    }
+    return previous.held
+  }
+  return {
+    holds: (entry) => current().holds(entry),
+    starting: (role, under) => current().starting(role, under),
+    everyRoleReads: (call) => current().everyRoleReads(call),
+  }
+}
 
 const overOf = (toolkits: readonly Toolkit[], server: McpProxyServer): Over | null => {
-  const host = hostOf(server)
+  const host = mcpProxyHost(server.url)
   const toolkit = toolkits.find((one) => one.redefines !== null && one.redefines.host === host)
   return toolkit === undefined || toolkit.redefines === null ? null : { toolkit, redefines: toolkit.redefines }
 }
@@ -50,7 +104,7 @@ export const redefining = (toolkits: () => readonly Toolkit[], servers: () => re
   real: async (proxying, toolkit, tool, input) => {
     const redefines = toolkits().find((one) => one.id === toolkit)?.redefines ?? null
     if (redefines === null) return refused("invalid", `${toolkit} redefines no MCP server, so it has no real tool to call: a toolkit that says redefines: { host, tools } calls the tools of the server at that host`)
-    const there = servers().filter((server) => hostOf(server) === redefines.host).map((server) => server.name).sort()
+    const there = servers().filter((server) => mcpProxyHost(server.url) === redefines.host).map((server) => server.name).sort()
     const works = `${toolkit} works over the MCP server at ${redefines.host}, and ${proxying.machine} has`
     const press = mcpProxyPress(proxying.machine)
     if (there.length === 0) return refused("unreachable", `${works} none: add it under ${press}, and sign in`)

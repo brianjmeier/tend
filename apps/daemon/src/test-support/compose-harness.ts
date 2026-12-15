@@ -1959,7 +1959,7 @@ export const servedBy = (remote: FakeOAuthMcpServer, real: World["http"]): World
     return { kind: "response", status: response.status, headers: [...response.headers.entries()], body: new Uint8Array(await response.arrayBuffer()) }
   },
 })
-export type Proxying = Daemon & { readonly remote: FakeOAuthMcpServer; readonly kept: Map<string, string>; readonly reports: readonly string[] }
+export type Proxying = Daemon & { readonly clock: ManualClock; readonly remote: FakeOAuthMcpServer; readonly kept: Map<string, string>; readonly reports: readonly string[] }
 export const proxyingDaemon = async (safety: Safety, clients: FakeClients): Promise<Proxying> => {
   const code = await scratch()
   await cp(ACCEPTANCE, code, { recursive: true })
@@ -1974,12 +1974,13 @@ export const proxyingDaemon = async (safety: Safety, clients: FakeClients): Prom
   const reports: string[] = []
   const under = await scratch()
   const real = helperStandIn(realWorld())
-  const world: World = { ...real, http: servedBy(remote, real.http) }
+  const clock = manualClock(FAKE_START)
+  const world: World = { ...real, clock, http: servedBy(remote, real.http) }
   const runtime = createDaemonRuntime()
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
   const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: (what) => reports.push(what), repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: secrets.store, sdk: ROOT, buildId: BUILD, builtFrom: BUILT_FROM,diagnostics: diagnosed(world).diagnostics }))
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
-  const daemon: Proxying = { under, socket: composed.socket, app, program, remote, kept: secrets.kept, reports, stop: () => runtime.dispose() }
+  const daemon: Proxying = { clock, under, socket: composed.socket, app, program, remote, kept: secrets.kept, reports, stop: () => runtime.dispose() }
   await programmed(daemon)
   await chosen(daemon, await homeOf(daemon), safety)
   return daemon

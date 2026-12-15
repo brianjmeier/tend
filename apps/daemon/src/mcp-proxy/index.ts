@@ -15,7 +15,7 @@ import { isRecord, MCP_PROXY_REGISTERS, pinnedToolsOf, sameMcpProxySignIn, Setti
 import type { ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
-import type { Listed } from "../registry/index"
+import { mcpName, type Listed } from "../registry/index"
 import { thrownWords, type Http, type Method } from "../../../../packages/world/src/index"
 import type { SecretStore } from "../settings/index"
 
@@ -181,7 +181,7 @@ const sameServer = (one: McpProxyServer, other: McpProxyServer): boolean => one.
 
 export const MCP_PROXY_CALL = CallName.spelled("mcp_proxy.call")
 
-const listedOf = (tool: McpProxyTool): Listed => ({ call: MCP_PROXY_CALL, target: tool.name, mcp: tool.name.replaceAll(".", "_"), says: tool.description, input: tool.input as unknown as ToolJsonSchema })
+const listedOf = (tool: McpProxyTool): Listed => ({ call: MCP_PROXY_CALL, target: tool.name, mcp: mcpName(tool.name), says: tool.description, input: tool.input as unknown as ToolJsonSchema })
 
 export const mcpProxy = (options: McpProxyOptions): McpProxy => {
   const { machine } = options
