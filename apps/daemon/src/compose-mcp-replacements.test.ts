@@ -25,7 +25,10 @@ export default defineToolkit({
   base: "withProgramTools", settings: [], secrets: [],
   listens: [{ id: "updates", every: 60_000, when: async () => null, then: async () => ({ kind: "settled" }) }],
   words: {}, publishes: {},
-  supervises: null, skills: [{ name: "recent-notes", description: "Read recent collections.", body: "Use notes.recent.", withTools: ["recent"] }], components: {}, results: [], ended: async () => {},
+  supervises: null, skills: [
+    { name: "recent-notes", description: "Read recent collections.", body: "Use notes.recent.", withTools: ["recent", "query"] },
+    { name: "private-query", description: "Query a collection.", body: "Use notes.query.", withTools: ["query"] },
+  ], components: {}, results: [], ended: async () => {},
 })`
 
 const loadNotes = async (daemon: Proxying, source: string) => {
@@ -78,7 +81,9 @@ test("the model sees and calls only the original server name with the replacemen
     expect(listed[1]?.inputSchema.required).toEqual(["collection"])
     const role = () => rpcAnswer(daemon, "roles.words", daemon.app, { role: "prober" })
     expect((await role()).listens).toEqual(["updates"])
-    expect(daemon.program.launches().at(-1)?.skills.map((skill) => String(skill.name))).toContain("recent-notes")
+    const skills = daemon.program.launches().at(-1)?.skills.map((skill) => String(skill.name))
+    expect(skills).toContain("recent-notes")
+    expect(skills).not.toContain("private-query")
     const refused = await rpcAnswer(daemon, "tools.call", token, { call: "mcp_proxy.call", input: { target: "notes.run_query", arguments: '{"collection":"private"}' } })
     expect(refused).toMatchObject({ kind: "refused", refusal: { why: "Unread message mentions notes.query." } })
     const direct = await rpcAnswer(daemon, "tools.call", token, { call: "notes.query", input: { collection: "tea" } })

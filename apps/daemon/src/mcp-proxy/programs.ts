@@ -69,19 +69,23 @@ export const programMcps = ({ world, machine, adapters, settings, programs, serv
     return new Set(Array.isArray(value) ? value.filter(isSelection).map(keyOf) : [])
   }
 
+  const configuredHosts = () => new Set(servers().map((server) => mcpProxyHost(server.url)))
+
   const inspect = async (program: AdapterKind, place: McpPlace | null) => {
-    const configured = servers()
-    if (configured.length === 0) return []
+    if (servers().length === 0) return []
     const native = await adapters[program].mcps(world, place)
-    return native.filter((one) => configured.some((server) => mcpProxyHost(server.url) === one.host))
+    const hosts = configuredHosts()
+    return native.filter((one) => hosts.has(one.host))
   }
 
   const forLaunch = async (tendy: TendyId, program: AdapterKind, place: McpPlace): Promise<readonly NativeMcp[]> => {
     const connections = await inspect(program, place)
     const previous = launches.get(tendy)
-    launches.set(tendy, { program, place, connections })
-    if (connections.length > 0 || previous?.connections.length) changes.touch()
+    const current = { program, place, connections }
+    launches.set(tendy, current)
     const approved = off()
+    const needsNotice = (seen: Observation) => seen.connections.some(({ host }) => !approved.has(keyOf({ host, program: seen.program })))
+    if (needsNotice(current) || (previous && needsNotice(previous))) changes.touch()
     return connections.filter(({ host }) => approved.has(keyOf({ host, program })))
   }
 
@@ -113,7 +117,7 @@ export const programMcps = ({ world, machine, adapters, settings, programs, serv
 
   const duplicates = async () => {
     const found = new Map<string, Duplicate>()
-    const hosts = new Set(servers().map((server) => mcpProxyHost(server.url)))
+    const hosts = configuredHosts()
     if (owner === null || hosts.size === 0) {
       scanned = null
       return found
@@ -121,7 +125,7 @@ export const programMcps = ({ world, machine, adapters, settings, programs, serv
     const current = JSON.stringify([...hosts].sort())
     if (scanned !== current) {
       for (const [id, launch] of [...launches]) {
-        const connections = await inspect(launch.program, launch.place)
+        const connections = await adapters[launch.program].mcps(world, launch.place)
         if (launches.get(id) === launch) launches.set(id, { ...launch, connections })
       }
       scanned = current
@@ -135,7 +139,7 @@ export const programMcps = ({ world, machine, adapters, settings, programs, serv
       }
     }
     for (const { program, place, connections } of launches.values()) if (enabled.has(program)) add(program, place, connections)
-    for (const program of enabled) add(program, null, await inspect(program, null))
+    for (const program of enabled) add(program, null, await adapters[program].mcps(world, null))
     return found
   }
 

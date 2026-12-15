@@ -25,26 +25,31 @@ type Carried = (entry: RosterEntry) => readonly KeptCarry[]
 const configuredHolding = (code: Registry, carried: Carried, servers: readonly McpProxyServer[]): Holding => {
   const absent = new Set<ToolkitId>()
   const internal = new Set<string>()
-  for (const { id, redefines } of code.toolkits()) {
-    if (redefines !== null) {
-      const matching = servers.filter((server) => mcpProxyHost(server.url) === redefines.host)
-      if (matching.length === 0) absent.add(id)
+  const available = new Map<ToolkitId, Toolkit>()
+  for (const toolkit of code.toolkits()) {
+    const { id, redefines } = toolkit
+    if (redefines === null) available.set(id, toolkit)
+    else if (!servers.some((server) => mcpProxyHost(server.url) === redefines.host)) absent.add(id)
+    else {
       for (const tool of Object.values(redefines.tools)) if (tool.kind === "changed") internal.add(tool.to)
-      const named = matching.find((server) => server.name === id)
+      const named = servers.find((server) => server.name === id && mcpProxyHost(server.url) === redefines.host)
       if (named !== undefined) {
         for (const name of [...Object.keys(redefines.tools), ...named.pinned]) internal.add(`${id}.${mcpName(name)}`)
       }
+      const toolSkills = toolkit.toolSkills.map((skill) => ({ ...skill, tools: skill.tools.filter((call) => !internal.has(call)) }))
+      const hidden = new Set(toolSkills.filter((skill) => skill.tools.length === 0).map(({ skill }) => skill.name))
+      available.set(id, { ...toolkit, toolSkills, skills: toolkit.skills.filter((skill) => !hidden.has(skill.name)) })
     }
   }
-
-  const active: Code = {
-    role: (id) => {
-      const role = code.role(id)
-      if (role === null || absent.size === 0) return role
-      return { ...role, tools: role.tools.filter((call) => !absent.has(toolkitOf(call))), carries: role.carries.filter((id) => !absent.has(id)) }
-    },
-    toolkit: (id) => absent.has(id) ? null : code.toolkit(id),
-  }
+  const roles = new Map(code.roles().flatMap(({ id }) => {
+    const role = code.role(id)
+    if (role === null) return []
+    if (absent.size === 0) return [[id, role] as const]
+    const tools = role.tools.filter((call) => !absent.has(toolkitOf(call)))
+    const carries = role.carries.filter((id) => !absent.has(id))
+    return [[id, { ...role, tools, carries }] as const]
+  }))
+  const active: Code = { role: (id) => roles.get(id) ?? null, toolkit: (id) => available.get(id) ?? null }
   const held = holding(() => active, carried)
   if (internal.size === 0) return held
   // The toolkit still owns its listeners even when all its tools run behind server names.
