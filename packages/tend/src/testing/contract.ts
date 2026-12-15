@@ -230,7 +230,7 @@ const gated = (): Promise<void> & { readonly open: () => void } => {
 export const calls = (make: MakeBench): void => {
   describe("calls", () => {
     const echo = toolkit("echo", { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } }, [])
-    const bench = (): Bench | Promise<Bench> => make([echo], [plain("speaker", ["echo.say", "echo.shout"]), plain("bystander", [])])
+    const bench = (): Bench | Promise<Bench> => make([echo], [plain("speaker", ["echo.say"]), plain("bystander", [])])
 
     test("a tool's answer reaches its caller as the tool gave it", async () => {
       expect(await (await wearOn(bench(), "speaker")).call("echo.say", { words: "hello" })).toEqual(done("echoed", "hello"))
@@ -244,9 +244,10 @@ export const calls = (make: MakeBench): void => {
       expect(kindOf(await (await wearOn(bench(), "speaker")).call("say", { words: "hello" }))).toBe("invalid")
     })
 
-    test("a picked call no tool holds is refused unknown, naming the closest", async () => {
-      const answer = await (await wearOn(bench(), "speaker")).call("echo.shout", {})
-      expect(answer.kind === "refused" && answer.refusal.kind).toEqual({ kind: "unknown", closest: expect.arrayContaining(["echo.say"]) })
+    test("an unknown call suggests only the closest calls the Tendy's role picks", async () => {
+      const counter = await wearOn(make([counting()], [plain("counter", ["count.peek", "count.ad"])]), "counter")
+      const answer = await counter.call("count.ad", {})
+      expect(answer.kind === "refused" && answer.refusal.kind).toEqual({ kind: "unknown", closest: ["count.ad", "count.peek"] })
     })
 
     test("an input its tool's schema does not take is refused invalid before the tool runs", async () => {

@@ -71,7 +71,7 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
         onPutBack={() => {}}
         printLine={printLine}
         forks={FORKS_CLOSED}
-        garden={{ name: "Moss", tend: () => gardened.push("tend"), start: () => gardened.push("start"), escStops: true }}
+        garden={{ move: null, name: "Moss", tend: () => gardened.push("tend"), start: () => gardened.push("start"), escStops: true }}
       />
     )
   }
@@ -216,11 +216,11 @@ describe("the composer box", () => {
     expect(sent).toEqual([])
   })
 
-  test("one row of glyphs under the field: attach, what it runs on, then Tend, Start a Tendy and Send, the one filled press, each named by its plain action", () => {
+  test("one row of glyphs under the field: attach, what it runs on, then Tend, New Tendy and Send, the one filled press, each named by its plain action", () => {
     const { view } = composing(false)
     const row = view.container.querySelector("[data-composer] textarea")!.parentElement!.nextElementSibling!
     const presses = [...row.querySelectorAll("button")]
-    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you", "Start a Tendy", "Send"])
+    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you", "New Tendy", "Send"])
     expect(presses.every((button) => button.querySelector("svg") !== null)).toBe(true)
     expect(presses.map((button) => button.textContent)).toEqual(["", "No model to run on", "", "", ""])
     expect(view.getByRole("button", { name: "Send" }).querySelector("[data-glyph]")?.getAttribute("data-glyph")).toBe("up")
@@ -230,14 +230,14 @@ describe("the composer box", () => {
 
   test("a glyph press is named by its plain action, and its tooltip on keyboard focus shows the key as a key after the words", async () => {
     const { view } = composing(false)
-    fireEvent.focus(view.getByRole("button", { name: "Start a Tendy" }))
-    expect(tipSaid(await view.findByRole("tooltip"))).toEqual(["Start a Tendy", "⌘N"])
+    fireEvent.focus(view.getByRole("button", { name: "New Tendy" }))
+    expect(tipSaid(await view.findByRole("tooltip"))).toEqual(["New Tendy", "⌘N"])
   })
 
-  test("Tend goes to what waits on you and Start a Tendy starts one, from the row", () => {
+  test("Tend goes to what waits on you and New Tendy starts one, from the row", () => {
     const { view, gardened } = composing(false)
     fireEvent.click(view.getByRole("button", { name: "Tend: go to what waits on you" }))
-    fireEvent.click(view.getByRole("button", { name: "Start a Tendy" }))
+    fireEvent.click(view.getByRole("button", { name: "New Tendy" }))
     expect(gardened).toEqual(["tend", "start"])
   })
 
@@ -279,7 +279,7 @@ describe("the composer box", () => {
     const whole = press.querySelector("[data-route-model]") as HTMLElement
     const short = press.querySelector("[data-route-short]") as HTMLElement
     const narrow = (element: HTMLElement): string[] => [...element.classList].filter((one) => one.includes("/presses"))
-    expect([whole.textContent, short.textContent, narrow(whole), narrow(short), short.classList.contains("hidden"), [whole, short].some((one) => one.classList.contains("truncate"))]).toEqual(["the program's own choice", "default", ["@max-[320px]/presses:hidden", "touch:@max-[360px]/presses:hidden"], ["@max-[320px]/presses:inline", "touch:@max-[360px]/presses:inline"], true, false])
+    expect([whole.textContent, short.textContent, narrow(whole), narrow(short), short.classList.contains("hidden"), [whole, short].some((one) => one.classList.contains("truncate"))]).toEqual(["the program's own choice", "default", ["@max-[392px]/presses:hidden", "touch:@max-[460px]/presses:hidden"], ["@max-[392px]/presses:inline", "touch:@max-[460px]/presses:inline"], true, false])
     fireEvent.focus(press)
     expect((await view.findByRole("tooltip")).textContent).toBe("Choose the program and model. Runs on work-pi · the program's own choice.")
   })
@@ -306,6 +306,7 @@ describe("the composer box", () => {
     const quiet = row.filter((one) => one !== press && !one.classList.contains("bg-accent"))
     const send = view.getByRole("button", { name: "Send" })
     expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), model.classList.contains("whitespace-nowrap"), [...model.classList].some((one) => one.startsWith("max-w-")), model.textContent]).toEqual([false, true, false, true, false, "A Very Long Model Name That Goes On And On"])
+    expect(model.classList.contains("overflow-x-auto")).toBe(true)
     expect(quiet.map((one) => [one.classList.contains("flex-none"), one.classList.contains("shrink-[10000]"), one.classList.contains("min-w-6")])).toEqual(quiet.map(() => [false, true, true]))
     expect(send.classList.contains("flex-none")).toBe(true)
     expect(press.querySelector("[data-route-effort]")!.classList.contains("@max-[288px]/presses:hidden")).toBe(true)
@@ -494,7 +495,7 @@ const menuing = (working: boolean, first: string) => {
         onPutBack={() => {}}
         printLine={NO_PRINT_LINE}
         forks={FORKS_CLOSED}
-        garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}
+        garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
       />
     )
   }
@@ -675,7 +676,7 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
           onPutBack={() => {}}
           printLine={NO_PRINT_LINE}
           forks={forks}
-          garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}
+          garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
         />
       )
     }
@@ -752,7 +753,7 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
           onPutBack={() => {}}
           printLine={NO_PRINT_LINE}
           forks={FORKS_CLOSED}
-          garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}
+          garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
         />
       )
     }
@@ -761,5 +762,63 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
     fireEvent.change(field, { target: { value: "dust the shelf" } })
     fireEvent.keyDown(field, { key: "Enter" })
     expect(sent).toEqual(["dust the shelf"])
+  })
+})
+
+describe("a shared draft in the box", () => {
+  const sharing = (busy: boolean) => {
+    const pressed: string[] = []
+    const shared = { id: "share-1", text: "a link to keep", files: [], busy, status: null, failure: null, delivered: false, edit: () => {}, remove: () => {}, send: () => pressed.push("send"), discard: () => pressed.push("discard"), later: () => pressed.push("later") }
+    const view = render(
+      <Composer
+        shared={shared}
+        platform="other"
+        placeholder="Message…"
+        draft=""
+        onDraft={() => {}}
+        working={false}
+        route={NO_ROUTE}
+        routing={{ open: false, drops: (press) => press }}
+        routeRefusal={null}
+        stop={NOT_STOPPING}
+        carryOn={NO_CARRY_ON}
+        commands={{ tend: [], program: [], foot: null }}
+        tendies={[]}
+        own="t-own"
+        onSend={() => {}}
+        onBox={() => false}
+        stash={[]}
+        onRestore={() => {}}
+        onDiscard={() => {}}
+        onStop={null}
+        files={NO_FILES}
+        onAttach={null}
+        onFiles={null}
+        onRemove={() => {}}
+        cards={[]}
+        onPutBack={() => {}}
+        printLine={NO_PRINT_LINE}
+        forks={FORKS_CLOSED}
+        garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
+      />,
+      { wrapper: Timed },
+    )
+    return { view, pressed }
+  }
+
+  test("Later and Discard say their words beside their glyphs, a finger's height on touch, keep the draft in the box, and each does its own job", () => {
+    const { view, pressed } = sharing(false)
+    const later = view.getByRole("button", { name: "Later" })
+    const discard = view.getByRole("button", { name: "Discard" })
+    fireEvent.click(later)
+    fireEvent.click(discard)
+    expect([later.textContent, discard.textContent, [later, discard].map((press) => press.querySelector("svg") !== null && press.classList.contains("touch:min-h-11")), (view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value, pressed]).toEqual(["Later", "Discard", [true, true], "a link to keep", ["later", "discard"]])
+  })
+
+  test("while the draft is busy, Later and Discard stay in place but do nothing", () => {
+    const { view, pressed } = sharing(true)
+    const presses = ["Later", "Discard"].map((name) => view.getByRole("button", { name }))
+    presses.forEach((press) => fireEvent.click(press))
+    expect([presses.map((press) => press.getAttribute("aria-disabled")), pressed]).toEqual([["true", "true"], []])
   })
 })

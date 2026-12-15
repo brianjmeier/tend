@@ -1464,29 +1464,49 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const { builder, commit, reviewers } = await handingIn(daemon, act)
     const asked = await act(daemon, AS_REVIEWER, "review.post", { head: commit, verdict: "changes", summary: "The shelf drops lids.", findings: FINDINGS })
     const told = await stepped(daemon.clock, () => lettersTo(daemon, builder, ROUND_TWO), (seen) => seen.length > 0, 2 * LOOP_LOOK_MS / STEP_MS)
+    await until(() => reviewersOn(daemon), (lines) => lines[0]?.state.kind === "idle")
     const second = pushedAt(daemon, builder)
     const again = await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, second))
     await reviewedAgain(daemon, second)
     const approval = { head: second, verdict: "approve", summary: "The shelf holds jars.", findings: [] }
-    const moved = await act(daemon, AS_REVIEWER, "review.post", approval)
+    const checkout = daemon.program.launches().filter((plan) => plan.skills.some((one) => held(one, AS_REVIEWER))).at(-1)!.cwd
+    const moved = daemon.repo.reading(checkout)?.commit
     const approved = await act(daemon, AS_REVIEWER, "review.post", approval)
+    const result = (await reviewersOn(daemon))[0]!.result
+    const repeated = await act(daemon, AS_REVIEWER, "review.post", approval)
+    const after = (await reviewersOn(daemon))[0]!.result
     const role = await fixerOf(daemon, builder)
     const letters = await lettersTo(daemon, builder, ROUND_TWO)
     const reviewing = (await reviewersOn(daemon)).map((one) => one.id)
     await daemon.stop()
     expect([asked.kind, told.length, letters.length, letters[0]?.includes(`src/shelf.ts:4: ${FINDINGS[0]!.body}`)]).toEqual(["done", 1, 1, true] as never)
-    expect([again, daemon.github.opened.length, refusalOf(moved), approved.kind, role, reviewing]).toEqual([{ kind: "done", done: { number: 7, url: PR_LINK, opened: false } }, 1, "invalid", "done", "fixer", reviewers.map((one) => one.id)] as never)
+    expect([again, daemon.github.opened.length, moved, approved.kind, role, reviewing]).toEqual([{ kind: "done", done: { number: 7, url: PR_LINK, opened: false } }, 1, second, "done", "fixer", reviewers.map((one) => one.id)] as never)
+    expect([repeated, result?.outcome, after]).toEqual([approved, "approve", result])
   })
 
-  test("a Reviewer that goes idle owing its review is reminded once to leave it with review.post and the second time asks the person; given a second head while it is idle, it stands at that head when its letter comes, and no other Reviewer starts", async () => {
+  test("a Builder that owes a result gets one reminder and can keep working without a decision from the person", async () => {
+    const daemon = await heading("yolo")
+    try {
+      const { builder, commit } = await builderStarted(daemon, act)
+      await stepped(daemon.clock, () => lettersTo(daemon, builder, "build.handIn or build.stop"), (letters) => letters.length > 0, 2 * LOOP_LOOK_MS / STEP_MS)
+      await daemon.clock.rest()
+      expect((await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter((one) => one.from === builder)).toEqual([])
+      expect((await linesOf(daemon)).find((one) => one.id === builder)?.state.kind).toBe("idle")
+      expect((await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, commit))).kind).toBe("done")
+    } finally {
+      await daemon.stop()
+    }
+  })
+
+  test("a Reviewer gets one reminder and can take a second head without the person dismissing a question", async () => {
     const daemon = await heading("yolo")
     const { builder, commit, reviewers } = await handingIn(daemon, act)
     const reviewer = reviewers[0]!
-    const asking = await stepped(daemon.clock, async () => (await linesOf(daemon)).find((one) => one.id === reviewer.id)?.state, (seen) => seen?.kind === "waitingOnYou", 2 * LOOP_LOOK_MS / STEP_MS)
-    if (asking?.kind !== "waitingOnYou") throw new Error(JSON.stringify(asking))
-    const reminded = delivered(daemon, idleReminder(["review.post" as CallName], null)).length
-    await rpc(daemon, "asks.dismiss", daemon.app, { ask: asking.ask })
-    await until(() => linesOf(daemon), (lines) => lines.find((one) => one.id === reviewer.id)?.state.kind === "idle")
+    const reminder = idleReminder(["review.post" as CallName], null)
+    await stepped(daemon.clock, async () => delivered(daemon, reminder), (seen) => seen.length > 0, 2 * LOOP_LOOK_MS / STEP_MS)
+    await daemon.clock.rest()
+    expect((await linesOf(daemon)).find((one) => one.id === reviewer.id)?.state.kind).toBe("idle")
+    const reminded = delivered(daemon, reminder).length
     const checkout = daemon.program.launches().filter((plan) => plan.skills.some((one) => held(one, AS_REVIEWER))).at(-1)!.cwd
     const stoodFirst = daemon.repo.reading(checkout)?.commit
     const second = pushedAt(daemon, builder)
@@ -1496,6 +1516,36 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const reviewing = (await reviewersOn(daemon)).map((one) => one.id)
     await daemon.stop()
     expect([reminded, stoodFirst, stoodSecond, reviewing]).toEqual([1, commit, second, [reviewer.id]] as never)
+  })
+
+  test("a late second review needs no decision and a follow-up letter needs no third post", async () => {
+    const daemon = await heading("yolo")
+    try {
+      const { builder, commit, reviewers } = await handingIn(daemon, act)
+      const reviewer = reviewers[0]!.id
+      const reviewAsks = async () => (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter((ask) => ask.from === reviewer && ask.askedBy === "reminder" && ask.key === "owes-result-review.post")
+      const first = await act(daemon, AS_REVIEWER, "review.post", { head: commit, verdict: "changes", summary: "The shelf drops lids.", findings: FINDINGS })
+      expect(first.kind).toBe("done")
+      await stepped(daemon.clock, () => lettersTo(daemon, builder, ROUND_TWO), (seen) => seen.length > 0, 2 * LOOP_LOOK_MS / STEP_MS)
+      const head = pushedAt(daemon, builder)
+      await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, head))
+      await reviewedAgain(daemon, head)
+      await daemon.clock.rest()
+      expect(await reviewAsks()).toEqual([])
+      const approval = { head, verdict: "approve", summary: "The shelf holds jars.", findings: [] }
+      expect((await act(daemon, AS_REVIEWER, "review.post", approval)).kind).toBe("done")
+      await fixerOf(daemon, builder)
+      const reminder = idleReminder(["review.post" as CallName], null)
+      const before = delivered(daemon, reminder).length
+      const body = "Can the shelf checks be retried now?"
+      daemon.program.play([{ kind: "say", text: "The checks passed on retry." }])
+      await act(daemon, AS_GARDENER, "messages.mail", { to: reviewer, body })
+      await stepped(daemon.clock, async () => delivered(daemon, body), (seen) => seen.length > 0, LOOP_LOOK_MS / STEP_MS)
+      const state = (await linesOf(daemon)).find((one) => one.id === reviewer)?.state.kind
+      expect([delivered(daemon, body).length, delivered(daemon, reminder).length - before, (await reviewAsks()).length, state]).toEqual([1, 0, 0, "idle"])
+    } finally {
+      await daemon.stop()
+    }
   })
 
   test("with reviewing chosen, a Reviewer reads its peers asking no check, and its read of the pull request goes to its reviewer", async () => {

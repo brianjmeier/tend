@@ -188,7 +188,7 @@ describe("the page on a phone", () => {
     const { client } = mountedAt("phone", "one", HOME_OPENING, fixture())
     const card = await askedIn(WREN, "Linden", ask.id)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "B Per plan" }))
       await frame()
     })
     expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => call.input)).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
@@ -216,18 +216,18 @@ describe("an ask on a phone", () => {
   test("a long choice is shown whole: on touch it wraps, grows as tall as its words, and reads from the left", async () => {
     const card = await shownAsk()
 
-    const choice = within(card).getByRole("button", { name: `A · ${LONG}` })
-    expect(choice.textContent).toBe(`A · ${LONG}`)
-    for (const touch of ["touch:whitespace-normal", "touch:h-auto", "touch:w-full", "touch:text-left"]) expect(choice.classList.contains(touch)).toBe(true)
-    expect((choice.parentElement?.parentElement as HTMLElement).classList.contains("touch:flex-col")).toBe(true)
+    const choice = within(card).getByRole("radio", { name: `A ${LONG}` })
+    expect(choice.textContent).toContain(LONG)
+    expect(choice.classList.contains("whitespace-normal")).toBe(true)
+    expect(choice.classList.contains("touch:min-h-11")).toBe(true)
   })
 
   test("what a choice leads to is a quiet line under it on touch, not a hover tip alone", async () => {
     const card = await shownAsk()
 
     const leads = within(card).getByText("Each endpoint gets its own limit.")
-    expect([leads.classList.contains("hidden"), leads.classList.contains("touch:block"), leads.classList.contains("text-muted")]).toEqual([true, true, true])
-    expect(within(card).getByRole("button", { name: `A · ${LONG}` }).getAttribute("aria-describedby")).toBe(leads.id)
+    expect([leads.classList.contains("hidden"), leads.classList.contains("text-muted")]).toEqual([false, true])
+    expect(within(card).getByRole("radio", { name: `A ${LONG}` }).getAttribute("aria-describedby")?.split(" ")).toContain(leads.id)
   })
 
   test("the field for one's own words is a finger's height on touch", async () => {

@@ -6,7 +6,7 @@ import { done, queued } from "../../../../packages/tend/src/answers"
 import { callName, ToolkitId, ToolName, type CallName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { firstRound, type Finishing } from "../tendies/finishing"
-import { finishedWords, finishing, idleReminder, idleTwiceWords, missedTrouble } from "./index"
+import { finishedWords, finishing, idleReminder, idleTwiceWords } from "./index"
 
 const TOP = TendyId.spelled("t-top")
 const LEAD = TendyId.spelled("t-lead")
@@ -48,11 +48,14 @@ const bench = (shape: Shape) => {
   const failing = { keep: false }
   const reported: string[] = []
   const owed = new Map<Tendy, readonly CallName[]>()
-  const raised: { readonly tendy: Tendy; readonly key: string }[] = []
+  let snapshots = 0
   const open = () =>
     finishing({
       turns,
-      roster: () => ({ entries: [...entries.values()] }),
+      roster: () => {
+        snapshots += 1
+        return { entries: [...entries.values()] }
+      },
       busy: (tendy) => busy.has(tendy),
       kept: (tendy) => parts.get(tendy) ?? "none",
       keep: async (tendy, kept) => {
@@ -69,11 +72,6 @@ const bench = (shape: Shape) => {
         return done("mailed", to)
       },
       owes: (one) => owed.get(one.id) ?? [],
-      raise: async (tendy, trouble) => {
-        raised.push({ tendy, key: trouble.key })
-        return done("raised", tendy)
-      },
-      clock: { now: () => 0 },
       own: (_what, work) => {
         void work(new AbortController().signal).catch((error: unknown) => reported.push(String(error)))
       },
@@ -89,6 +87,7 @@ const bench = (shape: Shape) => {
     await following
   }
   return {
+    snapshots: () => snapshots,
     parts,
     busy,
     sent,
@@ -97,7 +96,6 @@ const bench = (shape: Shape) => {
     failing,
     reported,
     owed,
-    raised,
     assigned: async (tendy: Tendy): Promise<void> => {
       owned.assigned(tendy)
       await settle()
@@ -139,6 +137,19 @@ const family = (child: TendyResult | null) =>
 const DONE = resultOf("r-1", "done", "The shelf holds the jam.")
 
 describe("a Tendy started to tell its starter wakes it once when it finishes", () => {
+  test("startup delivers pending results from one roster and a later result sees the starter has left", async () => {
+    const b = bench({
+      parts: new Map([[CHILD, started(LEAD)], [GRAND, started(CHILD)], [LONE, started(LEAD)]]),
+      entries: [entry(LEAD, null, null, { kind: "idle" }), entry(CHILD, LEAD, DONE, { kind: "idle" }), entry(GRAND, CHILD, DONE, { kind: "idle" }), entry(LONE, LEAD, null, { kind: "idle" })],
+    })
+    await settle()
+    const startup = b.snapshots()
+    b.gone(LEAD)
+    await b.leave(LONE, DONE)
+    await b.stop()
+    expect([startup, b.snapshots(), b.sent.map((one) => one.to), b.parts.get(LONE)?.told]).toEqual([1, 2, [LEAD, CHILD], { kind: "result", id: DONE.id }])
+  })
+
   test("a result followed by a turn end mails the starter once, keyed by the result; a second end with the same result mails nothing", async () => {
     const b = family(DONE)
     await b.turn(CHILD, IDLE)
@@ -360,13 +371,12 @@ const owing = () => {
 }
 
 describe("a Tendy whose work owes a result left with its toolkit's calls", () => {
-  test("with nobody to tell, the first idle reminds it of the calls, the second asks the person and the round is missed, and the third does nothing", async () => {
+  test("without a starter, one reminder leaves the result outstanding and later idle turns send nothing", async () => {
     const b = owing()
     await b.turn(LONE, IDLE, IDLE, IDLE)
     await b.stop()
-    expect([b.sent, b.raised, b.parts.get(LONE)?.round]).toEqual([
+    expect([b.sent, b.parts.get(LONE)?.round]).toEqual([
       [{ to: LONE, words: idleReminder([HAND_IN, STOP], null), key: `finishing/${LONE}/1/reminder` }],
-      [{ tendy: LONE, key: missedTrouble("thistle", [HAND_IN, STOP], 0).key }],
       { n: 1, state: "missed" },
     ])
   })
@@ -392,7 +402,7 @@ describe("a Tendy whose work owes a result left with its toolkit's calls", () =>
     const reopened = b.parts.get(LONE)?.round
     await b.turn(LONE, IDLE)
     await b.stop()
-    expect([reopened, b.sent.map((one) => one.key), b.raised]).toEqual([{ n: 2, state: "open" }, [`finishing/${LONE}/1/reminder`, `finishing/${LONE}/2/reminder`], []])
+    expect([reopened, b.sent.map((one) => one.key)]).toEqual([{ n: 2, state: "open" }, [`finishing/${LONE}/1/reminder`, `finishing/${LONE}/2/reminder`]])
   })
 
   test("work assigned after a result opens the next round", async () => {
@@ -401,5 +411,19 @@ describe("a Tendy whose work owes a result left with its toolkit's calls", () =>
     await b.assigned(LONE)
     await b.stop()
     expect(b.parts.get(LONE)?.round).toEqual({ n: 2, state: "open" })
+  })
+
+  test("a delayed reminder cannot overwrite the result that arrived before the reminder finished", async () => {
+    const b = owing()
+    const sending = Promise.withResolvers<Answer>()
+    b.answers.set(LONE, () => sending.promise)
+    await b.turn(LONE, IDLE)
+    await b.leave(LONE, DONE)
+    sending.resolve(done("mailed", LONE))
+    await b.turn(LONE, { kind: "started" }, ended(BY_STARTER, "nothing"), IDLE)
+    await b.stop()
+    expect([b.parts.get(LONE)?.round, b.parts.get(LONE)?.told, b.tried]).toEqual([
+      { n: 1, state: "closed" }, { kind: "result", id: DONE.id }, [`finishing/${LONE}/1/reminder`],
+    ])
   })
 })

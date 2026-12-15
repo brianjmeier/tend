@@ -48,11 +48,13 @@ const allowedAgainAt = (headers: readonly (readonly [string, string])[], now: nu
   return Number.isFinite(seconds) && seconds > 0 ? now + seconds * 1000 : now + UNSAID_WAIT_MS
 }
 
-const waitedOut = async (tend: Tend): Promise<Got<never> | null> => {
+type Use = "card" | "tool"
+
+const waitedOut = async (tend: Tend, use: Use): Promise<Got<never> | null> => {
   const until = decodedOr(nullable(whole), await tend.store.get(NOT_BEFORE), null)
   const now = tend.world.clock.now()
   if (until === null || until <= now) return null
-  if (until - now >= TOOL_DEADLINE_MS) return no("unreachable", `Linear limits the rate until ${stamp(until)}; call again then`)
+  if (use === "card" || until - now >= TOOL_DEADLINE_MS) return no("unreachable", `Linear limits the rate until ${stamp(until)}; call again then`)
   await sleep(tend.world.clock, until - now, tend.signal)
   return null
 }
@@ -61,6 +63,12 @@ const tokenOf = (tend: Tend): string | null => {
   const read = tend.setting(TOKEN, nullable(text))
   if (read.kind === "refused" || read.value === null || read.value.trim() === "") return null
   return read.value.trim()
+}
+
+export const statusKey = (tend: Tend, identifier: string): string | null => {
+  const token = tokenOf(tend)
+  if (token === null) return null
+  return new Bun.CryptoHasher("sha256", token).update(JSON.stringify([tend.machine, tend.caller.garden, identifier])).digest("hex")
 }
 
 const reasonOf = (errors: readonly GraphqlError[], status: number): string =>
@@ -74,16 +82,16 @@ const parsed = (body: Uint8Array): unknown => {
   }
 }
 
-export const answered = async (tend: Tend, query: string, variables: Json): Promise<Got<Whole>> => {
+const request = async (tend: Tend, query: string, variables: Json, use: Use): Promise<Got<Whole>> => {
   const token = tokenOf(tend)
   if (token === null) return no("invalid", `Linear needs an API key: set the secret ${TOKEN}`)
-  const waiting = await waitedOut(tend)
+  const waiting = await waitedOut(tend, use)
   if (waiting !== null) return waiting
   const sent = await tend.world.http.send(
     {
       method: "POST",
       url: LINEAR,
-      redirects: "follow", socket: null,
+      redirects: "answer", socket: null,
       headers: [
         ["authorization", token],
         ["content-type", "application/json"],
@@ -105,15 +113,32 @@ export const answered = async (tend: Tend, query: string, variables: Json): Prom
     return no("unreachable", `Linear limits the rate: ${reason}. The next call waits until ${stamp(until)}`)
   }
   if (sent.status < 200 || sent.status >= 300) return no("unreachable", `Linear answered HTTP ${sent.status}: ${reason}`)
-  if (!isFields(body)) return no("unreachable", "Linear's answer could not be read as JSON")
+  if (!isFields(body) || ("errors" in body && !Array.isArray(body.errors))) return no("unreachable", "Linear returned an invalid response")
   return { kind: "value", value: { data: isFields(body.data) ? body.data : {}, errors } }
 }
 
-export const graphql = async (tend: Tend, query: string, variables: Json): Promise<Got<Fields>> => {
-  const whole = await answered(tend, query, variables)
+export const answered = (tend: Tend, query: string, variables: Json): Promise<Got<Whole>> =>
+  request(tend, query, variables, "tool")
+
+const complete = async (tend: Tend, query: string, variables: Json, use: Use): Promise<Got<Fields>> => {
+  const whole = await request(tend, query, variables, use)
   if (whole.kind !== "value") return whole
   if (whole.value.errors.length > 0) return no("invalid", `Linear refused the request: ${reasonOf(whole.value.errors, 200)}`)
   return { kind: "value", value: whole.value.data }
+}
+
+export const graphql = (tend: Tend, query: string, variables: Json): Promise<Got<Fields>> =>
+  complete(tend, query, variables, "tool")
+
+export const cardRequest = async (tend: Tend, query: string, variables: Json): Promise<Got<Fields>> => {
+  const read = await complete(tend, query, variables, "card").catch(() => null)
+  tend.signal.throwIfAborted()
+  if (read?.kind === "value") return read
+  if (tokenOf(tend) === null) return no("invalid", "Set a Linear API key to open this ticket.")
+  const reset = decodedOr(nullable(whole), await tend.store.get(NOT_BEFORE), null)
+  if (reset !== null && reset > tend.world.clock.now()) return no("unreachable", "Linear reached its rate limit. Try again later.")
+  if (read?.kind === "refused" && read.refusal.kind.kind === "denied") return no("denied", "Linear denied access. Check the API key.")
+  return no("unreachable", "Linear could not confirm this request. Refresh the ticket before trying again.")
 }
 
 export const nodesAt = (value: unknown, ...path: readonly string[]): readonly unknown[] => {

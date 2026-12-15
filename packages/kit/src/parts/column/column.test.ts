@@ -9,9 +9,11 @@ test("a Column has a name and holds any part", () => {
   expect(said(inStack('Column("", [], "plain")')).map((one) => one.startsWith("In root, Column "))).toEqual([true])
 })
 
-test("a Board kept from before Columns took a tone is refused at its next write with the signature naming the tone, and taken once each Column says one", () => {
+test("an old Column still names the missing tone while unrelated edits and a repair are kept", () => {
   const kept = ['root = Stack("stack", [work, note])', 'work = Board("Work", [doing])', 'doing = Column("Doing", [Text("A card")])', 'note = Text("Old")'].join("\n")
   const unrelated = merged(kept, 'note = Text("New")')
-  const toned = merged(kept, 'doing = Column("Doing", [Text("A card")], "plain")')
-  expect([unrelated.kind === "refused" && unrelated.reasons.some((reason) => reason.includes('tone*: "plain"|"waits"')), toned.kind]).toEqual([true, "described"])
+  if (unrelated.kind !== "described") throw new Error(unrelated.reasons.join(" "))
+  const toned = merged(unrelated.text, 'doing = Column("Doing", [Text("A card")], "plain")')
+  expect(merged(kept, 'doing = Column("Doing", [Text("A new card")])').kind).toBe("refused")
+  expect([unrelated.remaining?.some((reason) => reason.includes('tone*: "plain"|"waits"')), toned.kind]).toEqual([true, "described"])
 })

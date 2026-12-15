@@ -1,8 +1,9 @@
 import { gardenSnooze, type GardenBackyard, type GardenSnooze, type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { HAND_FLOOR_MS } from "../../../../packages/pipe/src/index"
 import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
-import { listedAt, type Link, type ListedAt } from "../link/index"
+import { listedAt, type Forwarded, type Link, type ListedAt } from "../link/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { GardenValue, GardenValues } from "../settings/index"
@@ -188,6 +189,7 @@ export const listings = (options: ListingsOptions): Listings => {
   const held = new Map<MachineId, FarListing>()
   const toldRoots = new Set<TendyId>()
   const reads = new Map<MachineId, () => void>()
+  const retrying = new Map<MachineId, () => void>()
   const listenedFor = new Set<() => void>()
   const begun = new Map<MachineId, number>()
   const kept = new Map<MachineId, number>()
@@ -243,10 +245,12 @@ export const listings = (options: ListingsOptions): Listings => {
     if (reached()) return Promise.resolve(true)
     return new Promise<boolean>((resolve) => {
       const bound = new AbortController()
+      const retry = clock.setTimeout(() => retrying.get(machine)?.(), LISTED_WAIT_MS / 2)
       let settled = false
       const settle = (): void => {
         if (settled) return
         settled = true
+        clock.clearTimeout(retry)
         listenedFor.delete(look)
         bound.abort()
         resolve(reached())
@@ -267,11 +271,42 @@ export const listings = (options: ListingsOptions): Listings => {
     return waited(machine, () => (kept.get(machine) ?? 0) > after, signal)
   }
 
+  const requestListing = async (machine: MachineId, link: Link, signal: AbortSignal): Promise<Forwarded | null> => {
+    const stop = new AbortController()
+    const reading = AbortSignal.any([signal, stop.signal])
+    const timer = clock.setTimeout(() => stop.abort(), HAND_FLOOR_MS)
+    const result = Promise.withResolvers<Forwarded | null>()
+    let pending = 0
+    const finish = (reply: Forwarded | null) => {
+      pending -= 1
+      if (reply?.kind === "answered" || pending === 0) result.resolve(reply)
+    }
+    const ask = async (): Promise<Forwarded | null> => link.request(ids.mint(), HOME_READS, FAR_LISTED, {}, reading)
+    const attempt = () => {
+      pending += 1
+      void ask().then(finish, () => finish(null))
+    }
+    const retry = () => {
+      retrying.delete(machine)
+      if (!reading.aborted) attempt()
+    }
+    retrying.set(machine, retry)
+    try {
+      attempt()
+      const reply = await result.promise
+      return reading.aborted ? null : reply
+    } finally {
+      if (retrying.get(machine) === retry) retrying.delete(machine)
+      clock.clearTimeout(timer)
+      stop.abort()
+    }
+  }
+
   const readOnce = async (machine: MachineId, link: Link, signal: AbortSignal): Promise<boolean> => {
     const mine = (begun.get(machine) ?? 0) + 1
     begun.set(machine, mine)
     const over = linkOf(machine).link
-    const forwarded = await link.request(ids.mint(), HOME_READS, FAR_LISTED, {}, signal).catch(() => null)
+    const forwarded = await requestListing(machine, link, signal)
     if (forwarded === null || forwarded.kind === "fault" || signal.aborted) return signal.aborted
     const read = decodeWith(farListing, forwarded.value)
     if (read.kind === "refused") {

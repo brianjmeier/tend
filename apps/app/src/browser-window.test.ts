@@ -56,3 +56,42 @@ test("an element no class of this window made, as a page's frame holds, is place
   const box = browserScroll.box(risks as unknown as HTMLElement, body as unknown as HTMLElement)
   expect(box).toEqual({ x: 24, y: 900, width: 600, height: 120 })
 })
+
+test("revealing a settings section scrolls its pane without moving the page around an embedded demo", () => {
+  const pane = document.createElement("div")
+  const section = document.createElement("section")
+  pane.style.overflowY = "auto"
+  section.style.scrollMarginTop = "24px"
+  Object.defineProperties(pane, { clientHeight: { value: 300 }, scrollHeight: { value: 1000 } })
+  pane.getBoundingClientRect = () => new window.DOMRect(0, 100, 600, 300)
+  section.getBoundingClientRect = () => new window.DOMRect(0, 550, 600, 200)
+  pane.append(section)
+  document.body.append(pane)
+  try {
+    pane.scrollTop = 50
+    browserScroll.reveal(section, "jump")
+    expect(pane.scrollTop).toBe(476)
+  } finally {
+    pane.remove()
+  }
+})
+
+test("the garden tree moves its own scroll pane just far enough to show the selected row", () => {
+  const pane = document.createElement("div")
+  const row = document.createElement("div")
+  pane.style.overflowY = "auto"
+  pane.getBoundingClientRect = () => new window.DOMRect(0, 120, 220, 300)
+  pane.append(row)
+  document.body.append(pane)
+  try {
+    pane.scrollTop = 90
+    const revealAt = (top: number) => {
+      row.getBoundingClientRect = () => new window.DOMRect(0, top, 220, 40)
+      browserScroll.reveal(row, "nearest")
+      return pane.scrollTop
+    }
+    expect([revealAt(160), revealAt(400), revealAt(110)]).toEqual([90, 110, 100])
+  } finally {
+    pane.remove()
+  }
+})

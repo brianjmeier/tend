@@ -8,7 +8,7 @@ import { BOT_NUDGE_SETTING } from "./landing"
 import { PULL_REQUESTS } from "./left"
 import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge"
 import { orphans } from "./orphans"
-import { PULL_WORD, pullWord } from "./word"
+import { PULL_WORD, pullDetail, pullWord } from "./word"
 import { PIPELINE, pipeline } from "./pipeline"
 import { endReading, readingTools } from "./reading"
 import { assignReview, endReviewing, reviewed } from "./reviewing"
@@ -42,7 +42,7 @@ export default defineToolkit({
     ...readingTools,
   },
   listens: [watching, orphans, afters, placing],
-  words: { pull: { pattern: PULL_WORD, read: pullWord } },
+  words: { pull: { pattern: PULL_WORD, read: pullWord, detail: pullDetail } },
   publishes: { [PIPELINE]: { shape: "list", every: PIPELINE_EVERY_MS, read: pipeline }, [TRAIN]: { shape: "graph", every: TRAIN_EVERY_MS, params: [], read: trainGraph }, [KNOWN_BY_SOURCE]: { shape: KNOWN_BY, every: KNOWN_BY_EVERY_MS, read: knownBy } },
   base: false,
   supervises: null,

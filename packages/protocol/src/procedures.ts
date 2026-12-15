@@ -18,7 +18,7 @@ import { daemonReport, GIVE_UP_SAYS, reportAsked, worktreeGiveUp } from "./healt
 import { boardViewing, VIEW_SAYS, type BoardViewing } from "./board-view"
 import { landing } from "./landing"
 import { againAnswer, boardAgain } from "./readings"
-import { wordsAsked, wordsFound } from "./live-words"
+import { wordAsked, wordOpened, wordPressed, wordsAsked, wordsFound } from "./live-words"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
 import { listedSetting, rolesCarried, rolesStarted, secretGiving, secretNamed, settingAdded, settingChoice, settingHere } from "./settings"
@@ -164,9 +164,15 @@ const START_SAYS = "Starts a Tendy wearing the role named, with the brief you wr
 const heldInput = struct<NoInput>({})
 const MACHINES_SAYS = "The machines the person has linked, each by the name the person reads it by: whether it answers now, as answers with the repositories it holds as held, or silent with why; and yours true for the one you run on. machine is what garden.start takes for it. A garden stands on the machine that holds the repository its work names: read this before you start one, and start it there, asking nothing. When two machines hold that repository and nothing the person said picks one, or no machine holds it, start nothing and choose nothing: raise one ask that says what each machine holds. No machine is ever left out."
 
-export type HomeStart = { readonly machine: string }
+type PlacedHome = { readonly machine: string }
+type LocalHome = { readonly machine: "local"; readonly program: string }
+export type HomeStart = PlacedHome | LocalHome
 
-export const homeStart = struct<HomeStart>({ machine: text })
+const placedHome = struct<PlacedHome>({ machine: text })
+const localHome = struct<LocalHome>({ machine: words(["local"]), program: text })
+export const homeStart: Decoder<HomeStart> = {
+  decode: (value, where, refuse) => (isRecord(value) && Object.hasOwn(value, "program") ? localHome : placedHome).decode(value, where, refuse),
+}
 
 export type HomeMove = { readonly machine: string }
 
@@ -456,6 +462,8 @@ export const PROCEDURES = {
   "boards.press": procedure(boardPress, answer, itsBoard, unkept),
   "boards.tell": procedure(boardTell, answer, itsBoard, unkept),
   "boards.again": procedure(boardAgain, againAnswer, itsBoard, unkept),
+  "words.open": procedure(wordAsked, wordOpened, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept),
+  "words.press": procedure(wordPressed, answer, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept),
   "words.find": procedure(wordsAsked, wordsFound, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept),
   "gardens.press": procedure(gardenPress, answer, itsTendy, unkept),
   "boards.fields": procedure(fieldsAsked, nullable(list(inputField)), itsBoard, unkept),

@@ -10,7 +10,7 @@ export const CONFIG = "OPENCODE_CONFIG_CONTENT"
 
 export const GATED_PERMISSIONS = { edit: "ask", bash: "ask", webfetch: "ask", external_directory: "ask" } as const
 
-export const toolsAt = (server: string): string => `\`${server}_<tool>\``
+export const toolsAt = (server: string): string => `\`tools.${server}.<tool>\` in Code Mode or \`${server}_<tool>\` for direct calls`
 
 export const TAKES: Takes = { kind: "none" }
 

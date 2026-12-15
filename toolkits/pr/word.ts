@@ -1,14 +1,25 @@
-import { gardenHolds, type LiveWord, type Tend } from "tend"
+import { gardenHolds, REPOSITORY, text, type Chip, type LiveWord, type Tend, type WordDetail } from "tend"
 
-import { allTended, sameRef } from "./tender"
+import { client } from "../github/client"
+import { sameLogin, type PrFacts } from "../github/facts"
+import { openAt } from "./blocks"
+import { draftBlocks, landBlocks } from "./gates"
 import { short } from "./landing"
-import type { PrRef } from "./reads"
-import { readStand, STAGES, type Stage, type Stand } from "./stand"
-import { BADGE_TONES } from "./waits"
+import { fresh, repositoryIn, type PrRef } from "./reads"
+import { readRecord, type PrRecord } from "./record"
+import { originOf } from "./reviewing"
+import { rulingsOf, type Rulings } from "./rulings"
+import { markStand, readStand, standOf, STAGES, type Stage, type Stand } from "./stand"
+import { allTended, linkOf, sameRef } from "./tender"
+import { BADGE_TONES, waitsNow, type Wait } from "./waits"
+import { rememberedRefs, rememberedWord, rememberWord, terminal } from "./word-status"
 
-export const PULL_WORD = String.raw`(?<![\w/#])#\d+\b|https://github\.com/[\w.-]+/[\w.-]+/pull/\d+`
+const REPO = String.raw`([A-Za-z0-9-]{1,39})/([\w.-]{1,100})`
+const REF = String.raw`(?:https://github\.com/${REPO}/pull/|(?:${REPO})?#)([1-9]\d{0,9})`
+export const PULL_WORD = String.raw`(?<![\p{L}\p{N}_/#])${REF}(?![\p{L}\p{N}_])`
 
-const URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/
+const reference = new RegExp(`^${REF}$`)
+const CHECK_AGAIN_MS = 60_000
 
 const quoted = (said: string): string => JSON.stringify(said)
 
@@ -36,23 +47,142 @@ export const cardOf = (ref: PrRef, stand: Stand, now: number): string =>
     `waits = Records("What it waits on", [${stand.waits.map((one) => `Item(${quoted(one.short)}, ${quoted(one.then === null ? one.line : `${one.line} ${one.then}`)}, [])`).join(", ")}])`,
   ].join("\n")
 
-const refIn = (said: string, held: readonly PrRef[]): PrRef | null => {
-  const url = URL.exec(said)
-  if (url !== null) return { owner: url[1]!, repo: url[2]!, number: Number(url[3]) }
-  const number = Number(said.slice(1))
-  const matching = held.filter((one) => one.number === number)
-  return matching.length === 1 ? matching[0]! : null
+type Located = { readonly ref: PrRef; readonly tender: string | null }
+
+const nameOf = (ref: PrRef): string => `${ref.owner}/${ref.repo}#${ref.number}`
+
+const isValid = (ref: PrRef): boolean => /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(ref.owner) && !ref.owner.endsWith("-") && /^[\w.-]{1,100}$/.test(ref.repo) && ref.repo !== "." && ref.repo !== ".."
+
+const resolving = new WeakMap<Tend["world"], Map<string, Promise<string | null>>>()
+
+// One local origin read serves concurrent words in a checkout. The next press must see any change.
+const localOrigin = async (tend: Tend, path: string): Promise<string | null> => {
+  const pending = resolving.get(tend.world) ?? new Map<string, Promise<string | null>>()
+  const found = pending.get(path)
+  if (found !== undefined) return found
+  resolving.set(tend.world, pending)
+  const origin = originOf(tend, path)
+  pending.set(path, origin)
+  try {
+    return await origin
+  } finally {
+    pending.delete(path)
+  }
+}
+
+const configuredRef = async (tend: Tend, number: number): Promise<PrRef | "unread" | null> => {
+  const chosen = tend.setting(REPOSITORY, text)
+  if (chosen.kind !== "value") return "unread"
+  const path = chosen.value.trim()
+  if (!path) return null
+  const address = path.startsWith("/") ? await localOrigin(tend, path) : repositoryIn(path)
+  if (address === null) return "unread"
+  const [owner, repo] = address.split("/")
+  return owner && repo ? { owner, repo, number } : "unread"
+}
+
+const locate = async (tend: Tend, said: string): Promise<Located | null> => {
+  const match = reference.exec(said)
+  if (match === null) return null
+  const number = Number(match[5])
+  if (number > 2_147_483_647) return null
+  const owner = match[1] ?? match[3]
+  const repo = match[2] ?? match[4]
+  const explicit = owner && repo ? { owner, repo, number } : null
+  const garden = tend.caller.garden
+  const roster = tend.roster()
+  const held = (await allTended(tend)).filter(({ tended }) => tended.number === number && (explicit === null || sameRef(tended, explicit)))
+  const here = held.filter(({ tendy }) => tendy === garden || gardenHolds(roster, garden, tendy))
+  if (here.length > 1 || (here.length === 0 && held.length > 0)) return null
+  const configured = await configuredRef(tend, number)
+  if (configured === "unread") return null
+  const holder = here[0]
+  const known = holder?.tended ?? configured
+  const matches = known === null ? (await rememberedRefs(tend, number)).filter((one) => explicit === null || sameRef(one, explicit)) : [known]
+  const ref = matches.length === 1 ? matches[0] : null
+  if (!ref || !isValid(ref) || (explicit !== null && !sameRef(ref, explicit)) || (configured !== null && !sameRef(ref, configured))) return null
+  return { ref: { owner: ref.owner, repo: ref.repo, number }, tender: holder?.tendy ?? null }
 }
 
 export const pullWord = async (tend: Tend, said: string): Promise<LiveWord | null> => {
-  const garden = tend.caller.garden
-  const roster = tend.roster()
-  const tends = (await allTended(tend)).filter((one) => one.tendy === garden || gardenHolds(roster, garden, one.tendy))
-  const ref = refIn(said, tends.map((one) => one.tended))
-  const tender = ref === null ? undefined : tends.find((one) => sameRef(one.tended, ref))
-  if (ref === null || tender === undefined) return null
+  const located = await locate(tend, said)
+  if (located === null) return null
+  const { ref, tender } = located
+  const now = tend.world.clock.now()
+  const memory = await rememberedWord(tend, ref)
+  if (memory?.chip === null && now - memory.at < CHECK_AGAIN_MS) return null
   const stand = await readStand(tend, ref)
-  if (stand === null || stand.by !== tender.tendy) return null
-  return { chip: { words: stand.short, tone: stand.tone }, card: cardOf(ref, stand, tend.world.clock.now()) }
+  if (stand !== null && stand.by === tender) return { chip: { words: stand.short, tone: stand.tone }, card: cardOf(ref, stand, now) }
+  const chip: Chip = memory?.chip ?? { words: "", tone: "plain" }
+  const words = chip.words || "Open to check on GitHub"
+  return { chip, card: `root = Stack("stack", [Text(${quoted(nameOf(ref) + " · " + words)})])` }
 }
 
+type Actions = WordDetail["actions"]
+
+const offered = (ref: PrRef, facts: PrFacts, record: PrRecord, rules: Rulings): Actions => {
+  if (facts.state !== "open") return []
+  const actions: Actions[number][] = []
+  const commit = facts.head
+  const at = `${nameOf(ref)} at ${short(commit)}`
+  const blocked = openAt(record.blocked, commit).length > 0
+  if (facts.draft && !blocked && draftBlocks(facts, rules, true).length === 0) {
+    actions.push({ label: "Ready for review", confirm: `Mark ${at} ready for review?`, prompt: null, call: { tool: "pr.ready", input: ref } })
+  }
+  if (!facts.draft && facts.queuePosition === null) {
+    actions.push({ label: "Convert to draft", confirm: `Convert ${at} to a draft?`, prompt: null, call: { tool: "pr.draft", input: { ...ref, blockedBy: "" } } })
+  }
+  actions.push({ label: "Comment", confirm: `Post this review comment on ${at}?`, prompt: "Review comment", call: { tool: "pr.review", input: { ...ref, commit, verdict: "comment", comments: [] } } })
+  const viewer = facts.tend
+  if (!facts.draft && facts.whole && viewer !== null && !sameLogin(viewer, facts.author.login) && !facts.reviews.some((review) => review.head === commit && review.state === "APPROVED" && sameLogin(review.by.login, viewer))) {
+    actions.push({ label: "Approve", confirm: `Approve ${at} on GitHub?`, prompt: null, call: { tool: "pr.review", input: { ...ref, commit, verdict: "approve", comments: [], body: "" } } })
+  }
+  if (facts.queuePosition === null && !blocked && landBlocks(facts, rules, true).length === 0) {
+    const label = facts.mergeQueue ? "Join merge queue" : "Squash and merge"
+    const confirm = facts.mergeQueue ? `Add ${at} to the merge queue for ${facts.baseRef}?` : `Squash and merge ${at} into ${facts.baseRef}?`
+    actions.push({ label, confirm, prompt: null, call: { tool: "pr.merge", input: { ...ref, head: commit, how: "squash" } } })
+  }
+  return actions
+}
+
+const detailsOf = (facts: PrFacts, waits: readonly Wait[]): string => {
+  const author = "@" + facts.author.login
+  if (facts.state !== "open") {
+    const end = facts.mergedBy === null ? facts.state : `merged by @${facts.mergedBy}`
+    return `root = Stack("stack", [Text(${quoted([author, end, facts.endedAt].filter(Boolean).join(" · "))})])`
+  }
+  const threads = facts.threads.filter((thread) => !thread.resolved).length
+  const line = [author, `CI ${facts.ci ?? "not reported"}`, `${threads} open ${threads === 1 ? "thread" : "threads"}`].join(" · ")
+  const items = waits.slice(0, 4).map((one) => `Item(${quoted(one.short)}, ${quoted(one.line)}, [])`)
+  return `root = Stack("stack", [Text(${quoted(line)}), Records("Status", [${items.join(", ")}])])`
+}
+
+export const pullDetail = async (tend: Tend, said: string): Promise<WordDetail | null> => {
+  const located = await locate(tend, said)
+  if (located === null) return null
+  const { ref, tender } = located
+  const result = await fresh(client(tend), ref, "open")
+  if (result.kind !== "found") {
+    if (!result.missingPull) throw new Error("GitHub could not read this pull request. Check your access and try again.")
+    await rememberWord(tend, ref, null, null)
+    return null
+  }
+  const { facts } = result
+  const url = linkOf(ref)
+  if (facts.number !== ref.number || facts.url.toLowerCase() !== url.toLowerCase()) throw new Error("GitHub returned a different pull request.")
+  const kept = await readRecord(tend, ref)
+  const ruled = rulingsOf(tend)
+  if (kept.kind !== "kept" || ruled.kind !== "rulings") throw new Error("Tend could not check the rules for this pull request.")
+  const waits = await waitsNow(tend, ref, facts, kept.record, ruled.rulings)
+  const stand = standOf(tender ?? tend.caller.garden, tend.world.clock.now(), facts, ruled.rulings, waits)
+  if (tender !== null) await markStand(tend, ref, stand)
+  const status: Chip = facts.state === "open" ? { words: stand?.short ?? "open", tone: stand?.tone ?? "plain" } : terminal(facts.state)
+  await rememberWord(tend, ref, kept.record.tending, status)
+  return {
+    provider: "GitHub", reference: nameOf(ref), title: facts.title, url,
+    subtitle: `${facts.headRef} → ${facts.baseRef} · ${short(facts.head)}`,
+    status, card: detailsOf(facts, waits),
+    revision: JSON.stringify([nameOf(ref), facts.id, facts.head, facts.baseRef, facts.baseHead, facts.state, facts.draft, facts.queuePosition, facts.tend]),
+    actions: offered(ref, facts, kept.record, ruled.rulings),
+  }
+}

@@ -43,9 +43,9 @@ const BUILT: Built = { at: AT, manifest: MANIFEST, failed: [] }
 
 type Bench = { readonly bench: FakeWorld; readonly world: PackWorld; readonly ran: Command[] }
 
-type Fails = { readonly cargo: boolean; readonly sign: boolean; readonly verify: boolean }
+type Fails = { readonly swift: boolean; readonly cargo: boolean; readonly sign: boolean; readonly verify: boolean }
 
-const NONE: Fails = { cargo: false, sign: false, verify: false }
+const NONE: Fails = { swift: false, cargo: false, sign: false, verify: false }
 
 const benched = async (fails: Fails = NONE): Promise<Bench> => {
   const bench = fakeWorld(FAKE_START)
@@ -66,6 +66,11 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
     ...bench.processes,
     run: async (cmd) => {
       ran.push(cmd)
+      if (cmd.program === "/usr/bin/swiftc") {
+        if (fails.swift) return said("swift build failed", 1)
+        await bench.files.writeProgram(cmd.args.at(-1)!, encoded("computer use"))
+        return said("")
+      }
       if (cmd.program === CARGO) {
         if (fails.cargo) return said("error[E0425]: cannot find value `x`", 101)
         const targetDir = cmd.args[cmd.args.indexOf("--target-dir") + 1]!
@@ -89,6 +94,7 @@ describe("the app the build command makes", () => {
     const contents = `${APP}/Contents`
     expect(await read(bench, `${contents}/MacOS/tend-window`)).toBe("the window")
     expect(await bench.files.isProgram(`${contents}/MacOS/tend-window`)).toBe(true)
+    expect(await bench.files.isProgram(`${contents}/MacOS/tend-computer`)).toBe(true)
     expect(await bench.files.read(`${contents}/MacOS/tend-daemon`)).toEqual(MAC_DAEMON)
     expect(await bench.files.isProgram(`${contents}/MacOS/tend-daemon`)).toBe(true)
     expect(await bench.files.read(`${contents}/Resources/code/roles/builder/index.ts`)).toEqual(ROLE)
@@ -111,6 +117,7 @@ describe("the app the build command makes", () => {
     await packApp(world, BUILT, ASKED)
     expect(ran.map((one) => [one.program, one.args])).toEqual([
       [CARGO, ["build", "--release", "--locked", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo`]],
+      ["/usr/bin/swiftc", ["-parse-as-library", "-target", "arm64-apple-macosx14.0", "-O", `${REPO}/native/computer/Computer.swift`, `${REPO}/native/computer/Main.swift`, "-o", `${APP}/Contents/MacOS/tend-computer`]],
       [CODESIGN, [...SIGN, APP]],
       [CODESIGN, [...VERIFY, APP]],
     ])
@@ -146,6 +153,7 @@ describe("the app the build command makes", () => {
     const inApp = listed.files.filter((file) => file.path.startsWith("Tend.app/"))
     expect(inApp.map((file) => file.path).sort()).toEqual([
       "Tend.app/Contents/Info.plist",
+      "Tend.app/Contents/MacOS/tend-computer",
       "Tend.app/Contents/MacOS/tend-daemon",
       "Tend.app/Contents/MacOS/tend-window",
       "Tend.app/Contents/Resources/code/apps/relay/src/main.ts",
@@ -236,6 +244,12 @@ describe("what stops the build command from making the app", () => {
     const { answer, bench } = await refusalOf(ASKED, BUILT, { ...NONE, cargo: true })
     expect(answer).toEqual({ kind: "refused", why: "The window of Tend did not build: error[E0425]: cannot find value `x`" })
     expect(await bench.files.kind(APP)).toEqual({ kind: "missing" })
+  })
+
+  test("an app missing computer use stops before signing", async () => {
+    const { answer, ran } = await refusalOf(ASKED, BUILT, { ...NONE, swift: true })
+    expect(answer).toEqual({ kind: "refused", why: "The Mac computer use helper did not build: swift build failed" })
+    expect(ran.some((one) => one.program === CODESIGN)).toBe(false)
   })
 
   test("a signature codesign will not make, or will not verify, is refused with its words", async () => {

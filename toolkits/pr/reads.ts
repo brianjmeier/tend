@@ -6,7 +6,7 @@ import { pull } from "../github/pulls"
 
 export type PrRef = { readonly owner: string; readonly repo: string; readonly number: number }
 
-export type Refused = { readonly kind: "refused"; readonly refusing: "invalid" | "unreachable" | "gone" | "denied"; readonly why: string }
+export type Refused = { readonly kind: "refused"; readonly missingPull?: true; readonly refusing: "invalid" | "unreachable" | "gone" | "denied"; readonly why: string }
 
 export type Found = { readonly kind: "found"; readonly facts: PrFacts } | Refused
 
@@ -22,7 +22,7 @@ const bytesOf = (value: string): number => encoder.encode(value).length
 
 export const faultRefusal = (fault: Fault): Refused => ({ kind: "refused", refusing: isSignInFault(fault) ? "invalid" : "unreachable", why: faultWords(fault) })
 
-export const missing = (ref: PrRef): Refused => ({ kind: "refused", refusing: "gone", why: `${ref.owner}/${ref.repo} has no pull request #${ref.number}` })
+export const missing = (ref: PrRef): Refused => ({ kind: "refused", refusing: "gone", missingPull: true, why: `${ref.owner}/${ref.repo} has no pull request #${ref.number}` })
 
 export const notOpen = (ref: PrRef, state: PullState, so: string): Refused | null => (state === "open" ? null : { kind: "refused", refusing: "gone", why: `#${ref.number} is ${state}, so ${so}` })
 
@@ -59,8 +59,8 @@ export const repoPath = (ref: { readonly owner: string; readonly repo: string })
 
 export const READ_STALL_MS = 25_000
 
-export const fresh = async (github: Client, ref: PrRef): Promise<Found> => {
-  const read = await github.within(READ_STALL_MS, (bounded) => pull(bounded, ref, ref.number))
+export const fresh = async (github: Client, ref: PrRef, history: "all" | "open" = "all"): Promise<Found> => {
+  const read = await github.within(READ_STALL_MS, (bounded) => pull(bounded, ref, ref.number, history))
   if (read.kind === "fault") return readRefusal(ref, read.fault)
   return read.value === null ? missing(ref) : { kind: "found", facts: read.value }
 }
@@ -141,7 +141,7 @@ export type FindAnswer = { readonly kind: "found"; readonly rows: readonly Row[]
 export const find = async (tend: Tend, ref: { readonly owner: string; readonly repo: string }, filters: Filters): Promise<FindAnswer> => {
   const refusal = termRefusal(filters, ref)
   if (refusal !== null) return { kind: "refused", refusing: "invalid", why: refusal }
-  const data = await client(tend).graphql(SEARCH, { q: searchOf(filters, ref), first: FIND_LIMIT })
+  const data = await client(tend).within(tend.madeBy.kind === "listener" ? 12_000 : READ_STALL_MS, (bounded) => bounded.graphql(SEARCH, { q: searchOf(filters, ref), first: FIND_LIMIT }))
   if (data.kind === "fault") return faultRefusal(data.fault)
   const read = decodeWith(searched, data.value)
   if (read.kind === "refused") return faultRefusal({ kind: "decode", why: read.why })
@@ -311,8 +311,8 @@ query($owner: String!, $name: String!, $number: Int!) {
 
 const headAnswer = shape<{ readonly repository: { readonly pullRequest: { readonly headRefOid: string } | null } }>({ repository: shape({ pullRequest: absentOr(shape({ headRefOid: text }), null) }) })
 
-const headOf = async (github: Client, ref: PrRef): Promise<{ readonly kind: "head"; readonly head: string } | Refused> => {
-  const read = await github.within(READ_STALL_MS, (bounded) => bounded.graphql(HEAD_QUERY, { owner: ref.owner, name: ref.repo, number: ref.number }))
+const headOf = async (github: Client, ref: PrRef, within: number): Promise<{ readonly kind: "head"; readonly head: string } | Refused> => {
+  const read = await github.within(within, (bounded) => bounded.graphql(HEAD_QUERY, { owner: ref.owner, name: ref.repo, number: ref.number }))
   if (read.kind === "fault") return readRefusal(ref, read.fault)
   const answered = decodeWith(headAnswer, read.value)
   if (answered.kind === "refused") return faultRefusal({ kind: "decode", why: answered.why })
@@ -328,8 +328,8 @@ type Logged = { readonly kind: "log"; readonly log: CheckLog } | Refused
 
 const logged = (log: CheckLog): Logged => ({ kind: "log", log })
 
-const logOf = async (github: Client, ref: PrRef, run: Run): Promise<Logged> => {
-  const raw = await github.within(READ_STALL_MS, (bounded) => bounded.restText(`${repoPath(ref)}/actions/jobs/${run.id}/logs`))
+const logOf = async (github: Client, ref: PrRef, run: Run, within: number): Promise<Logged> => {
+  const raw = await github.within(within, (bounded) => bounded.restText(`${repoPath(ref)}/actions/jobs/${run.id}/logs`))
   if (raw.kind === "fault" && isSignInFault(raw.fault)) return faultRefusal(raw.fault)
   if (raw.kind === "fault" && isMissing(raw.fault)) return logged(noLog(run, `GitHub keeps no log for ${run.name}: it is not a GitHub Actions job, or its log expired${elsewhere(run)}`))
   if (raw.kind === "fault") return logged(noLog(run, `${faultWords(raw.fault)}${elsewhere(run)}`))
@@ -339,11 +339,13 @@ const logOf = async (github: Client, ref: PrRef, run: Run): Promise<Logged> => {
 export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
   const github = client(tend)
   const clock = tend.world.clock
-  const until = clock.now() + LOGS_WITHIN_MS
-  const found = await headOf(github, ref)
+  const until = clock.now() + (tend.madeBy.kind === "listener" ? 12_000 : LOGS_WITHIN_MS)
+  const left = () => Math.min(READ_STALL_MS, until - clock.now())
+  const found = await headOf(github, ref, left())
   if (found.kind !== "head") return found
   const head = found.head
-  const read = await github.within(READ_STALL_MS, (bounded) => bounded.rest("GET", `${repoPath(ref)}/commits/${encodeURIComponent(head)}/check-runs?per_page=100`, null))
+  if (left() <= 0) return faultRefusal({ kind: "timeout" })
+  const read = await github.within(left(), (bounded) => bounded.rest("GET", `${repoPath(ref)}/commits/${encodeURIComponent(head)}/check-runs?per_page=100`, null))
   if (read.kind === "fault") return faultRefusal(read.fault)
   const listed = decodeWith(runs, read.value)
   if (listed.kind === "refused") return faultRefusal({ kind: "decode", why: listed.why })
@@ -352,7 +354,7 @@ export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
     .filter(failing)
   const checks: CheckLog[] = []
   for (const run of failed) {
-    const one = clock.now() >= until ? logged(unreadInTime(run)) : await logOf(github, ref, run)
+    const one = clock.now() >= until ? logged(unreadInTime(run)) : await logOf(github, ref, run, left())
     if (one.kind === "refused") return one
     checks.push(one.log)
   }

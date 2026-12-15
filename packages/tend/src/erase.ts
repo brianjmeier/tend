@@ -1,5 +1,5 @@
 import { letterFromWords, type Answer, type BoardChanged, type Erased, type Hand, type RegionId, type TendyId } from "../../protocol/src/index"
-import { done, refused } from "./answers"
+import { done, doneAll, refused } from "./answers"
 import type { Describing } from "./describe"
 import { getTendy, type Roster } from "./ports"
 
@@ -36,6 +36,6 @@ export const eraser = ({ describe, boards, draws, roster, note }: EraserOptions)
     const answer = await erasing(tendy, card)
     if (answer.kind !== "done") return answer
     await note(tendy, erasedWords(roster(), by, card))
-    return done("erased", tendy)
+    return card.kind === "note" && answer.done.remaining !== undefined ? doneAll({ erased: tendy, remaining: answer.done.remaining }) : done("erased", tendy)
   }
 }

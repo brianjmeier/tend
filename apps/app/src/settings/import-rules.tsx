@@ -3,7 +3,8 @@ import { useRef, useState } from "react"
 import { isRecord, type Json } from "../../../../packages/protocol/src/index"
 import { thrownWords } from "../../../../packages/world/src/index"
 import { decodeRules, olderRows } from "../../../../toolkits/safety-rules/rules"
-import { Press } from "../kit/primitives"
+import { Icon } from "../kit/icons"
+import { Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { Note } from "./note"
 
@@ -124,7 +125,7 @@ export function ImportRules({ own, onImport }: { readonly own: number; readonly 
     setRefusal(told)
   }
   return (
-    <div className="flex flex-col gap-1 pb-1">
+    <>
       <input
         ref={input}
         type="file"
@@ -136,14 +137,13 @@ export function ImportRules({ own, onImport }: { readonly own: number; readonly 
           void read(file)
         }}
       />
-      <div>
-        <Press kind="quiet" icon="file" onClick={() => input.current?.click()}>
-          Import rules from a file
-        </Press>
-      </div>
-      {picked.kind === "refused" ? <p className="m-0 text-meta text-muted">{picked.words}</p> : null}
+      <button type="button" className={pressClass("quiet")} aria-label="Import rules from a file" onClick={() => input.current?.click()}>
+        <Icon name="file" size={14} />
+        Import
+      </button>
+      {picked.kind === "refused" ? <p role="alert" className="m-0 min-w-0 basis-full text-meta text-red wrap-anywhere">{picked.words}</p> : null}
       {picked.kind === "read" ? (
-        <>
+        <div className="flex min-w-0 basis-full flex-col gap-2 wrap-anywhere">
           <p className="m-0 text-meta text-muted">{holdsWords(picked.name, picked.rows)}</p>
           <WideAllows key={picked.name} rows={picked.rows.filter(allowsEvery)} />
           <Note notice={refusal} />
@@ -155,8 +155,8 @@ export function ImportRules({ own, onImport }: { readonly own: number; readonly 
               Keep the rules as they are
             </Press>
           </div>
-        </>
+        </div>
       ) : null}
-    </div>
+    </>
   )
 }

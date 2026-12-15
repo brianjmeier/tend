@@ -138,6 +138,7 @@ test("every field that turns its own outline off sits in a box that draws the ki
       "kit/route-picker.tsx",
       "kit/search-box.tsx",
       "settings/item-entry.tsx",
+      "spawn/spawn.tsx",
       "transcript/diff.tsx",
     ],
   })

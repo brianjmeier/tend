@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 import { SettingId, TendyId, type Control, type ListedSetting } from "../../../../../../packages/protocol/src/index"
+import { toolkitHelp } from "../../../../../../packages/protocol/src/toolkit-help"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
 import { drawnSettings, settingsData } from "../../../../test-support/settings-page"
 import { YOUR_FOLDER_EVERY_MS } from "../../../settings/your-folder"
@@ -46,6 +47,7 @@ const daemonWith = (control: Control, named: string | null, answers: Answers) =>
       "settings.listHere": () => answered(listedOn()),
       "settings.listOn": () => answered([]),
       "accounts.list": () => answered([]),
+      "tendies.say": () => answered({ kind: "done", done: { delivered: true } }),
       "settings.writeHere": (choice) => {
         own = typeof choice.value === "string" ? choice.value : ""
         return answered({ kind: "done", done: { written: choice.id } })
@@ -80,9 +82,40 @@ const said = async (machine: string, words: string): Promise<HTMLElement> => {
   return folderOf(machine)
 }
 
-const linesIn = (machine: string): readonly (readonly string[])[] => [...folderOf(machine).querySelectorAll("[data-your-folder-line]")].map((line) => [...line.children].map((one) => one.textContent ?? ""))
+const linesIn = (machine: string): readonly (readonly string[])[] => [...folderOf(machine).querySelectorAll("[data-your-folder-line]")].map((line) => [...line.querySelectorAll("dt, dd > div > span")].map((one) => one.textContent ?? ""))
 
 describe("your folder in this machine's settings", () => {
+  test("asking about one refused toolkit previews only its diagnosis, then sends the displayed request to Home", async () => {
+    const name = "toolkits/lamp.ts"
+    const why = "defineToolkit refused at /private/folder/lamp.ts with credential=private-fixture"
+    const shown = daemon(FOLDER, { mac: [{ kind: "current", plugins: [], from: "here", notes: [], refused: [{ name, why }], folder: FOLDER, roles: [], toolkits: ["Kettle", "Tray"] }] })
+    await opened(shown.client)
+    const folder = await said("mac", why)
+    const row = within(folder).getByText(name).closest("[data-your-folder-line]") as HTMLElement
+    const asked = () => shown.client.calls.filter(call => call.name === "tendies.say").map(call => call.input)
+    expect(asked()).toEqual([])
+    fireEvent.click(within(row).getByRole("button", { name: "Ask Home" }))
+    const dialog = within(document.body).getByRole("alertdialog")
+    const words = toolkitHelp({ kind: "refused", name, reason: why, source: "" })
+    expect(dialog.textContent).toContain(words)
+    expect(dialog.textContent).not.toMatch(/private|Tray|Kettle/)
+    expect(asked()).toEqual([])
+    await act(async () => void fireEvent.click(within(dialog).getByRole("button", { name: "Send to Home" })))
+    expect(asked()).toEqual([{ tendy: HOME, words, id: expect.any(String), goes: "after", files: [], pointed: [] }])
+  })
+
+  test("each personal toolkit can ask for its own update with no source lookup", async () => {
+    const shown = daemon(FOLDER, { mac: [{ kind: "current", plugins: [], from: "here", notes: [], refused: [], folder: FOLDER, roles: [], toolkits: ["Kettle", "Tray"] }] })
+    await opened(shown.client)
+    const folder = await said("mac", "Loaded.")
+    const asks = within(folder).getAllByRole("button", { name: "Ask Home" })
+    expect(asks).toHaveLength(2)
+    expect(within(folder).queryByRole("button", { name: "Update" })).toBeNull()
+    fireEvent.click(asks[1]!)
+    const dialog = within(document.body).getByRole("alertdialog")
+    expect(dialog.textContent).toContain(toolkitHelp({ kind: "personal", name: "Tray", reason: "", source: "" }))
+    expect(dialog.textContent).not.toContain("Kettle")
+  })
   test("with no folder named, the field sits alone: its label says what naming one does, and nothing is said under it", async () => {
     const shown = daemon("", { mac: [{ kind: "unnamed", from: "here" }] })
     await opened(shown.client)
@@ -172,6 +205,19 @@ describe("your folder on a linked machine", () => {
     const macBefore = shown.called("mac")
     return { ...opening, shown, macBefore }
   }
+
+  test("a handed refusal directs repairs to the original and keeps its private diagnostics on that machine", async () => {
+    const why = "defineToolkit failed under /some/linked/private/path"
+    const name = "toolkits/lamp.ts"
+    await onDevbox({ kind: "current", plugins: [], from: "handed", notes: [], refused: [{ name, why }], folder: FOLDER, roles: [], toolkits: [] })
+    const folder = await said("devbox", why)
+    fireEvent.click(within(folder).getByRole("button", { name: "Ask Home" }))
+    const dialog = within(document.body).getByRole("alertdialog")
+    expect(dialog.textContent).toContain(toolkitHelp({ kind: "refused", name, reason: "", source: "" }))
+    expect(dialog.textContent).toContain("original")
+    expect(dialog.textContent).not.toMatch(/private|defineToolkit|declaration/)
+    expect(within(folder).queryByRole("button", { name: "Update" })).toBeNull()
+  })
 
   test("its section says what it was handed from the machine you sit at, under the path named there, asking that machine alone, and holds no field to type a folder in", async () => {
     const { view, shown, macBefore } = await onDevbox({ kind: "current", plugins: [], from: "handed", notes: [], refused: [], folder: FOLDER, roles: ["lighter"], toolkits: [] })

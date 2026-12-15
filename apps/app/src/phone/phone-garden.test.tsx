@@ -122,12 +122,12 @@ describe("the garden through the phone's door", () => {
     expect([place?.previousElementSibling?.hasAttribute("data-shell-body"), document.querySelector("[data-shell-foot]"), strip.closest("[data-app]")?.className.includes("pb-[var(--safe-bottom)]")]).toEqual([true, null, true])
   })
 
-  test("the frame on the phone offers only what the phone may do: no Start a Tendy, Open terminal, Change, a garden's settings, Split right, Open in its own window, Stop or the theme, while the talk field and Settings stay, and the kit is reached through Jump", async () => {
+  test("the frame on the phone offers only what the phone may do: no New Tendy, Open terminal, Change, a garden's settings, Split right, Open in its own window, Stop or the theme, while the talk field and Settings stay, and the kit is reached through Jump", async () => {
     mountedOnPhone({ ...fixture(), descriptions: [] })
     await waitFor(() => expect(document.querySelector("[data-shell]")).not.toBeNull())
     await settled()
     const pressed = (name: RegExp) => body().queryAllByRole("button", { name }).length > 0
-    expect([/^Start a Tendy/, /^Open terminal/, /^Change$/, /^Use the default/, /'s settings$/, /^Split right/, /^Open in its own window/, /^Stop/, /^Light/, /^Dark/].filter(pressed).map(String)).toEqual([])
+    expect([/^New Tendy/, /^Open terminal/, /^Change$/, /^Use the default/, /'s settings$/, /^Split right/, /^Open in its own window/, /^Stop/, /^Light/, /^Dark/].filter(pressed).map(String)).toEqual([])
     expect([/^Say something to/, /^Settings/].filter(pressed).map(String)).toEqual(["/^Say something to/", "/^Settings/"])
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "k", metaKey: true })
@@ -170,7 +170,7 @@ describe("the garden through the phone's door", () => {
       await frame()
     })
     const palette = within(body().getByRole("dialog", { name: "Jump to a garden, a Tendy or a setting" }))
-    expect(["Start a Tendy", "Archive", "Health"].filter((action) => palette.queryAllByRole("option").some((option) => option.textContent?.startsWith(action)))).toEqual([])
+    expect(["New Tendy", "Archive", "Health"].filter((action) => palette.queryAllByRole("option").some((option) => option.textContent?.startsWith(action)))).toEqual([])
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "Escape" })
       await frame()
@@ -370,7 +370,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
       return shown!
     })
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: /^B · Per plan/ }))
+      fireEvent.click(within(card).getByRole("radio", { name: /^B Per plan/ }))
       await frame()
     })
     expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => (call.input as { readonly ask: string }).ask)).toEqual([ask.id])
@@ -399,7 +399,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     expect([focused?.getAttribute("data-card"), focused?.closest(".outline-accent") !== null, within(document.querySelector<HTMLElement>("[data-bubble]")!).queryByRole("button", { name: "Make it bigger" }) !== null]).toEqual(["canvas", true, true])
   })
 
-  test("a Builder's bubble on the phone offers Tend and Send in its row, each a glyph, and no Start a Tendy", async () => {
+  test("a Builder's bubble on the phone offers Tend and Send in its row, each a glyph, and no New Tendy", async () => {
     mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await opened(MOSS, "Moss")

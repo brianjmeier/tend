@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { all, given, isWords, longWordIn, quoted, read, reasonsIn, wordsIn, wrong, type Read } from "../../given"
+import { all, thisOneIs, given, isWords, longWordIn, quoted, read, reasonsIn, wordsIn, wrong, type Read } from "../../given"
 import { lines, part } from "../../part"
 import { SIGNED } from "./explain.signature"
 
@@ -104,7 +104,7 @@ const isStrings = <N extends keyof Strings>(value: unknown, count: N): value is 
 
 const bareWrong = (what: string, written: string, value: string): Read<never> => wrong(`${what} is ${JSON.stringify(value)}, words alone: every row is a list in its own brackets, so one row alone is written [${written}]`)
 
-const shapeWrong = (what: string, written: string, value: unknown): Read<never> => (isWords(value) ? bareWrong(what, written, value) : wrong(`${what} is written ${written}, how you know it being ${MARKS_SAID}, and this one is ${JSON.stringify(value)}`))
+const shapeWrong = (what: string, written: string, value: unknown): Read<never> => (isWords(value) ? bareWrong(what, written, value) : wrong(thisOneIs(`${what} is written ${written}, how you know it being ${MARKS_SAID}`, value)))
 
 const checked = <T>(reasons: readonly string[], value: () => T): Read<T> => (reasons.length > 0 ? wrong(...reasons) : read(value()))
 
@@ -135,7 +135,7 @@ const riskOf = (value: unknown, at: number): Read<Risk> => {
   const what = `risk ${at}`
   if (!isStrings(value, 4)) return shapeWrong(what, '["who meets it", "what happens to them", "seen" or "unseen", "how you know it"]', value)
   const [who, happens, seen, mark] = value
-  const unseen = isSeen(seen) ? [] : [`whether ${what} would be seen is "seen" or "unseen", and this one is ${JSON.stringify(seen)}`]
+  const unseen = isSeen(seen) ? [] : [thisOneIs(`whether ${what} would be seen is "seen" or "unseen"`, seen)]
   const reasons = [...lineWrong(who, { ...ROW, what: `who meets ${what}`, most: WHO_WORDS, more: "name who, and say what happens next" }), ...lineWrong(happens, { what: `what happens in ${what}`, ...ROW }), ...unseen, ...markWrong(mark, what)]
   return checked(reasons, () => ({ who, happens, seen: seen as Seen, mark: mark as Mark }))
 }
@@ -144,12 +144,12 @@ const choiceOf = (value: unknown, at: number): Read<Choice> => {
   const what = `decision ${at}`
   const written = '["the decision", "what you recommend", "why"]'
   if (isWords(value)) return bareWrong(what, written, value)
-  if (!isStrings(value, 3)) return wrong(`${what} is written ${written}, and this one is ${JSON.stringify(value)}`)
+  if (!isStrings(value, 3)) return wrong(thisOneIs(`${what} is written ${written}`, value))
   const [decision, recommend, why] = value
   return checked([...lineWrong(decision, { what, ...ROW }), ...lineWrong(recommend, { what: `the recommendation of ${what}`, ...ROW }), ...lineWrong(why, { what: `why for ${what}`, ...ROW })], () => ({ decision, recommend, why }))
 }
 
-const plainOf = (value: unknown, line: Line): Read<string> => (isWords(value) ? checked(lineWrong(value, line), () => value) : wrong(`${line.what} is one line of words, and this one is ${JSON.stringify(value)}`))
+const plainOf = (value: unknown, line: Line): Read<string> => (isWords(value) ? checked(lineWrong(value, line), () => value) : wrong(thisOneIs(`${line.what} is one line of words`, value)))
 
 const rowsOf =
   <T>(field: string, each: (value: unknown, at: number) => Read<T>) =>

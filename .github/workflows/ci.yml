@@ -145,6 +145,9 @@ jobs:
           bun build --compile --target=bun-linux-x64 --outfile "$scratch/x64" "$scratch/probe.ts"
           bun build --compile --target=bun-linux-arm64 --outfile "$scratch/arm64" "$scratch/probe.ts"
       - run: bun run test:shell
+      - name: Verify the Mac helper with synthetic pixels and unposted input
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run test:computer
       - name: Compile the window and bridge probe before starting the app tracer
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |

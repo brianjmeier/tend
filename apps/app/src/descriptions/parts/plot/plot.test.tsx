@@ -1,12 +1,14 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
+import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 import { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
-import { drawnLive, drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+import { drawnLive, drawnLiveAt, drawnLiveCalling } from "../../../../test-support/descriptions/seen-live"
+import { GATHER_MS } from "../../../transcript/live-words"
 
 afterEach(cleanup)
 
@@ -112,6 +114,28 @@ const standingOn = (data: Data, tendies: readonly string[], line: string): Data 
 })
 
 const WHOLE_STANDING = "Staking the tomatoes in the long bed, two rows left before the first frost comes"
+
+test("a plot resolves a reference inside its own garden and keeps that press separate from opening the garden", async () => {
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: {
+    "words.find": ({ garden, texts }) => answered({
+      found: garden === "t-moss" && texts.some(text => text.includes("LEAF-3")) ? [{ said: "LEAF-3", chip: { words: "done", tone: "ok" }, card: 'root = Stack("stack", [Text("All planted")])' }] : [],
+      plain: [],
+    }),
+    "words.open": () => answered({ kind: "original" }),
+  } })
+  const data = standingOn(fixture(), ["t-moss"], "Planted LEAF-3")
+  const { view, seen, clock } = drawnLiveCalling('root = Stack("stack", [Plot("t-moss", [])])', data, client.call)
+  await act(async () => clock.advance(GATHER_MS))
+  const plot = view.getByRole("article")
+  const chip = plot.querySelector<HTMLElement>('[data-live-word="LEAF-3"]')
+  expect(chip).not.toBeNull()
+  expect(chip!.closest("p")?.textContent).toContain("3m ago")
+  await act(async () => { fireEvent.click(chip!) })
+  const opened = { kind: "openWord", garden: TendyId.spelled("t-moss"), said: "LEAF-3" } as const
+  expect(seen.acts).toEqual([opened])
+  fireEvent.click(within(plot).getByRole("button", { name: "Moss" }))
+  expect(seen.acts).toEqual([opened, open("t-moss")])
+})
 
 const LONG_LAST_MESSAGE = ["Slice 4 is done. Here is what changed:", "", ...Array.from({ length: 24 }, (_, at) => `- **Bed ${at + 1}** was watered and staked.`), "```ts", "const beds = rows.map((row) => row.bed)", "```"].join("\n")
 

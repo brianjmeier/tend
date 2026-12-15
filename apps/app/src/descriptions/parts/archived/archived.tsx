@@ -1,15 +1,16 @@
-import { useState, type KeyboardEvent } from "react"
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import { Archived } from "../../../../../../packages/kit/src/parts/archived/archived"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
-import { archiveView, type ArchivedRowView } from "../../../../../../packages/view/src/archive"
+import { archiveView, type ArchivedRowView, type Found } from "../../../../../../packages/view/src/archive"
+import { ArchiveSearchKept } from "../../../shell/archive-search"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { Banner } from "../../../kit/banner"
 import { Confirm } from "../../../kit/confirm"
 import { cx, Icon } from "../../../kit/icons"
 import { PressMenu } from "../../../kit/menu"
 import { SearchBox } from "../../../kit/search-box"
-import { EmptyState, FOCUS_RING, pressClass } from "../../../kit/primitives"
+import { EmptyState, FOCUS_RING, Press, pressClass } from "../../../kit/primitives"
 import { useLive } from "../../live"
 import { usePresses } from "../../presses"
 import { drawn, PageHead } from "../drawing"
@@ -48,11 +49,27 @@ function MoreArchive({ busy, onClear }: { readonly busy: boolean; readonly onCle
   )
 }
 
+function Unfound({ found, onClear }: { readonly found: Found; readonly onClear: () => void }) {
+  if (found.kind === "rows") return null
+  if (found.kind === "nothingArchived") return <EmptyState icon="archive">Nothing archived</EmptyState>
+  return (
+    <div className="flex flex-col items-center gap-3 pb-10 wrap-anywhere [&>[data-empty-state]]:max-w-full [&>[data-empty-state]]:pb-0">
+      <EmptyState icon="search">{found.words}</EmptyState>
+      <Press kind="quiet" icon="x" onClick={onClear}>
+        Clear search
+      </Press>
+    </div>
+  )
+}
+
 function ArchivePage({ title, archive, data, now, onRead }: { readonly title: string; readonly archive: HeldArchive; readonly data: Data; readonly now: number; readonly onRead: (tendy: TendyId, name: string) => void }) {
   const { surface } = archive
-  const [query, setQuery] = useState("")
-  const [selectedId, setSelectedId] = useState<TendyId | null>(null)
+  const kept = useContext(ArchiveSearchKept)
+  const [query, setQuery] = useState(() => kept.read().query)
+  const [selectedId, setSelectedId] = useState<TendyId | null>(() => kept.read().selected)
   const [confirm, setConfirm] = useState<Confirming | null>(null)
+  const page = useRef<HTMLDivElement>(null)
+  useEffect(() => kept.keep({ query, selected: selectedId }), [kept, query, selectedId])
   const view = surface.phase === "ready" ? archiveView(surface.lines, data, now, query) : null
   const rows = view === null ? NO_ROWS : view.rows
   const busy = surface.phase === "ready" ? surface.busy : null
@@ -60,18 +77,23 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
   const restore = (row: ArchivedRowView) => {
     if (row.restore.kind === "offered") archive.restore(row.id, row.name)
   }
+  const clearSearch = () => {
+    setQuery("")
+    page.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
+  }
   const onKey = (event: KeyboardEvent<HTMLElement>, inSearch: boolean) => {
-    if (selected === undefined || busy !== null) return
+    if (selected === undefined || event.nativeEvent.isComposing || event.keyCode === 229 || (!inSearch && event.target !== event.currentTarget)) return
+    if (event.key === "Enter") {
+      event.preventDefault()
+      onRead(selected.id, selected.name)
+      return
+    }
+    if (busy !== null) return
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
       const at = rows.indexOf(selected)
       const next = rows[Math.min(rows.length - 1, Math.max(0, at + (event.key === "ArrowDown" ? 1 : -1)))]
       if (next !== undefined) setSelectedId(next.id)
-      return
-    }
-    if (event.key === "Enter") {
-      event.preventDefault()
-      restore(selected)
       return
     }
     if (!inSearch && event.key === "Backspace" && event.metaKey) {
@@ -80,7 +102,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
     }
   }
   return (
-    <div className="flex min-h-0 flex-col">
+    <div ref={page} className="flex min-h-0 flex-col">
       <PageHead title={title} sub={view === null ? "" : view.sub}>
         <SearchBox label="Search the archive" placeholder="Search" width="w-[180px]" value={query} onChange={setQuery} onKeyDown={(event) => onKey(event, true)} />
         {surface.phase === "ready" && surface.lines.length > 0 ? (
@@ -105,7 +127,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
                 {words}
               </p>
             ))}
-        {view !== null && view.empty ? <EmptyState icon="archive">Nothing archived</EmptyState> : null}
+        {view === null ? null : <Unfound found={view.found} onClear={clearSearch} />}
         {rows.length === 0 ? null : (
           <div role="listbox" aria-label="Archived" tabIndex={0} className="@container/archive outline-none" onKeyDown={(event) => onKey(event, false)}>
             {rows.map((row) => {

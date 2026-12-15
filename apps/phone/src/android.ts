@@ -2,7 +2,7 @@ import { BUILT_PAGE, confOf, SHELL, type Conf } from "../../pack/src/app"
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { handedOn, nameOf, outputWords, succeeded, type Command, type Files, type Output } from "../../../packages/world/src/index"
 import { refused, type Refused } from "./answers"
-import { HANDED_ON, SCHEME, TAURI_CLI, type PhoneWorld } from "./build"
+import { HANDED_ON, PHONE_ICONS, SCHEME, TAURI_CLI, type PhoneWorld } from "./build"
 
 export type AndroidBuildAsked = { readonly repo: string; readonly node: string | null }
 
@@ -326,6 +326,10 @@ const preparedProject = async (world: PhoneWorld, asked: AndroidBuildAsked, page
     const patchedActivity = patchAndroidMainActivity(decoded(await files.read(mainActivityPath)))
     await files.writeAtomic(mainActivityPath, encoded(patchedActivity))
   }
+  await files.remove(`${repo}/${SCRATCH_ICONS}`)
+  const drawn = await run(["icon", `${repo}/${PHONE_ICONS}`, "--output", `${repo}/${SCRATCH_ICONS}`])
+  if (!succeeded(drawn)) return refused(`Tend's icon was not drawn for Android: ${outputWords(drawn)}`)
+  await withTendIcons(files, repo)
   return { kind: "prepared", conf, gradle: patchedGradle, run }
 }
 
@@ -354,8 +358,6 @@ const RELEASE_OUTPUTS = `${ANDROID_GENERATED}/app/build/outputs/apk/universal/re
 const RELEASE_VARIANT = "universalRelease"
 
 const UNSIGNED_APK = "app-universal-release-unsigned.apk"
-
-const ANDROID_ICON = `${SHELL}/icons/icon.png`
 
 const SCRATCH_ICONS = ".cache/phone/android-icons"
 
@@ -404,10 +406,6 @@ export const buildAndroidRelease = async (world: PhoneWorld, asked: AndroidRelea
   const prepared = await preparedProject(world, asked, "run bun run build:page first.")
   if (prepared.kind === "refused") return prepared
   if (prepared.gradle.includes("signingConfig")) return refused(`${repo}/${ANDROID_GRADLE} signs the release itself, and this build makes an unsigned APK for a separate signing step: remove its signingConfig.`)
-  await files.remove(`${repo}/${SCRATCH_ICONS}`)
-  const drawn = await prepared.run(["icon", `${repo}/${ANDROID_ICON}`, "--output", `${repo}/${SCRATCH_ICONS}`])
-  if (!succeeded(drawn)) return refused(`Tend's icon was not drawn for Android: ${outputWords(drawn)}`)
-  await withTendIcons(files, repo)
   const outputs = `${repo}/${RELEASE_OUTPUTS}`
   await files.remove(outputs)
   const expected: ReleaseExpected = { identifier: prepared.conf.identifier, versionCode, versionName: VERSION_PIN }

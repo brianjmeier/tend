@@ -423,6 +423,24 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect([postsSeen(g), lettersTo(g, me), String(ask.done)]).toEqual([[ASK, ASK, ASK], [], `#1: the review bot was asked three times at ${head(1, 1).slice(0, 7)}; nothing was posted`])
   })
 
+  test("a cancellation on the first page cannot prevent asking when its replacement on the next page passed", async () => {
+    const { g, call } = await watched(ASK, "")
+    posting(g, 1)
+    const page = (more: boolean, check: Json): Shown => ({
+      ...RIPE,
+      more: { commits: { nodes: [{ commit: { oid: head(1, 1), committedDate: PUSHED, statusCheckRollup: { state: "FAILURE", contexts: { totalCount: 2, pageInfo: { hasNextPage: more, endCursor: more ? "after" : null }, nodes: [check] } } } }] } },
+    })
+    const job = (runNumber: number, conclusion: string) => ({
+      __typename: "CheckRun", name: "test", status: "COMPLETED", startedAt: PUSHED, conclusion,
+      checkSuite: { databaseId: runNumber, app: { slug: "github-actions" }, workflowRun: { runNumber, event: "pull_request", workflow: { id: "tests" } } },
+    })
+    show(g, page(true, job(1, "CANCELLED")))
+    show(g, page(false, job(2, "SUCCESS")))
+    show(g, RIPE)
+    await call("pr.askBot")
+    expect(postsSeen(g)).toEqual([ASK])
+  })
+
   test("the ask goes out when the other checks are green, whether the bot's own check failed or is missing", async () => {
     expect([await finalPosts(0, RIPE), await finalPosts(0, { ...RIPE, checks: [UNIT] })]).toEqual([[ASK], [ASK]])
   })

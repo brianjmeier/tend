@@ -20,7 +20,7 @@ const SETUP_BUN = "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6"
 const MAC_ARM = "macos-15"
 const GATES = ["check-types", "check-deps"] as const
 const LINUX_SUITES = ["test:suite", "test:lane"] as const
-const MAC_SUITES = ["test:mac", "test:shell", "test:seal"] as const
+const MAC_SUITES = ["test:mac", "test:shell", "test:computer", "test:seal"] as const
 
 const jobs = Object.entries(WORKFLOW.jobs)
 const steps = jobs.flatMap(([, job]) => job.steps)

@@ -1,24 +1,26 @@
-import { useRef, useState } from "react"
+import { useId, useLayoutEffect, useState, type KeyboardEvent } from "react"
 
 import type { Picked, RoleId } from "../../../../packages/protocol/src/index"
-import type { Choice, Offered, RoleOn } from "../../../../packages/view/src/index"
+import { NEW_TENDY, type Choice, type Offered, type RoleOn } from "../../../../packages/view/src/index"
 import { repositoryName, repositoryNeeded, type SpawnRepository } from "../../../../packages/view/src/repository"
-import { cx } from "../kit/icons"
-import { Intake, IntakeChoice, type Submits, IntakeField, IntakeLine, IntakeOneLine, IntakeText } from "../kit/intake"
-import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
-import { FOCUS_RING, LABELLED_PRESS, Press } from "../kit/primitives"
+import { cx, Icon } from "../kit/icons"
+import { IntakeChoice, type Submits, IntakeLine } from "../kit/intake"
+import type { DraftPlace } from "../shell/garden-draft"
+import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal"
+import { COMPOSER_BOX, FOCUS_RING, LABELLED_PRESS, Press, pressClass } from "../kit/primitives"
 import { fromPress } from "../kit/dropdown"
 import { ChosenRoute, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
-import type { Notice } from "../kit/refusal"
 import { kindIn } from "../kit/program-mark"
 import { FolderPicker, type FoldersOn } from "../kit/folder-picker"
 import { useRoutePicks, type ReadPicks } from "./use-route-picks"
 
 export type Draft = { readonly role: RoleId | null; readonly machine: string; readonly name: string; readonly brief: string; readonly given: string; readonly choice: RouteChoice | null }
 
-export type Unstarted = { readonly draft: Draft; readonly notice: Notice }
+export type Unstarted = { readonly draft: Draft; readonly notice: Notice | null }
 
 export type { ReadPicks } from "./use-route-picks"
+
+const PEEK = new URL("./tendy-peek.webp", import.meta.url).href
 
 const PICKER_TITLE = "What the new Tendy runs on"
 
@@ -70,7 +72,10 @@ function RepositoryAsked({ asked, given, onChoose }: { readonly asked: Extract<S
   )
 }
 
-export function SpawnTendyDialog({
+export function SpawnComposer({
+  location,
+  onDraft,
+  onHide,
   garden,
   rolesOf,
   machines,
@@ -84,6 +89,9 @@ export function SpawnTendyDialog({
   onStart,
   onCancel,
 }: {
+  readonly location: DraftPlace | null
+  readonly onDraft: (draft: Draft) => void
+  readonly onHide: () => void
   readonly garden: string
   readonly rolesOf: (machine: string) => Offered
   readonly machines: readonly Choice<string>[]
@@ -115,11 +123,13 @@ export function SpawnTendyDialog({
   const [picking, setPicking] = useState(false)
   const [given, setGiven] = useState(kept?.given ?? "")
   const [choosing, setChoosing] = useState(false)
-  const root = useRef<HTMLDivElement | null>(null)
-  const trap = useOverlayFocus(root, "textarea", ALWAYS_RETURNS_FOCUS)
+  const hint = useId()
   const purpose = brief.trim()
   const asking = role?.value ?? null
   const { picks, choice, choose: setChoice } = useRoutePicks(readPicks, asking, on, kept?.choice ?? null)
+  useLayoutEffect(() => {
+    onDraft({ role: chosen, machine: on, name, brief, given, choice })
+  }, [chosen, on, name, brief, given, choice, onDraft])
   const repository: SpawnRepository = role === null ? { kind: "folder" } : repositoryOf({ machine: on, role: role.value })
   const submits = startWaits(role === null ? null : programsWait(picks), [
     { words: "a role", is: role === null },
@@ -131,114 +141,158 @@ export function SpawnTendyDialog({
     if (role === null || submits.kind === "waits") return
     onStart(role.value, name.trim() === "" ? null : name, purpose, on, routeOf(choice), repository.kind === "asks" ? given.trim() : null, { role: role.value, machine: on, name, brief, given, choice })
   }
-  const cancel = onCancel
   const words = choiceWords(choice, picks)
+  const keyed = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || (event.defaultPrevented && event.key !== "Escape") || picking || choosing) return
+    if (event.key === "Escape") {
+      event.preventDefault()
+      event.stopPropagation()
+      onHide()
+    }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey || (event.target instanceof Element && event.target.tagName === "TEXTAREA" && !event.shiftKey && !event.altKey))) {
+      event.preventDefault()
+      event.stopPropagation()
+      start()
+    }
+  }
+  const waiting = submits.kind === "waits"
   return (
-    <div
-      ref={root}
-      className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim"
-      onClick={cancel}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault()
-          event.stopPropagation()
-          cancel()
-          return
-        }
-        trap(event)
-      }}
-    >
-      <div onClick={(event) => event.stopPropagation()}>
-        <Intake
-          title={`Start a Tendy in ${garden}`}
-          submitLabel="Start"
-          submitIcon="plus"
-          hint="start"
-          submits={submits}
-          notice={unstarted?.notice ?? null}
-          onSubmit={start}
-          foot={
-            <Press kind="ghost" icon="x" onClick={cancel}>
-              Cancel
-            </Press>
-          }
-        >
-          <IntakeLine label="Role">
-            {roles.length === 0 ? (
-              <span className="text-meta text-muted">No role can be given to a new Tendy.</span>
-            ) : (
-              <IntakeChoice value={roleWords} icon="users" options={roles} onChoose={setChosen} />
-            )}
-          </IntakeLine>
-          {machines.length > 1 ? (
-            <IntakeLine label="Machine">
-              <IntakeChoice value={place === null ? on : place.label} icon="machine" options={machines} onChoose={switchTo} />
-            </IntakeLine>
-          ) : null}
-          {role === null ? null : (
-            <IntakeLine label="Runs on">
-              <div className="relative">
-                  <RoutePicker
-                    title={PICKER_TITLE}
-                    titleRow="drawn"
-                    from={fromPress(
-                      <button type="button" aria-label={`Runs on: ${words}`} disabled={picks.kind === "reading"} className={cx(LABELLED_PRESS, "w-full max-w-full data-[popup-open]:bg-selected", FOCUS_RING)}>
-                        <ChosenRoute kind={choiceKind(choice, picks)} words={words} />
-                      </button>,
-                    )}
-                    open={picking}
-                    onOpenChange={setPicking}
-                    picks={picks}
-                    chosen={choice}
-                    ladders="garden"
-                    opens={OPENS_ON_ROUTE}
-                    host={host}
-                    now={NOT_STARTED}
-                    onModel={null}
-                    onChoose={(next) => {
-                      setChoice(next)
-                      setPicking(false)
-                    }}
-                    onSettings={onSettings}
-                  />
-              </div>
-              {picks.kind === "refused" ? <span className="text-meta text-red">{picks.why}</span> : null}
-              {picks.kind === "read" && choice === null ? <span className="text-meta text-muted">No Accounts map serves this role here: pick a program for it to run on.</span> : null}
-            </IntakeLine>
-          )}
-          {repository.kind === "folder" ? null : (
-            <IntakeLine label="Repository">
-              {repository.kind === "worktree" ? (
-                <span data-spawn-repository="" className="break-all text-meta text-muted">
-                  {repository.words}
-                </span>
-              ) : (
-                <RepositoryAsked asked={repository} given={given} onChoose={() => setChoosing(true)} />
-              )}
-            </IntakeLine>
-          )}
-          {choosing && repository.kind === "asks" ? (
-            <FolderPicker
-              title={repository.title}
-              value={given}
-              takes="repository"
-              place={foldersOn(on)}
-             
-              onTake={(path) => {
-                setChoosing(false)
-                setGiven(path)
-              }}
-              onClose={() => setChoosing(false)}
+    <section data-new-garden="" aria-label={`${NEW_TENDY} in ${garden}`} onKeyDown={keyed} className="@container/new flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-paper px-5 py-5 text-ink">
+      <header className="mx-auto flex w-full max-w-reading items-center justify-between gap-3">
+        <button type="button" onClick={onHide} className={pressClass("ghost")}>
+          <Icon name="left" size={16} />
+          Back
+        </button>
+        <Press kind="ghost" icon="x" onClick={onCancel}>Cancel</Press>
+      </header>
+      <div className="mx-auto my-auto flex w-full max-w-reading flex-col py-6">
+        <div className="relative flex min-h-20 items-end justify-center pb-5 text-center @min-[540px]/new:min-h-24">
+          <h1 className="sr-only">{name.trim() || NEW_TENDY}</h1>
+          <label className="flex w-3/5 max-w-md flex-col gap-1">
+            <span className="sr-only">Name</span>
+            <input
+              type="text"
+              title="Leave the name empty for Tend to choose one"
+              placeholder={NEW_TENDY}
+              value={name}
+              onInput={(event) => setName(event.currentTarget.value)}
+              className={cx("h-12 min-w-0 rounded-press border-0 bg-transparent px-2 text-center text-garden-title font-semibold text-ink placeholder:text-ink hover:bg-hover focus:bg-surface", FOCUS_RING)}
             />
-          ) : null}
-          <IntakeField label="Name">
-            <IntakeOneLine value={name} placeholder="Left empty, Tend picks a name" onInput={setName} />
-          </IntakeField>
-          <IntakeField label="What it is for">
-            <IntakeText value={brief} placeholder="Add the missing test on the products endpoint" onInput={setBrief} />
-          </IntakeField>
-        </Intake>
+          </label>
+          <img src={PEEK} alt="" draggable={false} className="pointer-events-none absolute right-[1%] bottom-0 z-10 w-[24%] max-w-44 translate-y-[16%] select-none" />
+        </div>
+        <div data-composer="" className="min-w-0">
+          <div className={COMPOSER_BOX}>
+            <label className="block px-4 pt-3 pb-1">
+              <span className="sr-only">What it is for</span>
+              <textarea autoFocus rows={3} value={brief} onInput={(event) => setBrief(event.currentTarget.value)}
+                placeholder="What should this Tendy work on?"
+                className="block max-h-[32vh] min-h-24 w-full resize-none border-0 bg-transparent px-1 py-2 text-prose text-ink placeholder:text-faint field-sizing-content outline-none touch:text-touch"
+              />
+            </label>
+            <div className={cx("grid min-w-0 grid-cols-1 items-start gap-2 p-3 pt-1 @min-[340px]/new:grid-cols-2 [&>div]:min-w-0", machines.length > 1 ? "@min-[664px]/new:grid-cols-[1fr_1fr_1.35fr_1.6fr]" : "@min-[540px]/new:grid-cols-[1fr_1fr_1.5fr]")}>
+              {location === null ? null : (
+                <IntakeLine label="Garden">
+                  <IntakeChoice
+                    label="Garden"
+                    value={location.options.find((one) => one.value === location.parent)?.label ?? garden}
+                    icon="sprout"
+                    options={location.options}
+                    onChoose={(parent) => {
+                      if (parent === location.parent) return
+                      setGiven("")
+                      setChoosing(false)
+                      location.change(parent)
+                    }}
+                  />
+                </IntakeLine>
+              )}
+              <IntakeLine label="Role">
+                {roles.length === 0 ? (
+                  <span className="text-meta text-muted">No role can be given to a new Tendy.</span>
+                ) : (
+                  <IntakeChoice label={null} value={roleWords} icon="users" options={roles} onChoose={setChosen} />
+                )}
+              </IntakeLine>
+              {machines.length > 1 ? (
+                <IntakeLine label="Machine">
+                  <IntakeChoice label={null} value={place === null ? on : place.label} icon="machine" options={machines} onChoose={switchTo} />
+                </IntakeLine>
+              ) : null}
+              {role === null ? null : (
+                <IntakeLine label="Runs on">
+                  <div className="relative min-w-0">
+                      <RoutePicker
+                        title={PICKER_TITLE}
+                        titleRow="drawn"
+                        from={fromPress(
+                          <button type="button" aria-label={`Runs on: ${words}`} disabled={picks.kind === "reading"} className={cx(LABELLED_PRESS, "w-full max-w-full data-[popup-open]:bg-selected", FOCUS_RING)}>
+                            <ChosenRoute kind={choiceKind(choice, picks)} words={words} />
+                          </button>,
+                        )}
+                        open={picking}
+                        onOpenChange={setPicking}
+                        picks={picks}
+                        chosen={choice}
+                        ladders="garden"
+                        opens={OPENS_ON_ROUTE}
+                        host={host}
+                        now={NOT_STARTED}
+                        onModel={null}
+                        onChoose={(next) => {
+                          setChoice(next)
+                          setPicking(false)
+                        }}
+                        onSettings={onSettings}
+                      />
+                  </div>
+                </IntakeLine>
+              )}
+            </div>
+            {picks.kind === "refused" ? <p role="alert" className="m-0 px-4 pb-2 text-meta text-red">{picks.why}</p> : null}
+            {picks.kind === "read" && choice === null ? <p className="m-0 px-4 pb-2 text-meta text-muted">No Accounts map serves this role here: pick a program for it to run on.</p> : null}
+            {repository.kind === "folder" ? null : (
+              <div className="flex min-w-0 items-start gap-2 px-4 pb-3 text-meta text-muted">
+                <span className="mt-0.5 flex flex-none"><Icon name="folder" size={14} /></span>
+                <span className="sr-only">Repository</span>
+                {repository.kind === "worktree" ? (
+                  <span data-spawn-repository="" className="min-w-0 wrap-anywhere">{repository.words}</span>
+                ) : (
+                  <RepositoryAsked asked={repository} given={given} onChoose={() => setChoosing(true)} />
+                )}
+              </div>
+            )}
+            {choosing && repository.kind === "asks" ? (
+              <FolderPicker
+                title={repository.title}
+                value={given}
+                takes="repository"
+                place={foldersOn(on)}
+                onTake={(path) => {
+                  setChoosing(false)
+                  setGiven(path)
+                }}
+                onClose={() => setChoosing(false)}
+              />
+            ) : null}
+            <div className="flex items-center gap-3 border-t border-line p-3">
+              <div aria-live="polite" id={hint} className="min-w-0 flex-1 px-1 text-meta text-muted">
+                {submits.kind === "waits" ? submits.words : "Enter to start · Shift + Enter for a new line"}
+              </div>
+              <button type="button" aria-disabled={waiting || undefined} aria-describedby={waiting ? hint : undefined} onClick={start}
+                className={cx(pressClass("primary"), "aria-disabled:cursor-default aria-disabled:opacity-40")}>
+                <Icon name="up" size={16} />
+                Start
+              </button>
+            </div>
+          </div>
+          {unstarted === null || unstarted.notice === null ? null : (
+            <div role={noticeRole(unstarted.notice.tone)} data-tone={unstarted.notice.tone} className={cx("mt-3 whitespace-pre-line text-ui", NOTICE_LOOK[unstarted.notice.tone])}>
+              {unstarted.notice.words}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </section>
   )
 }

@@ -607,7 +607,7 @@ describe("pr.attach", () => {
 })
 
 describe("text limits", () => {
-  test("text clipped to a limit cuts at a char boundary: a finding with an emoji across the cut posts whole (UPK-192)", async () => {
+  test("text clipped to a limit cuts at a char boundary: a finding with an emoji across the cut posts whole", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", `${PULL}/reviews`, ok({ id: 3, html_url: "https://github.com/o/r/pull/1#r3" }))

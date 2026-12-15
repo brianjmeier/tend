@@ -4,6 +4,8 @@ import type { Client, Refused, Waits } from "../../../../packages/client/src/ind
 import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, heldLimitWords, isLongMessage, longMessageFile, pointedLine, SayId, type Pointed, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
+import { MoveGarden } from "../spawn/move"
+import { tendyRowOf } from "../../../../packages/view/src/fill"
 import { isListed, type Acts, type BoxAnswer, type Data, type Tendy } from "../../../../packages/view/src/index"
 import { stampOf, type Ids } from "../../../../packages/world/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
@@ -80,6 +82,7 @@ import { starterOpener, useAbove } from "./above"
 import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
+import { NewHome, OpenTour, TakeTour } from "../first-home"
 import { Banner } from "../kit/banner"
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away"
 import { machineSignInCalls } from "../reach/sign-in"
@@ -308,6 +311,12 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const above = useAbove(client, tendy.id, transcript.kind === "read" && !history.earlier, starterOpener(data, onAct))
   const wholes = useTendyWholes(client, tendy.id)
   const { offered: offers, tellsTheLine } = useReach()
+  const [moving, setMoving] = useState(false)
+  const movable = useMemo(() => {
+    if (tendy.parent === null || !offers.tendTendies) return null
+    const row = tendyRowOf(data, now, tendy.id)
+    return row !== null && row.moves.parents.some((one) => one.value !== row.moves.parent) ? row : null
+  }, [offers.tendTendies, tendy.id, tendy.parent, data, now])
   const incoming = useContext(SharedContext)
   const shared = tendy.parent === null ? incoming : null
   const { hosting, again: hostAgain } = useHosting(client, tendy.id, data, offers.readHosting)
@@ -755,6 +764,10 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   }
   const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
   const cutOff = lastRead(hosting)?.continues ?? false
+  const fresh = useContext(NewHome)
+  const tour = useContext(OpenTour)
+  const firstTalk = fresh !== null && fresh.home === tendy.id && drawsTranscript === "shown"
+  const invited = firstTalk && fresh.failure === null && transcript.kind === "read" && rows.length === 0 && !history.earlier && !working && open.length === 0 && asks.length === 0 && nothingOnTheWay && !lost
   const offered = offers.continueTurns && cutOff && !working && asks.length === 0 && boxAnswer === null && nothingOnTheWay
   const carriedOn = carryOnOf({ going: goingOn, offered, press: () => void carryOn() })
 
@@ -797,7 +810,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
       <section
         ref={surface}
         aria-label={`Conversation with ${tendy.name}`}
-        className="relative grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_fit-content(50%)_auto]"
+        className="relative grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_fit-content(50%)_auto] touch:grid-rows-[minmax(0,1fr)_fit-content(68%)_auto]"
         data-conversation-surface=""
         {...dropHandlers}
         onKeyDown={(event) => {
@@ -810,6 +823,16 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
         <div className="flex min-h-0 flex-col">
           {away === null ? null : <MachineAwayBanner away={away} name={machineWords(tendy.machine)} retry={offers.reconnectMachines ? retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" })) : null} signIn={offers.signInMachines ? machineSignInCalls(client.call, tendy.machine) : null} />}
           {lost && away === null && tellsTheLine ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
+          {firstTalk && fresh.failure !== null && rows.length === 0 ? (
+            <Banner press={{ label: "Open settings", icon: "settings", onPress: () => onSettings(tendy.id) }}>{fresh.failure}</Banner>
+          ) : null}
+          {invited ? (
+            <div className="min-h-0 overflow-y-auto px-5 pt-5">
+              <h2 className="m-0 font-hand text-[30px] leading-tight font-semibold text-ink">What would you like to work on?</h2>
+              <p className="mt-1 mb-0 text-body text-muted">Home is running with {fresh.program}. Ask Tendy to help you get started.</p>
+              {tour && <div className="mt-4"><TakeTour begin={tour} /></div>}
+            </div>
+          ) : null}
           <WholesContext.Provider value={wholes}>
             <NotesContext.Provider value={notes}>
               <PlacesContext.Provider value={places}>
@@ -892,6 +915,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               </p>
             ) : null}
             <Widgets widgets={widgetsOf(hosting)} placement="above" folded={folded} />
+            {moving && movable !== null ? <MoveGarden key={movable.id} row={movable} act={onAct} close={() => setMoving(false)} /> : null}
           </div>
           <div className="mx-auto flex w-full max-w-[800px] flex-col">
             <Composer
@@ -950,7 +974,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               onRemove={remove}
               printLine={printedOf(hosting, now, viewer.timeZone, tendy.state)}
               forks={forks}
-              garden={{ name: tendy.name, tend: () => void onAct({ kind: "next", tendy: tendy.id }), start: offers.startTendies ? () => void onAct({ kind: "spawn", parent: tendy.id }) : null, escStops: escapeStops }}
+              garden={{ move: movable === null ? null : () => setMoving((was) => !was), name: tendy.name, tend: () => void onAct({ kind: "next", tendy: tendy.id }), start: offers.startTendies ? () => void onAct({ kind: "spawn", parent: tendy.id }) : null, escStops: escapeStops }}
             />
             <Widgets widgets={widgetsOf(hosting)} placement="below" folded={folded} />
           </div>

@@ -23,6 +23,7 @@ const MAC_ICON = "native/shell/icons/icon.icns"
 const LINUX_ICON = "native/shell/icons/icon.png"
 
 const MAC: TargetFolder = "macos-arm64"
+const MAC_MINIMUM = "14.0"
 
 const LINUX: TargetFolder = "linux-x64"
 
@@ -120,7 +121,7 @@ export const infoPlist = (conf: Conf, build: string): string => {
     ["CFBundleShortVersionString", version],
     ["CFBundleVersion", version],
     ["LSApplicationCategoryType", "public.app-category.developer-tools"],
-    ["LSMinimumSystemVersion", "14.0"],
+    ["LSMinimumSystemVersion", MAC_MINIMUM],
     [BUILD_KEY, build],
   ]
   const lines = keys.map(([key, value]) => `  <key>${key}</key>\n  <string>${escaped(value)}</string>`)
@@ -185,6 +186,14 @@ export const windowBuild = (repo: string, cargo: string, env: EnvPairs, updates:
   stdin: new Uint8Array(),
 })
 
+const computerBuild = (repo: string, contents: string, env: EnvPairs): Command => ({
+  program: "/usr/bin/swiftc",
+  args: ["-parse-as-library", "-target", `arm64-apple-macosx${MAC_MINIMUM}`, "-O", `${repo}/native/computer/Computer.swift`, `${repo}/native/computer/Main.swift`, "-o", `${contents}/MacOS/tend-computer`],
+  cwd: repo,
+  env,
+  stdin: new Uint8Array(),
+})
+
 const builtWindow = (asked: Packing): string => `${asked.repo}/${CARGO_OUT[asked.updates.kind]}/release/${WINDOW}`
 
 const signing = (codesign: string, app: string, args: readonly string[], env: readonly (readonly [string, string])[]): Command => ({ program: codesign, args: [...args, app], cwd: "/", env, stdin: new Uint8Array() })
@@ -223,6 +232,8 @@ const macBundle: AppBundle = {
     await files.writeAtomic(`${contents}/Info.plist`, encoded(infoPlist(conf, manifest.build)))
     await files.writeProgram(`${contents}/MacOS/${WINDOW}`, await files.read(builtWindow(asked)))
     await files.writeProgram(`${contents}/MacOS/${PROGRAM}`, await files.read(`${at}/${MAC}/${PROGRAM}`))
+    const computer = await processes.run(computerBuild(asked.repo, contents, env), null)
+    if (!succeeded(computer)) return `The Mac computer use helper did not build: ${wordsOf(computer)}`
     await files.writeAtomic(`${contents}/Resources/icon.icns`, await files.read(`${asked.repo}/${MAC_ICON}`))
     await files.writeAtomic(`${contents}/Resources/${PLACE}`, encoded(`${JSON.stringify(daemonPlace("macos"), null, 2)}\n`))
     await copyCode(files, at, `${contents}/Resources`, manifest)

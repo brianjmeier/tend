@@ -1,6 +1,6 @@
 import { hand, type Hand } from "../../../../packages/protocol/src/answer"
 import { decodedOr, decodeWith, json, struct, text, union, whole, type At, type Decoder, type Json } from "../../../../packages/protocol/src/decode"
-import type { Channel, FarEnd, FarEnds, LinkFault, Outgoing, Pipe, SignInCure } from "../../../../packages/pipe/src/index"
+import { handMs, type Channel, type FarEnd, type FarEnds, type LinkFault, type Outgoing, type Pipe, type SignInCure } from "../../../../packages/pipe/src/index"
 import { sleep, stampOf, thrownWords, tokenOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 
@@ -29,6 +29,8 @@ export type Link = {
 
 export type Answer = { readonly kind: "answered"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }
 
+type Reply = Answer | { readonly kind: "snapshot"; readonly value: Json }
+
 export type ListedAt = { readonly instance: string; readonly revision: number }
 
 export const listedAt: Decoder<ListedAt> = struct<ListedAt>({ instance: text, revision: whole })
@@ -36,7 +38,7 @@ export const listedAt: Decoder<ListedAt> = struct<ListedAt>({ instance: text, re
 export const LISTS_NOTHING: ListedAt = { instance: "lists-nothing", revision: 0 }
 
 export type Served = {
-  call(id: string, by: Hand, procedure: string, input: Json, signal: AbortSignal, from: MachineId, listed: ListedAt): Promise<Answer>
+  call(id: string, by: Hand, procedure: string, input: Json, signal: AbortSignal, from: MachineId, listed: ListedAt): Promise<Reply>
   frames(from: number, signal: AbortSignal): AsyncIterable<Frame>
   listedAt(): ListedAt
 }
@@ -102,7 +104,7 @@ const encoder = new TextEncoder()
 
 const encoded = (message: ToFar | FromFar): Uint8Array => encoder.encode(`${JSON.stringify(message)}\n`)
 
-const answerLine = (id: string, answer: Answer): Uint8Array => encoded(answer.kind === "answered" ? { kind: "answer", id, value: answer.value } : { kind: "failed", id, why: answer.why })
+const answerLine = (id: string, answer: Reply): Uint8Array => encoded(answer.kind === "failed" ? { kind: "failed", id, why: answer.why } : { kind: "answer", id, value: answer.value })
 
 
 const HANDS = "a call states the person's hand, a Tendy's or Tend's"
@@ -112,7 +114,7 @@ const unstatedWhy = (by: Json, procedure: string, why: string): string =>
 
 const twiceWhy = (procedure: string, id: string, machine: MachineId): string => `${procedure} was asked under the id ${id} while the link to ${machine} still waits for an answer under it: one id is one call`
 
-const heardIn = (served: Served, call: { readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Json; readonly listed: ListedAt }, signal: AbortSignal, from: MachineId): Promise<Answer> => {
+const heardIn = (served: Served, call: { readonly id: string; readonly procedure: string; readonly input: Json; readonly by: Json; readonly listed: ListedAt }, signal: AbortSignal, from: MachineId): Promise<Reply> => {
   const read = decodeWith(hand, call.by)
   if (read.kind === "refused") return Promise.resolve({ kind: "failed", why: unstatedWhy(call.by, call.procedure, read.why) })
   return served.call(call.id, read.value, call.procedure, call.input, signal, from, call.listed)
@@ -143,8 +145,8 @@ const lines = (): Lines => {
   let held = ""
   return {
     push: (bytes) => {
-      held += decoder.decode(bytes, { stream: true })
-      const whole = held.split("\n")
+      const whole = decoder.decode(bytes, { stream: true }).split("\n")
+      whole[0] = held + whole[0]!
       held = whole.pop() ?? ""
       return whole
     },
@@ -176,6 +178,17 @@ const readOr = async (reader: ReadableStreamDefaultReader<Uint8Array>): Promise<
   } catch {
     return null
   }
+}
+
+const pongReceived = async (reader: ReadableStreamDefaultReader<Uint8Array>): Promise<boolean> => {
+  const said = lines()
+  while (said.waiting() <= PROOF_LINE_MAX) {
+    const bytes = await readOr(reader)
+    if (bytes === null) return false
+    const first = said.push(bytes)[0]
+    if (first !== undefined) return parsed(fromFar, first)?.kind === "pong"
+  }
+  return false
 }
 
 const whyOf = (machine: MachineId, fault: LinkFault): string => {
@@ -218,18 +231,39 @@ type Kept =
   | { readonly kind: "running"; readonly stop: AbortController }
   | { readonly kind: "done"; readonly line: Uint8Array }
 
-type Answers = { start(id: string, run: (signal: AbortSignal) => Promise<Answer>, reply: (line: Uint8Array) => void): void; done(id: string): Uint8Array | null; known(id: string): boolean; cancel(id: string): void; stop(): void }
+type Answers = { start(id: string, run: (signal: AbortSignal) => Promise<Reply>, reply: (line: Uint8Array) => void): void; done(id: string): Uint8Array | null; known(id: string): boolean; cancel(id: string): void; stop(): void }
+
+const repliesFor = (calls: Map<string, Kept>) => {
+  const done: string[] = []
+  let latest: string | null = null
+  return (id: string, reply: Reply): Uint8Array => {
+    if (reply.kind === "snapshot") {
+      // A new snapshot supersedes the whole previous one. Keep the ID so a replay cannot run a different call.
+      if (latest !== null) {
+        const line = answerLine(latest, { kind: "failed", why: "This snapshot was replaced. Request a fresh one." })
+        calls.set(latest, { kind: "done", line })
+      }
+      latest = id
+    }
+    const line = answerLine(id, reply)
+    calls.set(id, { kind: "done", line })
+    done.push(id)
+    if (done.length > KEPT) {
+      const old = done.shift()!
+      calls.delete(old)
+      if (old === latest) latest = null
+    }
+    return line
+  }
+}
 
 const answers = (): Answers => {
   const calls = new Map<string, Kept>()
-  const done: string[] = []
-  const finish = (id: string, stop: AbortController, answer: Answer, reply: (line: Uint8Array) => void): void => {
+  const remember = repliesFor(calls)
+  const finish = (id: string, stop: AbortController, answer: Reply, reply: (line: Uint8Array) => void): void => {
     const kept = calls.get(id)
     if (stop.signal.aborted || kept === undefined || kept.kind !== "running") return
-    const line = answerLine(id, answer)
-    calls.set(id, { kind: "done", line })
-    done.push(id)
-    for (const old of done.splice(0, Math.max(0, done.length - KEPT))) calls.delete(old)
+    const line = remember(id, answer)
     reply(line)
   }
   return {
@@ -414,29 +448,72 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
   }
 
   const farCalls = answers()
+  const bulkReplies = new Map<string, AbortController>()
 
-  const answerOverBulk = async (line: Uint8Array): Promise<void> => {
-    const opened = await pipe.open(machine, "bulk", life).catch(() => null)
-    if (opened === null || opened.kind !== "opened") return
-    const reader = opened.channel.incoming.getReader()
-    await opened.channel.outgoing.send(proof)
-    await opened.channel.outgoing.send(line)
-    letGo(opened.channel, reader, report, `a bulk lane to ${machine}`)
+  const answerOverBulk = async (on: Wire, id: string, line: Uint8Array): Promise<void> => {
+    const stop = new AbortController()
+    const signal = AbortSignal.any([on.ended.signal, stop.signal])
+    const end = Promise.withResolvers<void>()
+    const onAbort = () => {
+      if (bulkReplies.get(id) === stop) bulkReplies.delete(id)
+      end.resolve()
+    }
+    let confirmed = false
+    let drained = false
+    let timer = clock.setTimeout(end.resolve, handMs(line.length))
+    const deliver = async (): Promise<void> => {
+      const opened = await pipe.open(machine, "bulk", signal)
+      if (opened.kind !== "opened") return
+      const { channel } = opened
+      const reader = channel.incoming.getReader()
+      const dropLane = (): void => {
+        if (!confirmed) return letGo(channel, reader, report, `a bulk lane to ${machine}`)
+        void reader.cancel().catch(owned(report, `a bulk lane to ${machine} would not drain`))
+      }
+      if (signal.aborted) return dropLane()
+      signal.addEventListener("abort", dropLane, { once: true })
+      // Cancelling the SSH reader kills its process. A completed write alone can still be buffered locally.
+      for (const bytes of [proof, line, PING]) {
+        if (signal.aborted || (await channel.outgoing.send(bytes)).kind !== "sent") return
+      }
+      if (!(await pongReceived(reader)) || signal.aborted) return
+      confirmed = true
+      clock.clearTimeout(timer)
+      timer = clock.setTimeout(end.resolve, PING_WAIT_MS)
+      await channel.outgoing.close()
+      drained = (await reader.read()).done
+      if (drained) signal.removeEventListener("abort", dropLane)
+    }
+    bulkReplies.set(id, stop)
+    signal.addEventListener("abort", onAbort, { once: true })
+    try {
+      await Promise.race([deliver(), end.promise])
+    } catch (error) {
+      if (!signal.aborted) report(confirmed ? `a bulk lane to ${machine} would not drain` : `a large answer to ${machine} could not be sent`, error)
+    } finally {
+      clock.clearTimeout(timer)
+      signal.removeEventListener("abort", onAbort)
+      if (bulkReplies.get(id) === stop) bulkReplies.delete(id)
+      if (!confirmed && !signal.aborted && wire === on) sendOn(on, encoded({ kind: "failed", id, why: "The bulk reply could not be confirmed. The call may have run." }))
+      if (!drained) stop.abort()
+    }
   }
 
-  const reply = (line: Uint8Array): void => {
-    if (line.length >= BULK_AT) void answerOverBulk(line).catch(owned(report, `a large answer to ${machine} could not be sent`))
-    else if (wire !== null && wire.spoke) sendOn(wire, line)
+  const reply = (id: string, line: Uint8Array): void => {
+    if (wire === null || !wire.spoke) return
+    if (line.length < BULK_AT) return sendOn(wire, line)
+    bulkReplies.get(id)?.abort()
+    void answerOverBulk(wire, id, line).catch(owned(report, `a large answer to ${machine} could not be sent`))
   }
 
   const farCallIn = (message: FarCall): void => {
     const kept = farCalls.done(message.id)
     if (kept !== null) {
-      reply(kept)
+      reply(message.id, kept)
       return
     }
     if (farCalls.known(message.id)) return
-    farCalls.start(message.id, (signal) => heardIn(served, message, signal, machine), reply)
+    farCalls.start(message.id, (signal) => heardIn(served, message, signal, machine), (line) => reply(message.id, line))
   }
 
   const pull = async (id: string): Promise<void> => {
@@ -465,7 +542,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
 
   const farBulkIn = (id: string): void => {
     const kept = farCalls.done(id)
-    if (kept !== null) reply(kept)
+    if (kept !== null) reply(id, kept)
     else if (!farCalls.known(id)) void pull(id).catch(owned(report, `a large call from ${machine} could not be taken`))
   }
 
@@ -476,7 +553,10 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
       if (call !== undefined) call.settle(message.kind === "answer" ? { kind: "answered", value: message.value } : fault(call.procedure, message.why, null))
     }
     if (message.kind === "call") farCallIn(message)
-    if (message.kind === "cancel") farCalls.cancel(message.id)
+    if (message.kind === "cancel") {
+      farCalls.cancel(message.id)
+      bulkReplies.get(message.id)?.abort()
+    }
     if (message.kind === "bulk") farBulkIn(message.id)
   }
 
@@ -699,7 +779,7 @@ const nextTryAfter = (lostAt: number, now: number): number => {
 
 const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, served: Served, clock: World["clock"], report: Report, life: AbortSignal): FarLink => {
   const calls = new Map<string, Running>()
-  const done: string[] = []
+  const remember = repliesFor(calls)
   const lanes = new Set<Promise<void>>()
   const upward = new Map<string, Upward>()
   const unsentCancels: string[] = []
@@ -871,13 +951,10 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     })
   }
 
-  const finish = (id: string, stop: AbortController, answered: Answer): void => {
+  const finish = (id: string, stop: AbortController, answered: Reply): void => {
     const kept = calls.get(id)
     if (stop.signal.aborted || kept === undefined || kept.kind !== "running") return
-    const line = answerLine(id, answered)
-    calls.set(id, { kind: "done", line })
-    done.push(id)
-    for (const old of done.splice(0, Math.max(0, done.length - KEPT))) calls.delete(old)
+    const line = remember(id, answered)
     for (const near of kept.waiting) void near.send(line).catch(owned(report, `an answer to ${from} could not be sent`))
   }
 

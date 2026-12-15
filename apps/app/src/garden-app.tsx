@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { Activity, useContext, type ComponentType, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { namingIn } from "./comments/naming"
 import { useTouchBack } from "./screen/back"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY, SayId, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
+import { DIALING_MACHINE, REPOSITORY, SayId, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { asksCalling } from "../../../packages/view/src/calls"
@@ -11,7 +11,7 @@ import { machineChoices, machineWords } from "../../../packages/view/src/machine
 import { HomeOutScreen } from "./home-out"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords, type HomeKnown, type HomeOut } from "../../../packages/view/src/set-up"
 import { actOffered, boardOffered, DONE_ON_THE_COMPUTER } from "../../../packages/view/src/offered"
-import { boardOf, HOME_NAME, homeOf, offeredOn, shownNameOf, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
+import { boardOf, HOME_NAME, NEW_TENDY, homeOf, isListed, offeredOn, shownNameOf, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
 import { isBackyard, snoozeOf } from "../../../packages/view/src/snooze"
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
@@ -70,6 +70,7 @@ import { HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
 import { foldersOnMachine } from "./kit/folder-picker"
 import { FirstPage } from "./first-page"
 import { AboveTheFrame, WindowRoom } from "./window-room"
+import { FirstHome, FirstWindow, NewHome, OpenTour, useFirstHome } from "./first-home"
 import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
@@ -87,7 +88,9 @@ import { FocusedSteps, GardenShell, KEYED_STEPS, UNKEYED_STEPS, NARROW_WORDS, ro
 import { useLeaving, type Archiving } from "./shell/leaving"
 import { useOrdering, type Ordering } from "./shell/ordering"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
-import { SpawnTendyDialog, type Draft, type ReadPicks, type Unstarted } from "./spawn/spawn"
+import { ArchiveSearchKept, keptSearch } from "./shell/archive-search"
+import { GardenDraft } from "./shell/garden-draft"
+import { SpawnComposer, type Draft, type ReadPicks, type Unstarted } from "./spawn/spawn"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
 import { TerminalPanel, type TerminalOutside } from "./terminal/panel"
 import { couldNotOpen, fileMachineOf, noHostFor, opensFromTheDesktop, type FileOpened, type Outside } from "./transcript/markdown"
@@ -128,6 +131,7 @@ const changeNoticeOf = (called: BoardChanged | Refused | Waits, what: string): N
 }
 
 export type GardenAppProps = {
+  readonly practice?: ComponentType<{ readonly onReturn: () => void }>
   readonly stashes: Stashes
   readonly stored: Stored
   readonly starts: StartNotes
@@ -285,8 +289,6 @@ const setAsideBy = (called: Answer | Refused | Waits): boolean => {
   return outcome.kind === "answer" && outcome.answer.kind === "done" && outcome.answer.done["setAside"] === true
 }
 
-const NEW_TENDY = "New Tendy"
-
 type Walking = { readonly steps: StepsPlace; readonly behind: BehindTheStart }
 
 const WALKING_ON: Readonly<Record<ScreenKind, Walking>> = {
@@ -314,7 +316,27 @@ function Shell(props: ShellProps) {
   const offer = (notice: Notice, undo: Undo): void => setToast({ notice, undo })
   const downloads = useDownloadsFeed({ call: client.call, timers: clock, changed: data, reveal, told: setNotice, reads: offered.readDownloads })
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
-  const [starting, setStarting] = useState<{ readonly parent: TendyId; readonly unstarted: Unstarted | null } | null>(null)
+  const [starting, setStarting] = useState<{ readonly parent: TendyId; readonly unstarted: Unstarted | null; readonly visible: boolean; readonly pending: Draft | null } | null>(null)
+  const [archiveSearch] = useState(keptSearch)
+  const startInFlight = useRef(false)
+  const hideDraft = (): void => setStarting((held) => held === null || !held.visible ? held : { ...held, visible: false })
+  const parents = data.tendies.filter((one) => isListed(one) && !isBackyard(data, one.id))
+  const openDraft = (requested: TendyId): void => {
+    const parent = parents.find((one) => one.id === requested)?.id ?? home.id
+    setStarting((held) => held === null ? { parent, unstarted: null, visible: true, pending: null } : { ...held, visible: true })
+  }
+  const rememberDraft = useCallback((draft: Draft) => {
+    setStarting((held) => held === null || held.pending !== null ? held : { ...held, unstarted: { draft, notice: held.unstarted?.notice ?? null } })
+  }, [])
+  const moveDraft = (parent: TendyId) => setStarting((held) => {
+    if (held === null || held.parent === parent) return held
+    const prior = held.unstarted?.draft
+    const machine = parents.find((one) => one.id === parent)?.machine ?? home.machine
+    const offered = offeredOn(data, machine)
+    const role = offered.roles.find((one) => one.value === prior?.role)?.value ?? offered.first
+    const draft = prior === undefined ? null : { ...prior, machine, role, given: "", choice: null }
+    return { ...held, parent, unstarted: draft === null ? null : { draft, notice: null } }
+  })
   const [renaming, setRenaming] = useState<Renaming | null>(null)
   const sendingName = useRef(false)
   const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
@@ -375,22 +397,47 @@ function Shell(props: ShellProps) {
       })
   }, [])
   const beside: Beside = { open: (tendy) => talkTo(tendy), talk: (tendy, asked) => conversation(tendy, asked), drawn: drawnBeside }
+  const fresh = useContext(NewHome)
+  const Practice = props.practice
+  const [tour, setTour] = useState(false)
+  const practicing = Practice !== undefined && tour
+  const returnTo = useRef<HTMLElement | null>(null)
+  const takeTour = useCallback((button: HTMLButtonElement) => {
+    returnTo.current = button.closest("[data-conversation-surface]")?.querySelector<HTMLElement>("[data-composer] textarea") ?? button
+    setTour(true)
+  }, [])
+  const leaveTour = useCallback(() => setTour(false), [])
+  useLayoutEffect(() => {
+    if (practicing || returnTo.current === null) return
+    returnTo.current.focus({ preventScroll: true })
+    returnTo.current = null
+    setTour(false)
+  }, [practicing])
   const [talkWanted, setTalkWanted] = useState<TendyId | null>(null)
+  useLayoutEffect(() => {
+    if (fresh === null) return
+    tabs.open(HOME)
+    setTalkWanted(fresh.home)
+  }, [fresh])
   const wantedTalk = talkWanted === null ? undefined : besides.get(talkWanted)
   useLayoutEffect(() => {
     if (wantedTalk === undefined) return
     setTalkWanted(null)
     wantedTalk.open()
   }, [wantedTalk])
+  const openFromNotice = (tendy: TendyId): void => {
+    hideDraft()
+    tabs.open(tendy === home.id ? HOME : { kind: "tendy", tendy })
+  }
   const arrived = useSyncExternalStore(arrivals.watch, arrivals.next)
   useEffect(() => {
     if (arrived === null) return
     arrivals.taken(arrived)
     if (arrived.kind === "share") {
       setTalkWanted(home.id)
-      return tabs.open(HOME)
+      return openFromNotice(home.id)
     }
-    if (arrived.kind === "home") return tabs.open(HOME)
+    if (arrived.kind === "home") return openFromNotice(home.id)
     if (arrived.kind === "elsewhere") return setNotice({ words: ARRIVED_ELSEWHERE, tone: "info" })
     if (!data.tendies.some((one) => one.id === arrived.tendy)) return setNotice({ words: ARRIVED_GONE, tone: "info" })
     if (arrived.kind === "question") {
@@ -398,9 +445,12 @@ function Shell(props: ShellProps) {
       const ask = questions.length === 1 ? questions[0] : null
       if (ask) shows.want({ tendy: arrived.tendy, view: { kind: "question", ask: ask.id } })
     }
-    tabs.open(arrived.tendy === home.id ? HOME : { kind: "tendy", tendy: arrived.tendy })
+    openFromNotice(arrived.tendy)
   }, [arrived])
-  const startingIn = starting === null ? null : (data.tendies.find((each) => each.id === starting.parent) ?? null)
+  const startingIn = starting === null ? null : (parents.find((each) => each.id === starting.parent) ?? null)
+  const draftingGarden = starting?.visible === true
+  const showingSettings = !draftingGarden && (layout === "panes" ? panesOf(tabs.tabs.workspace.panes).some((leaf) => leaf.active.kind === "settings") : tabs.tabs.active.kind === "settings")
+  const draftTitle = starting?.unstarted?.draft.name.trim() || NEW_TENDY
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
 
@@ -437,12 +487,12 @@ function Shell(props: ShellProps) {
             quiet={(ask) => !calling.has(ask.id)}
             connected={lost === null}
             nameOf={(tendy) => nameIn(data, tendy)}
-            inView={new Set(panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
+            inView={new Set(draftingGarden ? [] : panesOf(tabs.tabs.workspace.panes).flatMap((leaf) => shownTendy(leaf.active, home.id)))}
             notifier={alerts.notifier}
             focus={alertFocus}
             still={leaves.still()}
-            onOpenTendy={(tendy) => tabs.open(tendy === home.id ? { kind: "home" } : { kind: "tendy", tendy })}
-            onOpenAll={() => tabs.open({ kind: "home" })}
+            onOpenTendy={openFromNotice}
+            onOpenAll={() => openFromNotice(home.id)}
           />
         )}
       </>
@@ -477,7 +527,14 @@ function Shell(props: ShellProps) {
     )
   }
 
-  const shippedPorts = (settings: SettingsPort): Ports => shippedPortsOf({ window: windowPorts, presses, renaming }, { data, now, here: home.id, inView: GARDEN_IN_VIEW }, IN_THE_GARDEN, { kind: "inside", acts: frameActs, screen: frameState.screen }, frameListing, settings)
+  const shippedPorts = (settings: SettingsPort): Ports => {
+    const ports = shippedPortsOf({ window: windowPorts, presses, renaming }, { data, now, here: home.id, inView: GARDEN_IN_VIEW }, IN_THE_GARDEN, { kind: "inside", acts: frameActs, screen: frameState.screen }, frameListing, settings)
+    if (settings.kind !== "open") return ports
+    return {
+      ...ports,
+      seats: { ...ports.seats, beside: { ...NOTHING_BESIDE, open: tendy => { openFromNotice(tendy); setTalkWanted(tendy) } } },
+    }
+  }
 
   const shippedOf = (text: string): ReactNode => <Surface text={text} ports={shippedPorts(NO_SETTINGS)} />
 
@@ -488,6 +545,7 @@ function Shell(props: ShellProps) {
 
   const doing = (act: Act): Promise<void> | void => {
     if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_COMPUTER)
+    if (act.kind === "open" || act.kind === "settings" || act.kind === "show" || act.kind === "readEnded") hideDraft()
     if (act.kind === "open") return tabs.open(act.subject)
     if (act.kind === "show") {
       askView(shows, presses.ask, { tendy: act.tendy, view: { kind: "bring", region: act.region } })
@@ -496,9 +554,9 @@ function Shell(props: ShellProps) {
     if (act.kind === "close") return tabs.close(act.subject)
     if (act.kind === "readEnded") return tabs.openNamed(act.tendy, act.name)
     setRefusal(null)
-    if (act.kind === "spawn") return setStarting({ parent: act.parent, unstarted: null })
+    if (act.kind === "spawn") return openDraft(act.parent)
     if (act.kind === "jump") {
-      if (starting === null) toggle.current()
+      toggle.current()
       return
     }
     if (act.kind === "next") return nextThatNeedsYou(null)
@@ -632,6 +690,12 @@ function Shell(props: ShellProps) {
   const command = (order: ShellCommand, target: EventTarget | null): void => {
     const workspace = tabs.tabs.workspace
     const leaf = focusedLeaf(workspace)
+    if (draftingGarden && (order.kind === "out" || order.kind === "close-tab")) return hideDraft()
+    if (draftingGarden && order.kind === "settings") {
+      hideDraft()
+      return tabs.open({ kind: "settings" })
+    }
+    if (draftingGarden && order.kind !== "palette" && order.kind !== "sidebar" && order.kind !== "start") return
     if (order.kind === "palette") return void onAct({ kind: "jump", tendy: onScreen })
     if (order.kind === "close-tab") return tabs.change((held) => closedIn(held, leaf.id, leaf.active))
     if (order.kind === "new-tab") return sameTab(leaf.active, HOME) ? setNotice({ words: "Home is already open in this tab.", tone: "info" }) : tabs.openNew(HOME)
@@ -647,7 +711,7 @@ function Shell(props: ShellProps) {
     }
     if (order.kind === "talk") return foot === null ? undefined : talkTo(foot)
     if (order.kind === "start") return startFrom(order.noGarden)
-    if (order.kind === "kit") return tabs.open({ kind: "kit" })
+    if (order.kind === "kit") return offered.readKit ? tabs.open({ kind: "kit" }) : setRefusal("The kit is unavailable in this preview.")
     if (order.kind === "sidebar") return frameState.turnSide("keys")
     if (order.kind === "move") return moveFrom(target, order.direction)
     if (order.kind === "open") return openStop(target, frameActs)
@@ -692,21 +756,21 @@ function Shell(props: ShellProps) {
     const around = data.tendies.find((one) => one.id === onScreen)?.parent ?? null
     if (around !== null) gardenOpened(around)
   }
-  useShellCommands(platform, command)
+  useShellCommands(platform, command, !practicing)
 
   const activeSubject = focusedLeaf(tabs.tabs.workspace).active
   const openBubbleFold = foot === null ? null : (besides.get(foot)?.fold ?? null)
   const layersOpen =
     Number(jumping !== null) +
     Number(nexting.kind !== "closed") +
-    Number(startingIn !== null) +
+    Number(draftingGarden) +
     Number(frameState.side === "turned") +
     Number(openBubbleFold !== null) +
     Number(!sameTab(activeSubject, HOME))
   useTouchBack(layout !== "panes", layersOpen, () => {
     if (jumping !== null) return setJumping(null)
     if (nexting.kind !== "closed") return setNexting(NOT_NEXTING)
-    if (startingIn !== null) return setStarting(null)
+    if (draftingGarden) return hideDraft()
     if (frameState.side === "turned") return frameState.restSide("press")
     if (openBubbleFold !== null) return openBubbleFold()
     const back = stepOf(focusedLeaf(tabs.tabs.workspace), -1)
@@ -716,9 +780,27 @@ function Shell(props: ShellProps) {
 
   const openFrom = (subject: Subject, opens: Opens): void => (opens === "beside" ? openBeside(subject) : tabs.open(subject))
 
-  const runPalette = (row: PaletteRow, opens: Opens): void => {
-    remembered.record(row.id, jumping?.query ?? "")
+  type Jump = { readonly row: PaletteRow; readonly opens: Opens } | { readonly order: ShellCommand }
+  const afterDraft = useRef<Jump | null>(null)
+  const chooseJump = (choice: Jump): void => {
     setJumping(null)
+    if ("row" in choice) remembered.record(choice.row.id, jumping?.query ?? "")
+    if (draftingGarden && ("row" in choice ? choice.row.run.kind !== "spawn" : choice.order.kind === "split")) {
+      afterDraft.current = choice
+      hideDraft()
+      return
+    }
+    followJump(choice)
+  }
+  useLayoutEffect(() => {
+    const jump = afterDraft.current
+    if (draftingGarden || jump === null) return
+    afterDraft.current = null
+    followJump(jump)
+  }, [draftingGarden])
+  const followJump = (choice: Jump): void => {
+    if ("order" in choice) return command(choice.order, null)
+    const { row, opens } = choice
     const { run } = row
     if (run.kind === "open") return openFrom(run.subject, opens)
     if (run.kind === "spawn") return void onAct({ kind: "spawn", parent: run.parent })
@@ -770,10 +852,7 @@ function Shell(props: ShellProps) {
       return null
     }
     const tendy = outcome.kind === "answer" ? startedBy(outcome.answer) : null
-    if (tendy === null) {
-      setRefusal("The daemon did not name the Tendy it started.")
-      return null
-    }
+    if (tendy === null) return { words: "Tend could not confirm the new Tendy. Check the sidebar before trying again.", tone: "error" }
     tabs.openStarted(tendy, name ?? NEW_TENDY)
     const where = nameIn(data, parent.id)
     offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy })
@@ -781,14 +860,16 @@ function Shell(props: ShellProps) {
   }
 
   const start = (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null, draft: Draft): void => {
-    setStarting(null)
-    const reopen = (notice: Notice): void => setStarting((now) => (now === null ? { parent: parent.id, unstarted: { draft, notice } } : now))
+    if (startInFlight.current) return
+    startInFlight.current = true
+    setStarting((now) => now === null ? null : { ...now, pending: draft })
     void asked(
       () => started(parent, role, name, brief, machine, route, repository),
       (notice) => notice,
       (why): Notice => ({ words: `Nothing was started: ${FAILED}: ${why}`, tone: "error" }),
     ).then((notice) => {
-      if (notice !== null) reopen(notice)
+      startInFlight.current = false
+      setStarting((now) => notice === null || now === null ? null : { ...now, unstarted: { draft, notice }, pending: null })
     })
   }
 
@@ -850,58 +931,113 @@ function Shell(props: ShellProps) {
 
   const tabDrawn = (tab: Subject, listing: Listing): ReactNode | null => {
     if (tab.kind === "settings") return <Surface key={settingsAt.times} text={SETTINGS} ports={shippedPorts({ kind: "open", sections, appearance, updates, overlay, opensAt: settingsAt.first, lands: settingsAt.lands, onShown: (first) => setSettingsAt((was) => ({ ...was, first })), garden: openedFor(settingsAt.first), critical: "writes at once" })} />
-    if (tab.kind === "archive") return shippedOf(ARCHIVE)
+    if (tab.kind === "archive") return <ArchiveSearchKept.Provider value={archiveSearch}>{shippedOf(ARCHIVE)}</ArchiveSearchKept.Provider>
     if (tab.kind === "health") return shippedOf(HEALTH)
     if (tab.kind === "kit") return <KitPage />
     if (tab.kind === "terminal") return <TerminalSeat hosts={terminalHosts} tendy={tab.tendy} />
     return describedOf(tab, listing)
   }
 
+  const draftPage = (): ReactNode => {
+    if (starting === null || !starting.visible) return null
+    if (starting.pending !== null) return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-paper px-5 py-6">
+        <div className="mx-auto my-auto flex w-full max-w-reading flex-col gap-5">
+          <p role="status" aria-label={`Starting ${draftTitle}`} className="m-0 text-center text-pane-title font-semibold wrap-anywhere">{`Starting ${draftTitle}…`}</p>
+          <p className="m-0 rounded-card border border-line bg-surface px-5 py-4 text-prose whitespace-pre-wrap wrap-anywhere">{starting.pending.brief}</p>
+        </div>
+      </div>
+    )
+    if (startingIn === null) return (
+      <div role="alert" className="m-auto flex flex-col items-center gap-3">
+        That garden is no longer available.
+        <button type="button" className={pressClass("quiet")} onClick={() => moveDraft(home.id)}>Use Home</button>
+      </div>
+    )
+    return (
+      <SpawnComposer
+        key={startingIn.id}
+        location={{
+          parent: startingIn.id,
+          options: parents.map((one) => ({ value: one.id, label: nameIn(data, one.id) })),
+          change: moveDraft,
+        }}
+        onDraft={rememberDraft}
+        onHide={hideDraft}
+        garden={startingIn.id === home.id ? HOME_NAME : startingIn.name}
+        rolesOf={(machine) => offeredOn(data, machine)}
+        machines={machineChoices(data, now)}
+        machine={startingIn.machine}
+        unstarted={starting.unstarted}
+        readPicks={readStartPicks}
+        host={pickerHostOf(client.call)}
+        repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
+        foldersOn={(machine) => foldersOnMachine(client.call, machine, machineWords(machine))}
+        onSettings={() => {
+          hideDraft()
+          programsOf(startingIn.id)
+        }}
+        onStart={(role, name, brief, machine, route, repository, draft) => start(startingIn, role, name, brief, machine, route, repository, draft)}
+        onCancel={() => setStarting(null)}
+      />
+    )
+  }
   const gardens = (): ReactNode => (
-                <GardenShell
-                  layout={layout}
-                  held={tabs}
-                  drawnOf={tabDrawn}
-                  presses={presses}
-                  onWindow={openWindow}
-                  onNotice={setRefusal}
-                  stepOf={stepOf}
-                  onCommand={(order) => command(order, null)}
-                  steps={steps}
-                  ended={(tendy, gone) => (
-                    <EndedOr
-                      key={tendy}
-                      client={client}
-                      tendy={tendy}
-                      gone={gone}
-                      shown={(line) => (
-                        <div role="tabpanel" aria-label={line.name} className="flex min-h-0 flex-1 flex-col">
-                          <EndedTalk client={client} line={line} data={data} now={now} viewer={viewer} onRestore={() => restoreFrom(line.id, line.name, () => {})} onAct={onAct} />
-                        </div>
-                      )}
-                    />
-                  )}
-                />
+    <>
+      <div className={draftingGarden ? "hidden" : "contents"} hidden={draftingGarden}>
+        <GardenShell
+          layout={layout}
+          held={tabs}
+          drawnOf={tabDrawn}
+          presses={presses}
+          onWindow={openWindow}
+          onNotice={setRefusal}
+          stepOf={stepOf}
+          onCommand={(order) => command(order, null)}
+          steps={steps}
+          ended={(tendy, gone) => (
+            <EndedOr
+              key={tendy}
+              client={client}
+              tendy={tendy}
+              gone={gone}
+              shown={(line) => (
+                <div role="tabpanel" aria-label={line.name} className="flex min-h-0 flex-1 flex-col">
+                  <EndedTalk client={client} line={line} data={data} now={now} viewer={viewer} onRestore={() => restoreFrom(line.id, line.name, () => {})} onAct={onAct} />
+                </div>
+              )}
+            />
+          )}
+        />
+      </div>
+      <div className={draftingGarden ? "flex min-h-0 min-w-0 flex-1 flex-col" : "hidden"} hidden={!draftingGarden}>
+        {draftPage()}
+      </div>
+    </>
   )
 
   const face = useSyncExternalStore(appearance.watch, appearance.face)
   const windowPorts = windowOf(windowFactsOf(props, { reach, data, now, drafting, pages, face, stops, shows }, { notice: setNotice, aims: { kind: "kept", aim, keep: setAim }, downloads }))
 
-  return (
+  const workspace = (
     <WindowGiven window={windowPorts}>
     <div className={cx("relative flex h-full flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
       <AboveTheFrame at={layout === "panes" ? "in the strip" : "in the page"}>
-        {updates === null ? null : (
+        {updates === null || showingSettings ? null : (
           <Guard name="The update line" given={[updates]} failing={IN_PLACE}>
             <UpdateSlot port={updates} daemon="up" />
           </Guard>
         )}
         {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} signIn={offered.signInMachines ? (machine) => machineSignInCalls(client.call, machine) : null} onRefuse={setRefusal} /> : null}
       </AboveTheFrame>
-            <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
-              <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing, NO_SETTINGS)} />
-            </div>
-            <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} outside={outside} notice={setNotice} opensFiles={offered.openFiles} />} />
+      <GardenDraft.Provider value={offered.startTendies ? {
+        open: () => openDraft(home.id),
+        draft: starting === null ? null : { title: draftTitle, busy: starting.pending !== null, visible: starting.visible },
+      } : null}>
+        <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
+          <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing, NO_SETTINGS)} />
+        </div>
+      </GardenDraft.Provider>
       {jumping === null ? null : (
         <JumpPalette
           platform={platform}
@@ -910,11 +1046,9 @@ function Shell(props: ShellProps) {
           view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered, arrange: arrangeOf(layout, focusedLeaf(tabs.tabs.workspace).active), settings: findable })}
           query={jumping.query}
           onQuery={(query) => setJumping({ query })}
-          onRun={runPalette}
-          onCommand={(order) => {
-            setJumping(null)
-            command(order, null)
-          }}
+          draftingGarden={draftingGarden}
+          onRun={(row, opens) => chooseJump({ row, opens })}
+          onCommand={(order) => chooseJump({ order })}
           onClose={() => setJumping(null)}
         />
       )}
@@ -928,30 +1062,23 @@ function Shell(props: ShellProps) {
           onStay={() => setNexting(NOT_NEXTING)}
         />
       )}
-      {startingIn === null ? null : (
-        <SpawnTendyDialog
-          key={startingIn.id}
-          garden={startingIn.id === home.id ? HOME_NAME : startingIn.name}
-          rolesOf={(machine) => offeredOn(data, machine)}
-          machines={machineChoices(data, now)}
-          machine={startingIn.machine}
-          unstarted={starting?.unstarted ?? null}
-          readPicks={readStartPicks}
-          host={pickerHostOf(client.call)}
-          repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
-          foldersOn={(machine) => foldersOnMachine(client.call, machine, machineWords(machine))}
-          onSettings={() => {
-            setStarting(null)
-            programsOf(startingIn.id)
-          }}
-          onStart={(role, name, brief, machine, route, repository, draft) => start(startingIn, role, name, brief, machine, route, repository, draft)}
-          onCancel={() => setStarting(null)}
-        />
-      )}
       {lost === null || !tellsTheLine ? null : <LostLine lost={lost} now={now} viewer={viewer} />}
       {alerts.kind === "none" ? null : <OutOfReachNotes machines={data.machines} notifier={alerts.notifier} naming={naming} />}
     </div>
     </WindowGiven>
+  )
+  return (
+    <>
+      {practicing && <div data-practice="" className="absolute inset-0">
+        <Guard name="The practice garden" given={[Practice]} failing={{ kind: "the window", home: leaveTour }}>
+          <Practice onReturn={leaveTour} />
+        </Guard>
+      </div>}
+      <Activity mode={practicing ? "hidden" : "visible"}>
+        <OpenTour.Provider value={Practice ? takeTour : null}>{workspace}</OpenTour.Provider>
+      </Activity>
+      <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} outside={outside} notice={setNotice} opensFiles={offered.openFiles} />} />
+    </>
   )
 }
 
@@ -1093,23 +1220,34 @@ export function GardenApp(props: GardenAppProps) {
   const drafting = useDrafting(props.client.call, props.ids, data, draftsAt)
   const pages = usePageBook(props.client.call, props.reach.pages, data === null ? NO_PAGES : data.pages)
   const [setUp, setUpBy] = useReducer(setUpAfter, "unseen")
+  const firstWindow = useContext(FirstWindow)
+  const [reviewMachines, setReviewMachines] = useState(false)
+  const [unfinished, setUnfinished] = useState<TendyId | null>(null)
+  const [completedSetup, setCompletedSetup] = useState<TendyId | null>(null)
+  const launch = useFirstHome(props.client)
+  const { attempt } = launch
   const homeId = listed === null ? null : (homeOf(listed)?.id ?? null)
   const known = data === null ? null : homeKnownOf(data)
   const returned = known?.kind === "home" && data !== null && data.homesAway.some((away) => away.home === known.home.id)
   useEffect(() => {
-    if (known?.kind === "place" && props.reach.homeElsewhere === null) setUpBy("needed")
+    if (firstWindow === "manual" && known?.kind === "place" && props.reach.homeElsewhere === null) setUpBy("needed")
     if (returned && setUp === "again") setUpBy("left")
-  }, [known?.kind, returned, setUp, props.reach.homeElsewhere])
+  }, [known?.kind, returned, setUp, props.reach.homeElsewhere, firstWindow])
+  const recoverSetup = firstWindow === "manual"
+    ? setUp === "unseen"
+    : firstWindow === "main" && known?.kind === "home" && homeId !== completedSetup && attempt.kind !== "starting" && (attempt.kind !== "kept" || attempt.home !== homeId)
   useEffect(() => {
-    if (homeId === null || setUp !== "unseen" || props.reach.homeElsewhere !== null) return
+    if (!recoverSetup || homeId === null || props.reach.homeElsewhere !== null) return
     let live = true
     void homeNeedsSetUp(props.client).then((needs) => {
-      if (live && needs) setUpBy("needed")
+      if (!live) return
+      if (firstWindow === "main") setUnfinished(needs ? homeId : null)
+      else if (needs) setUpBy("needed")
     })
     return () => {
       live = false
     }
-  }, [homeId, setUp, props.client, props.reach.homeElsewhere])
+  }, [homeId, recoverSetup, props.client, props.reach.homeElsewhere, firstWindow])
   const holding: Holding = useCallback(
     (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
     [],
@@ -1144,7 +1282,18 @@ export function GardenApp(props: GardenAppProps) {
       )
     const elsewhere = props.reach.homeElsewhere === null ? null : homeElsewhereShown(data, props.reach.homeElsewhere)
     if (elsewhere !== null) return <HomeElsewhere shown={elsewhere} />
-    const first = <FirstPage client={props.client} data={data} now={now} every={props.every} onOpen={() => setUpBy("left")} />
+    const finishSetup = () => {
+      setCompletedSetup(homeId)
+      setUnfinished(null)
+      setUpBy("left")
+    }
+    const first = <FirstPage client={props.client} data={data} now={now} every={props.every} onOpen={finishSetup} />
+    if (known.kind === "place" && firstWindow === "board") return <div className={WAITING_FRAME}>Open the main window to start Home.</div>
+    const startingHere = known.kind === "place" || (known.kind === "home" && attempt.kind === "starting" && !returned)
+    if (firstWindow === "main" && props.reach.settings.kind === "every" && !reviewMachines && setUp === "unseen" && startingHere) {
+      const offered = daemon.kind === "ready" && data.machines.some((one) => one.kind === "here" && one.machine === DIALING_MACHINE && one.newHome.kind === "offered")
+      return <FirstHome client={props.client} launch={launch} offered={offered} manual={() => setReviewMachines(true)} />
+    }
     if (known.kind === "place") return first
     const shown = shownOf(known, data, tabs.tabs.active)
     if (shown.kind === "out")
@@ -1163,9 +1312,16 @@ export function GardenApp(props: GardenAppProps) {
           onOpen={(tendy) => tabs.open({ kind: "tendy", tendy })}
         />
       )
-    if ((setUp === "shown" || setUp === "again") && !returned) return first
+    if (firstWindow === "main" && recoverSetup && unfinished === shown.home.id) return first
+    if (firstWindow === "manual" && (setUp === "shown" || setUp === "again") && !returned) return first
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+    const fresh = attempt.kind === "kept" && attempt.home === shown.home.id && !returned ? attempt : null
+    const canPractice = firstWindow === "main" && screen.kind === "desktop" && props.reach.settings.kind === "every" && known.kind === "home" && lost === null && !fresh?.failure
+    return (
+      <NewHome.Provider value={fresh}>
+        <Shell {...props} practice={canPractice ? props.practice : undefined} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+      </NewHome.Provider>
+    )
   }
   return (
     <ReachContext.Provider value={props.reach}>

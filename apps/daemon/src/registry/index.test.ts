@@ -122,7 +122,7 @@ describe("the registry", () => {
     expect([alone, beside]).toEqual([SHIPPED_COLOURS, SHIPPED_COLOURS] as never)
   })
 
-  test("the Builder says it is the role Start a Tendy offers first, and no other shipped or folder role says so", async () => {
+  test("the Builder says it is the role New Tendy offers first, and no other shipped or folder role says so", async () => {
     const root = resolve(import.meta.dir, "../../../..")
     const roles = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [root, resolve(root, "tests/own")], DERIVED_PROVIDED)).roles()
     expect(roles).toMatchObject(roles.map((role) => ({ id: role.id, offeredFirst: role.id === "builder" })))
@@ -465,7 +465,7 @@ describe("the registry over several folders", () => {
     ] as never)
   })
 
-  test("two roles that both say Start a Tendy offers them first are each named in a note on your folder that holds one of them, saying only one role can be offered first; one role saying it is no note", async () => {
+  test("two roles that both say New Tendy offers them first are each named in a note on your folder that holds one of them, saying only one role can be offered first; one role saying it is no note", async () => {
     const first = (id: string) => ({ ...bare(id, []), offeredFirst: true })
     const notesOf = async (mine: Readonly<Record<string, unknown>>) => {
       const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: first("keeper") }, ...mine })
@@ -474,7 +474,7 @@ describe("the registry over several folders", () => {
       return [loaded.from("/code"), loaded.from("/mine")].map((came) => (came as unknown as { readonly notes: readonly string[] }).notes)
     }
     expect([await notesOf({ "/mine/roles/planner.ts": { default: first("planner") } }), await notesOf({ "/mine/roles/planner.ts": { default: bare("planner", []) } })]).toEqual([
-      [[], ["Keeper and Planner both say Start a Tendy offers them first, and only one role can be offered first: Start a Tendy asks you to choose a role until one of them stops saying so"]],
+      [[], ["Keeper and Planner both say New Tendy offers them first, and only one role can be offered first: New Tendy asks you to choose a role until one of them stops saying so"]],
       [[], []],
     ])
   })

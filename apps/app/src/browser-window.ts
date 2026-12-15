@@ -1,4 +1,4 @@
-import type { Scroll } from "./transcript/scroll"
+import { entryHolding, type Scroll } from "./transcript/scroll"
 import type { Visibility } from "./transcript/visibility"
 
 const isPlaced = (element: Element | null): element is HTMLElement => element !== null && "offsetParent" in element
@@ -63,8 +63,18 @@ const landingIn = (element: HTMLElement, scroller: HTMLElement): number => {
 
 const jump = (element: HTMLElement): void => {
   const scroller = scrollerOf(element)
-  if (scroller !== null) gliding.get(scroller)?.()
-  element.scrollIntoView({ block: "start" })
+  if (scroller === null) return element.scrollIntoView({ block: "start" })
+  gliding.get(scroller)?.()
+  scroller.scrollTop = landingIn(element, scroller)
+}
+
+const nearest = (element: HTMLElement): void => {
+  const scroller = scrollerOf(element)
+  if (scroller === null) return
+  const pane = scroller.getBoundingClientRect()
+  const row = element.getBoundingClientRect()
+  if (row.top < pane.top) scroller.scrollTop += row.top - pane.top
+  else if (row.bottom > pane.bottom) scroller.scrollTop += row.bottom - pane.bottom
 }
 
 const glide = (element: HTMLElement): void => {
@@ -114,7 +124,7 @@ export const browserScroll: Scroll = {
     return first === undefined ? null : { row: rowOf(first), offset: first.getBoundingClientRect().top - top }
   },
   hold: (log, anchor) => {
-    const entry = log.querySelector<HTMLElement>(`[data-entry-key="${anchor.row}"]`)
+    const entry = entryHolding(log, anchor.row)
     if (entry === null) return false
     log.scrollTop += entry.getBoundingClientRect().top - log.getBoundingClientRect().top - anchor.offset
     return true
@@ -134,7 +144,7 @@ export const browserScroll: Scroll = {
   bottom: (log) => {
     log.scrollTop = log.scrollHeight
   },
-  reveal: (element, way) => (way === "glide" ? glide(element) : jump(element)),
+  reveal: (element, way) => ({ jump, glide, nearest })[way](element),
   revealAcross: (element, row) => {
     const padding = getComputedStyle(row)
     const before = parseFloat(padding.scrollPaddingInlineStart) || 0

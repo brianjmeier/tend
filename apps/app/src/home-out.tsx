@@ -9,6 +9,7 @@ import type { Every } from "./conversation/transcript"
 import { cx, Icon } from "./kit/icons"
 import { useReach } from "./kit/offered"
 import { pressClass } from "./kit/primitives"
+import { TendMark } from "./kit/wordmark"
 import { machineSignInCalls, useMachineSignIn, type MachineSignInCalls } from "./reach/sign-in"
 import { noticeOf } from "./outcome"
 import type { Notice } from "./kit/refusal"
@@ -120,7 +121,10 @@ function OutRows({ client, data, out, now, every, onSettings, onSetUp, onOpen }:
   return (
     <div className="flex min-h-full items-center justify-center bg-paper py-10 text-ink" data-app="" data-home-out={out.kind} data-new-home={shown.again === null ? "waits" : "offered"} data-move-here={shown.move === null ? "none" : "offered"}>
       <section aria-labelledby="home-out-title" className="flex w-full max-w-[460px] flex-col gap-4 px-6">
-        <h1 id="home-out-title" className="m-0 text-pane-title font-semibold">
+        <div className="-ml-2 self-start text-accent-text">
+          <TendMark />
+        </div>
+        <h1 id="home-out-title" className="m-0 text-page-heading font-semibold">
           {shown.title}
         </h1>
         {shown.none === null ? null : (

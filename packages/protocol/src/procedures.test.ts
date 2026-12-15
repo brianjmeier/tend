@@ -424,6 +424,8 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "boards.tell": ROOT,
   "boards.again": ROOT,
   "words.find": tendy("home"),
+  "words.open": tendy("home"),
+  "words.press": tendy("home"),
   "gardens.press": tendy("t-quiet-heron"),
   "boards.fields": ROOT,
   "boards.view": tendy("home"),

@@ -1,3 +1,4 @@
+import { heard, seen } from "../../test-support/logo"
 import { frame, openMenu, tipSaid } from "../../test-support/dom"
 import { WINDOW_REACH } from "../kit/offered"
 
@@ -245,11 +246,12 @@ describe("every key of the table, answered in the app", () => {
     await press(box, cmd("\\"))
     expect(panes()).toHaveLength(2)
     await key(document.body, "c")
-    const dialog = await body().findByRole("dialog", { name: /^Start a Tendy in/ })
-    await press(dialog, cmd("w"))
+    const dialog = await body().findByRole("region", { name: /^New Tendy in/ })
     await press(dialog, cmd("\\"))
     expect(panes()).toHaveLength(2)
-    await press(dialog, cmd(","))
+    await press(dialog, cmd("w"))
+    expect(body().queryByRole("region", { name: /^New Tendy in/ })).toBeNull()
+    await press(document.body, cmd(","))
     expect(shownIn(focusedPane())).toBe("Settings")
     box.remove()
     ask.remove()
@@ -269,15 +271,16 @@ describe("one table, read three times", () => {
   test("the Keyboard section lists every row of the table, grouped, in the table's order", () => {
     render(<KeyboardSection overlay={null} />)
     for (const group of KEY_GROUPS) {
-      const listed = [...document.querySelectorAll(`[data-key-group="${group}"] [data-key-row]`)].map((row) => [row.getAttribute("data-key-row"), row.firstElementChild!.textContent])
+      const listed = [...document.querySelectorAll(`[data-key-group="${group}"] [data-key-row]`)].map((row) => [row.getAttribute("data-key-row"), heard(row.firstElementChild!)])
       expect(listed).toEqual(KEY_ROWS.filter((each) => each.group === group).map((each) => [each.keys.printed, each.words]))
     }
     expect(document.querySelectorAll("[data-key-row]")).toHaveLength(KEY_ROWS.length)
+    expect(seen(document.querySelector('[data-key-row="T"]')!)).toBe("[sprout]end[sprout]")
   })
 
   test("⇧↵ New line and / Commands are listed under Composer (from packages/renderer/src/shell/SettingsPage.tsx:222, 229), and neither is offered in the palette nor answered by any key handler", () => {
     render(<KeyboardSection overlay={null} />)
-    const composer = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => [row.getAttribute("data-key-row"), row.firstElementChild!.textContent])
+    const composer = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => [row.getAttribute("data-key-row"), heard(row.firstElementChild!)])
     expect(composer.slice(-2)).toEqual([["⇧↵", "New line"], ["/", "Commands"]])
     expect(SHORTCUTS.filter((each) => ["New line", "Commands"].includes(each.words))).toEqual([])
   })
@@ -463,6 +466,18 @@ describe("a board in a window of its own", () => {
     expect(outside.windows).toEqual([MOSS_TAB, HOME])
     await act(async () => {})
     expect(panes().map(tabsIn)).toEqual([["Home"]])
+  })
+
+  test("Split right from Jump sets a draft aside and splits the revealed workspace", async () => {
+    mounted(null)
+    await ready()
+    fireEvent.click(within(body().getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: "New Tendy" }))
+    const field = body().getByRole("textbox", { name: "What it is for" })
+    fireEvent.input(field, { target: { value: "Check totals" } })
+    await press(field, cmd("k"))
+    fireEvent.click(body().getByRole("option", { name: /Split right/ }))
+    expect(panes().map(tabsIn)).toEqual([["Home"], ["Home"]])
+    expect(body().getByRole("button", { name: /^Resume / })).toBeDefined()
   })
 
   test("with one tab and no strip, the jump's Split right splits the pane, as ⌘\\ does", async () => {

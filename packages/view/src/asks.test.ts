@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { AskId, PageId, RegionId, RoleId, SettingId, TendyId, type Ask, type ProposedRow, type Question, type WaitingCall } from "../../protocol/src/index"
-import { answeredBy, askLineOf, askWhoOf, boxAnswerOf, chose, editsKept, heldTo, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
+import { answeredBy, askLineOf, askWhoOf, boxAnswerOf, chose, editsKept, heldTo, NOTHING_CHOSEN, replyWords, repliesOf, tendyAsks, tookAside, wroteAside } from "./asks"
 import type { AskQuestionView } from "./index"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
@@ -68,9 +68,10 @@ describe("a program's question, seen as an ask", () => {
           ],
           several: true,
           ownWords: "shown",
+          asides: "none",
           settings: null,
         },
-        { key: "ask-group-1", words: "Your npm token?", options: [], several: false, ownWords: "masked", settings: null },
+        { key: "ask-group-1", words: "Your npm token?", options: [], several: false, ownWords: "masked", asides: "none", settings: null },
       ],
       sendsOnPick: false,
       raisedBy: "itself",
@@ -153,20 +154,35 @@ describe("what the person chose becomes one reply per question", () => {
 
   test("several picks toggle and stay together, one pick replaces the last, and nothing is sent until every question has a reply", () => {
     const picked = chose(checks!, chose(checks!, chose(checks!, NOTHING_CHOSEN, "Unit"), "Lint"), "Unit")
-    expect(picked).toEqual({ picked: ["Lint"], words: "", underOptions: {}, edits: [] })
+    expect(picked).toEqual({ picked: ["Lint"], aside: "none", words: "", underOptions: {}, edits: [] })
     expect(repliesOf(view!, [picked, NOTHING_CHOSEN])).toBeNull()
-    expect(repliesOf(view!, [chose(checks!, picked, "Browser"), { picked: [], words: "s3cret", underOptions: {}, edits: [] }])).toEqual([
+    expect(repliesOf(view!, [chose(checks!, picked, "Browser"), { picked: [], aside: "none", words: "s3cret", underOptions: {}, edits: [] }])).toEqual([
       { kind: "picked", labels: ["Lint", "Browser"], words: "" },
       { kind: "words", words: "s3cret" },
     ])
     const single = { ...checks!, several: false }
-    expect(chose(single, chose(single, NOTHING_CHOSEN, "Unit"), "Lint")).toEqual({ picked: ["Lint"], words: "", underOptions: {}, edits: [] })
+    expect(chose(single, chose(single, NOTHING_CHOSEN, "Unit"), "Lint")).toEqual({ picked: ["Lint"], aside: "none", words: "", underOptions: {}, edits: [] })
   })
 
   test("own words win over a pick where the question takes them, and blank words are no reply", () => {
-    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones", underOptions: {}, edits: [] }, { picked: [], words: "  ", underOptions: {}, edits: [] }])).toBeNull()
-    expect(repliesOf(view!, [{ picked: ["Unit"], words: "only the API ones", underOptions: {}, edits: [] }, { picked: [], words: "t", underOptions: {}, edits: [] }])?.[0]).toEqual({ kind: "words", words: "only the API ones" })
+    expect(repliesOf(view!, [{ picked: ["Unit"], aside: "none", words: "only the API ones", underOptions: {}, edits: [] }, { picked: [], aside: "none", words: "  ", underOptions: {}, edits: [] }])).toBeNull()
+    expect(repliesOf(view!, [{ picked: ["Unit"], aside: "none", words: "only the API ones", underOptions: {}, edits: [] }, { picked: [], aside: "none", words: "t", underOptions: {}, edits: [] }])?.[0]).toEqual({ kind: "words", words: "only the API ones" })
     expect(token?.ownWords).toBe("masked")
+  })
+
+  test("a skip or the person's own answer takes the place of a pick, and an own answer left blank is no reply", () => {
+    const offered = { ...checks!, several: false, asides: "offered" as const }
+    const token = { picked: [], aside: "none" as const, words: "t", underOptions: {}, edits: [] }
+    const skipped = wroteAside(chose(offered, NOTHING_CHOSEN, "Unit"), "skip", "see my comment")
+    expect(skipped.picked).toEqual([])
+    expect(repliesOf(view!, [skipped, token])?.[0]).toEqual({ kind: "skipped", words: "see my comment" })
+    expect(repliesOf(view!, [tookAside(NOTHING_CHOSEN, "own"), token])).toBeNull()
+    expect(repliesOf(view!, [wroteAside(NOTHING_CHOSEN, "own", "only the API ones"), token])?.[0]).toEqual({ kind: "words", words: "only the API ones" })
+    expect(chose(offered, skipped, "Lint")).toEqual({ picked: ["Lint"], aside: "none", words: "see my comment", underOptions: {}, edits: [] })
+  })
+
+  test("a skipped reply reads as skipped, with the person's words when they wrote some", () => {
+    expect([replyWords({ kind: "skipped", words: "" }), replyWords({ kind: "skipped", words: "see my comment" })]).toEqual(["Skipped", "Skipped, “see my comment”"])
   })
 
   test("an ask with nothing to pick has no reply to send", () => {
@@ -178,7 +194,7 @@ describe("the person's changes to a settings question outlast a restate while th
   const MOSS = TendyId.spelled("t-moss")
   const SOUND = SettingId.spelled("agents.sound")
   const IDLE = SettingId.spelled("agents.idle")
-  const shown = (key: string, words: string, rows: readonly ProposedRow[] | null): AskQuestionView => ({ key, words, options: [], several: false, ownWords: "none", settings: rows === null ? null : { garden: MOSS, rows } })
+  const shown = (key: string, words: string, rows: readonly ProposedRow[] | null): AskQuestionView => ({ key, words, options: [], several: false, ownWords: "none", asides: "none", settings: rows === null ? null : { garden: MOSS, rows } })
   const SET = shown("set", "Change 2 settings in Moss", [
     { kind: "setting", id: SOUND, value: true, now: "Off" },
     { kind: "setting", id: IDLE, value: 10_800_000, now: "2 h" },

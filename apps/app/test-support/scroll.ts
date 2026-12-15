@@ -1,9 +1,10 @@
 import type { Size } from "../src/kit/measure"
-import type { Anchor, Box, NearView, RevealWay, Scroll, Spot } from "../src/transcript/scroll"
+import { entryHolding, type Anchor, type Box, type NearView, type RevealWay, type Scroll, type Spot } from "../src/transcript/scroll"
 
 export type FakeScroll = Scroll & {
   near: Scroll["near"]
   readonly held: Anchor[]
+  readonly heldOn: HTMLElement[]
   readonly bottoms: { count: number }
   readonly bottomed: HTMLElement[]
   readonly revealed: { readonly element: HTMLElement; readonly way: RevealWay }[]
@@ -31,11 +32,11 @@ export type FakeScroll = Scroll & {
 }
 
 export const fakeScroll = (): FakeScroll => {
-  const watchers = new Set<() => void>()
-  const on = new Map<() => void, HTMLElement>()
+  const watchers = new Set<{ readonly changed: () => void; readonly on: HTMLElement | null }>()
   const views = new Set<() => void>()
   const fake: FakeScroll = {
     held: [],
+    heldOn: [],
     bottoms: { count: 0 },
     bottomed: [],
     revealed: [],
@@ -61,8 +62,11 @@ export const fakeScroll = (): FakeScroll => {
     pointed: (document, at) => fake.pointedAt(document, at),
     box: (element) => fake.boxOf(element),
     anchor: () => fake.at,
-    hold: (_log, anchor) => {
+    hold: (log, anchor) => {
+      const entry = entryHolding(log, anchor.row)
+      if (entry === null) return false
       fake.held.push(anchor)
+      fake.heldOn.push(entry)
       return true
     },
     seen: () => fake.shown,
@@ -76,18 +80,15 @@ export const fakeScroll = (): FakeScroll => {
     reveal: (element, way) => void fake.revealed.push({ element, way }),
     revealAcross: (element, row) => void fake.revealedAcross.push({ element, row }),
     resized: (log, changed) => {
-      watchers.add(changed)
-      on.set(changed, log)
-      return () => {
-        on.delete(changed)
-        return watchers.delete(changed)
-      }
+      const watcher = { changed, on: log }
+      watchers.add(watcher)
+      return () => watchers.delete(watcher)
     },
     under: (_element, changed) => {
-      const told = (): void => changed(fake.room)
-      told()
-      watchers.add(told)
-      return () => watchers.delete(told)
+      const watcher = { changed: () => changed(fake.room), on: null }
+      watcher.changed()
+      watchers.add(watcher)
+      return () => watchers.delete(watcher)
     },
     nearView: (_root, elements, _marginPx, changed) => {
       const tell = (): void => changed(elements.map((element): NearView => ({ element, shown: fake.isNearView(element) })))
@@ -96,10 +97,10 @@ export const fakeScroll = (): FakeScroll => {
       return () => void views.delete(tell)
     },
     moveView: () => views.forEach((tell) => tell()),
-    resize: () => watchers.forEach((changed) => changed()),
-    resizeWhere: (changed) => [...on].filter(([, element]) => changed(element)).forEach(([told]) => told()),
+    resize: () => watchers.forEach((watcher) => watcher.changed()),
+    resizeWhere: (changed) => [...watchers].filter((watcher) => watcher.on !== null && changed(watcher.on)).forEach((watcher) => watcher.changed()),
     watched: () => watchers.size,
-    watchedOn: () => [...on.values()],
+    watchedOn: () => [...watchers].flatMap((watcher) => (watcher.on === null ? [] : [watcher.on])),
   }
   return fake
 }

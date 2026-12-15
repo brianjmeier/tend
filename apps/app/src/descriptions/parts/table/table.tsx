@@ -4,7 +4,8 @@ import { rowsOf, Table, type Cell, type Group, type Row } from "../../../../../.
 import { cx, Icon } from "../../../kit/icons"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { TableFace, useWords, type TableCell } from "../../../transcript/markdown"
-import { withTendyChips, type TendyRefs } from "../../../transcript/tendy-refs"
+import { LiveText } from "../../../transcript/live-words"
+import type { TendyRefs } from "../../../transcript/tendy-refs"
 import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
 import { useLive } from "../../live"
@@ -16,7 +17,7 @@ const NAME = "m-0 text-pane-title font-semibold text-ink"
 const WRAPS = "[overflow-wrap:anywhere]"
 
 const cellOf = (cell: Cell, tendies: TendyRefs): TableCell => ({
-  shown: cell.tone === null ? withTendyChips(cell.words, "cell", tendies) : <span data-tone={cell.tone} className={cx("rounded-chip px-[7px] py-px font-semibold box-decoration-clone", TONE_LOOK[cell.tone])}>{cell.words}</span>,
+  shown: cell.tone === null ? <LiveText text={cell.words} keyPrefix="cell" tendies={tendies} /> : <span data-tone={cell.tone} className={cx("rounded-chip px-[7px] py-px font-semibold box-decoration-clone", TONE_LOOK[cell.tone])}>{cell.words}</span>,
   look: WRAPS,
 })
 

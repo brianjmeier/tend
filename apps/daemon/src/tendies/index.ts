@@ -126,7 +126,8 @@ import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading
 import { nameOf, PLANT_NAMES } from "./names"
 import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, snoozesPart, SNOOZES, WOKEN, wokenIn, wokenPart, type Grounds, type Replanted, type Snoozed, type Snoozes, type Awoke, type WakeTold } from "./snoozes"
 import { givenPlace, placeOf, type HeldRepositories, type Place, type Placing, type Reader } from "./place"
-import { gardenPart } from "../settings/index"
+import { gardenPart, HOME_PART } from "../settings/index"
+import type { FirstHome } from "../settings/first-home"
 import { readsIn, readsKey, readsPart } from "./reads"
 import { finishingIn, finishingKey, finishingPart, firstRound, owingOf, type Finishing } from "./finishing"
 
@@ -182,7 +183,7 @@ export type Tendies = {
   homeOn(): string | null
   homeBlocked(): Answer | null
   newHome(): NewHome
-  startHome(machine: string, by: Hand): Promise<Answer>
+  startHome(place: string | FirstHome, by: Hand): Promise<Answer>
   homeStartedOn(home: TendyId, on: string): Promise<void>
   homes(): Homes
   homeMoving(): HomeMoving | null
@@ -1235,9 +1236,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return now.kind === "waiting" ? refused("invalid", homeWaitsWords(now.machines)) : null
   }
 
-  const homeStarted = async (by: Hand): Promise<Answer> => {
+  const homeStarted = async (by: Hand, initial: FirstHome | null): Promise<Answer> => {
     const blocked = homeBlocked()
     if (blocked !== null) return blocked
+    if (initial !== null && keptHomes().length > 0) return refused("invalid", "This computer remembers an existing Home. Review its machines before starting another.")
     const id = TendyId.spelled(`t-${world.ids.mint()}`)
     const home: Live = {
       kind: "live",
@@ -1260,7 +1262,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       generation: 0,
     }
     try {
-      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, home.id] }], [keyOf(home.id), home]]))
+      await writer.commit((doc) => {
+        const parts = new Map<PartKey, Json | null>([[INDEX, { ids: [...order, home.id] }], [keyOf(home.id), home]])
+        if (initial !== null) {
+          if (doc.part(HOME_PART) !== null) throw new Error("Home already has settings. Start it manually to keep them.")
+          parts.set(HOME_PART, initial.settings)
+        }
+        return parts
+      })
     } catch (error) {
       return refused("unreachable", `Home was not started on ${machine}: its record could not be kept (${thrownWords(error)})`)
     }
@@ -1457,10 +1466,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await forget(entry.id)
   }
 
-  const startHome = (on: string, by: Hand): Promise<Answer> => {
+  const startHome = (place: string | FirstHome, by: Hand): Promise<Answer> => {
+    const on = typeof place === "string" ? place : place.machine
     if (by.kind !== "person") return Promise.resolve(refused("denied", "Home is started by the person alone"))
     if (on !== machine) return Promise.resolve(refused("invalid", `this start of Home names ${on}, and it reached ${machine}, which starts Home only on itself: the router sends a start to the machine it names, so this is the router's fault, and nothing was started`))
-    return inTurn(() => homeStarted(by))
+    return inTurn(() => homeStarted(by, typeof place === "string" ? null : place))
   }
 
   const homeStartedOn = async (home: TendyId, on: string): Promise<void> => {

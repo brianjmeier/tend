@@ -432,6 +432,23 @@ test("the bubble opens on a line saying where its Tendy stands and how long ago,
   ])
 })
 
+test("a long update and the state share one age, and expanding the update keeps all its text", () => {
+  const data = MOSS_STANDS()
+  const message = "Plan on Caras and Linear synced. Lane 0 waits for a decision."
+  const { view } = drawnAt(900, { ...data, tendies: data.tendies.map((tendy) => tendy.id === MOSS_GARDEN ? { ...tendy, standing: { kind: "set", line: message, at: tendy.activeAt } } : tendy) })
+  const head = opened(view).firstElementChild!
+  const update = head.querySelector<HTMLElement>("[data-stands]")!
+  expect(update.textContent).toBe(message)
+  expect(head.querySelector("[data-state-words]")?.textContent).toContain("Working · ")
+  const disclosure = within(head as HTMLElement).getByRole("button", { name: "Moss's update" })
+  expect(disclosure.querySelector("svg")).not.toBeNull()
+  expect(disclosure.closest('[class~="touch:min-h-11"]')).not.toBeNull()
+  expect(disclosure.getAttribute("aria-expanded")).toBe("false")
+  fireEvent.click(update)
+  expect(disclosure.getAttribute("aria-expanded")).toBe("true")
+  expect(update.textContent).toBe(message)
+})
+
 test("with no standing the bubble's first line says its Tendy's state words alone", () => {
   const { view } = drawnAt(900, fixture())
   expect(wordsOf(opened(view).querySelector<HTMLElement>("[data-standing]")!)).toEqual([["state", expect.stringMatching(/^Working · .+ · 5 Tendies$/), false]])

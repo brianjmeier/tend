@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
@@ -6,25 +6,11 @@ import { Fold } from "../kit/fold"
 import type { Notice } from "../kit/refusal"
 import { parseMarkdownBlocks, type CodeBlock as CodeBlockShape, type MarkdownBlock, type TableAlignment } from "../../../../packages/protocol/src/markdown-blocks"
 import type { MachineLink } from "../../../../packages/protocol/src/index"
-import { renderMarkdownInline, renderProseAutolinks, type Links, type OpenLink } from "./markdown-inline"
-import type { FileLink, Position } from "./markdown-links"
-import type { TendyRefs } from "./tendy-refs"
+import { renderMarkdownInline, renderProseAutolinks, type Links } from "./markdown-inline"
+import type { FileLink } from "./markdown-links"
+import { useWords, type Words, type FileMachine, type FileOpened } from "./words-context"
 
-export type FileHost = { readonly kind: "here" } | { readonly kind: "ssh"; readonly name: string }
-
-export type MachineFile = { readonly machine: string; readonly host: FileHost; readonly path: string; readonly position: Position }
-
-export type FileOpened = { readonly kind: "opened" } | { readonly kind: "desktop" } | { readonly kind: "refused"; readonly why: string }
-
-export type Outside = {
-  readonly open: OpenLink
-  readonly copy: (text: string) => Promise<void>
-  readonly file: (target: MachineFile) => Promise<FileOpened>
-}
-
-export type FileMachine = { readonly name: string; readonly host: () => Promise<FileHost | null> }
-
-export type Words = Outside & { readonly notice: (notice: Notice) => void; readonly tendies: TendyRefs; readonly machine: FileMachine | null }
+export { useWords, WordsContext, type Words, type Outside, type FileMachine, type FileOpened, type FileHost, type MachineFile } from "./words-context"
 
 export const fileMachineOf = (machine: string, here: boolean, links: () => Promise<readonly MachineLink[]>): FileMachine => ({
   name: machine,
@@ -58,14 +44,6 @@ const opening = (machine: FileMachine, words: Words) => (file: FileLink) =>
     (notice) => (notice === null ? undefined : words.notice(notice)),
     () => words.notice({ words: couldNotOpen(file.path), tone: "error" }),
   )
-
-export const WordsContext = createContext<Words | null>(null)
-
-export const useWords = (): Words => {
-  const words = useContext(WordsContext)
-  if (words === null) throw new Error("Links and the clipboard are handed in at the app's root.")
-  return words
-}
 
 const useLinks = (): Links => {
   const words = useWords()

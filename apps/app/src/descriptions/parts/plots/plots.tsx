@@ -1,8 +1,10 @@
 import { useState } from "react"
 
 import { Plots, PLOTS_AS } from "../../../../../../packages/kit/src/parts/plots/plots"
-import { isListed, type Tendy } from "../../../../../../packages/view/src/index"
+import { isListed, NEW_TENDY, type Tendy } from "../../../../../../packages/view/src/index"
 import { cx, type IconName } from "../../../kit/icons"
+import { useOffered } from "../../../kit/offered"
+import { Press } from "../../../kit/primitives"
 import { Segmented } from "../../../kit/segmented"
 import { Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
@@ -18,6 +20,7 @@ export const growingIn = (live: Live, garden: string): readonly Tendy[] => live.
 
 function Planted({ name, starts, live }: { readonly name: string; readonly starts: As; readonly live: Live }) {
   const [as, setAs] = useState<As>(starts)
+  const offered = useOffered()
   const grown = growingIn(live, live.here).flatMap((tendy) => grownOf(live, tendy.id) ?? [])
   return (
     <section aria-label={name} className="@container/plots flex min-w-0 flex-col gap-2.5">
@@ -28,10 +31,15 @@ function Planted({ name, starts, live }: { readonly name: string; readonly start
             {grown.length}
           </span>
         </div>
-        <Segmented label={WORDS.show} value={as} options={PLOTS_AS.map((value) => ({ value, label: WORDS[value], touchIcon: GLYPHS[value] }))} onChange={setAs} />
+        {grown.length > 0 ? <Segmented label={WORDS.show} value={as} options={PLOTS_AS.map((value) => ({ value, label: WORDS[value], touchIcon: GLYPHS[value] }))} onChange={setAs} /> : null}
       </div>
       {grown.length === 0 ? (
-        <p className="m-0 text-meta text-muted">{WORDS.none}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-card p-4">
+          <p className="m-0 text-meta text-muted">{WORDS.none}</p>
+          {offered.startTendies ? (
+            <Press kind="quiet" icon="plus" onClick={() => void live.act({ kind: "spawn", parent: live.here })}>{NEW_TENDY}</Press>
+          ) : <p className="m-0 text-meta text-muted">Tell this garden’s Tendy what you’d like to start.</p>}
+        </div>
       ) : (
         <div data-plots={as} className={cx("grid min-w-0 gap-3", as === "cards" ? "grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))] items-start" : "")}>
           {grown.map((one) => (

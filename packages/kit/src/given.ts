@@ -31,6 +31,10 @@ export const TONE_NAMES = `${TONES.slice(0, -1).join(", ")} or ${TONES.at(-1)}`
 
 export const quoted = (said: string): string => JSON.stringify(said)
 
+export const THIS_ONE_IS = ", and this one is "
+
+export const thisOneIs = (rule: string, value: unknown): string => `${rule}${THIS_ONE_IS}${JSON.stringify(value)}`
+
 const givenWrong = <T>(reader: (value: unknown) => Read<T>, shown: string, value: unknown): readonly string[] => (isWords(value) ? [`is words alone, ${quoted(value)}, and is written as a list in brackets, as ${shown}`] : reasonsIn(reader(value)))
 
 export const given = <T>(reader: (value: unknown) => Read<T>, shown: string) =>

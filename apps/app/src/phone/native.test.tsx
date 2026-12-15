@@ -328,6 +328,15 @@ describe("alerts on this phone", () => {
     expect(rpcBodies(daemon, "phone.push")).toEqual([])
   })
 
+  test("Settings groups the pairing details together and labels the widget picker independently", async () => {
+    await mounted({})
+    fireEvent.click(within(document.querySelector("[data-shell-side]") as HTMLElement).getByRole("button", { name: "Settings" }))
+    const section = await waitFor(() => within(body().getByRole("region", { name: "This phone" })))
+    expect(section.getAllByRole("term").map((term) => term.textContent)).toEqual(["Paired as", "Through"])
+    const picker = section.getByRole("combobox", { name: "Tendy the widget and bubble open" })
+    expect(picker.className.split(" ")).toEqual(expect.arrayContaining(["touch:h-11", "appearance-none"]))
+  })
+
   test("Settings turns alerts on through the phone, picks the Tendy the widget opens, and turns the bubble on", async () => {
     const { surface } = await mounted({})
     fireEvent.click(within(document.querySelector("[data-shell-side]") as HTMLElement).getByRole("button", { name: "Settings" }))
@@ -353,7 +362,25 @@ describe("alerts on this phone", () => {
     const { surface } = await mounted({ pin: { id: MOSS, name: "Moss" } })
     fireEvent.click(within(document.querySelector("[data-shell-side]") as HTMLElement).getByRole("button", { name: "Settings" }))
     fireEvent.click(await waitFor(() => body().getByRole("button", { name: "Forget this pairing" })))
+    fireEvent.click(within(body().getByRole("alertdialog")).getByRole("button", { name: "Forget pairing" }))
     await waitFor(() => expect(surface.asks).toContainEqual({ kind: "clear" }))
+  })
+
+  test("Jump finds alerts, the widget, the bubble and the pairing on this phone, reads nothing from the computer for them, and opens this phone's settings", async () => {
+    const { daemon } = await mounted({})
+    await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
+    const palette = within(body().getByRole("dialog", { name: "Jump to a garden, a Tendy or a setting" }))
+    const found = (query: string): readonly string[] => {
+      fireEvent.change(palette.getByRole("combobox"), { target: { value: query } })
+      return palette.queryAllByRole("option").map((option) => option.textContent ?? "").filter((row) => row.includes("This phone · Settings"))
+    }
+    await waitFor(() => expect(found("alerts")).toEqual(["AlertsThis phone · Settings"]))
+    expect([found("widget").length, found("bubble").length, found("pairing")]).toEqual([1, 2, ["PairingThis phone · Settings"]])
+    found("alerts")
+    fireEvent.click(palette.getByRole("option", { name: /^Alerts/ }))
+    const region = await waitFor(() => body().getByRole("region", { name: "This phone" }))
+    await waitFor(() => expect(document.activeElement?.textContent?.slice(0, 24)).toBe("Turn on alerts"))
+    expect([region.querySelector('[data-setting="device.alerts"]')?.textContent?.startsWith("Alerts"), daemon.asked.filter((one) => one.path.includes("settings."))]).toEqual([true, []])
   })
 })
 

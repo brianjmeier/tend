@@ -78,6 +78,7 @@ export type {
   Answered,
   Chip,
   LiveWord,
+  WordDetail,
   Ask,
   AskId,
   Raising,

@@ -1,6 +1,6 @@
 import { stampOf, type Trouble } from "tend"
 
-export const ROUNDS_AT_MOST = 3
+export const STEP_BACK_AFTER = 3
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
@@ -26,23 +26,16 @@ export const reviewerGoneTrouble = (name: string, tendy: string, head: string, r
 
 export const roundsKey = (tendy: string): string => `rounds-used-up-${tendy}`
 
-export const roundsTrouble = (name: string, tendy: string, now: number): Trouble => ({
-  key: roundsKey(tendy),
-  holdsUp: `${name}'s work, which waits for another review`,
-  context: `${name} handed its work in again after ${ROUNDS_AT_MOST} rounds of review, and no fourth review starts by itself.`,
-  questions: [
-    {
-      question: `What should ${name} do?`,
-      options: [{ label: "Wait for me", consequence: `${name}'s work waits while you read it yourself, and it does not land unreviewed.`, lean: true, whole: null, call: null }],
-      several: false,
-    },
-  ],
-  wait: { kind: "blocks" },
-  answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  field: { kind: "choice" },
-})
+export const STEP_BACK = "Step back and check the change against its original goal. Recheck the earlier findings on this head. If they share a root cause, describe it once and give the smallest test that exposes it. Block only on concrete defects. Separate optional improvements from required fixes."
 
-export const roundsLetter = (name: string): string => `${name} handed its work in after ${ROUNDS_AT_MOST} rounds of review, and no more review starts by itself: the person is asked what comes next.`
+export const reviewDirection = (name: string, url: string, head: string, findings: readonly string[]): string =>
+  [
+    `The step-back review of ${name} at ${shortOf(head)} still found blockers on ${url}.`,
+    ...findings,
+    `Choose a way through the blocker and give ${name} one concrete next step. The same Reviewer checks the next hand-in or push. Keep the change unmerged until it passes review. Ask the person only if a specific product decision or permission is missing.`,
+  ].join("\n")
+
+export const CONTINUED_REVIEW = "The Reviewer will check the remaining findings with this garden. No decision is needed from you."
 
 export const reviewerGoneLetter = (name: string): string => `The Reviewer of ${name}'s work ended before its review: the person is asked what comes next.`
 
@@ -189,11 +182,13 @@ export const FLOW_SAYS = "Each change the loop holds in your garden and in every
 
 export const leftOutName = (count: number): string => `${FLOW_NAME}, ${count} left out`
 
-export const roundLine = (round: number, verdict: string): string => (round === 0 ? "" : `round ${round} of ${ROUNDS_AT_MOST}${verdict === "" ? "" : `, ${verdict}`}`)
+export const roundLine = (round: number, verdict: string): string => {
+  if (round === 0) return ""
+  if (verdict) return `round ${round}, ${verdict}`
+  return round > STEP_BACK_AFTER ? `round ${round} · step back` : `round ${round}`
+}
 
 export const waitsOnLine = (keys: readonly string[]): string => `waits on ${keys.join(", ")}`
-
-export const ROUNDS_DONE_LINE = `${ROUNDS_AT_MOST} rounds of review done`
 
 export const REVIEWER_ENDED_LINE = "its Reviewer ended before its review"
 
@@ -213,4 +208,4 @@ Each start takes:
 - brief: all the Builder needs to build that ticket alone, since it starts from the brief and not from this conversation: what the ticket asks and why, what done looks like, where in the code to begin, and what must not change.
 - waitsOn: the keys of the tickets it waits on, empty when it waits on none. Start those first. A ticket that waits starts its Builder by itself once the last one it waits on lands.
 
-Start every ticket asked for in one turn. After the starts your part is done. Each Builder hands its work to a Reviewer, and an approved pull request leaves draft by itself once its checks pass and merges once nothing holds it; when only the person can clear what holds it, they are asked. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not follow the Builders, do not relay what a Builder or Reviewer says, and do not answer for them: the person speaks to each one directly. When you need to know where each stands, read \`review-loop.flow\`.`
+Start every ticket asked for in one turn. The Builder and Reviewer handle ordinary corrections. If a step-back review sends you a blocker, settle it with the worker and agree on a concrete next step. Bring the person only a decision that requires them. Each Builder hands its work to a Reviewer, and an approved pull request leaves draft by itself once its checks pass and merges once nothing holds it; when only the person can clear what holds it, they are asked. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not forward routine reviews or answer for the workers: the person speaks to each one directly. When you need to know where each stands, read \`review-loop.flow\`.`

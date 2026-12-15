@@ -276,6 +276,12 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(defineToolkit(toolkit({ tools: {}, supervises: { covers: "owner", supervisors: [judge], helpers: [] } })).supervises?.covers).toBe("owner")
   })
 
+  test("a word can delay its provider lookup until the person opens the card", () => {
+    const detail = async () => null
+    const loaded = defineToolkit(toolkit({ tools: {}, words: { issue: { pattern: "ISS-1", read: async () => null, detail } } }))
+    expect(loaded.words[0]?.detail).toBe(detail)
+  })
+
   test("a toolkit says more about the words its pattern matches; a toolkit of words alone loads; a pattern that is no regular expression, is empty or matches nothing is told what to write", () => {
     const read = async () => null
     const loaded = defineToolkit(toolkit({ tools: {}, words: { pull: { pattern: String.raw`#\d+`, read } } }))

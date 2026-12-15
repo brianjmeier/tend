@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
-import { shownNameOf } from "../../../../../../packages/view/src/index"
+import { ageOf } from "../../../../../../packages/view/src/age"
+import { stateWordsOf } from "../../../../../../packages/view/src/fill"
+import { shownNameOf, type Tendy } from "../../../../../../packages/view/src/index"
 import { faceIn } from "../../../../../../packages/view/src/calls"
 import { printedFor } from "../../../shell/keys"
 import { Sprite } from "../../../face/sprite"
-import { cx } from "../../../kit/icons"
+import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
 import { capture } from "../../../kit/pointer"
 import { usePhoneApp } from "../../../kit/offered"
@@ -13,7 +15,9 @@ import { FOCUS_RING } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { readKept, writeKept, type Stashes } from "../../../composer/stash"
 import { escStops } from "../../../conversation/stop"
+import { LiveText } from "../../../transcript/live-words"
 import { useScroll } from "../../../transcript/scroll"
+import { NO_TENDY_REFS } from "../../../transcript/tendy-refs"
 import { standingIn, tendyIn, Unread, useLive, waitsOnYou, whoIn } from "../../live"
 import { useSeats } from "../../seats"
 import { useWindowPorts } from "../../window"
@@ -56,20 +60,50 @@ export const useBubble = (tendy: TendyId): Bubble => {
   return { unkept: held === null, keptIn, show: setShown, keep }
 }
 
-function Standing({ tendy }: { readonly tendy: TendyId }) {
-  const stands = standingIn(useLive(), tendy)
-  if (stands === null) return null
-  const standing = stands.standing !== ""
-  return (
-    <div data-standing="" className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-meta text-muted">
-      {standing ? (
-        <span data-stands="" className="min-w-0 [overflow-wrap:anywhere]">
-          {stands.standing}
-        </span>
-      ) : null}
-      <span data-state-words="" className={cx("min-w-0 [overflow-wrap:anywhere]", standing && "text-faint")}>
-        {stands.state}
+function BubbleTitle({ tendy, name }: { readonly tendy: Tendy; readonly name: string }) {
+  const live = useLive()
+  const [expanded, setExpanded] = useState(false)
+  const toggle = () => setExpanded(open => !open)
+  const details = standingIn(live, tendy.id)
+  const update = tendy.standing
+  const sameAge = update.kind === "set" && stateWordsOf(live.data, tendy, live.now).age.includes(ageOf(update.at, live.now))
+  const line = sameAge ? update.line : details?.standing ?? ""
+  const title = (
+    <>
+      <span data-bubble-name="" className="block min-w-0 truncate text-row-title font-semibold text-ink">
+        {name}
       </span>
+      {details === null ? null : (
+        <span data-standing="" className={cx("flex min-w-0 items-center gap-x-2 text-meta text-muted", expanded ? "flex-wrap" : "has-[[data-live-word]]:flex-wrap")}>
+          {line === "" ? null : (
+            <span data-stands="" className={cx("peer min-w-0 wrap-anywhere", expanded ? "max-h-[25vh] basis-full overflow-y-auto" : "not-has-[[data-live-word]]:truncate has-[[data-live-word]]:basis-full has-[[data-live-word]]:max-h-11 has-[[data-live-word]]:overflow-y-auto")}>
+              <LiveText text={line} keyPrefix="standing" tendies={NO_TENDY_REFS} />
+            </span>
+          )}
+          <span data-state-words="" className={cx("min-w-0 wrap-anywhere", line !== "" && "shrink-0 text-faint", line !== "" && !expanded && "max-w-1/2 truncate peer-has-[[data-live-word]]:max-w-[calc(100%-20px)]")}>
+            {details.state}
+          </span>
+          {line === "" ? null : (
+            <button type="button" aria-label={`${name}'s update`} aria-expanded={expanded} onClick={toggle}
+              className={cx("inline-flex flex-none cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent p-0 text-muted", FOCUS_RING)}>
+              <Icon name={expanded ? "chevron_u" : "chevron_d"} size={12} />
+            </button>
+          )}
+        </span>
+      )}
+    </>
+  )
+  const layout = "flex min-w-0 flex-1 flex-col"
+  if (line === "") return <div className={layout}>{title}</div>
+  return (
+    <div
+      className={cx(layout, "min-h-8 cursor-pointer justify-center rounded-press text-left hover:bg-hover touch:min-h-11")}
+      onClick={event => {
+        const at = event.target
+        if (at instanceof Element && event.currentTarget.contains(at) && at.closest("button, a") === null) toggle()
+      }}
+    >
+      {title}
     </div>
   )
 }
@@ -132,7 +166,7 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
     keep({ ...kept, open: true })
   }
   const escaped = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== "Escape" || event.defaultPrevented) return
+    if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return
     event.preventDefault()
     fold()
   }
@@ -198,16 +232,8 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
             )}
             onKeyDown={escaped}
           >
-            <div className="flex min-w-0 flex-none items-center gap-2 border-b border-line py-1.5 pr-1.5 pl-3 touch:gap-2.5 touch:py-1 touch:pr-1 touch:pl-4">
-              <span aria-hidden="true" className="inline-flex flex-none">
-                <Sprite palette={who.palette} size={mobile ? "mark" : "mini"} pose={faceIn(live.data, planted).pose} ahead={null} />
-              </span>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span data-bubble-name="" className="block min-w-0 wrap-anywhere text-row-title font-semibold text-ink">
-                  {named}
-                </span>
-                <Standing tendy={tendy} />
-              </div>
+            <div className="flex min-w-0 flex-none items-center gap-1 border-b border-line pt-3 pr-2 pb-2 pl-5 touch:pr-1 touch:pl-4">
+              <BubbleTitle tendy={planted} name={named} />
               <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} keys={null} look="quiet" current={false} disabled={false} onPress={() => keep(step.to)} />
               <GlyphPress glyph="fold" words={`Fold ${named}'s bubble`} keys={foldKeys} look="quiet" current={false} disabled={false} onPress={fold} />
             </div>

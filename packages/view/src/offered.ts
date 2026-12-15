@@ -65,6 +65,7 @@ export const OFFERS = {
   pressBoards: ["boards.fields", "boards.press"],
   readAgain: ["boards.again"],
   commentPages: ["comments.send", "comments.reply", "comments.resolve", "comments.delete", "comments.clear"],
+  readKit: [],
 } as const satisfies Readonly<Record<string, readonly ProcedureName[]>>
 
 export type Offer = keyof typeof OFFERS
@@ -83,7 +84,7 @@ const TAB_NEEDS: Readonly<Record<Subject["kind"], Offer | null>> = {
   settings: null,
   archive: "readArchive",
   health: "readHealth",
-  kit: null,
+  kit: "readKit",
   terminal: "openTerminals",
 }
 

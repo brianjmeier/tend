@@ -15,7 +15,9 @@ export type ArchivedRowView = {
   readonly restore: Restore
 }
 
-export type ArchiveView = { readonly sub: string; readonly empty: boolean; readonly away: readonly string[]; readonly rows: readonly ArchivedRowView[] }
+export type Found = { readonly kind: "nothingArchived" } | { readonly kind: "noMatch"; readonly words: string } | { readonly kind: "rows" }
+
+export type ArchiveView = { readonly sub: string; readonly found: Found; readonly away: readonly string[]; readonly rows: readonly ArchivedRowView[] }
 
 type Row = { readonly view: ArchivedRowView; readonly role: string; readonly endedAt: number }
 
@@ -80,7 +82,11 @@ export const archiveView = (lines: readonly ArchivedLine[], data: Seen, now: num
     }
   })
   const newest = [...rows].sort((a, b) => b.endedAt - a.endedAt)
-  const shown = query.trim().length === 0 ? newest : searched(newest, query)
+  const asked = query.trim()
   const away = data.machines.flatMap((one) => (one.kind === "notConnected" ? [awayWords(one.machine)] : []))
-  return { sub: `${lines.length} archived`, empty: lines.length === 0, away, rows: shown.map(({ view }) => view) }
+  if (lines.length === 0) return { sub: "0 archived", found: { kind: "nothingArchived" }, away, rows: [] }
+  if (asked.length === 0) return { sub: `${lines.length} archived`, found: { kind: "rows" }, away, rows: newest.map(({ view }) => view) }
+  const shown = searched(newest, asked).map(({ view }) => view)
+  const found: Found = shown.length === 0 ? { kind: "noMatch", words: `No archived Tendy matches “${asked}”.` } : { kind: "rows" }
+  return { sub: `${shown.length} of ${lines.length} archived`, found, away, rows: shown }
 }

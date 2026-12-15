@@ -4,9 +4,16 @@ import { client, faultWords, type Client, type Fault, type Read } from "./client
 import {
   absentOr,
   compared,
+  ciOf,
+  PULL_HEAD_QUERY,
+  PULL_STATES,
+  rawHead,
+  type RawHead,
   DETAIL_QUERY,
   dismissal,
   factsOf,
+  headCommit,
+  MORE_CHECKS,
   isWhole,
   LIST_QUERY,
   MOST_PAGES,
@@ -20,6 +27,8 @@ import {
   shape,
   withRuns,
   type Check,
+  type HeadCommit,
+  type Rollup,
   type Paged,
   type PrFacts,
   type RawPull,
@@ -80,6 +89,37 @@ const pageBack = async <T>(github: Client, variables: { readonly [key: string]: 
   return pageBack(github, variables, { pageInfo: page.value.pageInfo, nodes: [...page.value.nodes, ...kept.nodes] }, field, older, node, pages + 1)
 }
 
+type CheckPage = { readonly repository: { readonly pullRequest: { readonly headRefOid: string; readonly commits: HeadCommit } | null } }
+const checkPage = shape<CheckPage>({ repository: shape({ pullRequest: absentOr(shape({ headRefOid: text, commits: headCommit }), null) }) })
+
+const allChecks = async (github: Client, variables: { readonly [key: string]: Json }, raw: RawHead): Promise<Read<Rollup | null>> => {
+  const rollup = raw.commits.rollup
+  if (!rollup?.contexts) return { kind: "read", value: rollup }
+  const checks = [...rollup.contexts.checks]
+  const total = rollup.contexts.total
+  const seen = new Set<string>()
+  let page = rollup.contexts
+  const incomplete = (): Read<Rollup> => ({ kind: "read", value: { state: rollup.state, contexts: { cut: true, checks } } })
+  if (raw.commits.oid !== null && raw.commits.oid !== raw.headRefOid) return incomplete()
+  while (page.cut) {
+    const after = page.after
+    if (!after || seen.has(after) || seen.size + 1 >= MOST_PAGES) return incomplete()
+    seen.add(after)
+    const data = await github.graphql(MORE_CHECKS, { ...variables, after })
+    if (data.kind === "fault") return data
+    const decodedPage = decoded(checkPage, data.value)
+    if (decodedPage.kind === "fault") return decodedPage
+    const next = decodedPage.value.repository.pullRequest
+    if (next?.headRefOid !== raw.headRefOid || next.commits.oid !== raw.headRefOid) return incomplete()
+    const more = next.commits.rollup
+    if (!more?.contexts || more.state !== rollup.state || more.contexts.total !== total || more.contexts.checks.length === 0) return incomplete()
+    page = more.contexts
+    checks.push(...page.checks)
+  }
+  if (total != null && total !== checks.length) return incomplete()
+  return { kind: "read", value: { state: rollup.state, contexts: { cut: false, checks } } }
+}
+
 const checkRuns = async (github: Client, query: Query, head: string, page: number, so: readonly Check[]): Promise<Read<{ readonly runs: readonly Check[]; readonly whole: boolean }>> => {
   if (page > MOST_PAGES) return { kind: "read", value: { runs: so, whole: false } }
   const path = `/repos/${encodeURIComponent(query.owner)}/${encodeURIComponent(query.repo)}/commits/${encodeURIComponent(head)}/check-runs?per_page=100&page=${page}`
@@ -125,7 +165,37 @@ export const reviewsBy = async (github: Client, query: Query, number: number, lo
   return { kind: "read", value: { whole: isWhole(both.byBot) && isWhole(both.byBotApp), reviews: [...both.byBot.nodes, ...both.byBotApp.nodes] } }
 }
 
-export const pull = async (github: Client, query: Query, number: number): Promise<Read<PrFacts | null>> => {
+const checksAt = async (github: Client, query: Query, variables: { readonly [key: string]: Json }, raw: RawHead, stacked: boolean): Promise<Read<Rollup | null>> => {
+  const checks = await allChecks(github, variables, raw)
+  if (checks.kind === "fault") return checks
+  const runs = stacked ? await checkRuns(github, query, raw.headRefOid, 1, []) : null
+  if (runs !== null && runs.kind === "fault") return runs
+  return { kind: "read", value: runs === null ? checks.value : withRuns(checks.value, runs.value.runs, runs.value.whole) }
+}
+
+type HeadAnswer = { readonly repository: { readonly defaultBranchRef: { readonly name: string } | null; readonly pullRequest: RawHead | null } }
+
+const headAnswer = shape<HeadAnswer>({ repository: shape({ defaultBranchRef: absentOr(shape({ name: text }), null), pullRequest: absentOr(rawHead, null) }) })
+
+type PullHead = Pick<PrFacts, "state" | "head" | "headRef" | "baseHead" | "baseRef" | "draft" | "mergeable" | "ci" | "mergeQueue" | "queuePosition">
+
+export const pullHead = async (github: Client, query: Query, number: number): Promise<Read<PullHead | null>> => {
+  const variables = { owner: query.owner, name: query.repo, number }
+  const data = await github.graphql(PULL_HEAD_QUERY, variables)
+  if (data.kind === "fault") return data
+  const answer = decoded(headAnswer, data.value)
+  if (answer.kind === "fault") return answer
+  const { pullRequest: raw, defaultBranchRef } = answer.value.repository
+  if (raw === null) return { kind: "read", value: null }
+  const rollup = raw.state === "OPEN" ? await checksAt(github, query, variables, raw, defaultBranchRef !== null && defaultBranchRef.name !== raw.baseRefName) : null
+  if (rollup?.kind === "fault") return rollup
+  return { kind: "read", value: {
+    state: PULL_STATES[raw.state], head: raw.headRefOid, headRef: raw.headRefName, baseHead: raw.baseRefOid, baseRef: raw.baseRefName,
+    draft: raw.isDraft, mergeable: raw.mergeable, ci: ciOf(rollup?.value ?? null).ci, mergeQueue: raw.isMergeQueueEnabled, queuePosition: raw.mergeQueueEntry?.position ?? null,
+  } }
+}
+
+export const pull = async (github: Client, query: Query, number: number, history: "all" | "open" = "all"): Promise<Read<PrFacts | null>> => {
   const variables = { owner: query.owner, name: query.repo, number }
   const data = await github.graphql(DETAIL_QUERY, variables)
   if (data.kind === "fault") return data
@@ -133,15 +203,16 @@ export const pull = async (github: Client, query: Query, number: number): Promis
   if (answer.kind === "fault") return answer
   const raw = answer.value.repository.pullRequest
   if (raw === null) return { kind: "read", value: null }
+  if (history === "open" && raw.state !== "OPEN") return { kind: "read", value: factsOf(raw, answer.value.viewer?.login ?? null, answer.value.repository.defaultBranchRef?.name ?? null, null) }
   const reviews = await pageBack(github, variables, raw.reviews, "reviews", OLDER_REVIEWS, review, 0)
   if (reviews.kind === "fault") return reviews
   const dismissals = raw.timelineItems === null ? null : await pageBack(github, variables, raw.timelineItems, "timelineItems", OLDER_DISMISSALS, dismissal, 0)
   if (dismissals !== null && dismissals.kind === "fault") return dismissals
   const defaultBranch = answer.value.repository.defaultBranchRef?.name ?? null
   const stacked = defaultBranch !== null && defaultBranch !== raw.baseRefName
-  const runs = stacked ? await checkRuns(github, query, raw.headRefOid, 1, []) : null
-  if (runs !== null && runs.kind === "fault") return runs
-  const commits = runs === null ? raw.commits : { ...raw.commits, rollup: withRuns(raw.commits.rollup, runs.value.runs, runs.value.whole) }
+  const rollup = await checksAt(github, query, variables, raw, stacked)
+  if (rollup.kind === "fault") return rollup
+  const commits = { ...raw.commits, rollup: rollup.value }
   const behind = stacked ? await behindOf(github, query, raw.baseRefOid, raw.headRefOid) : null
   const whole = { ...raw, reviews: reviews.value, timelineItems: dismissals === null ? null : dismissals.value, commits }
   return { kind: "read", value: factsOf(whole, answer.value.viewer?.login ?? null, defaultBranch, behind) }

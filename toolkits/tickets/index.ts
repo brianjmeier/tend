@@ -2,6 +2,7 @@ import { defineToolkit, doneAll, list, nullable, queued, refused, struct, text, 
 
 import { changeFilings, filedOf, filingsIn, generationOf, type Filed, type Filing } from "./filings"
 import { answered, eachOf, fieldsAt, graphql, no, nodesAt, TOKEN } from "./linear"
+import { comment as postComment, move, ticketDetail, ticketWord, TICKET_WORD } from "./word"
 
 const ROWS_QUERY = `query TicketRows($team: String!, $after: String) {
   issues(filter: { team: { key: { eq: $team } }, state: { type: { nin: ["completed", "canceled"] } } }, first: 100, after: $after) {
@@ -214,6 +215,8 @@ export default defineToolkit({
   settings: [],
   secrets: [{ id: TOKEN, label: "Linear API key" }],
   tools: {
+    comment: postComment,
+    move,
     rows: {
       says: "A Linear team's open tickets as plan rows: identifier, title, state, project, the open tickets that block it, and how many follow-ups deep Tend filed it.",
       input: { team: { type: "string", description: "The Linear team's key, such as GAR." } },
@@ -247,7 +250,8 @@ export default defineToolkit({
     },
   },
   listens: [],
-  words: {}, publishes: {},
+  words: { ticket: { pattern: TICKET_WORD, read: ticketWord, detail: ticketDetail } },
+  publishes: {},
   base: false,
   supervises: null,
   skills: [],

@@ -53,6 +53,7 @@ const CLOSED: Opened = { kind: "closed" }
 const NOTHING_LISTED = "Nothing is listed yet."
 
 export type ListItems = {
+  readonly actions: ReactNode
   readonly label: string
   readonly titledBy: string
   readonly shows: readonly (readonly string[])[]
@@ -66,7 +67,7 @@ export type ListItems = {
   readonly save: (own: readonly Json[]) => Promise<Notice | null>
 }
 
-export function ListRows({ label, titledBy, shows, starts, fields, offers, items, isOwn, words, write, save }: ListItems) {
+export function ListRows({ actions, label, titledBy, shows, starts, fields, offers, items, isOwn, words, write, save }: ListItems) {
   const [opened, setOpened] = useState<Opened>(CLOSED)
   const { root, backTo } = useFocusBack()
   const own = items.filter((item) => isOwn(item.from)).map((item) => item.value)
@@ -89,13 +90,16 @@ export function ListRows({ label, titledBy, shows, starts, fields, offers, items
         name={label}
         mark={null}
         head={
-          opened.kind === "adding" ? null : (
-            <Opener name="add">
-              <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>
-                Add
-              </Press>
-            </Opener>
-          )
+          <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+            {opened.kind === "adding" ? null : (
+              <Opener name="add">
+                <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>
+                  Add
+                </Press>
+              </Opener>
+            )}
+            {actions}
+          </div>
         }
         rows={items.map((item, at) =>
           opened.kind === "editing" && opened.at === at ? (

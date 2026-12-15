@@ -1,7 +1,7 @@
 import "./design-system.css"
 import "@xterm/xterm/css/xterm.css"
 
-import { StrictMode, useEffect, type ReactElement } from "react"
+import { lazy, Suspense, StrictMode, useEffect, type ReactElement } from "react"
 import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 
@@ -26,6 +26,8 @@ import { storedOver, type Stored } from "./stored/stored"
 import { reportActivity } from "./asks/activity"
 import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts"
 import { GardenApp } from "./garden-app"
+import { Press } from "./kit/primitives"
+import { FirstWindow } from "./first-home"
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
 import { devPhoneShell } from "./phone/dev-shell"
 import { PAIRING_KEY, storageKeep } from "./phone/keep"
@@ -126,7 +128,7 @@ const focus: WindowFocus = {
 }
 
 function Activity({ client, kind }: { readonly client: Client; readonly kind: "window" | "phone" }) {
-  useEffect(() => reportActivity(window, clock, () => document.visibilityState === "visible" && document.hasFocus(), () => {
+  useEffect(() => reportActivity(window, clock, () => document.visibilityState === "visible" && document.hasFocus() && !document.querySelector("[data-practice]"), () => {
     void client.call("person.activity", { kind }).catch((error: unknown) => console.error("Could not report activity", error))
   }), [client, kind])
   return null
@@ -190,10 +192,22 @@ const overlayShellWhile = (shell: Shell, signal: AbortSignal): OverlayShell => (
 
 const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
-const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, starts: StartNotes, updates: UpdatesPort | null, overlay: OverlaySwitch | null, reach: GardenReach, screens: Screens) => (
-  <>
+const Tour = lazy(() => import("./tour"))
+
+const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, starts: StartNotes, updates: UpdatesPort | null, overlay: OverlaySwitch | null, reach: GardenReach, screens: Screens) => {
+  const ports = { clock, every, appearance, leaves, scroll, visibility, screens, platform }
+  const Practice = ({ onReturn }: { readonly onReturn: () => void }) => (
+    <Suspense fallback={<div className="flex h-full flex-col items-center justify-center gap-3">
+      <div role="status">Opening the tour…</div>
+      <Press kind="quiet" icon="left" onClick={onReturn}>Return to Tend</Press>
+    </div>}>
+      <Tour ports={ports} onReturn={onReturn} />
+    </Suspense>
+  )
+  return <>
     <Activity client={bindings.client} kind={reach.settings.kind === "own" ? "phone" : "window"} />
     <GardenApp
+      practice={Practice}
       stashes={stashes}
       stored={storedOf(bindings.client)}
       starts={starts}
@@ -218,7 +232,7 @@ const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, s
       platform={platform}
     />
   </>
-)
+}
 
 const isHotLink = (hot: unknown): hot is HotLink => typeof hot === "object" && hot !== null && "send" in hot && typeof hot.send === "function" && "on" in hot && typeof hot.on === "function"
 
@@ -241,7 +255,8 @@ const machinePainted = (): void => paintedOn.paint(paintedOn.machineDark() ? "da
 const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const bindings = bindingsOf(shell, browserBindings(pageClient()), (why) => console.error(why))
   const commands = shell === null ? null : shellCommandsIn(window)
-  const main = shell !== null && boardOfQuery(window.location.search) === null
+  const primary = boardOfQuery(window.location.search) === null
+  const main = shell !== null && primary
   const updates = commands === null || !main ? null : updatesPortOf(commands)
   machinePainted()
   startDrawn(
@@ -258,7 +273,11 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
       const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellWhile(shell, signal), onShown: (shown) => heldWhile(signal, () => shownIn(window, WINDOW_SHOWN)(shown)) })
       return { appearance, overlay, starts: await startsKept }
     },
-    ({ appearance, overlay, starts }) => garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, starts, updates, overlay, reach, screensUnder(litIn(shell))),
+    ({ appearance, overlay, starts }) => (
+      <FirstWindow.Provider value={primary ? "main" : "board"}>
+        {garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, starts, updates, overlay, reach, screensUnder(litIn(shell)))}
+      </FirstWindow.Provider>
+    ),
   )
 }
 

@@ -1,7 +1,7 @@
-import { decodeWith, DIALING_MACHINE, placeWordsOf, PROCEDURES, type Decoder, type Hand, type Json, type Pressed, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, DIALING_MACHINE, isRecord, placeWordsOf, PROCEDURES, type Decoder, type Hand, type Json, type Pressed, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
-import { farLink, type Link, type LinkCredential, type ListedAt, type Served } from "../link/index"
+import { farLink, type Answer, type Link, type LinkCredential, type ListedAt, type Served } from "../link/index"
 import type { Report } from "../scope/task"
 import { ASKED, doorOf, type Caller, type Handler, type Made } from "../serve/index"
 import type { Claim } from "../state/index"
@@ -17,6 +17,8 @@ const failed = (why: string): Answered => Promise.resolve({ kind: "failed", why 
 export const callerOf = (by: Hand, made: Made, claim: Claim | null): Caller => (by.kind === "person" ? { kind: "app", made, claim } : { kind: "runtime", hand: by, made, claim })
 
 const RELAYED_ONLY: Readonly<Record<string, (from: MachineId) => string>> = {
+  "words.open": (from) => `${from} tried to open a card outside the person's window`,
+  "words.press": (from) => `${from} sent a card action outside the person's window, so nothing was pressed`,
   "boards.press": (from) => `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed`,
   "gardens.press": (from) => `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was told`,
   "tendies.stopMove": (from) => `${from} sent a stop of Home's move in the person's hand, and a stop is the person's only when the machine they sit at relays it from their window: nothing was stopped`,
@@ -39,13 +41,18 @@ const unbelieved = (by: Hand, from: MachineId, runsOn: RunsOn): string | null =>
   return others.length === 0 ? null : `${from} spoke in the hand of ${by.tendy}, which runs on ${others.join(" and ")}: a Tendy's hand is believed only from the machine that hosts it`
 }
 
-const answering = async (handler: Handler, as: Caller, input: Json, signal: AbortSignal): Answered => {
+const answering = async (handler: Handler, as: Caller, input: Json, signal: AbortSignal): Promise<Answer> => {
   const read = decodeWith(PROCEDURES[handler.name].input as Decoder<unknown>, input)
   if (read.kind === "refused") return { kind: "failed", why: `${handler.name} was sent something it does not read: ${read.why}` }
   return { kind: "answered", value: (await handler.run(read.value, as, signal)) as unknown as Json }
 }
 
 const isKept = (name: ProcedureName): boolean => PROCEDURES[name].silent === "kept"
+
+const readsLocalSnapshot = (name: ProcedureName, by: Hand, input: Json, from: MachineId, here: MachineId): boolean => {
+  if (from !== DIALING_MACHINE || here === DIALING_MACHINE || !isRecord(input) || input.machine !== here) return false
+  return (name === "daemon.report" && by.kind === "person") || (name === "files.given" && by.kind === "tend")
+}
 
 export type ListedHere = {
   readonly machine: MachineId
@@ -71,7 +78,7 @@ export const farServed = (procedures: Readonly<Record<string, Procedure>>, socke
     if (door.kind === "closed") return failed(door.why)
     const relayed = unrelayed(by, procedure, from)
     if (relayed !== null) return failed(relayed)
-    if (!(await listed.caughtUp(from, sent, signal))) return failed(unreadWords(listed.machine, from))
+    if (!readsLocalSnapshot(door.handler.name, by, input, from, listed.machine) && !(await listed.caughtUp(from, sent, signal))) return failed(unreadWords(listed.machine, from))
     const doubted = unbelieved(by, from, runsOn)
     if (doubted !== null) return failed(doubted)
     const { handler } = door

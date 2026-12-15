@@ -23,7 +23,7 @@ const counted = (writer: Writer): { readonly writer: Writer; writes(): number } 
   }
 }
 
-const everyone = (): boolean => true
+const everyone = () => ({ has: () => true })
 
 const flushed = async (writer: Writer): Promise<void> => {
   await writer.commit(() => new Map())
@@ -89,12 +89,40 @@ describe("recent call tail bounds and persistence", () => {
     const staying = TendyId.spelled("t-staying")
     const leaving = TendyId.spelled("t-leaving")
     const listed = new Set([staying, leaving])
-    const calls = openRecentCalls(opened.writer, faked.clock, (tendy) => listed.has(tendy), () => {})
+    const calls = openRecentCalls(opened.writer, faked.clock, () => listed, () => {})
     calls.record(staying, { call: "echo.say", at: nowAt(faked.clock), outcome: { kind: "done" } })
     calls.record(leaving, { call: "echo.say", at: nowAt(faked.clock), outcome: { kind: "done" } })
     listed.delete(leaving)
     await calls.end()
     expect([(opened.writer.doc().part(RECENT_CALLS) as readonly { readonly tendy: string }[]).map((one) => one.tendy), calls.of(leaving)]).toEqual([[staying], []])
+    await opened.writer.close()
+  })
+
+  test("each timed write checks all tails against one current roster, even when only one Tendy called again", async () => {
+    const faked = fakeWorld(FAKE_START)
+    const opened = await openWriter(faked.world, "/state", "calls timed roster test")
+    if (opened.kind !== "opened") throw new Error(opened.kind)
+    const staying = TendyId.spelled("t-staying")
+    const leaving = TendyId.spelled("t-leaving")
+    let listed = new Set([staying, leaving])
+    let snapshots = 0
+    const calls = openRecentCalls(opened.writer, faked.clock, () => {
+      snapshots += 1
+      return listed
+    }, () => {})
+    const record = (id: TendyId) => calls.record(id, { call: "echo.say", at: nowAt(faked.world.clock), outcome: { kind: "done" } })
+    record(staying)
+    record(leaving)
+    expect(snapshots).toBe(0)
+    faked.clock.advance(CALLS_WRITTEN_EVERY_MS)
+    await flushed(opened.writer)
+    expect([snapshots, calls.of(staying).length, calls.of(leaving).length]).toEqual([1, 1, 1])
+    record(staying)
+    listed = new Set([staying])
+    faked.clock.advance(CALLS_WRITTEN_EVERY_MS)
+    await flushed(opened.writer)
+    expect([snapshots, calls.of(staying).length, calls.of(leaving).length]).toEqual([2, 2, 0])
+    expect(opened.writer.doc().part(RECENT_CALLS)).toEqual([{ tendy: staying, calls: calls.of(staying) }] as unknown as Json)
     await opened.writer.close()
   })
 

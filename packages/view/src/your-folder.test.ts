@@ -32,7 +32,7 @@ describe("your folder, as the settings page says it", () => {
       words: "Loaded, but your tsconfig.json does not extend ./.tend/sdk/tsconfig.json; and the SDK carried in /code is not this daemon's.",
       lines: [
         { label: "Roles from your folder", names: "lighter" },
-        { label: "Toolkits from your folder", names: "none" },
+        { label: "Toolkits from your folder", names: "none", toolkits: [] },
       ],
     })
   })
@@ -46,11 +46,11 @@ describe("your folder, as the settings page says it", () => {
     expect([yourFolderView(reading).lines, yourPluginsView(reading), yourPluginsView({ kind: "reading" })]).toEqual([
       [
         { label: "Roles from your folder", names: "none" },
-        { label: "Toolkits from your folder", names: "Reviewers, Lamp" },
+        { label: "Toolkits from your folder", names: "Reviewers, Lamp", toolkits: ["Reviewers", "Lamp"] },
       ],
       [
-        { name: "Reviewers", label: "Reviewers 0.1.0", names: "From https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789, as it was placed." },
-        { name: "Lamps", label: "Lamps 1.0.0", names: "From the folder /Users/someone/lamps, and changed by hand since it was placed." },
+        { name: "Reviewers", state: "as-placed", source: plugins[0]!.from, label: "Reviewers 0.1.0", names: "From https://example.com/someone/garden-tools.git, its folder tests/own, at commit 0123456789, as it was placed." },
+        { name: "Lamps", state: "changed", source: plugins[1]!.from, label: "Lamps 1.0.0", names: "From the folder /Users/someone/lamps, and changed by hand since it was placed." },
       ],
       [],
     ] as never)
@@ -63,7 +63,7 @@ describe("your folder, as the settings page says it", () => {
         words: "Loaded.",
         lines: [
           { label: "Roles from your folder", names: "greeter, lighter" },
-          { label: "Toolkits from your folder", names: "none" },
+          { label: "Toolkits from your folder", names: "none", toolkits: [] },
         ],
       },
       { tone: "quiet", words: "Loaded, and it holds no toolkit or role yet.", lines: [] },
@@ -79,7 +79,7 @@ describe("your folder, as the settings page says it", () => {
         words: `Refused: ${why}`,
         lines: [
           { label: "Roles still running from your folder", names: "lighter" },
-          { label: "Toolkits still running from your folder", names: "Lamp" },
+          { label: "Toolkits still running from your folder", names: "Lamp", toolkits: ["Lamp"] },
           { label: "Still running from Tend itself", names: "1 role and 2 toolkits" },
         ],
       },
@@ -104,7 +104,7 @@ describe("your folder, as the settings page says it", () => {
     ]).toEqual([
       { tone: "quiet", words: "Nothing is handed from the machine you sit at.", lines: [] },
       { tone: "working", words: "Loading.", lines: [handed] },
-      { tone: "quiet", words: "Loaded.", lines: [handed, { label: "Roles from your folder", names: "lighter" }, { label: "Toolkits from your folder", names: "none" }] },
+      { tone: "quiet", words: "Loaded.", lines: [handed, { label: "Roles from your folder", names: "lighter" }, { label: "Toolkits from your folder", names: "none", toolkits: [] }] },
       { tone: "quiet", words: "Loaded, and it holds no toolkit or role yet.", lines: [handed] },
       { tone: "refused", words: `Refused: ${why}`, lines: [handed, { label: "Still running from Tend itself", names: "1 role and 0 toolkits" }] },
     ])

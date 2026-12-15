@@ -101,7 +101,7 @@ const childrenWrong = (part: Part, props: Readonly<Record<string, unknown>>): re
     .map((placed) => (placed === null ? "holds only parts, so the value put in it is left out" : `holds only ${[part.holds].flat().join(", ")}, so the ${placed.part} put in it is left out`))
 }
 
-type Found = { readonly problem: Problem; readonly spoils: boolean }
+export type Found = { readonly problem: Problem; readonly spoils: boolean; readonly props?: Readonly<Record<string, unknown>> }
 
 const leaves = (problem: Problem): Found => ({ problem, spoils: false })
 
@@ -124,7 +124,7 @@ const walked = (value: unknown, statement: string): readonly Found[] => {
   const here = placed.statement ?? statement
   const part = partNamed(placed.part)
   const own = part === undefined ? [] : foundIn(part, placed.props, (message) => ({ about: "part", statement: here, part: placed.part, message }))
-  return [...own, ...Object.values(placed.props).flatMap((each) => walked(each, here))]
+  return [...own.map((one) => ({ ...one, props: placed.props })), ...Object.values(placed.props).flatMap((each) => walked(each, here))]
 }
 
 const sizeOf = (root: unknown): { readonly parts: number; readonly deepest: number } => {
@@ -168,9 +168,9 @@ const rootOf = (parsed: Parsed): readonly Found[] => {
 
 export type Reading = { readonly problems: readonly Problem[]; readonly drawn: boolean }
 
-const refused = (problem: Problem): Reading => ({ problems: [problem], drawn: false })
+const refused = (problem: Problem): readonly Found[] => [spoils(problem)]
 
-export const readDescription = (text: string, by: Writer): Reading => {
+export const faultsIn = (text: string, by: Writer): readonly Found[] => {
   const depth = depthOf(text)
   if (depth > DEEPEST) return refused(whole(`nests brackets ${depth} deep; a description nests them at most ${DEEPEST} deep`))
   const parsed = LANGUAGE_OF[by].parse(text)
@@ -178,9 +178,15 @@ export const readDescription = (text: string, by: Writer): Reading => {
   const size = sizeOf(parsed.root)
   if (size.parts > MOST_PARTS) return refused(whole(`draws more than ${MOST_PARTS} parts; a description draws at most ${MOST_PARTS}`))
   if (size.deepest > DEEPEST_PARTS) return refused(whole(`nests parts more than ${DEEPEST_PARTS} deep; a description nests them at most ${DEEPEST_PARTS} deep`))
-  const found = [...rootOf(parsed), ...parsed.problems.map(tendsOwn).map(leaves), ...statementsOf(parsed), ...walked(parsed.root, "root")]
-  const problems = new Map(found.map((one) => [JSON.stringify(one.problem), one.problem]))
-  return { problems: [...problems.values()], drawn: !found.some((one) => one.spoils) }
+  return [...rootOf(parsed), ...parsed.problems.map(tendsOwn).map(leaves), ...statementsOf(parsed), ...walked(parsed.root, "root")]
+}
+
+export const distinctProblems = (found: readonly Found[]): readonly Problem[] =>
+  [...new Map(found.map((one) => [JSON.stringify(one.problem), one.problem])).values()]
+
+export const readDescription = (text: string, by: Writer): Reading => {
+  const found = faultsIn(text, by)
+  return { problems: distinctProblems(found), drawn: !found.some((one) => one.spoils) }
 }
 
 export const problemsIn = (text: string): readonly Problem[] => readDescription(text, "garden").problems

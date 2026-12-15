@@ -1,7 +1,7 @@
 import { useRef, useState, type ComponentType } from "react"
 
 import type { AskReply, Json, ProposedRow, ProposedSettings } from "../../../../packages/protocol/src/index"
-import { chose, editsKept, heldTo, NOTHING_CHOSEN, repliesOf, wroteUnder, type Chosen } from "../../../../packages/view/src/asks"
+import { chose, editsKept, heldTo, NOTHING_CHOSEN, repliesOf, tookAside, wroteAside, wroteUnder, type Aside, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, Acts, AskQuestionView, AskView } from "../../../../packages/view/src/index"
 import { useWaitEnds } from "./wait-ends"
 
@@ -32,6 +32,8 @@ const carriedOver = (seen: AskView, ask: AskView, was: readonly Chosen[], at: nu
   return kept === undefined ? NOTHING_CHOSEN : { ...NOTHING_CHOSEN, words: kept.words, underOptions: kept.underOptions }
 }
 
+export type Taken = Exclude<Aside, "none">
+
 export type Hold = (row: ProposedRow, value: Json) => void
 
 export type HeldFrame = "edge" | "boxed"
@@ -50,6 +52,8 @@ export type Answering = {
   readonly write: (at: number, words: string) => void
   readonly writeUnder: (at: number, label: string, words: string) => void
   readonly entered: (at: number, label: string) => void
+  readonly aside: (at: number, taken: Taken) => void
+  readonly writeAside: (at: number, taken: Taken, words: string) => void
   readonly hold: (at: number, row: ProposedRow, value: Json) => void
   readonly send: () => void
   readonly clear: () => void
@@ -105,7 +109,14 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const write = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
   const writeUnder = (at: number, label: string, words: string) => setChosen((was) => was.map((one, index) => (index === at ? wroteUnder(one, label, words) : one)))
   const entered = (at: number, label: string) => (ask.sendsOnPick ? pick(at, label) : send())
+  const aside = (at: number, taken: Taken) => {
+    const next = chosen.map((one, index) => (index === at ? tookAside(one, taken) : one))
+    setChosen(next)
+    const skipped = repliesOf(ask, next)
+    if (ask.sendsOnPick && taken === "skip" && skipped !== null) acting(taken, { kind: "answer", ask: ask.ask, version: ask.version, replies: skipped }, () => setSent(skipped))
+  }
+  const writeAside = (at: number, taken: Taken, words: string) => setChosen((was) => was.map((one, index) => (index === at ? wroteAside(one, taken, words) : one)))
   const hold = (at: number, row: ProposedRow, value: Json) => setChosen((was) => was.map((one, index) => (index === at ? heldTo(one, row, value) : one)))
   const clear = () => acting("clear", ask.clear.act, () => {})
-  return { chosen, pressed, held, replies, sent, choose, pick, answerWith, write, writeUnder, entered, hold, send, clear }
+  return { chosen, pressed, held, replies, sent, choose, pick, answerWith, write, writeUnder, entered, aside, writeAside, hold, send, clear }
 }

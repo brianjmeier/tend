@@ -85,7 +85,7 @@ function Reviewer({ data, now, hosting, reviewer, onOpen }: { readonly data: Dat
 
 export function Reviewers({ data, now, hosting, onOpen }: { readonly data: Data; readonly now: number; readonly hosting: ReadHosting; readonly onOpen: (tendy: TendyId) => void }) {
   const reviewers = data.tendies.filter((tendy) => !isListed(tendy))
-  if (reviewers.length === 0) return <p className="m-0 py-2 text-meta text-muted">{NONE}</p>
+  if (reviewers.length === 0) return <p className="m-0 py-3 text-meta text-muted row-inset">{NONE}</p>
   return (
     <ul className="m-0 flex list-none flex-col p-0">
       {reviewers.map((reviewer) => (

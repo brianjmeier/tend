@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
 import { drawnFrom, drawnPressing } from "../../../../test-support/descriptions/seen"
-import { computedStyleOf, PHONE_LIGHT } from "../../../../test-support/drawn-style"
+import { boxHeightPx, computedStyleOf, DESKTOP_LIGHT, isVisibleIn, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -39,6 +39,24 @@ test("the keyboard cannot leave an open Sheet", () => {
   expect(document.activeElement).toBe(presses[0]!)
   fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true })
   expect(document.activeElement).toBe(presses[presses.length - 1]!)
+})
+
+test("a Sheet's name is its heading, and on a phone it rises from the bottom edge as a sheet with a large Close and no Esc hint", () => {
+  const view = drawnFrom(SHEET)
+  const sheet = view.getByRole("dialog", { name: "Opened in place, in Billing rewrite" })
+  const close = within(sheet).getByRole("button", { name: "Close" })
+  const esc = sheet.querySelector("kbd")!
+  const onPhone = computedStyleOf(sheet, PHONE_LIGHT)
+  expect(within(sheet).getByRole("heading", { level: 2, name: "Opened in place, in Billing rewrite" })).toBeTruthy()
+  expect([onPhone.get("margin-top"), onPhone.get("border-bottom-left-radius"), onPhone.get("max-width"), onPhone.get("padding-bottom")]).toEqual(["auto", "0", "none", "var(--safe-area-inset-bottom)"])
+  expect([boxHeightPx(close, PHONE_LIGHT) >= 44, isVisibleIn(esc, PHONE_LIGHT), isVisibleIn(esc, DESKTOP_LIGHT)]).toEqual([true, false, true])
+})
+
+test("on the desktop a Sheet stays a centred card, its name quiet above what it holds", () => {
+  const view = drawnFrom(SHEET)
+  const sheet = view.getByRole("dialog")
+  const onDesktop = computedStyleOf(sheet, DESKTOP_LIGHT)
+  expect([onDesktop.get("margin"), onDesktop.get("max-width"), onDesktop.has("border-bottom-left-radius")]).toEqual(["auto", "800px", false])
 })
 
 test("a Sheet balances its name and heading lines so no orphan word is left alone", () => {

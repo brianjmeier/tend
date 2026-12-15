@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import type { ListedSetting, TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME } from "../../../../packages/view/src/index"
 import { machineHeadingOf, THIS_MACHINE_WORDS } from "../../../../packages/view/src/machines"
 import type { Offered } from "../../../../packages/view/src/offered"
-import type { PaletteRow, PaletteSection, PaletteSetting, PaletteView } from "../../../../packages/view/src/palette"
+import { EVERY_SETTING, withDeviceSettings, type DeviceSettings, type PaletteRow, type PaletteSection, type PaletteSetting, type PaletteView } from "../../../../packages/view/src/palette"
 import { labelParts, searchScorer, type LabelPart } from "../../../../packages/view/src/search-match"
 import type { Layout } from "../screen/screen"
 import type { IconName } from "../kit/icons"
-import { Palette } from "../kit/palette"
+import { ReachContext } from "../kit/offered"
+import { LabelText, Palette } from "../kit/palette"
+import { facedKey, facedParts } from "../shell/key-face"
 import { Kbd } from "../kit/primitives"
 import { usePointerMoves } from "../kit/use-pointer-moves"
 import { outcomeOf } from "../outcome"
@@ -28,10 +30,11 @@ const PANE_ONLY: ReadonlySet<ShellCommand["kind"]> = new Set(["split", "new-tab"
 
 const ACTIONS_ONLY = ">"
 
-export type ShellRowScope = { readonly layout?: Layout; readonly offered?: Offered }
+export type ShellRowScope = { readonly layout?: Layout; readonly offered?: Offered; readonly draftingGarden?: boolean | undefined }
 
 const allowedCommand = (command: ShellCommand, scope: ShellRowScope): boolean => {
   if (!OFFERED.has(command.kind)) return false
+  if (scope.draftingGarden && !["split", "sidebar", "settings", "start", "close-tab", "out"].includes(command.kind)) return false
   if (command.kind === "composer" && command.command.kind === "mark") return false
   if (scope.layout !== undefined && scope.layout !== "panes" && PANE_ONLY.has(command.kind)) return false
   if (scope.offered !== undefined) {
@@ -123,9 +126,16 @@ export const useSettingsWhileOpen = (client: Client, home: TendyId, open: boolea
   return settings
 }
 
+const useDeviceSettings = (): DeviceSettings => {
+  const reach = useContext(ReachContext)
+  if (reach === null || reach.settings.kind === "every") return EVERY_SETTING
+  return { kind: "own", title: reach.settings.phone.words.title, native: reach.native.kind === "native" }
+}
+
 type Entry = { readonly kind: "row"; readonly row: PaletteRow } | { readonly kind: "command"; readonly row: CommandRow }
 
 export function JumpPalette({
+  draftingGarden,
   platform,
   layout,
   offered,
@@ -136,6 +146,7 @@ export function JumpPalette({
   onCommand,
   onClose,
 }: {
+  readonly draftingGarden?: boolean
   readonly platform: Platform
   readonly layout?: Layout
   readonly offered?: Offered
@@ -152,9 +163,10 @@ export function JumpPalette({
   const pointer = usePointerMoves()
   const reveal = useRef<string | null>(null)
   const revealedQuery = useRef(query)
-  const ordered = useOrderWhileOpen(view.sections, query)
+  const device = useDeviceSettings()
+  const ordered = useOrderWhileOpen(withDeviceSettings(view, query, device).sections, query)
   const actions = new Set(ordered.flatMap((section) => section.rows.map((row) => row.label)))
-  const commands = shellRows(query, { layout, offered }).filter((row) => !actions.has(row.label))
+  const commands = shellRows(query, { layout, offered, draftingGarden }).filter((row) => !actions.has(row.label))
   const flat: readonly Entry[] = [...ordered.flatMap((section) => section.rows.map((row): Entry => ({ kind: "row", row }))), ...commands.map((row): Entry => ({ kind: "command", row }))]
   const found = cursor === null ? -1 : flat.findIndex((entry) => entry.row.id === cursor)
   const selected = flat.length === 0 ? -1 : Math.max(found, 0)
@@ -202,7 +214,7 @@ export function JumpPalette({
       rows: section.rows.map((row) => ({
         id: optionId(row.id),
         icon: row.icon,
-        parts: row.parts,
+        label: <LabelText parts={row.parts} />,
         sub: row.sub,
         keys: null,
         depth: 0,
@@ -217,9 +229,9 @@ export function JumpPalette({
       rows: commands.map((row) => ({
         id: optionId(row.id),
         icon: commandIcon(row.command),
-        parts: row.parts,
+        label: facedParts(row.label, row.parts),
         sub: "",
-        keys: row.keys,
+        keys: facedKey(row.keys),
         depth: 0,
         disabled: false,
         selected: row.id === selectedId,

@@ -73,8 +73,10 @@ const holderWith = (lines: readonly string[], name: string): string | null => {
 }
 
 const withoutListed = (line: string, name: string): string => {
-  const after = line.replace(new RegExp(`,\\s*${name}(?=\\s*[,\\]])`), "")
-  return after === line ? line.replace(new RegExp(`(?<=\\[)\\s*${name}\\s*(,\\s*)?`), "") : after
+  const quoted = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g
+  const later = new RegExp(`,\\s*${name}(?=\\s*[,\\]])`, "g")
+  const first = new RegExp(`(?<=\\[)\\s*${name}(?=\\s*[,\\]])\\s*(,\\s*)?`, "g")
+  return line.split(quoted).map((piece, at) => (at % 2 === 1 ? piece : piece.replace(later, "").replace(first, ""))).join("")
 }
 
 const refusedWith = (why: string): Statements => ({ kind: "refused", answer: refused("invalid", why) })
@@ -114,7 +116,7 @@ const statementsFor = (kept: string, describing: Describing, describer: Describe
 }
 
 export type Merged =
-  | { readonly kind: "described"; readonly text: string; readonly kit: number; readonly statements: readonly string[]; readonly dropped: readonly string[] }
+  | { readonly kind: "described"; readonly text: string; readonly kit: number; readonly statements: readonly string[]; readonly dropped: readonly string[]; readonly remaining?: readonly string[] }
   | { readonly kind: "refused"; readonly reasons: readonly string[] }
 
 export type Sets = "words" | "one of" | "whole number" | "on or off" | "list" | "said"
@@ -160,7 +162,7 @@ const tendiesChecked = (merged: Merged, describer: Describer, tendies: TendiesKe
 
 export const describedAnswer = (merged: Merged): Answer =>
   merged.kind === "described"
-    ? doneAll({ statements: [...merged.statements], dropped: [...merged.dropped] })
+    ? doneAll({ statements: [...merged.statements], dropped: [...merged.dropped], ...(merged.remaining ? { remaining: [...merged.remaining] } : {}) })
     : refused("invalid", `The description was refused, so nothing was kept and your garden still shows what it did: ${merged.reasons.join("; ")}.`)
 
 export type DescribedBy = { readonly answer: Answer; readonly described: Described | null }

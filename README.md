@@ -9,6 +9,21 @@ This alpha source snapshot targets Apple silicon Macs with an optional
 linked Linux machine. The phone client pairs with the daemon. Mobile build
 commands in this tree target development and testing.
 
+## First run
+
+Choose an agent program for Home. After setup you can try the practice
+garden or skip it. Reopen the tour in Settings under Look and keys.
+The practice garden uses sample data and does not send messages to your
+agents or change your repositories.
+
+[Computer Use on Mac](docs/computer-use.md) is optional and off by default
+for every shipped role. Read the permission notes before enabling it.
+A Tendy on a linked machine can operate the Mac through the same toolkit.
+
+Tend includes built-in roles and toolkits in each build. In Settings,
+**Ask Home** lets you review a request for help with a personal toolkit
+before sending it. Updating the app leaves your local edits in place.
+
 ## Explore the code
 
 - [The daemon](apps/daemon) holds state and runs the tools.
@@ -30,6 +45,7 @@ bun run check-types
 bun run check-deps
 bun run test
 bun run test:shell
+bun run test:computer
 bun run test:seal
 ```
 

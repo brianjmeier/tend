@@ -13,7 +13,7 @@ import { renderOnTheMac } from "../../test-support/reach"
 import { fakeMeasure, type FakeMeasure } from "../../test-support/measure"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/timers"
-import { FallbackMaps, mapRolesOf, type KeptMap, type MapOffers } from "./fallbacks"
+import { FallbackMaps, FallbackView, mapRolesOf, type KeptMap, type MapOffers } from "./fallbacks"
 
 afterEach(cleanup)
 
@@ -188,6 +188,64 @@ const reasons = (row: HTMLElement, name: string): readonly string[] => [...card(
 const IN_ROW = { ...DAILY, cards: DAILY.cards.map((one, at) => ({ ...one, at: { x: at * 240, y: 0 } })) }
 
 const freeAgain = (row: HTMLElement): readonly string[] => [...row.querySelectorAll("[data-free-again]")].map((one) => one.textContent!)
+
+const showDailyMap = () => press(within(mapRow("accounts", "daily")).getByRole("button", { name: "Show map for daily" }))
+
+describe("a straight fallback sequence", () => {
+  const ordered = async (value: unknown, wide: number) => {
+    const writes: Writes = []
+    renderOnTheMac(
+      <TimersContext.Provider value={manualClock(0)}>
+        <FallbackView.Provider value="order">
+          <FallbackMaps was={null} maps={kept(value)} offers={OFFERS} picker={pickerHost(heldRecents([], []), NEVER_ASKED)} measure={sized({ ...AS_ESTIMATED, wide })} write={async (own) => {
+            writes.push(own)
+            return null
+          }} />
+        </FallbackView.Provider>
+      </TimersContext.Provider>,
+    )
+    await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
+    return { writes }
+  }
+
+  test("shows the path from the start even with the cards stored out of order, without moving them", async () => {
+    const { writes } = await ordered({ ...DAILY, cards: [...DAILY.cards].reverse() }, 900)
+    const row = mapRow("accounts", "daily")
+    expect(cards(row)).toEqual([`Starts here: ${A}`, B, C, D])
+    expect(row.querySelector("[data-canvas]")).toBeNull()
+    expect(row.querySelectorAll('[data-line-press] [data-glyph="right"]').length).toBe(3)
+    await press(within(row).getByRole("button", { name: /weekly limit, from claude · account north/ }))
+    expect(within(row).getByRole("group", { name: `The line from ${A} to ${B}` })).toBeDefined()
+    await showDailyMap()
+    expect(row.querySelectorAll("[data-canvas] [data-grip]").length).toBe(4)
+    await press(within(row).getByRole("button", { name: "Show order for daily" }))
+    expect(row.querySelector("[data-canvas]")).toBeNull()
+    expect(writes).toEqual([])
+  })
+
+  test("a narrow column stacks the steps and the explicit Map button still reaches every card on the canvas", async () => {
+    const { writes } = await ordered(IN_ROW, 300)
+    const row = mapRow("accounts", "daily")
+    expect(row.querySelectorAll('[data-line-press] [data-glyph="down"]').length).toBe(3)
+    await showDailyMap()
+    expect(row.querySelectorAll("[data-canvas-scroll] [data-grip]").length).toBe(4)
+    expect(writes).toEqual([])
+  })
+
+  test("branches, cycles and missing links stay on the full map", async () => {
+    for (const lines of [
+      [...DAILY.lines.slice(0, 2), { from: "a", to: "c", on: "budget" }, DAILY.lines[3]],
+      [...DAILY.lines, { from: "d", to: "a", on: "weekly" }],
+      DAILY.lines.slice(0, 3),
+    ]) {
+      await ordered({ ...DAILY, lines }, 900)
+      const row = mapRow("accounts", "daily")
+      expect(row.querySelectorAll("[data-canvas] [data-card-at]").length).toBe(4)
+      expect(within(row).queryByRole("button", { name: "Show map for daily" })).toBeNull()
+      cleanup()
+    }
+  })
+})
 
 describe("the fallback editor hosted on its own", () => {
   test("lists Accounts maps and Models maps, each headed by what it applies to alone, and ends on one press to add a map of each kind", async () => {

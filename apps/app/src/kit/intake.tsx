@@ -120,11 +120,13 @@ export function IntakeOneLine({ value, placeholder, onInput }: { readonly value:
 const ITEM = "flex h-7 w-full items-center gap-4 rounded-row px-[10px] text-left text-ui text-ink cursor-pointer outline-none data-highlighted:bg-hover"
 
 export function IntakeChoice<Value extends string>({
+  label,
   value,
   icon,
   options,
   onChoose,
 }: {
+  readonly label: string | null
   readonly value: string
   readonly icon: IconName
   readonly options: readonly Choice<Value>[]
@@ -133,13 +135,13 @@ export function IntakeChoice<Value extends string>({
   const [open, setOpen] = useState(false)
   return (
     <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false}>
-      <BaseMenu.Trigger type="button" className={cx(pressClass("quiet"), "w-full max-w-full", FOCUS_RING)}>
+      <BaseMenu.Trigger type="button" aria-label={label === null ? undefined : `${label}: ${value}`} title={value} className={cx(pressClass("quiet"), "w-full max-w-full", FOCUS_RING)}>
         <Icon name={icon} size={14} />
         <span className="truncate">{value}</span>
       </BaseMenu.Trigger>
       <BaseMenu.Portal>
         <BaseMenu.Positioner side="bottom" align="start" sideOffset={4} className="z-[var(--z-dialog)]">
-          <BaseMenu.Popup aria-label={value} className="rounded-menu bg-surface p-1 shadow-pop outline-none" style={{ width: 220 }}>
+          <BaseMenu.Popup aria-label={value} className="max-h-[min(360px,var(--available-height))] w-[220px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-menu bg-surface p-1 shadow-pop outline-none">
             {options.map((option) => (
               <BaseMenu.Item key={option.value} title={option.label} onClick={() => onChoose(option.value)} className={ITEM}>
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>

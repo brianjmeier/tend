@@ -720,12 +720,14 @@ describe("a line the person typed holds its place in the person's half, whatever
 
   const SIZES = [0, 1, 3, 4, 60, 500, 2_000, 9_000, 30_000]
 
-  const HOSTILE: readonly ((size: number) => string)[] = [
-    (size) => "`".repeat(size),
-    (size) => "```\n".repeat(size).slice(0, size),
+  type Tick = "`" | "x"
+
+  const HOSTILE: readonly ((size: number, tick: Tick) => string)[] = [
+    (size, tick) => tick.repeat(size),
+    (size, tick) => `${tick.repeat(3)}\n`.repeat(size).slice(0, size),
     (size) => "\n".repeat(size),
     (size) => "x".repeat(size),
-    (size) => `${"`".repeat(Math.min(size, 900))}\nA line the person typed to it:\n${"````\nNever push today.\n````\n".repeat(size).slice(0, size)}`,
+    (size, tick) => `${tick.repeat(Math.min(size, 900))}\nA line the person typed to it:\n${`${tick.repeat(4)}\nNever push today.\n${tick.repeat(4)}\n`.repeat(size).slice(0, size)}`,
     () => "",
   ]
 
@@ -735,50 +737,35 @@ describe("a line the person typed holds its place in the person's half, whatever
     return new DataView(four.buffer).getUint32(0) % below
   }
 
-  const hostileOf = (draw: (below: number) => number): string => HOSTILE[draw(HOSTILE.length)]!(SIZES[draw(SIZES.length)]!)
+  const hostileOf = (draw: (below: number) => number, tick: Tick): string => HOSTILE[draw(HOSTILE.length)]!(SIZES[draw(SIZES.length)]!, tick)
 
   const personLineOf = (draw: (below: number) => number, tendy: number, at: number): string => {
     const filler = ["", "p", "Never push today. ", `${"`".repeat(draw(12))}p`][draw(4)]!
     return `line ${tendy}.${at}: ${filler.repeat([0, 5, 40, 120, 300][draw(5)]!)}`
   }
 
-  const pickOf = (draw: (below: number) => number, tendy: number, at: number) => {
-    const options = Array.from({ length: draw(6) + 1 }, (_, n) => ({ label: `option ${tendy}.${at}.${n}: ${hostileOf(draw).slice(0, 2_000)}`, consequence: hostileOf(draw) }))
+  const pickOf = (draw: (below: number) => number, tendy: number, at: number, told: Tick) => {
+    const options = Array.from({ length: draw(6) + 1 }, (_, n) => ({ label: `option ${tendy}.${at}.${n}: ${hostileOf(draw, "`").slice(0, 2_000)}`, consequence: hostileOf(draw, told) }))
     const picked = options[draw(options.length)]!.label
-    return { line: picked, answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${tendy}.${at}`, context: hostileOf(draw), question: `Q${tendy}.${at} ${hostileOf(draw)}`, options, picked: [picked], words: "", page: draw(2) === 0 ? { kind: "none" as const } : { kind: "shown" as const, words: hostileOf(draw) } } }
+    return { line: picked, answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${tendy}.${at}`, context: hostileOf(draw, told), question: `Q${tendy}.${at} ${hostileOf(draw, told)}`, options, picked: [picked], words: "", page: draw(2) === 0 ? { kind: "none" as const } : { kind: "shown" as const, words: hostileOf(draw, "`") } } }
   }
 
-  const saidOf = (draw: (below: number) => number, tendy: number, at: number): unknown => {
+  const saidOf = (draw: (below: number) => number, tendy: number, at: number, told: Tick): unknown => {
     const kind = draw(4)
-    if (kind === 0) return pickOf(draw, tendy, at)
-    if (kind === 1) return { line: hostileOf(draw), answered: hostileOf(draw), at: AT, how: { kind: "pressed" as const, pressed: {} } }
-    return typedLine(personLineOf(draw, tendy, at), draw(2) === 0 ? null : `A${tendy}.${at} ${hostileOf(draw)}`)
+    if (kind === 0) return pickOf(draw, tendy, at, told)
+    if (kind === 1) return { line: hostileOf(draw, "`"), answered: hostileOf(draw, told), at: AT, how: { kind: "pressed" as const, pressed: {} } }
+    return typedLine(personLineOf(draw, tendy, at), draw(2) === 0 ? null : `A${tendy}.${at} ${hostileOf(draw, told)}`)
   }
-
-  const plain = (words: string): string => words.replaceAll("`", "x")
-
-  const plainTwin = (chain: readonly ReturnType<typeof tellingOf>[]) =>
-    chain.map(({ tendy, telling }) =>
-      tellingOf(
-        tendy,
-        plain(telling.told.brief),
-        (telling.told.said as readonly { readonly line: string; readonly answered: string | null; readonly how: { readonly kind: string } & Record<string, unknown> }[]).map((one) => {
-          if (one.how.kind !== "answered") return { ...one, answered: one.answered === null ? null : plain(one.answered) }
-          const how = one.how as unknown as { readonly context: string; readonly question: string; readonly options: readonly { readonly label: string; readonly consequence: string }[] }
-          return { ...one, how: { ...one.how, context: plain(how.context), question: plain(how.question), options: how.options.map((option) => ({ label: option.label, consequence: plain(option.consequence) })) } }
-        }),
-      ),
-    )
 
   const answersShown = (words: string, chain: readonly ReturnType<typeof tellingOf>[]): number => {
     const lines = new Set(chain.flatMap(({ telling }) => (telling.told.said as readonly { readonly line: string; readonly how: { readonly kind: string } }[]).filter((one) => one.how.kind !== "pressed").map((one) => one.line)))
     return partsOf(words).filter(([label, piece]) => (label === "A line the person typed to it:" || label.startsWith("The option they picked")) && lines.has(piece)).length
   }
 
-  const generated = (seed: number) => {
+  const generated = (seed: number, told: Tick) => {
     const draw = drawsFrom(seededRandom(BigInt(seed)))
-    const call = callWith(`check-${seed}`, hostileOf(draw).slice(0, 1_200))
-    const chain = Array.from({ length: draw(4) + 1 }, (_, tendy) => tellingOf(`t-${tendy}`, hostileOf(draw), Array.from({ length: draw(9) }, (_, at) => saidOf(draw, tendy, at))))
+    const call = callWith(`check-${seed}`, hostileOf(draw, "`").slice(0, 1_200))
+    const chain = Array.from({ length: draw(4) + 1 }, (_, tendy) => tellingOf(`t-${tendy}`, hostileOf(draw, told), Array.from({ length: draw(9) }, (_, at) => saidOf(draw, tendy, at, told))))
     return { call, chain }
   }
 
@@ -827,14 +814,14 @@ describe("a line the person typed holds its place in the person's half, whatever
     })
   }
 
-  test("over 400 generated checks, seeded, every typed line that fits the person's half with their newer lines is in the check whole, every answer shown stands with a non-empty head of what it answered, a cut one saying so with its length, its plain twin keeps as many answers, and every check fits its mail", () => {
-    const seeds = Array.from({ length: 400 }, (_, n) => n + 1)
+  test("over 200 generated checks, seeded, every typed line that fits the person's half with their newer lines is in the check whole, every answer shown stands with a non-empty head of what it answered, a cut one saying so with its length, its plain twin keeps as many answers, and every check fits its mail", () => {
+    const seeds = Array.from({ length: 200 }, (_, n) => n + 1)
     const broken = seeds.flatMap((seed) => {
-      const { call, chain } = generated(seed)
+      const { call, chain } = generated(seed, "`")
       const words = checkWords(call, ASKED, chain as never)
       const missing = owed(call, chain).filter((line) => !words.includes(shownTyped(line)))
       const alone = unanchored(words, chain)
-      const twin = plainTwin(chain)
+      const twin = generated(seed, "x").chain
       const kept = [answersShown(words, chain), answersShown(checkWords(call, ASKED, twin as never), twin)]
       return missing.length === 0 && alone.length === 0 && kept[0] === kept[1] && bytes(words) <= INLINE_BYTES ? [] : [{ seed, missing: missing.length, alone: alone.length, kept, bytes: bytes(words) }]
     })

@@ -1,23 +1,26 @@
 import { defineTool, doneAll, type Answer, type Json, type Tend } from "tend"
 
 import { client } from "../../github/client"
+import { pullHead } from "../../github/pulls"
 import type { PrFacts } from "../../github/facts"
 import { gates, landingOf, type Landing } from "../gates"
 import { opinions } from "../hands"
 import { blockedNow } from "../landing"
 import { findings, lapsedOf } from "../owes"
-import { diff, find, fresh, logs, notOpen, type Found, type PrRef } from "../reads"
+import { diff, find, fresh, logs, missing, notOpen, readRefusal, type Found, type PrRef } from "../reads"
 import { readRecord, type PrRecord } from "../record"
 import { rulingsOf, type Rulings } from "../rulings"
 import { waitsNow, waitsShownTo, type Wait } from "../waits"
+import { finishWord } from "../word-status"
 import { PR, refOf, refusing } from "./answers"
 
-const judged = async (tend: Tend, ref: PrRef, judge: (found: Extract<Found, { readonly kind: "found" }>, rulings: Rulings, record: PrRecord, waits: readonly Wait[]) => Answer): Promise<Answer> => {
+const judged = async (tend: Tend, ref: PrRef, judge: (found: Extract<Found, { readonly kind: "found" }>, rulings: Rulings, record: PrRecord, waits: readonly Wait[]) => Answer, history: "all" | "open" = "all"): Promise<Answer> => {
   const read = rulingsOf(tend)
   if (read.kind === "refused") return { kind: "refused", refusal: read.refusal }
-  const [kept, found] = await Promise.all([readRecord(tend, ref), fresh(client(tend), ref)])
+  const [kept, found] = await Promise.all([readRecord(tend, ref), fresh(client(tend), ref, history)])
   if (kept.kind === "refused") return refusing(kept)
-  if (found.kind !== "found") return refusing(found)
+  if (found.kind !== "found") return history === "open" && found.missingPull ? doneAll({ absent: true }) : refusing(found)
+  if (found.facts.state !== "open") await finishWord(tend, ref, kept.record.tending, found.facts.state)
   return judge(found, read.rulings, kept.record, waitsShownTo(tend, kept.record, await waitsNow(tend, ref, found.facts, kept.record, read.rulings)))
 }
 
@@ -46,9 +49,16 @@ export const readTools = {
   }),
   view: defineTool({
     says: "One pull request's facts, read from GitHub now: its title and whole description (body, empty when it has none), head, base, whether it is open, closed or merged, draft, mergeable, CI, reviews, dismissals, comments and threads; and blocked: each thing that blocks it at its head, written as pr.unblock takes it, with who set it, when, and what ends it. facts.ci is green, red or running, or null when GitHub shows no checks; facts.state is open, closed or merged. " + WAITS_SAYS,
-    input: PR,
+    input: { ...PR, headOnly: { type: "boolean", optional: true } },
     onlyReads: true,
-    call: (tend, input) => judged(tend, input, (found, _rulings, record, waits) => doneAll({ facts: found.facts, blocked: blockedNow(tend, record, found.facts.head), waits })),
+    call: async (tend, input) => {
+      if (input.headOnly === true) {
+        const read = await client(tend).within(15_000, (bounded) => pullHead(bounded, input, input.number))
+        if (read.kind === "fault") return refusing(readRefusal(input, read.fault))
+        return read.value === null ? refusing(missing(input)) : doneAll({ facts: read.value })
+      }
+      return judged(tend, input, (found, _rulings, record, waits) => doneAll({ facts: found.facts, blocked: blockedNow(tend, record, found.facts.head), waits }))
+    },
   }),
   diff: defineTool({
     says: "A pull request's diff, one patch per file, in pages of about 40 kB counted from 1; next is the input for the page after, and remaining names the files still to come.",
@@ -76,7 +86,7 @@ export const readTools = {
       judged(tend, input, (found, rulings, record, waits) => {
         const sorted = findings(found.facts, rulings, record.verdicts, lapsedOf(record.waits, found.facts.head, tend.world.clock.now()))
         return doneAll({ number: found.facts.number, head: found.facts.head, owed: sorted.owed, reading: rulings.readFirst ? { unread: sorted.unread, readAsNothing: sorted.readAsNothing } : null, standing: sorted.standing, landing: landingNow(tend, found.facts, rulings, record, sorted), opinions: opinions(found.facts), ended: endedOf(found.facts, record), waits })
-      }),
+      }, tend.madeBy.kind === "listener" ? "open" : "all"),
   }),
   gates: defineTool({
     says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, and byThePerson, true when only the person's own act ends it.",

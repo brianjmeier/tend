@@ -253,3 +253,6 @@ export const KIT_DRAWN: Readonly<Record<Writer, ReturnType<typeof libraryOf>>> =
   garden: libraryOf(Object.values({ ...DRAWINGS, Card: DrawnNote }).filter((drawing) => !TENDS_OWN.some((part) => part.name === drawing.name))),
   tend: libraryOf(Object.values(DRAWINGS)),
 }
+
+export { CLOSED, bubbleKey } from "./parts/tendy/sizes"
+export { zoomWords } from "./parts/conversation/conversation"

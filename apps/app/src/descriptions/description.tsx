@@ -1,7 +1,8 @@
 import { Renderer } from "@openuidev/react-lang"
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
-import { drawnProblems, pressedIn, problemPieces, problemWords, readDescription, type Piece, type Pressed, type Problem, type Writer } from "../../../../packages/kit/src/index"
+import { drawnProblems, pressedIn, problemsGrouped, problemWords, readDescription, type Piece, type Pressed, type Problem, type Writer } from "../../../../packages/kit/src/index"
+import { Fold } from "../kit/fold"
 import { Icon } from "../kit/icons"
 import { KIT_DRAWN } from "./drawn"
 import { SAID_IN_CONSOLE, troublesOf, TroublesIn } from "./could-not-draw"
@@ -9,7 +10,7 @@ import { DrawnFrom } from "./parts/drawing"
 import type { FoldersOn } from "../kit/folder-picker"
 import { CoveredIn, type Covered } from "./covered"
 import { FrameActsIn, FrameStateIn, OwnFrame, OwnFrameState, type FrameActs, type FrameScreen, type FrameState } from "./frame-state"
-import type { Presses } from "./acts"
+import type { Ask, Presses } from "./acts"
 import { GardensInWords, gardenInView, LiveData, useLive, type Moment } from "./live"
 import { PressesIn, usePresses } from "./presses"
 import { LiveWordsIn, type FindWords } from "../transcript/live-words"
@@ -28,29 +29,50 @@ export type { Done, Pressed, Writer } from "../../../../packages/kit/src/index"
 export { NO_SETTINGS, openedFor, sectionCallsOf, type FirstSection, type SettingsPort } from "./settings-port"
 
 function Laid({ piece }: { readonly piece: Piece }): ReactNode {
-  if (piece.kind === "statement") return <code className="font-mono">{piece.text}</code>
+  if (piece.kind === "statement" || piece.kind === "written") return <code className="font-mono">{piece.text}</code>
   if (piece.kind === "part") return <b className="font-semibold">{piece.text}</b>
   return piece.text
 }
 
+function Pieces({ pieces }: { readonly pieces: readonly Piece[] }) {
+  return pieces.map((piece, at) => <Laid key={at} piece={piece} />)
+}
+
 function Problems({ problems }: { readonly problems: readonly Problem[] }) {
   const id = useId()
-  const shown = [...new Map(problems.map((problem) => [problemWords(problem), problem])).entries()]
+  const grouped = problemsGrouped(problems)
+  const count = grouped.reduce((sum, one) => sum + Math.max(1, one.each.length), 0)
   return (
-    <section data-problems="" aria-labelledby={id} className="flex flex-col gap-1.5 rounded-card border border-line bg-card p-3">
-      <h3 id={id} className="m-0 flex items-center gap-1.5 text-row-title font-semibold text-red">
-        <Icon name="x" size={14} />
-        {shown.length === 1 ? "One thing in this description is not drawn as written" : `${shown.length} things in this description are not drawn as written`}
-      </h3>
-      <ul className="m-0 flex list-disc flex-col gap-1 pl-4">
-        {shown.map(([key, problem]) => (
-          <li key={key} className="text-meta text-ink">
-            {problemPieces(problem).map((piece, at) => (
-              <Laid key={at} piece={piece} />
-            ))}
-          </li>
-        ))}
-      </ul>
+    <section data-problems="" aria-labelledby={id} className="rounded-card border border-line bg-card px-3 py-1.5">
+      <Fold
+        voice="heading"
+        opens={false}
+        className=""
+        marks={{}}
+        summary={
+          <h3 id={id} className="m-0 flex items-center gap-1.5 text-row-title font-semibold text-red">
+            <Icon name="x" size={14} />
+            {count === 1 ? "One thing in this description is not drawn as written" : `${count} things in this description are not drawn as written`}
+          </h3>
+        }
+      >
+        <ul className="m-0 flex max-h-80 list-disc flex-col gap-1 overflow-y-auto pb-1.5 pl-4">
+          {grouped.map((one) => (
+            <li key={JSON.stringify(one.said)} className="text-meta text-ink">
+              <Pieces pieces={one.said} />
+              {one.each.length > 0 ? (
+                <ul className="m-0 mt-1 flex list-[circle] flex-col gap-0.5 pl-4">
+                  {one.each.map((each) => (
+                    <li key={JSON.stringify(each)}>
+                      <Pieces pieces={each} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </Fold>
     </section>
   )
 }
@@ -149,10 +171,12 @@ function LiveWordsHere({ writer, onDo, children }: { readonly writer: Writer; re
   useEffect(() => {
     asking.current = ask
   }, [ask])
+  const stableAsk = useCallback<Ask>(question => asking.current(question), [])
+  const access = useMemo(() => ({ garden, ask: stableAsk }), [garden, stableAsk])
   const find = useMemo((): FindWords | null => (garden === null ? null : (texts) => asking.current({ kind: "findWords", garden, texts })), [garden])
   const draw = useCallback((card: string) => <Description text={card} writer={writer} onDo={onDo} />, [writer, onDo])
   return (
-    <LiveWordsIn find={find} draw={draw}>
+    <LiveWordsIn find={find} draw={draw} access={access}>
       {children}
     </LiveWordsIn>
   )

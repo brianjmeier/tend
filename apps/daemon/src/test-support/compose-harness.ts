@@ -833,6 +833,7 @@ export type Severable = Pair & {
   holdCopiesOut(): void
   copiesOutHeld(): number
   holdListings(): void
+  loseHeldListings(): number
   letListingsGo(): void
   holdCallBacks(): void
   letCallBacksGo(): void
@@ -1050,6 +1051,11 @@ export const linkedPairWith = async (code: string, build: (under: string) => Bui
     },
     holdListings: () => {
       holding.held = true
+    },
+    loseHeldListings: () => {
+      if (holding.waiting.length === 0) return 0
+      holding.held = false
+      return holding.waiting.splice(0).length
     },
     letListingsGo: () => listingsLetGo(holding),
     holdCallBacks: () => {

@@ -290,6 +290,24 @@ describe("review.post is the Reviewer's one way out", () => {
     expect([await first, why(second), received.length]).toEqual([done("received", 1), receivingWords(offered.commit, 1), 1] as never)
   })
 
+  for (const change of ["new head", "new round at the same head"] as const) {
+    test(`a delayed post for the previous assignment cannot finish a ${change}`, async () => {
+      const { g, lead, offered, reviewer, as } = await onChange("seam.receive")
+      const gate = Promise.withResolvers<void>()
+      held.gate = gate.promise
+      const first = posted(as, offered.commit, "approve", [])
+      expect(why(await posted(as, offered.commit, "approve", []))).toBe(receivingWords(offered.commit, 1))
+      const next = change === "new head" ? g.offer(REMOTE) : offered
+      const round = change === "new head" ? 1 : 2
+      await assigned(lead, next, round, "seam.receive")
+      gate.resolve()
+      expect(await first).toEqual(done("received", 1))
+      expect(getTendy(lead.roster(), reviewer)?.owing).toBe("open")
+      expect(await posted(as, next.commit, "approve", [])).toEqual(done("received", round))
+      expect(getTendy(lead.roster(), reviewer)?.owing).toBe("nothing")
+    })
+  }
+
   test("a receipt whose review was not kept holds off a post until it is lost, and then then receives it once more, once", async () => {
     const { g, offered, as } = await onChange("seam.receive")
     g.breakOnce({ keep: "review" }, 1)

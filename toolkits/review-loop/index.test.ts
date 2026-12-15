@@ -1,17 +1,17 @@
 import { describe, expect, test } from "bun:test"
 
-import { actsFor, defineRole, defineToolkit, done, getTendy, stampOf, type Answer, type ResultId, type Json, type Tend, type TendyId } from "tend"
+import { actsFor, defineRole, defineToolkit, done, getTendy, isRecord, stampOf, type Answer, type ResultId, type Json, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import build from "../build/index"
 import github from "../github/index"
-import { answer, detailOf, ends, GRAPHQL, head as pullHead, ok, pull, signedIn, startOf, status, TEND, type Answered } from "../github/fixtures"
+import { answer, detailOf, drive, ends, GRAPHQL, head as pullHead, ok, pull, signedIn, startOf, status, TEND, type Answered } from "../github/fixtures"
 import pr from "../pr/index"
-import { DETAIL_QUERY } from "../github/facts"
+import { PULL_HEAD_QUERY } from "../github/facts"
 import { allSent, graphqlOk } from "../pr/fixtures"
 import { FORKED_PULL } from "../pr/reviewing"
 import review from "../review/index"
-import reviewLoop, { BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_EVERY_MS, FLOW_NAME, githubNoReason, landedLetter, leftOutName, LOOK_MS, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, roundsKey, roundsLetter, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords, waitLoopWords } from "./index"
+import reviewLoop, { BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_EVERY_MS, FLOW_NAME, githubNoReason, landedLetter, leftOutName, LOOK_MS, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, roundsKey, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords, waitLoopWords } from "./index"
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -137,6 +137,44 @@ const firstRound = async (loop: ReturnType<typeof loopGarden>, builder: TendyId,
   return loop.reviewers().at(-1)!
 }
 
+test("a review look reads the head and checks without the pull request conversation or earlier reviews", async () => {
+  const loop = loopGarden()
+  const builder = await loop.start("shelf", "Build the shelf.")
+  await firstRound(loop, builder)
+  const queries = loop.g.world.http.sent().filter((one) => one.url === GRAPHQL).map((one) => JSON.parse(new TextDecoder().decode(one.body)).query as string)
+  const snapshot = queries.find((query) => query.includes("statusCheckRollup"))
+  expect(snapshot).toContain("headRefOid")
+  expect(snapshot).not.toContain("reviewThreads")
+  expect(snapshot).not.toContain("reviews(")
+  expect(snapshot).not.toContain("comments(")
+})
+
+test("a slow review look continues with the next pull instead of spending a minute on the first ones", async () => {
+  const loop = loopGarden()
+  const first = await loop.start("shelf", "Build a shelf.")
+  const next = await loop.start("desk", "Build a desk.")
+  await loop.handIn(first, "Build the shelf")
+  await loop.handIn(next, "Build the desk")
+  for (const builder of [first, next]) {
+    loop.found(builder)
+    loop.shows(builder)
+  }
+  await loop.look()
+  expect(loop.reviewers()).toHaveLength(2)
+  const { g } = loop
+  const numbers = () => g.world.http.sent().filter((one) => one.url === GRAPHQL).map((one) => JSON.parse(new TextDecoder().decode(one.body))).filter((body) => body.query === PULL_HEAD_QUERY).map((body) => body.variables.number as number)
+  const before = numbers().length
+  g.world.http.respondNever("POST", GRAPHQL)
+  await g.advance(LOOK_MS)
+  const { waited } = await drive(g, g.acted(), 500, 35_000)
+  expect(numbers().slice(before)).toEqual([1])
+  loop.shows(next)
+  loop.shows(first)
+  await g.advance(LOOK_MS - waited)
+  await g.acted()
+  expect(numbers().slice(before)).toEqual([1, 2, 1])
+})
+
 const changesAsked = async (loop: ReturnType<typeof loopGarden>, builder: TendyId, reviewer: TendyId): Promise<void> => {
   await loop.post(reviewer, builder, "changes")
   loop.shows(builder)
@@ -221,27 +259,223 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     ] as never)
   })
 
-  test("changes asked: the findings go to the same Builder, whose build round counts them, and the same Reviewer reviews the next head; the third hand-in is assigned and asks nothing; the fourth is not assigned, one ask stands on the head and the head is told once; a fifth raises none", async () => {
+  const handedInAgain = async () => {
     const loop = loopGarden()
-    const { g, entry, start, reviewers, asked, toHead, reviewedRound, heads } = loop
+    const built = await loop.start("shelf", "Build the shelf.")
+    const reviewer = await firstRound(loop, built)
+    for (const change of ["Keep the lid on", "Keep the lid shut", "Keep the lid tight"]) {
+      await changesAsked(loop, built, reviewer)
+      expect(mailedTo(loop, built).at(-1)).toContain("src/shelf.ts:4: It drops the lid.")
+      await nextRound(loop, built, change)
+      expect(String(loop.g.standsAt(reviewer))).toBe(loop.heads.get(built)!)
+    }
+    return { loop, built, reviewer }
+  }
+
+  test("on the fourth hand-in the same Reviewer steps back with the brief and previous findings, and can approve without a person", async () => {
+    const { loop, built, reviewer } = await handedInAgain()
+    const { g, reviewers, toHead, entry, post, shows, look, standOf, flow, readies } = loop
+    expect(reviewers()).toEqual([reviewer])
+    const brief = mailedTo(loop, reviewer).at(-1)!
+    expect(brief).toContain("Step back")
+    expect(brief).toContain("Build the shelf.")
+    expect(brief).toContain("src/shelf.ts:4: It drops the lid.")
+    expect(standOf(await flow(), "shelf")?.slice(0, 2)).toEqual(["in review", "round 4 · step back"])
+    expect(g.record().asks).toHaveLength(0)
+    expect(toHead()).toEqual([])
+    expect(String(entry(built)?.role)).toBe("builder")
+    expect((await post(reviewer, built, "approve")).kind).toBe("done")
+    shows(built)
+    await look()
+    expect(String(entry(built)?.role)).toBe("fixer")
+    expect(readies()).toBe(0)
+    expect(g.record().asks).toHaveLength(0)
+  })
+
+  test("a remaining blocker goes once to the garden head, without another automatic patch or a question for the person", async () => {
+    const { loop, built, reviewer } = await handedInAgain()
+    const { g, reviewers, toHead, shows, look, flow, stepOf, readies, heads } = loop
+    const before = mailedTo(loop, built)
+    await changesAsked(loop, built, reviewer)
+    shows(built)
+    await look()
+    expect(toHead()).toHaveLength(1)
+    expect(toHead()[0]).toContain(LINK)
+    expect(toHead()[0]).toContain("It drops the lid.")
+    expect(mailedTo(loop, built)).toEqual(before)
+    expect(stepOf(await flow(), "shelf")).toBe("changes asked")
+    expect(readies()).toBe(0)
+    expect(g.record().asks).toHaveLength(0)
+
+    await loop.lead.mail(built, "Check the hinge and prove that the lid stays on.")
+    await nextRound(loop, built, "The hinge now holds under load")
+    expect(String(g.standsAt(reviewer))).toBe(heads.get(built)!)
+    expect(reviewers()).toEqual([reviewer])
+    expect(stepOf(await flow(), "shelf")).toBe("in review")
+    expect(toHead()).toHaveLength(1)
+  })
+
+  for (const interruption of ["saving the handoff", "sending the findings", "saving a refused delivery"] as const) {
+    test(`after a failure ${interruption}, the garden head still receives the blocker exactly once`, async () => {
+      const { loop, built, reviewer } = await handedInAgain()
+      const { g, shows, look, toHead, standOf, flow } = loop
+      expect((await loop.post(reviewer, built, "changes")).kind).toBe("done")
+      g.breakOnce(interruption === "saving the handoff" ? { keep: "review-loop" } : "mail", 0)
+      if (interruption === "saving a refused delivery") g.breakOnce({ keep: "review-loop" }, 1)
+      shows(built)
+      await look()
+      expect(standOf(await flow(), "shelf")?.[1]).not.toContain("with garden lead")
+      for (let i = 0; i < 2; i++) {
+        shows(built)
+        await look()
+      }
+      expect(toHead()).toHaveLength(1)
+      expect(toHead()[0]).toContain("It drops the lid.")
+      expect(standOf(await flow(), "shelf")?.[1]).toContain("with garden lead")
+      expect(g.record().asks).toHaveLength(0)
+    })
+  }
+
+  test("a late approval cannot resume a stopped Builder or ready the change", async () => {
+    const { loop, built, reviewer } = await handedInAgain()
+    const { g, post, entry, shows, look, stepOf, flow, readies } = loop
+    doneOf(await g.tendOf(built).call("build.stop", { why: "The shelf is no longer needed." }))
+    expect((await post(reviewer, built, "approve")).kind).toBe("done")
+    shows(built, { ci: "SUCCESS" })
+    await look()
+    expect(String(entry(built)?.role)).toBe("builder")
+    expect(stepOf(await flow(), "shelf")).toBe("stopped")
+    expect(readies()).toBe(0)
+    expect(merges(loop)).toEqual([])
+  })
+
+  for (const verdict of ["changes", "approve"] as const) {
+    test(`a stop while GitHub is answering cancels the pending ${verdict} verdict`, async () => {
+      const { loop, built, reviewer } = await handedInAgain()
+      const { g, entry, post, shows, look, toHead } = loop
+      doneOf(await post(reviewer, built, verdict))
+      shows(built)
+      const sent = g.world.http.sent().length
+      const checking = look()
+      for (let i = 0; i < 1000 && g.world.http.sent().length === sent; i++) await Promise.resolve()
+      expect(g.world.http.sent().length).toBeGreaterThan(sent)
+      doneOf(await g.tendOf(built).call("build.stop", { why: "The shelf is no longer needed." }))
+      await checking
+      expect(String(entry(built)?.role)).toBe("builder")
+      expect(toHead()).toEqual([])
+    })
+  }
+
+  const previousRoundLimit = async () => {
+    const loop = loopGarden()
+    const { g, start, handIn, lead, head, heads } = loop
     const built = await start("shelf", "Build the shelf.")
     const reviewer = await firstRound(loop, built)
+    for (const change of ["Repair the lid", "Adjust the hinge"]) {
+      await changesAsked(loop, built, reviewer)
+      await nextRound(loop, built, change)
+    }
     await changesAsked(loop, built, reviewer)
-    const findingsMailed = g.record().mails.filter((one) => one.to === built).map((one) => one.body.includes("src/shelf.ts:4: It drops the lid."))
-    await nextRound(loop, built, "Keep the lid on")
-    const secondAt = g.standsAt(reviewer) === heads.get(built)
-    await changesAsked(loop, built, reviewer)
-    await nextRound(loop, built, "Keep the lid shut")
-    const third = heads.get(built)
-    const atThird = [await reviewedRound(built), g.standsAt(reviewer), asked(roundsKey(built)).length, toHead()]
-    await changesAsked(loop, built, reviewer)
-    await nextRound(loop, built, "Keep the lid tight")
-    const atFourth = [await reviewedRound(built), g.standsAt(reviewer), asked(roundsKey(built)).length, toHead()]
-    await nextRound(loop, built, "Keep the lid tighter")
-    const atFifth = [await reviewedRound(built), g.standsAt(reviewer), asked(roundsKey(built)).length, toHead()]
-    const told = [roundsLetter(entry(built)!.name)]
-    const options = asked(roundsKey(built)).map((one) => one.questions[0]!.options.map((option) => option.label))
-    expect([findingsMailed, secondAt, atThird, atFourth, atFifth, reviewers(), entry(built)?.role, options]).toEqual([[true], true, [3, third, 0, []], [4, third, 1, told], [5, third, 1, told], [reviewer], "builder", [["Wait for me"]]] as never)
+    await handIn(built, "Secure the hinge")
+    const key = roundsKey(built)
+    const previous = defineToolkit({
+      id: "review-loop", name: "Review loop", needs: "Needs nothing beside it.",
+      settings: [], secrets: [], listens: [], base: false, supervises: null, words: {}, publishes: {},
+      skills: [], components: {}, results: [], ended: async () => {},
+      tools: {
+        limit: {
+          says: "Replay a fourth hand-in from a garden kept by Tend 0.1.80.",
+          input: {}, onlyReads: false,
+          call: async tend => {
+            await tend.store.update(`${head}/${built}`, value => {
+              if (!isRecord(value)) throw new Error("Missing previous review")
+              const { reviewKey, ...kept } = value
+              return { ...kept, asked: true, asking: key, round: 4, verdict: null, handedIn: { branch: built, head: heads.get(built)! } }
+            })
+            return tend.trouble({
+              key, context: "Three rounds are done.", holdsUp: "The shelf",
+              questions: [{ question: "What should the Builder do?", several: false, options: [{ label: "Wait for me", consequence: "The shelf waits for you.", lean: true, whole: null, call: null }] }],
+              wait: { kind: "blocks" }, answerBy: stampOf(g.clock.now() + 86_400_000), field: { kind: "choice" },
+            })
+          },
+        },
+      },
+    })
+    g.swap({ kind: "toolkit", toolkit: previous })
+    expect((await lead.call("seam.ask", { call: "review-loop.limit", input: {} })).kind).toBe("queued")
+    g.swap({ kind: "toolkit", toolkit: reviewLoop })
+    return { loop, built, reviewer, ask: loop.asked(key)[0]! }
+  }
+
+  test("an unanswered Wait for me left by the earlier version clears and the held change goes to its Reviewer once", async () => {
+    const { loop, built, reviewer, ask } = await previousRoundLimit()
+    const { g, shows, look, flow, stepOf, heads } = loop
+    shows(built)
+    await look()
+    shows(built)
+    await look()
+    expect((await g.answer(ask.id, "Wait for me")).kind).toBe("refused")
+    expect(stepOf(await flow(), "shelf")).toBe("in review")
+    expect(String(g.standsAt(reviewer))).toBe(heads.get(built)!)
+    expect(mailedTo(loop, reviewer).filter(body => body.includes("Step back"))).toHaveLength(1)
+  })
+
+  test("a failed save before resuming leaves the original question answerable and respects a choice to wait", async () => {
+    const { loop, built, reviewer, ask } = await previousRoundLimit()
+    const before = mailedTo(loop, reviewer)
+    loop.g.breakOnce({ keep: "review-loop" }, 0)
+    await loop.look()
+    expect((await loop.g.answer(ask.id, "Wait for me")).kind).toBe("done")
+    loop.shows(built)
+    await loop.look()
+    expect(mailedTo(loop, reviewer)).toEqual(before)
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("waits on you")
+  })
+
+  for (const after of [0, 1]) test(`an interruption after ${after} saves when retiring the old question cannot strand a change`, async () => {
+    const { loop, built, reviewer } = await previousRoundLimit()
+    loop.g.breakOnce({ keep: "review-loop" }, after)
+    for (let i = 0; i < 2; i++) {
+      loop.shows(built)
+      await loop.look()
+    }
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("in review")
+    expect(String(loop.g.standsAt(reviewer))).toBe(loop.heads.get(built)!)
+    expect(mailedTo(loop, reviewer).filter(body => body.includes("Step back"))).toHaveLength(1)
+  })
+
+  test("a person choosing to wait as the old prompt is retired wins even if the next save fails", async () => {
+    const { loop, built, reviewer, ask } = await previousRoundLimit()
+    const { g } = loop
+    const before = mailedTo(loop, reviewer)
+    const answers: Answer[] = []
+    const answerDuringClose = (tend: Tend): Tend => ({
+      ...tend,
+      close: async (...args) => {
+        answers.push(await g.answer(ask.id, "Wait for me"))
+        g.breakOnce({ keep: "review-loop" }, 0)
+        return tend.close(...args)
+      },
+    })
+    const listens = reviewLoop.listens.map((listener) => ({ ...listener, then: (tend: Tend, seen: Parameters<typeof listener.then>[1]) => listener.then(answerDuringClose(tend), seen) }))
+    g.swap({ kind: "toolkit", toolkit: { ...reviewLoop, listens } })
+    await loop.look()
+    g.swap({ kind: "toolkit", toolkit: reviewLoop })
+    loop.shows(built)
+    await loop.look()
+    expect(answers.map((answer) => answer.kind)).toEqual(["done"])
+    expect(mailedTo(loop, reviewer)).toEqual(before)
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("waits on you")
+  })
+
+  test("the earlier version's Wait for me is respected if the person already chose it", async () => {
+    const { loop, built, reviewer, ask } = await previousRoundLimit()
+    expect((await loop.g.answer(ask.id, "Wait for me")).kind).toBe("done")
+    const messages = mailedTo(loop, reviewer)
+    loop.shows(built)
+    await loop.look()
+    expect(mailedTo(loop, reviewer)).toEqual(messages)
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("waits on you")
   })
 
   test("approve makes the Builder a Fixer by the head's one role change, and its pull request leaves draft once, when CI turns green", async () => {
@@ -1254,6 +1488,34 @@ describe("the plan says what waits on what", () => {
     ] as never)
   })
 
+  test("a ticket replaced during a slow look keeps its new brief and waits on its new dependency", async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, found, shows, flow, stepOf } = loop
+    const shelf = await start("shelf", "Build the shelf.")
+    await start("desk", "Build the desk.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Old brief.", waitsOn: ["shelf"] }))
+    doneOf(await loop.handIn(shelf, "Build the shelf"))
+    found(shelf)
+    shows(shelf, { state: "MERGED" })
+    let replaced = false
+    const send = g.world.http.send
+    Object.assign(g.world.http, {
+      send: async (request: Parameters<typeof send>[0], signal: Parameters<typeof send>[1]) => {
+        const query = request.url === GRAPHQL ? JSON.parse(new TextDecoder().decode(request.body)).query : null
+        if (!replaced && query === PULL_HEAD_QUERY) {
+          replaced = true
+          doneOf(await lead.call("review-loop.drop", { key: "jars" }))
+          doneOf(await lead.call("review-loop.start", { key: "jars", brief: "New brief.", waitsOn: ["desk"] }))
+        }
+        return send(request, signal)
+      },
+    })
+    await look()
+    expect(replaced).toBe(true)
+    expect(g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief)).toEqual(["Build the shelf.", "Build the desk."])
+    expect(stepOf(await flow(), "jars")).not.toBeNull()
+  })
+
   test.each(["MERGED", "CLOSED"] as const)("a ticket dropped while a look reads what it waits on, which shows %s, is not started, and the ask that look raised about it closes", async (state) => {
     const loop = loopGarden()
     const { g, lead, start, look, found, shows, asked, flow, stepOf } = loop
@@ -1268,7 +1530,7 @@ describe("the plan says what waits on what", () => {
     Object.assign(g.world.http, {
       send: async (request: Parameters<typeof send>[0], signal: Parameters<typeof send>[1]) => {
         const query = request.url === GRAPHQL ? (JSON.parse(new TextDecoder().decode(request.body)) as { readonly query: string }).query : null
-        if (drops.length === 0 && query === DETAIL_QUERY) drops.push(await lead.call("review-loop.drop", { key: "jars" }))
+        if (drops.length === 0 && query === PULL_HEAD_QUERY) drops.push(await lead.call("review-loop.drop", { key: "jars" }))
         return send(request, signal)
       },
     })
@@ -1415,7 +1677,7 @@ describe("review-loop.take puts work already in progress in", () => {
     ] as never)
   })
 
-  test("a taken pull request whose head moves goes to the same Reviewer at the new head; a head past the rounds count raises one ask on the head and assigns nothing, and the next raises none", async () => {
+  test("a taken pull request keeps its Reviewer on the fourth and fifth heads without asking the person", async () => {
     const loop = loopGarden()
     const { g, lead, look, reviewers, asked, toHead } = loop
     const fixer = await plantedFixer(loop, "Kettle")
@@ -1436,11 +1698,16 @@ describe("review-loop.take puts work already in progress in", () => {
     const atSecond = g.standsAt(reviewer)
     const third = await moved(2)
     const atThird = [g.standsAt(reviewer), asked(roundsKey(fixer)).length]
-    await moved(1)
-    const atFourth = [g.standsAt(reviewer), asked(roundsKey(fixer)).length, toHead()]
-    await moved(1)
-    const told = [roundsLetter("Kettle")]
-    expect([atSecond, atThird, atFourth, [g.standsAt(reviewer), asked(roundsKey(fixer)).length, toHead()], reviewers()]).toEqual([second, [third, 0], [third, 1, told], [third, 1, told], [reviewer]] as never)
+    const fourth = await moved(2)
+    expect(String(g.standsAt(reviewer))).toBe(fourth)
+    expect(mailedTo(loop, reviewer).at(-1)).toContain("Step back")
+    const fifth = await moved(2)
+    expect(String(g.standsAt(reviewer))).toBe(fifth)
+    expect(reviewers()).toEqual([reviewer])
+    expect(asked(roundsKey(fixer))).toHaveLength(0)
+    expect(toHead()).toEqual([])
+    expect([atSecond, atThird]).toEqual([second, [third, 0]] as never)
+    expect(loop.stepOf(await loop.flow(), "o/r#1")).toBe("in review")
   })
 })
 
@@ -1504,15 +1771,15 @@ describe("the flow on the head's board", () => {
     shows(built, { ...inQueue, state: "MERGED" })
     await look()
     await now()
-    const approved = "round 2 of 3, approved"
+    const approved = "round 2, approved"
     expect(seen).toEqual([
       ["assigned", "", ""],
       ["building", "", ""],
-      ["handed in", "round 1 of 3", ""],
-      ["in review", "round 1 of 3", LINK],
-      ["changes asked", "round 1 of 3, changes asked", LINK],
-      ["handed in", "round 2 of 3", LINK],
-      ["in review", "round 2 of 3", LINK],
+      ["handed in", "round 1", ""],
+      ["in review", "round 1", LINK],
+      ["changes asked", "round 1, changes asked", LINK],
+      ["handed in", "round 2", LINK],
+      ["in review", "round 2", LINK],
       ["approved", approved, LINK],
       ["ready", approved, LINK],
       ["in merge queue", approved, LINK],
@@ -1533,7 +1800,7 @@ describe("the flow on the head's board", () => {
     closing.shows(closed, { state: "CLOSED" })
     await closing.look()
     expect([merging.standOf(await merging.flow(), "shelf"), closing.standOf(await closing.flow(), "shelf")]).toEqual([
-      ["landed", "round 1 of 3", LINK],
+      ["landed", "round 1", LINK],
       ["stopped", CLOSED_LINE, LINK],
     ] as never)
   })
@@ -1569,8 +1836,8 @@ describe("the flow on the head's board", () => {
     loop.shows(built, { ...LANDABLE, state: "MERGED" })
     await loop.look()
     expect([ended, loop.standOf(await loop.flow(), "shelf")]).toEqual([
-      ["waits on you", "round 1 of 3, approved", LINK],
-      ["landed", "round 1 of 3, approved", LINK],
+      ["waits on you", "round 1, approved", LINK],
+      ["landed", "round 1, approved", LINK],
     ] as never)
   })
 
@@ -1677,7 +1944,7 @@ describe("the flow on the head's board", () => {
     const nets = await startIn(loop, birch, "nets")
     await firstRound(loop, seed)
     const reviewer = reviewers().at(-1)!
-    const seedNode = ["w1", "seed", "round 1 of 3", ["in review", "plain"], "Alder's garden", LINK]
+    const seedNode = ["w1", "seed", "round 1", ["in review", "plain"], "Alder's garden", LINK]
     const netsNode = (id: string) => [id, "nets", "", ["assigned", "plain"], "Birch's garden", ""]
     expect([await flowAt(lead), await flowAt(g.tendOf(alder)), await flowAt(g.tendOf(birch))]).toEqual([
       { name: FLOW_NAME, none: NOTHING_STARTED, nodes: [seedNode, netsNode("w2")], edges: [] },

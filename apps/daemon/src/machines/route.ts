@@ -145,7 +145,7 @@ const keptOrTried = async (handler: Handler, input: unknown, as: Caller, signal:
   return target.kind === "away" ? kept(name, id, input, as, target.machine, target.about, options) : refusedAs(name, answer.refusal)
 }
 
-const WRITES_UNKEPT: readonly ProcedureName[] = ["boards.discard", "boards.lock", "boards.saveFilter", "boards.press", "boards.tell", "tendies.keepDraft", "tendies.withdraw", "tendies.steer", "files.write", "files.begin", "files.append", "files.complete", "files.discard", "shares.receive", "shares.begin", "shares.append", "shares.complete", "shares.media"]
+const WRITES_UNKEPT: readonly ProcedureName[] = ["words.press", "boards.discard", "boards.lock", "boards.saveFilter", "boards.press", "boards.tell", "tendies.keepDraft", "tendies.withdraw", "tendies.steer", "files.write", "files.begin", "files.append", "files.complete", "files.discard", "shares.receive", "shares.begin", "shares.append", "shares.complete", "shares.media"]
 
 const writes = (name: ProcedureName): boolean => PROCEDURES[name].silent === "kept" || WRITES_UNKEPT.includes(name)
 

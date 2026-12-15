@@ -83,7 +83,7 @@ describe("settings opened for the programs", () => {
     const { scroll } = mounted({ stream: [fixture()] })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Home" })
     const runs = await within(dialog).findByRole("button", { name: /^Runs on/ })
     await act(async () => fireEvent.click(runs))
     const press = await body().findByRole("button", { name: "Open the garden's settings" })
@@ -294,18 +294,20 @@ describe("the palette", () => {
     await waitFor(() => gardenLine(MOSS))
     await act(async () => commandK())
     expect(labels()).toEqual([
-      ["Actions", ["Start a Tendy", "Archive", "Health", "Split right", "Open in its own window"]],
+      ["Actions", ["New Tendy", "Archive", "Health", "Split right", "Open in its own window"]],
       ["Tendies", ["Home", "Moss", "Linden", "Rowan", "Maple", "Willow", "Fern", "Poppy", "Thistle"]],
     ])
   })
 
-  test("the jump box is ignored while the Start a Tendy dialog is open", async () => {
+  test("Jump opens while composing a new Tendy and closing it keeps the draft", async () => {
     mounted({})
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
+    expect(body().getByRole("region", { name: "New Tendy in Home" })).toBeDefined()
     fireEvent.click(jumpBox())
-    expect(palette()).toBeNull()
+    expect(palette()).not.toBeNull()
+    fireEvent.keyDown(palette()!, { key: "Escape" })
+    expect(body().getByRole("region", { name: "New Tendy in Home" })).toBeDefined()
   })
 
   test("⌘K with spent lists the setting for errors that mean a key is spent, and choosing it opens Settings gliding to its row, lit for a moment", async () => {
@@ -367,16 +369,16 @@ describe("the palette", () => {
     expect(selected()).toBe("Rowan")
   })
 
-  test("Start a Tendy opens the dialog for the garden on screen", async () => {
+  test("New Tendy opens the dialog for the garden on screen", async () => {
     mounted({})
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
     await act(async () => commandK())
     await typed("> spawn")
-    expect(labels()).toEqual([["Actions", ["Start a Tendy"]]])
-    expect(document.querySelector('[role="option"]')!.textContent).toBe("Start a Tendyin Moss")
+    expect(labels()).toEqual([["Actions", ["New Tendy"]]])
+    expect(document.querySelector('[role="option"]')!.textContent).toBe("New Tendyin Moss")
     await entered()
     expect(palette()).toBeNull()
-    expect(body().getByRole("dialog", { name: "Start a Tendy in Moss" })).toBeDefined()
+    expect(body().getByRole("region", { name: "New Tendy in Moss" })).toBeDefined()
   })
 
   test("Archive opens the Archive tab", async () => {
@@ -534,11 +536,11 @@ describe("the garden shell on the daemon's data", () => {
     expect(strip()).toBeNull()
   })
 
-  test("Start a Tendy on Home offers the roles a Tendy may be given, in the order the daemon lists them, starts one under Home's Tendy on its machine with what it is for, and opens it once the daemon lists it", async () => {
+  test("New Tendy on Home offers the roles a Tendy may be given, in the order the daemon lists them, starts one under Home's Tendy on its machine with what it is for, and opens it once the daemon lists it", async () => {
     const { client } = mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Home" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     expect(body().getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Builder", "Fixer", "Gardener", "Plan", "Reviewer"])
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Builder" })))
@@ -558,7 +560,7 @@ describe("the garden shell on the daemon's data", () => {
     const { client } = mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Home" })
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
@@ -574,7 +576,7 @@ describe("the garden shell on the daemon's data", () => {
     mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Home" })
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: typed } })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
@@ -582,21 +584,21 @@ describe("the garden shell on the daemon's data", () => {
     expect(body().getAllByRole("tab").map((tab) => tab.textContent!.trim())).toEqual(["Home", shown])
   })
 
-  test("⌘N opens Start a Tendy from the archive's search field, in Home; in the sheet and in Jump ⌘N and ⌘T are swallowed and open nothing more", async () => {
+  test("⌘N opens New Tendy from the archive's search field, in Home; in the sheet and in Jump ⌘N and ⌘T are swallowed and open nothing more", async () => {
     mountedOn({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] })
     const search = await body().findByRole("searchbox", { name: "Search the archive" })
     search.focus()
     await act(async () => void fireEvent.keyDown(search, { key: "n", metaKey: true }))
-    const dialog = await body().findByRole("dialog", { name: "Start a Tendy in Home" })
+    const dialog = await body().findByRole("region", { name: "New Tendy in Home" })
     const own = within(dialog).getByRole("textbox", { name: "What it is for" })
     own.focus()
     const inSheet = [fireEvent.keyDown(own, { key: "n", metaKey: true }), fireEvent.keyDown(own, { key: "t", metaKey: true })]
-    const sheets = body().getAllByRole("dialog").map((one) => one.getAttribute("aria-label"))
+    const sheets = body().getAllByRole("region", { name: /^New Tendy/ }).map((one) => one.getAttribute("aria-label"))
     await act(async () => void fireEvent.keyDown(own, { key: "Escape" }))
     await act(async () => void fireEvent.keyDown(search, { key: "k", metaKey: true }))
     const jump = body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" })
     const inJump = [fireEvent.keyDown(jump, { key: "n", metaKey: true }), fireEvent.keyDown(jump, { key: "t", metaKey: true })]
-    expect([inSheet, sheets, inJump, body().queryByRole("dialog", { name: "Start a Tendy in Home" }), body().getAllByRole("tab").length]).toEqual([[false, false], ["Start a Tendy in Home"], [false, false], null, 2])
+    expect([inSheet, sheets, inJump, body().queryByRole("region", { name: "New Tendy in Home" }), body().getAllByRole("tab").length]).toEqual([[false, false], ["New Tendy in Home"], [false, false], null, 2])
   })
 
   test("on a Mac ⌃N, ⌃T, ⌃B, ⌃K and ⌃W in a field are left to the field and open nothing, and ⌘N still starts a Tendy", async () => {
@@ -608,7 +610,7 @@ describe("the garden shell on the daemon's data", () => {
     await act(async () => void ["n", "t", "b", "k", "w"].forEach((key) => given.push(fireEvent.keyDown(search, { key, ctrlKey: true }))))
     const left = [given, body().queryAllByRole("dialog").length, body().queryByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" }) !== null, body().queryAllByRole("tab").length, body().queryByRole("navigation", { name: "Gardens" }) !== null]
     await act(async () => void fireEvent.keyDown(search, { key: "n", metaKey: true }))
-    expect([left, body().queryByRole("dialog", { name: "Start a Tendy in Home" }) !== null]).toEqual([[[true, true, true, true, true], 0, false, tabs, true], true])
+    expect([left, body().queryByRole("region", { name: "New Tendy in Home" }) !== null]).toEqual([[[true, true, true, true, true], 0, false, tabs, true], true])
   })
 
   test("⌘T shows Home in a tab: in a new tab beside the garden in view when no tab holds Home, by bringing its tab into view when one does, and with a notice when Home is already in view", async () => {
@@ -626,7 +628,7 @@ describe("the garden shell on the daemon's data", () => {
     expect([opened, broughtBack, tabsShown(), strip()?.textContent]).toEqual([[["Moss", "false"], ["Home", "true"]], [["Moss", "false"], ["Home", "true"]], [["Moss", "false"], ["Home", "true"]], "Home is already open in this tab."])
   })
 
-  test("Start a Tendy does not offer a role that is not pickable, such as one a toolkit starts by handing it a part, and offers the same kind of role when it is", async () => {
+  test("New Tendy does not offer a role that is not pickable, such as one a toolkit starts by handing it a part, and offers the same kind of role when it is", async () => {
     const data = fixture()
     const handedOnly = { id: RoleId.spelled("loop-worker"), name: "Loop worker", palette: "role-6", offeredFirst: false, pickable: false, worksIn: "folder" } as const
     const free = { id: RoleId.spelled("note-taker"), name: "Note taker", palette: "role-1", offeredFirst: false, pickable: true, worksIn: "folder" } as const
@@ -634,20 +636,20 @@ describe("the garden shell on the daemon's data", () => {
     mounted({ stream: [{ ...data, roles: listed, machineRoles: data.machineRoles.map((one) => (one.machine === "local" ? { ...one, roles: listed } : one)) }] })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Home" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     const offered = body().getAllByRole("menuitem").map((item) => item.textContent)
     expect([offered.includes("Loop worker"), offered.includes("Note taker")]).toEqual([false, true])
   })
 
-  test("Start a Tendy offers the roles in the daemon's order, Tend's own first, then your folder's, and starts a role of your folder when it is chosen", async () => {
+  test("New Tendy offers the roles in the daemon's order, Tend's own first, then your folder's, and starts a role of your folder when it is chosen", async () => {
     const data = fixture()
     const alder = { id: RoleId.spelled("alder-keeper"), name: "Alder keeper", palette: "role-5", offeredFirst: false, pickable: true, worksIn: "folder" } as const
     const listed = [...data.roles, alder]
     const { client } = mounted({ stream: [{ ...data, roles: listed, machineRoles: data.machineRoles.map((one) => (one.machine === "local" ? { ...one, roles: listed } : one)) }], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Home" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     const offered = body().getAllByRole("menuitem").map((item) => item.textContent)
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Alder keeper" })))
@@ -657,11 +659,11 @@ describe("the garden shell on the daemon's data", () => {
     expect([offered, callsTo(client, "tendies.start").map((start) => (start as { readonly role: string }).role)]).toEqual([["Builder", "Fixer", "Gardener", "Plan", "Reviewer", "Alder keeper"], ["alder-keeper"]])
   })
 
-  test("the frame's Start a Tendy starts one in the garden on screen, and a refused start opens the dialog again with the daemon's words", async () => {
+  test("the frame's New Tendy starts one in the garden on screen, and a refused start opens the dialog again with the daemon's words", async () => {
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(404, "unknown", "no procedure tendies.start") } })
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Moss" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Moss" })
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Tidy the README" } })
     await act(async () => fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "What it is for" }), { key: "Enter", metaKey: true }))
@@ -669,19 +671,20 @@ describe("the garden shell on the daemon's data", () => {
     expect(await body().findByText("no procedure tendies.start")).toBeDefined()
   })
 
-  test("Start closes the dialog at once and the Tendy starts in the background, its tab opening once the daemon answers", async () => {
+  test("the new garden stays visible while starting and opens its live tab when the daemon answers", async () => {
     const { client } = mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Home" })
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "Thistle" } })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     const release = client.holds()
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
-    const whileHeld = [body().queryByRole("dialog", { name: "Start a Tendy in Home" }), callsTo(client, "tendies.start").length, body().queryByText("Started Thistle in Home.")]
+    expect(body().getByText("Add the products test").tagName).toBe("P")
+    const whileHeld = [body().getByRole("status", { name: "Starting Thistle" }).textContent, callsTo(client, "tendies.start").length, body().queryByText("Started Thistle in Home.")]
     await act(async () => release())
-    expect([whileHeld, (await body().findByText("Started Thistle in Home.")).textContent]).toEqual([[null, 1, null], "Started Thistle in Home."])
+    expect([whileHeld, (await body().findByText("Started Thistle in Home.")).textContent]).toEqual([["Starting Thistle…", 1, null], "Started Thistle in Home."])
   })
 
   test("a Builder spawned where no repository is chosen asks for one; the one given is kept for that garden before the start, a refused write opens the dialog again in the daemon's words with nothing started, and a write that waits for a link says in the informing tone that nothing was started", async () => {
@@ -691,7 +694,7 @@ describe("the garden shell on the daemon's data", () => {
       const { client, view } = mounted({ stream: [none], script: { ...NO_TRANSCRIPT, "settings.write": write, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
       await waitFor(() => gardenLine(MOSS))
       fireEvent.click(startPress())
-      const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+      const dialog = body().getByRole("region", { name: "New Tendy in Home" })
       await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
       fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
       const waited = within(dialog).getByRole("button", { name: /^Start/ }).getAttribute("aria-disabled") === "true"
@@ -701,7 +704,7 @@ describe("the garden shell on the daemon's data", () => {
       await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose git@github.com:you/shelf.git" })))
       await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
       await act(async () => {})
-      const again = body().queryByRole("dialog", { name: "Start a Tendy in Home" })
+      const again = body().queryByRole("region", { name: "New Tendy in Home" })
       const shown = { order: client.calls.map((call) => call.name).filter((name) => name === "settings.write" || name === "tendies.start"), writes: callsTo(client, "settings.write"), starts: callsTo(client, "tendies.start").length, open: again !== null, words: again?.textContent ?? null, told: again === null ? null : (within(again).queryByRole("status")?.textContent ?? null) }
       view.unmount()
       return { waited, ...shown }
@@ -720,14 +723,14 @@ describe("the garden shell on the daemon's data", () => {
     const { client } = mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) } })
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Home" })
     const name = within(dialog).getByRole("textbox", { name: "Name" }) as HTMLInputElement
     fireEvent.input(name, { target: { value: "Thistle" } })
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: "Thistle", brief: "Add the products test", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }])
-    const again = await body().findByRole("dialog", { name: "Start a Tendy in Home" })
+    const again = await body().findByRole("region", { name: "New Tendy in Home" })
     await within(again).findByText(why)
     expect((within(again).getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("Thistle")
   })
@@ -798,7 +801,7 @@ describe("the garden shell on the daemon's data", () => {
     fireEvent.click(within(bubble()).getByRole("button", { name: "Make it bigger" }))
     const card = await waitFor(() => bubble().querySelector<HTMLElement>(`[data-conversation-asks] [data-ask="${ask.id}"]`)!)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "B Per plan" }))
       await frame()
     })
     const wideAnswered = callsTo(wide.client, "asks.answer").length
@@ -807,7 +810,7 @@ describe("the garden shell on the daemon's data", () => {
     await talkedTo(WREN)
     const phoneCard = await waitFor(() => bubble().querySelector<HTMLElement>(`[data-conversation-asks] [data-ask="${ask.id}"]`)!)
     await act(async () => {
-      fireEvent.click(within(phoneCard).getByRole("button", { name: "B · Per plan" }))
+      fireEvent.click(within(phoneCard).getByRole("radio", { name: "B Per plan" }))
       await frame()
     })
     expect([reading, wideAnswered, callsTo(narrow.client, "asks.answer").length]).toEqual([[null, "Answer, or steer…", "Needs you · 10m", true], 1, 1])
@@ -822,7 +825,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(within(card).getByText("Linden")).toBeDefined()
     expect(within(card).getByText("Cap per endpoint, or per plan?")).toBeDefined()
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "B Per plan" }))
       await frame()
     })
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
@@ -863,11 +866,11 @@ describe("the garden shell on the daemon's data", () => {
     await talkedTo(WREN)
     const card = await waitFor(() => askIn(ask.id) as HTMLElement)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "A · Per endpoint" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "A Per endpoint" }))
       await frame()
     })
     await waitFor(() => expect(strip()!.textContent).toContain("That ask was already answered."))
-    expect((within(card).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
+    expect((within(card).getByRole("radio", { name: "B Per plan" }) as HTMLButtonElement).disabled).toBe(false)
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }] }])
   })
 
@@ -911,16 +914,16 @@ describe("the garden shell on the daemon's data", () => {
     await talkedTo(WREN)
     await waitFor(() => card())
     await act(async () => {
-      fireEvent.click(within(card()).getByRole("button", { name: "A · Per endpoint" }))
+      fireEvent.click(within(card()).getByRole("radio", { name: "A Per endpoint" }))
       await frame()
     })
     expect(strip()).toBeNull()
     act(() => client.show(answering(null)))
     expect(within(card()).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
-    expect((within(card()).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(card()).getByRole("radio", { name: "B Per plan" }) as HTMLButtonElement).disabled).toBe(true)
     act(() => client.show(answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })))
     expect(within(card()).queryByRole("status")).toBeNull()
-    expect((within(card()).getByRole("button", { name: "B · Per plan" }) as HTMLButtonElement).disabled).toBe(false)
+    expect((within(card()).getByRole("radio", { name: "B Per plan" }) as HTMLButtonElement).disabled).toBe(false)
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }] }])
   })
 
@@ -1542,7 +1545,7 @@ describe("the garden shell on the daemon's data", () => {
       const SAFETY_QUESTION = "Should Safety check each call?"
       const GO_ON = "Go on to Safety"
       const SAYS = "Safety checks each call a Tendy makes before it runs: first by your rules, then by a reviewer, a second Tendy that reads the call and allows or refuses it."
-      const SKIPPED = "Skipped, every call a Tendy makes runs unchecked. Safety can be turned on later in Settings › Gardens."
+      const SKIPPED = "If you skip Safety, Tendies can run calls without review. You can turn it on later in Settings › Gardens."
       const safetyQuestion = () => body().findByRole("heading", { name: SAFETY_QUESTION })
       const WRITTEN = (input: unknown) => answered({ kind: "done", done: { written: (input as { readonly id: string }).id } })
       const CALLED: Readonly<Record<string, string>> = { "claude-code": "Claude Code", opencode: "OpenCode", pi: "Pi" }
@@ -1616,8 +1619,8 @@ describe("the garden shell on the daemon's data", () => {
           expect(step.getAttribute("data-first-page")).toBe("safety")
           expect(step.querySelector('[data-wordmark][data-glyph-at="initial"] .sr-only')?.textContent).toBe("Tend")
           expect(within(step).getByText(SAYS).tagName).toBe("P")
-          expect(within(step).getByText("Nothing is chosen yet.")).toBeDefined()
-          expect([setUpPress().hasAttribute("disabled"), skipPress().hasAttribute("disabled"), body().getByText("Choose what the reviewer runs on first.").tagName]).toEqual([true, false, "P"])
+          expect(within(step).queryByText("Nothing is chosen yet.")).toBeNull()
+          expect([setUpPress().hasAttribute("disabled"), skipPress().hasAttribute("disabled"), body().queryByText("Choose what the reviewer runs on first.")]).toEqual([true, false, null])
           expect([setUpPress(), skipPress(), body().getByRole("button", { name: "Choose what the reviewer runs on" })].map((press) => press.querySelector("svg") !== null)).toEqual([true, true, true])
           expect([document.querySelectorAll('[aria-checked="true"], [aria-pressed="true"]').length, inputsOf(client.calls, "settings.write")]).toEqual([0, []])
         })
@@ -1918,7 +1921,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   const spawnOnHome = async (): Promise<HTMLElement> => {
     await waitFor(() => gardenLine(MOSS))
     fireEvent.click(startPress())
-    return body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    return body().getByRole("region", { name: "New Tendy in Home" })
   }
   const startWith = async (dialog: HTMLElement) => {
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
@@ -1943,7 +1946,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   test("with two it offers each machine, the parent's chosen at first, and the start goes to the machine chosen", async () => {
     const { client } = mounted({ stream: [fixture()], script: STARTED })
     const dialog = await spawnOnHome()
-    expect(await choose(dialog, "the machine you sit at · this machine", "devbox")).toEqual(["the machine you sit at · this machine", "devbox"])
+    expect(await choose(dialog, "This machine", "devbox")).toEqual(["This machine", "devbox"])
     await startWith(dialog)
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "devbox", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }])
   })
@@ -1952,7 +1955,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
     const { client } = mountedOn({ script: STARTED }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), { runs: [] })
     await waitFor(() => expect(selected()).toBe("Poppy"))
     fireEvent.click(startPress())
-    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Poppy" })
+    const dialog = body().getByRole("region", { name: "New Tendy in Poppy" })
     expect(within(dialog).getByRole("button", { name: "devbox" })).toBeDefined()
     await startWith(dialog)
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: EMBER, name: null, brief: "Add the products test", machine: "devbox", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }])
@@ -1962,9 +1965,9 @@ describe("where a new Tendy runs, and what is as last heard", () => {
     const why = "the link to devbox is down, so tendies.start got no answer"
     mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(503, "machine", why) }, stream: [linkDownFixture()] })
     const dialog = await spawnOnHome()
-    expect(await choose(dialog, "the machine you sit at · this machine", `devbox · ${LAST}`)).toEqual(["the machine you sit at · this machine", `devbox · ${LAST}`])
+    expect(await choose(dialog, "This machine", `devbox · ${LAST}`)).toEqual(["This machine", `devbox · ${LAST}`])
     await startWith(dialog)
-    const again = await body().findByRole("dialog", { name: "Start a Tendy in Home" })
+    const again = await body().findByRole("region", { name: "New Tendy in Home" })
     await within(again).findByText(why)
     expect(within(again).getByRole("button", { name: `devbox · ${LAST}` })).toBeDefined()
   })
@@ -2096,6 +2099,20 @@ describe("a question from a Tendy you are not looking at", () => {
     expect(document.querySelector("[data-asks]")!.textContent).toContain("Which branch on devbox?")
   })
 
+  test("an alert for the covered garden opens the question and leaves the new draft ready to resume", async () => {
+    const { show } = alerted(openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), mainAlerts)
+    fireEvent.click(await body().findByRole("button", { name: "New Tendy" }))
+    const field = await body().findByRole("textbox", { name: "What it is for" })
+    fireEvent.input(field, { target: { value: "Review receipts" } })
+    await show(askFrom(fixture(), MOSS, "ask-moss", "Which invoice?"))
+    expect(notices()).toHaveLength(1)
+    await act(async () => fireEvent.click(within(notices()[0]!).getByRole("button", { name: "Open" })))
+    expect(body().queryByRole("textbox", { name: "What it is for" })).toBeNull()
+    expect(body().getByRole("tabpanel", { name: "Moss" }).textContent).toContain("Which invoice?")
+    fireEvent.click(body().getByRole("button", { name: /^Resume / }))
+    expect((body().getByRole("textbox", { name: "What it is for" }) as HTMLTextAreaElement).value).toBe("Review receipts")
+  })
+
   test("with the window away it posts to the system, and coming back to several opens Home, where Needs you lists them, a far Tendy's too", async () => {
     const { world, show } = alerted(HOME_OPENING, mainAlerts)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
@@ -2115,7 +2132,7 @@ describe("a question from a Tendy you are not looking at", () => {
     expect(document.querySelector("[data-plots]")!.textContent).toContain("Which branch on devbox?")
   })
 
-  test("an ask's notice sits in the frame over the garden, not fixed to the window, and Start a Tendy still opens its sheet", async () => {
+  test("an ask's notice sits in the frame over the garden, not fixed to the window, and New Tendy still opens its sheet", async () => {
     const { show } = alerted(HOME_OPENING, mainAlerts)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())
     await show(askFrom(fixture(), EMBER, "ask-ember", "Which branch on devbox?"))
@@ -2123,7 +2140,7 @@ describe("a question from a Tendy you are not looking at", () => {
     const place = notice.closest<HTMLElement>("[data-shell-toast]")
     expect([place?.closest("[data-shell]") !== null, notice.closest(".fixed") === null]).toEqual([true, true])
     fireEvent.click(startPress())
-    expect(body().getByRole("dialog", { name: "Start a Tendy in Home" })).toBeDefined()
+    expect(body().getByRole("region", { name: "New Tendy in Home" })).toBeDefined()
   })
 
   test("with the window away, a snoozed garden's questions post nothing, an awake Tendy's still does, and the wake posts nothing either", async () => {

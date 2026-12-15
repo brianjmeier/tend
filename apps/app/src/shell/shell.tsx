@@ -231,7 +231,7 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
       const unliftedTop = named.y + lifted
       const wanted = unliftedTop + named.height / 2 - (steps.y + steps.height / 2)
       const clipTop = clippingTop(head, holder, scroll.box)
-      const maxLift = Math.max(0, unliftedTop - clipTop)
+      const maxLift = Math.max(0, Math.min(unliftedTop, box.y + lifted) - clipTop)
       head.style.setProperty("--head-lift", `${Math.max(0, Math.min(wanted, maxLift))}px`)
       head.setAttribute("data-beside-steps", "")
       head.setAttribute("data-tauri-drag-region", DRAGS)

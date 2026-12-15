@@ -7,7 +7,7 @@ import type { Glyph } from "../../../../../../packages/kit/src/parts/press/press
 import { useOffered } from "../../../kit/offered"
 import type { Part } from "../../../../../../packages/kit/src/index"
 import type { Offered } from "../../../../../../packages/view/src/offered"
-import { useLive, waitsBehind, type Live } from "../../live"
+import { regionIn, useLive, waitsBehind, type Live } from "../../live"
 import { COUNT_VOICE } from "../../region-kinds/count-voice"
 import { Hides } from "../overlay/covering"
 import { drawn, Nothing, type Acting, type Kept } from "../drawing"
@@ -46,6 +46,17 @@ export const waitsHeldBy = (live: Live, offered: Offered, children: readonly unk
     kept(children, Listed).map((listed) => listed.props.region),
   )
 
+const listedShows = (live: Live, offered: Offered, region: string): boolean => {
+  const shown = regionIn(live, region, offered)
+  if (shown === null) return false
+  return shown.view === null || shown.view.shape !== "list" || shown.view.view.here
+}
+
+export const isHeldShown = (live: Live, offered: Offered, children: readonly unknown[], kept: <P extends Part>(children: readonly unknown[], child: P) => readonly Kept<P>[]): boolean => {
+  const listed = kept(children, Listed)
+  return children.length > listed.length || listed.some((one) => listedShows(live, offered, one.props.region))
+}
+
 export function WaitsCount({ waits }: { readonly waits: number }) {
   if (waits === 0) return null
   return (
@@ -60,7 +71,10 @@ export function Opens({ word, glyph, held }: { readonly word: string; readonly g
 }
 
 export const DrawnMore = drawn(More, ({ props, held, kept }) => {
-  const waits = waitsHeldBy(useLive(), useOffered(), props.children, kept)
+  const live = useLive()
+  const offered = useOffered()
+  if (!isHeldShown(live, offered, props.children, kept)) return null
+  const waits = waitsHeldBy(live, offered, props.children, kept)
   const press: Pressing = (open) => (
     <PressButton look="ghost" glyph={props.glyph} word={props.word} aria-label={waits === 0 ? undefined : `${props.word}, ${waits} waiting on you`} onPress={open}>
       <WaitsCount waits={waits} />

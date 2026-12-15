@@ -1,3 +1,4 @@
+import { NEW_TENDY } from "../../../../packages/view/src/index"
 import type { ComposerCommand } from "../composer/keys"
 import type { Direction } from "./move"
 
@@ -94,7 +95,7 @@ const SHELL_KEYS: readonly Shortcut[] = [
   { keys: chord("⌘", "⌘B", ["b"]), group: "Shell", words: "Hide or show the sidebar", reach: "page", command: () => ({ kind: "sidebar" }) },
   { keys: chord("⌘", "⌘\\", ["\\"]), group: "Shell", words: "Split right", reach: "page", command: () => ({ kind: "split", edge: "right" }) },
   { keys: chord("⌘⇧", "⌘⇧\\", ["\\", "|"]), group: "Shell", words: "Split down", reach: "page", command: () => ({ kind: "split", edge: "bottom" }) },
-  { keys: chord("⌘", "⌘N", ["n"]), group: "Shell", words: "Start a Tendy", reach: "page-held", command: () => ({ kind: "start", noGarden: "home" }) },
+  { keys: chord("⌘", "⌘N", ["n"]), group: "Shell", words: NEW_TENDY, reach: "page-held", command: () => ({ kind: "start", noGarden: "home" }) },
   { keys: chord("⌘", "⌘T", ["t"]), group: "Shell", words: "Show Home in a tab", reach: "page-held", command: () => ({ kind: "new-tab" }) },
   { keys: chord("⌘", "⌘W", ["w"]), group: "Shell", words: "Close tab", reach: "page", command: () => ({ kind: "close-tab" }) },
   { keys: chord("⌘", "⌘1…9", DIGITS), group: "Shell", words: "Focus pane", reach: "page", command: (key) => ({ kind: "focus-pane", index: Number(key) - 1 }) },
@@ -109,7 +110,7 @@ const SHELL_KEYS: readonly Shortcut[] = [
   { keys: chord("⌘⇧", "⌘⇧R", ["r"]), group: "Shell", words: "Reload Tend", reach: "anywhere", command: () => ({ kind: "reload" }) },
   { keys: chord("none", "R", ["r"]), group: "Garden", words: "Rename", reach: "no-text", command: () => ({ kind: "rename" }) },
   { keys: chord("none", "S", ["s"]), group: "Garden", words: "Say something to this garden's Tendy", reach: "garden", command: () => ({ kind: "talk" }) },
-  { keys: chord("none", "C", ["c"]), group: "Garden", words: "Start a Tendy", reach: "garden", command: () => ({ kind: "start", noGarden: "nothing" }) },
+  { keys: chord("none", "C", ["c"]), group: "Garden", words: NEW_TENDY, reach: "garden", command: () => ({ kind: "start", noGarden: "nothing" }) },
   { keys: chord("none", "K", ["k"]), group: "Garden", words: "The kit", reach: "garden", command: () => ({ kind: "kit" }) },
   { keys: chord("none", "[", ["["]), group: "Garden", words: "Hide or show the sidebar", reach: "garden", command: () => ({ kind: "sidebar" }) },
   { keys: chord("none", "/", ["/"]), group: "Garden", words: "Jump to…", reach: "garden", command: () => ({ kind: "palette" }) },
@@ -226,7 +227,7 @@ export const ownerOf = (target: EventTarget | null): Owner => {
 }
 
 const modalOpen = (): Owner => {
-  const modals = [...document.querySelectorAll('[aria-modal="true"]')]
+  const modals = [...document.querySelectorAll('[aria-modal="true"]')].filter((modal) => modal.closest("[hidden]") === null)
   if (modals.some((dialog) => dialog.closest("[data-palette]") === null)) return "dialog"
   return modals.length > 0 ? "palette" : "page"
 }

@@ -1,16 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { TEND_HAND, type Hand } from "../../../../packages/protocol/src/answer"
+import { BuildId } from "../../../../packages/protocol/src/health"
 import { TendyId } from "../../../../packages/protocol/src/ids"
 import type { Json } from "../../../../packages/protocol/src/decode"
 import { FAKE_START, fakeWorld, seededRandom, type MemFiles } from "../../../../packages/world/src/fake"
-import type { MachineId } from "../../../../packages/world/src/index"
+import { stampOf, type MachineId } from "../../../../packages/world/src/index"
 import { handedLinkCredential, mintLinkCredential, type Answer, type ListedAt } from "../link/index"
 import { procedure, reading, type Caller, type Handler } from "../serve/index"
 import { pulse } from "../serve/pulse"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { appliedOn, REMEMBERED, type Applied } from "./applied"
 import { farServed, onceStarted, serveFar, ticksOf, type ListedHere, type Procedure } from "./far"
+import { forPeers } from "./route"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -416,6 +418,62 @@ describe("a call from a peer is judged after this daemon has read what the peer 
   const SENT: ListedAt = { instance: "i-local", revision: 9 }
 
   const pending = async <T>(promise: Promise<T>): Promise<T | "waiting"> => Promise.race([promise, new Promise<"waiting">((resolve) => { setImmediate(() => resolve("waiting")) })])
+
+  const health = { build: BuildId.spelled("test"), startedAt: stampOf(FAKE_START), phases: [], groups: [] }
+  const offers = { revision: 7, files: [] }
+  const index = { machine: devbox, after: -1, waitMs: 0 }
+  const machineReads = (listed: ListedHere) => {
+    const handlers = forPeers([
+      procedure("daemon.report", "app", async () => health),
+      procedure("files.given", "runtime", async () => offers),
+      procedure("files.read", "runtime", async () => ({ data: "YQ==" })),
+      procedure("downloads.list", "app", async () => []),
+    ], { machine: devbox, hosts: () => false, root: () => null, keptFor: () => null })
+    return farServed(procedures, handlers, noFrames, nobodyClaims, freshApplied(), listed)
+  }
+
+  test("Health and the downloads watcher can read the linked machine's own state while its view of Home is behind", async () => {
+    const g = gate()
+    const peer = machineReads(g.listed)
+    const signal = new AbortController().signal
+    const report = peer.call("c-1", { kind: "person" }, "daemon.report", { machine: devbox }, signal, home, SENT)
+    const files = peer.call("c-2", TEND_HAND, "files.given", index, signal, home, SENT)
+    const result = await pending(Promise.all([report, files]))
+    g.let(false)
+    expect(result).toEqual([
+      { kind: "answered", value: { kind: "read", answer: health } },
+      { kind: "answered", value: { kind: "read", answer: offers } },
+    ])
+    expect(g.asked).toEqual([])
+  })
+
+  test("file contents, the local download shelf, and calls in another hand or from another peer still wait for the listing", async () => {
+    const g = gate()
+    const peer = machineReads(g.listed)
+    const signal = new AbortController().signal
+    const other = "other" as MachineId
+    const replies = [
+      peer.call("c-1", TEND_HAND, "files.read", { machine: devbox, id: "f-1", offset: 0, length: 1 }, signal, home, SENT),
+      peer.call("c-2", { kind: "person" }, "downloads.list", {}, signal, home, SENT),
+      peer.call("c-3", { kind: "tendy", tendy: BIRCH }, "files.given", index, signal, home, SENT),
+      peer.call("c-4", TEND_HAND, "files.given", index, signal, other, SENT),
+      peer.call("c-5", { kind: "person" }, "daemon.report", { machine: devbox }, signal, other, SENT),
+    ]
+    g.let(false)
+    expect((await Promise.all(replies)).map((answer) => answer.kind)).toEqual(replies.map(() => "failed"))
+    expect(g.asked).toHaveLength(replies.length)
+  })
+
+  test("the linked machine still checks the door, destination and shape of its report and given-file index", async () => {
+    const peer = machineReads(CAUGHT_UP)
+    const signal = new AbortController().signal
+    const person = { kind: "person" } as const
+    expect((await peer.call("c-1", person, "files.given", index, signal, home, SENT)).kind).toBe("failed")
+    expect((await peer.call("c-2", TEND_HAND, "daemon.report", { machine: devbox }, signal, home, SENT)).kind).toBe("failed")
+    expect((await peer.call("c-3", TEND_HAND, "files.given", { ...index, after: -2 }, signal, home, SENT)).kind).toBe("failed")
+    expect(await peer.call("c-4", person, "daemon.report", { machine: home }, signal, home, SENT)).toMatchObject({ kind: "answered", value: { kind: "refused" } })
+    expect(await peer.call("c-5", TEND_HAND, "files.given", { ...index, machine: home }, signal, home, SENT)).toMatchObject({ kind: "answered", value: { kind: "refused" } })
+  })
 
   test("a socket procedure waits, asking about the machine it came from and the pair it carried, and runs once that is read", async () => {
     ran.length = 0

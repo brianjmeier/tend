@@ -46,7 +46,7 @@ describe("what a pull request owes", () => {
     expect(ids(owes(handFacts({ ...feedback }), DEFAULT_RULINGS, [], []))).toEqual(["comment-review:R2", "comment:C1", "thread:T1"])
   })
 
-  test("while someone other than its author approves it, review comments, comments and threads owe nothing and go to follow-ups (adce76ccc, UPK-214)", () => {
+  test("while someone other than its author approves it, review comments, comments and threads owe nothing and go to follow-ups", () => {
     const owed = owes(handFacts({ ...feedback, reviews: [reviewed("R1", person("ana"), "APPROVED", OLD_HEAD), ...(feedback.reviews ?? [])] }), DEFAULT_RULINGS, [], [])
     expect(owed.kind).toBe("nothing")
     expect(followUps(owed)).toEqual(["comment-review:R2", "comment:C1", "thread:T1"])
@@ -57,7 +57,7 @@ describe("what a pull request owes", () => {
     expect(ids(owed)).toEqual([`conflict:${"c".repeat(40)}`, `ci:${HEAD}`, "change:R2"])
   })
 
-  test("an approved pull request with CI running, one bot comment and one open thread owes nothing (adce76ccc, UPK-214)", () => {
+  test("an approved pull request with CI running, one bot comment and one open thread owes nothing", () => {
     const owed = owes(handFacts({ ci: "running", comments: [{ id: "C1", by: bot("review-bot"), body: "walkthrough", at: SINCE_HEAD }], threads: [threadOf("T1", person("kim"), {})] }), DEFAULT_RULINGS, [], [])
     expect(owed.kind).toBe("nothing")
   })
@@ -67,7 +67,7 @@ describe("what a pull request owes", () => {
     expect(approvals.map((by) => ids(owes(handFacts({ ...feedback, reviews: [reviewed("R1", by, "APPROVED", HEAD), ...(feedback.reviews ?? [])] }), DEFAULT_RULINGS, [], [])).length)).toEqual([3, 3, 3, 3])
   })
 
-  test("a draft GitHub reports CONFLICTING owes only its conflict (d83e05c85, UPK-204)", () => {
+  test("a draft GitHub reports CONFLICTING owes only its conflict", () => {
     const owed = owes(handFacts({ ...feedback, draft: true, mergeable: "CONFLICTING", ci: "red", reviews: [...(feedback.reviews ?? []), reviewed("R3", person("lee"), "CHANGES_REQUESTED", HEAD)] }), DEFAULT_RULINGS, [], [])
     if (owed.kind !== "owed") throw new Error("nothing was owed")
     expect(owed.debts.map((debt) => debt.owes)).toEqual(["rebase"])

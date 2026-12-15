@@ -345,6 +345,6 @@ describe("the phone under a machine in settings", () => {
     const view = await shownWith(calls)
     const tokens = view.getByLabelText("The relay's address").className.split(/\s+/)
     const untouched = tokens.filter((token) => !token.startsWith("touch:"))
-    expect([untouched.includes("h-7"), untouched.includes("w-full"), untouched.includes("basis-full"), tokens.includes("touch:min-h-11")]).toEqual([true, true, true, true])
+    expect([untouched.includes("h-9"), untouched.includes("w-full"), untouched.includes("basis-full"), tokens.includes("touch:min-h-11")]).toEqual([true, true, true, true])
   })
 })

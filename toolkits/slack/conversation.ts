@@ -8,7 +8,7 @@ const SEEN_AT_MOST = 600
 
 export type Place = { readonly channel: string; readonly thread: string | null }
 
-export type Said = { readonly kind: "said"; readonly words: string; readonly answer: Answer } | { readonly kind: "refused"; readonly answer: Answer }
+export type Said = { readonly kind: "said"; readonly words: string; readonly structured: Json; readonly answer: Answer } | { readonly kind: "refused"; readonly answer: Answer }
 
 export type News = { readonly thread: readonly string[]; readonly channel: readonly string[] }
 
@@ -37,7 +37,8 @@ export const ask = async (tend: Tend, tool: string, input: Json): Promise<Said> 
   const words = textIn(result)
   if (words === null) return { kind: "refused", answer: refused("unreachable", `Slack answered ${tool} in a shape this toolkit does not know, so nothing was done with it`) }
   if (isRecord(result) && result["isError"] === true) return { kind: "refused", answer: refused("unreachable", `Slack refused ${tool}: ${words}`) }
-  return { kind: "said", words, answer }
+  const structured = isRecord(result) ? (result["structuredContent"] ?? null) : null
+  return { kind: "said", words, structured, answer }
 }
 
 export const blocksOf = (words: string): readonly string[] =>

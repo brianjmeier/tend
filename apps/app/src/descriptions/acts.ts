@@ -1,4 +1,4 @@
-import type { AgainAnswer, ArchivedLine, BoardView, DaemonReport, Json, ListedSetting, MachineLink, SayId, SettingChange, SourceBinding, TendyId, ThreadId, WordsFound } from "../../../../packages/protocol/src/index"
+import type { AgainAnswer, ArchivedLine, BoardView, DaemonReport, Json, ListedSetting, MachineLink, SayId, SettingChange, SourceBinding, TendyId, ThreadId, WordAsked, WordOpened, WordPressed, WordsFound } from "../../../../packages/protocol/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 import type { FolderAnswer } from "../../../../packages/view/src/folder-picker"
 import type { Act, OpenFields, PressedOn, PressShown } from "../../../../packages/view/src/index"
@@ -48,6 +48,8 @@ export type Answers = {
   readonly viewBoard: CommentAnswer
   readonly readSettings: SettingsAnswer
   readonly changeSettings: ChangeAnswer
+  readonly openWord: WordOpened
+  readonly pressWord: PressAnswer
   readonly findWords: WordsFound | null
 }
 
@@ -61,7 +63,7 @@ type Asks = {
   readonly resolveComment: { readonly thread: ThreadId; readonly resolved: boolean }
   readonly deleteComment: { readonly thread: ThreadId }
   readonly clearComments: { readonly tendy: TendyId }
-  readonly sayTo: { readonly tendy: TendyId; readonly words: string; readonly id: SayId }
+  readonly sayTo: { readonly tendy: TendyId; readonly words: string; readonly id: SayId; readonly goes?: "after" }
   readonly readLinks: Record<never, never>
   readonly readReport: { readonly machine: string }
   readonly giveUpWorktree: { readonly machine: string; readonly owner: TendyId }
@@ -72,6 +74,8 @@ type Asks = {
   readonly viewBoard: { readonly garden: TendyId; readonly view: BoardView }
   readonly readSettings: { readonly garden: SettingsOf }
   readonly changeSettings: { readonly garden: TendyId; readonly changes: readonly SettingChange[] }
+  readonly openWord: WordAsked
+  readonly pressWord: WordPressed
   readonly findWords: { readonly garden: TendyId; readonly texts: readonly string[] }
 }
 

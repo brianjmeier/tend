@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
-import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
+import { BACKYARD, backyardsFixture, fixture, FIXTURE_NOW, SNOOZED_DESCRIPTION } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_IN_VIEW } from "../../live"
 import { cardsOn } from "../../outlined"
@@ -161,6 +161,25 @@ test("Working here holds its heading and the Needs you band in its card, and the
     [["needs"], "Working here", ["idle"], true, "Working here"],
     [["idle"], null],
   ])
+})
+
+test("on a board of sleeping gardens each question waits once, in the questions above, and a sleeping card says how many wait in it and when it wakes", () => {
+  const { view } = drawnLiveAt(SNOOZED_DESCRIPTION, backyardsFixture(), BACKYARD)
+  const rowan = within(view.getByRole("heading", { name: "Rowan" }).closest("article") as HTMLElement)
+  const fern = within(view.getByRole("heading", { name: "Fern" }).closest("article") as HTMLElement)
+  expect([
+    view.getAllByText(/Ship the notes with the release/).length,
+    view.getAllByText(/Let Maple run bun install\?/).length,
+    view.container.querySelectorAll("article [data-need]").length,
+    rowan.getByText(/2 questions/).textContent,
+    fern.getByText(/wakes/).textContent,
+  ]).toEqual([1, 1, 0, "Waits for the wake · 2 questions · wakes Fri 9:00 · 10m · this machine", "Silent 18 min · wakes 25 Nov 9:00 · this machine"])
+})
+
+test("a sleeping card is the press into its garden, where its questions wait", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Tendies("Snoozed here")])', backyardsFixture(), BACKYARD)
+  fireEvent.click(view.getByRole("button", { name: "Rowan" }))
+  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-quiet-heron") } }])
 })
 
 test("the rest of Working here is a card of its own for seen marks, so seeing it never marks the Needs you card above it as seen", () => {

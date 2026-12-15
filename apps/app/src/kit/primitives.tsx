@@ -20,6 +20,8 @@ export const COMMENT_FIELD = `min-h-10 w-full min-w-0 resize-none rounded-[20px]
 
 export const BOX_FOCUS_RING = "has-[:is(input,textarea):focus-visible]:border-accent"
 
+export const COMPOSER_BOX = cx("rounded-card border border-line bg-surface", BOX_FOCUS_RING)
+
 export const UNDERLINE_FOCUS_RING = "has-[:is(input,textarea):focus-visible]:border-accent has-[:is(input,textarea):focus-visible]:shadow-[inset_0_-1px_0_var(--color-accent)]"
 
 export const FOCUS_RING_OFF_A_MARK = "group-focus-visible:outline-2 group-focus-visible:outline-accent group-focus-visible:outline-offset-2"

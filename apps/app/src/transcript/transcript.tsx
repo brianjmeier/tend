@@ -58,7 +58,9 @@ const editOf = (back: Back, one: Row): (() => void) | null => {
   return row.kind === "person" && back.points.has(one.n) ? () => back.press(one.n, row.words) : null
 }
 
-function Rows({ rows, gaps, loading, onGap, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly gaps: readonly number[]; readonly loading: boolean; readonly onGap: (after: number) => void; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
+type Keys = "entries" | "above"
+
+function Rows({ rows, keys, gaps, loading, onGap, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly keys: Keys; readonly gaps: readonly number[]; readonly loading: boolean; readonly onGap: (after: number) => void; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
   const times = turnTimesOf(rows)
   const aboveOf = new Map(rows.map((one, index) => [one.n, rows[index - 1]]))
   return (
@@ -70,7 +72,7 @@ function Rows({ rows, gaps, loading, onGap, nameOf, programOf, now, viewer, back
         const before = aboveOf.get(one.n)
         return (
           <div key={one.n}>
-            <div data-entry-key={one.n} data-turn={one.row.kind === "agent" ? "agent" : undefined}>
+            <div data-entry-key={keys === "entries" ? one.n : undefined} data-entry-last={keys === "entries" ? last.n : undefined} data-above-entry={keys === "above" ? one.n : undefined} data-turn={one.row.kind === "agent" ? "agent" : undefined}>
               {at === undefined ? null : <TurnTime at={at} words={turnTimeWords(at, now, viewer)} side={one.row.kind === "person" || one.row.kind === "answer" ? "end" : "start"} />}
               <Guard name="This row" given={drawn.kind === "row" ? [one.row] : drawn.calls.map((call) => call.row)} failing={IN_PLACE}>
                 {drawn.kind === "row" ? (
@@ -130,7 +132,7 @@ function Above({ above, moves, nameOf, programOf, now, viewer }: { readonly abov
         return (
           <section key={part.starter} aria-label={`${part.name}'s conversation`} className="mb-3 border-b border-line pb-1" data-above={part.starter}>
             <div className="opacity-70" data-above-rows="">
-              <Rows rows={part.rows} gaps={NO_GAPS} loading={false} onGap={noGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={NO_BACK} />
+              <Rows rows={part.rows} keys="above" gaps={NO_GAPS} loading={false} onGap={noGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={NO_BACK} />
             </div>
             <p className="mt-2 mb-0 flex items-center gap-x-1 whitespace-nowrap text-meta text-muted" data-above-line="">
               {forker === null ? <span>Forked from</span> : <StarterPress above={above} part={forker} />}
@@ -182,7 +184,7 @@ function Windowed({ rows, reveal, following, paging, above, moves, nameOf, progr
         </DividerPress>
       ) : null}
       {window.start === 0 && !history.earlier ? <Above above={above} moves={moves} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} /> : null}
-      <Rows rows={window.shown} gaps={history.gaps} loading={history.loading} onGap={loadGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} />
+      <Rows rows={window.shown} keys="entries" gaps={history.gaps} loading={history.loading} onGap={loadGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} />
       {window.below ? (
         <>
           <DividerPress
@@ -259,6 +261,7 @@ export function TranscriptView({
   const scroll = useScroll()
   const keeping = useKeptReading(kept)
   const scroller = useRef<HTMLDivElement | null>(null)
+  const column = useRef<HTMLDivElement | null>(null)
   const anchor = useRef<Anchor | null>(null)
   const restoring = useRef<Anchor | null>(keeping.first.kind === "at" ? keeping.first.at : null)
   const [following, setFollowing] = useState(keeping.first.kind === "end")
@@ -308,11 +311,14 @@ export function TranscriptView({
   }, [scroll, pin, following, reveal, transcript, above.shown, open, interrupted, mine])
   useEffect(() => {
     const log = scroller.current
-    if (log === null || !following) return
-    return scroll.resized(log, () => {
+    const content = column.current
+    if (log === null || content === null || !following) return
+    const followed = (): void => {
       scroll.bottom(log)
       placed.current = placing(log)
-    })
+    }
+    const unwatched = [scroll.resized(log, followed), scroll.resized(content, followed)]
+    return () => unwatched.forEach((unwatch) => unwatch())
   }, [scroll, following])
   useFollowedWhenShown(following, () => {
     const log = scroller.current
@@ -349,7 +355,7 @@ export function TranscriptView({
         pin(scroll.seen(log))
       }}
     >
-      <div className="mx-auto w-full max-w-[800px]" data-column="">
+      <div ref={column} className="mx-auto w-full max-w-[800px]" data-column="">
         <DetailContext.Provider value={setDetailed}>
           {transcript.kind === "read" ? <Windowed rows={transcript.rows} reveal={reveal} following={following} paging={paging} above={above} moves={moves} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} /> : failedOf(transcript)}
           {detailed === null || scroller.current === null ? null : createPortal(<ConversationDetail detailed={detailed} onClose={() => setDetailed(null)} />, scroller.current.ownerDocument.body)}

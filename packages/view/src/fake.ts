@@ -147,7 +147,7 @@ export const LEASES_VALUE: Json = { from: "Databases", groups: [{ name: "Databas
 
 const tendyOf = (planted: Planted): Tendy => ({ ...planted, name: standInName(planted.id), startedAt: "2026-11-11T09:00:00.000Z" })
 
-const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkState): Planted => ({
+export const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkState): Planted => ({
   id,
   role,
   parent,

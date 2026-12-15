@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { all, given, isTone, isWords, read, TONE_NAMES, wordsIn, wrong, type Read, type Tone } from "../../given"
+import { all, thisOneIs, given, isTone, isWords, read, TONE_NAMES, wordsIn, wrong, type Read, type Tone } from "../../given"
 import { lines, part, words } from "../../part"
 import { SIGNED } from "./code.signature"
 
@@ -36,7 +36,7 @@ export const codeAnnotationsOf = (value: unknown): Read<readonly CodeAnnotation[
   return all(
     value.map((item, index) => {
       if (!Array.isArray(item) || item.length !== 3 || typeof item[0] !== "number" || !Number.isInteger(item[0]) || item[0] < 1 || !isWords(item[1]) || item[1].trim() === "" || !isTone(item[2])) {
-        return wrong(`annotation ${index + 1} is written [lineNumber, "note", "tone"] with a tone of ${TONE_NAMES}, and this one is ${JSON.stringify(item)}`)
+        return wrong(thisOneIs(`annotation ${index + 1} is written [lineNumber, "note", "tone"] with a tone of ${TONE_NAMES}`, item))
       }
       const [line, note, tone] = item as [number, string, Tone]
       if (wordsIn(note) > CODE_NOTE_WORDS) return wrong(`annotation ${index + 1} holds at most ${CODE_NOTE_WORDS} words, and this one holds ${wordsIn(note)}`)

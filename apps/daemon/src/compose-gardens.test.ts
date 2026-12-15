@@ -1,3 +1,4 @@
+import type { WordCard } from "../../../packages/protocol/src/index"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cp, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -2455,6 +2456,43 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     const byTendy = await rpc(daemon, "words.find", tendyToken(daemon, 0), { garden: home, texts })
     await daemon.stop()
     expect([found.body, gone.body, byTendy.status]).toEqual([{ found: [{ said: "jar-1", chip: { words: "on the shelf", tone: "ok" }, card: 'root = Stack("stack", [Title("jar-1")])' }], plain: ["jar-9"] }, { found: [], plain: [] }, 401])
+  })
+
+  test("only the app can open a live card and run its exact current offer in that garden", async () => {
+    const daemon = await openedOn(await scratch())
+    try {
+      const garden = await homeOf(daemon)
+      await startBuilder(daemon)
+      const asked = { garden, said: "jar-1" }
+      const opened = await rpc(daemon, "words.open", daemon.app, asked)
+      expect(opened.body).toMatchObject({ kind: "card", detail: { title: "Jar of jam" } })
+      const { actions } = (opened.body as { detail: WordCard }).detail
+      expect(actions).toEqual([{ label: "Take jar", confirm: "Take a jar?", prompt: null, id: expect.stringMatching(/^[0-9a-f]{64}$/) }])
+      const press = { ...asked, id: actions[0]!.id, body: null }
+      expect((await rpc(daemon, "words.open", tendyToken(daemon, 0), asked)).status).toBe(401)
+      expect((await rpc(daemon, "words.press", tendyToken(daemon, 0), press)).status).toBe(401)
+      expect((await rpc(daemon, "words.press", daemon.app, { ...press, tool: "pantry.take" })).status).toBe(400)
+      for (const change of [{ id: "0".repeat(64) }, { said: "jar-2" }, { garden: "t-gone" }, { body: "unexpected" }]) {
+        expect((await rpc(daemon, "words.press", daemon.app, { ...press, ...change })).body).toMatchObject({ kind: "refused" })
+      }
+      expect((await rpc(daemon, "words.open", daemon.app, { garden, said: "not jar-1" })).body).toEqual({ kind: "plain" })
+      expect((await rpc(daemon, "words.press", daemon.app, press)).body).toMatchObject({ kind: "done" })
+    } finally {
+      await daemon.stop()
+    }
+  })
+
+  test("a long transcript also resolves references after its first forty distinct matches", async () => {
+    const daemon = await openedOn(await scratch())
+    try {
+      const garden = await homeOf(daemon)
+      await startBuilder(daemon)
+      const texts = [...Array.from({ length: 42 }, (_, i) => `jar-${10 + i}`), "jar-1"]
+      const read = await rpc(daemon, "words.find", daemon.app, { garden, texts })
+      expect(read.body).toMatchObject({ found: [{ said: "jar-1" }] })
+    } finally {
+      await daemon.stop()
+    }
   })
 
   test("a Tendy's credential is refused each of the four, and the board is left as it was", async () => {

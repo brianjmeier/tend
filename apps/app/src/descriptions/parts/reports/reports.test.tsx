@@ -31,6 +31,16 @@ test("Read again asks once more, and a machine out of reach is never asked", asy
   await waitFor(() => expect(seen.acts).toEqual([{ kind: "readLinks" }, { kind: "readReport", machine: "local" }, { kind: "readLinks" }, { kind: "readReport", machine: "local" }]))
 })
 
+test("a machine that reconnects while Health is open gets a report without polling on every redraw", async () => {
+  const { seen, movedTo } = drawnShipped('root = Stack("stack", [Reports("Health")])', linkDownFixture())
+  const reports = () => seen.acts.filter((act) => act.kind === "readReport" && act.machine === "devbox")
+  expect(reports()).toHaveLength(0)
+  await act(async () => movedTo(fixture(), FIXTURE_NOW))
+  expect(reports()).toHaveLength(1)
+  await act(async () => movedTo(fixture(), FIXTURE_NOW + 1000))
+  expect(reports()).toHaveLength(1)
+})
+
 test("a machine build id breaks after hyphens and dots rather than mid-word", async () => {
   const data = linkDownFixture()
   const client = fakeClient({
@@ -69,6 +79,24 @@ const strayDrawn = (givenUp: () => unknown) => {
   return { view, names: () => client.calls.map((call) => call.name), calls: client.calls }
 }
 
+test("a card is named once, leads with its standing in words, and puts what went wrong before how long the start took", async () => {
+  const { view } = strayDrawn(() => ({ kind: "done", done: {} }))
+  const card = await view.findByRole("region", { name: "This machine" })
+  await waitFor(() => expect(card.querySelector("[data-trouble]")).not.toBeNull())
+  const heading = card.querySelector("h2")!
+  const status = card.querySelector("[data-status]")!
+  const wrong = card.querySelector('[aria-label="What went wrong"]')!
+  const start = card.querySelector('[aria-label="Its start"]')!
+  expect([heading.textContent, status.textContent, status.getAttribute("data-tone"), heading.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING, wrong.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING]).toEqual([
+    "This machine",
+    "Needs attention: 1 problem",
+    "needs",
+    Node.DOCUMENT_POSITION_FOLLOWING,
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  ])
+  expect(view.queryByText("the machine you sit at")).toBeNull()
+})
+
 test("a worktree no Tendy owns has a Give up press with a glyph; given up, the report is read again", async () => {
   const { view, names, calls } = strayDrawn(() => ({ kind: "done", done: { removed: "/work/tendies/t-moss" } }))
   const press = await view.findByRole("button", { name: "Give up" })
@@ -99,7 +127,7 @@ test("machine report cards align with the Health header on the left rather than 
   })
   const presses = pressesOf(() => {}, answersOn(client.call), seqIds())
   const view = render(<Surface text='root = Stack("stack", [Reports("Health")])' ports={{ ...portsFor({ data, now: FIXTURE_NOW, here: homeOf(data)!.id, inView: GARDEN_IN_VIEW }, presses, () => {}), writer: "tend" }} />)
-  const card = await view.findByRole("region", { name: "the machine you sit at" })
+  const card = await view.findByRole("region", { name: "This machine" })
   const listStyle = computedStyleOf(card.parentElement!, DESKTOP_LIGHT)
   expect([listStyle.get("margin-inline") === "auto", listStyle.get("margin-left") === "auto"]).toEqual([false, false])
 })

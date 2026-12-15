@@ -52,3 +52,11 @@ test("the heading carries a quiet count of what grows here on every screen, and 
   const glyphs = view.getAllByRole("radio").map((one) => [one.getAttribute("aria-label") ?? one.textContent, [...one.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph), one.querySelector("[data-words]")?.className.split(" ").includes("touch:sr-only")])
   expect([count.textContent, count.className.split(" ").includes("hidden"), glyphs]).toEqual(["2", false, [["Cards", ["grid"], true], ["Rows", ["list"], true]]])
 })
+
+test("an empty garden offers a direct start instead of a switch between empty layouts", () => {
+  const garden = TendyId.spelled("t-reed")
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Plots("Growing here", "cards")])', fixture(), garden)
+  expect(view.queryByRole("radiogroup", { name: "Show gardens as" })).toBeNull()
+  fireEvent.click(view.getByRole("button", { name: "New Tendy" }))
+  expect(seen.acts).toEqual([{ kind: "spawn", parent: garden }])
+})

@@ -104,7 +104,9 @@ import {
   type ThreadToAct,
   type View,
   pressesOf,
+  isRecord,
   type WordsFound,
+  type WordDetail,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
 import { branchRef, FROM_UNKNOWN, parseBranch, parseCommitId, parseMachineId, stampOf, TIP, type Branch, type BuiltFrom, type CommitId, type MachineId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
@@ -161,7 +163,7 @@ import {
   type RosterEntry,
   type Ruled,
 } from "../ports"
-import { findWords } from "../live-words"
+import { findWords, detailOfWord, type Words as WordSources } from "../live-words"
 import { AUTOMATIONS_OFF, awayCallsWords, hear, notHeldWords, reservedBranchWords, nobodyRuled, noToolWords, notItsOwnWords, notPinnedWords, notReadWords, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
@@ -272,6 +274,8 @@ export type Garden = RoleBook & Holding & {
   published(name: string): Json | null
   reading(garden: TendyId, source: string, params: Params): SourceRead | null
   liveWords(garden: TendyId, texts: readonly string[]): Promise<WordsFound>
+  wordDetail(garden: TendyId, said: string): Promise<WordDetail | null>
+  pressWord(garden: TendyId, said: string, label: string, body?: string): Promise<Answer>
   again(garden: TendyId, source: string, params: Params): Promise<AgainAnswer>
   sources(): SourceCatalogue
   choose(id: string, value: Json): void
@@ -1154,10 +1158,14 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     call: async (tend, within, call, input) => {
       const admission = admit({ caller: tend.caller, within, call, input }, roster.roster(), held)
       if (admission.kind === "refused") return recordedCall(tend.caller, call, { kind: "answered", answer: { kind: "refused", refusal: admission.refusal } })
+      const caller = admission.admitted.caller
       const found = toolAt(call)
-      if (found === null) return recordedCall(admission.admitted.caller, call, { kind: "answered", answer: refused({ kind: "unknown", closest: closest(call, calls()) }, noToolWords(call)) })
-      const outcome = await supervised(admission.admitted.caller, tend.madeBy, call, found, input, tend.machine)
-      return recordedCall(admission.admitted.caller, call, outcome)
+      if (found === null) {
+        const picks = caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])
+        return recordedCall(caller, call, { kind: "answered", answer: refused({ kind: "unknown", closest: closest(call, picks) }, noToolWords(call)) })
+      }
+      const outcome = await supervised(caller, tend.madeBy, call, found, input, tend.machine)
+      return recordedCall(caller, call, outcome)
     },
     proxied: (_tend, toolkit, tool, input) => proxied(toolkit, tool, input),
     onMachine: async (tend, within, machine, call, input) => {
@@ -1825,6 +1833,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     chosen.set(setting as SettingId, value)
   }
 
+  const wordSources = (garden: TendyId): WordSources => ({ timers: fake.clock, toolkits: () => [...toolkits.values()], hand: (toolkit) => toolkitOpening(garden, toolkit, machineOf(garden)), report: (what, error) => { throw new Error(`${what}: ${String(error)}`) } })
+
   return {
     home: HOME,
     clock: fake.clock,
@@ -1912,7 +1922,16 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (units().some((unit) => unit.key === key)) return readings.get(key)?.read ?? null
       return everyone.get(source)?.read ?? null
     },
-    liveWords: (garden, texts) => findWords({ timers: fake.clock, toolkits: () => [...toolkits.values()], hand: (toolkit) => toolkitOpening(garden, toolkit, machineOf(garden)), report: (what, error) => { throw new Error(`${what}: ${String(error)}`) } }, texts),
+    liveWords: (garden, texts) => findWords(wordSources(garden), texts),
+    wordDetail: async (garden, said) => (await detailOfWord(wordSources(garden), said))?.detail ?? null,
+    pressWord: async (garden, said, label, body) => {
+      const offer = await detailOfWord(wordSources(garden), said)
+      const chosen = offer?.detail.actions.find(action => action.label === label)
+      if (!offer || !chosen) return refused("gone", "The card does not offer that action.")
+      const { call } = chosen
+      const input = body === undefined || !isRecord(call.input) ? call.input : { ...call.input, body }
+      return openTend(opening(personCaller(garden), { kind: "offered", toolkit: offer.toolkit, by: garden }, memStore(NEVER_BROKEN), null, machineOf(garden))).tend.call(call.tool, input)
+    },
     again: againFor,
     sources: toolSources,
     choose,

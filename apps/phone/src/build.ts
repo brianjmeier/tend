@@ -34,9 +34,7 @@ const RUST_PHASE = "node tauri ios xcode-script"
 
 const APP_ICONS = `${GENERATED}/Assets.xcassets/AppIcon.appiconset`
 
-const ICON = `${SHELL}/icons/icon.png`
-
-const ICON_GROUND = "#F8F5EE"
+export const PHONE_ICONS = `${SHELL}/icons/phone.json`
 
 const SCRATCH_ICONS = ".cache/phone/icons"
 
@@ -160,7 +158,7 @@ export const preparedProject = async (world: PhoneWorld, asked: PrepareAsked, si
   if (drifted !== null) return refused(drifted)
   const unjoined = await withSurfaces(files, `${repo}/${GENERATED}`, conf.identifier, surfaces)
   if (unjoined !== null) return refused(unjoined)
-  const drawn = await run(["icon", `${repo}/${ICON}`, "--output", `${repo}/${SCRATCH_ICONS}`, "--ios-color", ICON_GROUND])
+  const drawn = await run(["icon", `${repo}/${PHONE_ICONS}`, "--output", `${repo}/${SCRATCH_ICONS}`])
   if (!succeeded(drawn)) return refused(`Tend's icon was not drawn for the phone: ${outputWords(drawn)}`)
   await withTendIcons(files, repo)
   return { kind: "prepared", conf, env, run }

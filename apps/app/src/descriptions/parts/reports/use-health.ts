@@ -10,6 +10,7 @@ const NOTHING_READ: Reads = { links: [], reports: new Map() }
 
 export const useHealth = (ask: Ask, machines: readonly MachineEntry[], round: number): Reads => {
   const [reads, setReads] = useState<Reads>(NOTHING_READ)
+  const connected = JSON.stringify(machines.filter(asked).map((entry) => entry.machine).sort())
   const latest = useRef({ ask, machines })
   latest.current = { ask, machines }
   useEffect(() => {
@@ -28,6 +29,6 @@ export const useHealth = (ask: Ask, machines: readonly MachineEntry[], round: nu
     return () => {
       gone = true
     }
-  }, [round])
+  }, [round, connected])
   return reads
 }

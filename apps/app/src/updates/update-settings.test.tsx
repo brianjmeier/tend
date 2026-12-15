@@ -6,6 +6,10 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { manualClock } from "../../../../packages/world/src/fake"
 import { BUILDS_EVERY_MS, BuildsGate, UpdateSettings, UpdateSlot } from "./update-settings"
 import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates"
+import { pressClass } from "../kit/primitives"
+import { mountedWith, NOWHERE_OUTSIDE } from "../../test-support/garden-app-harness"
+import { WINDOW_REACH } from "../kit/offered"
+import { openingOf } from "../shell/tabs"
 
 afterEach(cleanup)
 
@@ -128,18 +132,30 @@ test("the panel names the kept previous build, with no press to go back to it", 
 
 test("the board's slot shows the row's words and stays empty while nothing waits", async () => {
   const world = fixture(staged)
-  const view = render(
-    <>
-      <UpdateSlot port={world.port} daemon="up" />
-      <UpdateSettings port={world.port} machines={null} />
-    </>,
-  )
-  await waitFor(() => expect(view.getAllByText("alpha.86 ready")).toHaveLength(2))
-  expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 ready")
+  const view = render(<UpdateSlot port={world.port} daemon="up" />)
+  await waitFor(() => expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 ready"))
   world.emit(waiting)
   await waitFor(() => expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 waits: 1 Tendy at work"))
   world.emit({ ...idle, revision: 11 })
   await waitFor(() => expect(view.queryByRole("status", { name: "Update" })).toBeNull())
+})
+
+test("a failed download offers one Retry: the Updates row's while Settings shows it, the board's slot's once Settings is gone", async () => {
+  const failedDownload: UpdateSnapshot = { ...idle, phase: "failed", token: null, message: "Could not download alpha.86: the connection dropped." }
+  const world = fixture(failedDownload)
+  const opening = openingOf([{ kind: "settings" }], { kind: "settings" })
+  const { view } = mountedWith({}, opening, { runs: [] }, world.port, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
+  await view.findByText("Tend alpha.85")
+  expect(view.getAllByRole("button", { name: "Retry" })).toHaveLength(1)
+  const updates = view.getByRole("tabpanel", { name: "Settings" })
+  expect([within(updates).getAllByRole("button", { name: "Retry" }).length, view.queryByRole("status", { name: "Update" }), view.getAllByText(failedDownload.message!).length]).toEqual([1, null, 1])
+  expect(within(updates).getByRole("button", { name: "Retry" }).className).toBe(pressClass("primary"))
+  fireEvent.click(view.getByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(world.calls).toEqual(["retry"]))
+  world.emit(failedDownload)
+  fireEvent.click(view.getByRole("button", { name: "Close Settings" }))
+  const slot = await view.findByRole("status", { name: "Update" })
+  expect([within(slot).getAllByRole("button", { name: "Retry" }).length, view.getAllByRole("button", { name: "Retry" }).length]).toEqual([1, 1])
 })
 
 test("a build on its way shows its progress in the settings row and nothing on the board's slot", async () => {
@@ -335,4 +351,25 @@ test("a restart the shell refuses is said beside the sentence, and the press sta
   await act(async () => void fireEvent.click(within(alert).getByRole("button", { name: "Restart" })))
   await waitFor(() => expect(within(alert).getByText(`${OLDER_WORDS} The window could not restart: the command native_restart is not allowed.`)).toBeTruthy())
   expect(within(alert).getByRole("button", { name: "Restart" })).toBeTruthy()
+})
+
+test("when personal code blocks a new build, only Ask Home can start a conversation, and the error stays local", async () => {
+  const problem = "Could not prepare alpha.86: the code in /Users/example/garden has type errors under the SDK build 0.0.1-alpha.86+cccccccccccc carries that it does not have under the running build, so the current build keeps running: toolkits/lamp/index.ts (1 error, first TS2345). Ask Home to review these files against the new SDK, then try the update again."
+  const world = fixture({ ...idle, phase: "failed", version: staged.version, token: null, message: problem })
+  const opening = openingOf([{ kind: "settings" }], { kind: "settings" })
+  const { view, client } = mountedWith({}, opening, { runs: [] }, world.port, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
+  await view.findByText(problem)
+  const sends = () => client.calls.filter((call) => call.name === "tendies.say")
+  expect(sends()).toEqual([])
+  fireEvent.click(view.getByRole("button", { name: "Ask Home" }))
+  const preview = view.getByRole("alertdialog")
+  expect(preview.textContent).toContain("SDK")
+  expect(preview.textContent).not.toContain("/Users")
+  expect(sends()).toEqual([])
+  fireEvent.click(within(preview).getByRole("button", { name: "Cancel" }))
+  world.emit({ ...idle, revision: 2, phase: "failed", token: null, message: "Could not download the update." })
+  await view.findByText("Could not download the update.")
+  expect(view.queryByRole("button", { name: "Ask Home" })).toBeNull()
+  expect(view.getByRole("button", { name: "Retry" })).toBeDefined()
+  expect(sends()).toEqual([])
 })

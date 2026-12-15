@@ -9,6 +9,7 @@ const proxies = (daemon: ReturnType<typeof daemonOf>): Record<string, ProxyOptio
 
 import { BUILT_PAGE } from "../pack/src/app"
 import { doorOver, servedOver } from "./hot-door"
+import { noOpenUiTelemetry } from "./vite.shared"
 import { DENIED, bearerOf, daemonOf, endsWith, fromThePage, unreached } from "./proxy"
 
 const root = new URL("./", import.meta.url).pathname
@@ -68,7 +69,7 @@ export default defineConfig(({ command }) => {
     root,
     cacheDir: `${repository}.cache/tend/vite`,
     publicDir: `${root}public`,
-    plugins: [pageOnly(daemon), tailwindcss(), react()],
+    plugins: [pageOnly(daemon), noOpenUiTelemetry, tailwindcss(), react()],
     resolve: { alias: { "@openuidev/devtools": `${root}src/descriptions/no-devtools.ts` } },
     build: { outDir: `${repository}${BUILT_PAGE}`, emptyOutDir: true },
     server: {

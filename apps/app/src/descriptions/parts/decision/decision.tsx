@@ -3,18 +3,18 @@ import { useId, useRef, useState, type KeyboardEvent } from "react"
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
 import { askPage, type AskReply } from "../../../../../../packages/protocol/src/index"
 import { answeredWords, heldWords, NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
-import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
-import { glyphOf, inHeldRows, tagOf, useAnswering, type Answering } from "../../../asks/answering"
+import type { Act, AskOptionView, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
+import { inHeldRows, tagOf, useAnswering, type Answering } from "../../../asks/answering"
+import { Choices, type OptionPress } from "../../../asks/ask-card"
 import { useClearAll, useClearOne, type ClearingAll, type ClearingOne } from "../../../asks/clear-all"
-import { OptionWords, QuestionWords } from "../../../asks/question-words"
+import { AsideChoices, QuestionWords } from "../../../asks/question-words"
 import { AskStanding } from "../../../asks/standing"
 import { useShowWords } from "../../../asks/shown-page"
 import { Sprite } from "../../../face/sprite"
-import { Loader } from "../../../kit/loader"
 import { RoleChip } from "../../../kit/role-chip"
 import { cx, Icon } from "../../../kit/icons"
 import { ownAskIn, Reading, useLive, type Live } from "../../live"
-import { choiceClass, FOCUS_RING } from "../../../kit/primitives"
+import { FOCUS_RING } from "../../../kit/primitives"
 import { FIELD } from "../../../kit/field"
 import { GlyphPress } from "../../../kit/glyph-press"
 import { menuGroups, MenuButton, type MenuItem } from "../../../kit/menu"
@@ -43,50 +43,25 @@ type ChoicesProps = {
   readonly held: boolean
   readonly pressed: string | null
   readonly onPick: (label: string) => void
-  readonly answering: Pick<Answering, "write" | "writeUnder" | "entered" | "hold">
+  readonly answering: Pick<Answering, "write" | "writeUnder" | "entered" | "hold" | "aside" | "writeAside" | "send">
 }
 
-function Choices({ at, view, question, chosen, held, pressed, onPick, answering }: ChoicesProps) {
+function Question({ at, view, question, chosen, held, pressed, onPick, answering }: ChoicesProps) {
   const words = heldWords(question)
   const shown = view.questions.length > 1 || words !== view.title
-  const detailed = question.ownWords === "each option" || question.options.some((option) => option.consequence !== "" || option.lean)
+  const pressOf = (option: AskOptionView, index: number): OptionPress => ({
+    sending: view.sendsOnPick && pressed === option.key,
+    disabled: held || (view.sendsOnPick && pressed !== null),
+    ringed: false,
+    press: { "data-stop": "", "data-need": index === 0 ? "" : undefined },
+    holder: { "data-comment-element": `option ${option.label} of question ${at + 1}` },
+  })
   return (
     <div data-question={at} data-comment-element={`question ${at + 1}`} className="flex min-w-0 flex-col gap-2">
       {shown ? <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink">{words}</p> : null}
       {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} frame="boxed" />}
-      {question.options.length === 0 ? null : (
-        <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className={detailed ? "grid min-w-0 grid-cols-1 gap-2 @min-[520px]/decision:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]" : "flex min-w-0 flex-wrap gap-1.5"}>
-          {question.options.map((option) => {
-            const on = chosen.picked.includes(option.label)
-            const sending = view.sendsOnPick && pressed === option.key
-            return (
-              <div key={option.key} data-comment-element={`option ${option.label} of question ${at + 1}`} className="flex min-w-0 flex-col gap-1 touch:gap-0 touch:has-[textarea]:rounded-press touch:has-[textarea]:border touch:has-[textarea]:border-line-strong">
-                <button
-                  type="button"
-                  data-stop=""
-                  data-need={option === question.options[0] ? "" : undefined}
-                  role={question.several ? "checkbox" : "radio"}
-                  aria-checked={on || sending}
-                  aria-busy={sending || undefined}
-                  aria-keyshortcuts={option.key}
-                  disabled={held || (view.sendsOnPick && pressed !== null)}
-                  className={cx(choiceClass(on || sending), "touch:has-[+textarea]:rounded-b-none", detailed && "flex-1 flex-col items-start justify-center gap-1 py-2")}
-                  onClick={() => onPick(option.label)}
-                >
-                  <span className="flex min-w-0 max-w-full items-center gap-1.5 text-ui font-medium [overflow-wrap:anywhere]">
-                    {sending ? <Loader /> : <Icon name={glyphOf(on, question.several, view.sendsOnPick)} size={14} />}
-                    <span className="font-mono text-fact text-muted">{option.key}</span>
-                    {option.label}
-                  </span>
-                  {option.consequence === "" ? null : <span className="text-meta text-muted">{option.consequence}</span>}
-                  {option.lean ? <span className="text-meta text-faint">{view.who.name} would take this one.</span> : null}
-                </button>
-                <OptionWords at={at} question={question} chosen={chosen} held={held} label={option.label} answering={answering} />
-              </div>
-            )
-          })}
-        </div>
-      )}
+      <Choices at={at} question={question} asker={view.who.name} sendsOnPick={view.sendsOnPick} chosen={chosen} held={held} pressOf={pressOf} onPick={onPick} answering={answering} />
+      <AsideChoices at={at} question={question} chosen={chosen} held={held || (view.sendsOnPick && pressed !== null)} className="" answering={answering} />
       <QuestionWords at={at} question={question} chosen={chosen} held={held} className="w-full" answering={answering} />
     </div>
   )
@@ -134,11 +109,11 @@ const questionAt = (target: EventTarget): number => {
   return held === null ? 0 : Number(held.dataset.question)
 }
 
-const answerable = (view: AskView): boolean => !view.sendsOnPick && view.questions.some((question) => question.options.length > 0 || question.ownWords !== "none")
+const answerable = (view: AskView, chosen: readonly Chosen[]): boolean => (!view.sendsOnPick && view.questions.some((question) => question.options.length > 0 || question.ownWords !== "none")) || chosen.some((one) => one.aside === "own")
 
 const written = (view: AskView): boolean => view.questions.every((question) => question.options.length === 0)
 
-const unreadyOf = (view: AskView): string => (written(view) ? WORDS.unwritten : WORDS.unpicked)
+const unreadyOf = (view: AskView, chosen: readonly Chosen[]): string => (written(view) || chosen.some((one) => one.aside === "own" && one.words.trim() === "") ? WORDS.unwritten : WORDS.unpicked)
 
 const answeredOf = (view: AskView, replies: readonly AskReply[]): Answered => ({ question: view.title, words: answeredWords(view, replies), to: view.who.name })
 
@@ -331,7 +306,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   }
   return (
     <CardFace stop={false}>
-      <section aria-labelledby={heading} data-ask={view.key} data-stop={written(view) ? "" : undefined} data-need={written(view) ? "" : undefined} tabIndex={written(view) ? -1 : undefined} className={cx("@container/decision flex w-full min-w-0 flex-col gap-3", written(view) ? FOCUS_RING : "")} onKeyDown={onKeyDown}>
+      <section aria-labelledby={heading} data-ask={view.key} data-stop={written(view) ? "" : undefined} data-need={written(view) ? "" : undefined} tabIndex={written(view) ? -1 : undefined} className={cx("flex w-full min-w-0 flex-col gap-3", written(view) ? FOCUS_RING : "")} onKeyDown={onKeyDown}>
         {view.who.id === live.here ? (
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
             <WaitsMark words={written(view) ? WORDS.answer : WORDS.decision} />
@@ -349,7 +324,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         {asked.why === "" || asked.why === view.title ? null : <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">{asked.why}</p>}
         <AskStanding view={view} />
         {view.questions.map((question, at) => (
-          <Choices
+          <Question
             key={question.key}
             at={at}
             view={view}
@@ -368,7 +343,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         )}
         {view.waitsFor === null ? null : <p className="m-0 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
         <div ref={foot} className="flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
-          {answerable(view) ? <PressButton look="primary" glyph={sending ? "busy" : "send"} word={replies === null ? unreadyOf(view) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
+          {answerable(view, chosen) ? <PressButton look="primary" glyph={sending ? "busy" : "send"} word={replies === null ? unreadyOf(view, chosen) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
           <PressButton look="ghost" glyph="x" word="Clear" title={view.clear.says} aria-label={view.clear.says} disabled={sending || held || pressed !== null} onPress={clearingOne.press} />
           {view.clearAll === null ? null : <PressButton look="ghost" glyph="close_all" word={view.clearAll.press} disabled={sending || held || pressed !== null} onPress={clearing.ask} />}
           {clearing.confirm}
