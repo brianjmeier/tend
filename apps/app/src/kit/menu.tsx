@@ -169,11 +169,17 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
 }
 
 export function MenuButton({ items, label, width, disabled }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly width: number; readonly disabled: boolean }) {
-  const [open, setOpen] = useState(false)
+  const [phase, setPhase] = useState<"closed" | "open" | "closing">("closed")
+  const settled = async (open: boolean) => {
+    if (open) return
+    // Base UI gives focus back in a microtask as the portal unmounts.
+    await Promise.resolve()
+    setPhase((was) => (was === "closing" ? "closed" : was))
+  }
   return (
-    <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false} disabled={disabled}>
+    <BaseMenu.Root open={phase === "open"} onOpenChange={(open) => setPhase(open ? "open" : "closing")} onOpenChangeComplete={settled} modal={false} disabled={disabled}>
       <Tip text={label} keys={null}>
-        <BaseMenu.Trigger type="button" aria-label={label} disabled={disabled} className={glyphPressClass("row")}>
+        <BaseMenu.Trigger type="button" aria-label={label} disabled={disabled} data-menu-active={phase === "closed" ? undefined : ""} className={glyphPressClass("row")}>
           <Icon name="dots" size={NAV_GLYPH} />
         </BaseMenu.Trigger>
       </Tip>

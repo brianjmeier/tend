@@ -108,9 +108,9 @@ export const useSidebarLines = (root: TreeRoot, gardens: readonly TendyRowView[]
     }
     // A removed row may never blur. A portalled menu leaves only its trigger inside the sidebar.
     const side = tree.closest("nav") ?? tree
-    if (side.contains(side.ownerDocument.activeElement) || side.querySelector("[data-popup-open]")) {
+    if (side.contains(side.ownerDocument.activeElement) || side.querySelector("[data-menu-active], [data-popup-open]")) {
       const menus = new MutationObserver(() => checkFocus())
-      menus.observe(side, { subtree: true, attributeFilter: ["data-popup-open"] })
+      menus.observe(side, { subtree: true, attributeFilter: ["data-menu-active", "data-popup-open"] })
       side.addEventListener("focusout", checkFocus)
       return () => {
         side.removeEventListener("focusout", checkFocus)

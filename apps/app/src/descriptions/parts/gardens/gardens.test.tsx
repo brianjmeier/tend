@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { AskId, orderRefusal, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
 import { backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../../../packages/view/src/fake"
+import { focusablesIn } from "../../../kit/use-overlay-focus"
 import { withPlacing } from "../../../shell/ordering"
 import { GARDEN_IN_VIEW } from "../../live"
 import { portsFor, UNSCRIPTED, drawnWith, windowFactsOn } from "../../../../test-support/descriptions/ports"
@@ -16,6 +17,7 @@ afterEach(cleanup)
 const at = (id: string) => TendyId.spelled(id)
 
 const GARDENS = 'root = Stack("stack", [Gardens("Gardens")])'
+const SIDEBAR = 'root = Stack("stack", [Sidebar("Gardens", [Jump("Jump"), Gardens("Gardens")])])'
 
 type View = ReturnType<typeof drawnLive>["view"]
 
@@ -72,8 +74,7 @@ test("Home's order leaves a garden that chose as placed alone", () => {
 })
 
 test("the whole sidebar holds still under the pointer or focus; leaves update now and only the latest order lands after a minute", () => {
-  const side = 'root = Stack("stack", [Sidebar("Gardens", [Jump("Jump"), Gardens("Gardens")])])'
-  const { view, movedTo, clock } = drawnLive(side, byNeed())
+  const { view, movedTo, clock } = drawnLive(SIDEBAR, byNeed())
   const nav = view.getByRole("navigation")
   const home = tree(view).getByRole("treeitem", { name: "Home" })
   fireEvent.pointerEnter(nav)
@@ -445,6 +446,31 @@ test("a row's open menu holds the order and the focused action until the menu cl
   await act(async () => fireEvent.keyDown(up, { key: "Escape" }))
   await act(async () => (document.activeElement as HTMLElement).blur())
   expect(order(view)[1]).toBe("t-fern")
+})
+
+test("Escape returns to the same slot and Tab stays in placed order until focus leaves the sidebar", async () => {
+  const { view, seen, movedTo } = drawnLive(SIDEBAR, byNeed())
+  const thistle = view.getByRole("button", { name: "More: Thistle" })
+  act(() => thistle.focus())
+  await act(async () => fireEvent.click(thistle, { detail: 0 }))
+  const up = view.getByRole("menuitem", { name: "Move up" })
+  act(() => up.focus())
+  movedTo(byNeed("t-reed"), FIXTURE_NOW)
+  fireEvent.keyDown(up, { key: "Escape" })
+  // A live update can arrive while the menu is closing, before focus returns.
+  movedTo(byNeed("t-reed"), FIXTURE_NOW + 1)
+  await act(frame)
+  expect(seen.acts).toEqual([])
+  expect(document.activeElement).toBe(thistle)
+  expect(order(view)).toEqual(placed)
+  expect(fireEvent.keyDown(thistle, { key: "Tab" })).toBe(true)
+  const stops = focusablesIn(view.getByRole("navigation")).filter((one) => one.tabIndex >= 0)
+  const next = stops[stops.indexOf(thistle) + 1]!
+  act(() => next.focus())
+  expect(document.activeElement).toBe(view.getByRole("button", { name: "More: Fern" }))
+  expect(order(view)).toEqual(placed)
+  await act(async () => next.blur())
+  expect(order(view)[2]).toBe("t-reed")
 })
 
 test("removing a focused row releases the order even when the browser sends no blur", () => {
