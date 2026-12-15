@@ -12,6 +12,7 @@ import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NO_ALERTS } from "../asks/alerts"
+import type { Stashes } from "../composer/stash"
 import { revealInBrowser } from "../files/downloads"
 import { GardenApp, HOME_OPENING } from "../garden-app"
 import { NO_WINDOWS, openingOf, type Opening } from "../shell/tabs"
@@ -55,17 +56,17 @@ const PHONE_SCRIPT: Script = {
 
 const outsideOf = (client: FakeClient): readonly string[] => client.calls.map((call) => call.name).filter((name) => !PHONE_CALLS.has(name))
 
-type OnPhone = { readonly data: Data; readonly opening: Opening; readonly screens: Screens; readonly script: Script; readonly scroll: () => FakeScroll; readonly open: (href: string) => void }
+type OnPhone = { readonly data: Data; readonly opening: Opening; readonly screens: Screens; readonly script: Script; readonly scroll: () => FakeScroll; readonly stashes: Stashes; readonly open: (href: string) => void }
 
-const ON_A_PHONE: OnPhone = { data: fixture(), opening: HOME_OPENING, screens: heldScreens("phone", "one"), script: PHONE_SCRIPT, scroll: fakeScroll, open: () => {} }
+const ON_A_PHONE: OnPhone = { data: fixture(), opening: HOME_OPENING, screens: heldScreens("phone", "one"), script: PHONE_SCRIPT, scroll: fakeScroll, stashes: bubblesFolded, open: () => {} }
 
 const mountedOnPhone = (data: Data) => mountedAs({ ...ON_A_PHONE, data })
 
-const mountedAs = ({ data, opening, screens, script, scroll, open }: OnPhone) => {
+const mountedAs = ({ data, opening, screens, script, scroll, stashes, open }: OnPhone) => {
   const client = fakeClient({ live: [], reachable: true, stream: [data], script })
   render(
     <GardenApp
-      stashes={bubblesFolded}
+      stashes={stashes}
       stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}
@@ -802,28 +803,29 @@ test("a phone header reflow doesn't save a pan or strand the board half offscree
   expect(position()).toBe(before)
 })
 
-test("below two populated lists the phone canvas shows the whole two-answer card above its dock at 100 %", async () => {
+test.each([390, 631, 632, 720])("at %i px with no chat preference, the growing canvas below two lists shows the full-width ask above the dock at 100 %", async (width) => {
   const data = fixture()
   const home = TendyId.spelled("t-juniper")
   const text = 'root = Stack("stack", [Head([Strips()]), Columns("databases"), Columns("databases"), Conversation("Talk", [Asks("inside"), Page("canvas")])])'
   const desk = { ...data, descriptions: [{ tendy: home, text, kit: KIT_VERSION }], asks: [{ ...data.asks[0]!, from: home }] }
   const scroll = fakeScroll()
-  scroll.wide = 390
+  scroll.wide = width
   const viewport = 844 - 56
   const above = 1156
   scroll.room = { viewport, remaining: viewport - above }
-  scroll.extent = { width: 342, height: 526 }
+  scroll.extent = { width: width - 48, height: 610 }
   scroll.sizeOf = (one) => one.hasAttribute("data-conversation") ? { width: scroll.wide, height: parseFloat(one.style.height) || 0 } : null
   scroll.boxOf = (one) => one.hasAttribute("data-card") && one.querySelector("[data-ask]") !== null
     ? { x: 0, y: 0, ...scroll.extent }
     : { x: 0, y: 0, width: 0, height: 0 }
-  mountedAs({ ...ON_A_PHONE, data: desk, scroll: () => scroll })
+  mountedAs({ ...ON_A_PHONE, data: desk, scroll: () => scroll, stashes: () => ({ read: () => null, write: () => {} }) })
   await waitFor(() => expect(document.querySelectorAll("[data-columns] [data-card]")).toHaveLength(4))
-  await settled()
+  await act(async () => scroll.resize())
   const canvas = document.querySelector<HTMLElement>("[data-conversation]")!
   const column = canvas.querySelector<HTMLElement>("[data-board-column]")!
   const dock = canvas.querySelector<HTMLElement>("[data-board-dock]")!
   expect(column.querySelectorAll("[data-ask] [data-option]")).toHaveLength(2)
+  expect(parseFloat(column.style.width)).toBe(scroll.extent.width)
   const [left, top, scale] = column.style.transform.match(/-?[\d.]+/g)!.map(Number)
   const visible = Math.min(viewport, scroll.size(canvas).height) - parseFloat(dock.style.height)
   expect(scale).toBe(1)
@@ -834,6 +836,7 @@ test("below two populated lists the phone canvas shows the whole two-answer card
 
   scroll.room = { viewport: 360, remaining: 360 - above }
   await act(async () => scroll.resize())
+  await act(async () => scroll.resizeWhere((element) => element === canvas))
   expect(scroll.size(canvas).height).toBeLessThan(360)
 })
 

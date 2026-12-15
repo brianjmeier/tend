@@ -46,7 +46,7 @@ export const openBubble = (stashes: Stashes, tendy: TendyId): void => {
   writeKept(place, readingOf(keptBubbleOf(readKept(place)) ?? CLOSED))
 }
 
-export const useBubble = (tendy: TendyId): Bubble => {
+export const useBubble = (tendy: TendyId, foldByDefault: boolean): Bubble => {
   const { stashes } = useWindowPorts()
   const place = useMemo(() => stashes(bubbleKey(tendy)), [stashes, tendy])
   const [held, setHeld] = useState<Kept | null>(() => keptBubbleOf(readKept(place)))
@@ -56,7 +56,7 @@ export const useBubble = (tendy: TendyId): Bubble => {
     setShown(null)
     setHeld(next)
   }, [])
-  const keptIn = useCallback((pane: Size): Kept => shown ?? held ?? firstBubbleIn(pane), [shown, held])
+  const keptIn = useCallback((pane: Size): Kept => shown ?? held ?? (foldByDefault ? CLOSED : firstBubbleIn(pane)), [shown, held, foldByDefault])
   return { unkept: held === null, keptIn, show: setShown, keep }
 }
 

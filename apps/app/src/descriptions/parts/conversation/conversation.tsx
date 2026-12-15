@@ -21,7 +21,8 @@ import { isEditable, ownerOf } from "../../../shell/keys"
 import { useWindowPorts } from "../../window"
 import { boxInFrame } from "../../../comments/frame-words"
 import { askIn, boardIn, helpersOf, tendyIn, useLive } from "../../live"
-import { Corner, useBubble, type Bubble } from "../tendy/tendy"
+import { PHONE_WIDEST } from "../../../screen/screen"
+import { Corner, useBubble } from "../tendy/tendy"
 import { aboveSmallest, besideOf, coversPane, onPhone, smallerOf, smallestOf } from "../tendy/sizes"
 import { NOTHING_DRAWN } from "../../region-kinds/regions"
 import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
@@ -366,8 +367,7 @@ function Zoom({ camera, onView, pane, mode, compact }: ZoomActions & { readonly 
 
 type BoardParts = { readonly tendy: TendyId; readonly held: ReactNode; readonly panePart: ReactNode }
 
-function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubble: Bubble }) {
-  const talk = (size: Size): number => besideOf(bubble.keptIn(size), size)
+function Canvas({ tendy, held, panePart }: BoardParts) {
   const scroll = useScroll()
   const live = useLive()
   const offered = useOffered()
@@ -384,6 +384,14 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const { pane, extent, kept } = viewed
   useKeeping(place, kept)
   const [room, setRoom] = useState<RoomBelow | null>(null)
+  const [measured, setMeasured] = useState<Measured>(NOTHING_MEASURED_YET)
+  const firstAsk = measured.asks[0]
+  // The canvas captures drags. Leave a finger's width of the lists to scroll back up from.
+  const insets = 2 * CANVAS_IN_PX
+  const forAsk = firstAsk === undefined || room === null ? 0 : Math.min(firstAsk.box.height + insets + PHONE_DOCK_PX, room.viewport - insets)
+  // Height reserved for an ask must not open chat beside it and take away its width.
+  const bubble = useBubble(tendy, forAsk > 0 && pane.width <= PHONE_WIDEST)
+  const talk = (size: Size): number => besideOf(bubble.keptIn(size), size)
   const [holds, setHolds] = useState<Holds>("no card")
   const heard = useContext(HeardHolds)
   const docked = mobile && !bubble.keptIn(pane).open
@@ -555,7 +563,6 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const marks = marksIn(live.data, tendy, new Set(board === null ? [] : board.regions.map((shown) => shown.region.id)))
   const { unseen, see } = useSeenMarks(stored, tendy, marks)
   const shown = useShown(visibility)
-  const [measured, setMeasured] = useState<Measured>(NOTHING_MEASURED_YET)
   const lastCards = useRef<readonly Card[]>([])
   const lastPlaced = useRef("")
   const latest = useRef<Measured>(NOTHING_MEASURED_YET)
@@ -846,9 +853,6 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const dots = DOT_PX * camera.scale
   const column = columnOf(pane, talk(pane))
   const leastTall = phone ? LEAST_TALL_TOUCH : LEAST_TALL
-  const firstAsk = measured.asks[0]
-  // The canvas captures drags. Leave a strip of the lists to scroll back up from.
-  const forAsk = firstAsk === undefined || room === null ? 0 : Math.min(firstAsk.box.height + 2 * CANVAS_IN_PX + PHONE_DOCK_PX, room.viewport - LEAST_TALL_TOUCH)
   const canvas = (
     <div
       ref={ground}
@@ -932,16 +936,11 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   )
 }
 
-function Laid(parts: BoardParts) {
-  const bubble = useBubble(parts.tendy)
-  return <Canvas {...parts} bubble={bubble} />
-}
-
 export const DrawnConversation = drawn(Conversation, ({ props, held, kept }) => {
   const live = useLive()
   const cards = props.children.filter((child) => placedIn(child)?.part !== Comments.name)
   const pane = kept(props.children, Comments)[0] ?? kept([COMMENTS_ON_OLDER_BOARDS], Comments)[0]
-  return <Laid key={live.here} tendy={live.here} held={held(cards) ?? <Nothing />} panePart={pane?.drawn} />
+  return <Canvas key={live.here} tendy={live.here} held={held(cards) ?? <Nothing />} panePart={pane?.drawn} />
 })
 
 function PickingBox({ box }: { readonly box: Box }) {
