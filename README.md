@@ -1,122 +1,145 @@
 # Tend
 
-> **Alpha — actively changing, breaking changes expected.**
->
-> - There is no compatibility promise between builds: the daemon, the SDK, the
->   wire and the role authoring surface all move.
-> - `main` is linear and never rewritten. Brian pushes to it; everyone else,
->   people and agents alike, opens a pull request. See
->   [Contributing](#contributing).
+**Tend puts your coding agents on one board.** See who’s working, what’s
+blocked, and where they need you. Press <kbd>T</kbd> to jump to the next
+question.
 
-**Gardens of agents.**
+[**Try the practice garden**](https://tend.brianmeier.dev/) · [Run locally](#run-it-locally) · [Docs](https://tend.brianmeier.dev/docs/) · [Contribute](#contributing)
 
-> Every Tendy has a garden, that you visualize through a board. Boards are the
-> visual representation of a garden, not a different concept. Tendy also has a
-> role and can spawn more Tendies.
+<a href="https://tend.brianmeier.dev/">
+  <picture>
+    <source media="(max-width: 540px) and (prefers-color-scheme: dark)" srcset="apps/site/preview-390-dark.png">
+    <source media="(max-width: 540px)" srcset="apps/site/preview-390-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset="apps/site/preview-1440-dark.png">
+    <img src="apps/site/preview-1440-light.png" alt="Try the Plotmate practice garden. Sprig’s code has one approval. Moss is writing the error message. Fern asks whether to merge now or wait.">
+  </picture>
+</a>
 
-Tend starts with the Home garden, which hosts the rest. Tend draws the work;
-what counts as a builder, a review or a pull request is the business of a
-role's code, and Tend core has never heard of them.
+The code passed review. Moss is still writing the error message. Should
+Fern merge now? In the [practice garden](https://tend.brianmeier.dev/),
+choose **Wait** to leave the pull request open. Choose **Try again**,
+then **Now**, to watch Fern merge it. Your answer only changes the example.
 
-| Word | Meaning |
-|---|---|
-| Garden | A Tendy and its Tendies, with their roles. Every Tendy is also a garden. What kind of work it holds is yours to choose. |
-| Tendy | The creature. Every agent is one, and it starts more Tendies to do work. |
-| Role | What a Tendy is doing: its tools and its rules. |
-| Board | How you see a garden. |
+## Run it locally
 
-## Status
-
-- The product is **Tend**. It runs on macOS on Apple silicon, with a
-  helper for a linked Linux machine.
-- What is open is the backlog, indexed in
-  [`backlog/README.md`](backlog/README.md). The
-  goals are in [`backlog/gardens/README.md`](backlog/gardens/README.md) and
-  the plan in [`backlog/gardens/rebuild.md`](backlog/gardens/rebuild.md).
-- The station app (TypeScript and Tauri) and the Rust version (`dioxus/`) left
-  `main` on 20 November 2026. Both are kept whole on the branch
-  [`backup/main-before-gardens`](https://github.com/brianjmeier/tend/tree/backup/main-before-gardens).
-  The last build of the station app is `v0.0.1-alpha.268`.
-
-## Where things are
-
-| Path | Holds |
-|---|---|
-| `apps/daemon` | The daemon: one per user, long-lived |
-| `apps/app` | The page the window shows, in React |
-| `native/shell` | The window, in Tauri |
-| `apps/helper` | What runs on a linked machine |
-| `apps/pack`, `install`, `channel` | Build, install and update |
-| `packages` | The wire, the world (clock, files, processes, network), the SDK, one adapter per agent program |
-| `roles`, `toolkits` | The roles and toolkits that ship with Tend |
-| `tests/own` | Example toolkits and roles, laid out as your own folder: [what each one is for, and how to put it on a role](tests/own/README.md) |
-| `tests/acceptance` | The finish line of the plan |
-| `tooling` | The three checks behind `bun run check-deps` |
-| `apps/site` | The landing page |
-| `backlog` | The tickets and the plans |
-
-## Developing
-
-Bun 1.4.4 or newer, and Rust for the window.
+Use [Bun 1.4.5](mise.toml) and Node.js 22.12+ for Vite. Start the demo
+from the repository root.
 
 ```sh
-bun install
+bun install --frozen-lockfile
+bun run dev:scenes 5300
+```
+
+Open [Plotmate](http://127.0.0.1:5300/#hero). When Fern asks about the merge,
+press <kbd>T</kbd> to jump to the question, then choose **Open**.
+The [demo scenes](apps/site/README.md#scenes) use sample data and run
+without a daemon or an agent account.
+
+## Your first garden
+
+**Tend is in alpha.** Signed downloads aren’t available yet. You can
+[build the desktop app](#desktop-builds) on Apple silicon Macs and Linux
+(x64 or arm64).
+
+On [first run](https://tend.brianmeier.dev/docs/install.html#first-run),
+Tend looks for **Claude Code**, **Pi**, or **OpenCode** on your computer.
+Choose one for **Home**, your first garden. Tell its Gardener what you
+need, or choose **New Tendy** to start an agent yourself.
+
+Every agent is a **Tendy**. A Tendy and the Tendies it starts form a
+**garden**. Open any Tendy’s **board** to follow its work, comment on a
+drawing, or answer a question directly.
+
+A **role** gives a Tendy its tools and rules. Moss can fix a test and
+Clover can review it. Roles and toolkits decide how work moves between
+them, so you can change that process without changing Tend.
+The [Greeter role](tests/own/roles/greeter.ts) and its
+[Greeting toolkit](tests/own/README.md#greeting-the-smallest-toolkit)
+show how to give an agent a tool and a board of its own.
+
+## Explore the code
+
+| Task | Start here |
+| --- | --- |
+| Change how a board looks | [React app](apps/app) · [UI kit](apps/app/src/kit) · [Tauri window](native/shell) |
+| Write a role or toolkit | [SDK](packages/tend) · [Roles](roles) · [Toolkits](toolkits) · [Worked examples](tests/own/README.md) |
+| Follow a request | [Client](packages/client) · [Protocol](packages/protocol) · [Daemon](apps/daemon) · [Agent programs](packages/programs) |
+| Connect another device | [Machine helper](apps/helper) · [Phone relay](apps/relay/README.md) |
+| Build or update the app | [Packaging](apps/pack) · [Installer](apps/install) · [Update channel](apps/channel) · [Releases](docs/releasing.md) |
+| Understand the design | [Garden model](backlog/gardens/README.md) · [Rebuild plan](backlog/gardens/rebuild.md) · [Acceptance tests](tests/acceptance) |
+
+## Desktop builds
+
+Use the [pinned Rust toolchain](mise.toml). On macOS you’ll also need the
+Xcode command line tools. The [Nix shell](flake.nix) lists the native
+Linux dependencies.
+
+From a clean checkout, run `bun install --frozen-lockfile` and
+`bun run build`. The build prints the path to the app under
+`.cache/tend/build/`.
+
+Back up your data before upgrading. Alpha builds can break compatibility
+with older daemons, protocols, SDKs, and custom roles.
+
+- **macOS** stores data in `~/Library/Application Support/dev.tend`
+  and logs to `~/Library/Logs/dev.tend/daemon.log`.
+- **Linux** stores data in `~/.local/share/dev.tend`
+  and logs to `~/.local/state/dev.tend/daemon.log`.
+
+<details>
+<summary>Local installs and recovery for maintainers</summary>
+
+**On Apple silicon Macs, `bun run install:local` commits a version and
+pushes the tag and branch to `origin`.** It needs a clean, up-to-date
+branch tracking `origin` and a Tauri updater key. It checks the build,
+signs it, and publishes to the local update channel. Add `--full` to run
+all test groups.
+
+Move any other app at `/Applications/Tend.app` aside first. The first run
+places Tend and its daemon on the Mac. Later builds appear in the app as
+**Refresh to install**.
+
+On Linux, `bun run install:local` builds the desktop app and installs it
+for the current user. See the [Linux installer](apps/install/src/linux.ts).
+
+`bun run rollback:local` previews the recovery plan. Adding `--yes`
+applies it. `bun run install:local remove` removes the app and daemon.
+
+</details>
+
+## Contributing
+
+Start with the [backlog](backlog/README.md). Tickets live in the repository.
+See [how to file a ticket](docs/agents/issue-tracker.md) and
+[what the statuses mean](docs/agents/triage-labels.md).
+
+Add a test beside the behavior you change. Run these checks from the root.
+
+```sh
 bun run check-types
 bun run check-deps
 bun run test
-bun run test:shell
 ```
 
-Run these locally before landing. [CI](.github/workflows/ci.yml) also checks
-pull requests and pushes to main. The Mac job runs the suite, window and
-seal tests after the Linux job checks types and dependencies.
+For native window changes, also run `bun run test:shell`. For its security
+policy, navigation rules, or `frames.js`, run `bun run test:seal` too.
+[CI](.github/workflows/ci.yml) and the [upgrade checks](docs/releasing.md)
+run on pull requests and pushes to `main`.
 
-The [upgrade gate](docs/releasing.md) runs on pull requests and main.
-Pushing a new version tag runs it again before publishing signed Mac,
-Linux and Android downloads and uploading the iOS build to TestFlight.
-The local installer below serves a separate development channel.
+Follow the commit style in `git log` and open a pull request from your
+branch. Brian and the [Upkeep garden](docs/agents/landing.md) handle
+landings on `main`, which stays linear and is never rewritten. Agents
+follow [AGENTS.md](AGENTS.md).
 
-### Installing
+<details>
+<summary>Looking for the earlier apps?</summary>
 
-```sh
-bun run install:local
-```
+The [archive branch](https://github.com/brianjmeier/tend/tree/backup/main-before-gardens)
+keeps the TypeScript station app and the Rust version in `dioxus/` as they
+stood on 20 November 2026. The last station build was `v0.0.1-alpha.268`.
 
-On a Mac with Apple silicon, from a clean checkout that is not behind its
-upstream. It commits the next version, runs the types, the checks and the
-tests on that commit, builds and signs the update with your Tauri updater key,
-and places
-`/Applications/Tend.app` with its daemon. Later runs publish an update
-the open window offers as "Refresh to install". Move any other app at
-`/Applications/Tend.app` away first, such as the older Tend: an install takes
-what is there for Tend.
+</details>
 
-- `bun run install:local --full` runs every test group, not only the ones the
-  changes since the last install touch.
-- `bun run install:local remove` takes the app and its daemon away.
-- `bun run rollback:local` goes back to the build before.
+## License
 
-The app keeps its data in `~/Library/Application Support/dev.tend` and its
-daemon's log in `~/Library/Logs/dev.tend/daemon.log`.
-
-### Backlog
-
-Tickets live in the repository, not in an external tracker: `backlog/` is
-the issue tracker, and [`backlog/README.md`](backlog/README.md) is its index.
-The conventions are in
-[`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md) and the
-statuses in [`docs/agents/triage-labels.md`](docs/agents/triage-labels.md).
-
-### Contributing
-
-- **`main` is linear and never rewritten.** A repository ruleset refuses a
-  force-push or a delete, and merge commits are off.
-- **Brian pushes to `main`; everyone else opens a pull request.** That
-  includes agents.
-- **Commit messages follow the log.** `feat(scope):`, `fix(scope):`, `docs:`,
-  `chore:`, with a subject that says what changed. `git log` shows the house
-  style.
-- **Keep the checks green** and add or update the test beside the code you
-  touch. The suite runs as plain `bun test`, and a missing suite must not
-  pass.
-- The agent contract is [`AGENTS.md`](AGENTS.md).
+[MIT](LICENSE) · [Font licenses](apps/app/public/font-licenses.txt)
