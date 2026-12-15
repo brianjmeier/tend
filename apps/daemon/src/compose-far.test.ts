@@ -1371,7 +1371,10 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
   const landedUnanswered = async (pair: Severable, token: string, to: TendyId, body: string): Promise<Answer> => {
     pair.stall()
     const sent = mailBy(pair.home, token, to, body)
-    await bodiesSeen(pair.clock, pair.far, 1)
+    // The send starts on a real socket. Advancing the simulated clock here
+    // can time out the stalled link before the request reaches the peer.
+    const landed = await until(async () => bodiesOn(pair.far()), seen => seen.includes(body))
+    expect(landed).toEqual([body])
     await cutOff(pair)
     return sent
   }
