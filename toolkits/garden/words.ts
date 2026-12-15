@@ -4,7 +4,7 @@ export type Word = { readonly word: string; readonly says: string }
 export const WORDS: readonly Word[] = [
   {
     word: "Tend",
-    says: "The app where one person directs coding agents. Each agent is a Tendy, Tendies live in gardens, and the person follows them on boards and answers their asks.",
+    says: "The app where one person directs agents. Each agent is a Tendy. A Tendy and the Tendies it starts form a garden. The person follows their work and answers their questions on the garden's board.",
   },
   {
     word: "Tendy",
@@ -56,7 +56,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "ask",
-    says: "A question only the person can answer. With `messages.ask`, choose `blocks` when the work needs their answer. If you go ahead, choose `assumption` and say what you are doing meanwhile. The person sees it on the board. A `lean` marks your recommendation. Their answer comes back as a message. Check what it changes in work you already did.",
+    says: "A question only the person can answer. With `messages.ask`, choose `blocks` when the work needs their answer. If you go ahead, choose `assumption` and say what you are doing meanwhile. The person sees it on the board. In a garden they can press `T` to find the nearest Tendy waiting for them, then press it again after answering to find the next one. A `lean` marks your recommendation. Their answer comes back as a message. Check what it changes in work you already did.",
   },
   {
     word: "mail",

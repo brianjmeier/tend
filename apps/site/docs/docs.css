@@ -170,3 +170,12 @@ footer a { color: var(--muted); }
 .way p { margin: 0; }
 .page dl.quoted { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 20px 12px; }
 @media (forced-colors: active) { .sprout-t::before { forced-color-adjust: none; background: CanvasText; } }
+
+[data-skills] h3 { margin: 0 0 8px; font-size: 17px; }
+[data-skills] .used-by { margin-top: 8px; color: var(--muted); font-size: 14px; }
+[data-skills] .cta-row { margin: 12px 0 0; gap: 8px; }
+[data-skills] button { cursor: pointer; }
+[data-skills] .cta { padding: 7px 12px; font-size: 14px; }
+[data-skills] summary { cursor: pointer; color: var(--accent-text); font-size: 14px; margin-top: 12px; }
+[data-skills] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.page .quoted dd, .page .way { overflow-wrap: anywhere; }

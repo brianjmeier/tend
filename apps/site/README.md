@@ -15,6 +15,21 @@ preview before pointing a domain at a build. After deploying, open the
 homepage and docs in a signed-out browser and answer Fern in the practice
 garden. Keep download links off the site until signed builds are available.
 
+## Agent reference
+
+The [reference build](docs/reference.ts) uses the same shipped registry as
+`bun run guidance`. It writes the site to `apps/site/dist/`. Run it from
+the repository root after building the scenes.
+
+```sh
+bun apps/site/docs/reference.ts
+```
+
+The docs index, role table, toolkit list, glossary, `llms.txt` and
+`library.json` come from that registry and the words behind `garden.about`.
+The skill links serve the original `SKILL.md` files. Change a definition
+at its source. Personal roles, live settings and garden data stay local.
+
 ## Scenes
 
 The first board is an interactive practice garden. The scenes build writes
@@ -33,7 +48,7 @@ window.
 
 ```sh
 cd ../.. && bun install --frozen-lockfile   # vercel.json installCommand
-cd ../.. && bun run site:scenes              # vercel.json buildCommand
+cd ../.. && bun run site:scenes && bun apps/site/docs/reference.ts
 ```
 
 `bun run site:scenes` runs `vite build --config apps/app/scenes/vite.config.ts`

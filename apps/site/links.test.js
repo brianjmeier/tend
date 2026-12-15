@@ -25,6 +25,7 @@ test("visitors can recognize the app on every page and find the programs the app
   const docs = (await readdir(new URL("docs/", root))).filter((file) => file.endsWith(".html"))
   for (const file of ["index.html", ...docs.map((file) => "docs/" + file)]) {
     const page = await readFile(new URL(file, root), "utf8")
+    expect(page.toLowerCase()).not.toContain("coding agents")
     expect(page.toLowerCase().includes("codex")).toBe(false)
     expect(page.includes('rel="icon" href="' + (file.startsWith("docs/") ? "../" : "") + 'tendy/icon.png"')).toBe(true)
   }

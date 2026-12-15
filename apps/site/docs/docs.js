@@ -3,6 +3,7 @@
 
   const PAGES = [
     { section: "Start", pages: [
+      ["index", "Agent skills"],
       ["install", "Install and first run"],
       ["words", "The words"],
     ] },
@@ -34,6 +35,7 @@
   ]
 
   const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="g-copy" viewBox="0 0 16 16"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M10 3V2H2V10H3"/></symbol>
 <symbol id="g-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></symbol>
 <symbol id="g-download" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></symbol>
 <symbol id="g-code" viewBox="0 0 16 16"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></symbol>
@@ -52,6 +54,19 @@
   for (const el of document.querySelectorAll("[data-until]")) if (landed(el.dataset.until)) el.dataset.landed = ""
 
   document.body.insertAdjacentHTML("afterbegin", SPRITE)
+
+  for (const button of document.querySelectorAll("[data-skill]")) {
+    button.addEventListener("click", async () => {
+      const label = button.querySelector("span")
+      try {
+        await navigator.clipboard.writeText(button.closest("article").querySelector("pre").textContent)
+        label.textContent = "Copied"
+      } catch {
+        label.textContent = "Open SKILL.md to copy"
+      }
+      setTimeout(() => { label.textContent = "Copy skill" }, 3000)
+    })
+  }
 
   const here = document.body.dataset.page
   const flat = PAGES.flatMap((group) => group.pages)

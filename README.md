@@ -1,39 +1,72 @@
-# Tend
+# Tend your agents.
 
-<img align="right" width="136" src="apps/site/tendy/peek.webp" alt="Tendy peeking over the edge">
+<img align="right" width="116" src="apps/site/tendy/peek.webp" alt="Tendy">
 
-**Tend is a desktop app for working with agents.** Assign tasks and
-follow the work on live boards, where you can leave comments and
-answer questions.
+Tend is a desktop app for working with agents. Choose what runs
+automatically and when to step in. A live board shows you who’s working,
+what’s blocked, and which decisions are yours.
 
-Each agent is a **Tendy**. A Tendy and the agents it starts form a
-**garden** with its own board. You start in **Home**, your garden of
-gardens.
+[**Try the practice garden**](https://tend.brianmeier.dev/) · [Get started](#get-started) · [Skills and docs](https://tend.brianmeier.dev/docs/) · [Contribute](#contributing)
 
-Say you want Sprig to write a draft and Moss to review it. Their **roles**
-give them the tools and rules for each job. A **flow** sends the draft
-to Moss and the review notes back to Sprig.
+## What’s waiting on me?
 
-[**Try the practice garden**](https://tend.brianmeier.dev/) · [Run locally](#run-it-locally) · [Docs](https://tend.brianmeier.dev/docs/) · [Contribute](#contributing)
+Press <kbd>T</kbd> to find the nearest agent waiting for your answer.
+Here, Fern needs a date for a newsletter. Open the question, answer it,
+then press <kbd>T</kbd> again to find the next one.
 
-<a href="https://tend.brianmeier.dev/">
-  <picture>
-    <source media="(max-width: 540px) and (prefers-color-scheme: dark)" srcset="apps/site/preview-390-dark.png">
-    <source media="(max-width: 540px)" srcset="apps/site/preview-390-light.png">
-    <source media="(prefers-color-scheme: dark)" srcset="apps/site/preview-1440-dark.png">
-    <img src="apps/site/preview-1440-light.png" alt="Try the Plotmate practice garden. Sprig’s code has one approval. Moss is writing the error message. Fern asks whether to merge now or wait.">
-  </picture>
-</a>
+<img src="docs/boards/fern.png" width="354" alt="Fern asks whether the newsletter should go out on Tuesday or Thursday.">
 
-In the [practice garden](https://tend.brianmeier.dev/), Fern asks whether
-to merge a change while Moss is still writing the error message. Try
-**Wait**, then **Try again** and **Now** to see both outcomes. Your
-answer only changes the example.
+## How does this code work?
 
-## Run it locally
+> Show me on the board how this function decides whether to retry. What happens on a second 429?
 
-Use [Bun 1.4.5](mise.toml) and Node.js 22.12+ for Vite. Start the demo
-from the repository root.
+Lily drew both paths. The function retries once. If the server responds
+with another 429, the caller gets that response.
+
+<details>
+<summary>See Lily’s diagram and the six lines of code</summary>
+
+```js
+async function load(url) {
+  const first = await fetch(url)
+  if (first.status !== 429) return first
+  await sleep(1000)
+  return fetch(url)
+}
+```
+
+<img src="docs/boards/retry.png" width="565" alt="On a 429, load waits one second and returns the second fetch. Every other status returns immediately.">
+
+</details>
+
+## How does Tend work?
+
+Ask any agent in Tend. We call them **Tendies**. Here’s what we asked Lily.
+
+> What’s a listener in Tend? Show me on the board with a simple example.
+
+Lily showed how a listener can check on a test run and wake an agent
+when a check fails. You can turn **Automations** on or off for each garden.
+
+<details>
+<summary>See Lily’s board and answer</summary>
+
+![A listener checks CI periodically while Automations are on. Running checks need no action. A failed check sends the agent a message.](docs/boards/listener.png)
+
+> A listener is a piece of code that checks something outside the conversation on a timer, such as a pull request's CI checks. It mails a Tendy only when there's a reason to wake it, so the Tendy never sits in a turn waiting. Listeners run only while the garden's Automations setting is on.
+
+</details>
+
+These are real board captures from an isolated session with Claude Code.
+The agents had no access to Tend’s source. Lily looked up “listener”
+with `garden.about`.
+
+## Get started
+
+Try the [practice garden](https://tend.brianmeier.dev/) in your browser.
+It uses a scripted example and needs no account. To run it locally,
+use [Bun 1.4.5](mise.toml) and Node.js 22.12+ for Vite. From the repository
+root, run the following commands.
 
 ```sh
 bun install --frozen-lockfile
@@ -45,19 +78,42 @@ press <kbd>T</kbd> to jump to the question, then choose **Open**.
 The [demo scenes](apps/site/README.md#scenes) use sample data and run
 without a daemon or an agent account.
 
-## Your first garden
+### Your first garden
 
 **Tend is in alpha.** Signed downloads aren’t available yet. You can
 [build the desktop app](#desktop-builds) on Apple silicon Macs and Linux
 (x64 or arm64).
 
 1. On [first run](https://tend.brianmeier.dev/docs/install.html#first-run),
-   choose an agent program for Home. Tend looks for **Claude Code**,
+   choose an agent program for **Home**, your garden of gardens.
+   Tend looks for **Claude Code**,
    **Pi**, and **OpenCode** on your computer.
 2. Tell Home’s agent, the **Gardener**, what you need. You can also
    choose **New Tendy** to pick a role and start an agent yourself.
 3. Open a Tendy’s board to see its work or leave a comment. Press
    <kbd>T</kbd> to jump to the next agent waiting for your answer.
+
+## Boards, roles and toolkits
+
+### Board
+
+A Tendy and the Tendies it starts form a **garden**. Each garden has a
+[board](https://tend.brianmeier.dev/docs/board.html) where agents show
+their work. Comment on a diagram to ask about a specific step. The
+comment goes to the agent that drew it.
+
+### Roles
+
+A [role](roles) gives a Tendy its tools and rules. Two agents can
+work on the same draft with different jobs. One writes, the other
+reviews. Each has its own board.
+
+### Toolkits
+
+A [toolkit](toolkits) can give agents tools, listeners, and parts to draw
+on a board. Its code can also define a **flow**. For example, when a
+writer finishes a draft, the toolkit can send it for review and return
+the notes automatically.
 
 ## Explore the code
 

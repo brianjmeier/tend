@@ -21,17 +21,13 @@
 <nav class="sidebar" aria-label="Pages"></nav>
 <main class="page">
 <h1>Toolkits, tools and listeners</h1>
-<p class="lede">A <span class="kw">toolkit</span> is a named set of tools, with the listeners and board parts that go with them. A role picks its tools from toolkits.</p>
-<dl>
-  <dt>Tool</dt><dd>One thing a Tendy can do, named <code>toolkit.tool</code>. Its refusal says why it did not run and what to do instead.</dd>
-  <dt>Listener</dt><dd>Code that looks at something on an interval and mails its Tendy when there is a reason to wake it. Listeners look only while the garden's Automations are on.</dd>
-  <dt>Automations</dt><dd>A switch in each garden's settings that only you set.</dd>
-</dl>
+<p class="lede">A role picks tools from <a href="words.html#toolkit">toolkits</a>. A toolkit can also supply skills, <a href="words.html#listener">listeners</a> and parts of a board.</p>
+<p>Ask the Gardener to change <a href="words.html#automations">Automations</a> for a garden. Review the proposal and choose <b>Change</b> to apply it. Listeners only run while Automations are on.</p>
 <h2 id="shipped">The toolkits Tend ships</h2>
-<p><code>board</code>, <code>build</code>, <code>databases</code>, <code>files</code>, <code>garden</code>, <code>github</code>, <code>memory</code>, <code>messages</code>, <code>pr</code>, <code>push</code>, <code>review</code>, <code>review-loop</code>, <code>safety-rules</code>, <code>saving</code>, <code>tendy</code>, <code>tickets</code>, <code>tunnels</code>, <code>values</code>.</p>
+<p id="shipped-list"><!-- toolkits --></p>
 <p>These toolkits update with Tend. For code you install separately, see <a href="plugins.html#update">Update a plugin</a>.</p>
 <h2 id="adding">Adding one to a role</h2>
-<p>Only you add a whole toolkit to a role, in a garden's settings, under <b>Each role's toolkits here</b>.</p>
+<p>Ask the Gardener to add a toolkit to a role. Confirm the proposed change under <b>Each role’s toolkits here</b>.</p>
 <p data-waits="PLUG-24">A listener can run its Tendy's commands itself, such as the tests, without waking anyone.</p>
 <p>To write your own, see <a href="own-toolkit.html">Your own toolkit</a>.</p>
 </main>

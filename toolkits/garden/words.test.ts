@@ -28,6 +28,11 @@ const named = (text: string): readonly string[] => [...text.matchAll(/`([a-z][a-
 const TEXTS = [...WORDS.map((one) => one.says), garden.tools.about.says, PROCEDURES["tendies.start"].tool.says, PROCEDURES["machines.held"].tool.says, garden.tools.peers.says, messages.tools.mail.says]
 
 describe("the texts a Tendy reads about Tend", () => {
+  test("a Tendy can explain what Tend is and how the person finds a pending question", () => {
+    expect(WORDS.find(({ word }) => word === "Tend")!.says).toContain("directs agents")
+    expect(WORDS.find(({ word }) => word === "ask")!.says).toContain("press `T`")
+  })
+
   test("garden says to name a Tendy one starts for its work, since its garden goes by that name", () => {
     expect(WORDS.find((one) => one.word === "garden")!.says).toContain("Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it.")
   })
