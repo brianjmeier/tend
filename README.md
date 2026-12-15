@@ -1,8 +1,39 @@
 # Tend
 
-**Tend puts your coding agents on one board.** See who’s working, what’s
-blocked, and where they need you. Press <kbd>T</kbd> to jump to the next
-question.
+<img align="right" width="136" src="apps/site/tendy/peek.webp" alt="Tendy peeking over the edge">
+
+**Tendy loves Gardens.** He loves them so much he has a Garden of Gardens.
+He calls it **Home**.
+
+He doesn’t trust anyone else to take care of them, so he clones himself.
+
+The clone, of course, feels exactly the same way.
+
+By breakfast, six Tendies have watered the same tomato plant.
+
+So Tendy gives everyone a name and a **role**. Tendies are
+**coding agents**, after all. Moss, the Builder, writes a little program
+to water the plant once a day. Clover, the Reviewer, reads it twice.
+
+> “Once a day per plant, or once a day per Tendy?”
+
+“Ah,” says Moss.
+
+Clover’s notes go straight to Moss. The fix goes straight back to Clover.
+That’s how work [**flows**](https://tend.brianmeier.dev/docs/flows.html)
+in this Garden. Tendy gets to finish his breakfast.
+
+Every Garden has a **Board** where you and the Tendies can follow the
+work. Back at Home, you can see the new watering schedule and Clover’s
+approval.
+
+Then it starts to rain.
+
+Press <kbd>T</kbd> to jump to Moss’s question for you.
+
+> “Does that count?”
+
+## Try Tend
 
 [**Try the practice garden**](https://tend.brianmeier.dev/) · [Run locally](#run-it-locally) · [Docs](https://tend.brianmeier.dev/docs/) · [Contribute](#contributing)
 
@@ -15,10 +46,10 @@ question.
   </picture>
 </a>
 
-The code passed review. Moss is still writing the error message. Should
-Fern merge now? In the [practice garden](https://tend.brianmeier.dev/),
-choose **Wait** to leave the pull request open. Choose **Try again**,
-then **Now**, to watch Fern merge it. Your answer only changes the example.
+In the [practice garden](https://tend.brianmeier.dev/), Fern has a
+different question. Should the code go in while Moss is still writing
+the error message? Choose **Wait** to leave the pull request open, then
+**Try again** and **Now** to watch Fern merge it. Only the example changes.
 
 ## Run it locally
 
@@ -46,13 +77,15 @@ Tend looks for **Claude Code**, **Pi**, or **OpenCode** on your computer.
 Choose one for **Home**, your first garden. Tell its Gardener what you
 need, or choose **New Tendy** to start an agent yourself.
 
-Every agent is a **Tendy**. A Tendy and the Tendies it starts form a
-**garden**. Open any Tendy’s **board** to follow its work, comment on a
-drawing, or answer a question directly.
+Every Tendy has a garden of its own and can start more Tendies. Open
+any Tendy’s board to see its work, comment on a drawing, or answer it
+directly.
 
-A **role** gives a Tendy its tools and rules. Moss can fix a test and
-Clover can review it. Roles and toolkits decide how work moves between
-them, so you can change that process without changing Tend.
+A role gives a Tendy its tools and rules. A **flow** is how work moves
+between Tendies. The [review toolkit](toolkits/review-loop) handles the
+handoffs between Moss and Clover. You can write a different flow for
+your own garden.
+
 The [Greeter role](tests/own/roles/greeter.ts) and its
 [Greeting toolkit](tests/own/README.md#greeting-the-smallest-toolkit)
 show how to give an agent a tool and a board of its own.
