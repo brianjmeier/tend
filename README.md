@@ -2,36 +2,38 @@
 
 <img align="right" width="116" src="apps/site/tendy/peek.webp" alt="Tendy">
 
-Tend is a desktop app for working with agents. Choose what runs
-automatically and when to step in. A live board shows you who’s working,
-what’s blocked, and which decisions are yours.
+Tend is a desktop app for working with agents. You choose what runs
+automatically and when to step in.
+
+Each agent is a **Tendy** with its own live board. A Tendy can draw a
+diagram, update a single card without redrawing the rest, or propose
+a new layout.
+
+Choose **Lock layout** to keep all proposed changes. On **Home** or a
+board you create for **Reviewers**, the layout stays in place across
+sessions while new questions and reviews come in.
 
 [**Try the practice garden**](https://tend.brianmeier.dev/) · [Get started](#get-started) · [Skills and docs](https://tend.brianmeier.dev/docs/) · [Contribute](#contributing)
 
 ## What’s waiting on me?
 
-Press <kbd>T</kbd> to jump to a question on your board. Here, Fern needs
-a date for a newsletter. Open the question, answer it, then press
-<kbd>T</kbd> again to find the next one.
+Fern needs you to pick a day for the newsletter. Press <kbd>T</kbd> to
+jump to the question. Answer it, then press <kbd>T</kbd> again to find
+the next one.
 
 <img src="docs/boards/fern.png" width="354" alt="Fern asks whether the newsletter should go out on Tuesday or Thursday.">
 
-## How does this code work?
+## Can a Tendy walk me through my code?
 
-Point an agent at a function in your project or paste a snippet. Ask it
-to trace an input through the code and draw each step on the board.
-You can comment on any step to dig deeper.
+Yes. A Tendy can trace an input through a function, annotate the lines
+that decide the result, and show how the output changes for different
+inputs. You can ask a follow-up right on the diagram.
 
-For example, when nothing on your board needs you, <kbd>T</kbd> looks
-for the [nearest waiting agent](apps/app/src/frame/next.ts). We gave
-Petunia a simplified version of the distance calculation.
-
-> How does this function work for any two paths? Use the diagram to explain what the loop skips and what the return value means.
-
-The loop skips the part of the path both agents share. The function
-then counts the links up to the fork and down the other side. From Draft,
-Fern is two links away and Moss is four. **Fern comes up first, even
-though Moss asked earlier.**
+Here’s Petunia’s walkthrough of the distance calculation behind
+<kbd>T</kbd>. When nothing on your board needs you, Tend looks for the
+[nearest waiting agent](apps/app/src/frame/next.ts). **Fern comes up
+first, even though Moss asked earlier.** From Draft, Fern is two links
+away and Moss is four.
 
 <img src="docs/boards/distance.png" width="729" alt="Petunia’s board connects a tree diagram to the distance function and a table of four calls. Draft and Fern share Home and Newsletter, so only one link up and one down count.">
 
@@ -39,21 +41,32 @@ Petunia used [OpenUI Lang](https://www.openui.com/) to combine a diagram,
 annotated code, and a table in one card. Agents build their boards with
 the same [components](apps/app/src/descriptions/drawn.tsx) Tend uses.
 
-## How does Tend work?
+## How does one phone reach agents on several machines?
 
-Ask a **Tendy**. That’s what we call each agent in Tend.
+**Your phone pairs with one computer that connects to the others.**
+Here the laptop links to machines A and B over SSH and combines their
+board updates with its own.
 
-> What’s a listener in Tend? Show me on the board with a simple example.
+Your phone and laptop both connect to the same [relay](apps/relay/README.md).
+When you answer a question from an agent on B, the relay carries your
+encrypted reply to the laptop. The laptop forwards it over B’s SSH link
+to the agent that asked.
 
-Lily looked up “listener” with `garden.about` and drew an example.
+<img src="docs/boards/phone.png" width="857" alt="Clematis’s architecture diagram. The phone and laptop both connect out to a relay. The laptop runs its own agent and has separate SSH links to machines A and B, each with its own agent.">
+
+## What’s a listener in Tend?
 
 > A listener is a piece of code that checks something outside the conversation on a timer, such as a pull request's CI checks. It mails a Tendy only when there's a reason to wake it, so the Tendy never sits in a turn waiting. Listeners run only while the garden's Automations setting is on.
 
+You can ask a Tendy about Tend itself. Lily looked up “listener” with
+`garden.about` and drew this example.
+
 ![A listener checks CI periodically while Automations are on. Running checks need no action. A failed check sends the agent a message.](docs/boards/listener.png)
 
-These boards came from isolated Tend sessions with Claude Code. The agents
-had no access to Tend’s repository. We supplied the sample function and
-garden layout, then verified the result by pressing <kbd>T</kbd> from Draft.
+These are real boards from isolated Tend sessions with Claude Code.
+The agents had no access to Tend’s repository. Petunia used a sample
+function and garden layout. Clematis, running Fable, drew the phone
+architecture from Tend’s built-in glossary.
 
 ## Get started
 

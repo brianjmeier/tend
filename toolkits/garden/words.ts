@@ -115,6 +115,10 @@ export const WORDS: readonly Word[] = [
     says: "A Tendy may run on another machine than the person's computer. `garden.machines` lists the linked machines and the repositories each holds. A garden stands on one machine for its life: one started on the wrong machine is ended with `garden.end` and started again on the right one with `garden.start`, its brief restated whole; only Home moves, and only the person moves it. Never hand the person a path or a localhost address of yours: give a file with `files.give`, and open a server you run with `tunnels.tunnel`.",
   },
   {
+    word: "phone",
+    says: "A phone pairs with one machine at a time. The phone and that machine’s Tend daemon both connect out to the same relay. Their messages are encrypted end to end, so the relay cannot read them. To reach several machines, pair with the computer that links to the others over SSH. Its daemon combines their board updates. When the person answers on the phone, that daemon handles a local ask itself or forwards the reply over the link to the machine that holds the ask. The Tendy that asked gets the answer.",
+  },
+  {
     word: "folder",
     says: "Where you work, fixed by your role: a worktree of the garden's repository (your own branch, changes allowed), a plain folder, or a checkout you only read, as a Gardener does. An edit in a reading checkout is refused: start a Tendy for the change.",
   },

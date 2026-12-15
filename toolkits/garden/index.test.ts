@@ -74,6 +74,15 @@ describe("garden.about", () => {
     expect([aboutOf(await builder.call("garden.about", { word: "garden" })), aboutOf(await builder.call("garden.about", { word: " Garden " }))]).toEqual([garden.says, garden.says])
   })
 
+  test("a Tendy can explain how one phone reaches an ask on a linked machine", async () => {
+    const agent = planted().wear("helper")
+    const phone = aboutOf(await agent.call("garden.about", { word: "phone" }))
+    expect(phone).toContain("one machine at a time")
+    expect(phone).toContain("relay")
+    expect(phone).toContain("SSH")
+    expect(phone).toContain("the machine that holds the ask")
+  })
+
   test("a Tendy can look up the assignment, what to read and what an open question means", async () => {
     const tend = planted().wear("helper")
     const look = async (word: string) => aboutOf(await tend.call("garden.about", { word }))
