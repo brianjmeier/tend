@@ -42,6 +42,8 @@ const key = (name: string): PartKey => parsePartKey(name) as PartKey
 
 type Launchd = { loaded: boolean; holdsAfterBootout: boolean; booted: number; refusesBootstrap: boolean }
 
+type MoveStep = "writePrivate" | "rename"
+
 type Bench = {
   readonly bench: FakeWorld
   readonly world: RollbackWorld
@@ -49,7 +51,7 @@ type Bench = {
   readonly out: string[]
   readonly err: string[]
   readonly launchd: Launchd
-  failRename(to: string): void
+  failOnce(step: MoveStep, path: string): void
 }
 
 const written = async (fake: FakeWorld, build: BuildId, values: readonly (readonly [string, Json])[]): Promise<void> => {
@@ -105,14 +107,20 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
       return bench.processes.run(cmd, signal)
     },
   }
-  let failing: string | null = null
+  let failing: { step: MoveStep; path: string } | null = null
+  const failIfAsked = (step: MoveStep, path: string) => {
+    if (failing?.step !== step || failing.path !== path) return
+    failing = null
+    throw new FileError("other", path, "the disk refused this step")
+  }
   const files: RollbackWorld["files"] = {
     ...bench.files,
+    writePrivate: async (path, bytes) => {
+      failIfAsked("writePrivate", path)
+      await bench.files.writePrivate(path, bytes)
+    },
     rename: async (from, to) => {
-      if (failing !== null && to === failing) {
-        failing = null
-        throw new FileError("other", to, "the disk refused this step")
-      }
+      failIfAsked("rename", to)
       ran.push({ program: "rename", args: [from, to], cwd: "/", env: [], stdin: new Uint8Array() })
       await bench.files.rename(from, to)
     },
@@ -124,8 +132,8 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
     out: [],
     err: [],
     launchd: state,
-    failRename: (to) => {
-      failing = to
+    failOnce: (step, path) => {
+      failing = { step, path }
     },
   }
 }
@@ -232,7 +240,9 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
     ["createDirAll", `${DATA}/installs/rolled-back`, []],
     ["rename", ROLLED_BACK, []],
     ["rename", APP, []],
-    ["rename", `${ASIDE}/state.db`, [returned, putBack]],
+    ["writePrivate", `${ASIDE}/state.db`, [returned, putBack]],
+    ["rename", `${ASIDE}/state.db`, [returned, `Left an empty file at ${ASIDE}/state.db. The live state database did not move.`, putBack]],
+    ["writePrivate", `${STATE}/state.db`, [returned, putBack]],
     ["rename", `${STATE}/state.db`, [returned, putBack]],
     ["flushFolder", STATE, [returned, restored, putBack]],
     ["remove", SLOT, [returned, restored, putBack]],
@@ -240,7 +250,7 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
     test(`rollback reports exactly the completed changes when ${step} fails at ${path}`, async () => {
       const held = await benched()
       const files = { ...held.world.files }
-      if (step === "rename") held.failRename(path)
+      if (step === "rename" || step === "writePrivate") held.failOnce(step, path)
       else files[step] = async (at: string) => { throw new FileError("other", at, "the disk refused this step") }
       const before = await docOf(held.bench, STATE)
       expect(await rolled({ ...held, world: { ...held.world, files } }, ["--yes"])).toBe(1)
@@ -252,7 +262,8 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
       const isRestored = step === "flushFolder" || step === "remove"
       expect(await docOf(held.bench, isRestored ? ASIDE : STATE)).toEqual(before)
       expect(await docOf(held.bench, isRestored ? STATE : SLOT)).toEqual({ "notes/a": "by A" })
-      if (path === `${STATE}/state.db`) expect((await files.kind(ASIDE)).kind).toBe("missing")
+      if (step === "rename" && path === `${ASIDE}/state.db`) expect(await files.size(path)).toBe(0)
+      else if (!isRestored) expect((await files.kind(ASIDE)).kind).toBe("missing")
       expect(held.out.slice(PLAN.length)).toEqual(["Stopping the daemon's launch agent dev.tend.daemon.", ...changes])
       expect(steps(held).slice(-2)).toEqual([`launchctl bootstrap gui/${UID} ${AGENT.plist}`, `open ${APP}`])
     })
@@ -454,7 +465,7 @@ describe("the Linux rollback pairs the previous app with the state its own build
         await underlying.flushFolder(path)
       },
     }
-    held.failRename(data + "/state/rolled-back-" + B + "/state.db")
+    held.failOnce("rename", data + "/state/rolled-back-" + B + "/state.db")
     expect(await rolled({ ...held, world: { ...held.world, files } }, ["--yes"], asked)).toBe(1)
     expect(log.slice(0, 4)).toEqual([A, "flushed", B, "flushed"])
     expect(text(await files.read(unit.appDir + "/bin/tend-daemon"))).toBe(B)
@@ -473,7 +484,7 @@ describe("the Linux rollback pairs the previous app with the state its own build
         await underlying.exchange(one, two)
       },
     }
-    held.failRename(data + "/state/rolled-back-" + B + "/state.db")
+    held.failOnce("rename", data + "/state/rolled-back-" + B + "/state.db")
     expect(await rolled({ ...held, world: { ...held.world, files } }, ["--yes"], asked)).toBe(1)
     expect(exchanges).toBe(2)
     for (const program of ["tend-window", "tend-daemon"]) {
