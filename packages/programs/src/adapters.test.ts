@@ -5,6 +5,7 @@ import { ProgramName } from "../../protocol/src/index"
 import { FAKE_START, fakeWorld, memFiles } from "../../world/src/fake"
 import { localMachine } from "../../world/src/index"
 import { ADAPTERS, programsFound } from "./adapters"
+import { planIn } from "./contract"
 import { KINDS } from "./entries"
 
 const PROGRAM = new TextEncoder().encode("#!/bin/sh\n")
@@ -27,6 +28,26 @@ describe("the accounts each adapter's program takes", () => {
       file: ".credentials.json",
       elsewhere: { file: ".claude.json", key: "oauthAccount" },
     })
+  })
+})
+
+test.each([...KINDS])("%s refuses the root as either launch folder, distinct from an overlap", async (kind) => {
+  const made = { world: fakeWorld(FAKE_START).world, homes: "/homes", spent: NO_SIGNS }
+  const name = ProgramName.spelled(kind)
+  const program = ADAPTERS[kind].make(made, { kind, name, machine: localMachine(), executable: `/bin/${kind}`, on: true })
+  const plan = planIn(program, { program: name, credential: { kind: "own" }, model: null, effort: null }, "/tend")
+  const signal = new AbortController().signal
+  expect(await program.launch({ ...plan, folder: "/" }, signal)).toEqual({
+    kind: "invalid",
+    why: "the run folder cannot be the root (/). Ask Home to check the assigned folders.",
+  })
+  expect(await program.launch({ ...plan, cwd: "/" }, signal)).toEqual({
+    kind: "invalid",
+    why: "the working folder cannot be the root (/). Ask Home to check the assigned folders.",
+  })
+  expect(await program.launch({ ...plan, folder: `${plan.cwd}/run` }, signal)).toEqual({
+    kind: "invalid",
+    why: "Tend can clear the run folder at launch. The run and working folders must be separate, with neither inside the other. Ask Home to check the assigned folders.",
   })
 })
 

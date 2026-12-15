@@ -1,6 +1,6 @@
 import { doneAll, refused, type Answer, type CommitId, type Tend, type World } from "tend"
 
-const REPOSITORY = "tend-app"
+const REPOSITORY = "tend"
 const PROJECT = `brianjmeier/${REPOSITORY}`
 const PAGE = 32
 const PAGE_TEXT = 16_384

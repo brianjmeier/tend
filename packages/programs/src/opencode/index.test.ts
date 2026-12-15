@@ -438,6 +438,7 @@ describe("what a launch writes", () => {
   })
 
   test("is refused before anything is written or run when the plan carries no hook, a fork, an account home, a key tag, an effort, a relative or overlapping folder, or a server or hook not named by absolute path", async () => {
+    const overlap = "Tend can clear the run folder at launch. The run and working folders must be separate, with neither inside the other. Ask Home to check the assigned folders."
     const refused: readonly (readonly [Partial<LaunchPlan>, string])[] = [
       [{ hook: null }, "OpenCode is gated by its own permission asks, which Tend's hook answers, so every launch takes a hook"],
       [{ resume: { kind: "fork", token: resumeToken(OPENED) } }, "OpenCode has no fork before a message: it copies a whole conversation, so a branch is a new conversation"],
@@ -448,8 +449,8 @@ describe("what a launch writes", () => {
       [{ mcp: { ...plan({}).mcp, command: "bun" } }, "Tend's MCP server is named by absolute path, not bun"],
       [{ folder: "runs/run-1" }, "the run's folder and the working folder are absolute paths free of `..`"],
       [{ folder: "/data/../work/tendy" }, "the run's folder and the working folder are absolute paths free of `..`"],
-      [{ folder: "/work/tendy/.tend" }, "the run's folder and the working folder overlap, and a launch clears its folder"],
-      [{ cwd: "/runs/run-1/work" }, "the run's folder and the working folder overlap, and a launch clears its folder"],
+      [{ folder: "/work/tendy/.tend" }, overlap],
+      [{ cwd: "/runs/run-1/work" }, overlap],
     ]
     for (const [change, why] of refused) {
       const w = fake()

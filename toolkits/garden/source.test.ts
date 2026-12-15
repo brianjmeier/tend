@@ -13,15 +13,15 @@ const commit = (letter: string): CommitId => {
 }
 
 const SHA = commit("a")
-const url = (id: CommitId) => `https://codeload.github.com/brianjmeier/tend-app/tar.gz/${id}`
+const url = (id: CommitId) => `https://codeload.github.com/brianjmeier/tend/tar.gz/${id}`
 const Archive = (Bun as typeof Bun & { Archive: new (files: Record<string, string>, options: { compress: "gzip" }) => { bytes(): Promise<Uint8Array> } }).Archive
 const LONG_LINE = "x".repeat(500) + "last column"
 const archived = (id: CommitId) => new Archive({
-  [`tend-app-${id}/apps/app/src/open.ts`]: "const ready = true\nexport const view = ready\n",
-  [`tend-app-${id}/apps/daemon/src/open.ts`]: "export const open = true",
-  [`tend-app-${id}/packages/client/src/long.ts`]: Array.from({ length: 150 }, (_, i) => `line ${i + 1}`).join("\n"),
-  [`tend-app-${id}/binary.png`]: "\x00open",
-  [`tend-app-${id}/wide.ts`]: LONG_LINE,
+  [`tend-${id}/apps/app/src/open.ts`]: "const ready = true\nexport const view = ready\n",
+  [`tend-${id}/apps/daemon/src/open.ts`]: "export const open = true",
+  [`tend-${id}/packages/client/src/long.ts`]: Array.from({ length: 150 }, (_, i) => `line ${i + 1}`).join("\n"),
+  [`tend-${id}/binary.png`]: "\x00open",
+  [`tend-${id}/wide.ts`]: LONG_LINE,
 }, { compress: "gzip" }).bytes()
 
 const planted = () => garden({ toolkits: [gardenToolkit], roles: [] })
@@ -53,7 +53,7 @@ describe("garden.source", () => {
     const g = planted()
     g.built({ kind: "commit", commit: SHA })
     const path = "generated.ts"
-    const body = await new Archive({ [`tend-app-${SHA}/${path}`]: "x".repeat(20_000) + "\nnext line" }, { compress: "gzip" }).bytes()
+    const body = await new Archive({ [`tend-${SHA}/${path}`]: "x".repeat(20_000) + "\nnext line" }, { compress: "gzip" }).bytes()
     g.world.http.respond("GET", url(SHA), { kind: "response", status: 200, headers: [], body })
     const tend = g.tendOf(g.home)
     const first = await source(tend, { path, find: "", from: 1 })
@@ -78,9 +78,9 @@ describe("garden.source", () => {
     const g = planted()
     g.built({ kind: "commit", commit: SHA })
     const body = await new Archive({
-      [`tend-app-${SHA}/a.ts`]: "find me\n".repeat(60),
-      [`tend-app-${SHA}/b.ts`]: "other\nfind me",
-      [`tend-app-${SHA}/c.test.ts`]: "find me too\nfind me again",
+      [`tend-${SHA}/a.ts`]: "find me\n".repeat(60),
+      [`tend-${SHA}/b.ts`]: "other\nfind me",
+      [`tend-${SHA}/c.test.ts`]: "find me too\nfind me again",
     }, { compress: "gzip" }).bytes()
     g.world.http.respond("GET", url(SHA), { kind: "response", status: 200, headers: [], body })
     const read = (from: number) => g.tendOf(g.home).call("garden.source", { path: "", find: "find me", from })
