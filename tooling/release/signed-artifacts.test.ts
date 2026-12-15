@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 import { z } from "zod"
 
@@ -21,23 +23,77 @@ test("only the signing jobs' final uploads supply artifact IDs to the release", 
   expect(desktop.steps.at(-1)).toMatchObject({ id: "signed", with: { name: "signed-desktop" } })
   expect(desktop.outputs?.artifact).toBe("${{ steps.signed.outputs.artifact-id }}")
 })
+const targets = ["macos-arm64", "linux-x64", "linux-arm64"]
+
+test("each desktop upload exposes its own ID even when matrix jobs finish out of order", () => {
+  const producer = job.parse(update.jobs.package)
+  const upload = producer.steps.find(s => s.id === "upload")!
+  const bind = producer.steps.find(s => s.id === "bind")!
+  expect(upload.uses).toStartWith("actions/upload-artifact@")
+  expect(bind.env?.ARTIFACT_ID).toBe("${{ steps.upload.outputs.artifact-id }}")
+  for (const target of targets) {
+    expect(producer.outputs?.[target]).toBe("${{ steps.bind.outputs." + target + " }}")
+    const scratch = mkdtempSync(resolve(tmpdir(), "tend-package-"))
+    try {
+      const output = resolve(scratch, "output")
+      const result = Bun.spawnSync(["/bin/bash", "-eo", "pipefail", "-c", bind.run!], {
+        env: { GITHUB_OUTPUT: output, TARGET: target, ARTIFACT_ID: "123456" },
+      })
+      expect(result.exitCode).toBe(0)
+      expect(readFileSync(output, "utf8").trim()).toBe(target + "=123456")
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
+  }
+})
+
+test("only a first release can use its own unsigned bootstrap APK, verified before signing", () => {
+  const build = job.parse(update.jobs.android)
+  const sign = job.parse(update.jobs["signed-android"])
+  expect(build.outputs?.bootstrap).toBe("${{ steps.bootstrap.outputs.artifact-id }}")
+  expect(build.steps.find(s => s.id === "bootstrap")?.if).toContain("needs.plan.outputs.published == 'false'")
+  const check = sign.steps.find(s => s.id === "verify-bootstrap")!
+  expect(check.if).toBe("needs.plan.outputs.published == 'false'")
+  expect(check.env?.DIGEST).toBe("${{ needs.android.outputs.digest }}")
+  expect(check.run).toContain("shasum -a 256 -c -")
+  expect(sign.steps.indexOf(check)).toBeLessThan(sign.steps.findIndex(s => s.run?.includes("android-sign.sh")))
+  expect(sign.steps.find(s => s.run?.includes("android-sign.sh"))?.env?.VERSION).toBe("${{ needs.plan.outputs.current }}")
+  expect(job.parse(phones.jobs["phone-android"]).env).toMatchObject({ VERSION: "${{ needs.android.outputs.version }}" })
+})
 
 const desktop = "${{ needs.sign.outputs.artifact }}"
 const apk = "${{ needs.mobile.outputs.apk }}"
 const ipa = "${{ needs.mobile.outputs.ipa }}"
-for (const [name, expected] of [["remote", [desktop]], ["signed-android", [apk]], ["draft", [desktop, apk]], ["testflight", [ipa]]] as const) {
-  test(name + " checks signing outputs before downloading the exact artifacts", () => {
-    const { steps } = job.parse(update.jobs[name])
-    const downloads = steps.filter(s => s.uses?.startsWith("actions/download-artifact@") && !["desktop-${{ matrix.target }}", "bootstrap-android"].includes(String(s.with?.name)))
+const packageId = "${{ needs.package.outputs[matrix.target] }}"
+const bootstrap = "${{ needs.android.outputs.bootstrap }}"
+const allPackages = targets.map(target => "${{ needs.package.outputs." + target + " }}").join(",")
+
+for (const [name, expected] of [
+  ["linux", [packageId]], ["sign", [allPackages]], ["remote", [packageId, desktop]],
+  ["phone-android", ["${{ needs.android.outputs.artifact }}"]], ["signed-android", [apk, bootstrap]],
+  ["draft", [desktop, apk]], ["testflight", [ipa]],
+] as const) {
+  test(name + " validates artifact IDs before downloading the exact uploads", () => {
+    const { steps } = job.parse(name === "phone-android" ? phones.jobs[name] : update.jobs[name])
+    const downloads = steps.filter(s => s.uses?.startsWith("actions/download-artifact@"))
     expect(downloads.map(s => s.with?.["artifact-ids"])).toEqual([...expected])
+    const guards = new Set<z.infer<typeof step>>()
     for (const download of downloads) {
       expect(download.with?.name).toBeUndefined()
+      expect(download.with?.pattern).toBeUndefined()
       expect(download.with?.["merge-multiple"]).toBe(true)
-      const guard = steps.slice(0, steps.indexOf(download)).find(s => s.id === "require-artifacts")!
-      expect(Object.values(guard.env!)).toContain(String(download.with?.["artifact-ids"]))
-      const inputs = Object.fromEntries(Object.keys(guard.env!).map(key => [key, "1234"]))
+      const ids = String(download.with?.["artifact-ids"]).split(",")
+      const guard = steps.slice(0, steps.indexOf(download)).find(s =>
+        s.id?.startsWith("require-") && ids.every(id => Object.values(s.env ?? {}).includes(id)))!
+      expect(guard).toBeDefined()
+      expect(guard.if).toBe(download.if)
+      guards.add(guard)
+    }
+    for (const guard of guards) {
+      const inputs = Object.fromEntries(Object.keys(guard.env!).map((key, i) => [key, String(1234 + i)]))
       const check = (env: Record<string, string>) => Bun.spawnSync(["/bin/bash", "-eo", "pipefail", "-c", guard.run!], { env }).exitCode
       expect(check(inputs)).toBe(0)
+      if (name === "sign") expect(check({ ...inputs, ARM_ID: inputs.X64_ID! })).not.toBe(0)
       for (const key of Object.keys(inputs)) {
         for (const invalid of ["", "0", "123,456", "anything"]) expect(check({ ...inputs, [key]: invalid })).not.toBe(0)
       }

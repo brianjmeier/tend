@@ -75,7 +75,7 @@ database, restarts the service and checks its build. If the newer daemon
 never migrated the database, the database stays in place. The displaced
 build and any newer database stay on disk.
 
-## While Apple enrollment is pending
+## Apple distribution modes
 
 The iPhone job also builds an unsigned iPhoneOS archive for a physical
 device after testing the simulator upgrade. They verify the architecture, bundle
@@ -93,6 +93,9 @@ requires its normal release key. The five protected environments for
 release, Android and the three remote upgrade hosts remain mandatory.
 
 With `signed`, signing, notarization and TestFlight must all pass.
+Apple Developer enrollment alone does not select this mode or populate the
+protected environments. Check for any separate release freeze that still
+blocks tag creation before scheduling a release.
 Missing and unrecognized values fail. An Apple failure can never select the unsigned path.
 Review the release configuration and user-facing download instructions
 before moving to signed builds.
@@ -162,6 +165,21 @@ transient service for the temporary app and verifies one automatic restart.
 Each host runs both desktop versions and both sides
 of its own linked-machine check. The remote account and runners do not
 receive the release signing keys.
+
+## Confirm the artifact handoff
+
+The upgrade jobs export an artifact ID for each architecture. The Linux
+matrix, signing runner and remote probes consume those IDs. For the first
+release the Android job also supplies the unsigned fixture's ID and SHA-256
+digest. Signing checks the downloaded bytes first. The signed APK, IPA and
+desktop uploads each have their own ID. The checks and delivery jobs reject
+missing IDs before downloading. Retain the original run when investigating
+a mismatch.
+
+Linux x64 and arm64 ship as tarballs with detached Tauri updater signatures.
+The Mac archive uses the same updater key in addition to its separate Apple
+signature and notarization in signed mode. This workflow does not produce
+a signed Debian or RPM repository.
 
 ## Cut a release
 

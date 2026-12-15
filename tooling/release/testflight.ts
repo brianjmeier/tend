@@ -4,6 +4,16 @@ import { readFileSync } from "node:fs"
 type Build = { readonly attributes: { readonly processingState: string; readonly expired: boolean; readonly version: string } }
 type Find = () => Promise<readonly Build[]>
 
+export const buildFilters = (app: string, version: string, number: string) => {
+  if (!/^[1-9]\d*$/.test(app) || !/^\d+\.\d+\.\d+$/.test(version) || !/^[1-9]\d*$/.test(number)) throw new Error("Invalid TestFlight build identity")
+  return {
+    "filter[app]": app,
+    "filter[version]": number,
+    "filter[preReleaseVersion.version]": version,
+    "filter[preReleaseVersion.platform]": "IOS",
+  }
+}
+
 export const requireUnusedBuild = async (number: string, find: Find) => {
   if ((await find()).length !== 0) throw new Error("TestFlight already has build " + number + ". Review the previous upload before retrying.")
 }
@@ -52,7 +62,7 @@ if (import.meta.main) {
   }
   const apps = await request("apps", { "filter[bundleId]": bundle })
   if (apps.length !== 1 || apps[0].attributes.bundleId !== bundle) throw new Error("Expected one App Store Connect app for " + bundle)
-  const filters = { "filter[app]": apps[0].id, "filter[version]": number, "filter[preReleaseVersion.version]": needed("VERSION"), "filter[preReleaseVersion.platform]": "IOS" }
+  const filters = buildFilters(apps[0].id, needed("VERSION"), number)
   const find = () => request("builds", filters)
   if (mode === "check") await requireUnusedBuild(number, find)
   else {

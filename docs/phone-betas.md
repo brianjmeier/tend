@@ -1,7 +1,10 @@
 # Phone betas
 
 [Tagged releases](releasing.md) build both phone platforms and test upgrades
-before delivery. Manual builds from main stay private CI artifacts for QA.
+before delivery. Manual builds from main stop at CI artifacts for QA.
+Anyone signed in with repository read access can
+[download those artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
+On public source, treat uploaded builds as public.
 
 ## Build
 
@@ -37,8 +40,10 @@ personal machine. Never commit a signing identity or a provisioning profile.
 
 ## Deliver
 
-The release workflow uses the artifacts from the same tagged run. It
-verifies their checksums and the signed APK upgrade before delivery.
+The release workflow uses the signed artifact IDs from the same tagged run.
+It checks their checksums and the signed APK upgrade before delivery. Both
+APKs must have the expected single signing certificate, application ID,
+version name and version code. Debuggable builds are rejected.
 
 ### Android
 
@@ -52,7 +57,9 @@ the old pairing still works.
 ### iPhone and iPad
 
 Create the matching app in App Store Connect before delivery. The delivery
-job validates the IPA, uploads it and waits for TestFlight to process it. It does not submit an
+job checks for an existing build of the same app, platform, marketing version
+and build number. If one exists, review the earlier upload before retrying.
+Otherwise it validates the IPA, uploads it and waits for TestFlight to process it. It does not submit an
 App Store release. Enable automatic distribution for the
 [internal testing group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/).
 Allow time for Apple's review when using external testers.

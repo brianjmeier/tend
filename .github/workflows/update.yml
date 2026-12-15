@@ -71,6 +71,10 @@ jobs:
 
   package:
     name: Desktop and linked upgrade · ${{ matrix.target }}
+    outputs:
+      macos-arm64: ${{ steps.bind.outputs.macos-arm64 }}
+      linux-arm64: ${{ steps.bind.outputs.linux-arm64 }}
+      linux-x64: ${{ steps.bind.outputs.linux-x64 }}
     needs: [plan]
     strategy:
       fail-fast: false
@@ -107,7 +111,8 @@ jobs:
       - run: bash tooling/release/probe-desktop.sh
       - name: Exercise the candidate updater on a second transition
         run: bash tooling/release/probe-forward.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-${{ matrix.target }}
           path: |
@@ -116,6 +121,12 @@ jobs:
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
+      - id: bind
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
+          echo "$TARGET=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
 
   linux:
     name: Desktop · ${{ matrix.distro }} · ${{ matrix.target }}
@@ -136,9 +147,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - id: require-package
+        env:
+          PACKAGE_ID: ${{ needs.package.outputs[matrix.target] }}
+        run: |
+          [[ "$PACKAGE_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: desktop-${{ matrix.target }}
+          artifact-ids: ${{ needs.package.outputs[matrix.target] }}
+          merge-multiple: true
           path: ${{ runner.temp }}
       - if: matrix.distro == 'nix'
         uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
@@ -147,6 +164,9 @@ jobs:
           bash tooling/release/linux-runtime.sh "${{ matrix.distro }}"
 
   android:
+    outputs:
+      bootstrap: ${{ steps.bootstrap.outputs.artifact-id }}
+      digest: ${{ steps.fingerprint.outputs.digest }}
     name: Android · in-place APK upgrade
     needs: [plan]
     runs-on: ubuntu-24.04
@@ -185,7 +205,14 @@ jobs:
           bash tooling/release/prepare-source.sh
           BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/android-upgrade.sh rehearse
 
-      - name: Retain the unsigned bootstrap APK for the first release rehearsal
+      - id: fingerprint
+        if: needs.plan.outputs.release == 'true' && needs.plan.outputs.published == 'false'
+        run: |
+          apk="$RUNNER_TEMP/current/.cache/tend/phone/android/unsigned.apk"
+          [[ -s "$apk" && ! -L "$apk" ]] || exit 1
+          shasum -a 256 "$apk" | awk '{print "digest="$1}' >> "$GITHUB_OUTPUT"
+      - id: bootstrap
+        name: Retain the unsigned bootstrap APK for the first release rehearsal
         if: needs.plan.outputs.release == 'true' && needs.plan.outputs.published == 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -255,7 +282,7 @@ jobs:
       build_number: ${{ needs.plan.outputs.number }}
 
   sign:
-    needs: [plan, ready, mobile]
+    needs: [plan, ready, mobile, package]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: macos-15
     outputs:
@@ -274,9 +301,19 @@ jobs:
         with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
+      - id: require-packages
+        env:
+          MAC_ID: ${{ needs.package.outputs.macos-arm64 }}
+          X64_ID: ${{ needs.package.outputs.linux-x64 }}
+          ARM_ID: ${{ needs.package.outputs.linux-arm64 }}
+        run: |
+          for id in "$MAC_ID" "$X64_ID" "$ARM_ID"; do
+            [[ "$id" =~ ^[1-9][0-9]*$ ]] || exit 1
+          done
+          [[ "$MAC_ID" != "$X64_ID" && "$MAC_ID" != "$ARM_ID" && "$X64_ID" != "$ARM_ID" ]] || exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: desktop-*
+          artifact-ids: ${{ needs.package.outputs.macos-arm64 }},${{ needs.package.outputs.linux-x64 }},${{ needs.package.outputs.linux-arm64 }}
           merge-multiple: true
           path: ${{ runner.temp }}
       - name: Verify and unpack the tested packages
@@ -325,7 +362,7 @@ jobs:
 
   remote:
     name: Signed desktop and linked upgrade over SSH · ${{ matrix.target }}
-    needs: [plan, ready, sign]
+    needs: [plan, ready, sign, package]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     strategy:
       fail-fast: false
@@ -349,9 +386,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
+      - id: require-package
+        env:
+          PACKAGE_ID: ${{ needs.package.outputs[matrix.target] }}
+        run: |
+          [[ "$PACKAGE_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: desktop-${{ matrix.target }}
+          artifact-ids: ${{ needs.package.outputs[matrix.target] }}
+          merge-multiple: true
           path: ${{ runner.temp }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -368,7 +411,7 @@ jobs:
         run: bash tooling/release/remote-upgrade.sh
 
   signed-android:
-    needs: [plan, ready, mobile]
+    needs: [plan, ready, mobile, android]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: ubuntu-24.04
     environment: phone-android
@@ -394,12 +437,26 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - run: bun install --frozen-lockfile --ignore-scripts
+      - id: require-bootstrap
+        if: needs.plan.outputs.published == 'false'
+        env:
+          BOOTSTRAP_ID: ${{ needs.android.outputs.bootstrap }}
+        run: |
+          [[ "$BOOTSTRAP_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - name: Recover the original pinned Android build when no signed APK exists
         if: needs.plan.outputs.published == 'false'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: bootstrap-android
+          artifact-ids: ${{ needs.android.outputs.bootstrap }}
+          merge-multiple: true
           path: .cache/tend/phone/android/
+      - id: verify-bootstrap
+        if: needs.plan.outputs.published == 'false'
+        env:
+          DIGEST: ${{ needs.android.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          echo "$DIGEST  .cache/tend/phone/android/unsigned.apk" | shasum -a 256 -c -
       - run: sdkmanager "build-tools;35.0.0"
       - name: Sign the bootstrap APK for the emulator only
         if: needs.plan.outputs.published == 'false'
