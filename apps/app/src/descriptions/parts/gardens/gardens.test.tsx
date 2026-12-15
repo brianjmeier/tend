@@ -511,8 +511,10 @@ test("Escape returns to the same slot and Tab stays in placed order until focus 
   act(() => next.focus())
   expect(document.activeElement).toBe(view.getByRole("button", { name: "More: Fern" }))
   expect(order(view)).toEqual(placed)
-  await act(async () => next.blur())
-  expect(order(view)[2]).toBe("t-reed")
+  await act(async () => {
+    flushSync(() => next.blur())
+    expect(order(view)[2]).toBe("t-reed")
+  })
 })
 
 test("removing a focused row releases the order even when the browser sends no blur", () => {
