@@ -1,7 +1,7 @@
-# UPK-554 — Tests expecting a postgres session fail on a ready lease
+# UPK-554 — Checkout and seed see a postgres session on their own lease
 
 ID: UPK-554
-Status: needs-info
+Status: ready-for-agent
 Type: bug
 Created: 2026-12-14
 Project: upkeep
@@ -13,14 +13,18 @@ Priority: P1
 
 The lease accepts the connection, but tests expecting a `postgres` service session fail. This is not the login failure in UPK-549. A lease signs in as its own `tend_…` role and sets the effective role to `postgres`. The readiness check tests `current_user`, not `session_user`. The two can differ even on a healthy lease.
 
-## Missing fact
-
-What is the first failing operation and its error, with names and secrets removed? Include `session_user`, `current_user` and any role change on that connection. A check of the login name and a denied operation under the effective role are different failures.
+On 0.1.82 a service check based on `session_user` returned false. A full lease also failed while its seed assigned roles. Both use the connection that `checkedOut` gives to the checkout and the seed. The seed report alone does not establish that the login needs more privileges.
 
 ## How it is proved
 
-Reproduce the operation on a disposable lease through its checkout connection. Compare the result with a service session. Preserve UPK-541: after port reuse the old connection must still be refused, never replaced with shared credentials.
+On disposable stacks, exercise both the checkout URL and the configured seed. Compare `session_user`, `current_user` and a service check based on the session login with a normal local `postgres` connection. A seed that requires that check before assigning a fictional role must succeed on a fresh lease and after resume. Changing only the effective role must fail this test.
+
+Preserve UPK-541 and UPK-549. Only the live lease’s credentials work. Reuse its port for another lease and show that the old URL cannot connect or write, even for the same holder. No shared password, extra superuser grant, bootstrap credentials in the checkout or changes to the calling repository.
 
 ## Reports
 
-- `5e4e5a7dcedf` — one filing on 0.1.81, 14 December 2026 at 19:57 UTC.
+Three filings on 14 December 2026 (UTC):
+
+- `5e4e5a7dcedf` at 19:57 on 0.1.81, service tests
+- `9949a41a56be` at 23:09 on 0.1.82, seed assigning roles
+- `d0be4077ce82` at 23:30 on 0.1.82, service check of the session login

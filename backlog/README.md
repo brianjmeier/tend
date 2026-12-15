@@ -791,7 +791,7 @@ are preserved; project grouping does not reclassify those outcomes.
 
 ### Reports checked on 14 December 2026
 
-The two tables account for 205 filings under 164 report keys. Two filings on 0.1.81 followed revision 195: tests expecting a postgres session (UPK-554) and a missing-result warning while tests ran (UPK-555). On 0.1.82, a report of GitHub timeouts joins UPK-551. UPK-556 tracks four reports about the Lookout’s deadline on 0.1.82 and three repeats on 0.1.83.
+The two tables account for 213 filings under 172 report keys. Since revision 195, three filings concern lease session identity during checkout and seed (UPK-554), one a missing-result warning while tests ran (UPK-555), and one GitHub timeouts (UPK-551). UPK-556 tracks four Lookout deadline filings on 0.1.82 and nine on 0.1.83, including three repeats.
 
 Revision 159 on 0.1.76 joins UPK-525. Revisions 160–175 on 0.1.77 and 0.1.78 account for UPK-541 to 546. On 0.1.78, revisions 176 and 180 are UPK-548 and UPK-547, the other filings through 183 join UPK-543, and 184 is UPK-550. On 0.1.79, revisions 185, 186, 191 and 193–195 are UPK-549, 187–189 and 192 are UPK-551 and 190 is UPK-552.
 
@@ -810,7 +810,7 @@ Revision 159 on 0.1.76 joins UPK-525. Revisions 160–175 on 0.1.77 and 0.1.78 a
 | [UPK-551 — A slow GitHub read delays one review, not the whole review loop](upkeep/issues/551-review-loop-look-timeouts-on-0-1-79.md) | P1 | bug | ready-for-agent |
 | [UPK-552 — A held lease whose stack has gone is never read as ready](upkeep/issues/552-held-lease-reads-ready-after-stack-gone.md) | P1 | bug | done |
 | [UPK-553 — A failed lease admission keeps its running slot until its stack is confirmed stopped](upkeep/issues/553-failed-admission-frees-running-slot.md) | P0 | bug | done |
-| [UPK-554 — Tests expecting a postgres session fail on a ready lease](upkeep/issues/554-lease-session-identity.md) | P1 | bug | needs-info |
+| [UPK-554 — Checkout and seed see a postgres session on their own lease](upkeep/issues/554-lease-session-identity.md) | P1 | bug | ready-for-agent |
 | [UPK-555 — Tend flags a missing result while a Builder’s tests still run](upkeep/issues/555-background-test-result-reminder.md) | P1 | bug | needs-info |
 | [UPK-556 — The Lookout misses its 60-second deadline](upkeep/issues/556-reviewers-look-deadline.md) | P1 | bug | needs-info |
 

@@ -11,13 +11,15 @@ Priority: P1
 
 ## Why
 
-Four filings within 67 seconds report `reviewers.look` missing its deadline on 0.1.82. Three of those reports recur within five seconds of each other on 0.1.83. A missed look can leave a review unassigned. The first build also reported GitHub delays in both listeners (UPK-551), but the Lookout checks which repository to watch before it asks GitHub for open work.
+Four filings within 67 seconds report `reviewers.look` missing its deadline on 0.1.82. On 0.1.83 there were nine more filings in four minutes, including three repeats. A missed look can leave a review unassigned. The first build also reported GitHub delays in both listeners (UPK-551), but the Lookout checks which repository to watch before it asks GitHub for open work.
 
 The daemon says “ran past its 60 s deadline” when the listener’s `when` step is late. The Reviewers example resolves a folder through `git remote get-url origin` in that step. It calls `github.pulls` only in `then`. A timeout listing pull requests is not proof that the first step stalled.
 
+One report says the failure woke an idle Gardener. The daemon notifies a toolkit listener’s owner on the first failure in a streak. Another says `settings.read` also timed out. The Lookout uses `tend.setting` directly, not that tool, so the second timeout may point to a wider stall.
+
 ## Missing fact
 
-What was the complete warning, with names removed, and was the watched repository set as a folder or a repository name? Distinguish “nothing ran” from a refusal of `github.pulls`. No paths or repository details are needed.
+What was the complete warning, with names removed, and was the watched repository set as a folder or a repository name? Distinguish “nothing ran” from a refusal of `github.pulls`. Did the `settings.read` timeout overlap that look, and was it a local or linked read? No paths or repository details are needed.
 
 ## How it is proved
 
@@ -25,9 +27,15 @@ Replay the stalled step with a controlled clock and process or network replies. 
 
 ## Reports
 
-Seven filings under four keys. First filed on 14 December 2026 (0.1.82), repeated on 15 December (0.1.83). Times are UTC.
+Thirteen filings under ten keys. Four on 14 December 2026 (0.1.82), nine on 15 December (0.1.83). Times are UTC.
 
 - `dc1c815e6e02` at 22:03:26
 - `da404881fd3d` × 2 at 22:04:17 and 01:09:42
 - `812bd685e3a4` × 2 at 22:04:31 and 01:09:37
 - `0b845f66e668` × 2 at 22:04:33 and 01:09:39
+- `b0e04c7c9a1f` at 01:08:52
+- `d63fedd584ef` at 01:09:29
+- `b7919ba60e60` at 01:09:38
+- `97ada713dd0e` at 01:11:23
+- `d12605a47c86` at 01:12:27, idle Gardener woken
+- `23dab507fef2` at 01:12:52, `settings.read` also timed out
