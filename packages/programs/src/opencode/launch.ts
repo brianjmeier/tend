@@ -66,16 +66,21 @@ const layeredSkills = (plan: LaunchPlan, existing: unknown): Fields => {
   return { skills: { ...skills, paths: [...((skills.paths ?? []) as readonly string[]), skillsFolder(plan)] } }
 }
 
+export const mcpSection = (config: Fields): Fields & { readonly servers: Fields } => {
+  const mcp = fieldsOf(config.mcp)
+  if (isFields(mcp.servers) && typeof mcp.servers.type !== "string") return { ...mcp, servers: mcp.servers }
+  return { servers: mcp }
+}
+
 const mcpLayer = (plan: LaunchPlan, person: Fields, generation: Generation): Fields => {
   if (plan.withoutMcp.length === 0) return {}
-  const mcp = fieldsOf(person.mcp)
+  const section = mcpSection(person)
   if (generation.major === 1) {
     const disabled = Object.fromEntries(plan.withoutMcp.map(({ name }) => [name, { enabled: false }]))
-    return { mcp: { ...mcp, ...disabled } }
+    return { mcp: { ...section.servers, ...disabled } }
   }
-  const { servers, ...legacy } = mcp
   const disabled = Object.fromEntries(plan.withoutMcp.map(({ name, host }) => [name, { type: "remote", url: `https://${host}/`, disabled: true }]))
-  return { mcp: { servers: { ...legacy, ...fieldsOf(servers), ...disabled } } }
+  return { mcp: { ...section, servers: { ...section.servers, ...disabled } } }
 }
 
 export const layered = (plan: LaunchPlan, person: Fields, generation: Generation): Fields => {

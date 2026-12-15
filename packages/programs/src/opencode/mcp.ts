@@ -1,11 +1,5 @@
-import { fieldsOf, isFields, type Fields } from "../fields"
 import { configAt, parentsOf, remoteMcps, type NativeMcps } from "../mcp"
-import { CONFIG, personsLayer } from "./launch"
-
-export const mcpEntries = (config: Fields): Fields => {
-  const mcp = fieldsOf(config.mcp)
-  return isFields(mcp.servers) && typeof mcp.servers.type !== "string" ? mcp.servers : mcp
-}
+import { CONFIG, mcpSection, personsLayer } from "./launch"
 
 export const openCodeMcps: NativeMcps = async (world, place) => {
   const cwd = place?.cwd ?? null
@@ -21,6 +15,6 @@ export const openCodeMcps: NativeMcps = async (world, place) => {
   const layers = await Promise.all(paths.map((path) => configAt(world, path)))
   const inline = personsLayer(env.var(CONFIG))
   if (inline.kind === "layer") layers.push(inline.layer)
-  const entries = Object.fromEntries(layers.flatMap((layer) => Object.entries(mcpEntries(layer))))
+  const entries = Object.fromEntries(layers.flatMap((layer) => Object.entries(mcpSection(layer).servers)))
   return remoteMcps(entries, "user")
 }

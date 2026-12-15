@@ -890,3 +890,10 @@ test("OpenCode receives the approved host in its private layer, keeping unrelate
   const bench = await filteredLaunch(w, "opencode v2.5.1")
   expect(configOf(bench).mcp).toEqual({ servers: { alias: { type: "remote", url: "https://notes.example/", disabled: true }, other: { type: "remote", url: "https://other.example" } } })
 })
+
+test("OpenCode 2.x keeps a legacy server named servers when another connection is turned off", async () => {
+  const other = { type: "remote", url: "https://other.example" }
+  const w = fake({ mcp: { servers: other, alias: { type: "remote", url: "https://notes.example" } } })
+  const bench = await filteredLaunch(w, "opencode v2.5.1")
+  expect(configOf(bench).mcp).toEqual({ servers: { servers: other, alias: { type: "remote", url: "https://notes.example/", disabled: true } } })
+})
