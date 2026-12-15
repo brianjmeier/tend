@@ -91,8 +91,7 @@ enum Mac {
             if stop.isCancelled { throw Failure("Mac input was interrupted.") }
             if IsSecureEventInputEnabled() { throw Failure("Secure keyboard entry is active. Let the person handle this field.") }
         }, checkFocus: {
-            try view.checkKeyboardFocus(focusedApplication, pause: { usleep(20_000) })
-            try view.check(currentView())
+            try view.checkPress(focus: focusedApplication, current: currentView, pause: { usleep(20_000) })
         }, post: { event in
             if request.action == .type {
                 event.postToPid(view.application)

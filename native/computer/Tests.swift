@@ -10,6 +10,12 @@ enum Tests {
             preconditionFailure("Expected a refusal about \(words).")
         } catch let failure as Failure {
             precondition(failure.reason.contains(words), failure.reason)
+            if failure.reason.contains("Accessibility") {
+                precondition(!failure.reason.contains("Look again with computer.screen"), failure.reason)
+            }
+            if ["keyboard focus", "foreground window", "moved or resized", "display bounds"].contains(words) {
+                precondition(failure.reason.contains("Look again with computer.screen"), failure.reason)
+            }
         }
     }
 
@@ -80,6 +86,21 @@ enum Tests {
             try deliver(shortcut, check: {}, checkFocus: {
                 try view.checkKeyboardFocus({ .app(other.application) }, pause: { preconditionFailure() })
             }, post: { _ in preconditionFailure() })
+        }
+
+        for finalFocus in [KeyboardFocus.app(other.application), .failed(.application, .cannotComplete)] {
+            var enumerated = false
+            var posted: [CGEventType] = []
+            let reason = finalFocus.isTransient ? "Accessibility" : "keyboard focus"
+            try refused(reason) {
+                try deliver(shortcut, check: {}, checkFocus: {
+                    try view.checkPress(focus: { enumerated ? finalFocus : .app(view.application) }, current: {
+                        enumerated = true
+                        return view
+                    }, pause: { preconditionFailure() })
+                }, post: { posted.append($0.type) })
+            }
+            precondition(enumerated && posted.isEmpty)
         }
 
         try refused("post input") { try Action.key.checkAccess(canPost: false, trusted: { preconditionFailure() }) }

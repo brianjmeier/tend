@@ -67,6 +67,13 @@ struct View: Codable {
         guard windowBounds == current.windowBounds else { throw Failure.newFrame("The foreground window moved or resized.") }
     }
 
+    func checkPress(focus: () -> KeyboardFocus, current: () throws -> View, pause: () -> Void) throws {
+        try checkKeyboardFocus(focus, pause: pause)
+        try check(current())
+        // A focus change can race the window list. No retry after this snapshot.
+        try requireFocus(focus())
+    }
+
     func checkKeyboardFocus(_ read: () -> KeyboardFocus, pause: () -> Void) throws {
         var focus = read()
         var retries = 0
@@ -75,6 +82,10 @@ struct View: Codable {
             focus = read()
             retries += 1
         }
+        try requireFocus(focus)
+    }
+
+    private func requireFocus(_ focus: KeyboardFocus) throws {
         switch focus {
         case .app(let pid):
             guard pid == application else { throw Failure.newFrame("A different app has keyboard focus.") }
