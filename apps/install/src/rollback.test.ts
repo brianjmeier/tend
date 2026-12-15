@@ -244,8 +244,8 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
     ["rename", `${ASIDE}/state.db`, [returned, `Left an empty file at ${ASIDE}/state.db. The live state database did not move.`, putBack]],
     ["writePrivate", `${STATE}/state.db`, [returned, putBack]],
     ["rename", `${STATE}/state.db`, [returned, putBack]],
-    ["flushFolder", STATE, [returned, restored, putBack]],
-    ["remove", SLOT, [returned, restored, putBack]],
+    ["flushFolder", STATE, [returned, restored]],
+    ["remove", SLOT, [returned, restored]],
   ] as const) {
     test(`rollback reports exactly the completed changes when ${step} fails at ${path}`, async () => {
       const held = await benched()
@@ -257,9 +257,12 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
       expect(held.err).toEqual([
         `bun run rollback:local stopped part way: ${path}: the disk refused this step. Only the steps printed above were done; Tend starts again as it stands.`,
       ])
-      expect(text(await files.read(`${APP}/Contents/Info.plist`))).toContain(`<string>${B}</string>`)
-      expect(text(await files.read(`${PREVIOUS}/Contents/Info.plist`))).toContain(`<string>${A}</string>`)
       const isRestored = step === "flushFolder" || step === "remove"
+      const live = isRestored ? A : B
+      const saved = isRestored ? ROLLED_BACK : PREVIOUS
+      expect(text(await files.read(`${APP}/Contents/Info.plist`))).toContain(`<string>${live}</string>`)
+      expect((await readState(held.bench.world, STATE))?.build).toBe(live)
+      expect(text(await files.read(`${saved}/Contents/Info.plist`))).toContain(`<string>${isRestored ? B : A}</string>`)
       expect(await docOf(held.bench, isRestored ? ASIDE : STATE)).toEqual(before)
       expect(await docOf(held.bench, isRestored ? STATE : SLOT)).toEqual({ "notes/a": "by A" })
       if (step === "rename" && path === `${ASIDE}/state.db`) expect(await files.size(path)).toBe(0)
@@ -471,6 +474,27 @@ describe("the Linux rollback pairs the previous app with the state its own build
     expect(text(await files.read(unit.appDir + "/bin/tend-daemon"))).toBe(B)
     expect(text(await files.read(previous + "/bin/tend-daemon"))).toBe(A)
   })
+
+  for (const step of ["flushFolder", "remove"] as const) {
+    test(`a late ${step} failure keeps the restored Linux daemon paired with its data and saves the newer work`, async () => {
+      const held = await setup(0, true)
+      const state = data + "/state"
+      const path = step === "flushFolder" ? state : beforeSlotOf(state, A)
+      const files = { ...held.world.files }
+      files[step] = async (at: string) => {
+        if (at === path) throw new Error("cleanup failed")
+        await held.world.files[step](at)
+      }
+      expect(await rolled({ ...held, world: { ...held.world, files } }, ["--yes"], asked)).toBe(1)
+      expect(held.err).toContain("cleanup failed")
+      expect(text(await files.read(unit.appDir + "/bin/tend-daemon"))).toBe(A)
+      expect((await readState(held.bench.world, state))?.build).toBe(A)
+      expect(await docOf(held.bench, state)).toEqual({ "notes/a": "by A" })
+      expect(text(await files.read(previous + "/bin/tend-daemon"))).toBe(B)
+      expect((await docOf(held.bench, state + "/rolled-back-" + B))["notes/b"]).toBe("by B")
+      expect(steps(held).at(-1)).toBe("systemctl --user start " + unit.name)
+    })
+  }
 
   test("even an interrupted reversal leaves both complete apps in place", async () => {
     const held = await setup(0, true)

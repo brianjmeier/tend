@@ -49,7 +49,15 @@ const page = async (view: WebView, source: string, ids: readonly string[]): Prom
     const tags = new Set("div span section article header footer main p br hr pre code b strong em i s small h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr th td blockquote figure figcaption sub sup mark details summary svg g path rect circle ellipse line polyline polygon text tspan title desc".split(" "))
     const attributes = new Set("colspan rowspan viewBox width height x y x1 x2 y1 y2 cx cy r rx ry d points fill stroke stroke-width transform text-anchor font-size font-weight opacity".split(" "))
     const fragment = template.content
-    fragment.querySelectorAll("script,style,iframe,object,embed,template,noscript,form,textarea").forEach(el => el.remove())
+    fragment.querySelectorAll("script,style,iframe,object,embed,template,noscript,form,textarea,select,button,[hidden]").forEach(el => el.remove())
+    for (const el of fragment.querySelectorAll("[style]")) {
+      const style = el.style
+      if (style && (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" || style.contentVisibility === "hidden" || style.opacity === "0")) el.remove()
+    }
+    const comments = document.createTreeWalker(fragment, NodeFilter.SHOW_COMMENT)
+    const notes = []
+    while (comments.nextNode()) notes.push(comments.currentNode)
+    for (const note of notes) note.remove()
     const ids = ${JSON.stringify(ids)}
     if (ids.length) {
       const chosen = Array.from(fragment.querySelectorAll("[id]")).filter(el => ids.includes(el.id))

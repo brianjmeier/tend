@@ -144,6 +144,10 @@ const restoreKeptDatabase = async (files: Files, plan: Plan, say: Said): Promise
     await files.remove(aside)
     throw error
   }
+}
+
+const finishRestore = async (files: Files, plan: Plan, say: Said): Promise<void> => {
+  const { state, slot, aside } = plan
   say("out", `Restored the state database ${plan.conf.name} ${plan.target} kept; the one ${plan.conf.name} ${plan.from} wrote is beside it in ${aside}.`)
   await files.flushFolder(state)
   await files.remove(slot)
@@ -158,6 +162,7 @@ const rolledBack = async (files: Files, plan: Plan | Change, say: Said): Promise
       await putNewerApplicationBack(files, plan, say)
       throw error
     }
+    if ("slot" in plan) await finishRestore(files, plan, say)
     return DONE
   } catch (error) {
     say("err", `${ROLLBACK} stopped part way: ${thrownWords(error)}. Only the steps printed above were done; ${plan.conf.name} starts again as it stands.`)
@@ -218,6 +223,7 @@ const exchangeLinux = async (files: RollbackFiles, plan: Plan | Change, say: Sai
     await files.flushFolder(parent)
     throw error
   }
+  if ("slot" in plan) await finishRestore(files, plan, say)
   await files.rename(previousApplication, rolledBackApplication)
   await files.flushFolder(parent)
   say("out", `Returned Tend ${plan.target} to ${app}. The displaced build is at ${rolledBackApplication}.`)

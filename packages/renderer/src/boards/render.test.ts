@@ -29,6 +29,20 @@ browserTest("Mermaid alone renders escaped punctuation and contains only visible
   expect(files[0]!.images[0]!.startsWith("/9j/")).toBe(true)
 })
 
+browserTest("shared files omit comments and hidden subtrees before selecting page fragments", async () => {
+  const page = `<div id="report">Public<!--Private note--><p hidden>Private text</p>
+    <span style="display: NONE !important"><b id="draft">Private draft</b></span>
+    <span style="visibility:hidden">Private link</span></div>`
+  const signal = new AbortController().signal
+  const files = await render(realWorld(), "Fern", [{ kind: "fragment", text: page, ids: ["report"] }], "both", signal)
+  expect(files).toHaveLength(2)
+  for (const file of files) {
+    expect(file.source).toContain("Public")
+    expect(file.source).not.toContain("Private")
+  }
+  await expect(render(realWorld(), "Fern", [{ kind: "fragment", text: page, ids: ["draft"] }], "html", signal)).rejects.toThrow("draft")
+})
+
 test("cancelling a render closes its browser exactly once", async () => {
   const controller = new AbortController()
   let closes = 0
