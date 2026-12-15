@@ -771,7 +771,7 @@ const take = async (tend: Tend, input: { readonly tendy: string; readonly owner:
   if (tender.kind !== "value") return tender
   if (link.kind !== "value") return link
   const name = nameOf(tend, input.tendy)
-  if (tender.value !== input.tendy) return refused("denied", notTenderWords(name, link.value))
+  if (tender.value !== input.tendy) return refused("denied", notTenderWords(name, link.value, tender.value === null ? null : nameOf(tend, tender.value)))
   const pull: Pull = { owner: input.owner, repo: input.repo, number: input.number, url: link.value, state: "open" }
   const fresh: Loop = { tendy: input.tendy, assigned: { kind: "taken" }, reviewer: null, reviewKey: null, round: 0, handedIn: null, pull, verdict: null, asked: false, warned: null, askedAt: null, asking: null, toldAt: null, toldWhy: null, readiedAt: null, handedBackAt: null, movedAt: tend.world.clock.now() }
   const key = keyOf(head, input.tendy)

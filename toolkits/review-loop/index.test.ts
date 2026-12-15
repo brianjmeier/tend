@@ -1642,6 +1642,30 @@ describe("review-loop.take puts work already in progress in", () => {
     return String(doneOf(started).started) as TendyId
   }
 
+  test.each(["person", "garden"] as const)("after the %s ends the holder, a replacement can take the pull and enter review", async (by) => {
+    const loop = loopGarden()
+    const { g, head, lead, reviewers } = loop
+    const first = await plantedFixer(loop, "Shelf")
+    const next = await plantedFixer(loop, "Desk")
+    const ref = { owner: "o", repo: "r", number: 1 }
+    doneOf(await g.tendOf(first).call("seam.take", ref))
+    const holder = async () => doneOf(await lead.call("seam.ask", { call: "pr.tender", input: ref })).tender
+    const enter = () => lead.call("review-loop.take", { ...ref, tendy: next })
+    expect(await holder()).toBe(first)
+    expect(refusedAs(await enter())[1]).toContain("Shelf")
+    await g.leave(first, by === "person" ? { kind: "person" } : { kind: "tendy", tendy: head })
+    expect(await holder()).toBeNull()
+    expect(refusedAs(await enter())[1]).toContain("Nobody tends")
+    expect(reviewers()).toHaveLength(0)
+    doneOf(await g.tendOf(next).call("seam.take", ref))
+    expect(await holder()).toBe(next)
+    const shown = detailOf({ ...pull(1, 1), headRefOid: g.offer(REMOTE).commit, baseRefOid: BASE }, { login: TEND })
+    answer(g.world.http, shown)
+    answer(g.world.http, shown)
+    doneOf(await enter())
+    expect(reviewers()).toHaveLength(1)
+  })
+
   test("a Tendy not one level down and one that does not tend the pull request are refused in words; a Fixer that tends it is put in, stays a Fixer, and one Reviewer is assigned at its head through pr.assignReview, whose review is posted on the pull request", async () => {
     const loop = loopGarden()
     const { g, lead, head, entry, look, reviewers } = loop
@@ -1665,7 +1689,7 @@ describe("review-loop.take puts work already in progress in", () => {
     const reviewsPosted = g.world.http.sent().filter((one) => one.method === "POST" && one.url === `${PULLS}/1/reviews`).length
     expect([refusedAs(notBelow), refusedAs(notTender), doneOf(taken), reviewers().length, entry(reviewer)?.parent, g.standsAt(reviewer), posted.kind, reviewsPosted, entry(fixer)?.role, g.record().roleChanges, loop.toHead()]).toEqual([
       ["denied", notBelowWords(stranger)],
-      ["denied", notTenderWords("Lamp", LINK)],
+      ["denied", notTenderWords("Lamp", LINK, "Kettle")],
       { taken: { link: LINK, reviewer } },
       1,
       head,

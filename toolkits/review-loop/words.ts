@@ -158,7 +158,10 @@ export const otherBriefWords = (key: string): string => `${key} waits already wi
 
 export const notBelowWords = (tendy: string): string => `${tendy} is not a Tendy one level down in your garden, so its work is not put in: name one you started`
 
-export const notTenderWords = (name: string, link: string): string => `${name} does not tend ${link}, so it is not put in: name the Tendy that tends it`
+export const notTenderWords = (name: string, link: string, holder: string | null): string =>
+  holder === null
+    ? `Nobody tends ${link}. ${name} can enter the review loop once it takes the pull request with pr.take.`
+    : `${holder} tends ${link}. Only the Tendy that tends it can enter the review loop for it. ${name} was not added.`
 
 export const otherPullWords = (name: string, link: string): string => `${name}'s work is in the loop on ${link} already, so no other is put in for it`
 
