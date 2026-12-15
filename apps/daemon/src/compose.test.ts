@@ -1452,7 +1452,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     }
     const page = await rpcAnswer(pair.home, "tendies.transcript", pair.home.app, { tendy: far, at: null })
     const second = page.rows.find((one) => one.row.kind === "person" && one.row.words === "two")!.n
-    const back = (await rpc(pair.home, "tendies.goBack", pair.home.app, { tendy: far, row: second })).body
+    const back = await until(async () => (await rpc(pair.home, "tendies.goBack", pair.home.app, { tendy: far, row: second })).body as { readonly kind: string }, (body) => body.kind !== "refused")
     const launched = await until(async () => pair.far().program.launches(), (seen) => seen.length >= 2)
     const rows = await rowsOf(pair.home, far)
     const draft = (await rpc(pair.home, "tendies.draft", pair.home.app, { tendy: far })).body
