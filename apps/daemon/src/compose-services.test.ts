@@ -1091,7 +1091,12 @@ describe("a machine's accounts and its own settings are answered by that machine
   test("from the window at Home, devbox's server is added with a client it brings, its secret kept on devbox alone, and signed in by the pasted landing; a Tendy on devbox calls its tool, and a Tendy on Home does not see it", async () => {
     const { pair, kept, remote } = await accountsPair(GIVEN)
     const added = (await rpc(pair.home, "settings.writeOn", pair.home.app, { machine: "devbox", id: "mcpProxy.servers", path: [], value: [CHAT_SERVER(CHAT_CALLBACK)] })).body
-    const keptSecret = (await rpc(pair.home, "mcpProxy.client.keep", pair.home.app, { machine: "devbox", server: "chat", secret: CHAT_SECRET })).body
+    const expected = { url: `${NOTES_ORIGIN}/mcp`, signIn: { kind: "brought", clientId: "chat-client-1", callback: CHAT_CALLBACK } }
+    const save = (target: typeof expected) => rpc(pair.home, "mcpProxy.client.keep", pair.home.app, { machine: "devbox", server: "chat", secret: CHAT_SECRET, expected: target })
+    const stale = (await save({ ...expected, url: "https://stale.example/mcp" })).body
+    expect(stale).toMatchObject({ kind: "refused" })
+    expect(kept.get("devbox")?.has("mcpProxy:devbox:chat:client")).toBe(false)
+    const keptSecret = (await save(expected)).body
     const signed = await chatSignIn(pair.home, remote, "devbox")
     const { home, token } = await farBuilder(pair, "yolo")
     await startUnder(pair.home, "builder", home)

@@ -1,11 +1,21 @@
 import { describe, expect, test } from "bun:test"
 
-import { MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRead, mcpProxyServersRefusal } from "./mcp-proxy"
+import { decodeWith } from "./decode"
+import { MCP_PROXY_SERVERS_LIST, mcpProxyClientSecret, mcpProxyServersIn, mcpProxyServersRead, mcpProxyServersRefusal } from "./mcp-proxy"
 import { fieldsRefusal, kindRefusal } from "./settings"
 
 const NOTES = { name: "notes", url: "https://notes.example/mcp", pinned: ["search"], signIn: { kind: "registers" as const } }
 
 const CHAT = { name: "chat", url: "https://chat.example/mcp", pinned: [], signIn: { kind: "brought" as const, clientId: "chat-client-1", callback: "http://127.0.0.1:7911/chat/landed" } }
+
+test("a forwarded client secret preserves the caller’s target or the exact legacy request", () => {
+  const legacy = { machine: "mac", server: CHAT.name, secret: "test-secret-not-real" }
+  const current = { ...legacy, expected: { url: CHAT.url, signIn: CHAT.signIn } }
+  for (const request of [legacy, current]) expect(decodeWith(mcpProxyClientSecret, request)).toEqual({ kind: "decoded", value: request })
+  for (const expected of [null, {}, { url: CHAT.url }, { ...current.expected, clientSecret: "extra" }]) {
+    expect(decodeWith(mcpProxyClientSecret, { ...legacy, expected }).kind).toBe("refused")
+  }
+})
 
 describe("an MCP server's fields", () => {
   test("say what each is: a name and an address typed and trimmed, its pinned tools offered from what the server named lists, and how it signs in, with a brought client's id and callback asked only for a brought client", () => {

@@ -76,7 +76,7 @@ test("every press the port hands out that reaches past a garden asks first in wo
     await sections.phone("mac", async () => {}).pair(),
     await mcp.begin("notes"),
     await mcp.signOut("notes"),
-    await mcp.keep("chat", "made-up"),
+    await mcp.keep("chat", "made-up", { url: "https://chat.example/mcp", signIn: { kind: "brought", clientId: "sample-client", callback: "http://127.0.0.1:7253/callback" } }),
     await sections.machineSignIn("devbox").begin(),
   ]
   expect(gate.said.map((one) => one.title)).toEqual([

@@ -17,12 +17,15 @@ export type WriteSetting = (id: SettingId, value: Json | null, was: Json) => Pro
 
 export type Written = Edit | { readonly kind: "confirmed"; readonly edit: Edit; readonly by: Confirmed }
 
+export type SaveResult = { readonly kind: "saved" | "cancelled" } | { readonly kind: "notice"; readonly notice: Notice }
+
 export type DeclaredState = {
   readonly listing: Listing
   readonly edits: Edits
   readonly notes: ReadonlyMap<SettingId, Notice>
   readonly write: (setting: Setting, written: Written) => Promise<Notice | null>
   readonly save: (setting: Setting, value: Json) => Promise<Notice | null>
+  readonly saveResult: (setting: Setting, value: Json) => Promise<SaveResult>
   readonly replaceSecret: (setting: Setting, value: string) => Promise<boolean>
   readonly removeSecret: (setting: Setting, by: Confirmed) => Promise<boolean>
   readonly refuse: (setting: Setting, why: string) => void

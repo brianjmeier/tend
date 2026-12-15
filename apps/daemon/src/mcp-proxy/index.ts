@@ -11,7 +11,7 @@ import {
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client"
 
-import { isRecord, MCP_PROXY_REGISTERS, pinnedToolsOf, sameMcpProxySignIn, SettingId, type Answer, type Json, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignIn, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
+import { isRecord, MCP_PROXY_REGISTERS, pinnedToolsOf, sameMcpProxySignIn, SettingId, type Answer, type Json, type McpProxyClientTarget, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignIn, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
@@ -23,7 +23,7 @@ export const MCP_PROXY_SEARCH_AT_MOST = 50
 
 export const MCP_PROXY_LIST_PAGES_AT_MOST = 20
 
-export const MCP_PROXY_REDIRECT_URL = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in"
+export { MCP_PROXY_REDIRECT_URL } from "../../../../packages/protocol/src/index"
 
 export const noToolWords = (server: string, name: string): string => `The MCP server "${server}" has no tool "${name}": find one with mcp_proxy.search.`
 
@@ -46,7 +46,7 @@ export type McpProxy = {
   beginSignIn(server: string): Promise<Proxying<McpProxySignInStarted>>
   completeSignIn(key: string, landing: string): Promise<Proxying<McpProxyServerRow>>
   signOut(server: string): Promise<Proxying<string>>
-  keepSecret(server: string, secret: string): Promise<Proxying<string>>
+  keepSecret(server: string, secret: string, expected: McpProxyClientTarget | null): Promise<Proxying<string>>
   forget(server: string): Promise<void>
   search(query: string): Promise<Proxying<McpProxySearch>>
   describe(name: string): Promise<Proxying<McpProxyTool>>
@@ -294,7 +294,15 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
         return clientMetadataOf(signIn)
       },
       state: () => flow?.state ?? options.randomKey(),
-      clientInformation: async (context) => (signIn.kind === "brought" ? broughtClient(server, signIn, context) : ((await readHeld(server)).client ?? undefined)),
+      clientInformation: async (context) => {
+        if (signIn.kind === "brought") return broughtClient(server, signIn, context)
+        const { client, discovery } = await readHeld(server)
+        const metadata = discovery?.authorizationServerMetadata
+        if (flow !== null && client === null && metadata && !metadata.registration_endpoint) {
+          return refuse(`"${server.name}" requires a registered OAuth client. Choose Edit → With a given client. Enter the app’s client ID and client secret, and use the same callback address in both places. Tend suggests ${options.redirectUrl}`)
+        }
+        return client ?? undefined
+      },
       saveClientInformation: async (client) => (signIn.kind === "brought" ? undefined : change((current) => ({ ...current, client }))),
       tokens: async () => (await readHeld(server)).tokens ?? undefined,
       saveTokens: (tokens) => change((current) => ({ ...current, tokens })),
@@ -424,9 +432,12 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     return server
   }
 
-  const keepSecret = async (name: string, secret: string): Promise<string> => {
+  const keepSecret = async (name: string, secret: string, expected: McpProxyClientTarget | null): Promise<string> => {
     const server = serverOf(name)
     const { signIn } = server
+    if (expected !== null && (server.url !== expected.url || !sameMcpProxySignIn(signIn, expected.signIn))) {
+      return refuse(`The MCP server "${name}" changed. Check the address and client before entering the secret again.`)
+    }
     if (signIn.kind === "registers") return refuse(`The MCP server "${name}" registers itself with its server, so it keeps no client's secret.`)
     if (secret.trim() === "") refuse(`The secret of the client "${name}" brings is empty: paste the secret its app was given.`)
     await keepClient(name, { url: server.url, clientId: signIn.clientId, secret: secret.trim(), sentTo: null })
@@ -480,7 +491,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     beginSignIn: (server) => caught(() => beginSignIn(server)),
     completeSignIn: (key, landing) => caught(() => completeSignIn(key, landing)),
     signOut: (server) => caught(() => signOut(server)),
-    keepSecret: (server, secret) => caught(() => keepSecret(server, secret)),
+    keepSecret: (server, secret, expected) => caught(() => keepSecret(server, secret, expected)),
     forget,
     search: (query) => caught(() => search(query)),
     describe: (name) => caught(() => describe(name)),

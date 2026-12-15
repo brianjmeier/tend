@@ -49,7 +49,7 @@ const why = (read: { readonly kind: "answered" } | { readonly kind: "refused"; r
 
 test("a brought client's secret is kept on the proxy's machine in a file only its owner reads, in a folder only its owner opens", async () => {
   const { folder, proxying } = await kept()
-  expect(await proxying.keepSecret("chat", CHAT_SECRET)).toEqual({ kind: "answered", value: "chat" })
+  expect(await proxying.keepSecret("chat", CHAT_SECRET, null)).toEqual({ kind: "answered", value: "chat" })
   const [name] = await readdir(folder)
   expect([(await stat(folder)).mode & 0o777, (await stat(join(folder, name!))).mode & 0o777]).toEqual([0o700, 0o600])
   expect(await proxying.rows()).toMatchObject({ kind: "answered", value: [{ name: "chat", secret: { kind: "kept" } }, { name: "notes", secret: { kind: "unasked" } }] })
@@ -57,7 +57,7 @@ test("a brought client's secret is kept on the proxy's machine in a file only it
 
 test("a secret is kept only for a server that brings its client, and is never empty; no refusal says it", async () => {
   const { proxying } = await kept()
-  const refusals = [await proxying.keepSecret("notes", CHAT_SECRET), await proxying.keepSecret("attic", CHAT_SECRET), await proxying.keepSecret("chat", "")].map(why)
+  const refusals = [await proxying.keepSecret("notes", CHAT_SECRET, null), await proxying.keepSecret("attic", CHAT_SECRET, null), await proxying.keepSecret("chat", "", null)].map(why)
   expect(refusals).toEqual([
     'The MCP server "notes" registers itself with its server, so it keeps no client\'s secret.',
     `No MCP server is named "attic" on mac: add it under ${mcpProxyPress("mac")}.`,
@@ -67,7 +67,7 @@ test("a secret is kept only for a server that brings its client, and is never em
 
 test("forgetting a server leaves no file of its secret or its sign-in", async () => {
   const { folder, proxying, remote } = await kept()
-  await proxying.keepSecret("chat", CHAT_SECRET)
+  await proxying.keepSecret("chat", CHAT_SECRET, null)
   const started = await proxying.beginSignIn("chat")
   if (started.kind === "refused") throw new Error(started.why)
   await proxying.completeSignIn(started.value.key, remote.approve(started.value.url))

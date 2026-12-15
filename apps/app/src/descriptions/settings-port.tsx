@@ -153,7 +153,7 @@ export const askingSections = (sections: SectionCalls, asks: AsksFirst, named: N
         begin: (server) => asked(`Sign in to ${server} on ${named(machine)}?`, () => calls.begin(server)),
         complete: calls.complete,
         signOut: (server) => asked(`Sign out of ${server} on ${named(machine)}?`, () => calls.signOut(server)),
-        keep: (server, secret) => asked(`Keep the client secret of ${server} on ${named(machine)}?`, () => calls.keep(server, secret)),
+        keep: (server, secret, expected) => asked(`Keep the client secret of ${server} on ${named(machine)}?`, () => calls.keep(server, secret, expected)),
       }
     },
     yourFolder: sections.yourFolder,

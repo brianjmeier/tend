@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from "react"
 
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
-import { isRecord, mcpProxyServersRead, SettingId, valueAt, type Answer, type Json, type ListedSetting, type McpProxySecret, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
+import { isRecord, MCP_PROXY_REDIRECT_URL, mcpProxyServersIn, mcpProxyServersRead, SettingId, valueAt, type Answer, type Json, type ListedSetting, type McpProxyClientTarget, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolsRead } from "../../../../packages/view/src/item-fields"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
@@ -36,7 +36,7 @@ export type McpProxyCalls = {
   readonly begin: (server: string) => Called<McpProxySignInStarted>
   readonly complete: (key: string, landing: string) => Called<Answer>
   readonly signOut: (server: string) => Called<Answer>
-  readonly keep: (server: string, secret: string) => Called<Answer>
+  readonly keep: (server: string, secret: string, expected: McpProxyClientTarget) => Called<Answer>
 }
 
 export type McpProxyPlace = { readonly kind: "none" } | { readonly kind: "here"; readonly calls: McpProxyCalls }
@@ -48,7 +48,7 @@ export const mcpProxyCalls = (call: Call, machine: string): McpProxyCalls => ({
   begin: (server) => call("mcpProxy.signIn.begin", { machine, server }),
   complete: (key, landing) => call("mcpProxy.signIn.complete", { machine, key, landing }),
   signOut: (server) => call("mcpProxy.signOut", { machine, server }),
-  keep: (server, secret) => call("mcpProxy.client.keep", { machine, server, secret }),
+  keep: (server, secret, expected) => call("mcpProxy.client.keep", { machine, server, secret, expected }),
 })
 
 const UNSAVED: ToolsRead = { kind: "unsaved" }
@@ -223,13 +223,18 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
   const [opened, setOpened] = useState<Opened>(CLOSED)
   const { root, backTo } = useFocusBack()
   const [secret, setSecret] = useState("")
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const open = (next: Opened) => {
+    setSecret("")
+    setNotice(null)
+    setOpened(next)
+  }
   const close = (): void => {
     backTo(opened.kind === "editing" ? `server:${opened.server}` : "add")
     setOpened(CLOSED)
     setSecret("")
   }
   const [busy, setBusy] = useState<string | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
   const setting = listed.setting
   const control = setting.control
   const own = ownServers(listed)
@@ -270,24 +275,36 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
     if (told === null) close()
     return told
   }
-  const keep = async (server: string, secret: string): Promise<string | null> => {
-    const why = noticeOf(await calls.keep(server, secret.trim()))
+  const keep = async (server: McpProxyServer, secret: string): Promise<string | null> => {
+    const { name, url, signIn } = server
+    const why = noticeOf(await calls.keep(name, secret.trim(), { url, signIn }))
     await read()
     return why
-  }
-  const added = async (server: Json): Promise<Notice | null> => {
-    const told = await saved([...own, server])
-    if (told !== null || !brings(server)) return told
-    failed(await keep(nameOf(server), secret))
-    return null
   }
   const withSecret: ItemExtra = {
     after: ["signIn", "callback"],
     drawn: (item, tried) => (brings(item) ? <SecretField value={secret} said={tried && secret.trim() === "" ? NO_SECRET_TYPED : null} onChange={setSecret} /> : null),
     refusal: (item) => (brings(item) && secret.trim() === "" ? NO_SECRET_TYPED : null),
   }
-  const entry = (label: string, fixed: readonly Fixed[], start: Json, extra: ItemExtra, onSave: (server: Json) => Promise<Notice | null>) =>
-    control.kind === "list" ? <ItemEntry label={label} fields={control.fields} fixed={fixed} start={start} extra={extra} offers={offers} onSave={onSave} onCancel={close} /> : null
+  const entry = (name: string | null) => {
+    if (control.kind !== "list") return null
+    const start = name === null ? control.starts : own.find((one) => nameOf(one) === name)
+    if (!isRecord(start)) return null
+    const hasClient = brings(start)
+    const draft = hasClient ? start : { ...start, signIn: { kind: "registers", clientId: "", callback: MCP_PROXY_REDIRECT_URL } }
+    const save = async (server: Json) => {
+      const next = name === null ? [...own, server] : own.map((one) => nameOf(one) === name ? server : one)
+      if (hasClient || !brings(server)) return saved(next)
+      const result = await state.saveResult(setting, mcpProxyServersRead(next))
+      if (result.kind === "cancelled") return null
+      if (result.kind === "notice") return result.notice
+      close()
+      const [target] = mcpProxyServersIn([server])
+      if (target) failed(await keep(target, secret))
+      return null
+    }
+    return <ItemEntry label={name ?? "New MCP server"} fields={control.fields} fixed={name === null ? NOTHING_FIXED : NAMED} start={draft} extra={hasClient ? NO_EXTRA : withSecret} offers={offers} onSave={save} onCancel={close} />
+  }
   return (
     <div ref={root} data-setting={setting.id} data-mcp-proxy-servers={calls.machine}>
       <Records
@@ -296,7 +313,7 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
         head={
           opened.kind === "adding" ? null : (
             <Opener name="add">
-              <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>
+              <Press kind="quiet" icon="plus" onClick={() => open({ kind: "adding" })}>
                 Add a server
               </Press>
             </Opener>
@@ -310,15 +327,15 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
             title={<span className="font-mono">{row.name}</span>}
             from={null}
             facts={row.signedIn ? <Status tone="fine" words="signed in" /> : <Status tone="needs" words="signed out" />}
-            ends={<ServerEnds row={row} onSignIn={() => void begin(row.name)} onSignOut={() => void signOut(row.name)} onEdit={() => setOpened({ kind: "editing", server: row.name })} onRemove={() => void remove(row.name)} />}
+            ends={<ServerEnds row={row} onSignIn={() => void begin(row.name)} onSignOut={() => void signOut(row.name)} onEdit={() => open({ kind: "editing", server: row.name })} onRemove={() => void remove(row.name)} />}
             under={
               <>
                 <span className={cx(MARK, "break-words")}>{row.url}</span>
                 {row.pinned.length === 0 ? null : <span className={cx(MARK, "break-words")}>{`pinned ${row.pinned.join(", ")}`}</span>}
                 {row.signIn.kind === "brought" ? <span className={cx(MARK, "break-words")}>{`client ${row.signIn.clientId}, lands on ${row.signIn.callback}`}</span> : null}
-                {row.secret.kind === "unasked" ? null : <SecretLine secret={row.secret} onKeep={(typed) => keep(row.name, typed)} />}
+                {row.secret.kind === "unasked" ? null : <SecretLine key={JSON.stringify([calls.machine, row.url, row.signIn])} secret={row.secret} onKeep={(typed) => keep(row, typed)} />}
                 {signIn?.server === row.name ? <Landing server={row.name} started={signIn.started} onLanded={(landing) => void complete(landing)} onCancel={() => setSignIn(null)} /> : null}
-                {opened.kind === "editing" && opened.server === row.name ? entry(row.name, NAMED, own.find((one) => nameOf(one) === row.name) ?? null, NO_EXTRA, (server) => saved(own.map((one) => (nameOf(one) === row.name ? server : one)))) : null}
+                {opened.kind === "editing" && opened.server === row.name ? entry(row.name) : null}
               </>
             }
           />
@@ -331,7 +348,7 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
         </p>
       ) : null}
       <Note notice={notice ?? state.notes.get(setting.id) ?? null} />
-      {opened.kind === "adding" ? entry("New MCP server", NOTHING_FIXED, control.kind === "list" ? control.starts : null, withSecret, added) : null}
+      {opened.kind === "adding" ? entry(null) : null}
     </div>
   )
 }

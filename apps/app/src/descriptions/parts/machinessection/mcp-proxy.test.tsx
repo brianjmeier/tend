@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { answered, failed, fakeClient } from "../../../../../../packages/client/src/fake"
+import { answered, failed, fakeClient, waiting } from "../../../../../../packages/client/src/fake"
 import { MCP_PROXY_REGISTERS as REGISTERS, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRead, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxySecret, type McpProxyServer } from "../../../../../../packages/protocol/src/index"
 import type { Outside } from "../../../transcript/markdown"
 import { FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
@@ -24,7 +24,7 @@ const HOME = TendyId.spelled("t-home")
 const LANDING = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in?code=c-1&state=s-1"
 const STRANGER = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in?code=c-9&state=s-other"
 
-const daemon = (first: readonly McpProxyServer[], listing: "answers" | "fails") => {
+const daemon = (first: readonly McpProxyServer[], listing: "answers" | "fails" | "write waits") => {
   let servers: readonly McpProxyServer[] = first
   const signed = new Set<string>()
   const keptFor = new Set<string>()
@@ -55,6 +55,7 @@ const daemon = (first: readonly McpProxyServer[], listing: "answers" | "fails") 
       "settings.list": () => answered([]),
       "settings.listHere": () => answered(listedHere()),
       "settings.writeHere": (choice) => {
+        if (listing === "write waits") return waiting("call-1", "mac")
         const refusal = mcpProxyServersRefusal(mcpProxyServersRead(choice.value ?? []), [{ id: "shelf", redefines: null }])
         if (refusal !== null) return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `mcpProxy.servers cannot take that value: ${refusal}` } })
         servers = mcpProxyServersIn(choice.value ?? [])
@@ -305,6 +306,55 @@ describe("MCP servers in this machine's settings", () => {
 
   const typed = (label: string, value: string): Promise<void> => act(async () => void fireEvent.change(within(entry()).getByLabelText(label), { target: { value } }))
 
+  test("an existing server can switch to a given client without losing pins or putting its secret in settings", async () => {
+    const original = { ...NOTES, pinned: ["search"] }
+    const shown = daemon([original], "answers")
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(within(serverRow("notes")).getByRole("button", { name: "Edit" }))
+    await press(within(entry()).getByRole("radio", { name: "With a given client" }))
+    const callback = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in"
+    expect((within(entry()).getByLabelText("Callback address") as HTMLInputElement).value).toBe(callback)
+    await typed("Client id", "sample-client")
+    await typed("Client secret", CHAT_SECRET)
+    expect(shown.called("settings.writeHere")).toEqual([])
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    expect(shown.called("settings.writeHere").map(one => (one as { value: Json }).value)).toEqual([
+      [{ ...original, signIn: { kind: "brought", clientId: "sample-client", callback } }],
+    ])
+    expect(shown.called("mcpProxy.client.keep")).toEqual([{ machine: "mac", server: "notes", secret: CHAT_SECRET, expected: { url: NOTES.url, signIn: { kind: "brought", clientId: "sample-client", callback } } }])
+    expect(document.body.innerHTML).not.toContain(CHAT_SECRET)
+    expect(shown.called("mcpProxy.signIn.begin")).toEqual([])
+  })
+
+  test("a cancelled change keeps the draft and never asks for the secret separately", async () => {
+    const shown = daemon([NOTES], "answers")
+    const { view } = await act(async () => drawnOnBoard('root = Stack("stack", [MachinesSection()])', MAC, HOME, shown.client.call, boardOf(shown.client.call, HOME, RESTING_APPEARANCE, null)))
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(within(serverRow("notes")).getByRole("button", { name: "Edit" }))
+    await press(within(entry()).getByRole("radio", { name: "With a given client" }))
+    await typed("Client id", "sample-client")
+    await typed("Client secret", CHAT_SECRET)
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    await press(within(await view.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }))
+    expect(view.queryByRole("alertdialog")).toBeNull()
+    expect((within(entry()).getByLabelText("Client secret") as HTMLInputElement).value).toBe(CHAT_SECRET)
+    expect([...shown.called("settings.writeHere"), ...shown.called("mcpProxy.client.keep")]).toEqual([])
+  })
+
+  test("when writing the server waits for a link, its client secret never goes out ahead of it", async () => {
+    const shown = daemon([NOTES], "write waits")
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(within(serverRow("notes")).getByRole("button", { name: "Edit" }))
+    await press(within(entry()).getByRole("radio", { name: "With a given client" }))
+    await typed("Client id", "sample-client")
+    await typed("Client secret", CHAT_SECRET)
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    expect(shown.called("settings.writeHere")).toHaveLength(1)
+    expect(shown.called("mcpProxy.client.keep")).toEqual([])
+  })
+
   test("a server that brings its client asks its id, callback address and secret; Save writes the server without the secret, and the secret is kept on the machine named", async () => {
     const shown = daemon([NOTES], "answers")
     const view = await opened(shown.client)
@@ -325,7 +375,7 @@ describe("MCP servers in this machine's settings", () => {
     await press(within(entry()).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(serverRow("chat")).not.toBeNull())
     expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([[NOTES, CHAT]])
-    expect(shown.called("mcpProxy.client.keep")).toEqual([{ machine: "mac", server: "chat", secret: CHAT_SECRET }])
+    expect(shown.called("mcpProxy.client.keep")).toEqual([{ machine: "mac", server: "chat", secret: CHAT_SECRET, expected: { url: CHAT.url, signIn: CHAT.signIn } }])
     await waitFor(() => expect(within(serverRow("chat")).getByText("client secret kept")).toBeDefined())
     expect([JSON.stringify(shown.called("settings.writeHere")).includes(CHAT_SECRET), document.body.innerHTML.includes(CHAT_SECRET)]).toEqual([false, false])
   })
@@ -366,6 +416,20 @@ describe("MCP servers in this machine's settings", () => {
     expect([shown.called("settings.writeHere"), shown.called("mcpProxy.client.keep"), said]).toEqual([[], [], [["secret", "Paste the secret the client's app was given."]]])
   })
 
+  test("an unsaved secret never follows a row to another OAuth client", async () => {
+    const shown = daemon([CHAT], "answers")
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("chat")).not.toBeNull())
+    await press(within(serverRow("chat")).getByRole("button", { name: "Keep the client secret" }))
+    await act(async () => void fireEvent.change(within(serverRow("chat")).getByLabelText("Client secret"), { target: { value: CHAT_SECRET } }))
+    await press(within(serverRow("chat")).getByRole("button", { name: "Edit" }))
+    await typed("Address", "https://different.example/mcp")
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(within(serverRow("chat")).getByText("https://different.example/mcp")).toBeDefined())
+    expect(within(serverRow("chat")).queryByLabelText("Client secret")).toBeNull()
+    expect(shown.called("mcpProxy.client.keep")).toEqual([])
+  })
+
   test("a row says whether its client's secret is kept and never shows it; a missing one is kept from the row, and a kept one is replaced by entering a new one", async () => {
     const shown = daemon([CHAT], "answers")
     await opened(shown.client)
@@ -384,8 +448,8 @@ describe("MCP servers in this machine's settings", () => {
     await act(async () => void fireEvent.keyDown(within(serverRow("chat")).getByLabelText("Client secret"), { key: "Enter" }))
     await waitFor(() => expect(within(serverRow("chat")).queryByLabelText("Client secret")).toBeNull())
     expect(shown.called("mcpProxy.client.keep")).toEqual([
-      { machine: "mac", server: "chat", secret: CHAT_SECRET },
-      { machine: "mac", server: "chat", secret: `${CHAT_SECRET}-2` },
+      { machine: "mac", server: "chat", secret: CHAT_SECRET, expected: { url: CHAT.url, signIn: CHAT.signIn } },
+      { machine: "mac", server: "chat", secret: `${CHAT_SECRET}-2`, expected: { url: CHAT.url, signIn: CHAT.signIn } },
     ])
     expect(document.body.innerHTML.includes(CHAT_SECRET)).toBe(false)
   })

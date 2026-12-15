@@ -175,6 +175,12 @@ export const useHeld = (store: SettingsStore, source: SettingsSource, moved: unk
   return {
     ...held,
     write: (setting, written) => (written.kind === "confirmed" ? store.write(source, setting, written.edit) : asked(setting, written, () => store.write(source, setting, written))),
+    saveResult: async (setting, value) => {
+      const edit = { kind: "value", value } as const
+      if (!(await asks(async () => askedIn(held.listing, setting, source.name, edit)))) return { kind: "cancelled" }
+      const notice = await store.write(source, setting, edit)
+      return notice === null ? { kind: "saved" } : { kind: "notice", notice }
+    },
     save: (setting, value) => asked(setting, { kind: "value", value }, () => store.save(source, setting, value)),
     replaceSecret: async (setting, value) => (await asks(async () => replacedIn(held.listing, setting, source.name))) && store.replaceSecret(source, setting, value, secrets),
     removeSecret: (setting) => store.removeSecret(source, setting, secrets),

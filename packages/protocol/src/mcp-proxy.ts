@@ -1,5 +1,7 @@
-import { flag, isRecord, list, nullable, struct, text, union, type Json } from "./decode"
+import { flag, type Decoder, isRecord, list, nullable, struct, text, union, type Json } from "./decode"
 import type { ListControl } from "./settings"
+
+export const MCP_PROXY_REDIRECT_URL = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in"
 
 export type McpProxySignIn = { readonly kind: "registers" } | { readonly kind: "brought"; readonly clientId: string; readonly callback: string }
 
@@ -40,9 +42,20 @@ export const mcpProxyServerOn = struct<McpProxyServerOn>({ machine: text, server
 
 export const mcpProxyLanding = struct<McpProxyLanding>({ machine: text, key: text, landing: text })
 
-export type McpProxyClientSecret = { readonly machine: string; readonly server: string; readonly secret: string }
+export type McpProxyClientTarget = Pick<McpProxyServer, "url" | "signIn">
 
-export const mcpProxyClientSecret = struct<McpProxyClientSecret>({ machine: text, server: text, secret: text })
+type NamedSecret = { readonly machine: string; readonly server: string; readonly secret: string }
+type TargetedSecret = NamedSecret & { readonly expected: McpProxyClientTarget }
+export type McpProxyClientSecret = NamedSecret | TargetedSecret
+
+const target = struct<McpProxyClientTarget>({ url: text, signIn: mcpProxySignIn })
+const secretFields = { machine: text, server: text, secret: text }
+const namedSecret = struct<NamedSecret>(secretFields)
+const targetedSecret = struct<TargetedSecret>({ ...secretFields, expected: target })
+
+export const mcpProxyClientSecret: Decoder<McpProxyClientSecret> = {
+  decode: (value, where, refuse) => (isRecord(value) && Object.hasOwn(value, "expected") ? targetedSecret : namedSecret).decode(value, where, refuse),
+}
 
 export const MCP_PROXY_RESULT = "mcpProxyResult"
 
