@@ -24,8 +24,10 @@ export const SKILLS = [
   },
   {
     name: "mcp-servers",
-    description: "When an MCP server appears twice, a tool bypasses its replacement, or the person wants one connection across programs.",
+    description: "When a person wants to sign in to an MCP server, an MCP server appears twice, a tool bypasses its replacement, or the person wants one connection across programs.",
     body: `An entry in this machine's MCP servers is the connection Tend uses, including any custom behavior. Its name keeps its sign-in. Each host has one entry, even if two addresses use different paths.
+
+Never ask for a client secret or a sign-in return address in a message. On desktop, direct the person to the key beside the message box, Private MCP sign-in. Have them check the machine, server address and client ID before pasting into the masked field. For a different machine, use its MCP servers in Settings. A server without automatic registration needs a given client first. Only the person can enter the secret and approve sign-in.
 
 A program can also connect to the same host on its own. That route can bypass the person's changes. Tend offers to turn off the extra connection only when Tend starts that program on this machine. The choice takes effect at the next launch. The person's normal sessions keep their setup.
 

@@ -31,6 +31,18 @@ const reshaped = (change: Partial<Question>) => (ask: Ask): Ask => ({ ...ask, qu
 const withOwnWords = reshaped({ ownWords: "shown" })
 const typed = (field: HTMLElement, words: string) => fireEvent.change(field, { target: { value: words } })
 
+test("an MCP proposal shows its title once and gives each value a label", () => {
+  const title = "Change MCP servers on local"
+  const question = [title, "Update chat", "Address\thttps://chat.example/mcp", "Sign-in\tRegisters itself → With a given client", "Client ID\texample-client", "4 other servers unchanged", "Scope\tApplies to every Tendy on this machine."].join("\n")
+  const data = asking(ask => ({ ...reshaped({ question })(ask), askedBy: "proposal", context: "" }))
+  const { view } = drawnLive(DECIDES, data)
+  expect(view.container.textContent!.split(title)).toHaveLength(2)
+  expect(view.getByText("Client ID").tagName).toBe("DT")
+  expect(view.getByText("example-client").tagName).toBe("DD")
+  expect(view.getByText("4 other servers unchanged")).toBeDefined()
+  expect(view.getByText("Applies to every Tendy on this machine.")).toBeDefined()
+})
+
 test("a Decision shows the question, why it is asked, and every option with what it leads to, with nothing picked", () => {
   const { view } = drawnLive('root = Stack("stack", [Decision("ask-cap")])', fixture())
   expect(view.getByRole("heading", { name: "Cap per endpoint, or per plan?" })).toBeTruthy()

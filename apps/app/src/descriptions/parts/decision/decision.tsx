@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react"
 
+import { QuestionDetails } from "../../../asks/question-details"
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
 import { askPage, type AskReply } from "../../../../../../packages/protocol/src/index"
 import { answeredWords, heldWords, NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
@@ -51,7 +52,10 @@ type ChoicesProps = {
 
 function Question({ at, view, question, chosen, held, pressed, onPick, answering }: ChoicesProps) {
   const words = heldWords(question)
-  const shown = view.questions.length > 1 || words !== view.title
+  const single = view.questions.length === 1
+  const body = single && words.startsWith(view.title + "\n") ? words.slice(view.title.length + 1) : words
+  const shown = !single || body !== view.title
+  const details = view.raisedBy === "tend" && body.includes("\t")
   const pressOf = (option: AskOptionView, index: number): OptionPress => ({
     sending: view.sendsOnPick && pressed === option.key,
     disabled: held || (view.sendsOnPick && pressed !== null),
@@ -60,7 +64,8 @@ function Question({ at, view, question, chosen, held, pressed, onPick, answering
   })
   return (
     <div data-question={at} tabIndex={-1} data-comment-element={`question ${at + 1}`} className={cx("flex min-w-0 flex-col gap-2", view.questions.length > 1 && QUESTION_FOCUS)}>
-      {shown ? <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink">{words}</p> : null}
+      {shown && details && <QuestionDetails text={body} />}
+      {shown && !details && <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink [overflow-wrap:anywhere]">{body}</p>}
       {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} frame="boxed" />}
       <Choices at={at} question={question} asker={view.who.name} sendsOnPick={view.sendsOnPick} chosen={chosen} held={held} pressOf={pressOf} onPick={onPick} answering={answering} />
       <AsideChoices at={at} question={question} chosen={chosen} held={held || (view.sendsOnPick && pressed !== null)} className="" answering={answering} />

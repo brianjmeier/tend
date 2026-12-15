@@ -1,6 +1,7 @@
 import { appliesTo, closest, type ProcedureName, decodeWith, isRecord, type ListedSetting, isSecretChange, plainOf, modelOfTarget, REPOSITORY, sameJson, valueAt, settingsChange, type Answer, type ModelId, type Control, type FieldControl, type Hand, type Json, type Plain, type ProposedChange, type ProposedRow, type SecretChange, type SecretsAsked, type SettingChange, type SettingEdit, type SettingId, type SettingsAsked, type SettingsChange, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
+import { mcpProposal } from "../../../../packages/view/src/mcp-proposal"
 import { settingsCounted, valueWords, type Names } from "../../../../packages/view/src/setting-words"
 import { findableSetting, findScorer, findsExactly, type Findable } from "../../../../packages/view/src/settings-find"
 import { compareMatches, type SearchMatch } from "../../../../packages/view/src/search-match"
@@ -438,6 +439,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const shown = settings.declared(change.id)
     if (shown === null) return `${change.id}: ${UNSAID_NEXT}`
     if (shown.control.kind === "fallbacks") return mapsLine(input.garden, shown, change.value)
+    if (shown.here && change.id === "mcpProxy.servers") {
+      const read = settings.read(input.garden, shown.id)
+      const before = settings.written(shown.id, read === null ? null : (read.chosen ?? read.default))
+      const preview = mcpProposal(before, shownValue(change), shown.critical?.why ?? null)
+      if (preview !== null) return input.changes.length === 1 ? preview : [shown.label, preview].join("\n")
+    }
     const line = lineOf(shown, change.value === null ? null : settings.written(change.id, change.value), nowOf(input.garden, shown, names), names) ?? `${shown.label}: ${UNSAID_NEXT}`
     return shown.here && shown.critical !== null ? `${line}; ${shown.critical.why}` : line
   }
@@ -618,10 +625,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const [lines, shown] = await Promise.all([shownLines(input), shownOf(tendy, input)])
     const many = settingsCounted(input.changes.length)
     const here = onMachine(input)
+    const servers = here && input.changes.length === 1 && input.changes[0]!.id === "mcpProxy.servers"
+    const machine = options.machine === "local" ? "this machine" : options.machine
+    const title = here ? `Change ${many} on this machine (${options.machine})` : `Change ${many} in ${nameOf(input.garden)}`
     return [
       {
-        question: [here ? `Change ${many} on this machine (${options.machine})` : `Change ${many} in ${nameOf(input.garden)}`, ...lines].join("\n"),
-        yes: { label: `Change ${many}`, consequence: "Each is written as its row stands." },
+        question: [servers ? `Change MCP servers on ${machine}` : title, ...lines].join("\n"),
+        yes: { label: `Change ${many}`, consequence: servers ? "Apply these changes." : "Each is written as its row stands." },
         no: { label: "Drop", consequence: "Nothing is written." },
         generation: proposal ?? null,
         tells: true,

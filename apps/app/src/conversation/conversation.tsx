@@ -34,6 +34,7 @@ import {
 import { quotePrefix, replyOf, restoredDraft, savedDraft, withQuotes, type SavedDraft } from "../composer/quotes"
 import { isCommandLine, tendCommandsFor } from "../composer/commands"
 import { namingIn } from "../comments/naming"
+import { PrivateSignIn } from "./private-sign-in"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
@@ -316,7 +317,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const above = useAbove(client, tendy.id, transcript.kind === "read" && !history.earlier, starterOpener(data, onAct))
   const wholes = useTendyWholes(client, tendy.id)
-  const { offered: offers, tellsTheLine } = useReach()
+  const { offered: offers, tellsTheLine, settings } = useReach()
   const [moving, setMoving] = useState(false)
   const movable = useMemo(() => {
     if (tendy.parent === null || !offers.tendTendies) return null
@@ -1010,7 +1011,9 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               printLine={printedOf(hosting, now, viewer.timeZone, tendy.state)}
               forks={forks}
               garden={{ move: movable === null ? null : () => setMoving((was) => !was), name: tendy.name, tend: () => void onAct({ kind: "next", tendy: tendy.id }), start: offers.startTendies ? () => void onAct({ kind: "spawn", parent: tendy.id }) : null, escStops: escapeStops }}
-            />
+            >
+              {offers.readSettings && settings.kind === "every" ? <PrivateSignIn key={JSON.stringify([tendy.id, tendy.machine])} call={client.call} machine={tendy.machine} /> : null}
+            </Composer>
             <Widgets widgets={widgetsOf(hosting)} placement="below" folded={folded} />
           </div>
         </div>

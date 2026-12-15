@@ -6,6 +6,7 @@ import { glyphOf, useAnswering, type Answering, type HeldDrawing } from "./answe
 import { QUESTION_FOCUS, useAskKeys } from "./keys"
 import { ClearPress } from "./clear-all"
 import { AsideChoices, OptionWords, QuestionWords } from "./question-words"
+import { QuestionDetails } from "./question-details"
 import { AskStanding } from "./standing"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
@@ -120,6 +121,7 @@ function QuestionBlock({ ask, question, at, chosen, held, pressed, onPick, answe
   const [first = "", ...rest] = (Rows === null ? question.words : heldWords(question)).split("\n")
   const head = first === ask.title || first === "" ? null : first
   const under = rest.join("\n").trim()
+  const details = ask.raisedBy === "tend" && under.includes("\t")
   const pressOf = (option: AskOptionView): OptionPress => ({
     sending: ask.sendsOnPick && pressed === option.key && !held,
     disabled: held || (ask.sendsOnPick && pressed !== null && pressed !== option.key),
@@ -129,7 +131,8 @@ function QuestionBlock({ ask, question, at, chosen, held, pressed, onPick, answe
   return (
     <div data-ask-question={question.key} data-question={at} tabIndex={-1} className={cx("flex min-w-0 flex-col gap-1.5 py-2 first:pt-1 last:pb-0", ask.questions.length > 1 && QUESTION_FOCUS)}>
       {head === null ? null : <p className="m-0 break-words text-ui font-medium text-ink">{head}</p>}
-      {under === "" ? null : <p className="m-0 whitespace-pre-wrap break-words text-meta text-muted">{under}</p>}
+      {details && <QuestionDetails text={under} />}
+      {!details && under !== "" && <p className="m-0 whitespace-pre-wrap break-words text-meta text-muted">{under}</p>}
       {question.settings === null || Rows === null ? null : <Rows settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} frame="boxed" />}
       {question.several ? <p className="m-0 text-meta text-muted">Pick any that apply.</p> : null}
       <Choices at={at} question={question} asker={ask.who.name} sendsOnPick={ask.sendsOnPick} chosen={chosen} held={held} pressOf={pressOf} onPick={(label) => onPick(at, label)} answering={answering} />

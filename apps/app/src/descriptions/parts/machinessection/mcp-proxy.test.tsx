@@ -118,16 +118,43 @@ describe("MCP servers in this machine's settings", () => {
     expect([within(serverRow("boards")).getByText("https://boards.example/mcp").className.includes("truncate"), within(serverRow("boards")).queryByText("pinned list_boards, open_board") !== null, serverRow("notes").textContent?.includes("pinned")]).toEqual([false, true, false])
   })
 
-  test("a server's Open the sign-in page hands the page to the person's browser by the app's own way out, and the window itself follows no link", async () => {
+  test("Sign in shows progress immediately, opens the browser once, and leaves a manual retry link", async () => {
     const handed: string[] = []
     const words: Outside = { open: (href) => void handed.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }) }
     const shown = daemon([NOTES], "answers")
     const base = portsFor({ data: MAC, now: FIXTURE_NOW, here: HOME, inView: GARDEN_IN_VIEW }, recordedPresses(shown.client.call).presses, () => {})
     await act(async () => render(<Surface text={SETTINGS} ports={{ ...base, writer: "tend", settings: openedOn(openedBy(shown.client)), window: windowOf({ ...windowFactsOn(shown.client.call, []), outside: words }) }} />))
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
-    await press(within(serverRow("notes")).getByRole("button", { name: "Sign in" }))
-    const followed = fireEvent.click(await within(serverRow("notes")).findByRole("link", { name: /Open the sign-in page/ }))
-    expect([handed, followed]).toEqual([["https://notes.example.test/authorize?state=s-1"], false])
+    const release = shown.client.holds()
+    const row = within(serverRow("notes"))
+    await press(row.getByRole("button", { name: "Sign in" }))
+    const pending = row.getByRole("button", { name: /Opening browser/ }) as HTMLButtonElement
+    expect(pending.disabled).toBe(true)
+    expect(pending.querySelector("[data-loader]")).not.toBeNull()
+    expect(handed).toEqual([])
+    await act(async () => release())
+    const url = "https://notes.example.test/authorize?state=s-1"
+    expect(handed).toEqual([url])
+    expect(row.queryByRole("button", { name: "Sign in" })).toBeNull()
+    expect(row.getByText("Waiting for return address")).toBeDefined()
+    expect((row.getByRole("button", { name: "Finish signing in" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(row.getByLabelText(LANDED_LABEL)).toBeDefined()
+    expect(fireEvent.click(row.getByRole("link", { name: /Open the sign-in page/ }))).toBe(false)
+    expect(handed).toEqual([url, url])
+  })
+
+  test("signing out while a browser request is pending cancels the late link", async () => {
+    const shown = daemon([NOTES], "answers")
+    shown.signed.add("notes")
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    const row = within(serverRow("notes"))
+    const release = shown.client.holds()
+    await press(row.getByRole("button", { name: "Sign in again" }))
+    await press(row.getByRole("button", { name: "Sign out" }))
+    await act(async () => release())
+    expect(row.queryByLabelText(LANDED_LABEL)).toBeNull()
+    expect(row.getByRole("button", { name: "Sign in" })).toBeDefined()
   })
 
   test("a server says whether it is signed in, and its Sign in press takes the address the sign-in landed on, asked of the machine named", async () => {
@@ -158,6 +185,9 @@ describe("MCP servers in this machine's settings", () => {
     await act(async () => void fireEvent.change(landing, { target: { value: STRANGER } }))
     await press(within(serverRow("notes")).getByRole("button", { name: "Finish signing in" }))
     await waitFor(() => expect([...document.querySelectorAll("[role=\"alert\"]")].map((one) => one.textContent)).toContain("That address belongs to another sign-in: press Sign in again."))
+    const row = within(serverRow("notes"))
+    expect(row.queryByRole("link", { name: /Open the sign-in page/ })).toBeNull()
+    expect(row.getByRole("button", { name: "Restart sign-in" })).toBeDefined()
     expect([serverRow("notes").dataset.mcpProxySignedIn, within(serverRow("notes")).queryByLabelText(LANDED_LABEL) !== null]).toEqual(["no", true])
   })
 

@@ -1,7 +1,7 @@
-import { useState, type KeyboardEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
-import { isRecord, MCP_PROXY_REDIRECT_URL, mcpProxyServersIn, mcpProxyServersRead, SettingId, valueAt, type Answer, type Json, type ListedSetting, type McpProxyClientTarget, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
+import { isRecord, MCP_PROXY_REDIRECT_URL, mcpProxyServersIn, mcpProxyServersRead, sameMcpProxySignIn, SettingId, valueAt, type Answer, type Json, type ListedSetting, type McpProxyClientTarget, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolsRead } from "../../../../packages/view/src/item-fields"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
@@ -17,6 +17,8 @@ import { Note } from "./note"
 import { MARK } from "./row"
 import { RecordLine, Records, RemovePress } from "../kit/records"
 import { useMcpProxyRows } from "./use-mcp-proxy-rows"
+import { Loader } from "../kit/loader"
+import { useWords } from "../transcript/words-context"
 import { OutsideLink } from "../transcript/outside-link"
 
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
@@ -53,7 +55,10 @@ export const mcpProxyCalls = (call: Call, machine: string): McpProxyCalls => ({
 
 const UNSAVED: ToolsRead = { kind: "unsaved" }
 
-type SignIn = { readonly server: string; readonly started: McpProxySignInStarted }
+type SignIn =
+  | { readonly kind: "idle" }
+  | { readonly kind: "opening" | "finishing"; readonly server: string }
+  | { readonly kind: "waiting"; readonly server: string; readonly started: McpProxySignInStarted; readonly retry: boolean }
 
 type Opened = { readonly kind: "closed" } | { readonly kind: "adding" } | { readonly kind: "editing"; readonly server: string }
 
@@ -82,7 +87,7 @@ const onEnter =
     }
   }
 
-function Landing({ server, started, onLanded, onCancel }: { readonly server: string; readonly started: McpProxySignInStarted; readonly onLanded: (landing: string) => void; readonly onCancel: () => void }) {
+function Landing({ server, started, retry, onLanded, onCancel }: { readonly server: string; readonly started: McpProxySignInStarted; readonly retry: boolean; readonly onLanded: (landing: string) => void; readonly onCancel: () => void }) {
   const [draft, setDraft] = useState("")
   const finish = (): void => {
     const landing = draft.trim()
@@ -91,28 +96,30 @@ function Landing({ server, started, onLanded, onCancel }: { readonly server: str
     onLanded(landing)
   }
   return (
-    <div className="flex flex-col gap-2 py-2 pl-[22px]" data-mcp-proxy-sign-in={server}>
-      <div>
+    <div className="flex min-w-0 flex-col gap-2 py-2" data-mcp-proxy-sign-in={server}>
+      <p className="m-0 text-meta text-muted">Approve in your browser, then copy the full address from the address bar. Paste it here even if the page doesn’t load.</p>
+      {!retry && <div>
         <OutsideLink href={started.url} className={cx(pressClass("quiet"), "no-underline")}>
           <Icon name="external" size={14} />
-          Open the sign-in page
+          Open the sign-in page again
         </OutsideLink>
-      </div>
+      </div>}
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="password"
           aria-label={LANDED_LABEL}
           autoComplete="off"
           autoFocus
-          placeholder={LANDED_LABEL}
+          onPaste={(event) => event.stopPropagation()}
+          placeholder="Paste the return address"
           value={draft}
           className={cx(FIELD, "w-[250px] max-w-full font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint")}
           onChange={(event) => setDraft(event.currentTarget.value)}
           onKeyDown={onEnter(finish, onCancel)}
         />
-        <Press kind="primary" icon="check" onClick={finish}>
-          Finish signing in
-        </Press>
+        <button type="button" className={pressClass("primary")} onClick={finish} disabled={draft.trim() === ""}>
+          <Icon name="check" size={14} /> Finish signing in
+        </button>
         <Press kind="ghost" icon="x" onClick={onCancel}>
           Cancel
         </Press>
@@ -195,12 +202,103 @@ function SecretLine({ secret, onKeep }: { readonly secret: ShownSecret; readonly
   )
 }
 
-function ServerEnds({ row, onSignIn, onSignOut, onEdit, onRemove }: { readonly row: McpProxyServerRow; readonly onSignIn: () => void; readonly onSignOut: () => void; readonly onEdit: () => void; readonly onRemove: () => void }) {
+export function useMcpSignIn(calls: McpProxyCalls, fail: (why: string | null) => void, refresh: () => Promise<void>) {
+  const [flow, setFlow] = useState<SignIn>({ kind: "idle" })
+  const { open } = useWords()
+  const serial = useRef(0)
+  const cancel = () => {
+    serial.current++
+    setFlow({ kind: "idle" })
+  }
+  useEffect(() => () => { serial.current++ }, [calls.machine])
+  const begin = async (row: McpProxyServerRow) => {
+    const server = row.name
+    const request = ++serial.current
+    fail(null)
+    setFlow({ kind: "opening", server })
+    try {
+      const outcome = outcomeOf(await calls.begin(server))
+      if (request !== serial.current) return
+      if (outcome.kind !== "answer") {
+        cancel()
+        return fail(outcome.why)
+      }
+      const check = outcomeOf(await calls.list())
+      if (request !== serial.current) return
+      if (check.kind !== "answer") {
+        cancel()
+        return fail(check.why)
+      }
+      const current = check.answer.find(one => one.name === row.name)
+      if (!current || current.url !== row.url || !sameMcpProxySignIn(current.signIn, row.signIn)) {
+        cancel()
+        return fail("The server changed. Check its address and sign in again.")
+      }
+      const started = outcome.answer
+      const url = URL.parse(started.url)
+      if (!url || url.username || url.password || (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))) {
+        cancel()
+        return fail("This server returned an unsafe sign-in address.")
+      }
+      setFlow({ kind: "waiting", server, started, retry: false })
+      try {
+        open(started.url)
+      } catch {
+        fail("Your browser didn’t open. Use the sign-in link below.")
+      }
+    } catch {
+      if (request !== serial.current) return
+      cancel()
+      fail("Couldn’t start sign-in. Check the machine connection and try again.")
+    }
+  }
+  const complete = async (landing: string) => {
+    if (flow.kind !== "waiting") return
+    const request = ++serial.current
+    setFlow({ kind: "finishing", server: flow.server })
+    try {
+      const why = noticeOf(await calls.complete(flow.started.key, landing))
+      if (request !== serial.current) return
+      fail(why)
+      setFlow(why === null ? { kind: "idle" } : { ...flow, retry: true })
+      await refresh()
+    } catch {
+      if (request !== serial.current) return
+      cancel()
+      fail("Couldn’t verify sign-in. Check the connection and try again.")
+    }
+  }
+  const busy = flow.kind === "opening" || flow.kind === "finishing"
+  const progress = flow.kind === "opening" ? "Opening browser…" : "Signing in…"
+  const button = (row: McpProxyServerRow) => {
+    const { name, signedIn } = row
+    if (flow.kind === "waiting" && flow.server === name && !flow.retry) {
+      return <span role="status" className="inline-flex items-center gap-2 text-meta text-accent-text"><Icon name="external" size={14} />Waiting for return address</span>
+    }
+    const restart = flow.kind === "waiting" && flow.server === name && flow.retry
+    const label = signedIn ? "Sign in again" : "Sign in"
+    if (busy && flow.server === name) return (
+      <button type="button" disabled aria-busy="true" className={cx(pressClass("ghost"), "disabled:opacity-100! text-accent-text!")}><Loader /><span role="status">{progress}</span></button>
+    )
+    return (
+      <button type="button" disabled={busy} className={pressClass("ghost")} onClick={() => void begin(row)}>
+        <Icon name="external" size={14} />{restart ? "Restart sign-in" : label}
+      </button>
+    )
+  }
+  const landing = (name: string) => flow.kind === "waiting" && flow.server === name
+    ? <Landing key={flow.started.key} server={name} started={flow.started} retry={flow.retry} onLanded={(value) => void complete(value)} onCancel={cancel} />
+    : null
+  const cancelFor = (server: string) => {
+    if (flow.kind !== "idle" && flow.server === server) cancel()
+  }
+  return { flow, busy, begin, cancel, cancelFor, button, landing }
+}
+
+function ServerEnds({ row, signIn, onSignOut, onEdit, onRemove }: { readonly row: McpProxyServerRow; readonly signIn: ReturnType<typeof useMcpSignIn>; readonly onSignOut: () => void; readonly onEdit: () => void; readonly onRemove: () => void }) {
   return (
     <>
-      <Press kind="ghost" icon="external" onClick={onSignIn}>
-        {row.signedIn ? "Sign in again" : "Sign in"}
-      </Press>
+      {signIn.button(row)}
       {row.signedIn ? (
         <Press kind="ghost" icon="undo" onClick={onSignOut}>
           Sign out
@@ -219,7 +317,6 @@ function ServerEnds({ row, onSignIn, onSignOut, onEdit, onRemove }: { readonly r
 const emptyWords: Readonly<Record<"read" | "reading" | "refused", string | null>> = { read: "No server is added yet.", reading: "Reading the servers.", refused: null }
 
 export function McpProxyRows({ listed, state, calls, at }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly calls: McpProxyCalls; readonly at: RowAt }) {
-  const [signIn, setSignIn] = useState<SignIn | null>(null)
   const [opened, setOpened] = useState<Opened>(CLOSED)
   const { root, backTo } = useFocusBack()
   const [secret, setSecret] = useState("")
@@ -244,30 +341,16 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
     setNotice(why === null ? null : { words: why, tone: "error" })
     return why !== null
   }
-  const begin = async (server: string): Promise<void> => {
-    setBusy(server)
-    const outcome = outcomeOf(await calls.begin(server))
-    setBusy(null)
-    if (outcome.kind !== "answer") return void failed(outcome.why)
-    failed(null)
-    setSignIn({ server, started: outcome.answer })
-  }
-  const complete = async (landing: string): Promise<void> => {
-    if (signIn === null) return
-    setBusy(signIn.server)
-    const refused = failed(noticeOf(await calls.complete(signIn.started.key, landing)))
-    setBusy(null)
-    if (!refused) setSignIn(null)
-    await read()
-  }
+  const signIn = useMcpSignIn(calls, failed, read)
   const signOut = async (server: string): Promise<void> => {
+    signIn.cancelFor(server)
     setBusy(server)
     failed(noticeOf(await calls.signOut(server)))
     setBusy(null)
     await read()
   }
   const remove = async (server: string): Promise<void> => {
-    if (signIn?.server === server) setSignIn(null)
+    signIn.cancelFor(server)
     setNotice(await state.save(setting, own.filter((one) => nameOf(one) !== server)))
   }
   const saved = async (next: readonly Json[]): Promise<Notice | null> => {
@@ -276,8 +359,9 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
     return told
   }
   const keep = async (server: McpProxyServer, secret: string): Promise<string | null> => {
-    const { name, url, signIn } = server
-    const why = noticeOf(await calls.keep(name, secret.trim(), { url, signIn }))
+    signIn.cancelFor(server.name)
+    const { name, url } = server
+    const why = noticeOf(await calls.keep(name, secret.trim(), { url, signIn: server.signIn }))
     await read()
     return why
   }
@@ -293,6 +377,7 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
     const hasClient = brings(start)
     const draft = hasClient ? start : { ...start, signIn: { kind: "registers", clientId: "", callback: MCP_PROXY_REDIRECT_URL } }
     const save = async (server: Json) => {
+      if (name !== null) signIn.cancelFor(name)
       const next = name === null ? [...own, server] : own.map((one) => nameOf(one) === name ? server : one)
       if (hasClient || !brings(server)) return saved(next)
       const result = await state.saveResult(setting, mcpProxyServersRead(next))
@@ -323,18 +408,18 @@ export function McpProxyRows({ listed, state, calls, at }: { readonly listed: Li
           <RecordLine
             key={row.name}
             marks={{ "data-mcp-proxy-server": row.name, "data-mcp-proxy-signed-in": row.signedIn ? "yes" : "no" }}
-            busy={busy === row.name}
+            busy={busy === row.name || (signIn.busy && signIn.flow.kind !== "idle" && signIn.flow.server === row.name)}
             title={<span className="font-mono">{row.name}</span>}
             from={null}
             facts={row.signedIn ? <Status tone="fine" words="signed in" /> : <Status tone="needs" words="signed out" />}
-            ends={<ServerEnds row={row} onSignIn={() => void begin(row.name)} onSignOut={() => void signOut(row.name)} onEdit={() => open({ kind: "editing", server: row.name })} onRemove={() => void remove(row.name)} />}
+            ends={<ServerEnds row={row} signIn={signIn} onSignOut={() => void signOut(row.name)} onEdit={() => { signIn.cancelFor(row.name); open({ kind: "editing", server: row.name }) }} onRemove={() => void remove(row.name)} />}
             under={
               <>
                 <span className={cx(MARK, "break-words")}>{row.url}</span>
                 {row.pinned.length === 0 ? null : <span className={cx(MARK, "break-words")}>{`pinned ${row.pinned.join(", ")}`}</span>}
                 {row.signIn.kind === "brought" ? <span className={cx(MARK, "break-words")}>{`client ${row.signIn.clientId}, lands on ${row.signIn.callback}`}</span> : null}
                 {row.secret.kind === "unasked" ? null : <SecretLine key={JSON.stringify([calls.machine, row.url, row.signIn])} secret={row.secret} onKeep={(typed) => keep(row, typed)} />}
-                {signIn?.server === row.name ? <Landing server={row.name} started={signIn.started} onLanded={(landing) => void complete(landing)} onCancel={() => setSignIn(null)} /> : null}
+                {signIn.landing(row.name)}
                 {opened.kind === "editing" && opened.server === row.name ? entry(row.name) : null}
               </>
             }

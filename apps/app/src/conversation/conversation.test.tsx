@@ -1977,6 +1977,64 @@ describe("a row that cannot draw", () => {
   })
 })
 
+test("switching the private server or cancelling drops its draft without sending it", async () => {
+  const servers = ["chat", "calendar"].map(name => ({
+    name, url: `https://${name}.example/mcp`, signIn: { kind: "brought", clientId: "demo", callback: "http://127.0.0.1:7253/return" },
+    signedIn: false, pinned: [], secret: { kind: "missing" },
+  }))
+  const { client } = talking({ "mcpProxy.list": () => answered(servers) }, MOSS, fixture(), [])
+  const open = async () => {
+    await act(async () => void fireEvent.click(body().getByRole("button", { name: "Private MCP sign-in" })))
+    return within(body().getByRole("dialog", { name: "Private MCP sign-in" }))
+  }
+  const panel = await open()
+  const sample = "private-fixture-only"
+  fireEvent.change(panel.getByLabelText("Client secret"), { target: { value: sample } })
+  fireEvent.change(panel.getByRole("combobox"), { target: { value: "calendar" } })
+  expect((panel.getByLabelText("Client secret") as HTMLInputElement).value).toBe("")
+  fireEvent.change(panel.getByLabelText("Client secret"), { target: { value: sample } })
+  fireEvent.keyDown(panel.getByLabelText("Client secret"), { key: "Escape" })
+  expect(body().queryByRole("dialog")).toBeNull()
+  expect(((await open()).getByLabelText("Client secret") as HTMLInputElement).value).toBe("")
+  expect(JSON.stringify(client.calls)).not.toContain(sample)
+})
+
+test("a private MCP entry from chat keeps the client secret on the selected machine, outside the draft and transcript", async () => {
+  const machine = fixture().tendies.find(one => one.id === MOSS)!.machine
+  const target = { url: "https://chat.example/mcp", signIn: { kind: "brought", clientId: "demo", callback: "http://127.0.0.1:7253/return" } }
+  const server = { name: "chat", ...target, signedIn: false, pinned: [], secret: { kind: "missing" } }
+  let stored = false
+  const other = { ...server, name: "calendar", url: "https://calendar.example/mcp", signIn: { kind: "registers" }, secret: { kind: "unasked" } }
+  const { client } = talking({
+    "mcpProxy.list": () => answered([other, stored ? { ...server, secret: { kind: "kept", sentTo: null } } : server]),
+    "mcpProxy.client.keep": () => {
+      stored = true
+      return answered({ kind: "done", done: { kept: "chat" } })
+    },
+    "mcpProxy.signIn.begin": () => answered({ key: "flow", url: "https://chat.example/authorize" }),
+  }, MOSS, fixture(), [])
+  const message = body().getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+  fireEvent.input(message, { target: { value: "Keep my draft" } })
+  await act(async () => void fireEvent.click(body().getByRole("button", { name: "Private MCP sign-in" })))
+  const panel = within(body().getByRole("dialog", { name: "Private MCP sign-in" }))
+  const secret = panel.getByLabelText("Client secret") as HTMLInputElement
+  expect(secret.type).toBe("password")
+  expect(panel.getByText(target.url)).toBeDefined()
+  expect(panel.getByText(/outside.*conversation/i)).toBeDefined()
+  const example = "synthetic-value-for-this-test"
+  fireEvent.change(secret, { target: { value: example } })
+  await act(async () => void fireEvent.click(panel.getByRole("button", { name: "Save and sign in" })))
+  expect(client.calls.filter(one => one.name === "mcpProxy.client.keep").map(one => one.input)).toEqual([{ machine, server: "chat", secret: example, expected: target }])
+  expect(JSON.stringify(client.calls.filter(one => one.name !== "mcpProxy.client.keep"))).not.toContain(example)
+  expect(panel.queryByLabelText("Client secret")).toBeNull()
+  expect(panel.getByLabelText("Address the sign-in page landed on")).toBeDefined()
+  expect((panel.getByRole("combobox") as HTMLSelectElement).value).toBe("chat")
+  expect(document.body.innerHTML).not.toContain(example)
+  expect(message.value).toBe("Keep my draft")
+  expect(client.calls.some(one => one.name === "tendies.say")).toBe(false)
+})
+
+
 test("@ in a Tendy's box offers the Tendies a person reads, never a Safety reviewer", async () => {
   talking({}, FERN, fixture(), [])
   const field = await box()

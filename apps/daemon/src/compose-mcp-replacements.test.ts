@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { BEAT_MS } from "./loader/index"
-import { answerCard, cleanupScratch, homeOf, lastToken, mcpListed, mcpTools, NOTES_SERVER, proxyingDaemon, REGISTERED, rowsOf, rpc, rpcAnswer, sayOf, scratch, send, serversWritten, signedIn, startUnder, until, type Proxying } from "./test-support/compose-harness"
+import { answerCard, cleanupScratch, homeOf, lastToken, mcpListed, mcpTools, NOTES_SERVER, proxyingDaemon, REGISTERED, rowsOf, rpc, rpcAnswer, sayOf, scratch, send, serversWritten, settingsCard, signedIn, startUnder, until, type Proxying } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -43,6 +43,39 @@ const loadNotes = async (daemon: Proxying, source: string) => {
   }, (seen) => seen.kind === "current" && seen.toolkits.includes("Notes"))
   expect(loaded).toMatchObject({ kind: "current", toolkits: ["Notes"], refused: [] })
 }
+
+test("a machine proposal shows just the changed server and retains every server after approval", async () => {
+  const daemon = await proxyingDaemon("yolo", REGISTERED)
+  try {
+    const other = Array.from({ length: 4 }, (_, index) => ({ name: "same" + index, url: `https://same${index}.example/mcp`, signIn: { kind: "registers" }, pinned: [] }))
+    const chat = { name: "chat", url: "https://chat.example/mcp", signIn: { kind: "registers" }, pinned: [] }
+    const signIn = { kind: "brought", clientId: "example-client", callback: "http://127.0.0.1:7253/return" } as const
+    const was = [...other, chat]
+    await serversWritten(daemon, was)
+    const home = await homeOf(daemon)
+    daemon.program.play([{ kind: "say", text: "hello" }])
+    await rpcAnswer(daemon, "tendies.say", daemon.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [], pointed: [] })
+    await until(() => rowsOf(daemon, home), (rows) => rows.some((row) => row.kind === "agent"))
+    const value = [...other, { ...chat, signIn }]
+    const proposed = await rpcAnswer(daemon, "tools.call", lastToken(daemon), { call: "settings.change", input: { garden: "Home", changes: [{ id: "mcpProxy.servers", was, value }] } })
+    expect(proposed).toMatchObject({ kind: "done" })
+    const card = await settingsCard(daemon, home)
+    const text = card.words.join("\n")
+    expect(text).toContain("Update chat")
+    expect(text).toContain("4 other servers unchanged")
+    expect(text).toContain("Registers itself → With a given client")
+    expect(text).toContain("every Tendy on this machine")
+    expect(text).toContain(signIn.clientId)
+    expect(text).toContain(signIn.callback)
+    expect(text).not.toMatch(/same[0-3]|\[\]|`/)
+    expect((await answerCard(daemon, home, ["Change 1 setting"])).kind).toBe("done")
+    const kept = await rpcAnswer(daemon, "mcpProxy.list", daemon.app, { machine: "local" })
+    expect(kept).toHaveLength(5)
+    expect(kept.find(one => one.name === "chat")?.signIn).toEqual(signIn)
+  } finally {
+    await daemon.stop()
+  }
+})
 
 test("Home adds another server after a personal toolkit starts replacing an existing server of the same name, preserving its sign-in and pins", async () => {
   const daemon = await proxyingDaemon("yolo", REGISTERED)

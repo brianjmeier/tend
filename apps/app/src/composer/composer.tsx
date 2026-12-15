@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
+import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type PropsWithChildren, type RefObject, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
 
 import { accountNamed, isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, standsOnWords, type Goes, type PickedCredential } from "../../../../packages/protocol/src/index"
 import { NEW_TENDY } from "../../../../packages/view/src/index"
@@ -364,7 +364,7 @@ function Quotes({ reply }: { readonly reply: Reply }) {
   )
 }
 
-export function Composer(props: ComposerProps) {
+export function Composer(props: PropsWithChildren<ComposerProps>) {
   const { shared, working, route, routing, routeRefusal, stop, carryOn, commands, tendies, own, onRestore, onDiscard, onStop, onAttach, onFiles, onPutBack, printLine, forks, garden, platform } = props
   const { placeholder, draft: writing, onDraft: editMessage, onSend, onBox, stash, files, onRemove, cards } = shared === null ? props : {
     placeholder: "Message…",
@@ -535,6 +535,7 @@ export function Composer(props: ComposerProps) {
             </>
           )}
           {shared !== null || onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} keys={null} look="quiet" current={false} disabled={false} onPress={onAttach} />}
+          {shared === null ? props.children : null}
           {shared !== null || routing === null ? null : routing.drops(<RoutePress route={route} />)}
           <span className="flex-1" />
           {shared === null ? <GlyphPress glyph="inbox" words={TEND} keys={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} /> : null}

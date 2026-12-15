@@ -205,6 +205,8 @@ describe("the Gardener looks for a pull request nobody tends in its garden", () 
 test("the Gardener has guidance for duplicate MCPs that leaves launch behavior to the adapters", () => {
   const skill = gardener.skills.find((one) => String(one.name) === "mcp-servers")
   expect(skill?.body).toContain("MCP servers")
+  expect(skill?.body).toContain("Private MCP sign-in")
+  expect(skill?.body).toContain("Never ask for a client secret")
   expect(skill?.body).toContain("only when Tend starts")
   expect(skill?.body).not.toContain("mcp.json")
 })
