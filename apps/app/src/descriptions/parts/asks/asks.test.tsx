@@ -8,7 +8,7 @@ import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
 import { drawnLiveAt, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
-import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style"
+import { boxHeightPx, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -101,6 +101,21 @@ test("a question waiting as a line offers Clear beside Open, and the open card, 
   expect(confirm.getByText(/without an answer/)).toBeTruthy()
   fireEvent.click(confirm.getByRole("button", { name: "Clear the 2 Safety asks" }))
   await waitFor(() => expect(seen.acts).toEqual([{ kind: "dismiss", ask: AskId.spelled("ask-several") }, { kind: "dismiss", ask: AskId.spelled("ask-one") }, { kind: "dismiss", ask: AskId.spelled("ask-several") }]))
+})
+
+test.each([
+  { width: 390, options: CHOICES.map((option) => ({ ...option, consequence: "" })), desktop: "flex" },
+  { width: 620, options: CHOICES, desktop: "grid" },
+])("at $width px the ask on the canvas stacks both answers in a single column", ({ width, options, desktop }) => {
+  const ask = asked("ask-one", "One cap?", { options }, CHOICE, "tendy")
+  const { view } = drawnLiveAt(GARDEN_TEMPLATE, withAsks([ask]), WREN)
+  const group = view.getByRole("radiogroup", { name: "One cap?" })
+  expect(within(group).getAllByRole("radio")).toHaveLength(2)
+  const phone = computedStyleOf(group, { ...PHONE_LIGHT, containerWidth: width })
+  expect([phone.get("display"), phone.get("flex-direction")]).toEqual(["flex", "column"])
+  const wide = computedStyleOf(group, DESKTOP_LIGHT)
+  expect(wide.get("display")).toBe(desktop)
+  expect(wide.get("flex-direction")).not.toBe("column")
 })
 
 test("on a phone a question waiting as a line keeps room for its words, so its presses wrap under it", () => {

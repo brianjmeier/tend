@@ -55,9 +55,11 @@ type ChoicesProps = {
   readonly answering: Pick<Answering, "write" | "writeUnder" | "entered">
 }
 
-const OPTIONS_IN_A_ROW = "flex min-w-0 flex-wrap gap-1.5"
+const OPTIONS = "min-w-0 @max-[720px]/shell:flex @max-[720px]/shell:flex-col"
 
-const OPTIONS_WITH_WORDS = "grid min-w-0 grid-cols-1 gap-2 @min-[520px]/choices:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]"
+const OPTIONS_IN_A_ROW = cx(OPTIONS, "flex flex-wrap gap-1.5")
+
+const OPTIONS_WITH_WORDS = cx(OPTIONS, "grid grid-cols-1 gap-2 @min-[520px]/choices:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]")
 
 const isDetailed = (question: AskQuestionView): boolean => question.ownWords === "each option" || question.options.some((option) => option.consequence !== "" || option.lean)
 
