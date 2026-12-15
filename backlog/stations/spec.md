@@ -37,9 +37,10 @@ in the same build behind one labelled beta setting
 provenance. Four origins, one runtime: native (in the bundle, updated with
 Tend), installed (a pinned URL), detached (a copy that is yours), written (what
 Brian has). Copy, not link; no registry, no loader. The doors and switches are
-[ST-05](issues/05-two-doors.md), [ST-06](issues/06-native-switches.md),
-[ST-07](issues/07-install-from-url.md); the examples they install are CA-02's;
-SDK-07's validate read is the install gate.
+[ST-05](issues/05-two-doors.md) and [ST-06](issues/06-native-switches.md);
+the examples are CA-02's. For installation from a Git address, the
+[plugin installer](../toolkit-plugins/issues/06-install-a-plugin.md)
+supersedes the proposed context installer and its validation step.
 
 **The name.** "Context" collides with the AI word for both listeners; Nakul
 voted to keep it once explained. Brian chose Station for all current Tend
@@ -145,7 +146,7 @@ Re-ranked 2026-09-18 with simplification as the lens, the day Jev access arrived
 | parked | [ST-20 — A shipped station composed in memory, not on disk](issues/20-compose-in-memory.md) | needs-triage | #270 follow-up | subtracts a copy | Brian, 2026-09-21: ok as a follow-up. |
 | beta | [ST-06 — Native contexts are switches in Settings](issues/06-native-switches.md) | ready-for-agent | CFG-05 | adds a mechanism | Same-launch customization beta. |
 | beta | [ST-05 — Two doors on first run / detach](issues/05-two-doors.md) | ready-for-agent | LD-08 | adds a mechanism | Same-launch customization beta; waits on CA-02. |
-| beta | [ST-07 — Install a context from a URL](issues/07-install-from-url.md) | needs-triage | CFG-06 | adds a mechanism | Same-launch customization beta; three open questions. |
+| superseded | [ST-07 — Install a context from a URL](issues/07-install-from-url.md) | wontfix | CFG-06 | uses the plugin installer | Joined to [PLUG-06](../toolkit-plugins/issues/06-install-a-plugin.md). |
 | beta | [CA-02 — Ship editable examples that fit Tend across surfaces](../context-authoring/issues/02-editable-examples.md) | ready-for-agent | adopted | adds examples | Same-launch beta; ST-05 detaches the natives. |
 | beta | [CB-01 — Create a context through an agent session](../context-builder/issues/01-context-builder.md) | ready-for-agent | adopted | adds a mechanism | Same-launch customization beta. |
 | parked | [CFG-01 — Customize conversation presentation without a fork](../configuration/issues/01-no-fork-configuration.md) | ready-for-agent | adopted | adds a seam | After the stock launch. |

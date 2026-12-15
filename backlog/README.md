@@ -1595,7 +1595,7 @@ for Brian to re-rank.
 | [ST-04 — Answer a worker where you are: the quick reply](stations/issues/04-quick-reply.md) | task | ready-for-agent |
 | [ST-05 — Two doors on first run / detach](stations/issues/05-two-doors.md) | task | ready-for-agent |
 | [ST-06 — Native contexts are switches in Settings](stations/issues/06-native-switches.md) | task | ready-for-agent |
-| [ST-07 — Install a context from a URL](stations/issues/07-install-from-url.md) | task | needs-triage |
+| [ST-07 — Install a context from a URL](stations/issues/07-install-from-url.md) | task | wontfix |
 | [ST-08 — Board authoring is Tend's: boardPlace, boardFlowchart and readDestination leave the examples](stations/issues/08-board-authoring-is-tends.md) | task | done |
 | [ST-09 — Is a drawing better than typing: a benchmark for agent diagrams](stations/issues/09-drawing-benchmark.md) | research | ready-for-agent |
 | [ST-10 — A context that holds no agent: rows from elsewhere, verbs that are not spawns](stations/issues/10-no-agent-context.md) | research | ready-for-agent |
