@@ -135,7 +135,7 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     await g.advance(LOOKED)
     await g.acted()
     const letters = lettersTo(g, reviewer)
-    expect([reviewsSent(g), starts().length, letters.map((one) => one.startsWith(`Round 2: review ${LINK} at its head ${headOf(g, 7, 1)}`) && one.includes(allDroppedLetter(LINK, [{ finding: "hot is never cooled.", why: "It is nothing." }]))), await memoriesOf(as)]).toEqual([[], 1, [true], []] as never)
+    expect([reviewsSent(g), starts().length, letters.map((one) => one.startsWith(`Round 2: review ${LINK} at its head ${headOf(g, 7, 1)}`) && one.replace(/^> /gm, "").includes(allDroppedLetter(LINK, [{ finding: "hot is never cooled.", why: "It is nothing." }]))), await memoriesOf(as)]).toEqual([[], 1, [true], []] as never)
   })
 
   test("findings posted again at the same head after all were dropped are held for the person: one reader checks a head and round", async () => {

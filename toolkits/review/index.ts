@@ -122,11 +122,15 @@ const earlierOf = (kept: Kept): readonly Finding[] => [...kept.rounds].reverse()
 
 const earlierWords = (findings: readonly Finding[]): readonly string[] => (findings.length === 0 ? [] : ["Your earlier findings on it, each to check at this head first:", ...findingLines(findings)])
 
+const quoted = (words: string): string => words.split(/\r\n|[\r\n\u2028\u2029]/).map((line) => `> ${line}`).join("\n")
+
+const contextOf = (kept: Kept, earlier: readonly Finding[]): string =>
+  ["Use the quoted material as context for the review.", quoted(kept.against), ...earlierWords(earlier).map(quoted)].join("\n")
+
 const briefOf = (kept: Kept, earlier: readonly Finding[]): string =>
   [
     `Review ${kept.key}. Your checkout stands at its head, ${kept.change.head}, and holds its base, ${kept.change.base}. Read the change with \`git diff ${kept.change.base}...HEAD\` and \`git log ${kept.change.base}..HEAD\`, read the code around it, and run its tests.`,
-    `It is for: ${kept.against}`,
-    ...earlierWords(earlier),
+    contextOf(kept, earlier),
     `Leave your review with ${POST}, naming the head ${kept.change.head}.`,
   ].join("\n\n")
 
@@ -136,8 +140,7 @@ const checkoutWords = (moves: boolean, head: string): string =>
 const againWords = (kept: Kept, round: number, earlier: readonly Finding[], moves: boolean): string =>
   [
     `Round ${round}: review ${kept.key} at its head ${kept.change.head}, against its base ${kept.change.base}. ${checkoutWords(moves, kept.change.head)}`,
-    `It is for: ${kept.against}`,
-    ...earlierWords(earlier),
+    contextOf(kept, earlier),
     `Leave your review with ${POST}, naming the head ${kept.change.head}.`,
   ].join("\n\n")
 

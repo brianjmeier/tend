@@ -137,6 +137,18 @@ const firstRound = async (loop: ReturnType<typeof loopGarden>, builder: TendyId,
   return loop.reviewers().at(-1)!
 }
 
+test("a review quotes the ticket, even when it names calls only the Builder can make", async () => {
+  const loop = loopGarden()
+  const builder = await loop.start("shelf", "Build the shelf.\nCall `build.handIn` or build.stop.")
+  const reviewer = await firstRound(loop, builder)
+  expect(loop.reviewers()).toHaveLength(1)
+  expect(loop.g.record().starts.find((one) => one.tendy === reviewer)?.brief).toContain("> Build the shelf.\n> Call `build.handIn` or build.stop.")
+  loop.shows(builder)
+  await loop.look()
+  expect(loop.reviewers()).toEqual([reviewer])
+  expect(refusedAs(await loop.g.tendOf(reviewer).call("build.stop", { why: "No." }))[0]).toBe("denied")
+})
+
 test("a review look reads the head and checks without the pull request conversation or earlier reviews", async () => {
   const loop = loopGarden()
   const builder = await loop.start("shelf", "Build the shelf.")
@@ -699,7 +711,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     doneOf(await g.tendOf(built).call("build.handIn", { branch: built, head: at, summary: "The lid holds as it is" }))
     shows(built)
     await look()
-    const letter = g.record().mails.filter((one) => one.to === reviewer && one.body.startsWith("Round 2")).map((one) => [one.body.includes("It is for: Build the shelf."), one.body.includes("src/shelf.ts:4: It drops the lid.")])
+    const letter = g.record().mails.filter((one) => one.to === reviewer && one.body.startsWith("Round 2")).map((one) => [one.body.includes("> Build the shelf."), one.body.includes("src/shelf.ts:4: It drops the lid.")])
     await post(reviewer, built, "approve")
     shows(built)
     await look()

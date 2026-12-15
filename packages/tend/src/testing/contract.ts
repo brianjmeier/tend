@@ -1332,8 +1332,11 @@ export const briefs = (make: MakeBench): void => {
       const notes = toolkit("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, call: async () => done("added", 1) } }, [])
       const b = await make([notes], [plain("planner", []), plain("helper", []), plain("scribe", ["notes.add"])])
       const planner = await b.wear("planner")
+      const given = (brief: string) => planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief, machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+      expect(kindOf(await given("Check the note.\n> Used `notes.add`."))).toBe("done")
+      expect(kindOf(await given("> Check the note.\nUse `notes.add`."))).toBe("invalid")
       const brief = "Write each hour down with `notes.add`."
-      expect(kindOf(await planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief: brief, machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))).toBe("invalid")
+      expect(kindOf(await given(brief))).toBe("invalid")
       expect(kindOf(await planner.start({ role: "scribe", parent: actsFor(planner.caller), name: null, brief: brief, machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))).toBe("done")
     })
 
