@@ -510,7 +510,7 @@ describe("the garden shell on the daemon's data", () => {
     mounted({ stream: [fixture()] })
     fireEvent.click(await waitFor(() => gardenLine(TendyId.spelled("t-dusk-otter"))))
     expect(selected()).toBe("Willow")
-    expect(within(canvas()).getByRole("status").textContent).toBe("Loading the page handoff")
+    expect(within(canvas()).getByRole("status").textContent).toBe("Loading this page")
     await waitFor(() => expect(canvas().querySelector("[data-drawing-card] header h3")?.textContent).toBe("Rounding handed to review"))
     expect(within(canvas()).getByRole("button", { name: /Copy/ })).toBeDefined()
   })

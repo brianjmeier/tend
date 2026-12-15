@@ -15,9 +15,17 @@ describe("a page read for the phone", () => {
     ])
   })
 
-  test("leaves a scripted page behind as not crossed because it runs a script, and carries none of its html", () => {
-    const scripted: PageBody = { kind: "scripted", html: "<script>tend.tell('hi')</script>", presses: [], tells: true }
-    const crossed = phonePageOf({ revision: 3, body: scripted })
-    expect([crossed, JSON.stringify(crossed).includes("script>")]).toEqual([{ kind: "notCrossed", revision: 3 }, false])
+  test("only the scripted page's title and revision cross, never its html or words inside a script", () => {
+    const html = `<!-- <title>Comment</title> --><script>const sample = '</scripture><title>Script</title>'</script>
+      <TITLE lang="en"> Seed   plan &amp; costs &mdash; &#50; </TITLE><p>For the computer only.</p>`
+    const body: PageBody = { kind: "scripted", html, presses: [], tells: true }
+    const expected = { kind: "notCrossed", revision: 3, title: "Seed plan & costs — 2" }
+    expect(phonePageOf({ revision: 3, body })).toEqual(expected)
+    expect(onTheWire(body)).toEqual({ kind: "decoded", value: expected })
+  })
+
+  test("a drawing's SVG label is not the title of an untitled page", () => {
+    const body: PageBody = { kind: "scripted", html: "<svg><title>One bean</title></svg>", presses: [], tells: false }
+    expect(onTheWire(body)).toEqual({ kind: "decoded", value: { kind: "notCrossed", revision: 3, title: "" } })
   })
 })

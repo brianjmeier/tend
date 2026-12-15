@@ -74,7 +74,7 @@ const firstShown = async (page: ReturnType<typeof board>): Promise<void> => {
 }
 
 describe("a page's words are fetched while a region shows it", () => {
-  test("while the first body is on its way the region shows the kit's loader with a visible name, no page text and no Comment press; then the page", async () => {
+  test("while the first body is on its way the loader says what is loading without the page id, page text or Comment press; then the page", async () => {
     const page = board(() => read(1, FIRST))
     const release = page.client.holds()
     page.show({ revision: 1, regions: "canvas", threads: [] })
@@ -82,7 +82,7 @@ describe("a page's words are fetched while a region shows it", () => {
     const waiting = [status.textContent, status.querySelector("[data-loader]") !== null, page.text().includes("The first words."), comment(page.view)]
     await released(release)
     await waitFor(() => expect(page.text()).toContain("The first words."))
-    expect(waiting).toEqual(["Loading the page handoff", true, false, null])
+    expect(waiting).toEqual(["Loading this page", true, false, null])
     expect(within(page.view.container).queryByRole("status")).toBeNull()
     expect(comment(page.view)).not.toBeNull()
   })
@@ -140,7 +140,7 @@ describe("a page's words are fetched while a region shows it", () => {
     const between = [page.text().includes("The first words."), within(page.view.container).queryByRole("status")?.textContent]
     await released(second)
     await waitFor(() => expect(page.text()).toContain("The second words."))
-    expect(between).toEqual([false, "Loading the page handoff"])
+    expect(between).toEqual([false, "Loading this page"])
   })
 
   test("an answer older than the words already held is dropped, even when it is the revision asked for", async () => {

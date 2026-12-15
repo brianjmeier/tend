@@ -560,7 +560,7 @@ const pagedTwice = (data: Data): Data => ({
 
 const pagesScript = (seeds: PhonePage): Script => ({
   ...PHONE_SCRIPT,
-  "boards.phonePage": (input) => answered(input.page === SEEDS ? seeds : { kind: "notCrossed", revision: 1 }),
+  "boards.phonePage": (input) => answered(input.page === SEEDS ? seeds : { kind: "notCrossed", revision: 1, title: "Seed plan" }),
 })
 
 const SEEDS_CROSSED: PhonePage = { kind: "crossed", revision: 1, body: { kind: "html", html: SEEDS_HTML } }
@@ -595,9 +595,10 @@ describe("a page a Tendy drew, on the phone", () => {
       frames.length,
       frames[0]!.getAttribute("sandbox"),
       frames[0]!.getAttribute("srcdoc")!.startsWith(`<meta http-equiv="Content-Security-Policy" content="${PAGE_CONTRACT.words.policy}">`),
-      [...shownBody().querySelectorAll("[data-page-not-crossed]")].map((place) => place.querySelector("p")?.textContent), said.split(SCRIPTED_SAID).length - 1,
+      [...shownBody().querySelectorAll("[data-page-not-crossed]")].map((place) => [place.querySelector("header h3")?.textContent, place.querySelector("p")?.textContent]),
+      said.split(SCRIPTED_SAID).length - 1,
       [...new Set(client.calls.map((call) => call.name).filter((name) => name.startsWith("boards.")))],
-    ]).toEqual([1, PAGE_CONTRACT.words.sandbox, true, [SCRIPTED_SAID], 1, ["boards.phonePage"]])
+    ]).toEqual([1, PAGE_CONTRACT.words.sandbox, true, [["Seed plan", SCRIPTED_SAID]], 1, ["boards.phonePage"]])
   })
 
   test("a page of words takes neither the pointer nor the focus, and a link in it opens only through the phone's own opener and only over http(s)", async () => {

@@ -11,7 +11,7 @@ import { landing, usageLimitNote } from "./landing"
 import { liveLine } from "./live"
 import { lineAsk, lineTold } from "./phone"
 import { machineLink, machineReports, memoryFloor, storageLine } from "./machines"
-import { PROCEDURES, type ProcedureName } from "./procedures"
+import { phonePage, PROCEDURES, type ProcedureName } from "./procedures"
 import { listedSetting, settingChoice } from "./settings"
 import { listed, reading } from "./readings"
 import { holdLine, linkState, workState } from "./state"
@@ -55,6 +55,7 @@ const SHAPES: readonly (readonly [string, Decoder<never>])[] = [
   ["cursor", cursor],
   ["transcript-page", transcriptPage],
   ["person-line", personLine],
+  ["phone-page", phonePage],
   ["live-line", liveLine],
   ["line-ask", lineAsk],
   ["line-told", lineTold],

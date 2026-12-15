@@ -102,6 +102,18 @@ test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on thi
   expect([bodyOf(WIRE_0_1_76.served("/v1/health", served)), phoneWires(WIRE_MARK).asked.served("/v1/health", served)]).toEqual([{ ...health, wire: MARK_0_1_76 }, served])
 })
 
+test("only phones that read page titles receive them when the script stays on the computer", () => {
+  const wires = phoneWires(WIRE_MARK)
+  const path = "/v1/rpc/boards.phonePage"
+  const prior = { kind: "notCrossed", revision: 3 }
+  const current = { ...prior, title: "Seed plan" }
+  const served = whole(200, current)
+  expect(bodyOf(wires.asked.served(path, served))).toEqual(current)
+  for (const wire of [wires.unasked, ...PRIOR_MARKS.map(wires.prior)]) {
+    expect(bodyOf(wire.served(path, served))).toEqual(prior)
+  }
+})
+
 test("every call a phone makes is answered on 0.1.76's wire as 0.1.76 answered it", () => {
   const now = answersOf(currentAnswers)
   const then = answersOf(priorAnswers)
