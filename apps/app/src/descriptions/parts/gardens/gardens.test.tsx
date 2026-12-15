@@ -2,6 +2,7 @@ import { frame, openMenu } from "../../../../test-support/dom"
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
+import { flushSync } from "react-dom"
 
 import { AskId, orderRefusal, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
 import { backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../../../packages/view/src/fake"
@@ -95,6 +96,47 @@ test("the whole sidebar holds still under the pointer or focus; leaves update no
   expect(order(view)).toEqual(floated)
   fireEvent.pointerLeave(nav)
   expect(order(view)).toEqual(placed)
+})
+
+for (const backwards of [false, true]) {
+  test(`${backwards ? "Shift+Tab" : "Tab"} inside the sidebar keeps the keyboard route even if a live update lands during focus transfer`, () => {
+    const { view, movedTo } = drawnLive(SIDEBAR, byNeed())
+    const jump = view.getByRole("button", { name: /^Jump/ })
+    const home = tree(view).getByRole("treeitem", { name: "Home" })
+    const from = backwards ? home : jump
+    const to = backwards ? jump : home
+    act(() => from.focus())
+    movedTo(byNeed("t-reed"), FIXTURE_NOW)
+    from.addEventListener("focusout", () => flushSync(() => movedTo(byNeed("t-reed"), FIXTURE_NOW + 1)), { once: true })
+    fireEvent.keyDown(from, { key: "Tab", shiftKey: backwards })
+    act(() => to.focus())
+    expect(document.activeElement).toBe(to)
+    expect(order(view)).toEqual(placed)
+    act(() => to.blur())
+    expect(order(view)[2]).toBe("t-reed")
+  })
+}
+
+test("the narrow sheet keeps its order when Tab wraps both ways, then releases it on exit", () => {
+  const sheet = 'root = Stack("stack", [Shell([Sidebar("Gardens", [Gardens("Gardens"), Bar("foot", [Open("Settings", "settings", "settings")])]), Bar("top", [Jump("Jump")]), Text("Body")])])'
+  const { view, movedTo } = drawnLive(sheet, byNeed())
+  const open = view.getByRole("button", { name: "Gardens" })
+  fireEvent.click(open)
+  const first = view.getByRole("button", { name: "Hide" })
+  const last = view.getByRole("button", { name: "Settings" })
+  movedTo(byNeed("t-reed"), FIXTURE_NOW)
+  const update = () => flushSync(() => movedTo(byNeed("t-reed"), FIXTURE_NOW + 1))
+  first.addEventListener("focusout", update, { once: true })
+  last.addEventListener("focusout", update, { once: true })
+  fireEvent.keyDown(first, { key: "Tab", shiftKey: true })
+  expect(document.activeElement).toBe(last)
+  expect(order(view)).toEqual(placed)
+  fireEvent.keyDown(last, { key: "Tab" })
+  expect(document.activeElement).toBe(first)
+  expect(order(view)).toEqual(placed)
+  fireEvent.keyDown(first, { key: "Escape" })
+  expect(document.activeElement).toBe(open)
+  expect(order(view)[2]).toBe("t-reed")
 })
 
 test("a folded row floats for the call it hides; opening it lets the row sink at the next calm minute", () => {

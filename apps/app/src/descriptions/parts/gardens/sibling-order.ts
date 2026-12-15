@@ -12,22 +12,36 @@ const MINUTE = 60_000
 type TreeRoot = RefObject<HTMLDivElement | null>
 type Calls = ReadonlyMap<TendyId, ReadonlySet<TendyId>>
 
-const usePointed = (root: TreeRoot): boolean => {
+const useSidebarInteraction = (root: TreeRoot) => {
   const [pointed, point] = useState(true)
+  const destination = useRef<Element | null>(null)
+  const [, recheck] = useReducer((n: number) => n + 1, 0)
   useLayoutEffect(() => {
     const side = root.current?.closest("nav") ?? root.current
     if (side === null) return
     const enter = () => point(true)
     const leave = () => point(false)
+    // During an internal transfer activeElement can be the body until the new control takes focus.
+    const leaving = ({ relatedTarget }: FocusEvent) => {
+      destination.current = relatedTarget instanceof Element && side.contains(relatedTarget) ? relatedTarget : null
+      if (destination.current === null) recheck()
+    }
+    const arrived = () => {
+      destination.current = null
+    }
     point(side.matches(":hover"))
     side.addEventListener("pointerenter", enter)
     side.addEventListener("pointerleave", leave)
+    side.addEventListener("blur", leaving, true)
+    side.addEventListener("focus", arrived, true)
     return () => {
       side.removeEventListener("pointerenter", enter)
       side.removeEventListener("pointerleave", leave)
+      side.removeEventListener("blur", leaving, true)
+      side.removeEventListener("focus", arrived, true)
     }
   }, [root])
-  return pointed
+  return { pointed, destination, recheck }
 }
 
 const positions = (root: HTMLElement) => new Map([...root.querySelectorAll<HTMLElement>("[data-garden]")].map((row) => [row, row.getBoundingClientRect().top]))
@@ -63,8 +77,7 @@ const arranged = (siblings: readonly ListedLine[], up: ReadonlySet<TendyId> | un
 
 export const useSidebarLines = (root: TreeRoot, gardens: readonly TendyRowView[], folds: Folds, tendies: readonly Tendy[], calling: ReadonlySet<TendyId>, held: boolean) => {
   const timers = useTimers()
-  const pointed = usePointed(root)
-  const [, checkFocus] = useReducer((n: number) => n + 1, 0)
+  const { pointed, destination, recheck } = useSidebarInteraction(root)
   const [raised, setRaised] = useState<Calls>(new Map())
   const next = useRef(0)
   const first = useRef<ReadonlyMap<HTMLElement, number> | null>(null)
@@ -103,19 +116,16 @@ export const useSidebarLines = (root: TreeRoot, gardens: readonly TendyRowView[]
     if (!changed || pointed || held) return
     const remaining = next.current - timers.now()
     if (remaining > 0) {
-      const timer = timers.setTimeout(checkFocus, remaining)
+      const timer = timers.setTimeout(recheck, remaining)
       return () => timers.clearTimeout(timer)
     }
     // A removed row may never blur. A portalled menu leaves only its trigger inside the sidebar.
     const side = tree.closest("nav") ?? tree
-    if (side.contains(side.ownerDocument.activeElement) || side.querySelector("[data-menu-active], [data-popup-open]")) {
-      const menus = new MutationObserver(() => checkFocus())
+    if (side.contains(side.ownerDocument.activeElement) || side.contains(destination.current)) return
+    if (side.querySelector("[data-menu-active], [data-popup-open]")) {
+      const menus = new MutationObserver(() => recheck())
       menus.observe(side, { subtree: true, attributeFilter: ["data-menu-active", "data-popup-open"] })
-      side.addEventListener("focusout", checkFocus)
-      return () => {
-        side.removeEventListener("focusout", checkFocus)
-        menus.disconnect()
-      }
+      return () => menus.disconnect()
     }
     first.current = positions(tree)
     next.current = timers.now() + MINUTE
