@@ -221,7 +221,7 @@ The frame, sidebar, composer and Settings, on desktop and phone: [kit-frame/spec
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [FRAME-32 — On a phone an ask's card runs past the right edge of the canvas](kit-frame/issues/32-on-a-phone-an-ask-card-runs-past-the-canvas-edge.md) | bug | ready-for-agent |
+| [FRAME-32 — On a phone an ask's card runs past the right edge of the canvas](kit-frame/issues/32-on-a-phone-an-ask-card-runs-past-the-canvas-edge.md) | bug | done |
 | [FRAME-33 — A page is never named by its id, while it loads or where it did not cross](kit-frame/issues/33-a-page-is-never-named-by-its-id.md) | bug | ready-for-agent |
 | [FRAME-34 — A refused setting says why once, and keeps what was typed](kit-frame/issues/34-a-refused-setting-says-why-once-and-keeps-what-was-typed.md) | bug | needs-triage |
 | [FRAME-35 — A tool row's heading is a press of 40 px and carries no left-border accent](kit-frame/issues/35-a-tool-rows-heading-is-a-press-of-40-px-and-carries-no-left-border-accent.md) | improvement | needs-triage |

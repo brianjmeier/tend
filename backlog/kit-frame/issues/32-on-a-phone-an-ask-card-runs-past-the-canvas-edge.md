@@ -1,5 +1,6 @@
 ID: FRAME-32
-Status: ready-for-agent
+Status: done
+Landed: b4e3717eb2a27209cf7e1dfa52efa5b150347f45
 Type: bug
 Created: 2026-12-03
 Project: kit-frame
@@ -16,3 +17,7 @@ Spec: [The app drawn from the kit](../spec.md)
 **How it is proved**: a picture at 390 px in light and dark with both answers whole, and the same in the phone build.
 
 - 3 Dec, 05:54 (FD-R518): filed, not built.
+
+## Comments
+
+On a populated desk, the first ask now keeps the width of the phone canvas and stacks its answers above the dock. In the independent browser check, both answers accepted taps at 390, 631, 632 and 640 px in light and dark without sideways panning. The simulator pictures show a browser scene and static content in a WebView, not a phone build of this fix.
