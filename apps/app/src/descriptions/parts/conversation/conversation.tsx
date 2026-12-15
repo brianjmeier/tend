@@ -16,7 +16,7 @@ import { useOffered, usePhoneApp } from "../../../kit/offered"
 import { CARRY_SLOP, FOCUS_RING, pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { CardsContext, type CardsBeside } from "../../../transcript/cards"
-import { useScroll, useSizeOf, type Box, type Scroll } from "../../../transcript/scroll"
+import { useScroll, useSizeOf, type Box, type RoomBelow, type Scroll } from "../../../transcript/scroll"
 import { isEditable, ownerOf } from "../../../shell/keys"
 import { useWindowPorts } from "../../window"
 import { boxInFrame } from "../../../comments/frame-words"
@@ -383,7 +383,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const [viewed, setViewed] = useState<Viewed>(() => ({ pane: NOTHING_MEASURED, extent: NOTHING_MEASURED, kept: readCamera(place), moved: null }))
   const { pane, extent, kept } = viewed
   useKeeping(place, kept)
-  const [room, setRoom] = useState<number | null>(null)
+  const [room, setRoom] = useState<RoomBelow | null>(null)
   const [holds, setHolds] = useState<Holds>("no card")
   const heard = useContext(HeardHolds)
   const docked = mobile && !bubble.keptIn(pane).open
@@ -846,13 +846,16 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const dots = DOT_PX * camera.scale
   const column = columnOf(pane, talk(pane))
   const leastTall = phone ? LEAST_TALL_TOUCH : LEAST_TALL
+  const firstAsk = measured.asks[0]
+  // The canvas captures drags. Leave a strip of the lists to scroll back up from.
+  const forAsk = firstAsk === undefined || room === null ? 0 : Math.min(firstAsk.box.height + 2 * CANVAS_IN_PX + PHONE_DOCK_PX, room.viewport - LEAST_TALL_TOUCH)
   const canvas = (
     <div
       ref={ground}
       data-conversation=""
       data-commenting={commenting ? "" : undefined}
       tabIndex={-1}
-      style={{ height: room === null ? undefined : Math.max(leastTall, room), backgroundSize: `${dots}px ${dots}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}
+      style={{ height: room === null ? undefined : Math.max(leastTall, room.remaining, forAsk), backgroundSize: `${dots}px ${dots}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}
       className={cx(
         "relative min-w-0 flex-none touch-none overflow-clip outline-none has-[[data-placed]]:bg-[radial-gradient(var(--color-line)_1px,transparent_1px)] touch:bg-none select-none",
         commenting && "cursor-crosshair [&_[data-card]]:cursor-crosshair",

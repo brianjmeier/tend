@@ -1,5 +1,5 @@
 import type { Size } from "../src/kit/measure"
-import { entryHolding, type Anchor, type Box, type NearView, type RevealWay, type Scroll, type Spot } from "../src/transcript/scroll"
+import { entryHolding, type Anchor, type Box, type NearView, type RoomBelow, type RevealWay, type Scroll, type Spot } from "../src/transcript/scroll"
 
 export type FakeScroll = Scroll & {
   near: Scroll["near"]
@@ -20,7 +20,7 @@ export type FakeScroll = Scroll & {
   shown: readonly number[]
   wide: number
   tall: number
-  room: number | null
+  room: RoomBelow | null
   sizeOf: (element: HTMLElement) => Size | null
   placeOf: (element: HTMLElement) => Size | null
   extent: Size

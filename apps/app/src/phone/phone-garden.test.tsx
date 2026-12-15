@@ -802,6 +802,41 @@ test("a phone header reflow doesn't save a pan or strand the board half offscree
   expect(position()).toBe(before)
 })
 
+test("below two populated lists the phone canvas shows the whole two-answer card above its dock at 100 %", async () => {
+  const data = fixture()
+  const home = TendyId.spelled("t-juniper")
+  const text = 'root = Stack("stack", [Head([Strips()]), Columns("databases"), Columns("databases"), Conversation("Talk", [Asks("inside"), Page("canvas")])])'
+  const desk = { ...data, descriptions: [{ tendy: home, text, kit: KIT_VERSION }], asks: [{ ...data.asks[0]!, from: home }] }
+  const scroll = fakeScroll()
+  scroll.wide = 390
+  const viewport = 844 - 56
+  const above = 1156
+  scroll.room = { viewport, remaining: viewport - above }
+  scroll.extent = { width: 342, height: 526 }
+  scroll.sizeOf = (one) => one.hasAttribute("data-conversation") ? { width: scroll.wide, height: parseFloat(one.style.height) || 0 } : null
+  scroll.boxOf = (one) => one.hasAttribute("data-card") && one.querySelector("[data-ask]") !== null
+    ? { x: 0, y: 0, ...scroll.extent }
+    : { x: 0, y: 0, width: 0, height: 0 }
+  mountedAs({ ...ON_A_PHONE, data: desk, scroll: () => scroll })
+  await waitFor(() => expect(document.querySelectorAll("[data-columns] [data-card]")).toHaveLength(4))
+  await settled()
+  const canvas = document.querySelector<HTMLElement>("[data-conversation]")!
+  const column = canvas.querySelector<HTMLElement>("[data-board-column]")!
+  const dock = canvas.querySelector<HTMLElement>("[data-board-dock]")!
+  expect(column.querySelectorAll("[data-ask] [data-option]")).toHaveLength(2)
+  const [left, top, scale] = column.style.transform.match(/-?[\d.]+/g)!.map(Number)
+  const visible = Math.min(viewport, scroll.size(canvas).height) - parseFloat(dock.style.height)
+  expect(scale).toBe(1)
+  expect(left!).toBeGreaterThanOrEqual(0)
+  expect(top!).toBeGreaterThanOrEqual(0)
+  expect(left! + scroll.extent.width).toBeLessThanOrEqual(scroll.wide)
+  expect(top! + scroll.extent.height).toBeLessThanOrEqual(visible)
+
+  scroll.room = { viewport: 360, remaining: 360 - above }
+  await act(async () => scroll.resize())
+  expect(scroll.size(canvas).height).toBeLessThan(360)
+})
+
 test("removing a tall question on a phone never pins the next card below the bottom bar", async () => {
   const reed = TendyId.spelled("t-reed")
   const data = { ...templated(fixture()), drawn: [], pages: [] }

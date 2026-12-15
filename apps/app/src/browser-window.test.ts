@@ -3,6 +3,7 @@ import "../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 
 import { browserScroll, browserVisibility, curveOf, millisecondsOf, roomOnScreen } from "./browser-window"
+import type { RoomBelow } from "./transcript/scroll"
 import type { Seen } from "./transcript/visibility"
 
 const shownAs = (state: DocumentVisibilityState): void => void Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state })
@@ -14,13 +15,13 @@ test("a pane uses its own screen height even when the host of the layout test is
   const canvas = document.createElement("div")
   pane.append(canvas)
   document.body.append(pane)
-  const rooms: (number | null)[] = []
+  const rooms: (RoomBelow | null)[] = []
   try {
     for (const height of [681, 900]) {
       const stop = roomOnScreen(() => height)(canvas, (room) => rooms.push(room))
       stop()
     }
-    expect(rooms).toEqual([681, 860])
+    expect(rooms).toEqual([{ viewport: 860, remaining: 681 }, { viewport: 860, remaining: 860 }])
   } finally {
     pane.remove()
   }

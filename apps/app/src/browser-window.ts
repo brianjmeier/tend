@@ -108,7 +108,8 @@ export const roomOnScreen = (height: () => number): Scroll["under"] => (element,
   const scroller = scrollerOf(element)
   const told = (): void => {
     if (scroller === null || scroller.clientHeight === 0) return changed(null)
-    changed(Math.min(height(), scroller.clientHeight - (element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop)))
+    const above = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+    changed({ viewport: scroller.clientHeight, remaining: Math.min(height(), scroller.clientHeight - above) })
   }
   told()
   const observer = new ResizeObserver(told)
