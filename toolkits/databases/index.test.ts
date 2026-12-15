@@ -653,6 +653,20 @@ describe("the running stack is the authority on its ports", () => {
     expect([seeds(g).length, stateOf(await tend.call("databases.held", {})), argsSince(g, 0).some((args) => args.includes("rm"))]).toEqual([1, "ready", false])
   })
 
+  test("a successful seed must leave the login usable before the first ready letter, even on retry", async () => {
+    const { g, tend, tendy } = await withRecipe(RECIPE)
+    notUpOnce(g, tendy)
+    const probe = ["exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh"]
+    g.world.processes.scriptOnce("docker", probe, ends(0, "postgres|postgres|none\n", ""))
+    g.world.processes.scriptOnce("docker", probe, ends(2, "", "login unavailable"))
+    await tend.call("databases.lease", { needs: "auth" })
+    await look(g, BUILD_LOOK_MS)
+    expect(mailsTo(g, tendy).some(line => line.includes("is ready"))).toBe(false)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("building")
+    await look(g, BUILD_LOOK_MS)
+    expect([seeds(g).length, stateOf(await tend.call("databases.held", {}))]).toEqual([1, "ready"])
+  })
+
   test("an uncertain port check after seeding retries without dropping the volume or running the seed twice", async () => {
     const { g, tend, tendy } = await withRecipe(RECIPE)
     notUpOnce(g, tendy)
@@ -1509,7 +1523,7 @@ describe("where a database is kept", () => {
           onlyReads: false,
           call: async (tend, input) => {
             const tendy = idOf(tend)
-            const kept: Json = { [tendy]: { tendy, needs: input.needs, wanted: "older", built: { digest: "older", needs: input.needs, seeded: null }, block: 7, workdir: chosen(tendy), envFile: null, usedAt: 0, kept: false, state: { kind: "stopped", unusedFor: 7_200_000 } } }
+            const kept: Json = { [tendy]: { tendy, needs: input.needs, wanted: "older", built: { digest: "older", needs: input.needs, seeded: null, login: firstToken }, block: 7, workdir: chosen(tendy), envFile: null, usedAt: 0, kept: false, state: { kind: "stopped", unusedFor: 7_200_000 } } }
             await tend.store.update("leases", () => kept)
             return done("kept", true)
           },
@@ -2172,7 +2186,7 @@ describe("the seed", () => {
     notUpOnce(g, tendy)
     await tend.call("databases.lease", { needs: "auth" })
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, 0)).toEqual([...builtUp(tendy, "auth"), SEED, ["docker", ...published(tendy)]])
+    expect(argsSince(g, 0)).toEqual([...builtUp(tendy, "auth"), SEED, ["docker", ...published(tendy)], ["docker", "exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh", "-c", LOGIN_CHECK]])
     expect(seeds(g)).toEqual([
       {
         program: "bun",
@@ -2231,14 +2245,14 @@ describe("the seed", () => {
     expect([stateOf(await tend.call("databases.held", {})), seeds(g).length]).toEqual(["ready", 1])
   })
 
-  test("a seed that fails makes the lease failed with its last lines, takes the database and the block down, and its Tendy is told", async () => {
+  test("a failed seed reports only the exit status and keeps output and credentials off boards and mail", async () => {
     const { g, tend, tendy } = await withRecipe(RECIPE)
-    g.world.processes.scriptArgs("bun", ["run", "db:seed"], ends(1, "seeding orders\n", "error: relation \"orders\" does not exist\n    at seed.ts:12\n"))
+    g.world.processes.scriptArgs("bun", ["run", "db:seed"], ends(1, "postgres://user:example@localhost/db", "service_role=example"))
     notUpOnce(g, tendy)
     await tend.call("databases.lease", { needs: "auth" })
     await look(g, BUILD_LOOK_MS)
     const held = leaseOf(await tend.call("databases.held", {})) as { readonly kind: string; readonly why: string }
-    expect([held.kind, held.why]).toEqual(["failed", 'the seed (bun run db:seed) failed with exit 1: error: relation "orders" does not exist\nat seed.ts:12\nseeding orders'])
+    expect([held.kind, held.why]).toEqual(["failed", "the seed failed with exit 1"])
     expect(argsSince(g, 0)).toEqual([...builtUp(tendy, "auth"), SEED, ...takenDown(tendy)])
     expect(await read(g, envPathOf(tendy))).toBe(ENV_BEFORE)
     await look(g, BUILD_LOOK_MS)
@@ -2256,7 +2270,7 @@ describe("the seed", () => {
     const before = ranCount(g)
     await look(g, SEED_LIMIT_MS)
     const held = leaseOf(await tend.call("databases.held", {})) as { readonly kind: string; readonly why: string }
-    expect([held.kind, held.why]).toEqual(["failed", "the seed (bun run db:seed) did not finish within 10 min, so it was stopped"])
+    expect([held.kind, held.why]).toEqual(["failed", "the seed did not finish within 10 min, so it was stopped"])
     expect(argsSince(g, before)).toEqual(takenDown(tendy))
     expect(g.world.processes.live()).toEqual([])
   })
@@ -2272,7 +2286,7 @@ describe("the seed", () => {
     g.world.processes.scriptArgs("supabase", ["status", "-o", "json", "--workdir", workdirOf(tendy)], ends(0, apiStatus(apiKeys(thirdToken)), ""))
     notUpOnce(g, tendy)
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, before)).toEqual([...builtUp(tendy, "auth"), SEED, ["docker", ...published(tendy)]])
+    expect(argsSince(g, before)).toEqual([...builtUp(tendy, "auth"), SEED, ["docker", ...published(tendy)], ["docker", "exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh", "-c", LOGIN_CHECK]])
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
   })
 
@@ -2288,7 +2302,7 @@ describe("the seed", () => {
     g.world.processes.scriptArgs("supabase", ["status", "-o", "json", "--workdir", workdirOf(tendy)], ends(0, apiStatus(apiKeys(thirdToken)), ""))
     notUpOnce(g, tendy)
     await look(g, BUILD_LOOK_MS)
-    expect(argsSince(g, before)).toEqual([...takenDown(tendy), ...builtUp(tendy, "auth"), SEED, ["docker", ...published(tendy)]])
+    expect(argsSince(g, before)).toEqual([...takenDown(tendy), ...builtUp(tendy, "auth"), SEED, ["docker", ...published(tendy)], ["docker", "exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh", "-c", LOGIN_CHECK]])
     expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
     expect(await read(g, envPathOf(tendy))).toBe(`${ENV_BEFORE}${blockFor(AUTH_LINES.map((line) => line.replace(SECOND_URL, FOURTH_URL)))}\n`)
   })
@@ -2413,6 +2427,27 @@ const olderWrote = async (shape: (tendy: string) => Json) => {
 }
 
 describe("a lease another Tend wrote", () => {
+  for (const state of ["ready", "stopped", "failed"] as const) test(`an old ${state} record without a login cannot take over another stack on the same ports`, async () => {
+    const { g: source, tendy: id } = await withBuilder(PROJECT)
+    const read = await inspect(source.world.world, worktreeOf(id))
+    if (read.kind !== "inspected") throw new Error(read.why)
+    const retained: Json = state === "ready"
+      ? { kind: state, connect: { needs: "db", dbUrl: FIRST_URL }, counted: null }
+      : state === "stopped" ? { kind: state, unusedFor: 1000 } : { kind: state, why: "offline", resume: true }
+    const { g, tendy } = await olderWrote(who => ({
+      ...(SEVENTH_DEC(who) as Record<string, Json>),
+      wanted: read.digest,
+      asking: null,
+      state: retained,
+      built: { digest: read.digest, needs: "db", seeded: null },
+    }))
+    const holder = g.tendOf(tendy)
+    const answer = await holder.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, 0).some(args => args.includes("supabase_admin") || args.includes("rm"))).toBe(false)
+    expect(why(answer)).toContain("databases.release")
+  })
+
   test("asking again upgrades the previous login on its own volume only after proving its password", async () => {
     const { g: source, tendy: id } = await withBuilder(PROJECT)
     const read = await inspect(source.world.world, worktreeOf(id))

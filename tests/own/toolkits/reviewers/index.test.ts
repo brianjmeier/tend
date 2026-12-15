@@ -36,6 +36,23 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     expect(starts()).toHaveLength(0)
   })
 
+  test("a direct Reviewer cannot post after the Lookout clears its local Watch and inherits true", async () => {
+    let inherited = false
+    const settings = settingsFor((_garden, id, now) => ({ here: inherited && id === WATCH ? null : now, now }))
+    const { g, lookStarting, starts } = plantedWith(true, "reviewers.desk", settings)
+    const pull = opened(7, 1, KIM)
+    await lookStarting([pull], [pull])
+    const as = g.tendOf(starts()[0]!.tendy)
+    inherited = true
+    await g.advance(LOOK_MS)
+    await g.acted()
+    for (let read = 0; read < 3; read++) shownAt(g, 1, "OPEN")
+    g.world.http.respond("POST", REVIEWS, ok({ id: 91, html_url: LINK }))
+    const posted = await leave(g, as, 1, "approve", "Ran the kettle tests.")
+    expect(reviewsSent(g)).toEqual([])
+    expect(refusal(posted)).toStartWith("invalid:")
+  })
+
   test("a stuck repository lookup keeps the pending review and recovers on the next look", async () => {
     const { g, lookStarting, starts, living } = planted(true)
     const first = opened(7, 1, KIM)

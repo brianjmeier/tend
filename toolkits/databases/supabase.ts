@@ -635,14 +635,13 @@ const exitOf = (output: Output): string => {
 }
 
 export const seed = async (driver: Driver, worktree: string, words: readonly string[], env: readonly (readonly [string, string])[]): Promise<Seeded> => {
-  const said = `the seed (${words.join(" ")})`
+  const late = `the seed did not finish within ${SEED_LIMIT_MS / MINUTE} min, so it was stopped`
   const command: Command = { program: words[0]!, args: words.slice(1), cwd: worktree, env: [...handedOn(driver.world.env, TO_A_SEED), ...env], stdin: new Uint8Array() }
   try {
-    const output = await ranCommand(driver, command, SEED_LIMIT_MS, `${said} did not finish within ${SEED_LIMIT_MS / MINUTE} min, so it was stopped`)
+    const output = await ranCommand(driver, command, SEED_LIMIT_MS, late)
     if (succeeded(output)) return { kind: "seeded" }
-    const lines = clipEnd(linesOf(saidBy(output)).join("\n"), SAID_AT_MOST)
-    return { kind: "failed", why: lines === "" ? `${said} failed with ${exitOf(output)}` : `${said} failed with ${exitOf(output)}: ${lines}` }
+    return { kind: "failed", why: `the seed failed with ${exitOf(output)}` }
   } catch (error) {
-    return { kind: "failed", why: thrownWords(error) }
+    return { kind: "failed", why: thrownWords(error) === late ? late : "the seed could not run" }
   }
 }

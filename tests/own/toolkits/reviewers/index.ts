@@ -149,7 +149,6 @@ const recordsOfReviewer = async (tend: Tend, tendy: string): Promise<readonly Re
   return all.flatMap(({ key, kept }) => (kept !== null && kept.review !== null && kept.review.tendy === tendy ? [{ key, kept, review: kept.review }] : []))
 }
 
-const autoKey = (lookout: string): string => `${lookout}/auto`.toLowerCase()
 
 const isOwnedBy = (tendy: string): ((key: string) => boolean) => {
   const records = `${tendy}/`.toLowerCase()
@@ -178,11 +177,6 @@ const originOf = async (tend: Tend, folder: string): Promise<Repository | "delay
 }
 
 type Chosen = { readonly kind: "none" } | { readonly kind: "repository"; readonly repository: Repository } | { readonly kind: "unnamed"; readonly chosen: string }
-
-const chosenOf = async (tend: Tend): Promise<Chosen> => {
-  const read = tend.setting(REPOSITORY, text)
-  return chosenRepository(tend, read.kind === "value" ? read.value : null)
-}
 
 const chosenRepository = async (tend: Tend, value: Json): Promise<Chosen> => {
   const chosen = typeof value === "string" ? value.trim() : ""
@@ -245,16 +239,24 @@ const guardingOf = (value: Json): Guarding => decodedOr(words<Guarding>(GUARDING
 
 type Lookout = { readonly auto: boolean; readonly repository: Repository | null }
 
-const keptAuto = async (tend: Tend, lookout: string): Promise<boolean> => (await tend.store.get(autoKey(lookout))) === true
+const autoKey = (lookout: string): string => `${lookout}/auto`.toLowerCase()
+const permit = struct({ owner: text, repo: text, until: whole })
 
-// A Reviewer inside the Lookout's garden reads the Lookout's settings live. One a guardian started stands in the guardian's garden, whose settings are its own, so it reads what the Lookout's last look kept.
+// A delegated Reviewer cannot read another garden's settings. Only a successful
+// look grants permission, for this repository and no longer than one interval.
 const lookoutOf = async (tend: Tend, lookout: string, reviewer: string): Promise<Lookout> => {
+  const read = decodeWith(permit, await tend.store.get(autoKey(lookout)))
+  const allowed = (repository: Repository | null) => read.kind === "decoded" && read.value.until > tend.world.clock.now() && isSameRepository(repository, read.value)
   if (isStartedBy(tend, reviewer, lookout)) {
-    const chosen = await chosenOf(tend)
-    return { auto: autoReview(tend), repository: chosen.kind === "repository" ? chosen.repository : null }
+    const repo = tend.setting(REPOSITORY, text)
+    const chosen = await chosenRepository(tend, repo.kind === "value" ? repo.value : null)
+    const watching = tend.setting(WATCH, flag)
+    const repository = chosen.kind === "repository" ? chosen.repository : null
+    return { auto: watching.kind === "value" && watching.value && autoReview(tend) && allowed(repository), repository }
   }
-  const seenThere = await snapshotOf(tend, lookout)
-  return { auto: await keptAuto(tend, lookout), repository: seenThere === null ? null : repositoryOf(seenThere) }
+  const seen = await snapshotOf(tend, lookout)
+  const repository = seen === null ? null : repositoryOf(seen)
+  return { auto: allowed(repository), repository }
 }
 
 type Step = (now: Kept) => Kept
@@ -547,6 +549,16 @@ const atOf = (told: string): string => told.slice(told.lastIndexOf(" at "))
 
 const answered = async (tend: Tend, key: string, was: Kept, told: string, words: string): Promise<Answer> => {
   if (was.told.includes(told)) return done("told", told)
+  const owner = lookoutOfKey(key)
+  if (whoOf(tend) === owner) {
+    const current = await looking(tend)
+    if (!current?.automatic || current.chosen.kind !== "repository" || !isSameRepository(current.chosen.repository, was)) return done("not told", told)
+  } else {
+    if (was.review === null) return done("not told", told)
+    const lookout = await lookoutOf(tend, owner, was.review.tendy)
+    if (!isSameRepository(lookout.repository, was)) return refused("invalid", REPOSITORY_MOVED)
+    if (!lookout.auto && !isAt(was.pressed, was.review.head, was.review.round)) return done("not told", told)
+  }
   const posted = valueOf(await tend.call("pr.reply", { owner: was.owner, repo: was.repo, number: was.number, replies: [{ outcome: "comment", body: words }] }), "posted", whole)
   if (posted.kind !== "value") return posted
   return posted.value === 1 ? keeping(tend, key, (now) => ({ ...now, told: [...now.told.filter((one) => one.endsWith(atOf(told)) && one !== told), told] }), done("told", told)) : done("unsaid", told)
@@ -661,15 +673,30 @@ const looking = async (tend: Tend): Promise<Watching | null> => {
   return { chosen, guarding: guardingOf(mode.now), automatic: approval.now === true }
 }
 
-const lookThen = async (tend: Tend, { chosen, guarding, automatic }: Watching): Promise<Outcome> => {
-  const me = whoOf(tend)
-  if (me === null) return SETTLED
+type DueLook = { readonly me: TendyId; readonly watch: Watching | null }
+
+const dueLook = async (tend: Tend): Promise<DueLook | null> => {
+  const me = watcherOf(tend)
+  if (me === null) return null
+  const watch = await looking(tend)
+  if (watch === null && (await tend.store.get(autoKey(me))) === null) return null
+  return { me, watch }
+}
+
+const lookThen = async (tend: Tend, { me, watch }: DueLook): Promise<Outcome> => {
+  const until = tend.world.clock.now() + LOOK_MS
+  const key = autoKey(me)
+  if ((await tend.store.get(key)) !== null && (await tend.store.remove(key)).kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
+  if (watch === null) return SETTLED
+  const { chosen, automatic } = watch
   if (chosen.kind === "unnamed") return outcomeOf(refused("invalid", noRepositoryWords(chosen.chosen)))
   const repository = chosen.repository
   const read = valueOf(await tend.call("github.pulls", repository), "items", list(json))
   if (read.kind === "refused") await tend.store.put(refusedKey(me), { why: read.refusal.why, until: read.refusal.kind.kind === "resting" ? read.refusal.kind.until : null })
   if (read.kind !== "value") return outcomeOf(read)
   if ((await tend.store.get(refusedKey(me))) !== null) await tend.store.remove(refusedKey(me))
+  const current = await looking(tend)
+  if (current?.chosen.kind !== "repository" || !isSameRepository(current.chosen.repository, repository)) return SETTLED
   const items = read.value.map(listedOf).filter((one): one is Listed => one !== null)
   const open = new Set(items.flatMap((one) => openNumber(one)).map((number) => keyOf(me, { ...repository, number })))
   const shown = items.flatMap((one) => (one.kind === "read" && one.facts.state === "open" ? [one.facts] : []))
@@ -684,10 +711,9 @@ const lookThen = async (tend: Tend, { chosen, guarding, automatic }: Watching): 
     }),
   )
   if (noted.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
-  const auto = automatic && (await watchSetting(tend, me, AUTO_REVIEW)).now === true
-  const keptAutoNow = await tend.store.put(autoKey(me), auto)
-  if (keptAutoNow.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
-  const look: Look = { me, repository, guarding, authors: seenAuthors.now, seeing: readOnce(() => readSeeing(tend)), taking: readOnce(() => takingNow(tend)) }
+  const auto = automatic && current.automatic
+  if (auto && (await tend.store.put(key, { ...repository, until })).kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
+  const look: Look = { me, repository, guarding: current.guarding, authors: seenAuthors.now, seeing: readOnce(() => readSeeing(tend)), taking: readOnce(() => takingNow(tend)) }
   const reviewing = await inOrder(shown, (one) => taken(tend, look, one, auto))
   const keys = await tend.store.keys()
   const records = `${me}/`.toLowerCase()
@@ -871,7 +897,16 @@ type Sending = { readonly verdict: Verdict; readonly words: string; readonly com
 const reviewSent = async (tend: Tend, key: string, pull: Pull, at: At, mayPost: (now: Kept) => Answer | null, review: Sending): Promise<Answer> => {
   const claim = await claiming(tend, key, at, mayPost)
   if (claim.kind === "refused") return claim
-  const sent = await sending(tend, key, () => tend.call("pr.review", { ...refOf(pull), commit: at.head, verdict: GITHUB_VERDICT[review.verdict], body: review.words, comments: [...review.comments] }))
+  const sent = await sending(tend, key, async () => {
+    const now = await keptOf(tend, key)
+    if (now?.review === null || now === null) return refused("gone", NOTHING_HANDED)
+    const lookout = await lookoutOf(tend, lookoutOfKey(key), now.review.tendy)
+    if (!isSameRepository(lookout.repository, pull)) return refused("invalid", REPOSITORY_MOVED)
+    if (review.by !== "person" && !lookout.auto) {
+      if (!isAt(now.pressed, at.head, at.round)) return refused("invalid", AUTO_OFF)
+    }
+    return tend.call("pr.review", { ...refOf(pull), commit: at.head, verdict: GITHUB_VERDICT[review.verdict], body: review.words, comments: [...review.comments] })
+  })
   if (sent.kind !== "done") return sent
   return keeping(tend, key, postedAs(at, review.verdict, review.by), done("posted", review.verdict))
 }
@@ -1408,7 +1443,7 @@ export default defineToolkit({
     },
   },
   listens: [
-    { id: "look", every: LOOK_MS, when: looking, then: lookThen },
+    { id: "look", every: LOOK_MS, when: dueLook, then: lookThen },
     { id: "take", every: TAKE_MS, when: async (tend) => watcherOf(tend), then: takeThen },
     { id: "checked", every: CHECKED_MS, when: dutyOf, then: dutyThen },
   ],

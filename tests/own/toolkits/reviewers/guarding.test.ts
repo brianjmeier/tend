@@ -10,8 +10,8 @@ import memory from "../../../../toolkits/memory/index"
 import pr from "../../../../toolkits/pr/index"
 import review from "../../../../toolkits/review/index"
 import type { Script } from "../../../../packages/world/src/fake"
-import { localSettings, leave, asksForChanges, lettersTo, readerStarts, roundLetter, COMMENTS, FILES, headOf, idOf, KIM, LINK, leadOn, lookerOn, opened, refusal, REPOSITORY, REVIEWS, reviewsSent, ROLES, shownAt } from "./fixtures"
-import reviewers, { AUTO_REVIEW, CLOSED_ENDS, GUARDIANS, TAKE_MS, WATCH } from "./index"
+import { localSettings, settingsFor, leave, asksForChanges, lettersTo, readerStarts, roundLetter, COMMENTS, FILES, headOf, idOf, KIM, LINK, leadOn, lookerOn, opened, refusal, REPOSITORY, REVIEWS, reviewsSent, ROLES, shownAt } from "./fixtures"
+import reviewers, { AUTO_REVIEW, CLOSED_ENDS, GUARDIANS, LOOK_MS, TAKE_MS, WATCH } from "./index"
 import { askedWords, HELD_FOR_THE_PERSON, POSTED_ENDS, endedFirstWords, guardsWords, hereWords, lostWords, noWorktreeWords, refusedRowWords, refusedStartWords, reviewedAbout, staleWords, LOOKOUT_ENDS, wouldGuardWords } from "./words"
 
 const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-2", offeredFirst: false })
@@ -43,8 +43,8 @@ const scripted = (g: Garden, one: Worktree): void => {
   g.world.processes.scriptArgs("git", ["-C", one.folder, "ls-files"], ends(""))
 }
 
-const plantedAs = async (guarding: Guarding, role: GuardianRole) => {
-  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory, localSettings], roles: [leadOn("reviewers.desk"), ...ROLES, builder, bystander] })
+const plantedAs = async (guarding: Guarding, role: GuardianRole, settings = localSettings) => {
+  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory, settings], roles: [leadOn("reviewers.desk"), ...ROLES, builder, bystander] })
   signedIn(g.world.processes, "t0ken")
   g.clone(REPOSITORY)
   g.choose(AUTO_REVIEW, true)
@@ -78,8 +78,8 @@ const plantedAs = async (guarding: Guarding, role: GuardianRole) => {
 
 const plantedWith = (guarding: Guarding) => plantedAs(guarding, "builder")
 
-const handedOver = async () => {
-  const planting = await plantedWith("hand")
+const handedOver = async (settings = localSettings) => {
+  const planting = await plantedAs("hand", "builder", settings)
   planting.files()
   await planting.look([opened(7, 1, KIM)])
   planting.detailed(opened(7, 1, KIM))
@@ -150,6 +150,28 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
       guardsWords("Fern", REASON),
     ] as never)
   })
+
+  for (const setting of [WATCH, AUTO_REVIEW, "repository", "inherited watch"]) {
+    test(`the guardian cannot rely on a previous look after ${setting} changes`, async () => {
+      let changed = ""
+      const { g, as, lookout, look } = await handedOver(settingsFor((garden, id, original) => {
+        if (garden === changed && setting === "inherited watch" && id === WATCH) return { here: null, now: true }
+        const now = garden === changed && id === setting ? (setting === "repository" ? "https://github.com/o/other" : false) : original
+        return { here: now, now }
+      }))
+      changed = lookout
+      if (setting === WATCH || setting === "inherited watch") {
+        await g.advance(LOOK_MS)
+        await g.acted()
+      } else await look([opened(7, 1, KIM)])
+      for (let read = 0; read < 3; read++) shownAt(g, 1, "OPEN")
+      g.world.http.respond("POST", REVIEWS, ok({ id: 91, html_url: LINK }))
+      const posted = await leave(g, as, 1, "approve", "Ran the kettle tests.")
+      expect(reviewsSent(g)).toEqual([])
+      expect(posted.kind).toBe("refused")
+      if (setting !== "repository") expect(refusal(posted)).toStartWith("invalid:")
+    })
+  }
 
   test("the guardian's Reviewer reads the work, a reader beside it in the guardian's garden checks its finding, the review posts on GitHub, and a memory of it is kept in the Reviewer's own hand", async () => {
     const { g, as, reviewer, fern, files, parentOf } = await handedOver()

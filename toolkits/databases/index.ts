@@ -102,6 +102,8 @@ const blockCleared = async (tend: Tend, path: string | null): Promise<string | n
   }
 }
 
+const NO_SAVED_LOGIN = "This lease has no saved login to verify the existing database. Keep it intact until you have backed up any data you need. Use databases.release only when you are ready to discard it and ask for a fresh lease."
+
 const heldAnswer = async (tend: Tend, tendy: string | null, intent: "read" | "lease"): Promise<Answer> => {
   const leases = await leasesIn(tend)
   const held: Held = heldOf(tendy === null ? null : (leases[tendy] ?? null), leases, settingOf(tend, MOST, whole), tend.world.clock.now())
@@ -117,7 +119,8 @@ const heldAnswer = async (tend: Tend, tendy: string | null, intent: "read" | "le
   }
   if (live.kind === "missing" && intent === "read") return done("lease", { kind: "failed", needs: held.needs, why: `${live.why}. Ask again with databases.lease.` })
   const login = seen.built?.login ?? null
-  const upgrade = login === null || URL.parse(held.connect.dbUrl)?.username.startsWith("tend_") === true
+  if (login === null) return refused("unreachable", NO_SAVED_LOGIN)
+  const upgrade = URL.parse(held.connect.dbUrl)?.username.startsWith("tend_") === true
   if (upgrade && intent === "read") return refused("unreachable", "Ask again with databases.lease to update the login on this volume.")
   if (live.kind === "missing" || upgrade) {
     const now = tend.world.clock.now()
@@ -160,12 +163,19 @@ const lease = async (tend: Tend, needs: Needs): Promise<Answer> => {
   const inspected = await inspect(tend.world, worktree)
   if (inspected.kind === "refused") return refused("invalid", inspected.why)
   const ask = { tendy, needs, wanted: inspected.digest, workdir: `${tend.folder.path}/${tendy}`, at: tend.world.clock.now() }
-  const changed = await change<Lease | null>(tend, (leases) => {
+  const changed = await change<Lease | "unverified" | null>(tend, (leases) => {
     if (Object.keys(leases).some((other) => other !== tendy && projectOf(other) === projectOf(tendy))) return [leases, null]
-    const next = asked(leases[tendy] ?? null, ask)
+    const previous = leases[tendy] ?? null
+    if (previous !== null && !previous.built?.login) {
+      const state = previous.state
+      const resuming = state.kind === "failed" && state.resume && previous.built !== null && !previous.built.admission
+      if (state.kind === "ready" || state.kind === "stopped" || resuming || (previous.built !== null && previous.wanted === "")) return [leases, "unverified"]
+    }
+    const next = asked(previous, ask)
     return [withLease(leases, tendy, next), next]
   })
   if (changed.kind === "closed") return refused("gone", CLOSED)
+  if (changed.value === "unverified") return refused("unreachable", NO_SAVED_LOGIN)
   if (changed.value === null) return refused("denied", "another lease owns this database project, so nothing was started")
   return heldAnswer(tend, tendy, "lease")
 }
@@ -470,7 +480,9 @@ const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: 
   if (seeded.kind === "failed") return { up: { kind: "failed", why: seeded.why }, env, built }
   const live = await serving(driver, projectOf(claimed.lease.tendy), connect)
   if (live.kind !== "serving") return { up: { kind: "uncertain", why: live.why, retained: true }, env, built: { ...built, seeded: recipe.seed } }
-  return { up, env, built: { ...built, seeded: recipe.seed } }
+  const finished = { ...built, seeded: recipe.seed }
+  if (!(await verify())) return unconfirmed("the local Supabase stack could not verify its lease login after seeding", { ...finished, admission: { login, attempts: 1 } })
+  return { up, env, built: finished }
 }
 
 const failedTold = async (tend: Tend, why: string, path: string | null, mend: Mend): Promise<Outcome> => tell(tend, failedLetter(why, await blockCleared(tend, path), mend))
