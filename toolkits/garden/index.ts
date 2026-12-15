@@ -1,6 +1,7 @@
 import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, startableLines, tendiesNamed, tendyAbove, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { source } from "./source"
+import { TOPICS } from "./topics"
 import { SPEAKING } from "./voice"
 import { WORDS } from "./words"
 
@@ -125,6 +126,25 @@ const about = (tend: Tend, word: string): Answer => {
 
 const onPicked = (picked: Picked, act: (id: TendyId) => Promise<Answer>): Promise<Answer> => (picked.kind === "picked" ? act(picked.id) : Promise.resolve(picked.answer))
 
+const TOPICS_EVERY_MS = 60 * 60_000
+
+const topics = async (tend: Tend): Promise<Json> => ({
+  from: "garden",
+  groups: [],
+  items: TOPICS.map((topic) => ({
+    id: topic.asks,
+    reference: null,
+    title: topic.asks,
+    end: "",
+    word: null,
+    tone: "plain",
+    press: { label: "Ask", tool: "messages.mail", input: { to: tend.caller.garden, body: topic.asks }, open: [], glyph: "play" },
+    group: null,
+    tags: [],
+    progress: null,
+  })),
+})
+
 export default defineToolkit({
   id: "garden",
   name: "Garden",
@@ -229,7 +249,7 @@ export default defineToolkit({
     },
   },
   listens: [],
-  words: {}, publishes: {},
+  words: {}, publishes: { topics: { shape: "list", every: TOPICS_EVERY_MS, params: [], read: topics } },
   base: true,
   supervises: null,
   skills: [SPEAKING],

@@ -67,6 +67,7 @@ export function FirstHome({ client, launch, manual, offered }: {
 }) {
   const { attempt, start, retry } = launch
   const [search, setSearch] = useState<WelcomeState>({ kind: "looking" })
+  const met = useRef(false)
   useEffect(() => {
     if (attempt.kind !== "discover") return
     if (!offered) {
@@ -83,7 +84,7 @@ export function FirstHome({ client, launch, manual, offered }: {
       if (found.kind !== "read") return
       const programs = found.found.flatMap((one) => one.kind === "found" ? [{ adapter: one.adapter, called: one.called }] : [])
       if (programs.length === 0) return setSearch({ kind: "missing" })
-      if (programs.length === 1) return start(programs[0]!)
+      if (programs.length === 1 && met.current) return start(programs[0]!)
       setSearch({ kind: "choose", programs })
     }
     void find().catch((error: unknown) => {
@@ -104,9 +105,13 @@ export function FirstHome({ client, launch, manual, offered }: {
     const program = search.programs.find((one) => one.adapter === adapter)
     if (program) start(program)
   }
+  const meet = () => {
+    met.current = true
+    if (attempt.kind === "discover" && offered && search.kind === "choose" && search.programs.length === 1) start(search.programs[0]!)
+  }
   const again = () => {
     setSearch({ kind: "looking" })
     retry()
   }
-  return <HomeWelcome state={state()} onPick={pick} onRetry={again} onManual={manual} />
+  return <HomeWelcome state={state()} onMet={meet} onPick={pick} onRetry={again} onManual={manual} />
 }
