@@ -250,9 +250,9 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           if (shown === "turned" && !floating && goes(event)) restSide("press")
         }}
       >
-        <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between gap-2 pr-2", HEAD_DOWN[screen], ROOM_START_IN_SIDE)}>
+        <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between pr-2", peek === "in" ? "gap-0" : "gap-2", HEAD_DOWN[screen], ROOM_START_IN_SIDE)}>
           <div className="min-w-0 text-accent-text">{held(props.children.filter(isMark))}</div>
-          <div data-side-hide="" className="flex flex-none items-center gap-3">
+          <div data-side-hide="" className={cx("flex flex-none items-center", peek === "in" ? "gap-1" : "gap-3")}>
             {mobile ? <GlyphPress glyph="x" words={HIDE} keys={null} look="square" current={false} disabled={false} onPress={() => turnSide("press")} /> : null}
             {!mobile && screen === "window" ? <GlyphPress glyph="tree" words={peek === "in" ? PIN : COLLAPSE} keys={SIDEBAR_KEY} look="square" current={false} disabled={false} onPress={collapse} /> : null}
             {!mobile && screen === "touch" ? <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} /> : null}

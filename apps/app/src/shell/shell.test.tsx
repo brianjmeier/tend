@@ -267,6 +267,18 @@ describe("the frame's top strip in the desktop window", () => {
     expect([sideOf(), ...floatsWhole(), document.querySelector("[data-side-edge]") !== null, document.querySelector("[data-side-dim]") !== null]).toEqual(["turned", true, true, true, true, true, false])
   })
 
+  test("the floating Mac sidebar leaves room for the sprout and the rest of Tend beside all three controls", async () => {
+    const { peeked } = await folding(MAC.width)
+    pressedNow(COLLAPSE)
+    await peeked()
+    const head = sideNav().querySelector<HTMLElement>("[data-side-head]")!
+    const controls = head.querySelector<HTMLElement>("[data-side-hide]")!
+    expect(controls.querySelectorAll("button")).toHaveLength(3)
+    expect(head.querySelector("[data-wordmark] .sr-only")?.textContent).toBe("Tend")
+    expect(head.classList.contains("gap-0")).toBe(true)
+    expect(controls.classList.contains("gap-1")).toBe(true)
+  })
+
   test("pinning the sidebar that came in keeps it where it stands and gives the board its open room in one step, with nothing gliding under it, and a key turns the sidebar without moving anything", async () => {
     const { peeked } = await folding(MAC.width)
     await press(COLLAPSE)
