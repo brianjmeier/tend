@@ -9,29 +9,25 @@ He doesn’t trust anyone else to take care of them, so he clones himself.
 
 The clone, of course, feels exactly the same way.
 
-By breakfast, six Tendies have watered the same tomato plant.
+Before long, you call out “Tendy!” and they all turn around.
 
-So Tendy gives everyone a name and a **role**. Tendies are
-**coding agents**, after all. Moss, the Builder, writes a little program
-to water the plant once a day. Clover, the Reviewer, reads it twice.
+That’s how Sprig, Moss, and Fern got their names.
 
-> “Once a day per plant, or once a day per Tendy?”
+Every Tendy is an **agent**. Each has a **role**, a Garden of their own,
+and the same bright idea about how to get more help.
 
-“Ah,” says Moss.
+“How am I supposed to keep track of all of you?”
 
-Clover’s notes go straight to Moss. The fix goes straight back to Clover.
-That’s how work [**flows**](https://tend.brianmeier.dev/docs/flows.html)
-in this Garden. Tendy gets to finish his breakfast.
+Tendy shows you the **Board**. Every Garden has one. It’s where the
+Tendies show you their work and you can leave a note right on it.
 
-Every Garden has a **Board** where you and the Tendies can follow the
-work. Back at Home, you can see the new watering schedule and Clover’s
-approval.
+You can also see how the work [**flows**](https://tend.brianmeier.dev/docs/flows.html)
+between them. When Sprig finishes a draft, it goes straight to Moss for
+review. If Moss has notes, they go straight back to Sprig.
 
-Then it starts to rain.
+Then you hear someone calling *your* name.
 
-Press <kbd>T</kbd> to jump to Moss’s question for you.
-
-> “Does that count?”
+It’s Fern.
 
 ## Try Tend
 
@@ -46,10 +42,11 @@ Press <kbd>T</kbd> to jump to Moss’s question for you.
   </picture>
 </a>
 
-In the [practice garden](https://tend.brianmeier.dev/), Fern has a
-different question. Should the code go in while Moss is still writing
-the error message? Choose **Wait** to leave the pull request open, then
-**Try again** and **Now** to watch Fern merge it. Only the example changes.
+In [Plotmate, the practice garden](https://tend.brianmeier.dev/), the
+Tendies are working on a software release. Fern wants to know whether
+to merge the code while Moss is still writing the error message.
+Choose **Wait** to leave the pull request open, then **Try again** and
+**Now** to watch Fern merge it. Only the example changes.
 
 ## Run it locally
 
@@ -82,9 +79,9 @@ any Tendy’s board to see its work, comment on a drawing, or answer it
 directly.
 
 A role gives a Tendy its tools and rules. A **flow** is how work moves
-between Tendies. The [review toolkit](toolkits/review-loop) handles the
-handoffs between Moss and Clover. You can write a different flow for
-your own garden.
+between Tendies. You choose what each garden is for and how the Tendies
+work together. The [review toolkit](toolkits/review-loop) shows how to
+write a flow for code review.
 
 The [Greeter role](tests/own/roles/greeter.ts) and its
 [Greeting toolkit](tests/own/README.md#greeting-the-smallest-toolkit)
