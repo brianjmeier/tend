@@ -1,3 +1,7 @@
+import type { NativeMcps } from "./mcp"
+import { claudeMcps } from "./claude-code/mcp"
+import { openCodeMcps } from "./opencode/mcp"
+import { piMcps } from "./pi/mcp"
 import type { ProgramFound, ProgramName } from "../../protocol/src/index"
 import type { Files, World } from "../../world/src/index"
 import { claudeCode } from "./claude-code/index"
@@ -19,6 +23,7 @@ import * as piHook from "./pi/hook"
 export type Made = { readonly world: World; readonly homes: string; readonly spent: SpentSigns }
 
 export type Adapter = {
+  readonly mcps: NativeMcps
   make(made: Made, entry: ProgramEntry): Program
   readonly door: HookDoor
   readonly command: string
@@ -32,6 +37,7 @@ export const ADAPTERS: Adapters = {
   "claude-code": {
     make: ({ world, homes, spent }, entry) => claudeCode(world, { name: entry.name, executable: entry.executable, homes, spent }),
     door: { call: claudeCodeHook.hookCall, answer: claudeCodeHook.hookAnswer, blocked: claudeCodeHook.hookBlocked },
+    mcps: claudeMcps,
     command: "claude",
     called: CLAUDE_CODE,
     takes: CLAUDE_CODE_TAKES,
@@ -39,6 +45,7 @@ export const ADAPTERS: Adapters = {
   pi: {
     make: ({ world, homes, spent }, entry) => pi(world, { name: entry.name, executable: entry.executable, homes, spent }),
     door: { call: piHook.hookCall, answer: piHook.hookAnswer, blocked: piHook.hookBlocked },
+    mcps: piMcps,
     command: "pi",
     called: PI,
     takes: PI_TAKES,
@@ -46,6 +53,7 @@ export const ADAPTERS: Adapters = {
   opencode: {
     make: ({ world }, entry) => opencode(world, { name: entry.name, executable: entry.executable }),
     door: { call: opencodeHook.hookCall, answer: opencodeHook.hookAnswer, blocked: opencodeHook.hookBlocked },
+    mcps: openCodeMcps,
     command: "opencode",
     called: OPENCODE,
     takes: OPENCODE_TAKES,

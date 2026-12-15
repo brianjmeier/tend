@@ -48,6 +48,7 @@ const listing = (world: World, programs: readonly Program[], listed: readonly Pr
     for await (const event of running.events()) seen.push(event)
   }
   const kept = runs({
+    withoutMcp: async () => [],
     world,
     adapters: fakeAdapters((entry) => programs.find((one) => one.name === entry.name)!),
     here: { machine: HERE, words: (one) => one, called: (kind) => ADAPTERS[kind].called },
@@ -415,7 +416,7 @@ describe("runs", () => {
     let listed: readonly ProgramEntry[] = [fakeEntry(program, HERE)]
     const owed: Owed[] = []
     const runtime = createDaemonRuntime()
-    const kept = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: HERE, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => listed, spent: () => [], scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: HELPER, opened: (_tendy, _run, running) => {
+    const kept = runs({ withoutMcp: async () => [], world: fake.world, adapters: fakeAdapters(() => program), here: { machine: HERE, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => listed, spent: () => [], scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: HELPER, opened: (_tendy, _run, running) => {
       void (async () => {
         for await (const event of running.events()) void event
       })()
@@ -701,7 +702,7 @@ describe("runs", () => {
       },
     }
     const runtime = createDaemonRuntime()
-    const kept = runs({ world, adapters: fakeAdapters(() => sleeper), here: { machine: HERE, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [fakeEntry(sleeper, HERE)], spent: () => [], scope: runtime.scope("runs"), report: () => {}, under, socket: installUnder(under).socket, helper: HELPER, opened: (_tendy, _run, running) => {
+    const kept = runs({ withoutMcp: async () => [], world, adapters: fakeAdapters(() => sleeper), here: { machine: HERE, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [fakeEntry(sleeper, HERE)], spent: () => [], scope: runtime.scope("runs"), report: () => {}, under, socket: installUnder(under).socket, helper: HELPER, opened: (_tendy, _run, running) => {
       void (async () => {
         for await (const event of running.events()) void event
       })()

@@ -21,6 +21,7 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   hook: HOOK,
   resume: null,
   server: "tend_0123456789abcdef",
+  withoutMcp: [],
   programTools: "all",
   ...change,
 })
@@ -41,7 +42,7 @@ describe("a launch's argument list", () => {
       "--permission-prompt-tool",
       "stdio",
       "--settings",
-      gateSettings(SERVER, HOOK, "/runs/run-1", []),
+      gateSettings(SERVER, HOOK, "/runs/run-1", [], []),
       "--dangerously-skip-permissions",
     ])
   })
@@ -71,7 +72,7 @@ describe("a launch's argument list", () => {
   test("turns off the .mcp.json servers the person has not approved in the settings that carry the hook, and no other server", () => {
     const args = launchArgs(plan({}), SERVER, ["probe", "shared-db"])
     expect(flag(args, "--settings").map((settings) => JSON.parse(settings).disabledMcpjsonServers)).toEqual([["probe", "shared-db"]])
-    expect(args.filter((arg) => arg.includes("probe"))).toEqual([gateSettings(SERVER, HOOK, "/runs/run-1", ["probe", "shared-db"])])
+    expect(args.filter((arg) => arg.includes("probe"))).toEqual([gateSettings(SERVER, HOOK, "/runs/run-1", ["probe", "shared-db"], [])])
   })
 
   test("skips Claude Code's own permission prompts only with the hook in place", () => {
@@ -82,7 +83,7 @@ describe("a launch's argument list", () => {
 })
 
 describe("the hook a launch names", () => {
-  const settings = JSON.parse(gateSettings(SERVER, HOOK, "/runs/run-1", [])) as { hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] } }
+  const settings = JSON.parse(gateSettings(SERVER, HOOK, "/runs/run-1", [], [])) as { hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] } }
 
   test("says hooks stay on, so a repository's own settings cannot switch the gate off", () => {
     expect((settings as { disableAllHooks?: unknown }).disableAllHooks).toBe(false)
@@ -101,7 +102,7 @@ describe("the hook a launch names", () => {
     await world.files.createDirAll(run)
     try {
       const ran = async (folder: string): Promise<readonly [string, string]> => {
-        const [entry] = (JSON.parse(gateSettings(SERVER, { command: "/bin/sh", args: ["-c", 'printf "%s|" "$(pwd -P)"; cat'], env: {} }, folder, [])) as { hooks: { PreToolUse: { hooks: { command: string; args: string[] }[] }[] } }).hooks.PreToolUse[0]!.hooks
+        const [entry] = (JSON.parse(gateSettings(SERVER, { command: "/bin/sh", args: ["-c", 'printf "%s|" "$(pwd -P)"; cat'], env: {} }, folder, [], [])) as { hooks: { PreToolUse: { hooks: { command: string; args: string[] }[] }[] } }).hooks.PreToolUse[0]!.hooks
         const out = await world.processes.run({ program: entry!.command, args: entry!.args, cwd: "/", env: [["PATH", "/usr/bin:/bin"]], stdin: new TextEncoder().encode("the call") }, null)
         return [out.exit.kind === "code" ? String(out.exit.code) : out.exit.kind, new TextDecoder().decode(out.stdout)]
       }
@@ -199,4 +200,13 @@ describe("a plan the adapter refuses", () => {
     expect(refusal(can, plan({ mcp: { ...plan({}).mcp, command: "bun" } }))?.kind).toBe("invalid")
     expect(refusal(can, plan({}))).toBeNull()
   })
+})
+
+test("Claude Code blocks the approved host for this launch, including plugin servers, while keeping the hook and project approvals", () => {
+  const args = launchArgs(plan({ withoutMcp: [{ name: "plugin:kit:alias", host: "notes.example", source: "plugin" }] }), SERVER, ["other"])
+  const settings = JSON.parse(flag(args, "--settings")[0]!)
+  expect(settings.disabledMcpjsonServers).toEqual(["other"])
+  expect(settings.hooks.PreToolUse).toHaveLength(1)
+  expect(settings.deniedMcpServers).toEqual([{ serverName: "plugin:kit:alias" }])
+  expect(args).not.toContain("--strict-mcp-config")
 })

@@ -10,6 +10,7 @@ import type { Answered, Rpc } from "../rpc"
 import { conversation } from "./running"
 import { fieldsOf, type Fields } from "../fields"
 import { translate } from "./translate"
+import { generationOf, UNKNOWN, VERSION_ARGS } from "./generation"
 import { missing } from "../launch-refusals"
 
 export const OPENCODE = ProgramName.spelled("opencode")
@@ -88,7 +89,13 @@ export const opencode = (world: World, options: OpencodeOptions): Program => ({
     const admission = admitted(plan)
     if (admission.kind !== "admitted") return admission
     const daemon = world.env.vars()
-    const env = launchEnv(plan, daemon)
+    let generation = UNKNOWN
+    if (plan.withoutMcp.length > 0) {
+      const version = await world.processes.run({ program: options.executable, args: VERSION_ARGS, cwd: plan.cwd, env: onDaemon(daemon), stdin: new Uint8Array() }, signal)
+      if (version.exit.kind === "code" && version.exit.code === 0) generation = generationOf(new TextDecoder().decode(version.stdout))
+      if (generation.major === null) return missing("OpenCode did not identify its version. Tend could not turn off its duplicate MCP connection.")
+    }
+    const env = launchEnv(plan, daemon, generation)
     if (env.kind !== "env") return env
     const server = plan.server
     const written = await prepared(world, plan, server)

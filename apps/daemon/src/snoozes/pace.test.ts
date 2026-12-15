@@ -101,7 +101,7 @@ const bench = (atOnce: AtOnce, count: number, parts: BenchParts): Bench => {
   }
   const open = async (tendy: TendyId): Promise<Conversation> => {
     const made = program(tendy)
-    const launch = await made.launch({ cwd: "/work", folder: `/tend/runs/${tendy}`, guidance: { items: [] }, skills: [], route: ON_FAKE, mcp: { command: "/opt/tend/helper", args: ["mcp"], env: {} }, hook: null, resume: null, server: "tend_0123456789abcdef", programTools: "all" }, life.signal)
+    const launch = await made.launch({ withoutMcp: [], cwd: "/work", folder: `/tend/runs/${tendy}`, guidance: { items: [] }, skills: [], route: ON_FAKE, mcp: { command: "/opt/tend/helper", args: ["mcp"], env: {} }, hook: null, resume: null, server: "tend_0123456789abcdef", programTools: "all" }, life.signal)
     if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
     const conversation = kept.open(tendy, launch.running, made.can(), FOUR_IMAGES, ON_FAKE)
     await settle()

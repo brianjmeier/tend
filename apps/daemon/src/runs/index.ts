@@ -1,3 +1,5 @@
+import { accountHome } from "../../../../packages/programs/src/home"
+import type { McpPlace } from "../../../../packages/programs/src/mcp"
 import type { Hand, ProgramName, ProgramTools, Skill, TendyId } from "../../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import type { SpentSign } from "../../../../packages/programs/src/spent"
@@ -14,6 +16,7 @@ import type { HandOffWhy } from "../turns/index"
 export type Helper = { readonly command: string; readonly args: readonly string[] }
 
 export type RunsOptions = {
+  readonly withoutMcp: (tendy: TendyId, kind: Program["kind"], place: McpPlace) => Promise<LaunchPlan["withoutMcp"]>
   readonly world: World
   readonly adapters: Adapters
   readonly here: Here
@@ -158,8 +161,12 @@ export const runs = (options: RunsOptions): Runs => {
   const serverOf = (going: Continuing): string => (going.kind === "continue" && going.server !== null ? going.server : serverName(world.random))
 
   const planFor = async (run: RunId, launching: Launching, programTools: ProgramTools, token: string, program: Program, resume: LaunchPlan["resume"], server: string): Promise<LaunchPlan> => {
+    const cwd = await workIn(launching.tendy, launching.worktree)
+    const { credential } = launching.route
+    const account = credential.kind === "home" ? accountHome(`${under}/homes`, program.name, credential.name) : null
     return {
-      cwd: await workIn(launching.tendy, launching.worktree),
+      cwd,
+      withoutMcp: await options.withoutMcp(launching.tendy, program.kind, { cwd, account }),
       folder: await folderOf(run),
       guidance: launchGuidance(launching, programTools),
       skills: programTools === "none" ? [] : launching.skills,

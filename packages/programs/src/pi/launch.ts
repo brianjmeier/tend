@@ -157,6 +157,26 @@ const cleared = async (world: World, folder: string): Promise<LaunchRefusal | nu
   }
 }
 
+const mcpExtension = (plan: LaunchPlan): string => `
+import { createMcpExtension, getAgentDir, getPackageDir } from "@earendil-works/pi-coding-agent"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+
+const off = new Set(${JSON.stringify([...new Set(plan.withoutMcp.map((server) => server.host))])})
+const allowed = ({ config }) => !config.url || !URL.canParse(config.url) || !off.has(new URL(config.url).host)
+
+export default async function(pi) {
+  const module = pathToFileURL(join(getPackageDir(), "dist/extensions/mcp/config.js"))
+  const { loadMcpConfig } = await import(module.href)
+  return createMcpExtension({
+    loadConfig(ctx) {
+      const config = loadMcpConfig({ agentDir: getAgentDir(), cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() })
+      return { ...config, servers: config.servers.filter(allowed) }
+    }
+  })({ ...pi, getMcpServers: () => pi.getMcpServers().filter(allowed) })
+}
+`
+
 export const prepare = async (world: World, plan: LaunchPlan, hook: Hook, server: string, homes: string): Promise<Prepared | LaunchRefusal> => {
   const home = await prepareHome(HOME, plan.route.program, plan.route.credential, homes, world)
   if (home.kind === "missing" || home.kind === "invalid") return home
@@ -174,6 +194,10 @@ export const prepare = async (world: World, plan: LaunchPlan, hook: Hook, server
     skills.push(folder)
   }
   const conversation = plan.resume?.kind === "continue" ? plan.resume.token : world.ids.mint()
+  if (plan.withoutMcp.length > 0) {
+    const failed = await written(world, `${plan.folder}/mcp.mjs`, mcpExtension(plan))
+    if (failed !== null) return failed
+  }
   return { kind: "prepared", addOn: extension, guidance, skills, conversation, home: home.kind === "home" ? [[home.home.variable, home.home.path]] : [] }
 }
 
@@ -182,6 +206,7 @@ export const launchArgs = (plan: LaunchPlan, server: string, prepared: Prepared)
   "rpc",
   "--extension",
   prepared.addOn,
+  ...(plan.withoutMcp.length === 0 ? [] : ["--extension", `${plan.folder}/mcp.mjs`]),
   ...(plan.programTools === "none" ? HOLDING_NONE : []),
   ...prepared.skills.flatMap((folder) => ["--skill", folder]),
   ...(plan.route.model === null ? [] : ["--model", plan.route.model]),

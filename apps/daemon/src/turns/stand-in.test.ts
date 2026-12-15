@@ -57,6 +57,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       hook: { command: "/nonexistent/tend-helper", args: ["hook"], env: {} },
       resume: null,
       server: "tend_0123456789abcdef",
+      withoutMcp: [],
       programTools: "all",
     }
     await world.files.createDirAll(plan.cwd)

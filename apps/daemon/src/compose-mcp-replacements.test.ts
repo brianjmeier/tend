@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { BEAT_MS } from "./loader/index"
-import { answerCard, cleanupScratch, homeOf, lastToken, mcpListed, mcpTools, NOTES_SERVER, proxyingDaemon, REGISTERED, rowsOf, rpcAnswer, sayOf, scratch, send, serversWritten, signedIn, startUnder, until, type Proxying } from "./test-support/compose-harness"
+import { answerCard, cleanupScratch, homeOf, lastToken, mcpListed, mcpTools, NOTES_SERVER, proxyingDaemon, REGISTERED, rowsOf, rpc, rpcAnswer, sayOf, scratch, send, serversWritten, signedIn, startUnder, until, type Proxying } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -106,6 +106,112 @@ test("only a configured server activates its toolkit's skills, and its pinned na
     expect((await mcpTools(daemon, token)).filter((tool) => tool.startsWith("notes_"))).toEqual(["notes_recent", "notes_run_query", "notes_list_boards"])
     const pinned = await send(daemon, "POST", "/v1/mcp", token, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "notes_list_boards", arguments: {} } })
     expect(pinned.body).toMatchObject({ result: { content: [{ type: "text", text: "no boards" }] } })
+  } finally {
+    await daemon.stop()
+  }
+})
+
+test("a second Tend MCP server with the same host cannot disturb the first one's sign-in", async () => {
+  const daemon = await proxyingDaemon("yolo", REGISTERED)
+  try {
+    const first = NOTES_SERVER([])
+    await serversWritten(daemon, [first])
+    await signedIn(daemon)
+    const credentials = [...daemon.kept]
+    const answer = await serversWritten(daemon, [first, { name: "copy", url: "https://NOTES.example:443/v2", pinned: [] }])
+    expect(answer).toMatchObject({ kind: "refused", refusal: { why: expect.stringContaining("notes and copy both use notes.example") } })
+    expect([...daemon.kept]).toEqual(credentials)
+    expect(await rpcAnswer(daemon, "mcpProxy.list", daemon.app, { machine: "local" })).toMatchObject([{ name: "notes", signedIn: true }])
+  } finally {
+    await daemon.stop()
+  }
+})
+
+test("a matching program connection raises one standalone notice, only approval switches it off on later Tend launches, and removing the Tend server restores it", async () => {
+  const daemon = await proxyingDaemon("yolo", REGISTERED)
+  try {
+    const home = await homeOf(daemon)
+    const row = () => rpcAnswer(daemon, "settings.listHere", daemon.app, {}).then((items) => items.find((item) => item.setting.id === "mcpProxy.offInPrograms")?.setting.value)
+    const asks = () => rpcAnswer(daemon, "asks.list", daemon.app, {}).then((items) => items.filter((ask) => ask.askedBy === "reminder"))
+    const launch = async () => {
+      await startUnder(daemon, "prober", home)
+      return daemon.program.launches().at(-1)?.withoutMcp
+    }
+    const profile = JSON.stringify({ mcpServers: { alias: { type: "http", url: "https://notes.example/own?key=private", headers: { Authorization: "hidden" } }, notes: { url: "https://other.example" } } })
+    await writeFile(`${daemon.profile}/.claude.json`, profile)
+    await serversWritten(daemon, [NOTES_SERVER([])])
+    const warnings = await until(asks, (seen) => seen.length > 0)
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]?.questions[0]?.question).toContain("Claude Code")
+    expect(warnings[0]?.questions[0]?.question).toContain("notes.example")
+    expect(JSON.stringify(warnings)).not.toMatch(/private|hidden/)
+    expect(await row()).toEqual([])
+    expect(await launch()).toEqual([])
+    const warning = warnings[0]!
+    const picked = await rpcAnswer(daemon, "asks.answer", daemon.app, { ask: warning.id, version: warning.version, replies: [{ kind: "picked", labels: ["Use Tend only"], words: "" }] })
+    expect(picked.ask).toBe(warning.id)
+    expect(await row()).toEqual([{ program: "claude-code", host: "notes.example" }])
+    expect(await launch()).toEqual([{ name: "alias", host: "notes.example", source: "user" }])
+    expect(await asks()).toHaveLength(0)
+    await serversWritten(daemon, [])
+    expect(await launch()).toEqual([])
+    expect(await readFile(`${daemon.profile}/.claude.json`, "utf8")).toEqual(profile)
+  } finally {
+    await daemon.stop()
+  }
+})
+
+test("an obsolete MCP notice cannot change a program and keeping both connections writes no setting", async () => {
+  const daemon = await proxyingDaemon("yolo", REGISTERED)
+  try {
+    const home = await homeOf(daemon)
+    const file = `${daemon.profile}/.claude.json`
+    const configure = (host: string) => writeFile(file, JSON.stringify({ mcpServers: { alias: { url: `https://${host}/mcp` } } }))
+    const notices = () => rpcAnswer(daemon, "asks.list", daemon.app, {}).then((items) => items.filter((ask) => ask.askedBy === "reminder"))
+    const choose = (ask: { id: string; version: number }, label: string) => rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: [label], words: "" }] })
+    await configure("notes.example")
+    await serversWritten(daemon, [NOTES_SERVER([])])
+    const [stale] = await until(notices, (seen) => seen.length === 1)
+    await configure("elsewhere.example")
+    expect((await choose(stale!, "Use Tend only")).status).not.toBe(200)
+    expect(await until(notices, (seen) => seen.length === 0)).toEqual([])
+    await configure("notes.example")
+    await startUnder(daemon, "prober", home)
+    const [current] = await until(notices, (seen) => seen.length === 1)
+    expect((await choose(current!, "Keep both")).status).toBe(200)
+    await startUnder(daemon, "prober", home)
+    expect(daemon.program.launches().at(-1)?.withoutMcp).toEqual([])
+    expect(await notices()).toEqual([])
+    const list = await rpcAnswer(daemon, "settings.listHere", daemon.app, {})
+    expect(list.find((item) => item.setting.id === "mcpProxy.offInPrograms")?.chosen).toBe(false)
+  } finally {
+    await daemon.stop()
+  }
+})
+
+test("adding a Tend server checks active project connections and one stale warning leaves another project alone", async () => {
+  const daemon = await proxyingDaemon("yolo", REGISTERED)
+  try {
+    const home = await homeOf(daemon)
+    await writeFile(`${daemon.profile}/settings.json`, JSON.stringify({ enableAllProjectMcpServers: true }))
+    const project = async (host: string) => {
+      await startUnder(daemon, "prober", home)
+      const file = `${daemon.program.launches().at(-1)!.cwd}/.mcp.json`
+      await writeFile(file, JSON.stringify({ mcpServers: { alias: { type: "http", url: `https://${host}/mcp` } } }))
+      return file
+    }
+    const first = await project("notes.example")
+    await project("calendar.example")
+    const notices = () => rpcAnswer(daemon, "asks.list", daemon.app, {}).then((items) => items.filter((ask) => ask.askedBy === "reminder"))
+    await serversWritten(daemon, [NOTES_SERVER([]), { name: "calendar", url: "https://calendar.example/mcp", pinned: [] }])
+    const warnings = await until(notices, (items) => items.length === 2)
+    expect(warnings).toHaveLength(2)
+    const old = warnings.find((one) => one.questions[0]?.question.includes("notes.example"))!
+    const calendar = warnings.find((one) => one !== old)!
+    await writeFile(first, "{}")
+    const refused = await rpc(daemon, "asks.answer", daemon.app, { ask: old.id, version: old.version, replies: [{ kind: "picked", labels: ["Use Tend only"], words: "" }] })
+    expect(refused.status).not.toBe(200)
+    expect((await until(notices, (seen) => seen.length === 1)).map((one) => one.id)).toEqual([calendar.id])
   } finally {
     await daemon.stop()
   }

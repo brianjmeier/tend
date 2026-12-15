@@ -35,6 +35,7 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   hook: HOOK,
   resume: null,
   server: "tend_0123456789abcdef",
+  withoutMcp: [],
   programTools: "all",
   ...change,
 })
@@ -716,4 +717,20 @@ describe("Pi's facts", () => {
     await until(bench, "turn-ended")
     expect(await anyWritten(bench)).toEqual({ type: STATS_COMMAND, id: "tend-stats-2" })
   })
+})
+
+test("Pi filters approved hosts in the process without copying the profile or its credentials", async () => {
+  const w = fake()
+  const file = "/Users/ana/.pi/agent/mcp.json"
+  const original = JSON.stringify({ mcpServers: { alias: { url: "https://notes.example/mcp", headers: { token: "private" } }, other: { command: "other" } } })
+  await w.files.writePrivate(file, new TextEncoder().encode(original))
+  const { env, args } = await launchedOn(w, plan({ withoutMcp: [{ host: "notes.example", name: "alias", source: "user" }] }))
+  const read = async (file: string) => new TextDecoder().decode(await w.files.read(file))
+  expect(env.PI_CODING_AGENT_DIR).toBeUndefined()
+  expect(flag(args, "--extension")).toEqual(["/runs/run-1/tend.ts", "/runs/run-1/mcp.mjs"])
+  const source = await read("/runs/run-1/mcp.mjs")
+  expect(source).toContain("notes.example")
+  expect(source).not.toContain("private")
+  expect(source).toContain("ctx.isProjectTrusted()")
+  expect(await read(file)).toBe(original)
 })

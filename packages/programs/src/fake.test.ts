@@ -46,6 +46,7 @@ const plan = (withHook: Hook | null): LaunchPlan => ({
   hook: withHook,
   resume: null,
   server: "tend_0123456789abcdef",
+  withoutMcp: [],
   programTools: "all",
 })
 

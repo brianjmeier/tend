@@ -115,6 +115,7 @@ const lane = async (scenario: Scenario, executable: string): Promise<number> => 
     hook: helper("/bin/sh", ["-c", gate, "hook"]),
     resume,
     server: "tend_0123456789abcdef",
+    withoutMcp: [],
     programTools: "all",
   })
 

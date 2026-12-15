@@ -41,6 +41,7 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   hook: HOOK,
   resume: null,
   server: "tend_0123456789abcdef",
+  withoutMcp: [],
   programTools: "all",
   ...change,
 })
@@ -871,3 +872,21 @@ for (const [version, agentVersion] of [["1", "1.18.31"], ["2", "2.4.2"]] as cons
     base,
   }))
 }
+
+const filteredLaunch = async (w: FakeWorld, version: string) => {
+  w.processes.scriptArgs(EXECUTABLE, ["--version"], { kind: "ends", output: said(version) })
+  return launchedOn(w, plan({ withoutMcp: [{ name: "alias", host: "notes.example", source: "user" }] }))
+}
+
+test("OpenCode 1.x keeps its existing inline servers beside a launch-only disabled entry", async () => {
+  const w = fake({ mcp: { other: { type: "remote", url: "https://other.example" } } })
+  const bench = await filteredLaunch(w, "1.18.32")
+  expect(configOf(bench).mcp).toEqual({ alias: { enabled: false }, other: { type: "remote", url: "https://other.example" } })
+})
+
+test("OpenCode receives the approved host in its private layer, keeping unrelated inline servers", async () => {
+  const w = fake()
+  w.env.set("OPENCODE_CONFIG_CONTENT", JSON.stringify({ mcp: { servers: { other: { type: "remote", url: "https://other.example" } } } }))
+  const bench = await filteredLaunch(w, "opencode v2.5.1")
+  expect(configOf(bench).mcp).toEqual({ servers: { alias: { type: "remote", url: "https://notes.example/", disabled: true }, other: { type: "remote", url: "https://other.example" } } })
+})

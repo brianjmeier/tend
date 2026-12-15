@@ -2,6 +2,7 @@ import { FileError, type World } from "../../../world/src/index"
 import { renderGuidance, type Hook, type LaunchPlan, type LaunchRefusal, type Takes } from "../index"
 import { fieldsOf, isFields, type Fields } from "../fields"
 import { onDaemon, type Daemon, type Vars } from "../environment"
+import type { Generation } from "./generation"
 import { invalid, missing, placesRefusal } from "../launch-refusals"
 
 export const ACP = "acp"
@@ -65,11 +66,24 @@ const layeredSkills = (plan: LaunchPlan, existing: unknown): Fields => {
   return { skills: { ...skills, paths: [...((skills.paths ?? []) as readonly string[]), skillsFolder(plan)] } }
 }
 
-export const layered = (plan: LaunchPlan, person: Fields): Fields => {
+const mcpLayer = (plan: LaunchPlan, person: Fields, generation: Generation): Fields => {
+  if (plan.withoutMcp.length === 0) return {}
+  const mcp = fieldsOf(person.mcp)
+  if (generation.major === 1) {
+    const disabled = Object.fromEntries(plan.withoutMcp.map(({ name }) => [name, { enabled: false }]))
+    return { mcp: { ...mcp, ...disabled } }
+  }
+  const { servers, ...legacy } = mcp
+  const disabled = Object.fromEntries(plan.withoutMcp.map(({ name, host }) => [name, { type: "remote", url: `https://${host}/`, disabled: true }]))
+  return { mcp: { servers: { ...legacy, ...fieldsOf(servers), ...disabled } } }
+}
+
+export const layered = (plan: LaunchPlan, person: Fields, generation: Generation): Fields => {
   const { permissions: _permissions, ...kept } = person
   const instructions = [...((kept.instructions ?? []) as readonly string[]), guidanceFile(plan)]
   return {
     ...kept,
+    ...mcpLayer(plan, person, generation),
     instructions,
     ...(plan.route.model === null ? {} : { model: plan.route.model }),
     ...layeredSkills(plan, kept.skills),
@@ -82,10 +96,10 @@ export const layered = (plan: LaunchPlan, person: Fields): Fields => {
 
 export type Env = { readonly kind: "env"; readonly env: Vars } | LaunchRefusal
 
-export const launchEnv = (plan: LaunchPlan, daemon: Daemon): Env => {
+export const launchEnv = (plan: LaunchPlan, daemon: Daemon, generation: Generation): Env => {
   const person = personsLayer(daemon[CONFIG] ?? null)
   if (person.kind === "refused") return missing(person.why)
-  return { kind: "env", env: onDaemon(daemon, [[CONFIG, JSON.stringify(layered(plan, person.layer))]]) }
+  return { kind: "env", env: onDaemon(daemon, [[CONFIG, JSON.stringify(layered(plan, person.layer, generation))]]) }
 }
 
 export const hookEnv = (hook: Hook, daemon: Daemon): Vars => onDaemon(daemon, Object.entries(hook.env))

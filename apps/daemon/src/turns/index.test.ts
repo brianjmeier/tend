@@ -51,6 +51,7 @@ const plan = (n: number, can: Capabilities): LaunchPlan => ({
   hook: gated(can) ? { command: HELPER, args: ["hook"], env: {} } : null,
   resume: null,
   server: "tend_0123456789abcdef",
+  withoutMcp: [],
   programTools: "all",
 })
 

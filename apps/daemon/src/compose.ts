@@ -88,6 +88,7 @@ import { firstHome } from "./settings/first-home"
 import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
 import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
+import { OFF_IN_PROGRAMS, PROGRAM_MCP_SETTING, programMcps } from "./mcp-proxy/programs"
 import { holdingWithServers, redefining } from "./mcp-proxy/redefined"
 import { providedToolkits } from "./registry/provided"
 import { gitReach } from "./git-reach"
@@ -194,6 +195,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   LINKED_SETTING,
   { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, refuses: refusesNothing, critical: null },
   MCP_PROXY_SERVERS_SETTING,
+  PROGRAM_MCP_SETTING,
   CODE_OWN_SETTING,
   ...PHONE_SETTINGS,
   ...OVERLAY_SETTINGS,
@@ -479,6 +481,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const fencedTalks = fenced(talks, updating.fence)
   const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({
+    withoutMcp: (tendy, program, place) => nativeMcps.forLaunch(tendy, program, place),
     world,
     adapters,
     here: programsHere,
@@ -590,7 +593,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       repositoryOf: (garden) => repositoryOf(garden, settings.one(garden, REPOSITORY)),
     }, own)
   }
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.grownAbove(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN, PHONE_ON, PHONE_RELAY, PHONE_RELAY_HERE, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}: ask a Tendy there, such as Home's, to propose it`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  let mcpSettingsChanged = true
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => showing.grownAbove(garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, OFF_IN_PROGRAMS, CODE_OWN, PHONE_ON, PHONE_RELAY, PHONE_RELAY_HERE, OVERLAY_ON, OVERLAY_KEYS], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}: ask a Tendy there, such as Home's, to propose it`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+    mcpSettingsChanged = true
     changes.touch()
     catalogued?.heard()
   }, report })
@@ -652,6 +657,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return snoozeRoleOf(home === null ? null : settings.read(home, SNOOZE_ROLE))
   }, fyi: (to, body) => letters.fyi(TEND_HAND, to, body, null), mail: toldByTend, own: (what, work) => ownTask(runtime.scope("runs"), what, report, work), proposed: (tendy) => proposals.later(tendy), report })
   const offers = toolkitOffers({ pick: (garden, toolkit, call) => running.pickOffered(garden, toolkit, call), alive: (tendy) => getTendy(roster.roster(), tendy) !== null, changed: (tendy) => proposals.changed(tendy) })
+  const nativeMcps = programMcps({ world, machine, adapters, settings, programs: listedHere, servers: mcpProxyServersHere })
+  lookup.watch((current) => {
+    nativeMcps.observed(current, mcpSettingsChanged)
+    mcpSettingsChanged = false
+  }, life.signal)
   const proposals = openProposals({
     sources: [deletionsProposed(roster), namesProposed(roster), snoozing.proposals, (tendy) => changing.choices(tendy), regionsProposed(layouts, gardensHere), offers.source],
     asks: () => asking,
@@ -692,7 +702,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     wakes: (tendy) => snoozing.wakes(tendy),
     touched: changes.touch,
     pick: (tendy, toolkit, call) => running.pickOffered(tendy, toolkit, call),
-    inName: { proposal: proposals, safety: refusedHeld, reminder: personal.reminders(refusedHeld) },
+    inName: { proposal: proposals, safety: refusedHeld, reminder: nativeMcps.reminders(personal.reminders(refusedHeld)) },
     report,
     life: life.signal,
   })
@@ -1612,6 +1622,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }, signal))
   await asks.resume()
   await proposals.resume()
+  ownTask(runtime.scope("serve"), "checking for duplicate MCP connections", report, (signal) => eachChange(nativeMcps.changes, () =>
+    nativeMcps.reconcile(asks).catch((error: unknown) => report("checking MCP connections", error)), signal))
   ownTask(runtime.scope("serve"), "following refused personal code", report, (signal) => eachChange(changes, () =>
     personal.reconcile(asks).catch((error: unknown) => report("checking personal code for this notice", error)), signal))
   await steps.next("the revive")
