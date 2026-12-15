@@ -192,13 +192,14 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     expect(whyOf(await g.tendOf(check.reviewer).call(VIEW, {}))).toBe("safety-reviewer does not pick pr.view")
   })
 
-  test("the reviewer holds the garden toolkit as every role does, and its own rule refuses each of its nineteen tools: it answers checks and runs nothing else", async () => {
+  test("the reviewer holds the garden toolkit as every role does, and its own rule refuses each of its tools: it answers checks and runs nothing else", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, LEFT_OPEN)
     const check = await held(g, () => tend.call("pr.requestReview", { reviewers: ["someone"] }))
     const own = g.tendOf(check.reviewer)
     const calls: readonly [string, Json][] = [
       ["garden.about", { word: "you" }],
+      ["garden.source", { path: "", find: "test", from: 1 }],
       ["garden.start", { role: "builder", parent: actsFor(own.caller), name: "Build the shelf", brief: "build the shelf", machine: null, route: null, repository: null, once: null }],
       ["garden.startOnce", { role: "builder", parent: actsFor(own.caller), name: "Build the shelf", brief: "build the shelf", machine: null, route: null, repository: null, once: "shelf" }],
       ["garden.fork", { name: "Build the shelf", role: "builder", brief: "build the shelf", place: "inside" }],
@@ -220,7 +221,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     ]
     const answers: string[] = []
     for (const [call, input] of calls) answers.push(whyOf(await own.call(call, input)))
-    expect([[...(g.role(reviewer.id)?.tools ?? [])].filter((call) => call.startsWith("garden.")).length, answers]).toEqual([19, calls.map(([call]) => `safety-rules refused ${call}: ${REVIEWER_RUNS_NOTHING}`)])
+    expect([[...(g.role(reviewer.id)?.tools ?? [])].filter((call) => call.startsWith("garden.")).length, answers]).toEqual([calls.length, calls.map(([call]) => `safety-rules refused ${call}: ${REVIEWER_RUNS_NOTHING}`)])
   })
 
   test("with no HOME, Safety cannot tell where Tend's data folder is: every call a Tendy makes is refused in words naming HOME, a read and one left to a reviewer too, and no reviewer starts", async () => {

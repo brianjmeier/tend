@@ -56,7 +56,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "ask",
-    says: "A question only the person can answer. With `messages.ask`, choose `blocks` when the work needs their answer. If you go ahead, choose `assumption` and say what you are doing meanwhile. The person sees it on the board. In a garden they can press `T` to find the nearest Tendy waiting for them, then press it again after answering to find the next one. A `lean` marks your recommendation. Their answer comes back as a message. Check what it changes in work you already did.",
+    says: "A question only the person can answer. With `messages.ask`, choose `blocks` when the work needs their answer. If you go ahead, choose `assumption` and say what you are doing meanwhile. The person sees it on the board. A `lean` marks your recommendation. Their answer comes back as a message. Check what it changes in work you already did.",
   },
   {
     word: "mail",
@@ -113,10 +113,6 @@ export const WORDS: readonly Word[] = [
   {
     word: "machine",
     says: "A Tendy may run on another machine than the person's computer. `garden.machines` lists the linked machines and the repositories each holds. A garden stands on one machine for its life: one started on the wrong machine is ended with `garden.end` and started again on the right one with `garden.start`, its brief restated whole; only Home moves, and only the person moves it. Never hand the person a path or a localhost address of yours: give a file with `files.give`, and open a server you run with `tunnels.tunnel`.",
-  },
-  {
-    word: "phone",
-    says: "A phone pairs with one machine at a time. The phone and that machine’s Tend daemon both connect out to the same relay. Their messages are encrypted end to end, so the relay cannot read them. To reach several machines, pair with the computer that links to the others over SSH. Its daemon combines their board updates. When the person answers on the phone, that daemon handles a local ask itself or forwards the reply over the link to the machine that holds the ask. The Tendy that asked gets the answer.",
   },
   {
     word: "folder",

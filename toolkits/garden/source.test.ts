@@ -1,0 +1,145 @@
+import { describe, expect, test } from "bun:test"
+import { parseCommitId, type CommitId } from "tend"
+import { garden } from "tend/testing"
+
+import { BuildId } from "../../packages/protocol/src/index"
+import gardenToolkit from "./index"
+import { source } from "./source"
+
+const commit = (letter: string): CommitId => {
+  const result = parseCommitId(letter.repeat(40))
+  if (typeof result !== "string") throw new Error(result.text)
+  return result
+}
+
+const SHA = commit("a")
+const url = (id: CommitId) => `https://codeload.github.com/brianjmeier/tend-app/tar.gz/${id}`
+const Archive = (Bun as typeof Bun & { Archive: new (files: Record<string, string>, options: { compress: "gzip" }) => { bytes(): Promise<Uint8Array> } }).Archive
+const LONG_LINE = "x".repeat(500) + "last column"
+const archived = (id: CommitId) => new Archive({
+  [`tend-app-${id}/apps/app/src/open.ts`]: "const ready = true\nexport const view = ready\n",
+  [`tend-app-${id}/apps/daemon/src/open.ts`]: "export const open = true",
+  [`tend-app-${id}/packages/client/src/long.ts`]: Array.from({ length: 150 }, (_, i) => `line ${i + 1}`).join("\n"),
+  [`tend-app-${id}/binary.png`]: "\x00open",
+  [`tend-app-${id}/wide.ts`]: LONG_LINE,
+}, { compress: "gzip" }).bytes()
+
+const planted = () => garden({ toolkits: [gardenToolkit], roles: [] })
+const search = { path: "", find: "ready", from: 1 }
+
+describe("garden.source", () => {
+  test("a role can search and read this machine’s public commit without sharing the search or a credential with GitHub", async () => {
+    const g = planted()
+    g.built({ kind: "commit", commit: SHA })
+    g.world.env.set("GH_TOKEN", "private")
+    g.world.http.respond("GET", url(SHA), { kind: "response", status: 200, headers: [], body: await archived(SHA) })
+    const ask = (path: string, find: string, from: number) => g.tendOf(g.home).call("garden.source", { path, find, from })
+    const path = "apps/app/src/open.ts"
+    expect(await ask("open", "", 1)).toMatchObject({ kind: "done", done: { commit: SHA, files: [path, "apps/daemon/src/open.ts"], next: null } })
+    expect(await ask("binary", "", 1)).toMatchObject({ kind: "done", done: { files: [] } })
+    expect(await ask("", "ready", 1)).toMatchObject({ kind: "done", done: { matches: [{ path, line: 1, text: "const ready = true" }, { path, line: 2, text: "export const view = ready" }] } })
+    expect(await ask(path, "", 2)).toMatchObject({ kind: "done", done: { matches: [{ path, line: 2, text: "export const view = ready" }], next: null } })
+    expect(await ask("wide.ts", "", 1)).toMatchObject({ kind: "done", done: { matches: [{ path: "wide.ts", line: 1, text: LONG_LINE }] } })
+    expect(await ask("../../private", "not public", 1)).toMatchObject({ kind: "done", done: { matches: [] } })
+    const first = await ask("packages/client/src/long.ts", "", 1)
+    if (first.kind !== "done" || typeof first.done.next !== "number") throw new Error("missing next page")
+    const next = await ask("packages/client/src/long.ts", "", first.done.next)
+    if (next.kind !== "done" || !Array.isArray(next.done.matches)) throw new Error("no second page")
+    expect(next.done.matches[0]).toMatchObject({ line: first.done.next, text: `line ${first.done.next}` })
+    expect(g.world.http.sent()).toEqual([{ method: "GET", url: url(SHA), headers: [], socket: null, body: new Uint8Array(), redirects: "answer" }])
+  })
+
+  test("unknown or dirty builds and invalid page numbers never cause an outbound request", async () => {
+    const g = planted()
+    expect(await g.tendOf(g.home).call("garden.source", search)).toMatchObject({ kind: "refused", refusal: { why: expect.stringContaining("commit") } })
+    g.built({ kind: "commit", commit: SHA })
+    const dirty = { ...g.tendOf(g.home), build: BuildId.spelled("1.0.0+abcdef012345-dirty") }
+    expect(await source(dirty, search)).toMatchObject({ kind: "refused", refusal: { why: expect.stringContaining("commit") } })
+    for (const from of [0, -1, 1.5]) expect(await g.tendOf(g.home).call("garden.source", { ...search, from })).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a broad search surfaces different files on the first page even when one file has many hits", async () => {
+    const g = planted()
+    g.built({ kind: "commit", commit: SHA })
+    const body = await new Archive({
+      [`tend-app-${SHA}/a.ts`]: "find me\n".repeat(60),
+      [`tend-app-${SHA}/b.ts`]: "other\nfind me",
+      [`tend-app-${SHA}/c.test.ts`]: "find me too\nfind me again",
+    }, { compress: "gzip" }).bytes()
+    g.world.http.respond("GET", url(SHA), { kind: "response", status: 200, headers: [], body })
+    const read = (from: number) => g.tendOf(g.home).call("garden.source", { path: "", find: "find me", from })
+    const first = await read(1)
+    if (first.kind !== "done" || !Array.isArray(first.done.matches) || typeof first.done.next !== "number") throw new Error("expected multiple pages")
+    expect(first.done.matches.slice(0, 3).map(hit => hit.path)).toEqual(["a.ts", "c.test.ts", "b.ts"])
+    const last = await read(first.done.next)
+    if (last.kind !== "done" || !Array.isArray(last.done.matches)) throw new Error("expected matches")
+    expect(new Set([...first.done.matches, ...last.done.matches].map(hit => `${hit.path}:${hit.line}`)).size).toBe(63)
+  })
+
+  test("concurrent lookups share a download and a new build never reuses the previous source", async () => {
+    const g = planted()
+    for (const id of [SHA, commit("b")]) {
+      g.built({ kind: "commit", commit: id })
+      g.world.http.respond("GET", url(id), { kind: "response", status: 200, headers: [], body: await archived(id) })
+      const tend = g.tendOf(g.home)
+      const results = await Promise.all([source(tend, search), source(tend, { ...search, find: "open" })])
+      for (const result of results) expect(result).toMatchObject({ kind: "done", done: { commit: id } })
+    }
+    expect(g.world.http.sent().map(one => one.url)).toEqual([url(SHA), url(commit("b"))])
+  })
+
+  test("leaving one lookup does not cancel the download another Tendy still needs", async () => {
+    const g = planted()
+    g.built({ kind: "commit", commit: SHA })
+    const tend = g.tendOf(g.home)
+    const first = new AbortController()
+    const sent = Promise.withResolvers<void>()
+    const signals: AbortSignal[] = []
+    const world = { ...tend.world, http: { send: async (_: unknown, signal: AbortSignal | null) => {
+      if (!signal) throw new Error("source requests must be cancellable")
+      signals.push(signal)
+      await sent.promise
+      signal.throwIfAborted()
+      return { kind: "response" as const, status: 200, headers: [], body: await archived(SHA) }
+    } } }
+    const one = source({ ...tend, world, signal: first.signal }, search)
+    const two = source({ ...tend, world }, search)
+    first.abort(new Error("left"))
+    sent.resolve()
+    await expect(one).rejects.toThrow("left")
+    expect(await two).toMatchObject({ kind: "done", done: { commit: SHA } })
+    expect(signals.map(signal => signal.aborted)).toEqual([false])
+  })
+
+  test("the last reader leaving stops the request and a new reader can try again", async () => {
+    const g = planted()
+    g.built({ kind: "commit", commit: SHA })
+    const tend = g.tendOf(g.home)
+    const reader = new AbortController()
+    const signals: AbortSignal[] = []
+    const world = { ...tend.world, http: { send: async (_: unknown, signal: AbortSignal | null) => {
+      if (!signal) throw new Error("source requests must be cancellable")
+      signals.push(signal)
+      if (signals.length === 1) await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }))
+      signal.throwIfAborted()
+      return { kind: "response" as const, status: 200, headers: [], body: await archived(SHA) }
+    } } }
+    const reading = source({ ...tend, world, signal: reader.signal }, search)
+    reader.abort(new Error("left"))
+    await expect(reading).rejects.toThrow("left")
+    expect(signals[0]?.aborted).toBe(true)
+    expect(await source({ ...tend, world }, search)).toMatchObject({ kind: "done" })
+    expect(signals).toHaveLength(2)
+  })
+
+  test("a missing revision, redirect, malformed archive or a different revision never supplies answers or falls back to main", async () => {
+    const g = planted()
+    g.built({ kind: "commit", commit: SHA })
+    for (const [status, body] of [[404, new Uint8Array()], [302, new Uint8Array()], [200, new TextEncoder().encode("corrupt")], [200, await archived(commit("b"))]] as const) {
+      g.world.http.respond("GET", url(SHA), { kind: "response", status, headers: [], body })
+      expect(await g.tendOf(g.home).call("garden.source", search)).toMatchObject({ kind: "refused" })
+    }
+    expect(g.world.http.sent().map(one => one.url)).toEqual(Array(4).fill(url(SHA)))
+  })
+})

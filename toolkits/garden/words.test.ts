@@ -28,10 +28,9 @@ const named = (text: string): readonly string[] => [...text.matchAll(/`([a-z][a-
 const TEXTS = [...WORDS.map((one) => one.says), garden.tools.about.says, PROCEDURES["tendies.start"].tool.says, PROCEDURES["machines.held"].tool.says, garden.tools.peers.says, messages.tools.mail.says]
 
 describe("the texts a Tendy reads about Tend", () => {
-  test("a Tendy can explain what Tend is and how the person finds a pending question", () => {
+  test("the Tend definition covers every agent and the garden it belongs to", () => {
     expect(WORDS.find(({ word }) => word === "Tend")!.says).toContain("directs agents")
     expect(WORDS.find(({ word }) => word === "Tend")!.says).toContain("Tendies under it")
-    expect(WORDS.find(({ word }) => word === "ask")!.says).toContain("press `T`")
   })
 
   test("garden says to name a Tendy one starts for its work, since its garden goes by that name", () => {
@@ -65,7 +64,7 @@ describe("the texts a Tendy reads about Tend", () => {
   })
 
   test("the glossary holds the words a Tendy meets, and none a tool's own description already says", () => {
-    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "snooze", "Backyard", "board", "[tend selection]", "kit", "standing", "result", "memory", "ask", "mail", "brief", "role", "skill", "toolkit", "tool", "listener", "Automations", "settings", "program", "fallback", "fork", "Safety", "machine", "phone", "folder", "person's folder"])
+    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "snooze", "Backyard", "board", "[tend selection]", "kit", "standing", "result", "memory", "ask", "mail", "brief", "role", "skill", "toolkit", "tool", "listener", "Automations", "settings", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
   })
 
   test("garden.about says when to call it and that a tool it names may not be the caller's", () => {
