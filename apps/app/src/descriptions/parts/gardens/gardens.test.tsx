@@ -3,9 +3,10 @@ import { frame, openMenu } from "../../../../test-support/dom"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { AskId, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
+import { AskId, orderRefusal, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
 import { backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../../../packages/view/src/fake"
 import { GARDEN_IN_VIEW } from "../../live"
+import { withPlacing } from "../../../shell/ordering"
 import { portsFor, UNSCRIPTED, drawnWith, windowFactsOn } from "../../../../test-support/descriptions/ports"
 import { windowOf } from "../../window"
 import { drawnLive, drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
@@ -373,10 +374,98 @@ const answered = async (view: View, title: string, words: string, verb: string) 
   })
 }
 
+const more = async (view: View, name: RegExp) => {
+  const row = tree(view).getByRole("treeitem", { name })
+  await act(async () => openMenu(within(row).getByRole("button", { name: /^More: / })))
+}
+
+const placing = (data: ReturnType<typeof fixture>) => {
+  const { view, seen, movedTo } = drawnLive(GARDENS, data)
+  const redraw = () => {
+    const actions = seen.acts.flatMap((one) => ("kind" in one && one.kind === "order" ? [{ ...one, landed: true }] : []))
+    expect(actions).toHaveLength(1)
+    const { tendy, after } = actions[0]!
+    const onRoster = (id: TendyId) => data.tendies.find((one) => one.id === id)!
+    expect(orderRefusal(onRoster(tendy), after === "first" ? "first" : onRoster(after), data.tendies.find((one) => one.parent === null)!.machine)).toBeNull()
+    const settled = withPlacing(data, actions)
+    movedTo(settled, FIXTURE_NOW)
+    return order(view)
+  }
+  return { view, redraw }
+}
+
 test("a drop in a floated band pins the visible slot, even when that slot was already the garden's in the saved order", async () => {
-  const { view, seen } = drawnLive(GARDENS, byNeed("t-reed"))
+  const { view, redraw } = placing(byNeed("t-reed"))
   await dragged(view, /^Linden/, /^Thistle/, TOP)
-  expect(seen.acts).toEqual([{ kind: "order", tendy: at("t-tidal-wren"), after: "first" }])
+  expect(redraw().slice(2, 4)).toEqual(["t-tidal-wren", "t-reed"])
+})
+
+for (const move of ["drag", "menu"]) {
+  test(`${move}: moving a floated caller below a pinned sibling leaves it directly below that sibling`, async () => {
+    const data = byNeed("t-reed")
+    const { view, redraw } = placing({ ...data, tendies: data.tendies.map((one) => one.id === "t-quiet-heron" ? { ...one, sidebar: { ...one.sidebar, pinned: true } } : one) })
+    expect(order(view).slice(2, 6)).toEqual(["t-reed", "t-quiet-heron", "t-tidal-wren", "t-dusk-otter"])
+    if (move === "drag") await dragged(view, /^Thistle/, /^Rowan/, BOTTOM)
+    else {
+      await more(view, /^Thistle/)
+      await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Move down" })))
+    }
+    const after = redraw()
+    expect(after.indexOf("t-reed")).toBe(after.indexOf("t-quiet-heron") + 1)
+  })
+
+  test(`${move}: a remote caller floats without becoming a local placement's predecessor`, async () => {
+    const data = byNeed("t-reed")
+    const { view, redraw } = placing({ ...data, tendies: data.tendies.map((one) => one.id === "t-reed" ? { ...one, machine: "devbox" } : one) })
+    if (move === "drag") await dragged(view, /^Rowan/, /^Willow/, BOTTOM)
+    else {
+      await more(view, /^Rowan/)
+      await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Move down" })))
+    }
+    expect(redraw().slice(2, 6)).toEqual(["t-reed", "t-tidal-wren", "t-dusk-otter", "t-quiet-heron"])
+    await more(view, /^Rowan/)
+    expect(view.queryByRole("menuitem", { name: "Move down" })).toBeNull()
+  })
+}
+
+test("a remote sibling is not a drop target for a local placement", async () => {
+  const data = byNeed("t-reed")
+  const { view, seen } = drawnLive(GARDENS, { ...data, tendies: data.tendies.map((one) => one.id === "t-reed" ? { ...one, machine: "devbox" } : one) })
+  await dragged(view, /^Willow/, /^Thistle/, TOP)
+  expect(seen.acts).toEqual([])
+})
+
+test("a row's open menu holds the order and the focused action until the menu closes", async () => {
+  const { view, movedTo } = drawnLive(GARDENS, byNeed())
+  await more(view, /^Thistle/)
+  const up = view.getByRole("menuitem", { name: "Move up" })
+  act(() => up.focus())
+  movedTo(byNeed("t-reed"), FIXTURE_NOW)
+  expect([order(view), document.activeElement?.textContent]).toEqual([placed, "Move up"])
+  await act(async () => fireEvent.keyDown(up, { key: "Escape" }))
+  await act(async () => (document.activeElement as HTMLElement).blur())
+  expect(order(view)[2]).toBe("t-reed")
+})
+
+test("removing a focused row releases the order even when the browser sends no blur", () => {
+  const { view, movedTo } = drawnLive(GARDENS, byNeed())
+  act(() => tree(view).getByRole("treeitem", { name: /^Willow/ }).focus())
+  const data = byNeed("t-reed")
+  movedTo({ ...data, tendies: data.tendies.filter((one) => one.id !== "t-dusk-otter") }, FIXTURE_NOW)
+  expect(document.activeElement).toBe(document.body)
+  expect(order(view)[2]).toBe("t-reed")
+})
+
+test("a floated garden joins a manual garden in saved order, without waiting for a minute", () => {
+  const data = byNeed("t-reed")
+  const { view, movedTo } = drawnLive(GARDENS, data)
+  expect(order(view)[2]).toBe("t-reed")
+  movedTo({ ...data, tendies: data.tendies.map((one) => {
+    if (one.id === "t-reed") return { ...one, parent: at("t-fern") }
+    if (one.id === "t-fern") return { ...one, sidebar: { order: "placed", pinned: false } }
+    return one
+  }) }, FIXTURE_NOW)
+  expect(order(view).slice(-3)).toEqual(["t-fern", "t-ember", "t-reed"])
 })
 
 test("a row dragged onto another garden asks why, and asks the move with the reason given", async () => {
