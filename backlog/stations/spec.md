@@ -65,8 +65,7 @@ default decided face ([ST-13](issues/13-words-only-improver.md)): a context
 that ships no view gets rows from its facts and guarded actions with no model
 at all, and an off-by-default switch lets a model write words and order within
 a plate, never a plate, state or verb. The honest eval
-([ST-14](issues/14-honest-eval-set.md)), typed verdict tools
-([ST-15](issues/15-typed-verdict-tools.md)) and the endpoint
+([ST-14](issues/14-honest-eval-set.md)) and the endpoint
 ([ST-16](issues/16-inference-endpoint.md)) serve step 2 only and wait behind
 the Jev spike ([ST-17](issues/17-jev-ledger-spike.md)).
 
@@ -126,7 +125,7 @@ Re-ranked 2026-09-18 with simplification as the lens, the day Jev access arrived
 | 14 | [ST-18 — Rules proposed, not written: the Retrospective opens a PR with a situation, its rule and its fixture](issues/18-rules-proposed-not-written.md) | ready-for-agent | new | subtracts prompt iteration; adds no runtime mechanism | A model finds the rule, a PR locks it as the code written by hand today, Brian's merge is the lock; the Retrospective's Edit already carries the shape. |
 | 15 | [HR-01 — Prove authored human requests and reliable replies](../human-requests/issues/01-authored-request-reply.md) | ready-for-agent | adopted | adds a mechanism | The authored request and reply the quick reply travels through; the one addition the pitch needs. |
 | 16 | [ST-04 — Answer a worker where you are: the quick reply](issues/04-quick-reply.md) | ready-for-agent | HR-04 | adds UI | The quick reply; first beyond-chat thing a stranger feels; after HR-01. |
-| 17 | [ST-15 — Typed verdict tools](issues/15-typed-verdict-tools.md) | needs-triage | new | subtracts tool surface | One review tool with a typed verdict instead of approve and request-changes as free tools; fold into ST-12's consequences if it stays small. |
+| 17 | [ST-15 — Typed verdict tools](issues/15-typed-verdict-tools.md) | wontfix | new | one review tool | Joined to [ST-12](issues/12-determinism-line-adr.md), decision 4. |
 | 18 | [REL-04 — Update Tend without manually replacing the app](../releases/issues/04-app-updates.md) | in-progress | adopted | adds a mechanism | In progress; natives update with Tend only if Tend updates. |
 
 ### Fresh-install and configuration bugs from the 2026-09-23 headless run

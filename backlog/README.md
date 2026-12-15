@@ -1603,7 +1603,7 @@ for Brian to re-rank.
 | [ST-12 — The determinism line: an ADR for models in stations](stations/issues/12-determinism-line-adr.md) | decision | ready-for-human |
 | [ST-13 — A context without a view: the default decided face](stations/issues/13-words-only-improver.md) | task | ready-for-agent |
 | [ST-14 — An honest eval set: labels from the ledger and from Brian's presses](stations/issues/14-honest-eval-set.md) | task | ready-for-agent |
-| [ST-15 — Typed verdict tools: one review tool, a verdict the rail checks](stations/issues/15-typed-verdict-tools.md) | task | needs-triage |
+| [ST-15 — Typed verdict tools: one review tool, a verdict the rail checks](stations/issues/15-typed-verdict-tools.md) | task | wontfix |
 | [ST-16 — A first-party inference endpoint for the daemon](stations/issues/16-inference-endpoint.md) | task | needs-info |
 | [ST-17 — Jev spike: replay the prs ledger's landings through the six hold criteria](stations/issues/17-jev-ledger-spike.md) | research | ready-for-agent |
 | [ST-18 — Rules proposed, not written: the Retrospective opens a PR with a situation, its rule and its fixture](stations/issues/18-rules-proposed-not-written.md) | task | ready-for-agent |
