@@ -1,21 +1,18 @@
-import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useContext, useEffect, useRef, useState } from "react"
 
 import { commentPlace, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
 import { Icon } from "../kit/icons"
-import { Loader } from "../kit/loader"
-import { COMMENT_FIELD, Press, pressClass } from "../kit/primitives"
+import { COMMENT_FIELD, Press } from "../kit/primitives"
 import { heldIn, sendsAbout, type Draft } from "./book"
 import { BoxedContext, focusKept, useCommenting, useFramed } from "./context"
 import { BoardCommentsContext } from "./context"
 import { useNamedCard } from "./naming"
 import { NumberChip, NumbersContext } from "./numbered"
-import { CommentInput, ThreadAction } from "./input"
+import { CommentInput, SendComments, ThreadAction } from "./input"
 import { Tip } from "../kit/tip"
 import { glyphPressClass } from "../kit/glyph-press"
 
 export const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`)
-
-export const isCommit = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => event.key === "Enter" && (event.metaKey || event.ctrlKey)
 
 export type UnsentAt = { readonly key: string; readonly tendy: TendyId; readonly about: CommentAbout; readonly number: number | null }
 
@@ -91,10 +88,6 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
             keep(event.target.value)
           }}
           onKeyDown={(event) => {
-            if (isCommit(event)) {
-              event.preventDefault()
-              commit()
-            }
             if (event.key !== "Escape") return
             event.preventDefault()
             close()
@@ -215,10 +208,7 @@ export function SendLine({ tendy }: { readonly tendy: TendyId }) {
         </Press>
       )}
       {(free === 0 && !going) || blocked ? null : (
-        <button type="button" aria-busy={going || undefined} disabled={going} className={pressClass("primary")} onClick={() => drafting.send(tendy)}>
-          {going ? <Loader /> : <Icon name="send" size={14} />}
-          {going ? "Sending" : "Send"}
-        </button>
+        <SendComments name="Send" tip={null} compact={false} busy={going} disabled={false} onPress={() => drafting.send(tendy)} />
       )}
     </div>
   )

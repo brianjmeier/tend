@@ -32,7 +32,7 @@ const pressedT = async (): Promise<void> => {
 
 const answeredNow = async (): Promise<void> => {
   const card = await waitFor(fernsCard)
-  for (const name of ["A Now", "A Add", "A Yes"]) await act(async () => void fireEvent.click(within(card).getByRole("radio", { name })))
+  for (const name of ["Now", "Add", "Yes"]) await act(async () => void fireEvent.click(within(card).getByRole("radio", { name })))
   await act(async () => void fireEvent.click(within(card).getByRole("button", { name: /^Answer/ })))
 }
 

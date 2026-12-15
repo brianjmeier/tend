@@ -503,6 +503,18 @@ describe("Send", () => {
     ])
   })
 
+  test("Ctrl+Enter on the card sends the same batch as its Send line and cannot send it twice", async () => {
+    const { region, client, sent } = await mounted(markdown, [], DONE)
+    three(region())
+    const letGo = client.holds()
+    const press = { key: "Enter", ctrlKey: true }
+    fireEvent.keyDown(cardOf(region()), press)
+    fireEvent.keyDown(cardOf(region()), press)
+    await act(async () => letGo())
+    expect(sent("comments.send")).toHaveLength(1)
+    expect(drafts(region())).toEqual([])
+  })
+
   test("says it is going and cannot be pressed twice; done clears the drafts", async () => {
     const { region, client, sent } = await mounted(markdown, [], DONE)
     three(region())

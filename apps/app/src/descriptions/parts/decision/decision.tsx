@@ -1,10 +1,11 @@
-import { useId, useRef, useState, type KeyboardEvent } from "react"
+import { useId, useRef, useState } from "react"
 
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
 import { askPage, type AskReply } from "../../../../../../packages/protocol/src/index"
 import { answeredWords, heldWords, NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskOptionView, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
-import { inHeldRows, tagOf, useAnswering, type Answering } from "../../../asks/answering"
+import { useAnswering, type Answering } from "../../../asks/answering"
+import { QUESTION_FOCUS, useAskKeys } from "../../../asks/keys"
 import { Choices, type OptionPress } from "../../../asks/ask-card"
 import { useClearAll, useClearOne, type ClearingAll, type ClearingOne } from "../../../asks/clear-all"
 import { AsideChoices, QuestionWords } from "../../../asks/question-words"
@@ -18,6 +19,8 @@ import { FOCUS_RING } from "../../../kit/primitives"
 import { FIELD } from "../../../kit/field"
 import { GlyphPress } from "../../../kit/glyph-press"
 import { menuGroups, MenuButton, type MenuItem } from "../../../kit/menu"
+import { KeyHint } from "../../../shell/key-hint"
+import { useCardKeys } from "../../card"
 import { useCanvasSeat } from "../../selection"
 import { CardFace, CardTitle } from "../card/card"
 import { drawn } from "../drawing"
@@ -43,7 +46,7 @@ type ChoicesProps = {
   readonly held: boolean
   readonly pressed: string | null
   readonly onPick: (label: string) => void
-  readonly answering: Pick<Answering, "write" | "writeUnder" | "entered" | "hold" | "aside" | "writeAside" | "send">
+  readonly answering: Pick<Answering, "write" | "writeUnder" | "hold" | "aside" | "writeAside">
 }
 
 function Question({ at, view, question, chosen, held, pressed, onPick, answering }: ChoicesProps) {
@@ -52,12 +55,11 @@ function Question({ at, view, question, chosen, held, pressed, onPick, answering
   const pressOf = (option: AskOptionView, index: number): OptionPress => ({
     sending: view.sendsOnPick && pressed === option.key,
     disabled: held || (view.sendsOnPick && pressed !== null),
-    ringed: false,
     press: { "data-stop": "", "data-need": index === 0 ? "" : undefined },
     holder: { "data-comment-element": `option ${option.label} of question ${at + 1}` },
   })
   return (
-    <div data-question={at} data-comment-element={`question ${at + 1}`} className="flex min-w-0 flex-col gap-2">
+    <div data-question={at} tabIndex={-1} data-comment-element={`question ${at + 1}`} className={cx("flex min-w-0 flex-col gap-2", view.questions.length > 1 && QUESTION_FOCUS)}>
       {shown ? <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink">{words}</p> : null}
       {question.settings === null ? null : <HeldSettings settings={question.settings} chosen={chosen} onHold={(row, value) => answering.hold(at, row, value)} frame="boxed" />}
       <Choices at={at} question={question} asker={view.who.name} sendsOnPick={view.sendsOnPick} chosen={chosen} held={held} pressOf={pressOf} onPick={onPick} answering={answering} />
@@ -87,29 +89,7 @@ const WORDS = {
   send: "Answer",
 } as const
 
-const OPTIONS = '[role="radio"]:not([disabled]), [role="checkbox"]:not([disabled])'
-
-const STEPPED: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
-
-const nextOption = (at: number, by: 1 | -1, count: number): number => {
-  if (at !== -1) return (at + by + count) % count
-  return by === 1 ? 0 : count - 1
-}
-
-const stepped = (section: HTMLElement, target: EventTarget, by: 1 | -1): boolean => {
-  const options = [...section.querySelectorAll<HTMLElement>(OPTIONS)]
-  if (options.length === 0) return false
-  const at = target instanceof HTMLElement ? options.indexOf(target) : -1
-  options[nextOption(at, by, options.length)]?.focus()
-  return true
-}
-
-const questionAt = (target: EventTarget): number => {
-  const held = target instanceof HTMLElement ? target.closest<HTMLElement>("[data-question]") : null
-  return held === null ? 0 : Number(held.dataset.question)
-}
-
-const answerable = (view: AskView, chosen: readonly Chosen[]): boolean => (!view.sendsOnPick && view.questions.some((question) => question.options.length > 0 || question.ownWords !== "none")) || chosen.some((one) => one.aside === "own")
+const answerable = (view: AskView, chosen: readonly Chosen[]): boolean => (!view.sendsOnPick && view.questions.some((question) => question.options.length > 0 || question.ownWords !== "none")) || chosen.some((one) => one.aside !== "none" || one.picked.length > 0)
 
 const written = (view: AskView): boolean => view.questions.every((question) => question.options.length === 0)
 
@@ -271,6 +251,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const answering = useAnswering(view, telling)
   const { chosen, pressed, held, replies, sent, send, clear } = answering
   const seat = useCanvasSeat()
+  const keys = useCardKeys(useAskKeys(view, answering))
   const foot = useRef<HTMLDivElement>(null)
   const pick = (at: number, label: string): void => {
     answering.pick(at, label)
@@ -285,28 +266,9 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} gone={false} />
   if (asked.secrets) return <SecretsAsk view={view} own={view.who.id === live.here} signIn={asked.signIn} answering={answering} clearingOne={clearingOne} clearing={clearing} />
   if (proposesSettings(view)) return <Proposal view={view} own={view.who.id === live.here} answering={answering} clearingOne={clearingOne} clearing={clearing} live={live} />
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.metaKey || event.ctrlKey || event.altKey || inHeldRows(event.target)) return
-    const tag = tagOf(event.target)
-    if (event.key === "Enter" && tag !== "TEXTAREA" && tag !== "BUTTON" && !view.sendsOnPick) {
-      event.preventDefault()
-      return send()
-    }
-    if (tag === "INPUT" || tag === "TEXTAREA") return
-    const by = STEPPED[event.key]
-    if (by !== undefined) {
-      if (stepped(event.currentTarget, event.target, by)) event.preventDefault()
-      return
-    }
-    const at = questionAt(event.target)
-    const lettered = event.key.length !== 1 ? undefined : view.questions[at]?.options.find((option) => option.key === event.key.toUpperCase())
-    if (lettered === undefined) return
-    event.preventDefault()
-    pick(at, lettered.label)
-  }
   return (
     <CardFace stop={false}>
-      <section aria-labelledby={heading} data-ask={view.key} data-stop={written(view) ? "" : undefined} data-need={written(view) ? "" : undefined} tabIndex={written(view) ? -1 : undefined} className={cx("flex w-full min-w-0 flex-col gap-3", written(view) ? FOCUS_RING : "")} onKeyDown={onKeyDown}>
+      <section aria-labelledby={heading} data-ask={view.key} data-stop={written(view) ? "" : undefined} data-need={written(view) ? "" : undefined} tabIndex={-1} className={cx("flex w-full min-w-0 flex-col gap-3", FOCUS_RING)} {...keys}>
         {view.who.id === live.here ? (
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
             <WaitsMark words={written(view) ? WORDS.answer : WORDS.decision} />
@@ -343,7 +305,11 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         )}
         {view.waitsFor === null ? null : <p className="m-0 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
         <div ref={foot} className="flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
-          {answerable(view, chosen) ? <PressButton look="primary" glyph={sending ? "busy" : "send"} word={replies === null ? unreadyOf(view, chosen) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
+          {answerable(view, chosen) ? (
+            <PressButton look="primary" glyph={sending ? "busy" : "send"} word={replies === null ? unreadyOf(view, chosen) : WORDS.send} aria-keyshortcuts="Enter" aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send}>
+              {replies === null ? null : <KeyHint keys="↵" />}
+            </PressButton>
+          ) : null}
           <PressButton look="ghost" glyph="x" word="Clear" title={view.clear.says} aria-label={view.clear.says} disabled={sending || held || pressed !== null} onPress={clearingOne.press} />
           {view.clearAll === null ? null : <PressButton look="ghost" glyph="close_all" word={view.clearAll.press} disabled={sending || held || pressed !== null} onPress={clearing.ask} />}
           {clearing.confirm}

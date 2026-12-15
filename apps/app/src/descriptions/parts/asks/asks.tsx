@@ -13,7 +13,7 @@ import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { AlertMark, NeedLine } from "../need/need"
 import { PressButton } from "../press/press"
-import { Card } from "../../card"
+import { Card, useCard } from "../../card"
 import { DrawingCard } from "../../region-kinds/regions"
 
 type Reach = "own" | "inside"
@@ -35,6 +35,11 @@ const waitingIn = (live: Live, reach: Reach): Waiting | null => {
 }
 
 function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly own: boolean; readonly onOpen: () => void; readonly onAct: (act: Act) => Promise<void> | void }) {
+  const card = useCard()
+  const open = () => {
+    card.pick(null)
+    onOpen()
+  }
   const clearing = useClearAll(ask.clearAll, "press", onAct)
   const clearingOne = useClearOne(ask.clear, () => void onAct(ask.clear.act))
   return (
@@ -46,7 +51,7 @@ function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly o
       </span>
       <PressButton look="plain" glyph="x" word="Clear" title={ask.clear.says} aria-label={ask.clear.says} onPress={clearingOne.press} />
       {ask.clearAll === null ? null : <PressButton look="plain" glyph="close_all" word={ask.clearAll.press} onPress={clearing.ask} />}
-      <PressButton look="plain" glyph="chevron_d" word="Open" onPress={onOpen} />
+      <PressButton look="plain" glyph="chevron_d" word="Open" data-stop="" data-need="" onPress={open} />
       {clearing.confirm}
       {clearingOne.confirm}
     </div>

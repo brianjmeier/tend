@@ -5,10 +5,6 @@ import { chose, editsKept, heldTo, NOTHING_CHOSEN, repliesOf, tookAside, wroteAs
 import type { Act, Acts, AskQuestionView, AskView } from "../../../../packages/view/src/index"
 import { useWaitEnds } from "./wait-ends"
 
-export const tagOf = (target: EventTarget): string => (target instanceof HTMLElement ? target.tagName : "")
-
-export const inHeldRows = (target: EventTarget): boolean => target instanceof Element && target.closest("[data-held-settings]") !== null
-
 export const glyphOf = (on: boolean, several: boolean, sends: boolean): "send" | "check" | "square" | "circle" => {
   if (on) return sends ? "send" : "check"
   return several ? "square" : "circle"
@@ -29,7 +25,7 @@ const carriedFrom = (seen: AskView, ask: AskView, at: number): number => {
 const carriedOver = (seen: AskView, ask: AskView, was: readonly Chosen[], at: number): Chosen => {
   const from = carriedFrom(seen, ask, at)
   const kept = from === -1 ? undefined : was[from]
-  return kept === undefined ? NOTHING_CHOSEN : { ...NOTHING_CHOSEN, words: kept.words, underOptions: kept.underOptions }
+  return kept === undefined ? NOTHING_CHOSEN : { ...NOTHING_CHOSEN, words: kept.words, skipWords: kept.skipWords, underOptions: kept.underOptions }
 }
 
 export type Taken = Exclude<Aside, "none">
@@ -51,7 +47,7 @@ export type Answering = {
   readonly answerWith: (at: number, label: string, words: string) => void
   readonly write: (at: number, words: string) => void
   readonly writeUnder: (at: number, label: string, words: string) => void
-  readonly entered: (at: number, label: string) => void
+  readonly chooseAside: (at: number, taken: Taken) => void
   readonly aside: (at: number, taken: Taken) => void
   readonly writeAside: (at: number, taken: Taken, words: string) => void
   readonly hold: (at: number, row: ProposedRow, value: Json) => void
@@ -108,15 +104,17 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   }
   const write = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
   const writeUnder = (at: number, label: string, words: string) => setChosen((was) => was.map((one, index) => (index === at ? wroteUnder(one, label, words) : one)))
-  const entered = (at: number, label: string) => (ask.sendsOnPick ? pick(at, label) : send())
-  const aside = (at: number, taken: Taken) => {
+  const chooseAside = (at: number, taken: Taken) => {
     const next = chosen.map((one, index) => (index === at ? tookAside(one, taken) : one))
     setChosen(next)
-    const skipped = repliesOf(ask, next)
+    return next
+  }
+  const aside = (at: number, taken: Taken) => {
+    const skipped = repliesOf(ask, chooseAside(at, taken))
     if (ask.sendsOnPick && taken === "skip" && skipped !== null) acting(taken, { kind: "answer", ask: ask.ask, version: ask.version, replies: skipped }, () => setSent(skipped))
   }
   const writeAside = (at: number, taken: Taken, words: string) => setChosen((was) => was.map((one, index) => (index === at ? wroteAside(one, taken, words) : one)))
   const hold = (at: number, row: ProposedRow, value: Json) => setChosen((was) => was.map((one, index) => (index === at ? heldTo(one, row, value) : one)))
   const clear = () => acting("clear", ask.clear.act, () => {})
-  return { chosen, pressed, held, replies, sent, choose, pick, answerWith, write, writeUnder, entered, aside, writeAside, hold, send, clear }
+  return { chosen, pressed, held, replies, sent, choose, pick, answerWith, write, writeUnder, chooseAside, aside, writeAside, hold, send, clear }
 }

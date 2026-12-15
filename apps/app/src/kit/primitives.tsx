@@ -67,7 +67,7 @@ export type PressKind = "primary" | "quiet" | "ghost" | "well" | "danger"
 const SOFT = "bg-control text-control-ink enabled:hover:bg-control-hover aria-expanded:bg-selected data-[popup-open]:bg-selected"
 
 const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
-  primary: "bg-accent text-accent-foreground enabled:hover:opacity-90",
+  primary: "bg-accent text-accent-foreground enabled:hover:opacity-90 [&_kbd]:bg-current/6",
   quiet: SOFT,
   ghost: "bg-transparent text-muted enabled:hover:bg-hover enabled:hover:text-ink aria-[current=page]:bg-selected",
   well: SOFT,

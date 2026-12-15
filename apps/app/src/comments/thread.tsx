@@ -10,7 +10,6 @@ import { instantWords } from "../transcript/turn-time"
 import { BoxedContext, TitledContext, useCommenting, useFramed, type Commenting } from "./context"
 import { BoardCommentsContext } from "./context"
 import { replySpot } from "./book"
-import { isCommit } from "./composer"
 import { CommentInput, ThreadAction } from "./input"
 
 type Attempt = { readonly kind: "resolve"; readonly resolved: boolean } | { readonly kind: "delete" }
@@ -155,11 +154,6 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
               value={reply}
               className={COMMENT_FIELD}
               onChange={(event) => typed(event.target.value)}
-              onKeyDown={(event) => {
-                if (!isCommit(event)) return
-                event.preventDefault()
-                sendReply()
-              }}
             />
           </CommentInput>
         </div>

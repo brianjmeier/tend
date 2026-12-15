@@ -43,7 +43,7 @@ export type Chord = { readonly mods: Mods; readonly keys: readonly string[]; rea
 
 export type Reach = "anywhere" | "page" | "page-held" | "page-or-palette" | "no-text" | "row" | "box" | "conversation" | "garden" | "opens"
 
-export type KeyGroup = "Shell" | "Garden" | "Composer"
+export type KeyGroup = "Shell" | "Garden" | "Questions" | "Composer"
 
 export type Shortcut = {
   readonly keys: Chord
@@ -129,18 +129,33 @@ export const COMMENT_KEY = "M"
 
 export const COMMENT_WORDS = "Comment on what is selected"
 
+export const COMMENT_COMMIT_KEY = "⌘↵"
+
 const LISTED_ONLY: readonly KeyRow[] = [
+  { keys: chord("none", "A, B, …", []), group: "Questions", words: "Pick an option by its key" },
+  { keys: chord("none", "⇧A, ⇧B, …", []), group: "Questions", words: "Pick an option and add words" },
+  { keys: chord("none", "S", []), group: "Questions", words: "Skip the question" },
+  { keys: chord("none", "⇧S", []), group: "Questions", words: "Skip and add words" },
+  { keys: chord("none", "W", []), group: "Questions", words: "Write your own answer" },
+  { keys: chord("none", "← →", []), group: "Questions", words: "Move between options" },
+  { keys: chord("none", "↑ ↓", []), group: "Questions", words: "Move between questions" },
+  { keys: chord("none", "Space", []), group: "Questions", words: "Pick or toggle the focused option" },
+  { keys: chord("none", "Tab", []), group: "Questions", words: "Add words to your pick" },
+  { keys: chord("none", "↵", []), group: "Questions", words: "Finish writing or send the completed answer" },
+  { keys: chord("none", "⇧↵", []), group: "Questions", words: "New line" },
+  { keys: chord("none", "Esc", []), group: "Questions", words: "Leave the field or deselect the card" },
   { keys: chord("none", "⇧↵", []), group: "Composer", words: "New line" },
   { keys: chord("none", "/", []), group: "Composer", words: "Commands" },
   { keys: chord("none", COMMENT_KEY, []), group: "Garden", words: COMMENT_WORDS },
   { keys: chord("none", "N", []), group: "Garden", words: "Comment mode on or off" },
+  { keys: chord("⌘", COMMENT_COMMIT_KEY, []), group: "Garden", words: "Save a draft in the comment field or send checked comments from the board" },
   { keys: chord("⌘", "⌘-click", []), group: "Garden", words: "Pick a card to send with your next message, or put it back" },
   { keys: chord("⌘", "⌘-drag", []), group: "Garden", words: "Pick every card in the box you draw" },
 ]
 
 export const KEY_ROWS: readonly KeyRow[] = [...SHORTCUTS, ...LISTED_ONLY]
 
-export const KEY_GROUPS: readonly KeyGroup[] = ["Shell", "Garden", "Composer"]
+export const KEY_GROUPS: readonly KeyGroup[] = ["Shell", "Garden", "Questions", "Composer"]
 
 const REPEATS: ReadonlySet<ShellCommand["kind"]> = new Set(["tab", "history", "move"])
 

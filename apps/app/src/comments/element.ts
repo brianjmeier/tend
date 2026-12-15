@@ -35,7 +35,10 @@ export const placeOn = (on: On, candidates: readonly Candidate[]): Placed => {
   return { kind: "element", index: tightest }
 }
 
-export const textsIn = (node: Node): readonly string[] => (node.nodeType === node.TEXT_NODE ? [node.nodeValue ?? ""] : [...node.childNodes].flatMap(textsIn))
+export const textsIn = (node: Node): readonly string[] => {
+  if (node instanceof Element && node.matches('[aria-hidden="true"] > kbd')) return []
+  return node.nodeType === node.TEXT_NODE ? [node.nodeValue ?? ""] : [...node.childNodes].flatMap(textsIn)
+}
 
 const wordsIn = (element: Element): string => single(textsIn(element).join(" "))
 
@@ -114,6 +117,12 @@ export type Where = { readonly kind: "element"; readonly element: Element; reado
 export const placeIn = (root: Element | null, on: On): Where => {
   if (root === null || on.kind !== "element") return { kind: "whole", changed: false }
   const found = elementsIn(root, CARD)
+  // Older pins quoted the keyboard shortcut before the option's words.
+  const prefix = on.quote.match(/^(?:[A-Z]|[0-9]+) /)?.[0]
+  if (prefix && on.selector.startsWith('[data-comment-element="option ')) {
+    const option = found.find((one) => one.selector === on.selector && quoteOf(prefix + one.words, "") === on.quote)
+    if (option) return { kind: "element", element: option.element, selector: option.selector }
+  }
   const placed = placeOn(on, found)
   return placed.kind === "element" ? { kind: "element", element: found[placed.index]!.element, selector: found[placed.index]!.selector } : placed
 }

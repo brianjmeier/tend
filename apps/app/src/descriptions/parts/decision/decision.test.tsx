@@ -69,11 +69,11 @@ test("Enter answers only once something is picked, and sends what was picked", (
   expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
 })
 
-test("Enter on a press inside a Decision is left to the press: Clear clears and sends no answer, and a checkbox toggles", () => {
+test("Enter on Clear stays with Clear, and Enter on the choices confirms the current picks", () => {
   const { view, seen } = drawnLive(DECIDES, asking((ask) => ({ ...reshaped({ several: true })(ask), askedBy: "program" })))
   fireEvent.click(view.getByRole("checkbox", { name: /Per endpoint/ }))
   const [onDismiss, onBox] = [fireEvent.keyDown(view.getByRole("button", { name: /^Clear without answering/ }), { key: "Enter" }), fireEvent.keyDown(view.getByRole("checkbox", { name: /Per plan/ }), { key: "Enter" })]
-  expect([onDismiss, onBox, seen.acts]).toEqual([true, true, []])
+  expect([onDismiss, onBox, seen.acts]).toEqual([true, false, [answer("Per endpoint")]])
 })
 
 test("arrows move between an ask's options, across its questions, and wrap", () => {
@@ -217,10 +217,15 @@ test("a single choice answers on the pick itself, through the asks call, with no
   expect(seen.acts).toEqual([answer("Per plan")])
 })
 
-test("each option carries its letter, and the letter picks it", () => {
+test("each option carries its letter, and the keyboard waits for Enter even on a one-click answer", () => {
   const { view, seen } = drawnLive(DECIDES, fixture())
   expect(within(view.getByRole("radiogroup", { name: "Cap per endpoint, or per plan?" })).getAllByRole("radio").map((one) => one.getAttribute("aria-keyshortcuts"))).toEqual(["A", "B"])
   fireEvent.keyDown(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }), { key: "b" })
+  expect(seen.acts).toEqual([])
+  const picked = view.getByRole("radio", { name: /Per plan/ })
+  expect(document.activeElement === picked).toBe(true)
+  expect(picked.getAttribute("aria-checked")).toBe("true")
+  fireEvent.keyDown(picked, { key: "Enter" })
   expect(seen.acts).toEqual([answer("Per plan")])
 })
 

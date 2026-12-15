@@ -2,10 +2,12 @@ import { Kbd } from "../kit/primitives"
 import { facedKey } from "./key-face"
 import { printedFor, type Mods, type ShellCommand } from "./keys"
 
-export function KeyHint({ command, mods }: { readonly command: ShellCommand["kind"]; readonly mods: Mods }) {
+type Hint = { readonly command: ShellCommand["kind"]; readonly mods: Mods } | { readonly keys: string }
+
+export function KeyHint(hint: Hint) {
   return (
     <span aria-hidden="true" className="touch:hidden">
-      <Kbd>{facedKey(printedFor(command, mods))}</Kbd>
+      <Kbd>{"keys" in hint ? hint.keys : facedKey(printedFor(hint.command, hint.mods))}</Kbd>
     </span>
   )
 }

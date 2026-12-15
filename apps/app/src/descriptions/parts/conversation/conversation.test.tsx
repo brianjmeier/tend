@@ -698,6 +698,32 @@ test("a stop the keys reach below the open part, as the next one that needs you,
   expect([pressed, reached.y < before.y, reached.y + 1500 + 80 <= 600]).toEqual([before, true, true])
 })
 
+test("an Ask taller than the canvas brings keyboard picks and their fields into view without adding navigation stops", () => {
+  const data = fixture()
+  const ask = { ...data.asks[0]!, from: MOSS_GARDEN }
+  const { view, scroll } = drawnOf(1000, { ...data, asks: [ask] }, 'root = Stack("stack", [Conversation("Talk", [Asks("own")])])')
+  scroll.extent = { width: 720, height: 2000 }
+  scroll.boxOf = (element) => {
+    if (element.hasAttribute("data-aside-words")) return { x: 0, y: 1600, width: 720, height: 40 }
+    if (element.hasAttribute("data-aside")) return { x: 0, y: 1500, width: 120, height: 32 }
+    if (element.hasAttribute("data-option-words")) return { x: 0, y: 700, width: 300, height: 40 }
+    return { x: 0, y: 0, width: 0, height: 0 }
+  }
+  act(() => scroll.resize())
+  fireEvent.click(canvasOf(view).querySelector("[data-card]")!)
+  const press = (key: string, shiftKey = false) => fireEvent.keyDown(document.activeElement!, { key, shiftKey })
+  press("B", true)
+  expect(cameraOf(view).y + 740).toBeLessThanOrEqual(600)
+  press("Escape")
+  press("ArrowRight")
+  expect(document.activeElement?.getAttribute("data-aside")).toBe("skip")
+  expect(document.activeElement?.hasAttribute("data-stop")).toBe(false)
+  expect(cameraOf(view).y + 1532).toBeLessThanOrEqual(600)
+  press("w")
+  expect(document.activeElement?.getAttribute("data-aside-words")).toBe("own")
+  expect(cameraOf(view).y + 1640).toBeLessThanOrEqual(600)
+})
+
 test("the board description places Comments beside the canvas, leaving the cards and Tendy in their own places", () => {
   const text = 'root = Stack("stack", [Conversation("Talk", [Title("The beds"), notes])])\nnotes = Comments("left")'
   const { view } = drawnOf(1280, fixture(), text)

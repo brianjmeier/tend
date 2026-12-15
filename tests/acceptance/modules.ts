@@ -9,7 +9,7 @@ export const MODULES = {
   gardens: ["gardens", "boards", "settings", "comments", "workflows"],
   app: ["tokens", "view-model", "catalogue", "board", "face", "shell", "regions", "asks", "transcript", "composer", "palette", "settings"],
   toolkits: ["github", "pr", "tickets", "databases", "tunnels", "push", "safety-rules", "messages", "board", "tendy"],
-  roles: ["builder", "fixer", "reviewer", "plan", "spec-writer", "safety-reviewer", "gardener"],
+  roles: ["builder", "fixer", "reviewer", "plan", "spec-writer", "safety-reviewer", "upkeep", "gardener"],
 } as const
 
 export type Cluster = keyof typeof MODULES

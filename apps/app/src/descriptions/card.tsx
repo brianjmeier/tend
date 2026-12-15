@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
 
 import { commentWhere, RegionId, WHOLE, type CardAbout, type Erased, type On, type PlacedCard, type TendyId } from "../../../../packages/protocol/src/index"
@@ -12,7 +12,7 @@ import { capture } from "../kit/pointer"
 import { Loader } from "../kit/loader"
 import { ARROW_WAYS, arrowStep, CARRY_SLOP, FOCUS_RING } from "../kit/primitives"
 import { Tip } from "../kit/tip"
-import { COMMENT_KEY, ownsLetters } from "../shell/keys"
+import { COMMENT_KEY, isEditable, ownerOf, ownsLetters } from "../shell/keys"
 import type { Size } from "../kit/measure"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { SelectionPress } from "../transcript/quote"
@@ -27,7 +27,10 @@ export type Commenter = (how: How, on: On) => void
 
 export type StandIn = { readonly drawn: ReactNode; readonly bar: "instead" } | { readonly drawn: ReactNode; readonly bar: "with"; readonly beside: HTMLElement | null; readonly close: () => void }
 
+type CardKeys = (event: KeyboardEvent<HTMLElement>) => void
+
 export type CardSeat = {
+  readonly keys: RefObject<CardKeys | null>
   readonly selected: boolean
   readonly inner: On | null
   readonly pick: (inner: On | null) => void
@@ -48,6 +51,30 @@ export const useCard = (): CardSeat => {
 export const useCardSelected = (): boolean => useContext(CardContext)?.selected ?? false
 
 export const useCardSeat = (): CardSeat | null => useContext(CardContext)
+
+export const useCardKeys = (keys: { readonly ref: RefObject<HTMLElement | null>; readonly onKeyDown: CardKeys }) => {
+  const card = useCardSeat()
+  const { commenting, picked } = useSelection()
+  const selected = card !== null && card.selected && card.inner === null && !commenting
+  useLayoutEffect(() => {
+    const root = keys.ref.current
+    if (root === null || card === null) return
+    const focused = root.ownerDocument.activeElement
+    if (selected && !root.contains(focused)) root.focus({ preventScroll: true })
+    if (!selected && focused instanceof HTMLElement && root.contains(focused)) focused.blur()
+  }, [selected])
+  useLayoutEffect(() => {
+    if (!selected || keys.ref.current === null) return
+    card.keys.current = keys.onKeyDown
+    return () => {
+      card.keys.current = null
+    }
+  }, [selected, keys.onKeyDown])
+  const onFocus = (event: FocusEvent<HTMLElement>) => {
+    if (card !== null && !card.selected && !commenting && picked.length < 2 && event.target.matches(":focus-visible")) card.pick(null)
+  }
+  return { ref: keys.ref, onFocus, onKeyDown: card === null || selected ? keys.onKeyDown : undefined }
+}
 
 export const useCommentClaim = (seat: CardSeat, commenter: Commenter): void => {
   const held = useRef(commenter)
@@ -364,7 +391,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     startComment(how, inner ?? WHOLE)
   }
   const claim = useCallback((commenter: Commenter | null): void => setClaimed(() => commenter), [])
-  const given: CardSeat = { selected: mine, inner, pick: (next) => select(pickOf(next)), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
+  const keys = useRef<CardKeys | null>(null)
+  const given: CardSeat = { keys, selected: mine, inner, pick: (next) => select(pickOf(next)), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
   const places = placesNow(shape, offered.arrangeBoards, seat)
   const keptAt = places === null || seat === null ? null : seat.placeOf(shape.tendy, places)
   const [carried, setCarried] = useState<{ readonly from: Point; readonly at: Point } | null>(null)
@@ -435,7 +463,9 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     selecting(event.currentTarget)
   }
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
-    if (!mine || !commentable || event.key.toLowerCase() !== COMMENT_KEY.toLowerCase() || event.metaKey || event.ctrlKey || event.altKey || ownsLetters(event.target)) return
+    if (!mine || event.defaultPrevented || event.nativeEvent.isComposing) return
+    if (event.target === event.currentTarget) keys.current?.(event)
+    if (event.defaultPrevented || !commentable || event.key.toLowerCase() !== COMMENT_KEY.toLowerCase() || event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target) || ownerOf(event.target) !== "page") return
     event.preventDefault()
     comment("keyboard")
   }

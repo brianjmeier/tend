@@ -149,7 +149,8 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     fireEvent.keyDown(document.activeElement!, { key: "m" })
     keyed("Clear handoff.", "Comment")
     expect(behindDots()).toEqual(["Clear handoff.", "Who asked?", "Credits too?"])
-    fireEvent.click(within(canvas().querySelector("[data-canvas-send]") as HTMLElement).getByRole("button", { name: "Send" }))
+    expect(sent("comments.send")).toEqual([])
+    fireEvent.keyDown(document.activeElement!, { key: "Enter", metaKey: true })
     await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")?.textContent).not.toContain("to send"))
     const letters = sent("comments.send") as readonly { readonly letter: { readonly to: string; readonly comments: readonly unknown[] } }[]
     expect(letters.map(({ letter }) => [letter.to, letter.comments.length])).toEqual([[OTTER, 3]])
@@ -575,6 +576,22 @@ describe("a comment on an ask outlives the ask", () => {
     expect([bodiesSent(client), sendLineWords()]).toEqual([[], "Comments · 1 to send to LindenSend"])
   })
 
+  test("M, ⌘Enter, ⌘Enter sends a comment on a selected ask and leaves its answer open", async () => {
+    const { client, sent } = mounted()
+    await openLinden()
+    fireEvent.click(askCard())
+    fireEvent.keyDown(document.activeElement!, { key: "m" })
+    const field = within(board()).getByRole("textbox", { name: "Comment" })
+    const press = { key: "Enter", metaKey: true }
+    fireEvent.change(field, { target: { value: "Can I see both limits?" } })
+    fireEvent.keyDown(field, press)
+    fireEvent.keyDown(document.activeElement!, { ...press, repeat: true })
+    expect(bodiesSent(client)).toEqual([])
+    await act(async () => void fireEvent.keyDown(document.activeElement!, press))
+    expect(bodiesSent(client)).toEqual([["Can I see both limits?"]])
+    expect(sent("asks.answer")).toEqual([])
+  })
+
   test("answering an ask sends the comment added on it after the answer, in the same press", async () => {
     const { client } = mountedWith([], fixture())
     await openLinden()
@@ -602,7 +619,7 @@ describe("a comment on an ask outlives the ask", () => {
     await waitFor(() => expect(client.calls.some((call) => call.name === "comments.send")).toBe(true), { timeout: 500 })
     const about = (client.calls.find((call) => call.name === "comments.send")!.input as { readonly letter: Letter }).letter.comments[0]!.about
     const on = about.on.kind === "element" ? about.on : null
-    expect([picked, heading, about.kind, holder.matches(on?.selector ?? "x"), on?.quote]).toEqual(["false", true, "ask", true, "B Per plan One limit covers every call a plan makes."])
+    expect([picked, heading, about.kind, holder.matches(on?.selector ?? "x"), on?.quote]).toEqual(["false", true, "ask", true, "Per plan One limit covers every call a plan makes."])
   })
 
   test("words typed on an ask and not added go with the answer too", async () => {

@@ -55,6 +55,16 @@ describe("where a thread is shown", () => {
 })
 
 describe("an element of a card", () => {
+  test("a comment saved with the old leading shortcut keeps its option pin only while its words still match", () => {
+    const selector = '[data-comment-element="option Per plan of question 1"]'
+    const held = card('<div data-comment-element="option Per plan of question 1"><button data-option="B">Per plan<span aria-hidden="true"><kbd>B</kbd></span> One limit.</button></div>')
+    const prior = element(selector, "B Per plan One limit.")
+    expect(placeIn(held, prior).kind).toBe("element")
+    expect(onAt(held, held.querySelector("button")!, "", ":scope")).toEqual(element(selector, "Per plan One limit."))
+    expect(placeIn(held, element(selector, "B Per plan Two limits."))).toEqual({ kind: "whole", changed: true })
+    expect(placeIn(held, element("", "B Per plan One limit."))).toEqual({ kind: "whole", changed: true })
+  })
+
   test("pressed or selected, it is named by its path in the card and quotes its words", () => {
     const held = card("<div><p>2 of 6 slices shipped.</p><ul><li>Soil tests</li><li>Bean rows</li></ul></div>")
     const row = held.querySelectorAll("li")[1]!

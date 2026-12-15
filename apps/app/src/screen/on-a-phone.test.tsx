@@ -188,7 +188,7 @@ describe("the page on a phone", () => {
     const { client } = mountedAt("phone", "one", HOME_OPENING, fixture())
     const card = await askedIn(WREN, "Linden", ask.id)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: "B Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "Per plan" }))
       await frame()
     })
     expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => call.input)).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
@@ -216,7 +216,7 @@ describe("an ask on a phone", () => {
   test("a long choice is shown whole: on touch it wraps, grows as tall as its words, and reads from the left", async () => {
     const card = await shownAsk()
 
-    const choice = within(card).getByRole("radio", { name: `A ${LONG}` })
+    const choice = within(card).getByRole("radio", { name: LONG })
     expect(choice.textContent).toContain(LONG)
     expect(choice.classList.contains("whitespace-normal")).toBe(true)
     expect(choice.classList.contains("touch:min-h-11")).toBe(true)
@@ -227,7 +227,7 @@ describe("an ask on a phone", () => {
 
     const leads = within(card).getByText("Each endpoint gets its own limit.")
     expect([leads.classList.contains("hidden"), leads.classList.contains("text-muted")]).toEqual([false, true])
-    expect(within(card).getByRole("radio", { name: `A ${LONG}` }).getAttribute("aria-describedby")?.split(" ")).toContain(leads.id)
+    expect(within(card).getByRole("radio", { name: LONG }).getAttribute("aria-describedby")?.split(" ")).toContain(leads.id)
   })
 
   test("the field for one's own words is a finger's height on touch", async () => {

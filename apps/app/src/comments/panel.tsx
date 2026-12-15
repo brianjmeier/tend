@@ -8,7 +8,7 @@ import { SearchBox } from "../kit/search-box"
 import { trapTabKey } from "../kit/use-overlay-focus"
 import { Tip } from "../kit/tip"
 import { heldIn, standsIn, type Draft } from "./book"
-import { counted, isCommit, SendTrouble } from "./composer"
+import { counted, SendTrouble } from "./composer"
 import { isAboutTendy, isWaiting, procedureWords, waitsWords } from "../../../../packages/view/src/waiting"
 import { Loader } from "../kit/loader"
 import { usePresses } from "../descriptions/presses"
@@ -17,7 +17,7 @@ import { BoxedContext, focusKept, useCommenting } from "./context"
 import type { BoardComments, Commented } from "./context"
 import { useNamedCard, type CardFacts } from "./naming"
 import { NumberChip, rowsOf, type Row, type State } from "./numbered"
-import { CommentInput, ThreadAction } from "./input"
+import { CommentInput, SendComments, ThreadAction } from "./input"
 import { unmarked } from "./blocks"
 import { ThreadShown, timeOf, whoSaid } from "./thread"
 import { glyphPressClass } from "../kit/glyph-press"
@@ -128,10 +128,6 @@ function DraftField({ number, body, onSave, onClose }: { readonly number: number
               setEmpty(false)
             }}
             onKeyDown={(event) => {
-              if (isCommit(event)) {
-                event.preventDefault()
-                save()
-              }
               if (event.key !== "Escape") return
               event.preventDefault()
               event.stopPropagation()
@@ -512,10 +508,7 @@ export function CommentPanel({ side, layout, board, data, tendy, drafts, threads
         </span>
         <div className="flex items-center justify-between gap-2">
           <span className="text-fact text-muted">{count}</span>
-          <button type="button" disabled={!canSend(board, going, sending)} className={pressClass("primary")} onClick={() => drafting.sendThese(going.map((draft) => draft.id))}>
-            <Icon name="send" size={14} />
-            {sending ? "Sending" : sendWords(going.length)}
-          </button>
+          <SendComments name={sendWords(going.length)} tip={null} compact={false} busy={sending} disabled={!canSend(board, going)} onPress={() => drafting.sendThese(going.map((draft) => draft.id))} />
         </div>
         {tendies.map((one) => (
           <SendTrouble key={one} tendy={one} />
@@ -526,8 +519,8 @@ export function CommentPanel({ side, layout, board, data, tendy, drafts, threads
   )
 }
 
-const canSend = (board: BoardComments, going: readonly Draft[], sending: boolean): boolean =>
-  !sending && going.length > 0 && going.every((draft) => board.inPanel !== draft.id && !board.onBoard.has(draft.id))
+const canSend = (board: BoardComments, going: readonly Draft[]): boolean =>
+  going.length > 0 && going.every((draft) => board.inPanel !== draft.id && !board.onBoard.has(draft.id))
 
 const barWords = (going: number, to: string, fresh: number): string => ["Comments", ...(going === 0 ? [] : [`${going} to send to ${to}`]), ...(fresh === 0 ? [] : [newWords(fresh)])].join(" · ")
 
@@ -537,8 +530,8 @@ export function CommentBar({ width, board, tendy, drafts, held, fresh, onList }:
   const sending = [...drafting.book.sends.values()].some((one) => one.kind === "going" && drafts.some((draft) => one.going.includes(draft.id)))
   const to = toWhom(going, tendy, (one) => whoOf({ kind: "tendy", tendy: one }))
   const label = barWords(going.length, to, fresh)
-  const compact = width < 680 || (width < 830 && fresh > 0 && going.length > 0)
-  const send = sending ? "Sending" : "Send"
+  const withSend = fresh > 0 ? 862 : 712
+  const compact = width < (going.length > 0 ? withSend : 680)
   return (
     <div data-canvas-send="" className="contents">
       <div className="pointer-events-none absolute bottom-full left-0 mb-2 flex w-max max-w-[min(26rem,80vw)] flex-col gap-1 empty:hidden">
@@ -561,12 +554,7 @@ export function CommentBar({ width, board, tendy, drafts, held, fresh, onList }:
         </Tip>
         {width < 520 ? null : <PinVisibility board={board} />}
         {going.length === 0 && !sending ? null : (
-          <Tip keys={null} text={`${sendWords(going.length)} to ${to}`}>
-            <button type="button" aria-label={send} disabled={!canSend(board, going, sending)} className={compact ? glyphPressClass("filled") : pressClass("primary")} onClick={() => drafting.sendThese(going.map((draft) => draft.id))}>
-              <Icon name="send" size={14} />
-              <span className={compact ? "sr-only" : ""}>{send}</span>
-            </button>
-          </Tip>
+          <SendComments name="Send" tip={`${sendWords(going.length)} to ${to}`} compact={compact} busy={sending} disabled={!canSend(board, going)} onPress={() => drafting.sendThese(going.map((draft) => draft.id))} />
         )}
       </div>
     </div>

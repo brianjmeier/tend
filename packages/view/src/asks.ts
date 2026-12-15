@@ -4,7 +4,8 @@ import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
 import { isAboutKept, isWaiting } from "./waiting"
 
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+// M comments on the card. S and W belong to Skip and My own answer.
+const LETTERS = "ABCDEFGHIJKLNOPQRTUVXYZ1234567890"
 
 export const letterOf = (index: number): string => LETTERS[index] ?? String(index + 1)
 
@@ -165,9 +166,9 @@ export const tendyAsks = (data: Data, tendy: TendyId, now: number): readonly Ask
 
 export type Aside = "none" | "skip" | "own"
 
-export type Chosen = { readonly picked: readonly string[]; readonly aside: Aside; readonly words: string; readonly underOptions: Readonly<Record<string, string>>; readonly edits: readonly SettingEdit[] }
+export type Chosen = { readonly picked: readonly string[]; readonly aside: Aside; readonly words: string; readonly skipWords: string; readonly underOptions: Readonly<Record<string, string>>; readonly edits: readonly SettingEdit[] }
 
-export const NOTHING_CHOSEN: Chosen = { picked: [], aside: "none", words: "", underOptions: {}, edits: [] }
+export const NOTHING_CHOSEN: Chosen = { picked: [], aside: "none", words: "", skipWords: "", underOptions: {}, edits: [] }
 
 type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>
 
@@ -207,8 +208,8 @@ const pickOf = (labels: readonly string[], words: string, edits: readonly Settin
 
 export const wordsUnder = (chosen: Chosen, label: string): string => chosen.underOptions[label] ?? ""
 
-const replyOf = (question: AskQuestionView, chosen: Chosen): AskReply | null => {
-  if (chosen.aside === "skip") return { kind: "skipped", words: chosen.words }
+export const replyOf = (question: AskQuestionView, chosen: Chosen): AskReply | null => {
+  if (chosen.aside === "skip") return { kind: "skipped", words: chosen.skipWords }
   if (chosen.aside === "own") return chosen.words.trim() === "" ? null : { kind: "words", words: chosen.words }
   const [label] = chosen.picked
   if (question.ownWords === "each option") return label === undefined ? null : pickOf([label], wordsUnder(chosen, label), chosen.edits)
@@ -235,7 +236,7 @@ export const wroteUnder = (chosen: Chosen, label: string, words: string): Chosen
 
 export const tookAside = (chosen: Chosen, aside: Exclude<Aside, "none">): Chosen => ({ ...chosen, picked: [], aside })
 
-export const wroteAside = (chosen: Chosen, aside: Exclude<Aside, "none">, words: string): Chosen => ({ ...tookAside(chosen, aside), words })
+export const wroteAside = (chosen: Chosen, aside: Exclude<Aside, "none">, words: string): Chosen => ({ ...tookAside(chosen, aside), ...(aside === "skip" ? { skipWords: words } : { words }) })
 
 export const boxAnswerOf = (data: Data, tendy: TendyId): BoxAnswer | null => {
   const open = data.asks.filter((ask) => ask.from === tendy && ask.askedBy === "program")

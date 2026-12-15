@@ -122,18 +122,18 @@ describe("Needs you", () => {
 
   test("a lettered option pressed sends exactly one answer with its ask and label, and the card holds the other options until it leaves", async () => {
     const { acts } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [] })
-    const press = within(card(CAP)).getByRole("radio", { name: "B Per plan" })
+    const press = within(card(CAP)).getByRole("radio", { name: "Per plan" })
     await act(async () => {
       fireEvent.click(press)
       fireEvent.click(press)
-      fireEvent.click(within(card(CAP)).getByRole("radio", { name: "A Per endpoint" }))
+      fireEvent.click(within(card(CAP)).getByRole("radio", { name: "Per endpoint" }))
     })
     expect(acts).toEqual([picked(CAP, "Per plan")])
     expect(press.getAttribute("aria-busy")).toBe("true")
-    expect((within(card(CAP)).getByRole("radio", { name: "A Per endpoint" }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(card(CAP)).getByRole("radio", { name: "Per endpoint" }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  test("an option's letter typed while the card has focus sends exactly one answer with that ask and label", async () => {
+  test("letters can change the keyboard pick until Enter sends exactly once", async () => {
     const { acts } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [] })
     card(CAP).focus()
     await act(async () => {
@@ -141,18 +141,23 @@ describe("Needs you", () => {
       fireEvent.keyDown(card(CAP), { key: "b" })
       fireEvent.keyDown(card(CAP), { key: "z" })
     })
-    expect(acts).toEqual([picked(CAP, "Per endpoint")])
+    expect(acts).toEqual([])
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: "Enter" })
+      fireEvent.keyDown(document.activeElement!, { key: "Enter", repeat: true })
+    })
+    expect(acts).toEqual([picked(CAP, "Per plan")])
   })
 
   test("a refused answer frees the card for another press", async () => {
     const { acts, pending } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [] })
     await act(async () => {
-      fireEvent.click(within(card(CAP)).getByRole("radio", { name: "A Per endpoint" }))
+      fireEvent.click(within(card(CAP)).getByRole("radio", { name: "Per endpoint" }))
     })
     await act(async () => {
       pending[0]!.refuse()
     })
-    const per = within(card(CAP)).getByRole("radio", { name: "B Per plan" }) as HTMLButtonElement
+    const per = within(card(CAP)).getByRole("radio", { name: "Per plan" }) as HTMLButtonElement
     expect(per.disabled).toBe(false)
     await act(async () => {
       fireEvent.click(per)
@@ -164,15 +169,15 @@ describe("Needs you", () => {
     const { acts } = drawn({ asks: [SPLIT_ASK], troubles: [], waiting: [] })
     const split = within(card(SPLIT))
     expect([split.getByText("Two questions"), split.getAllByText("Which slice goes first?").length, split.getByText("Who reviews it?")]).toEqual([expect.anything(), 1, expect.anything()])
-    expect(split.getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["A Schema", "B Pages", "A Fern", "B Moss"])
+    expect(split.getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["SchemaA", "PagesB", "FernA", "MossB"])
     expect(split.getAllByRole("button").map((button) => button.textContent)).toEqual(["Send answer · 2 left", "Clear", "Open"])
     const send = split.getByRole("button", { name: "Send answer · 2 left" }) as HTMLButtonElement
     await act(async () => {
-      fireEvent.click(split.getByRole("radio", { name: "B Pages" }))
+      fireEvent.click(split.getByRole("radio", { name: "Pages" }))
     })
     expect([send.textContent, send.disabled, acts]).toEqual(["Send answer · 1 left", true, []])
     await act(async () => {
-      fireEvent.click(split.getByRole("radio", { name: "A Fern" }))
+      fireEvent.click(split.getByRole("radio", { name: "Fern" }))
     })
     await act(async () => {
       fireEvent.click(send)
@@ -245,7 +250,7 @@ describe("Needs you, an ask whose answer waits", () => {
   test("is shown as answered and waiting: it says so and holds its presses, and frees them when the answer no longer waits", async () => {
     const { acts, rendered } = drawn({ asks: [{ ...CAP_ASK, waitsFor: "devbox" }], troubles: [], waiting: [] })
     expect(within(card(CAP)).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
-    const per = within(card(CAP)).getByRole("radio", { name: "B Per plan" }) as HTMLButtonElement
+    const per = within(card(CAP)).getByRole("radio", { name: "Per plan" }) as HTMLButtonElement
     expect(per.disabled).toBe(true)
     card(CAP).focus()
     await act(async () => {
@@ -260,13 +265,13 @@ describe("Needs you, an ask whose answer waits", () => {
       </PressesIn>,
     )
     expect(within(card(CAP)).queryByRole("status")).toBeNull()
-    expect((within(card(CAP)).getByRole("radio", { name: "B Per plan" }) as HTMLButtonElement).disabled).toBe(false)
+    expect((within(card(CAP)).getByRole("radio", { name: "Per plan" }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   test("an answer pressed and answered as waiting stays held, and is freed again when the waiting answer is refused", async () => {
     const { pending, rendered, acts } = drawn({ asks: [CAP_ASK], troubles: [], waiting: [] })
     await act(async () => {
-      fireEvent.click(within(card(CAP)).getByRole("radio", { name: "A Per endpoint" }))
+      fireEvent.click(within(card(CAP)).getByRole("radio", { name: "Per endpoint" }))
     })
     await act(async () => {
       pending[0]!.settle()
@@ -280,9 +285,9 @@ describe("Needs you, an ask whose answer waits", () => {
         </PressesIn>,
       )
     redraw({ ...CAP_ASK, waitsFor: "devbox" })
-    expect((within(card(CAP)).getByRole("radio", { name: "B Per plan" }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(card(CAP)).getByRole("radio", { name: "Per plan" }) as HTMLButtonElement).disabled).toBe(true)
     redraw(CAP_ASK)
-    const per = within(card(CAP)).getByRole("radio", { name: "B Per plan" }) as HTMLButtonElement
+    const per = within(card(CAP)).getByRole("radio", { name: "Per plan" }) as HTMLButtonElement
     expect(per.disabled).toBe(false)
     await act(async () => {
       fireEvent.click(per)

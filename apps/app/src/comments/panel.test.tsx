@@ -1,7 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { PageId, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
@@ -29,13 +29,76 @@ const bar = (board: Board): HTMLElement | null => board.view.container.querySele
 
 const twoWritten = async (wide: number): Promise<Board> => {
   const board = await boardWith(fixture(), WILLOW, {}, wide)
-  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(within(board.view.container).getByRole("button", { name: "Comment mode (N)" }))
   fireEvent.click(blocks(board)[1]!)
   add(board, "Say which review.")
   fireEvent.click(blocks(board)[2]!)
   add(board, "Name the reviewer.")
   return board
 }
+
+test("⌘Enter saves a comment, then a fresh press on the board sends the drafts", async () => {
+  const board = await twoWritten(1440)
+  const canvas = board.view.container.querySelector<HTMLElement>("[data-conversation]")!
+  const press = { key: "Enter", metaKey: true }
+  fireEvent.keyDown(canvas, { ...press, repeat: true })
+  fireEvent.keyDown(canvas, { ...press, shiftKey: true })
+  fireEvent.keyDown(canvas, { ...press, altKey: true })
+  fireEvent.keyDown(canvas, { ...press, ctrlKey: true })
+  fireEvent.keyDown(canvas, { ...press, isComposing: true })
+  fireEvent.keyDown(canvas, { key: "Enter" })
+  expect(board.sent()).toEqual([])
+  await act(async () => void fireEvent.keyDown(document.activeElement!, press))
+  expect(board.sent()).toMatchObject([{ letter: { comments: [{ body: "Say which review." }, { body: "Name the reviewer." }] } }])
+})
+
+test("the bar and panel show the shortcut after Send, and Ctrl+Enter on a draft tick sends only the checked drafts", async () => {
+  const board = await twoWritten(1440)
+  const send = within(bar(board)!).getByRole("button", { name: "Send" })
+  expect(send.textContent).toBe("Send⌘↵")
+  expect(send.getAttribute("aria-keyshortcuts")).toBe("Meta+Enter Control+Enter")
+  const shown = listOpened(board.view.container)
+  const tick = within(shown).getByRole("checkbox", { name: "Send draft 1" })
+  fireEvent.click(tick)
+  expect(within(shown).getByRole("button", { name: "Send 1" }).textContent).toBe("Send 1⌘↵")
+  await act(async () => void fireEvent.keyDown(tick, { key: "Enter", ctrlKey: true }))
+  expect(board.sent()).toMatchObject([{ letter: { comments: [{ body: "Name the reviewer." }] } }])
+})
+
+test("the send shortcut respects search, an open editor, and a disabled Send", async () => {
+  const board = await twoWritten(700)
+  const shown = listOpened(board.view.container)
+  const search = within(shown).getByRole("searchbox", { name: "Search comments" })
+  const press = { key: "Enter", metaKey: true }
+  fireEvent.keyDown(search, press)
+  fireEvent.change(search, { target: { value: "reviewer" } })
+  fireEvent.keyDown(shown, press)
+  fireEvent.change(search, { target: { value: "" } })
+  fireEvent.click(within(shown).getByRole("button", { name: "Edit draft 1" }))
+  fireEvent.keyDown(shown, press)
+  const field = within(shown).getByRole("textbox", { name: "Draft 1" })
+  fireEvent.change(field, { target: { value: "A new question." } })
+  fireEvent.keyDown(field, press)
+  expect(board.sent()).toEqual([])
+  await act(async () => void fireEvent.keyDown(document.body, press))
+  expect(board.sent()).toMatchObject([{ letter: { comments: [{ body: "A new question." }, { body: "Name the reviewer." }] } }])
+})
+
+test("only the board with focus sends, and a dialog keeps the shortcut", async () => {
+  const first = await twoWritten(1440)
+  const second = await twoWritten(1440)
+  const panel = listOpened(second.view.container)
+  const press = { key: "Enter", metaKey: true }
+  const modal = document.createElement("div")
+  modal.setAttribute("aria-modal", "true")
+  second.view.container.append(modal)
+  fireEvent.keyDown(panel, press)
+  modal.remove()
+  fireEvent.keyDown(document.body, press)
+  expect([first.sent(), second.sent()]).toEqual([[], []])
+  await act(async () => void fireEvent.keyDown(panel, press))
+  expect([first.sent().length, second.sent().length]).toEqual([0, 1])
+})
 
 test("the mode opens no list: the bar names the comments and what waits, and the list opens in the bar's place, so one Send is in sight, with its drafts numbered and to whom they go", async () => {
   const board = await twoWritten(1440)
@@ -74,6 +137,9 @@ test("with every reply read and the mode off, the bar still stands while the boa
 
 test("on a narrow board the bar at the foot says what waits and to whom, and opens the list as a sheet", async () => {
   const board = await twoWritten(700)
+  const send = within(bar(board)!).getByRole("button", { name: "Send" })
+  expect(send.querySelector("kbd")).toBeNull()
+  expect(send.getAttribute("aria-keyshortcuts")).toBe("Meta+Enter Control+Enter")
   const before = [panel(board), bar(board)!.textContent?.includes("2 to send to ")]
   expect([...before, listOpened(board.view.container).getAttribute("data-comment-panel")]).toEqual([null, true, "sheet"])
 })

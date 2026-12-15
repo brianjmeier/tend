@@ -1,0 +1,45 @@
+import { expect, test } from "bun:test"
+import { readdir, readFile } from "node:fs/promises"
+
+test("the site serves the garden without preview middleware or a password form", async () => {
+  const root = new URL("./", import.meta.url)
+  const files = await readdir(root)
+  expect(files).not.toContain("middleware.js")
+  expect(files).not.toContain("wip-page.js")
+  const page = await readFile(new URL("index.html", root), "utf8")
+  expect(page).toContain('src="scenes/garden.js"')
+  expect(page).not.toMatch(/type="password"|action="\/unlock"/)
+})
+
+test("the landing page and docs point to public source and offer no unsigned download", async () => {
+  const pages = ["index.html", ...(await readdir(new URL("./docs/", import.meta.url))).filter(name => name.endsWith(".html")).map(name => "docs/" + name)]
+  for (const page of pages) {
+    const html = await readFile(new URL(page, import.meta.url), "utf8")
+    expect(html).toContain('href="https://github.com/brianjmeier/tend"')
+    expect(html).not.toMatch(/github\.com\/brianjmeier\/tend(?:-app|-deprecated)\b|href="[^"]*\/releases|>Download\b|install:local/)
+  }
+})
+
+test("visitors can recognize the app on every page and find the programs the app supports", async () => {
+  const root = new URL("./", import.meta.url)
+  const docs = (await readdir(new URL("docs/", root))).filter((file) => file.endsWith(".html"))
+  for (const file of ["index.html", ...docs.map((file) => "docs/" + file)]) {
+    const page = await readFile(new URL(file, root), "utf8")
+    expect(page.toLowerCase()).not.toContain("coding agents")
+    expect(page.toLowerCase().includes("codex")).toBe(false)
+    expect(page.includes('rel="icon" href="' + (file.startsWith("docs/") ? "../" : "") + 'tendy/icon.png"')).toBe(true)
+  }
+  const install = await readFile(new URL("docs/install.html", root), "utf8")
+  for (const name of ["Claude Code", "Pi", "OpenCode", "Set up manually", "New Tendy"]) expect(install.includes(name)).toBe(true)
+})
+
+test("the first-run and toolkit guides take readers to actual install and update steps", async () => {
+  const root = new URL("./docs/", import.meta.url)
+  for (const file of ["install.html", "toolkits.html", "own-toolkit.html"]) {
+    const html = await readFile(new URL(file, root), "utf8")
+    expect(html).toMatch(/href="plugins\.html(?:#[a-z-]+)?"/)
+  }
+  const guide = await readFile(new URL("plugins.html", root), "utf8")
+  for (const term of ["plugin.json", "plugins.lock", "Look at it", "Install", "Update", "local edits"]) expect(guide.includes(term)).toBe(true)
+  expect(guide.includes("Not yet")).toBe(false)
+})

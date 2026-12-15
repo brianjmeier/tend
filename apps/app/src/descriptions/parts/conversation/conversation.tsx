@@ -28,7 +28,7 @@ import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { CanvasSeatContext, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
+import { CanvasSeatContext, cardKeyOf, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
 import { GroundComments } from "../../../comments/ground"
 import { CommentsHere } from "../comments/comments"
 import { DOCK_WIDTH, type Layout } from "../../../comments/panel"
@@ -511,7 +511,8 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   }
   const stopFocused = (event: ReactFocusEvent<HTMLDivElement>): void => {
     const stop = event.target
-    if (pointers.current.size > 0 || world.current === null || !(stop instanceof HTMLElement) || !stop.hasAttribute("data-stop") || !world.current.contains(stop)) return
+    if (pointers.current.size > 0 || world.current === null || !(stop instanceof HTMLElement) || !world.current.contains(stop)) return
+    if (!stop.hasAttribute("data-stop") && !stop.matches("[data-ask] :focus-visible")) return
     moveTo(broughtIn(scroll.box(stop, world.current), now.current.camera, now.current.open))
   }
   const cancelled = (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -640,6 +641,12 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     const element = world.current === null ? null : world.current.querySelector<HTMLElement>(`[data-ask="${ask}"]`) ?? world.current.querySelector<HTMLElement>("[data-asks]")
     const card = element === null ? null : element.closest<HTMLElement>("[data-card]")
     if (element === null) return
+    const asker = live.data.asks.find((one) => one.id === ask)?.from
+    if (!commenting && asker !== undefined) {
+      const about = { kind: "ask", ask } as const
+      const key = cardKeyOf(asker, about)
+      if (card?.dataset.cardKey === key) select({ card: key, tendy: asker, about, inner: null })
+    }
     element.tabIndex = -1
     element.focus({ preventScroll: true })
     const box = found?.box ?? (card === null || world.current === null ? null : scroll.box(card, world.current))
@@ -907,7 +914,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     </div>
   )
   return (
-    <div ref={setFrame} className="grid min-w-0 flex-none grid-cols-[minmax(0,1fr)_auto] has-[[data-comment-panel=dock][data-comment-side=left]]:grid-cols-[auto_minmax(0,1fr)]">
+    <div ref={setFrame} data-comment-board="" className="grid min-w-0 flex-none grid-cols-[minmax(0,1fr)_auto] has-[[data-comment-panel=dock][data-comment-side=left]]:grid-cols-[auto_minmax(0,1fr)]">
       {canvas}
       <CommentsHere.Provider value={{
         board: commentsShown,

@@ -187,13 +187,13 @@ describe("a program's question in the conversation", () => {
   test("is drawn after the last row as the same card Needs you draws, answers through the page's acts, and is gone once the data drops it", async () => {
     const { acts, show } = talking({}, REED, asking([GO_ON]), ROWS)
     const card = await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }).querySelector(`[data-conversation-asks] [data-ask="${GO_ON.id}"]`) as HTMLElement)
-    expect(within(card).getAllByRole("radio").map((button) => button.textContent)).toEqual(["A YesThistle would take this one.", "B No", "C Later"])
+    expect(within(card).getAllByRole("radio").map((button) => button.querySelector("kbd")?.textContent)).toEqual(["A", "B", "C"])
     expect(within(card).getByRole("button", { name: /Clear without answering/ })).toBeDefined()
-    for (const key of ["ArrowRight", "ArrowRight", "Enter"]) {
-      await act(async () => {
-        fireEvent.keyDown(card, { key })
-      })
-    }
+    card.focus()
+    for (const key of ["ArrowRight", "ArrowRight", " "]) fireEvent.keyDown(document.activeElement!, { key })
+    expect(acts).toEqual([])
+    expect(within(card).getByRole("radio", { name: "No" }).getAttribute("aria-checked")).toBe("true")
+    await act(async () => void fireEvent.keyDown(document.activeElement!, { key: "Enter" }))
     expect(acts).toEqual([{ kind: "answer", ask: GO_ON.id, version: 1, replies: [{ kind: "picked", labels: ["No"], words: "" }] }])
     show(fixture())
     expect(body().getByRole("region", { name: "Conversation with Thistle" }).querySelector("[data-conversation-asks]")).toBeNull()

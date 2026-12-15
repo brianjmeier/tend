@@ -9,7 +9,7 @@ export default defineConfig({
   root,
   base: "./",
   build: {
-    outDir: `${repository}.cache/tend/scenes`,
+    outDir: `${repository}apps/site/scenes`,
     emptyOutDir: true,
     rolldownOptions: {
       input: { index: `${root}index.html`, garden: `${root}garden-page.tsx` },

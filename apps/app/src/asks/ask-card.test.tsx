@@ -80,7 +80,7 @@ test("a card of a Tendy's question offers Skip and My own answer: Skip answers a
   expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "words", words: "Per plan, after launch" }] }])
 })
 
-test("on a card of several questions, words written under an option pick it, and Enter in the field sends the whole card", () => {
+test("on a card of several questions, words written under an option pick it, and a final Enter sends the whole card", () => {
   const acts: Act[] = []
   const second = { key: "cap-1", words: "Who reviews it?", options: [{ key: "A", label: "Fern", consequence: "", lean: false }, { key: "B", label: "Moss", consequence: "", lean: true }], several: false, ownWords: "each option" as const, asides: "none" as const, settings: null }
   const two: AskView = { ...CARD, sendsOnPick: false, questions: [{ ...CARD.questions[0]!, ownWords: "each option" }, second] }
@@ -88,6 +88,8 @@ test("on a card of several questions, words written under an option pick it, and
   fireEvent.click(view.getByRole("radio", { name: /Per endpoint/ }))
   fireEvent.change(view.getByRole("textbox", { name: "Your words on Moss" }), { target: { value: "after lunch" } })
   fireEvent.keyDown(view.getByRole("textbox", { name: "Your words on Moss" }), { key: "Enter" })
+  expect(acts).toEqual([])
+  fireEvent.keyDown(document.activeElement!, { key: "Enter" })
   expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }, { kind: "picked", labels: ["Moss"], words: "after lunch" }] }])
 })
 
@@ -240,23 +242,23 @@ test("an ask distinguishes an unpicked choice, the current pick and the action t
 test("in chat the option the asker leans to says so on screen and to a screen reader, as on the board", () => {
   const view = render(<AskCard ask={CARD} onAct={() => {}} opens={false} rows={null} />)
   const group = within(view.getByRole("radiogroup", { name: "Cap per endpoint, or per plan?" }))
-  const leaned = group.getByRole("radio", { name: "B Per plan" })
+  const leaned = group.getByRole("radio", { name: "Per plan" })
   expect([group.getAllByRole("radio").map((one) => one.getAttribute("aria-checked")), group.queryAllByRole("button").length]).toEqual([["false", "false"], 0])
-  expect([view.getAllByText("Linden would take this one.").length, leaned.getAttribute("aria-describedby") === null, group.getByRole("radio", { name: "A Per endpoint" }).getAttribute("aria-describedby")]).toEqual([1, false, null])
+  expect([view.getAllByText("Linden would take this one.").length, leaned.getAttribute("aria-describedby") === null, group.getByRole("radio", { name: "Per endpoint" }).getAttribute("aria-describedby")]).toEqual([1, false, null])
   expect(document.getElementById(leaned.getAttribute("aria-describedby")!)!.textContent).toBe("Linden would take this one.")
 })
 
 test("in chat what an option leads to stays on its option as words and as its description", () => {
   const leading: AskView = { ...CARD, questions: [{ ...CARD.questions[0]!, options: [{ key: "A", label: "Per endpoint", consequence: "Each route gets its own limit.", lean: false }, CARD.questions[0]!.options[1]!] }] }
   const view = render(<AskCard ask={leading} onAct={() => {}} opens={false} rows={null} />)
-  const option = view.getByRole("radio", { name: "A Per endpoint" })
+  const option = view.getByRole("radio", { name: "Per endpoint" })
   expect([option.textContent!.includes("Each route gets its own limit."), document.getElementById(option.getAttribute("aria-describedby")!)!.textContent, option.hasAttribute("title")]).toEqual([true, "Each route gets its own limit.", false])
 })
 
 test("a single click on a chat option that sends on pick still answers once, and the other options wait while it sends", () => {
   const acts: Act[] = []
   const view = render(<AskCard ask={CARD} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
-  fireEvent.click(view.getByRole("radio", { name: "A Per endpoint" }))
+  fireEvent.click(view.getByRole("radio", { name: "Per endpoint" }))
   expect(acts).toEqual([{ kind: "answer", ask: CAP, version: 3, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }] }])
 })
 
@@ -264,8 +266,8 @@ test("a several-pick question in chat offers checkboxes in a group", () => {
   const several: AskView = { ...CARD, sendsOnPick: false, questions: CARD.questions.map((one) => ({ ...one, several: true })) }
   const view = render(<AskCard ask={several} onAct={() => {}} opens={false} rows={null} />)
   const group = within(view.getByRole("group", { name: "Cap per endpoint, or per plan?" }))
-  fireEvent.click(group.getByRole("checkbox", { name: "A Per endpoint" }))
-  fireEvent.click(group.getByRole("checkbox", { name: "B Per plan" }))
+  fireEvent.click(group.getByRole("checkbox", { name: "Per endpoint" }))
+  fireEvent.click(group.getByRole("checkbox", { name: "Per plan" }))
   expect(group.getAllByRole("checkbox").map((one) => one.getAttribute("aria-checked"))).toEqual(["true", "true"])
 })
 

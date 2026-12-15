@@ -150,7 +150,7 @@ describe("the garden through the phone's door", () => {
     fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole("button", { name: "Say something to Linden" }))
     const card = await waitFor(() => document.querySelector(`[data-shell-body] [data-ask="${ask.id}"]`) as HTMLElement)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: /^B Per plan/ }))
+      fireEvent.click(within(card).getByRole("radio", { name: /^Per plan/ }))
       await frame()
     })
 
@@ -370,7 +370,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
       return shown!
     })
     await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: /^B Per plan/ }))
+      fireEvent.click(within(card).getByRole("radio", { name: /^Per plan/ }))
       await frame()
     })
     expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => (call.input as { readonly ask: string }).ask)).toEqual([ask.id])

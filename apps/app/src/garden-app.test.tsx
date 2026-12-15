@@ -801,7 +801,7 @@ describe("the garden shell on the daemon's data", () => {
     fireEvent.click(within(bubble()).getByRole("button", { name: "Make it bigger" }))
     const card = await waitFor(() => bubble().querySelector<HTMLElement>(`[data-conversation-asks] [data-ask="${ask.id}"]`)!)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: "B Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "Per plan" }))
       await frame()
     })
     const wideAnswered = callsTo(wide.client, "asks.answer").length
@@ -810,7 +810,7 @@ describe("the garden shell on the daemon's data", () => {
     await talkedTo(WREN)
     const phoneCard = await waitFor(() => bubble().querySelector<HTMLElement>(`[data-conversation-asks] [data-ask="${ask.id}"]`)!)
     await act(async () => {
-      fireEvent.click(within(phoneCard).getByRole("radio", { name: "B Per plan" }))
+      fireEvent.click(within(phoneCard).getByRole("radio", { name: "Per plan" }))
       await frame()
     })
     expect([reading, wideAnswered, callsTo(narrow.client, "asks.answer").length]).toEqual([[null, "Answer, or steer…", "Needs you · 10m", true], 1, 1])
@@ -825,7 +825,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(within(card).getByText("Linden")).toBeDefined()
     expect(within(card).getByText("Cap per endpoint, or per plan?")).toBeDefined()
     await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: "B Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "Per plan" }))
       await frame()
     })
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
@@ -866,11 +866,11 @@ describe("the garden shell on the daemon's data", () => {
     await talkedTo(WREN)
     const card = await waitFor(() => askIn(ask.id) as HTMLElement)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: "A Per endpoint" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "Per endpoint" }))
       await frame()
     })
     await waitFor(() => expect(strip()!.textContent).toContain("That ask was already answered."))
-    expect((within(card).getByRole("radio", { name: "B Per plan" }) as HTMLButtonElement).disabled).toBe(false)
+    expect((within(card).getByRole("radio", { name: "Per plan" }) as HTMLButtonElement).disabled).toBe(false)
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }] }])
   })
 
@@ -914,16 +914,16 @@ describe("the garden shell on the daemon's data", () => {
     await talkedTo(WREN)
     await waitFor(() => card())
     await act(async () => {
-      fireEvent.click(within(card()).getByRole("radio", { name: "A Per endpoint" }))
+      fireEvent.click(within(card()).getByRole("radio", { name: "Per endpoint" }))
       await frame()
     })
     expect(strip()).toBeNull()
     act(() => client.show(answering(null)))
     expect(within(card()).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
-    expect((within(card()).getByRole("radio", { name: "B Per plan" }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(card()).getByRole("radio", { name: "Per plan" }) as HTMLButtonElement).disabled).toBe(true)
     act(() => client.show(answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })))
     expect(within(card()).queryByRole("status")).toBeNull()
-    expect((within(card()).getByRole("radio", { name: "B Per plan" }) as HTMLButtonElement).disabled).toBe(false)
+    expect((within(card()).getByRole("radio", { name: "Per plan" }) as HTMLButtonElement).disabled).toBe(false)
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }] }])
   })
 

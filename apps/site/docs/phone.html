@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone and relay &#183; Tend docs</title>
+<link rel="icon" href="../tendy/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
+<link rel="stylesheet" href="docs.css">
+<script src="../theme-toggle.js"></script>
+</head>
+<body data-page="phone">
+<header class="site-head"><div class="wrap">
+  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
+    <a href="https://github.com/brianjmeier/tend">GitHub</a>
+  </nav>
+</div></header>
+<div class="docs">
+<nav class="sidebar" aria-label="Pages"></nav>
+<main class="page">
+<h1>Phone and relay</h1>
+<p class="lede">Your phone reaches Tend on your computer through a <span class="kw">relay</span>. Your computer dials out to the relay, the phone dials the same relay, and the relay passes sealed bytes between them.</p>
+
+<div class="card">
+  <p>The line is sealed end to end before the relay sees it. A relay cannot read what the phone and your computer say, and cannot pose as your computer. It can drop a line, so choose a relay you trust to stay up.</p>
+  <p>Tend needs no account. A phone pairs with a link and a code that your computer shows.</p>
+</div>
+
+<h2 id="relay">1. Run a relay</h2>
+<p>Tend runs no relay for you. A phone reaches a relay only over https, so the relay needs https in front of it.</p>
+
+<h3 id="relay-here">On your computer</h3>
+<p>In Settings, open <b>Phone</b> and choose the option to run a relay on this computer. You can also run a separate relay.</p>
+<p>Use the Bun version pinned in <a href="https://github.com/brianjmeier/tend/blob/main/mise.toml">mise.toml</a> and run this command from the repository root.</p>
+<pre><code>bun run relay --port 8080</code></pre>
+<p>It prints <code>tend relay: listening on http://127.0.0.1:8080</code> and listens on this computer only. Write that address in Tend exactly. <code>localhost</code> in its place is refused. A phone cannot use it yet: put https in front.</p>
+
+<h3 id="https">Put https in front</h3>
+<p>Pass <code>--public-url</code> with the https address phones will use, and write the same address in Tend. A relay that listens beyond this computer (<code>--host 0.0.0.0</code>) refuses to start without it.</p>
+<div class="ways">
+  <section class="way">
+    <h4><a href="https://tailscale.com/kb/1312/serve">Tailscale</a></h4>
+    <pre><code>... --public-url https://&lt;computer&gt;.&lt;tailnet&gt;.ts.net
+tailscale serve --bg 8080</code></pre>
+    <p>Needs a tailnet with HTTPS certificates on, and the Tailscale app on the phone.</p>
+  </section>
+  <section class="way">
+    <h4><a href="https://caddyserver.com/docs/quick-starts/reverse-proxy">Caddy</a></h4>
+    <pre><code># Caddyfile
+relay.example.com {
+  reverse_proxy 127.0.0.1:8080
+}</code></pre>
+    <p>Then <code>caddy run</code>. Needs a domain you own, and ports 80 and 443 open.</p>
+  </section>
+  <section class="way">
+    <h4>A container</h4>
+    <pre><code>docker build -f apps/relay/Dockerfile -t tend-relay .</code></pre>
+    <p>Run it on <code>127.0.0.1:8080</code> with <code>--public-url</code>. Needs a container host, and https in front.</p>
+  </section>
+  <section class="way">
+    <h4><a href="https://developers.cloudflare.com/workers/wrangler/">Cloudflare</a></h4>
+    <pre><code>cd apps/relay
+bunx wrangler login
+bunx wrangler deploy</code></pre>
+    <p>Needs a Cloudflare account. It prints an https address.</p>
+  </section>
+</div>
+
+<h2 id="point">2. Point Tend at it</h2>
+<ol class="steps">
+  <li><p>Open Settings with <kbd>&#8984;,</kbd> and go to <b>Phone</b>. Each machine has its own section.</p></li>
+  <li><p>Turn on <b>A phone reaches this machine</b>.</p></li>
+  <li><p>Write <b>The relay's address</b>, the same address as <code>--public-url</code>, and press <b>Save</b>.</p></li>
+</ol>
+<p>Tend then says where the line stands:</p>
+<div class="wide">
+<table>
+  <thead><tr><th>It says</th><th>So</th></tr></thead>
+  <tbody>
+    <tr><td>Waiting for a phone.</td><td>The relay took this machine. Pair a phone.</td></tr>
+    <tr><td>Paired with 1 phone.</td><td>A phone is paired.</td></tr>
+    <tr><td>Dialling the relay again, try 2: ...</td><td>The relay is away. Tend keeps dialling.</td></tr>
+    <tr><td>The relay refused this daemon: ...</td><td>Read its words. "the claim does not own this route" means the address in Tend differs from <code>--public-url</code>.</td></tr>
+    <tr><td>The relay's address is kept but not dialled: ...</td><td>Tend will not dial that address, such as plain http to another computer.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="pair">3. Pair the phone</h2>
+<ol class="steps">
+  <li><p>On your computer, under Phone, press <b>Pair a phone</b>. Tend shows a QR code, the pairing code and the link, with how many minutes the code still works.</p></li>
+  <li><p>Point the phone's camera at the code, and open the link it finds.</p></li>
+  <li><p>The phone shows the code it was given. If it matches your computer, press <b>Pair with the computer</b>.</p></li>
+</ol>
+<p>Your computer lists the phone under <b>Paired phones</b>. <b>Revoke</b> ends a phone's pairing and its open line.</p>
+<p><b>New key</b> makes a new key for this machine. Every paired phone then pairs again.</p>
+<p>On the phone, Settings shows the relay it pairs through, and <b>Forget this pairing</b>.</p>
+
+<h2 id="simulator">Try it in the simulator</h2>
+<p>From a copy of the code, on a Mac with Xcode:</p>
+<pre><code>bun run build:phone-sim
+bun run start:phone-sim iphone
+bun run open:phone-sim iphone 'tend://...'</code></pre>
+<p>Use <code>ipad</code> in place of <code>iphone</code> for the iPad. The last line opens a pairing link in the simulator: copy it from Settings with <b>Copy the link</b>.</p>
+
+<h2 id="limits">Limits</h2>
+<p>Anyone who can reach a relay can hold a route on it. Each route holds at most 32 lines, 8 of them from phones that have not proved themselves. A frame is at most 4 MiB.</p>
+<p>For everything a relay can and cannot see, read <a href="https://github.com/brianjmeier/tend/blob/main/apps/relay/README.md">the relay's README</a>.</p>
+
+<div class="card not-yet">
+  <h2 id="not-yet">Not yet</h2>
+  <ul>
+    <li data-until="PHN-06">Publicly distributed, signed phone builds.</li>
+    <li data-until="LD-10">Reaching another machine with your computer off.</li>
+  </ul>
+</div>
+</main>
+</div>
+<footer><div class="wrap">
+  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
+  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend">GitHub</a></span>
+  <span>&#169; 2026</span>
+</div></footer>
+<script src="../landed.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

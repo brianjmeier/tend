@@ -187,3 +187,198 @@ test("a Tendy's ask for two secrets is titled by the garden that needs them, tak
   fireEvent.click(keep)
   expect(seen.acts).toEqual([answering("ask-secrets", [{ kind: "words", words: "lin_made_up" }, { kind: "words", words: "ghp_made_up" }])])
 })
+
+const keyboardAsk = (questions: readonly Partial<Question>[]) => {
+  const ask = asked("ask-keys", "Which cap?", { ownWords: "each option" }, CHOICE, "tendy")
+  const data = withAsks([{ ...ask, questions: questions.map((change) => ({ ...ask.questions[0]!, ...change })) }])
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("own")])', data, WREN)
+  const card = view.container.querySelector<HTMLElement>("[data-card]")!
+  fireEvent.click(card)
+  return { card, seen, view }
+}
+
+const pressKey = (key: string, shiftKey = false) => fireEvent.keyDown(document.activeElement!, { key, shiftKey })
+const activeQuestion = () => document.activeElement?.closest<HTMLElement>("[data-question]")?.dataset.question
+const writeHere = (words: string) => fireEvent.change(document.activeElement!, { target: { value: words } })
+
+test("selecting the board card gives the ask the keys, and Escape releases them without forgetting the pick", () => {
+  const { card, seen, view } = keyboardAsk([{}])
+  const plan = view.getByRole("radio", { name: /Per plan/ })
+  expect(card.hasAttribute("data-selected")).toBe(true)
+  pressKey("b")
+  expect(plan.getAttribute("aria-checked")).toBe("true")
+  expect(seen.acts).toEqual([])
+  pressKey("Tab")
+  expect(document.activeElement === view.getByLabelText("Your words on Per plan")).toBe(true)
+  expect(pressKey("s")).toBe(true)
+  expect(pressKey("Enter", true)).toBe(true)
+  writeHere("For teams only")
+  pressKey("Escape")
+  expect(document.activeElement === plan).toBe(true)
+  pressKey("Escape")
+  expect(card.hasAttribute("data-selected")).toBe(false)
+  pressKey("a")
+  pressKey("Enter")
+  expect(seen.acts).toEqual([])
+  fireEvent.click(card)
+  pressKey("Enter")
+  expect(seen.acts).toEqual([answering("ask-keys", [{ kind: "picked", labels: ["Per plan"], words: "For teams only" }])])
+})
+
+test("single picks advance, Shift opens the right words field, and all four answers leave together on a final Enter", () => {
+  const { seen } = keyboardAsk([{}, { question: "Second?" }, { question: "Third?" }, { question: "Fourth?" }])
+  pressKey("b")
+  expect(activeQuestion()).toBe("1")
+  pressKey("A", true)
+  expect(document.activeElement?.getAttribute("data-option-words")).toBe("Per endpoint")
+  writeHere("After lunch")
+  pressKey("Enter")
+  expect(activeQuestion()).toBe("2")
+  pressKey("s")
+  expect(activeQuestion()).toBe("3")
+  pressKey("w")
+  expect(document.activeElement?.getAttribute("data-aside-words")).toBe("own")
+  writeHere("Neither")
+  pressKey("Enter")
+  expect(seen.acts).toEqual([])
+  pressKey("Enter")
+  expect(seen.acts).toEqual([answering("ask-keys", [
+    { kind: "picked", labels: ["Per plan"], words: "" },
+    { kind: "picked", labels: ["Per endpoint"], words: "After lunch" },
+    { kind: "skipped", words: "" },
+    { kind: "words", words: "Neither" },
+  ])])
+})
+
+test("Shift+S edits a skip before a one-question ask can send it", () => {
+  const { seen, view } = keyboardAsk([{}])
+  pressKey("S", true)
+  expect(seen.acts).toEqual([])
+  expect(document.activeElement === view.getByLabelText("Your words: Which cap?")).toBe(true)
+  writeHere("Waiting for Fern")
+  pressKey("Enter")
+  expect(seen.acts).toEqual([answering("ask-keys", [{ kind: "skipped", words: "Waiting for Fern" }])])
+})
+
+test("multiple picks stay put, horizontal arrows move without choosing, and vertical arrows revisit questions", () => {
+  const { seen } = keyboardAsk([{ several: true, ownWords: "none" }, { question: "Second?" }])
+  pressKey("a")
+  fireEvent.keyDown(document.activeElement!, { key: "a", repeat: true })
+  pressKey("ArrowRight")
+  expect(document.activeElement?.getAttribute("data-option")).toBe("B")
+  expect(document.activeElement?.getAttribute("aria-checked")).toBe("false")
+  pressKey(" ")
+  expect(activeQuestion()).toBe("0")
+  pressKey("ArrowDown")
+  expect(activeQuestion()).toBe("1")
+  pressKey("ArrowUp")
+  expect(activeQuestion()).toBe("0")
+  pressKey("ArrowDown")
+  pressKey("b")
+  pressKey("Enter")
+  expect(seen.acts).toEqual([answering("ask-keys", [
+    { kind: "picked", labels: ["Per endpoint", "Per plan"], words: "" },
+    { kind: "picked", labels: ["Per plan"], words: "" },
+  ])])
+})
+
+test("keyboard shortcuts respect modifiers, composition and questions without extra answers", () => {
+  const { seen, view } = keyboardAsk([{ ownWords: "none" }])
+  for (const modifier of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { isComposing: true }]) fireEvent.keyDown(document.activeElement!, { key: "a", ...modifier })
+  pressKey("s")
+  pressKey("w")
+  expect(view.getAllByRole("radio").map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "false"])
+  expect(seen.acts).toEqual([])
+})
+
+test("M still comments on the whole card while Shift plus an option adds words only to that option", () => {
+  const { seen, view } = keyboardAsk([{}])
+  pressKey("B", true)
+  expect(pressKey("m")).toBe(true)
+  pressKey("Escape")
+  pressKey("m")
+  expect(view.getByRole("textbox", { name: "Comment" })).toBeDefined()
+  expect(seen.acts).toEqual([])
+})
+
+test("M leaves the Clear dialog in control of the keyboard", () => {
+  const { view } = keyboardAsk([{}])
+  fireEvent.click(view.getByRole("button", { name: /^Clear without answering/ }))
+  const cancel = within(view.getByRole("alertdialog")).getByRole("button", { name: "Cancel" })
+  pressKey("m")
+  expect(document.activeElement === cancel).toBe(true)
+  expect(view.queryByRole("textbox", { name: "Comment" })).toBeNull()
+})
+
+test("skipping after writing an own answer does not send the abandoned draft as a comment", () => {
+  const { seen } = keyboardAsk([{}])
+  pressKey("w")
+  writeHere("Not ready to share")
+  pressKey("Escape")
+  pressKey("s")
+  pressKey("Enter")
+  expect(seen.acts).toEqual([answering("ask-keys", [{ kind: "skipped", words: "" }])])
+})
+
+test("an ask with a long list reserves Skip, My own answer and the board comment shortcut", () => {
+  const options = Array.from({ length: 36 }, (_, index) => ({ ...CHOICES[0]!, label: String(index + 1) }))
+  const { view } = keyboardAsk([{ options }])
+  const keys = view.getAllByRole("radio").flatMap((option) => option.getAttribute("aria-keyshortcuts") ?? [])
+  expect(new Set(keys).size).toBe(keys.length)
+  expect(keys).not.toContain("M")
+  expect(keys.every((key) => key.length === 1)).toBe(true)
+  const last = view.getByRole("radio", { name: "36" })
+  expect(last.querySelector("kbd")).toBeNull()
+  pressKey("ArrowLeft")
+  pressKey("ArrowLeft")
+  pressKey("ArrowLeft")
+  pressKey(" ")
+  expect(last.getAttribute("aria-checked")).toBe("true")
+})
+
+test("opening a second question hands its card the keys without changing the first", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
+  fireEvent.click(view.getByText("One cap?"))
+  pressKey("a")
+  fireEvent.click(view.getByRole("button", { name: "Open" }))
+  pressKey("b")
+  pressKey("Enter")
+  expect(seen.acts).toEqual([answering("ask-several", [{ kind: "picked", labels: ["Per plan"], words: "" }])])
+  expect(view.getByRole("radio", { name: /Per endpoint/ }).getAttribute("aria-checked")).toBe("true")
+})
+
+test("W reaches a free answer and the last field in a group leaves final confirmation on its own question", () => {
+  const { seen } = keyboardAsk([{}, { question: "What time?", ownWords: "shown", options: [] }])
+  pressKey("b")
+  expect(document.activeElement?.getAttribute("placeholder")).toBe("Your own words")
+  pressKey("Escape")
+  expect(activeQuestion()).toBe("1")
+  pressKey("w")
+  writeHere("Tomorrow")
+  pressKey("Enter")
+  expect(activeQuestion()).toBe("1")
+  expect(seen.acts).toEqual([])
+  pressKey("Enter")
+  expect(seen.acts).toEqual([answering("ask-keys", [{ kind: "picked", labels: ["Per plan"], words: "" }, { kind: "words", words: "Tomorrow" }])])
+})
+
+test("the selected card still takes the keys when focus returns to its outer frame", () => {
+  const { card, seen } = keyboardAsk([{}])
+  pressKey("a")
+  card.focus()
+  pressKey("b")
+  pressKey("Enter")
+  expect(seen.acts).toEqual([answering("ask-keys", [{ kind: "picked", labels: ["Per plan"], words: "" }])])
+})
+
+test("the action comes first, with the sidebar's key hint after its name and outside its accessible label", () => {
+  const { view } = keyboardAsk([{}])
+  const actions = [["Per endpoint", "A"], ["Per plan", "B"], ["Skip", "S"], ["My own answer", "W"]] as const
+  for (const [name, key] of actions) {
+    const action = view.getByRole("radio", { name })
+    expect(action.querySelector('[aria-hidden="true"].touch\\:hidden kbd')?.textContent).toBe(key)
+    expect(action.textContent?.indexOf(name)).toBeLessThan(action.textContent!.lastIndexOf(key))
+  }
+  pressKey("b")
+  expect(view.getByRole("button", { name: "Answer" }).querySelector("kbd")?.textContent).toBe("↵")
+})

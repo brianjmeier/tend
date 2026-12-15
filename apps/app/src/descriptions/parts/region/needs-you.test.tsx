@@ -33,7 +33,7 @@ describe("Region of a garden's Needs you", () => {
     const choices = within(cap.getByRole("radiogroup", { name: "Cap per endpoint, or per plan?" }))
     expect(choices.getAllByRole("radio").map((radio) => radio.getAttribute("aria-keyshortcuts"))).toEqual(["A", "B"])
     const alternatives = within(cap.getByRole("radiogroup", { name: "Instead of an option: Cap per endpoint, or per plan?" }))
-    expect(alternatives.getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Skip", "My own answer"])
+    expect(alternatives.getAllByRole("radio").map((radio) => radio.getAttribute("aria-keyshortcuts"))).toEqual(["S", "W"])
     expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["Clear", "Open"])
     expect(view.container.querySelectorAll("[data-ask]").length).toBe(2)
   })
@@ -64,17 +64,19 @@ describe("Region of a garden's Needs you", () => {
 
   test("a lettered option pressed sends one answer with its ask and label", async () => {
     const { view, seen } = drawnIn(fixture(), MOSS)
-    await act(async () => fireEvent.click(within(card(view.container, CAP)).getByRole("radio", { name: "B Per plan" })))
+    await act(async () => fireEvent.click(within(card(view.container, CAP)).getByRole("radio", { name: "Per plan" })))
     expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
   })
 
-  test("an option's letter typed while the card has focus sends one answer with that ask and label", async () => {
+  test("an option's letter picks, and Enter sends the answer with that ask and label", async () => {
     const { view, seen } = drawnIn(fixture(), MOSS)
     card(view.container, CAP).focus()
     await act(async () => {
       fireEvent.keyDown(card(view.container, CAP), { key: "a" })
       fireEvent.keyDown(card(view.container, CAP), { key: "z" })
     })
+    expect(seen.acts).toEqual([])
+    await act(async () => void fireEvent.keyDown(document.activeElement!, { key: "Enter" }))
     expect(seen.acts).toEqual([{ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: ["Per endpoint"], words: "" }] }])
   })
 
@@ -104,7 +106,7 @@ describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
 
   test("answered, it sends one answer as an ask that blocks does", async () => {
     const { view, seen } = drawnIn(fixture(), MOSS)
-    await act(async () => fireEvent.click(within(card(view.container, GATE)).getByRole("radio", { name: "B Refuse" })))
+    await act(async () => fireEvent.click(within(card(view.container, GATE)).getByRole("radio", { name: "Refuse" })))
     expect(seen.acts).toEqual([{ kind: "answer", ask: GATE, version: 1, replies: [{ kind: "picked", labels: ["Refuse"], words: "" }] }])
   })
 

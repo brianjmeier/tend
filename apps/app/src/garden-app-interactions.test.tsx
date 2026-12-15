@@ -922,6 +922,27 @@ describe("Tend goes to the next thing that needs you", () => {
     expect([names, names.filter((one) => one?.startsWith("The kit"))]).toEqual([expect.arrayContaining(["Settings", "Archive", "Dark"]), []])
   })
 
+  test("T reaches the board ask, which owns C and S until Escape gives the garden its keys back", async () => {
+    const data = fixture()
+    const asks = data.asks.map((ask) => ask.from !== WREN ? ask : { ...ask, questions: ask.questions.map((question) => ({ ...question, options: [...question.options, { label: "Per team", consequence: "", lean: false, whole: null }] })) })
+    const { client } = mountedIn(WREN, { stream: [describedAs({ ...data, asks }, WREN, GARDEN_TEMPLATE)], script: NO_TRANSCRIPT })
+    const question = await body().findByRole("heading", { name: "Cap per endpoint, or per plan?" })
+    const card = question.closest<HTMLElement>("[data-card]")!
+    const key = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
+    fireEvent.keyDown(gardenOf(), { key: "t" })
+    expect(card.hasAttribute("data-selected")).toBe(true)
+    key("c")
+    expect(within(card).getByRole("radio", { name: /Per team/ }).getAttribute("aria-checked")).toBe("true")
+    expect(body().queryByRole("region", { name: /^New Tendy/ })).toBeNull()
+    key("s")
+    expect(within(card).getByRole("radio", { name: "Skip" }).getAttribute("aria-checked")).toBe("true")
+    expect(body().queryByRole("dialog", { name: /^Talking to/ })).toBeNull()
+    key("Escape")
+    expect([card.hasAttribute("data-selected"), callsTo(client, "asks.answer")]).toEqual([false, []])
+    key("s")
+    expect(await body().findByRole("dialog", { name: "Talking to Linden" })).toBeDefined()
+  })
+
   test("T in a garden whose own question has no options goes to that question", async () => {
     const WREN = TendyId.spelled("t-tidal-wren")
     const written = { ...fixture(), asks: fixture().asks.map((ask) => (ask.from === WREN ? { ...ask, questions: ask.questions.map((question) => ({ ...question, options: [], ownWords: "shown" as const })) } : ask)), descriptions: [{ tendy: WREN, text: GARDEN_TEMPLATE, kit: 1 }] }
@@ -988,7 +1009,7 @@ describe("the toast's undo", () => {
     await talkedTo(WREN)
     const card = await waitFor(() => askIn(ask.id) as HTMLElement)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: "B Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "Per plan" }))
       await frame()
     })
     await waitFor(() => expect(strip()?.textContent).toContain("You answered Linden."))
@@ -1007,7 +1028,7 @@ describe("the toast's undo", () => {
     await talkedTo(WREN)
     const card = await waitFor(() => askIn(ask.id) as HTMLElement)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: "B Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: "Per plan" }))
       await frame()
     })
     await waitFor(() => expect(strip()?.textContent).toContain("You answered Linden."))
@@ -1739,7 +1760,7 @@ describe("an ask Safety's refusal raised", () => {
     const body = card().querySelector("[data-ask-why]")
     expect([card().querySelector("p")?.textContent, body?.textContent, body?.className.includes("whitespace-pre-wrap")]).toEqual(['Safety refused "make deploy-docs": let it run?', CONTEXT, true])
     await act(async () => {
-      fireEvent.click(within(card()).getByRole("radio", { name: "A Allow once" }))
+      fireEvent.click(within(card()).getByRole("radio", { name: "Allow once" }))
       await frame()
     })
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: "ask-refused", version: 1, replies: [{ kind: "picked", labels: ["Allow once"], words: "" }] }])
@@ -1751,11 +1772,11 @@ describe("an ask Safety's refusal raised", () => {
     await talkedTo(MOSS)
     await waitFor(() => card())
     await act(async () => {
-      fireEvent.click(within(card()).getByRole("radio", { name: "B Always allow" }))
+      fireEvent.click(within(card()).getByRole("radio", { name: "Always allow" }))
       await frame()
     })
     await waitFor(() => expect(strip()!.textContent).toContain(words))
-    expect((within(card()).getByRole("radio", { name: "A Allow once" }) as HTMLButtonElement).disabled).toBe(false)
+    expect((within(card()).getByRole("radio", { name: "Allow once" }) as HTMLButtonElement).disabled).toBe(false)
   })
 })
 
@@ -1988,8 +2009,10 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     fireEvent.click(link)
     const card = main().querySelector<HTMLElement>('[data-ask="ask-moss"]')!
     expect(document.activeElement).toBe(card)
+    fireEvent.keyDown(card, { key: "b" })
+    expect(within(card).getByRole("radio", { name: "Per plan" }).getAttribute("aria-checked")).toBe("true")
     await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: /^B Per plan/ }))
+      fireEvent.keyDown(document.activeElement!, { key: "Enter" })
       await frame()
     })
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: asked.id, version: asked.version, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
