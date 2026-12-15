@@ -1,9 +1,10 @@
 # CH-05 — Floating chat windows
 
 ID: CH-05
-Status: needs-triage
+Status: wontfix
 Type: task
 Created: 2026-09-09
+Project: chat-surface
 Spec: [Chat surface](../spec.md)
 Difficulty: XS
 Model: Brian (human)
@@ -22,7 +23,7 @@ if so ship it on the detached-window mechanism `desktop/mod.rs` already has.
 
 ## Acceptance criteria
 
-- [ ] Triage against the desk redesign; record the decision here.
+- [x] Triage against the desk redesign; record the decision here.
 
 ## Comments
 
@@ -49,3 +50,5 @@ Needs Brian:
 Still waits on: DK-01.
 
 Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+15 December 2026 — Folded into [OVR-05 — Any Tendy can be brought out of the window](../../tendy-overlay/issues/05-any-tendy-comes-out-of-the-window.md). On desktop, “Open in its own window” already moves the garden board with its conversation into a separate window (a76612f5a, 45491977d). Keeping a conversation above other apps is different: Home has that panel on the Mac (d1f37b859). OVR-05 tracks bringing other Tendies out and what those panels should show. No separate chat window to build here.

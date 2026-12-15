@@ -19,7 +19,7 @@ polish that the M0 sign-off never saw and nothing depends on.
 | [CH-02 — Drain an in-flight turn on daemon shutdown](issues/02-drain-on-shutdown.md) | task | ready-for-agent |
 | [CH-03 — Fork and branch tree in the transcript](issues/03-fork-tree-ui.md) | task | ready-for-agent |
 | [CH-04 — Extension surfaces in the transcript: widgets, highlighting, bash](issues/04-extension-surfaces.md) | task | needs-triage |
-| [CH-05 — Floating chat windows](issues/05-floating-windows.md) | task | needs-triage |
+| [CH-05 — Floating chat windows](issues/05-floating-windows.md) | task | wontfix |
 | [CH-06 — Remove a queued prompt](issues/06-queue-removal.md) | task | needs-info |
 | [CH-07 — Print a skill load as its own trace, not a file read](issues/07-skill-trace.md) | task | done |
 | [CH-08 — An attachment sent during a run is queued, not refused](issues/08-attachment-during-run-queues.md) | bug | done |

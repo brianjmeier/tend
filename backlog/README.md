@@ -1718,7 +1718,7 @@ as code, from the 2026-09-10 SDK audit.
 | [CH-02 — Drain an in-flight turn on daemon shutdown](chat-surface/issues/02-drain-on-shutdown.md) | task | ready-for-agent |
 | [CH-03 — Fork and branch tree in the transcript](chat-surface/issues/03-fork-tree-ui.md) | task | ready-for-agent |
 | [CH-04 — Extension surfaces in the transcript: widgets, highlighting, bash](chat-surface/issues/04-extension-surfaces.md) | task | needs-triage |
-| [CH-05 — Floating chat windows](chat-surface/issues/05-floating-windows.md) | task | needs-triage |
+| [CH-05 — Floating chat windows](chat-surface/issues/05-floating-windows.md) | task | wontfix |
 | [CH-06 — Remove a queued prompt](chat-surface/issues/06-queue-removal.md) | task | needs-info |
 | [CH-07 — Print a skill load as its own trace, not a file read](chat-surface/issues/07-skill-trace.md) | task | done |
 | [CH-08 — An attachment sent during a run is queued, not refused](chat-surface/issues/08-attachment-during-run-queues.md) | bug | done |
