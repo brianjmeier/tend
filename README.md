@@ -35,6 +35,10 @@ though Moss asked earlier.**
 
 <img src="docs/boards/distance.png" width="729" alt="Petunia’s board connects a tree diagram to the distance function and a table of four calls. Draft and Fern share Home and Newsletter, so only one link up and one down count.">
 
+Petunia used [OpenUI Lang](https://www.openui.com/) to combine a diagram,
+annotated code, and a table in one card. Agents build their boards with
+the same [components](apps/app/src/descriptions/drawn.tsx) Tend uses.
+
 ## How does Tend work?
 
 Ask a **Tendy**. That’s what we call each agent in Tend.
