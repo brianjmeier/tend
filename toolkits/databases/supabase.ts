@@ -458,23 +458,18 @@ export const leaseLogin = (world: Pick<World, "random">): string => {
   return hexOf(bytes)
 }
 
-const roleOf = (login: string): string => `tend_${new Bun.CryptoHasher("sha256").update(login).digest("hex").slice(0, 32)}`
+const legacyRole = (login: string): string => `tend_${new Bun.CryptoHasher("sha256").update(login).digest("hex").slice(0, 32)}`
 
 export const leaseUrl = (dbUrl: string, login: string): string => {
   const url = new URL(dbUrl)
-  url.username = roleOf(login)
+  url.username = "postgres"
   url.password = login
   return url.toString()
 }
 
 export const loginSql = (login: string): string => {
   if (!/^[0-9a-f]{48}$/.test(login)) throw new Error("the database lease's connection is unreadable")
-  const role = roleOf(login)
-  return `BEGIN;
-CREATE ROLE ${role} LOGIN NOINHERIT PASSWORD '${login}' IN ROLE postgres;
-ALTER ROLE ${role} SET role = postgres;
-COMMIT;
-`
+  return `ALTER ROLE postgres PASSWORD '${login}';\n`
 }
 
 export const admitLease = async (driver: Driver, project: string, login: string): Promise<boolean> => {
@@ -486,13 +481,22 @@ export const admitLease = async (driver: Driver, project: string, login: string)
 
 const LOGIN_CHECK_MS = 10_000
 
-export const LOGIN_CHECK = 'IFS= read -r PGUSER && IFS= read -r PGPASSWORD && export PGUSER PGPASSWORD && exec psql -X -w -h 127.0.0.1 -d postgres -Atqc "select current_user"'
+// Supabase trusts loopback. Use the container network so readiness proves the password too.
+export const LOGIN_CHECK = `IFS= read -r PGUSER && IFS= read -r PGPASSWORD && export PGUSER PGPASSWORD PGREQUIREAUTH=scram-sha-256 && exec psql -X -w -h "$(hostname)" -d postgres -Atqc "select session_user,current_user,current_setting('role')"`
 
-export const confirmsLogin = async (driver: Driver, project: string, login: string): Promise<boolean> => {
+const sessionOf = async (driver: Driver, project: string, user: string, login: string): Promise<string | null> => {
   const command = commandOf(driver, "docker", ["exec", "-i", `supabase_db_${project}`, "sh", "-c", LOGIN_CHECK])
-  const input = encoder.encode(`${roleOf(login)}\n${login}\n`)
+  const input = encoder.encode(`${user}\n${login}\n`)
   const answer = await ranCommand(driver, { ...command, stdin: input }, LOGIN_CHECK_MS, "the database did not answer with the lease login in time")
-  return succeeded(answer) && textOf(answer.stdout).trim() === "postgres"
+  return succeeded(answer) ? textOf(answer.stdout).trim() : null
+}
+
+export const confirmsLogin = async (driver: Driver, project: string, login: string): Promise<boolean> =>
+  (await sessionOf(driver, project, "postgres", login)) === "postgres|postgres|none"
+
+export const confirmsLegacyLogin = async (driver: Driver, project: string, login: string): Promise<boolean> => {
+  const user = legacyRole(login)
+  return (await sessionOf(driver, project, user, login)) === `${user}|postgres|postgres`
 }
 
 export type Serving = { readonly kind: "serving" } | { readonly kind: "missing" | "unknown"; readonly why: string }

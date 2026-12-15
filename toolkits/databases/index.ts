@@ -4,7 +4,7 @@ import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, se
 import { aheadOf, asJson, asked, claimedToLeave, dueToLeave, durationWords, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, released, sameBuild, unremoved, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
 import { isDue, recorded, sighted, sweepsJson, sweepsOf, SWEEP_GRACE_MS, SWEEP_LOOK_MS, watchOf, withWatch, type Swept, type Watch } from "./sweep"
 import { ASK_AFTER_MS, askedOfThePerson, decided, gardenerLetter, holderLetter, keptWords, personQuestion, releasedWords, sparedFor } from "./room"
-import { activity, admitLease, belongsTo, confirmsLogin, leaseLogin, leaseUrl, BLOCKS, bringUp, heldBlocks, inspect, ourStacks, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, serving, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
+import { activity, admitLease, belongsTo, confirmsLegacyLogin, confirmsLogin, leaseLogin, leaseUrl, BLOCKS, bringUp, heldBlocks, inspect, ourStacks, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, serving, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
 
 const LEASES = "leases"
 
@@ -116,22 +116,20 @@ const heldAnswer = async (tend: Tend, tendy: string | null, intent: "read" | "le
     if (!confirmedDown(counters)) return refused("unreachable", "the database was absent from the list but its shutdown could not be confirmed. Do not use the saved address.")
   }
   if (live.kind === "missing" && intent === "read") return done("lease", { kind: "failed", needs: held.needs, why: `${live.why}. Ask again with databases.lease.` })
-  if (live.kind === "missing") {
+  const login = seen.built?.login ?? null
+  const upgrade = login === null || URL.parse(held.connect.dbUrl)?.username.startsWith("tend_") === true
+  if (upgrade && intent === "read") return refused("unreachable", "Ask again with databases.lease to update the login on this volume.")
+  if (live.kind === "missing" || upgrade) {
     const now = tend.world.clock.now()
     const queued = await change(tend, (all) => {
       const own = all[tendy] ?? null
       if (!sameReady(own, seen) || own.usedAt !== seen.usedAt) return [all, null]
-      return [withLease(all, tendy, { ...own, state: { kind: "asked", building: false, since: now, lookedAt: now, toldStuck: false } }), null]
+      return [withLease(all, tendy, { ...own, state: { kind: "asked", building: live.kind === "serving", since: now, lookedAt: now, toldStuck: false } }), null]
     })
     return queued.kind === "written" ? heldAnswer(tend, tendy, "read") : refused("gone", CLOSED)
   }
-  const login = seen.built?.login ?? null
-  if (login === null) {
-    if (typeof await activity(driver, project, held.connect) === "string") return refused("unreachable", "the database did not answer its activity check. Do not use the saved address. Retry with databases.held.")
-  } else {
-    const matches = seen.block !== null && belongsTo(held.connect, seen.block) && leaseUrl(held.connect.dbUrl, login) === held.connect.dbUrl
-    if (!matches || !(await confirmsLogin(driver, project, login).catch(() => false))) return refused("unreachable", "the database port is published but the lease login could not be verified. Do not use the saved address. Retry with databases.held.")
-  }
+  const matches = seen.block !== null && belongsTo(held.connect, seen.block) && leaseUrl(held.connect.dbUrl, login) === held.connect.dbUrl
+  if (!matches || !(await confirmsLogin(driver, project, login).catch(() => false))) return refused("unreachable", "the database port is published but the lease login could not be verified. Do not use the saved address. Retry with databases.held.")
   const current = (await leasesIn(tend))[tendy] ?? null
   if (!sameReady(current, seen) || current.usedAt !== seen.usedAt) return refused("unreachable", "the lease changed while its ports were checked. Ask again with databases.held.")
   return done("lease", held as unknown as Json)
@@ -450,10 +448,13 @@ const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: 
   if (recorded.kind !== "written" || !recorded.value) return unconfirmed("the lease changed before the login was checked", prior)
   const verify = () => confirmsLogin(driver, project, login).catch(() => false)
   const confirmed = (prior.login !== null || prior.admission !== null) && await verify()
-  if (!confirmed && prior.login === null && !(await admitLease(driver, project, login).catch(() => false))) {
+  if (!confirmed && prior.login !== null && !(await confirmsLegacyLogin(driver, project, login).catch(() => false))) {
+    return unconfirmed("the local Supabase stack could not verify its lease login", waiting)
+  }
+  if (!confirmed && !(await admitLease(driver, project, login).catch(() => false))) {
     return unconfirmed("the local Supabase stack could not create its lease login", waiting)
   }
-  if (!confirmed && (prior.login !== null || !(await verify()))) {
+  if (!confirmed && !(await verify())) {
     return unconfirmed("the local Supabase stack could not verify its lease login", { ...waiting, login })
   }
   const built = { ...prior, login, admission: null }

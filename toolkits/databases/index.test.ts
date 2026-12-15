@@ -13,7 +13,7 @@ import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS, SWEEP_GRACE_MS } from "./index"
 import { BLOCK_BEGIN, BLOCK_END } from "./checkout"
 import { LIVE_WAIT_MS } from "./lease"
 import { ANSWER_WITHIN_MS, ASK_AFTER_MS, SPARED_MS } from "./room"
-import { ANSWER_LIMIT_MS, LOGIN_CHECK, projectOf as actualProject, apiKeys, leaseUrl, leaseLogin, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT_MS } from "./supabase"
+import { ANSWER_LIMIT_MS, LOGIN_CHECK, projectOf as actualProject, apiKeys, inspect, leaseUrl, leaseLogin, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT_MS } from "./supabase"
 
 const CALLS = ["databases.lease", "databases.held", "databases.release", "databases.releaseFor", "databases.keep", "databases.using"]
 
@@ -147,7 +147,7 @@ const scriptUp = (g: Planted): void => {
   processes.scriptArgs("docker", ["ps"], ends(0, "c1\nc2\n", ""))
   processes.scriptArgs("docker", ["container", "ls"], ends(0, "", ""))
   processes.scriptArgs("docker", ["volume", "ls", "--filter"], ends(0, "", ""))
-  processes.scriptArgs("docker", ["exec", "-i"], ends(0, "postgres\n", ""))
+  processes.scriptArgs("docker", ["exec", "-i"], ends(0, "postgres|postgres|none\n", ""))
   processes.scriptArgs("docker", ["update"], ends(0, "c1\nc2\n", ""))
   processes.scriptArgs("docker", ["rm"], ends(0, "", ""))
   processes.scriptArgs("docker", ["volume", "ls"], ends(0, "v1\n", ""))
@@ -165,7 +165,7 @@ const loginOutage = (g: Planted, id: TendyId, failure: "creation" | "verificatio
   g.world.processes.scriptArgs("docker", [...command, "sh"], unavailable)
   return () => {
     g.world.processes.scriptArgs("docker", [...command, "psql"], ends(0, "", ""))
-    g.world.processes.scriptArgs("docker", [...command, "sh"], ends(0, "postgres\n", ""))
+    g.world.processes.scriptArgs("docker", [...command, "sh"], ends(0, "postgres|postgres|none\n", ""))
     if (failure === "creation") g.world.processes.scriptOnce("docker", [...command, "sh"], unavailable)
   }
 }
@@ -328,7 +328,7 @@ describe("database lease isolation", () => {
     const other = g.wear("builder")
     const third = await reopen(tend, other, await placed(g, other, PROJECT))
     expect([second.port, third.port]).toEqual([first.port, first.port])
-    expect(new Set([first.username, second.username, third.username]).size).toBe(3)
+    expect([first.username, second.username, third.username]).toEqual(["postgres", "postgres", "postgres"])
     expect(new Set([first.password, second.password, third.password]).size).toBe(3)
     expect(argsSince(g, 0).some((args) => args.join(" ").includes(first.password))).toBe(false)
   })
@@ -379,10 +379,13 @@ describe("database lease isolation", () => {
     expect(admin).toHaveLength(1)
     expect(admin[0]!.args.slice(-4)).toEqual(["-U", "supabase_admin", "-d", "postgres"])
     const login = new URL((leaseOf(await tend.call("databases.held", {})) as { connect: { dbUrl: string } }).connect.dbUrl)
-    expect(login.username).toMatch(/^tend_[a-f0-9]{32}$/)
+    expect(login.username).toBe("postgres")
+    expect(login.password).toHaveLength(48)
     const sql = new TextDecoder().decode(admin[0]!.stdin)
-    expect(sql).toContain(`CREATE ROLE ${login.username} LOGIN NOINHERIT`)
-    expect(sql).toContain("IN ROLE postgres")
+    expect(sql).toContain(`ALTER ROLE postgres PASSWORD '${login.password}'`)
+    expect(sql).not.toContain("SUPERUSER")
+    expect(LOGIN_CHECK).toContain("session_user")
+    expect(LOGIN_CHECK).not.toContain("127.0.0.1")
     expect(sql).not.toContain("supabase_admin")
     expect(new TextDecoder().decode(commands.find((one) => one.args.includes(LOGIN_CHECK))!.stdin)).toBe(`${login.username}\n${login.password}\n`)
     expect(commands.some((one) => one.args.join(" ").includes(login.password))).toBe(false)
@@ -505,7 +508,7 @@ describe("the running stack is the authority on its ports", () => {
     const { g, tend, tendy } = await readyOne("auth")
     const probe = ["exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh"]
     const before = ranCount(g)
-    for (const failure of [ends(1, "", "no such container"), ends(2, "", "credentials omitted"), ends(0, "wrong_role", "")]) {
+    for (const failure of [ends(1, "", "no such container"), ends(2, "", "credentials omitted"), ends(0, "wrong_role", ""), ends(0, "tend_old|postgres|postgres", ""), ends(0, "postgres|postgres|postgres", "")]) {
       g.world.processes.scriptOnce("docker", probe, failure)
       const reply = await tend.call("databases.held", {})
       expect(kindOf(reply)).toBe("unreachable")
@@ -2410,6 +2413,35 @@ const olderWrote = async (shape: (tendy: string) => Json) => {
 }
 
 describe("a lease another Tend wrote", () => {
+  test("asking again upgrades the previous login on its own volume only after proving its password", async () => {
+    const { g: source, tendy: id } = await withBuilder(PROJECT)
+    const read = await inspect(source.world.world, worktreeOf(id))
+    if (read.kind !== "inspected") throw new Error(read.why)
+    const role = `tend_${new Bun.CryptoHasher("sha256").update(firstToken).digest("hex").slice(0, 32)}`
+    const { g, tendy } = await olderWrote((who) => ({
+      ...(SEVENTH_DEC(who) as Record<string, Json>),
+      wanted: read.digest,
+      asking: null,
+      built: { digest: read.digest, needs: "db", seeded: null, login: firstToken, admission: null, apiSeed: null },
+      state: { kind: "ready", connect: { needs: "db", dbUrl: FIRST_URL.replace("postgres:", role + ":") }, counted: null },
+    }))
+    const holder = g.tendOf(tendy)
+    expect(why(await holder.call("databases.held", {}))).toContain("databases.lease")
+    expect(stateOf(await holder.call("databases.lease", { needs: "db" }))).toBe("building")
+    const probe = ["exec", "-i", `supabase_db_${projectOf(tendy)}`, "sh"]
+    const missing = ends(2, "", "login missing")
+    g.world.processes.scriptOnce("docker", probe, missing)
+    g.world.processes.scriptOnce("docker", probe, missing)
+    await look(g, BUILD_LOOK_MS)
+    expect(argsSince(g, 0).some((args) => args.includes("supabase_admin"))).toBe(false)
+    g.world.processes.scriptOnce("docker", probe, missing)
+    g.world.processes.scriptOnce("docker", probe, ends(0, `${role}|postgres|postgres\n`, ""))
+    await look(g, BUILD_LOOK_MS)
+    expect(leaseOf(await holder.call("databases.held", {}))).toMatchObject({ kind: "ready", connect: { dbUrl: FIRST_URL } })
+    expect(argsSince(g, 0).filter((args) => args.includes("supabase_admin"))).toHaveLength(1)
+    expect(argsSince(g, 0).some((args) => ["rm", "stop", "start"].includes(args[1]!))).toBe(false)
+  })
+
   test("a lease the 7 Dec Tend wrote is kept when another Tendy leases, and its block stays its own", async () => {
     const { g, tendy, other } = await olderWrote(SEVENTH_DEC)
     const next = await placed(g, other, PROJECT)
