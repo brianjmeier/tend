@@ -1,5 +1,6 @@
 ID: REV-05
-Status: ready-for-agent
+Status: done
+Landed: 7a299fccb78e67bfa19b793456a1d225d2cd4060
 Type: bug
 Created: 2026-12-04
 Project: upkeep
