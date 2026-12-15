@@ -11,7 +11,7 @@ query($owner: String!, $name: String!, $after: String) {
   }
 }`
 
-const CHECKS = "totalCount pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { name status conclusion startedAt completedAt checkSuite { databaseId app { slug } workflowRun { runNumber event workflow { id } } } } ... on StatusContext { context state creator { login } } }"
+export const CHECKS = "totalCount pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { name status conclusion startedAt completedAt checkSuite { databaseId app { slug } workflowRun { runNumber event workflow { id } } } } ... on StatusContext { context state creator { login } } }"
 
 export const MORE_CHECKS = `
 query($owner: String!, $name: String!, $number: Int!, $after: String!) {
@@ -551,13 +551,37 @@ const newestRuns = (checks: readonly Check[]): ReadonlyMap<string, number> => {
   return newest
 }
 
+const pullJob = (one: Check): string | null => {
+  if (one.kind !== "run" || one.by === null || one.run === null) return null
+  if (one.run.event !== "pull_request" && one.run.event !== "pull_request_review") return null
+  return JSON.stringify([one.by, one.run.workflow, one.name])
+}
+
 const ofNewestRuns = (checks: readonly Check[]): readonly Check[] => {
   const named = withSuiteRuns(checks)
   const newest = newestRuns(named)
-  return named.filter((one) => {
+  const jobs = new Map<string, number>()
+  for (const one of named) {
+    const key = pullJob(one)
     const run = runOf(one)
-    return run === null || newest.get(lineOf(run)) === run.number
+    if (key !== null && run !== null) jobs.set(key, Math.max(jobs.get(key) ?? 0, run.number))
+  }
+  return named.filter((one) => {
+    if (one.kind !== "run" || one.run === null) return true
+    if (newest.get(lineOf(one.run)) !== one.run.number) return false
+    const key = pullJob(one)
+    return one.conclusion !== "CANCELLED" || key === null || jobs.get(key) === one.run.number
   })
+}
+
+export const supersededCancellations = (read: Rollup | null): ReadonlySet<string> => {
+  const contexts = read?.contexts
+  if (!contexts || contexts.cut || (contexts.total != null && contexts.total !== contexts.checks.length)) return new Set()
+  const runs = withSuiteRuns(contexts.checks)
+  const current = new Set(ofNewestRuns(runs))
+  return new Set(runs.flatMap((one) =>
+    one.kind === "run" && one.suite !== null && one.conclusion === "CANCELLED" && !current.has(one) ? [JSON.stringify([one.suite, one.name])] : [],
+  ))
 }
 
 const keyOf = (one: Check): Check | string => {

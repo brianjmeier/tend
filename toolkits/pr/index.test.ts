@@ -236,6 +236,25 @@ const checkRun = (id: number, name: string, conclusion: string): Json => ({ id, 
 
 const logLines = (count: number, errorAt: number): string => Array.from({ length: count }, (_, at) => (at + 1 === errorAt ? `##[error]step ${at + 1} failed` : `step ${at + 1}`)).join("\n")
 
+test("a superseded review job is absent from the head, its CI debt and its logs", async () => {
+  const g = planted("t0ken")
+  const job = (runNumber: number, event: string, conclusion: string) => ({
+    __typename: "CheckRun", name: "verify", status: "COMPLETED", conclusion,
+    checkSuite: { databaseId: runNumber, app: { slug: "github-actions" }, workflowRun: { runNumber, event, workflow: { id: "W" } } },
+  })
+  const nodes = [job(8, "pull_request", "SUCCESS"), job(7, "pull_request_review", "CANCELLED")]
+  const statusCheckRollup = { state: "FAILURE", contexts: { totalCount: 2, pageInfo: { hasNextPage: false }, nodes } }
+  const pullAtHead = { ...pull(1, 1), commits: { nodes: [{ commit: { oid: head(1, 1), statusCheckRollup } }] } }
+  for (const name of ["pr.view", "pr.owes", "pr.logs"]) {
+    answer(g.world.http, detailOf(pullAtHead, { login: TEND }))
+    if (name === "pr.logs") g.world.http.respond("GET", RUNS, ok({ total_count: 1, check_runs: [{ ...checkRun(11, "verify", "cancelled") as Record<string, Json>, check_suite: { id: 7 } }] }))
+    const done = doneOf(await call(g, name, ONE))
+    if (name === "pr.view") expect(done.facts).toMatchObject({ ci: "green", failedChecks: [] })
+    if (name === "pr.owes") expect(JSON.stringify(done.owed)).not.toContain("ci:")
+    if (name === "pr.logs") expect(done.checks).toEqual([])
+  }
+})
+
 describe("pr.logs", () => {
   test("answers each failing check's log up to its last error, saying what it left out and where the whole log is", async () => {
     const g = planted("t0ken")

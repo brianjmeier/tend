@@ -1,7 +1,7 @@
 import { decodeWith, flag, GITHUB, githubRepositoryOf, list, text, whole, type Decoder, type Json, type Tend } from "tend"
 
 import { client, faultWords, isGone, isSignInFault, type Client, type Fault, type Read } from "../github/client"
-import { absentOr, shape, type PrFacts, type PullState } from "../github/facts"
+import { absentOr, CHECKS, headCommit, shape, supersededCancellations, type HeadCommit, type PrFacts, type PullState } from "../github/facts"
 import { pull } from "../github/pulls"
 
 export type PrRef = { readonly owner: string; readonly repo: string; readonly number: number }
@@ -264,9 +264,9 @@ export const diff = async (tend: Tend, ref: PrRef, page: number): Promise<DiffAn
 
 type Run = { readonly id: number; readonly name: string; readonly status: string; readonly conclusion: string | null; readonly url: string | null }
 
-const runs = shape<{ readonly total_count: number; readonly check_runs: readonly { readonly id: number; readonly name: string; readonly status: string; readonly conclusion: string | null; readonly html_url: string | null }[] }>({
+const runs = shape<{ readonly total_count: number; readonly check_runs: readonly { readonly id: number; readonly name: string; readonly status: string; readonly conclusion: string | null; readonly html_url: string | null; readonly check_suite: { readonly id: number } | null }[] }>({
   total_count: whole,
-  check_runs: list(shape({ id: whole, name: text, status: text, conclusion: absentOr(text, null), html_url: absentOr(text, null) })),
+  check_runs: list(shape({ id: whole, name: text, status: text, conclusion: absentOr(text, null), html_url: absentOr(text, null), check_suite: absentOr(shape({ id: whole }), null) })),
 })
 
 const PASSING = ["success", "neutral", "skipped"]
@@ -306,18 +306,25 @@ export type LogsAnswer = { readonly kind: "found"; readonly head: string; readon
 const HEAD_QUERY = `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
-  repository(owner: $owner, name: $name) { pullRequest(number: $number) { headRefOid } }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    headRefOid
+    commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
+  } }
 }`
 
-const headAnswer = shape<{ readonly repository: { readonly pullRequest: { readonly headRefOid: string } | null } }>({ repository: shape({ pullRequest: absentOr(shape({ headRefOid: text }), null) }) })
+const headAnswer = shape<{ readonly repository: { readonly pullRequest: { readonly headRefOid: string; readonly commits: HeadCommit | null } | null } }>({
+  repository: shape({ pullRequest: absentOr(shape({ headRefOid: text, commits: absentOr(headCommit, null) }), null) }),
+})
 
-const headOf = async (github: Client, ref: PrRef, within: number): Promise<{ readonly kind: "head"; readonly head: string } | Refused> => {
+const headOf = async (github: Client, ref: PrRef, within: number): Promise<{ readonly kind: "head"; readonly head: string; readonly superseded: ReadonlySet<string> } | Refused> => {
   const read = await github.within(within, (bounded) => bounded.graphql(HEAD_QUERY, { owner: ref.owner, name: ref.repo, number: ref.number }))
   if (read.kind === "fault") return readRefusal(ref, read.fault)
   const answered = decodeWith(headAnswer, read.value)
   if (answered.kind === "refused") return faultRefusal({ kind: "decode", why: answered.why })
   const pull = answered.value.repository.pullRequest
-  return pull === null ? missing(ref) : { kind: "head", head: pull.headRefOid }
+  if (pull === null) return missing(ref)
+  const rollup = pull.commits?.oid === pull.headRefOid ? pull.commits.rollup : null
+  return { kind: "head", head: pull.headRefOid, superseded: supersededCancellations(rollup) }
 }
 
 export const LOGS_WITHIN_MS = 30_000
@@ -350,6 +357,7 @@ export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
   const listed = decodeWith(runs, read.value)
   if (listed.kind === "refused") return faultRefusal({ kind: "decode", why: listed.why })
   const failed = listed.value.check_runs
+    .filter((run) => run.conclusion !== "cancelled" || !found.superseded.has(JSON.stringify([run.check_suite?.id, run.name])))
     .map((run): Run => ({ id: run.id, name: run.name, status: run.status, conclusion: run.conclusion, url: run.html_url }))
     .filter(failing)
   const checks: CheckLog[] = []

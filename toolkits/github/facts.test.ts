@@ -187,6 +187,21 @@ describe("CI follows the latest run of each workflow at the head", () => {
     expect([facts.ci, facts.failedChecks, facts.passedChecks]).toEqual(["green", [], ["test (linux)", "test (mac)"]])
   })
 
+  test("a newer pull request run replaces the same cancelled review job in either order", async () => {
+    const cancelled = runIn({ ...CI_PUSHED, event: "pull_request_review" }, "test", "COMPLETED", "CANCELLED", "2026-01-01T10:00:00Z")
+    const passed = runIn(CI_AGAIN, "test", "COMPLETED", "SUCCESS", "2026-01-01T10:01:00Z")
+    const pending = runIn(CI_AGAIN, "test", "IN_PROGRESS", null, "2026-01-01T10:01:00Z")
+    for (const jobs of [[cancelled, passed], [passed, cancelled]]) {
+      const { facts } = await read([detailOf(withChecks("FAILURE", false, jobs), { login: TEND })], [])
+      expect([facts.ci, facts.failedChecks, facts.passedChecks, facts.checks?.length]).toEqual(["green", [], ["test"], 1])
+    }
+    expect(await ciOf(withChecks("FAILURE", false, [pending, cancelled]))).toBe("running")
+    expect(await ciOf(withChecks("FAILURE", true, [cancelled, passed]))).toBe("red")
+    for (const other of [{ ...CI_AGAIN, id: "other" }, { ...CI_AGAIN, event: "push" }, { ...CI_AGAIN, run: 40 }]) {
+      expect(await ciOf(withChecks("FAILURE", false, [cancelled, runIn(other, "test", "COMPLETED", "SUCCESS", "2026-01-01T10:01:00Z")]))).toBe("red")
+    }
+  })
+
   test("a cancelled latest run with nothing after it is red", async () => {
     const { facts } = await read([detailOf(withChecks("FAILURE", false, [runIn(CI_AGAIN, "test", "COMPLETED", "CANCELLED", "2026-01-01T10:00:00Z")]), { login: TEND })], [])
     expect([facts.ci, facts.failedChecks]).toEqual(["red", ["test"]])
