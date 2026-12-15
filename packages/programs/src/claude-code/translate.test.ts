@@ -94,6 +94,38 @@ describe("a Claude Code line becomes the program's events", () => {
     expect(translate(HOOK_STARTED)).toEqual([])
   })
 
+  test("individual task events keep background work running across turn end until the last task settles", () => {
+    const follow = following(NO_SIGNS)
+    const task = (subtype: string, task_id: string, status: string) => follow(line({ type: "system", subtype, task_id, status, session_id: CONVERSATION }))
+    expect(task("task_started", "bash", "running")).toEqual([{ kind: "background", work: "running" }])
+    expect(task("task_started", "agent", "running")).toEqual([])
+    expect(follow(RESULT).at(-1)).toEqual({ kind: "turn-ended" })
+    expect(task("task_notification", "bash", "completed")).toEqual([])
+    expect(task("task_notification", "bash", "completed")).toEqual([])
+    expect(task("task_notification", "agent", "failed")).toEqual([{ kind: "background", work: "none" }])
+  })
+
+  test("an async agent and a shell task share the program's active list across updates", () => {
+    const follow = following(NO_SIGNS)
+    const agent = { type: "user", tool_use_result: { status: "async_launched", agentId: "a1" }, message: { content: [] } }
+    expect(follow(line({ ...agent, isReplay: true }))).not.toContainEqual({ kind: "background", work: "running" })
+    expect(follow(line(agent))).toContainEqual({ kind: "background", work: "running" })
+    follow(line({ type: "system", subtype: "background_tasks_changed", tasks: [{ id: "a1" }, { id: "bash" }] }))
+    expect(follow(line({ type: "system", subtype: "task_notification", task_id: "a1", status: "completed" }))).toEqual([])
+    expect(follow(line({ type: "system", subtype: "task_updated", task_id: "bash", patch: { status: "stopped" } }))).toEqual([{ kind: "background", work: "none" }])
+  })
+
+  test("a background shell result without a start event counts until its notification or a fresh task list", () => {
+    const follow = following(NO_SIGNS)
+    const start = line({ type: "user", tool_use_result: { backgroundTaskId: "check" }, message: { content: [] } })
+    const finish = line({ type: "system", subtype: "task_notification", task_id: "check", status: "completed" })
+    expect(follow(start)).toContainEqual({ kind: "background", work: "running" })
+    expect(follow(finish)).toEqual([{ kind: "background", work: "none" }])
+    follow(start)
+    expect(follow(line({ type: "system", subtype: "background_tasks_changed", tasks: [] }))).toEqual([{ kind: "background", work: "none" }])
+    expect(follow(finish)).toEqual([])
+  })
+
   test("background work running, ambient watchers included, says running, and none left says none", () => {
     const tasks = (listed: readonly object[]) => line({ type: "system", subtype: "background_tasks_changed", tasks: listed, session_id: CONVERSATION })
     expect([translate(tasks([{ id: "b1", kind: "bash", status: "running" }])), translate(tasks([{ id: "m1", kind: "monitor", ambient: true }])), translate(tasks([]))]).toEqual([

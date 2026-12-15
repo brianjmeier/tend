@@ -281,7 +281,40 @@ type Writing = { readonly item: ItemRef; json: string; calls: string; lines: num
 
 export type Follow = (line: string) => readonly ProgramEvent[]
 
+const backgroundTasks = () => {
+  const active = new Set<string>()
+  const started = (id: string | null): readonly ProgramEvent[] => {
+    if (!id) return []
+    const running = active.size > 0
+    active.add(id)
+    return running ? [] : [{ kind: "background", work: "running" }]
+  }
+  return (frame: Fields): readonly ProgramEvent[] => {
+    if (frame.isReplay === true) return []
+    if (frame.type === "user") {
+      const result = fieldsOf(frame.tool_use_result)
+      return started(textOf(result.backgroundTaskId) ?? (result.status === "async_launched" ? textOf(result.agentId) : null))
+    }
+    if (frame.type !== "system") return []
+    if (frame.subtype === "background_tasks_changed") {
+      active.clear()
+      for (const task of listOf(frame.tasks)) {
+        const fields = fieldsOf(task)
+        started(textOf(fields.id) ?? textOf(fields.task_id))
+      }
+      return []
+    }
+    const id = textOf(frame.task_id)
+    if (id === null) return []
+    if (frame.subtype === "task_started") return started(id)
+    const finished = frame.subtype === "task_updated" && ["completed", "failed", "stopped"].includes(textOf(fieldsOf(frame.patch).status) ?? "")
+    if (frame.subtype !== "task_notification" && !finished) return []
+    return active.delete(id) && active.size === 0 ? [{ kind: "background", work: "none" }] : []
+  }
+}
+
 export const following = (spent: SpentSigns): Follow => {
+  const tasks = backgroundTasks()
   let message: string | null = null
   const streamed = new Set<string>()
   const parts = new Map<number, ItemRef>()
@@ -432,7 +465,7 @@ export const following = (spent: SpentSigns): Follow => {
     const after = boundary
     boundary = false
     if (after && isSummary(frame)) return [{ kind: "context-reset", summary: textOf(fieldsOf(frame.message).content) }]
-    const read = heard(frame, line)
+    const read = [...tasks(frame), ...heard(frame, line)]
     boundary = read.some((event) => event.kind === "context-reset")
     const told: readonly ProgramEvent[] = after ? [{ kind: "context-reset", summary: null }] : []
     return [...told, ...read.filter((event) => event.kind !== "context-reset")]
