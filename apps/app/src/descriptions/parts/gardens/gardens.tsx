@@ -3,7 +3,7 @@ import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "rea
 
 import type { After, TendyId } from "../../../../../../packages/protocol/src/index"
 import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/gardens"
-import { gardenTreeOf, placedBefore, type GardenTree } from "../../../../../../packages/view/src/fill"
+import { gardenTreeOf, placeAt, type GardenTree } from "../../../../../../packages/view/src/fill"
 import { activityOf, listedAt, type Choice, type MoveAsked, type Palette, type TendyRowView } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import { navGround, navRowClass } from "../../../kit/primitives"
@@ -18,6 +18,7 @@ import { HeldCalls } from "../../region-kinds/regions"
 import { movingWhy, RowMenu } from "../../region-kinds/tendy-menu"
 import { callingRows, gardenInView, pathTo, Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
+import { useSidebarLines } from "./sibling-order"
 import { NameInPlace, sideSpot } from "../../name-in-place"
 import { GlyphPress, glyphPressClass } from "../../../kit/glyph-press"
 import { Tip } from "../../../kit/tip"
@@ -103,7 +104,10 @@ const dropAt = (at: Point, rows: readonly Measured[], row: TendyRowView): Drop |
   const part = (at.y - under.top) / under.height
   if ((part < EDGE || part > 1 - EDGE) && beside.includes(under.id)) {
     const above = part < EDGE
-    const after = placedBefore(beside, row.id, above ? under.id : (beside[beside.indexOf(under.id) + 1] ?? null))
+    const siblings = rows.filter((one) => beside.includes(one.id))
+    const from = siblings.findIndex((one) => one.id === row.id)
+    const edge = siblings.indexOf(under) + (above ? 0 : 1)
+    const after = placeAt(beside, row.id, from, from < edge ? edge - 1 : edge)
     return after === null ? null : { kind: "order", after, line: orderLine(rows, under, above) }
   }
   if (row.snooze.kind === "snoozable" && row.snooze.backyard === under.id) return { kind: "snooze", backyard: under.id }
@@ -281,8 +285,6 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
     setHeld((was) => new Map([...was].filter(([id, folded]) => id === listed || !folded || !above.has(id))))
   }
   const folds = { current: listed, folds: new Map([...tree.gardens.map((row) => [row.id, false] as const), ...held]) }
-  const lines = [homeLine(tree), ...treeLines(tree.gardens, 1, folds, calling), ...treeLines(tree.backyards, 1, folds, calling)]
-  const stop = [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id
   const fold = (tendy: TendyId, folded: boolean) => setHeld((was) => new Map([...was, [tendy, folded]]))
   const root = useRef<HTMLDivElement | null>(null)
   const scroll = useScroll()
@@ -301,6 +303,9 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
       if (drop?.kind === "snooze") setAsking({ kind: "snooze", row })
     },
   })
+  const gardens = useSidebarLines(root, tree.gardens, folds, live.data.tendies, calling, drag.held !== null || asking !== null)
+  const lines = [homeLine(tree), ...gardens, ...treeLines(tree.backyards, 1, folds, calling, (rows) => rows)]
+  const stop = [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id
   const answered = (words: string) => {
     setAsking(null)
     if (asking?.kind === "move") void live.act({ kind: "move", tendy: asking.row.id, parent: asking.parent.value, why: words })

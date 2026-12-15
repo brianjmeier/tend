@@ -42,6 +42,79 @@ test("Gardens is a tree: Home first, each garden directly under Home a heading w
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: at("t-fern") } }])
 })
 
+const byNeed = (...calling: string[]): ReturnType<typeof fixture> => {
+  const data = fixture()
+  return {
+    ...data,
+    tendies: data.tendies.map((one) => ({ ...one, sidebar: { order: "needs", pinned: false } })),
+    asks: calling.map((id) => ({ ...data.asks[0]!, from: at(id), id: AskId.spelled(`ask-${id}`) })),
+    waiting: [],
+  }
+}
+
+const order = (view: View) => levels(view).map(([id]) => id)
+const placed = ["t-juniper", "t-moss", "t-tidal-wren", "t-quiet-heron", "t-dusk-otter", "t-reed", "t-fern", "t-ember"]
+
+test("three callers rise within their own siblings in placed order, taking their children with them; a pinned garden keeps its slot", () => {
+  const data = byNeed("t-reed", "t-fern", "t-dusk-otter")
+  const { view, seen } = drawnLive(GARDENS, { ...data, tendies: data.tendies.map((one) => one.id === "t-quiet-heron" ? { ...one, sidebar: { ...one.sidebar, pinned: true } } : one) })
+  expect(order(view)).toEqual(["t-juniper", "t-fern", "t-ember", "t-moss", "t-dusk-otter", "t-quiet-heron", "t-reed", "t-tidal-wren"])
+  fireEvent.keyDown(tree(view).getByRole("treeitem", { name: "Home" }), { key: "ArrowDown" })
+  expect(document.activeElement).toBe(tree(view).getByRole("treeitem", { name: "Fern" }))
+  expect(seen.acts).toEqual([])
+})
+
+test("Home's order leaves a garden that chose as placed alone", () => {
+  const data = byNeed("t-reed", "t-fern")
+  const { view } = drawnLive(GARDENS, { ...data, tendies: data.tendies.map((one) => one.id === "t-moss" ? { ...one, sidebar: { order: "placed", pinned: false } } : one) })
+  expect(order(view)).toEqual(["t-juniper", "t-fern", "t-ember", ...placed.slice(1, 6)])
+})
+
+test("the whole sidebar holds still under the pointer or focus; leaves update now and only the latest order lands after a minute", () => {
+  const side = 'root = Stack("stack", [Sidebar("Gardens", [Jump("Jump"), Gardens("Gardens")])])'
+  const { view, movedTo, clock } = drawnLive(side, byNeed())
+  const nav = view.getByRole("navigation")
+  const home = tree(view).getByRole("treeitem", { name: "Home" })
+  fireEvent.pointerEnter(nav)
+  movedTo(byNeed("t-fern"), FIXTURE_NOW)
+  expect([order(view), leafOf(view, "t-fern").look]).toEqual([placed, "waits"])
+  act(() => home.focus())
+  fireEvent.pointerLeave(nav)
+  expect(order(view)).toEqual(placed)
+  act(() => home.blur())
+  const floated = ["t-juniper", "t-fern", "t-ember", ...placed.slice(1, 6)]
+  expect(order(view)).toEqual(floated)
+  movedTo(byNeed("t-reed"), FIXTURE_NOW)
+  act(() => clock.advance(59_999))
+  expect(order(view)).toEqual(floated)
+  fireEvent.pointerEnter(nav)
+  act(() => clock.advance(1))
+  movedTo(byNeed(), FIXTURE_NOW)
+  expect(order(view)).toEqual(floated)
+  fireEvent.pointerLeave(nav)
+  expect(order(view)).toEqual(placed)
+})
+
+test("a folded row floats for the call it hides; opening it lets the row sink at the next calm minute", () => {
+  const { view, clock } = drawnLive(GARDENS, byNeed("t-calm-moth"))
+  fireEvent.click(view.getByRole("button", { name: "Fold Rowan" }))
+  expect(order(view).slice(2, 4)).toEqual(["t-quiet-heron", "t-tidal-wren"])
+  fireEvent.click(view.getByRole("button", { name: "Unfold Rowan" }))
+  act(() => clock.advance(59_999))
+  expect(order(view).slice(2, 5)).toEqual(["t-quiet-heron", "t-calm-moth", "t-tidal-wren"])
+  act(() => clock.advance(1))
+  expect(order(view).slice(2, 5)).toEqual(["t-tidal-wren", "t-quiet-heron", "t-calm-moth"])
+})
+
+test("the floated first row offers only Move down, to the second saved slot", async () => {
+  const { view, seen } = drawnLive(GARDENS, byNeed("t-reed"))
+  const first = tree(view).getByRole("treeitem", { name: /^Thistle/ })
+  await act(async () => openMenu(within(first).getByRole("button", { name: /^More: / })))
+  expect(view.queryByRole("menuitem", { name: "Move up" })).toBeNull()
+  await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Move down" })))
+  expect(seen.acts).toEqual([{ kind: "order", tendy: at("t-reed"), after: at("t-tidal-wren") }])
+})
+
 test("Home's row keeps its house, and a garden row with nothing to fold shows the sprout that stands for a Tendy", () => {
   const { view } = drawnLive(GARDENS, fixture())
   const glyph = (name: RegExp | string) => tree(view).getByRole("treeitem", { name }).querySelector<HTMLElement>("[data-leaf]")!.dataset.leaf
@@ -299,6 +372,12 @@ const answered = async (view: View, title: string, words: string, verb: string) 
     fireEvent.click(within(dialog).getByRole("button", { name: verb }))
   })
 }
+
+test("a drop in a floated band pins the visible slot, even when that slot was already the garden's in the saved order", async () => {
+  const { view, seen } = drawnLive(GARDENS, byNeed("t-reed"))
+  await dragged(view, /^Linden/, /^Thistle/, TOP)
+  expect(seen.acts).toEqual([{ kind: "order", tendy: at("t-tidal-wren"), after: "first" }])
+})
 
 test("a row dragged onto another garden asks why, and asks the move with the reason given", async () => {
   const { view, seen } = drawnLive(GARDENS, fixture())

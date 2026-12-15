@@ -1,5 +1,5 @@
 import { closest, hand, type Hand } from "./answer"
-import { at, filledSince, flag, list, struct, text, union, type At, type Decoder } from "./decode"
+import { at, filledSince, flag, list, struct, text, union, words, type At, type Decoder } from "./decode"
 import { TendyId } from "./ids"
 
 export type Tree = {
@@ -51,6 +51,10 @@ const growRefusal = ({ tendy, parent, here, seatOf, live }: MoveAsked, reach: Re
 export const moveRefusal = (asked: MoveAsked): MoveRefusal | null => growRefusal(asked, "this machine")
 
 export const replantRefusal = (asked: MoveAsked): MoveRefusal | null => growRefusal(asked, "any machine")
+
+export type SidebarOrder = { readonly order: "placed" | "needs"; readonly pinned: boolean }
+
+export const sidebarOrder = struct<SidebarOrder>({ order: words(["placed", "needs"]), pinned: flag })
 
 export type After = TendyId | "first"
 

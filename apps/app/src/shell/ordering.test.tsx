@@ -28,8 +28,10 @@ test("a garden moves at once, stays put when the daemon agrees, and goes back wh
 
   let answer: (landed: boolean) => void = () => {}
   act(() => result.current.ordering(ASH, "first", new Promise((resolve) => (answer = resolve))))
-  expect(names(result.current.shown)).toEqual(["t-ash", "t-oak", "t-elm"])
+  const pinned = () => result.current.shown?.tendies.filter((one) => one.sidebar.pinned).map((one) => one.id)
+  expect([names(result.current.shown), pinned()]).toEqual([["t-ash", "t-oak", "t-elm"], [ASH]])
   await act(async () => answer(false))
+  expect(pinned()).toEqual([])
   expect(names(result.current.shown)).toEqual(["t-oak", "t-elm", "t-ash"])
 
   let thrown: (error: Error) => void = () => {}

@@ -33,6 +33,24 @@ import { NO_SET_WAITS, SETTINGS_WITHDRAWN } from "./settings/change"
 
 afterEach(cleanupScratch)
 
+test("a garden's sidebar order starts as placed, its Tendy can change it and the person can override it below", async () => {
+  const { daemon, call } = await homeCallerOn(await realRolesCode(), fakeSecretStore())
+  const garden = await startUnder(daemon, "builder", daemon.home)
+  const orders = async () => {
+    const { data } = await firstData(daemon)
+    return [daemon.home, garden].map((id) => data.tendies.find((one) => one.id === id)?.sidebar.order)
+  }
+  expect(await orders()).toEqual(["placed", "placed"])
+  const change = (id: TendyId, value: string) => ({ garden: id, changes: [{ id: "sidebar.order", value, was: null }] })
+  expect((await call("settings.change", change(daemon.home, "needs"))).kind).toBe("done")
+  const card = await settingsCard(daemon, daemon.home)
+  expect((await pressCard(daemon, daemon.home, card.presses[0]!)).kind).toBe("done")
+  expect(await orders()).toEqual(["needs", "needs"])
+  expect((await rpcAnswer(daemon, "settings.change", daemon.app, change(garden, "placed"))).kind).toBe("done")
+  expect(await orders()).toEqual(["needs", "placed"])
+  await daemon.stop()
+})
+
 describe("the person's folder is named by asking Home's Tendy", () => {
   test("Home's Tendy reads this machine's settings beside Home's, proposes the folder, the question waits on its card with nothing written, and after Change the folder's code loads and the next read offers its toolkit and board", async () => {
     const own = await ownReviewers()

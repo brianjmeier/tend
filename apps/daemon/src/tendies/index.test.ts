@@ -3897,7 +3897,9 @@ describe("any Tendy places a Tendy among those beside it", () => {
     const placed = [await first.roster.order({ tendy: yarrow, after: "first" }), await first.roster.order({ tendy: fern, after: moss })]
     await first.stop()
     const again = await bench(fake)
-    const sidebar = gardenTreeOf(again.roster.data(), fake.world.clock.now())?.gardens.map((row) => row.id)
+    const data = again.roster.data()
+    const sidebar = gardenTreeOf(data, fake.world.clock.now())?.gardens.map((row) => row.id)
+    expect(data.tendies.filter((one) => one.sidebar.pinned).map((one) => one.id)).toEqual([yarrow, fern])
     expect([placed, again.roster.lines().filter((one) => one.parent === home).map((one) => one.id), sidebar]).toEqual([[done("after", "first"), done("after", moss)], [yarrow, moss, fern], [yarrow, moss, fern]])
     await again.stop()
   })

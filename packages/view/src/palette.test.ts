@@ -33,6 +33,7 @@ const tendy = (id: string, name: string, parent: TendyId | null, role: RoleId): 
   holds: HOLDS_NOTHING,
   readings: [],
   knownBy: [],
+  sidebar: { order: "placed", pinned: false },
 })
 
 const home = tendy("t-juniper", "Juniper", null, GARDENER)

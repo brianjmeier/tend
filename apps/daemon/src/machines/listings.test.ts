@@ -12,7 +12,7 @@ import { openWriter, type Writer } from "../state/index"
 import { ticksOf } from "./far"
 import { partKey } from "../runtime/stores"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
-import { FAR_LISTED, LISTED_WAIT_MS, farLine, farListing, listings, READ_AGAIN_MS, type FarArchived, type FarListing, type FarTendy, type Listings } from "./listings"
+import { FAR_LISTED, LISTED_WAIT_MS, farLine, farListing, listings, listingFor, READ_AGAIN_MS, type FarArchived, type FarListing, type FarTendy, type Listings } from "./listings"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -50,6 +50,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   holds: HOLDS_NOTHING,
   readings: [],
   knownBy: [],
+  sidebar: { order: "placed", pinned: false },
 })
 
 const ENDED_AT = new Date(FAKE_START + 60_000).toISOString()
@@ -313,10 +314,15 @@ describe("Home keeps the last listing of each linked machine", () => {
   })
 
   test("a line this daemon sends for a Tendy that runs on a program is read by a daemon on main, which reads exactly its own fields", () => {
-    const onMain = struct<Tendy & { readonly turns: number; readonly result: TendyResult | null }>({ id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), machine: text, helping: nullable(ToolkitId), state: workState, turns: whole, result: nullable(tendyResult), line: text, standing, startedAt: at, activeAt: at, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text) })
+    const onMain = struct<Omit<Tendy, "sidebar"> & { readonly turns: number; readonly result: TendyResult | null }>({ id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), machine: text, helping: nullable(ToolkitId), state: workState, turns: whole, result: nullable(tendyResult), line: text, standing, startedAt: at, activeAt: at, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text) })
     const shown = Object.fromEntries(Object.entries(tendy("t-a")).filter(([key]) => !["turns", "result"].includes(key))) as unknown as Tendy
     const entry: RosterEntry = { id: shown.id, name: shown.name, role: shown.role, parent: shown.parent, machine: devbox, worktree: null, state: shown.state, helping: null, turns: 3, result: null, runsOn: { program: ProgramName.spelled("stand-in"), credential: null, model: "a-model", effort: "high" }, snooze: { kind: "awake" }, owing: "nothing" }
-    expect(decodeWith(onMain, JSON.parse(JSON.stringify(farLine(shown, entry))))).toEqual({ kind: "decoded", value: { ...shown, turns: 3, result: null } })
+    const line = farLine(shown, entry)
+    const { sidebar, ...prior } = line
+    const sent = listingFor(liveOnly([line]), {})
+    expect(decodeWith(onMain, sent.live[0])).toEqual({ kind: "decoded", value: prior })
+    expect(listingFor(liveOnly([line]), { sidebar: true }).live[0]).toEqual(line)
+    expect(decodeWith(farListing, sent)).toEqual({ kind: "decoded", value: liveOnly([{ ...prior, sidebar }]) })
   })
 
   test("a listing kept in the shape main writes today, its lines without troubles or components, reads after a reopen as lines in no trouble", async () => {

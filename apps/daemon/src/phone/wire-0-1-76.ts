@@ -1,5 +1,5 @@
 import { beforeCommentPanes, withSourceTones } from "../../../../packages/kit/src/language"
-import { answeredAsk, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type KeptName, type Lists, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { isRecord, answeredAsk, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type KeptName, type Lists, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { replyWords } from "../../../../packages/view/src/asks"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "kirhyd4acn2pa"
+export const PROVEN_ON = "nsvzoyc64ulta"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board"
 
@@ -157,6 +157,15 @@ const partsOf = (parts: readonly string[]): Parts<Lists> => Object.fromEntries(p
 
 const skipsThen = (now: Lists): Lists => Object.fromEntries(Object.entries(now).map(([part, items]) => [part, part === "answered" ? items.map(answeredThen) : items]))
 
+const beforeSidebar = (now: Lists): Lists => {
+  if (!now.tendies) return now
+  return { ...now, tendies: now.tendies.map((line) => {
+    if (!isRecord(line)) return line
+    const { sidebar: _sidebar, ...then } = line
+    return then
+  }) }
+}
+
 const dataLinesThen = (listsThen: (now: Lists) => Lists) => (): ((text: string) => string) => {
   let held: Lists | null = null
   let sent: Texts | null = null
@@ -164,7 +173,7 @@ const dataLinesThen = (listsThen: (now: Lists) => Lists) => (): ((text: string) 
     const line = readAs(dataLine, "a line of the data stream", text)
     const applied = appliedTo(held, line, partsOf(Object.keys(line.kind === "whole" ? line.data : (held ?? {}))))
     if (applied.kind === "refused") throw new Error(`a line of the data stream does not apply to what it changes: ${applied.why}`)
-    const then = textsOf(listsThen(applied.document))
+    const then = textsOf(listsThen(beforeSidebar(applied.document)))
     const said = lineBetween(line.kind === "whole" ? null : sent, then, line.sequence)
     held = applied.document
     sent = then
@@ -216,5 +225,7 @@ export const WIRE_0_1_76 = priorWire("0.1.76", MARK_0_1_76)
 export const preSnoozeWire = (mark: string): PhoneWire => priorWire(mark === MARK_0_1_77 ? "0.1.77" : "before-snoozes", mark)
 
 export const preBoardWire = (mark: string): PhoneWire => priorWire("before-board", mark)
+
+export const preSidebarWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen((now) => now)) })
 
 export const preSkipWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(skipsThen)) })

@@ -125,6 +125,7 @@ import { ranOn, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type C
 import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading as FolderRead, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, snoozesPart, SNOOZES, WOKEN, wokenIn, wokenPart, type Grounds, type Replanted, type Snoozed, type Snoozes, type Awoke, type WakeTold } from "./snoozes"
+import { SIDEBAR_ORDER, valueOf } from "../settings/tend"
 import { givenPlace, placeOf, type HeldRepositories, type Place, type Placing, type Reader } from "./place"
 import { gardenPart, HOME_PART } from "../settings/index"
 import type { FirstHome } from "../settings/first-home"
@@ -480,6 +481,7 @@ const legacyOpen = (doc: Doc, tendy: TendyId): boolean => {
 
 const ROSTER = "roster"
 const INDEX = partKey([ROSTER, "index"])
+const placedKey = (tendy: TendyId): PartKey => partKey([ROSTER, "placed", tendy])
 const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy])
 const UNDER = `${ROSTER}/tendies/`
 
@@ -2369,7 +2371,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       const moved: Live = { ...was, parent: growing.parent }
       const ids = [...order.filter((id) => id !== growing.tendy), growing.tendy]
       try {
-        await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids }], [keyOf(growing.tendy), moved]]))
+        await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids }], [keyOf(growing.tendy), moved], [placedKey(growing.tendy), null]]))
       } catch (error) {
         return refused("unreachable", `${was.name} was not moved: its record could not be kept (${thrownWords(error)})`)
       }
@@ -2400,7 +2402,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       if (refusing !== null) return refusedWith(refusing.kind, refusing.why)
       const ids = orderedAfter(order, tendy.id, ordering.after, (id) => records.get(id)?.parent === tendy.parent)
       try {
-        await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...ids] }]]))
+        await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...ids] }], [placedKey(tendy.id), tendy.parent]]))
       } catch (error) {
         return refused("unreachable", `${tendy.name} was not placed: the roster's order could not be kept (${thrownWords(error)})`)
       }
@@ -2664,7 +2666,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const tendyOf = (knownBy: KnownByOf) => (entry: Live): Tendy => {
     const { result: _result, turns: _turns, ...shown } = line(entry)
-    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: shown.state.kind === "waitingOnYou" ? shown.state.since : (conversations.edge(entry.id)?.at ?? entry.startedAt), ...boardShown(entry), holds: options.holds(rosterEntry(entry)), knownBy: knownBy(entry.id) }
+    const order = valueOf(setting(entry.id, SIDEBAR_ORDER.id)) === "needs" ? "needs" : "placed"
+    const pinned = entry.parent !== null && writer.doc().part(placedKey(entry.id)) === entry.parent
+    return { ...shown, sidebar: { order, pinned }, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: shown.state.kind === "waitingOnYou" ? shown.state.since : (conversations.edge(entry.id)?.at ?? entry.startedAt), ...boardShown(entry), holds: options.holds(rosterEntry(entry)), knownBy: knownBy(entry.id) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {

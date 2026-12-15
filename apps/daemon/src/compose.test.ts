@@ -1611,7 +1611,7 @@ describe("the composed daemon reads and serves settings", () => {
       ["grey", true, { kind: "chosen", at: garden }, { kind: "chosen", at: home }, "grey"],
       ["blue", true, { kind: "chosen", at: home }, { kind: "default" }, "grey"],
     ])
-    expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "automations", "repository", "programs", "models.ladders", "models.banned", "models.spent", "models.release", "roles.carry", "roles.board", "first-run", "snooze.role", "snooze.atOnce", "post.colour"], ["gate.safety", "automations", "repository", "programs", "models.ladders", "models.banned", "models.spent", "models.release", "roles.carry", "roles.board", "first-run", "snooze.role", "snooze.atOnce", "post.colour"]])
+    expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "automations", "repository", "programs", "models.ladders", "models.banned", "models.spent", "models.release", "roles.carry", "roles.board", "first-run", "snooze.role", "snooze.atOnce", "sidebar.order", "post.colour"], ["gate.safety", "automations", "repository", "programs", "models.ladders", "models.banned", "models.spent", "models.release", "roles.carry", "roles.board", "first-run", "snooze.role", "snooze.atOnce", "sidebar.order", "post.colour"]])
   })
 
   test("what each role carries in a garden is answered to the app, each pair with the garden it was added in, and a Tendy's own credential is refused it", async () => {
@@ -1673,7 +1673,7 @@ describe("the composed daemon reads and serves settings", () => {
     const reports = await until(async () => daemon.reports, (seen) => seen.length > 0)
     const listed = await rpc(daemon, "settings.list", daemon.app, {})
     await daemon.stop()
-    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "automations", "repository", "programs", "models.ladders", "models.banned", "models.spent", "models.release", "roles.carry", "roles.board", "first-run", "snooze.role", "snooze.atOnce", "post.colour"]])
+    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "automations", "repository", "programs", "models.ladders", "models.banned", "models.spent", "models.release", "roles.carry", "roles.board", "first-run", "snooze.role", "snooze.atOnce", "sidebar.order", "post.colour"]])
   })
 })
 

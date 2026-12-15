@@ -1,4 +1,4 @@
-import { gardenSnooze, type GardenBackyard, type GardenSnooze, type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { isRecord, sidebarOrder, gardenSnooze, type GardenBackyard, type GardenSnooze, type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { HAND_FLOOR_MS } from "../../../../packages/pipe/src/index"
 import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
@@ -108,9 +108,9 @@ const lineFields = {
   activeAt: at,
 }
 
-const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text) })
+const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text), sidebar: sidebarOrder })
 
-const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null, standing: NO_STANDING, knownBy: [] } as const
+const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null, standing: NO_STANDING, knownBy: [], sidebar: { order: "placed", pinned: false } } as const
 
 const NOTHING_OFFERED: FarOffered = { roles: [], toolkits: [], boards: [] }
 
@@ -139,6 +139,14 @@ export const farListing = filledSince(LISTING_SINCE, struct<FarListing>(listingF
 const keptCodec = filledSince(LISTING_SINCE, struct<Kept>({ machine: text, ...listingFields }))
 
 export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({ ...one, turns: entry.turns, result: entry.result })
+
+const beforeSidebar = ({ sidebar: _sidebar, ...line }: FarTendy) => line
+
+export const listingFor = (listing: FarListing, request: unknown) => {
+  if (isRecord(request) && request.sidebar === true) return listing
+  const { live, relayed } = listing
+  return { ...listing, live: live.map(beforeSidebar), relayed: relayed === null ? null : { ...relayed, line: beforeSidebar(relayed.line) } }
+}
 
 export const listingOf = (listing: FarListing): FarListing => {
   const lists = (tendy: TendyId): boolean => listing.live.some((one) => one.id === tendy)
@@ -281,7 +289,7 @@ export const listings = (options: ListingsOptions): Listings => {
       pending -= 1
       if (reply?.kind === "answered" || pending === 0) result.resolve(reply)
     }
-    const ask = async (): Promise<Forwarded | null> => link.request(ids.mint(), HOME_READS, FAR_LISTED, {}, reading)
+    const ask = async (): Promise<Forwarded | null> => link.request(ids.mint(), HOME_READS, FAR_LISTED, { sidebar: true }, reading)
     const attempt = () => {
       pending += 1
       void ask().then(finish, () => finish(null))

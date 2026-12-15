@@ -42,7 +42,7 @@ import { yoursOf } from "./loader/yours"
 import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
 import { endedRefusal } from "./machines/forwarded"
-import { FAR_LISTED, farLine, listingOf, listings, type KeptByTendy, type Relayed } from "./machines/listings"
+import { FAR_LISTED, farLine, listingFor, listingOf, listings, type KeptByTendy, type Relayed } from "./machines/listings"
 import { knownByIn, type KnownByOf } from "./tendies/known-by"
 import { farEntriesOf, shown } from "./machines/shown"
 import { askedAgain, forPeers, hostingOf, route, type RouteOptions } from "./machines/route"
@@ -86,7 +86,7 @@ import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { firstHome } from "./settings/first-home"
 import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
-import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { SIDEBAR_ORDER, SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { OFF_IN_PROGRAMS, PROGRAM_MCP_SETTING, programMcps } from "./mcp-proxy/programs"
 import { holdingWithServers, redefining } from "./mcp-proxy/redefined"
@@ -201,6 +201,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   ...OVERLAY_SETTINGS,
   SNOOZE_ROLE_SETTING,
   SNOOZE_AT_ONCE_SETTING,
+  SIDEBAR_ORDER,
 ]
 
 const KEY_BYTES = 16
@@ -1550,7 +1551,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return { kind: "answered", value: null }
     },
     [FAR_ZONE]: async (_by, input) => ({ kind: "answered", value: await zones.take(input) }),
-    [FAR_LISTED]: async (_by, _input, _signal, from) => {
+    [FAR_LISTED]: async (_by, input, _signal, from) => {
       const listed = listedAt()
       const snapshot = roster.roster().entries
       const entries = new Map(snapshot.map((entry) => [entry.id, entry]))
@@ -1561,7 +1562,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       })
       const values = settings.listing(ids)
       const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(ids), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), backyard: roster.backyard(), snoozes: snoozesShown(roster.snoozes()), listed })
-      return { kind: "snapshot", value: listing as unknown as Json }
+      return { kind: "snapshot", value: listingFor(listing, input) as unknown as Json }
     },
   }
   const readyAtOnce: Readonly<Record<string, Procedure>> = here.kind === "dialing" ? {} : { [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }) }

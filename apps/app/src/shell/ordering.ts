@@ -9,8 +9,10 @@ type Placing = { readonly tendy: TendyId; readonly after: After; readonly landed
 
 const placed = (tendies: Tendies, { tendy, after }: Placing): Tendies => {
   const byId = new Map(tendies.map((one) => [one.id, one]))
-  const parent = byId.get(tendy)?.parent
-  if (parent === undefined || (after !== "first" && !byId.has(after))) return tendies
+  const moving = byId.get(tendy)
+  if (moving === undefined || (after !== "first" && !byId.has(after))) return tendies
+  const parent = moving.parent
+  byId.set(tendy, { ...moving, sidebar: { ...moving.sidebar, pinned: true } })
   return orderedAfter(
     tendies.map((one) => one.id),
     tendy,
@@ -21,7 +23,7 @@ const placed = (tendies: Tendies, { tendy, after }: Placing): Tendies => {
 
 export const withPlacing = (data: Data, placing: readonly Placing[]): Data => (placing.length === 0 ? data : { ...data, tendies: placing.reduce(placed, data.tendies) })
 
-const settles = (tendies: Tendies, one: Placing): boolean => placed(tendies, one).every((tendy, at) => tendy.id === tendies[at]!.id)
+const settles = (tendies: Tendies, one: Placing): boolean => placed(tendies, one).every((tendy, at) => tendy.id === tendies[at]!.id && tendy.sidebar.pinned === tendies[at]!.sidebar.pinned)
 
 export type Ordering = (tendy: TendyId, after: After, landed: Promise<boolean>) => void
 

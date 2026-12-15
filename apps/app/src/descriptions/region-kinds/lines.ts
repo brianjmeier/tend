@@ -45,11 +45,12 @@ export const gardenLines = (rows: readonly TendyRowView[], folds: Folds): readon
     return [line, ...byPressing(row.started).map((started) => leafLine(started, 1, under(started.started)))]
   })
 
-export const treeLines = (rows: readonly TendyRowView[], depth: number, folds: Folds, calling: ReadonlySet<TendyId>): readonly ListedLine[] =>
-  rows.flatMap((row) => {
-    const line = foldedLine(row, depth, folds, (each) => calling.has(each.id))
-    return line.fold === "open" ? [line, ...treeLines(row.started, depth + 1, folds, calling)] : [line]
-  })
+export type SiblingOrder = (siblings: readonly ListedLine[]) => readonly ListedLine[]
+
+export const treeLines = (rows: readonly TendyRowView[], depth: number, folds: Folds, calling: ReadonlySet<TendyId>, order: SiblingOrder): readonly ListedLine[] => {
+  const siblings = rows.map((row) => foldedLine(row, depth, folds, (each) => calling.has(each.id)))
+  return order(siblings).flatMap((line) => line.fold === "open" ? [line, ...treeLines(line.row.started, depth + 1, folds, calling, order)] : [line])
+}
 
 export type LeafLook = { readonly look: Look; readonly own: boolean; readonly inside: readonly TendyRowView[] }
 

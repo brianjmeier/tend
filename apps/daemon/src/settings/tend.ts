@@ -21,6 +21,15 @@ export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
 const SAFETY_WORDS: { readonly [S in Safety]: string } = { reviewing: "Reviews each call", yolo: "Lets every call through" }
 
+export const SIDEBAR_ORDER: SettingDecl = {
+  id: SettingId.spelled("sidebar.order"),
+  label: "Order in the sidebar",
+  default: "placed",
+  control: { kind: "select", options: [{ value: "placed", words: "As I placed it" }, { value: "needs", words: "By what needs me" }] },
+  refuses: refusesNothing,
+  critical: null,
+}
+
 export const SNOOZE_ROLE = SettingId.spelled("snooze.role")
 
 export const SNOOZE_ROLE_SETTING: SettingDecl = { id: SNOOZE_ROLE, label: "The Backyard's role", default: "gardener", control: { kind: "role", none: null }, refuses: refusesNothing, critical: { why: "it chooses the role that keeps every snoozed garden" } }

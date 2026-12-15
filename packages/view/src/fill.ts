@@ -53,7 +53,6 @@ import {
   type WaitingCall,
   type WorkState,
   type Leaves,
-  orderedAfter,
 } from "../../protocol/src/index"
 import {
   faceOf,
@@ -237,9 +236,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const gardenNamed = (id: TendyId): string => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? id))
   const stepsOf = (tendy: Tendy): Pick<Moves, "up" | "down" | "beside"> => {
     const beside = tendy.parent === null || home === null || tendy.machine !== home.machine || stays(tendy) ? [] : startedOf(tendy.parent).map((one) => one.id)
-    const at = beside.indexOf(tendy.id)
-    if (at < 0) return { up: null, down: null, beside: [] }
-    return { up: at === 0 ? null : placedBefore(beside, tendy.id, beside[at - 1]!), down: at === beside.length - 1 ? null : placedBefore(beside, tendy.id, beside[at + 2] ?? null), beside }
+    return stepsAt(beside, tendy.id, beside.indexOf(tendy.id))
   }
   const movingOf = (tendy: Tendy): string | null => {
     const move = data.moves.find((one) => one.tendy === tendy.id)
@@ -287,13 +284,17 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   return { home, homeId, byId, childrenOf, startedOf, backyardsOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowHeadOf, rowOf }
 }
 
-export const placedBefore = (beside: readonly TendyId[], tendy: TendyId, before: TendyId | null): After | null => {
-  const rest = beside.filter((id) => id !== tendy)
-  const at = before === null ? rest.length : rest.indexOf(before)
-  if (at < 0) return null
-  const after: After = at === 0 ? "first" : rest[at - 1]!
-  return orderedAfter(beside, tendy, after, () => true).join() === beside.join() ? null : after
+// The slot is the one the person sees. Its predecessor for garden.order is in the saved order.
+export const placeAt = (beside: readonly TendyId[], tendy: TendyId, from: number, to: number): After | null => {
+  if (from < 0 || to === from || to < 0 || to >= beside.length) return null
+  return to === 0 ? "first" : beside.filter((id) => id !== tendy)[to - 1]!
 }
+
+export const stepsAt = (beside: readonly TendyId[], tendy: TendyId, at: number): Pick<Moves, "up" | "down" | "beside"> => ({
+  beside,
+  up: placeAt(beside, tendy, at, at - 1),
+  down: placeAt(beside, tendy, at, at + 1),
+})
 
 export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "sprout"; readonly palette: Palette; readonly subject: Subject }
 

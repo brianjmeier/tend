@@ -30,6 +30,7 @@ import {
   roleInfo,
   standing,
   struct,
+  sidebarOrder,
   text,
   TendyId,
   tendyHolds,
@@ -131,6 +132,7 @@ export const tendy = struct<Tendy>({
   holds: nullable(tendyHolds),
   readings: nullable(list(reading)),
   knownBy: list(text),
+  sidebar: sidebarOrder,
 })
 
 export const drawn = drawnFromBefore(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker, at: nullable(at) }))

@@ -163,6 +163,7 @@ export const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: 
   holds: HOLDS_NOTHING,
   readings: [],
   knownBy: [],
+  sidebar: { order: "placed", pinned: false },
 })
 
 export const HOME_DESCRIPTION = [
