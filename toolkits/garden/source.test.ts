@@ -49,6 +49,21 @@ describe("garden.source", () => {
     expect(g.world.http.sent()).toEqual([{ method: "GET", url: url(SHA), headers: [], socket: null, body: new Uint8Array(), redirects: "answer" }])
   })
 
+  test("a single long line cannot fill more than a page or hide the following line", async () => {
+    const g = planted()
+    g.built({ kind: "commit", commit: SHA })
+    const path = "generated.ts"
+    const body = await new Archive({ [`tend-app-${SHA}/${path}`]: "x".repeat(20_000) + "\nnext line" }, { compress: "gzip" }).bytes()
+    g.world.http.respond("GET", url(SHA), { kind: "response", status: 200, headers: [], body })
+    const tend = g.tendOf(g.home)
+    const first = await source(tend, { path, find: "", from: 1 })
+    if (first.kind !== "done" || !Array.isArray(first.done.matches)) throw new Error("expected matches")
+    expect(first.done.matches[0].text).toEndWith("…")
+    expect(first.done.matches[0].text.length).toBeLessThanOrEqual(16_384)
+    expect(first.done.next).toBe(2)
+    expect(await source(tend, { path, find: "", from: 2 })).toMatchObject({ kind: "done", done: { matches: [{ line: 2, text: "next line" }], next: null } })
+  })
+
   test("unknown or dirty builds and invalid page numbers never cause an outbound request", async () => {
     const g = planted()
     expect(await g.tendOf(g.home).call("garden.source", search)).toMatchObject({ kind: "refused", refusal: { why: expect.stringContaining("commit") } })

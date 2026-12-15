@@ -90,10 +90,10 @@ const read = async ({ world, signal }: Tend, commit: CommitId): Promise<Snapshot
   }
 }
 
-const excerpt = (line: string, at: number) => {
-  if (line.length <= LINE_WIDTH) return line
+const excerpt = (line: string, at: number, width: number) => {
+  if (line.length <= width) return line
   const start = Math.max(0, at - 80)
-  const end = start + LINE_WIDTH
+  const end = start + width - (start ? 2 : 1)
   return (start ? "…" : "") + line.slice(start, end) + (line.length > end ? "…" : "")
 }
 
@@ -113,7 +113,7 @@ function* hits(files: readonly File[], find: string) {
       if (round >= positions.length) break
       const index = positions[round]!
       const line = lines[index]!
-      yield { path, line: index + 1, text: find === "" ? line : excerpt(line, line.indexOf(find)) }
+      yield { path, line: index + 1, text: excerpt(line, line.indexOf(find), find === "" ? PAGE_TEXT : LINE_WIDTH) }
     }
   }
 }
@@ -140,7 +140,7 @@ export const source = async (tend: Tend, { path, find, from }: Query): Promise<A
     count += 1
     if (count >= from) {
       length += hit.text.length
-      if (count === next || (matches.length > 0 && length > PAGE_TEXT)) return doneAll({ ...revision, matches, next: count })
+      if (count === next || length > PAGE_TEXT) return doneAll({ ...revision, matches, next: count })
       matches.push(hit)
     }
   }
