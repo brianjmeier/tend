@@ -73,7 +73,7 @@ test("the tour opens on Home as Tendy's own garden, and nothing is called before
   expect([page.inputs("tendies.start"), page.inputs("settings.write"), page.inputs("folders.list"), page.yours()]).toEqual([[], [], [], 0])
 })
 
-test("a project folder starts a Gardener in Home's garden, keeps the folder as the repository of the new Tendy's own garden, and Tendy names it once it shows", async () => {
+test("picking a project creates an idle Gardener with its own repository without sending a first message", async () => {
   const page = tour()
   await page.press("Nice garden!")
   expect(page.says()).toBe("A bit empty in here. What are you working on?")
@@ -82,9 +82,9 @@ test("a project folder starts a Gardener in Home's garden, keeps the folder as t
   await takeTend(page.view)
   const [{ brief, ...asked }] = page.inputs("tendies.start") as [Record<string, unknown>]
   expect(asked).toEqual({ role: "gardener", parent: JUNIPER, name: null, machine: home.machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
-  expect(brief).toContain("has not asked for anything yet")
-  expect(page.view.getByRole("status").textContent).toBe("Starting a Tendy for tend…")
-  expect(page.view.queryAllByRole("button")).toHaveLength(0)
+  expect(brief).toBe("")
+  expect(page.inputs("tendies.say")).toEqual([])
+  expect(page.presses()).toEqual(["Got it"])
   page.show(withFern)
   expect(page.says()).toBe("Ta-da, Fern! It lives in my garden. It has its own, too.")
   expect(page.presses()).toEqual(["Hi, Fern!"])
@@ -122,6 +122,18 @@ test("leaving Home's talk and coming back finds the tour where it was left", asy
   expect(page.view.queryByRole("heading")).toBeNull()
   page.talk("open")
   expect(page.says()).toBe("No rush. New Tendy starts one whenever you like.")
+})
+
+test("a confirmed project missing from the sidebar does not block Safety or start a second Tendy", async () => {
+  const page = tour()
+  await page.press("Nice garden!")
+  await page.press("Let me show you")
+  await takeTend(page.view)
+  page.show(withFern)
+  page.show(alone)
+  await page.press("Got it")
+  expect(page.view.getByText(SAFETY_QUESTION)).toBeTruthy()
+  expect(page.inputs("tendies.start")).toHaveLength(1)
 })
 
 test("Nothing yet starts nothing and says where a Tendy starts later", async () => {

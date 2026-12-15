@@ -37,8 +37,6 @@ export function SetupTourPlace({ children }: { readonly children: ReactNode }) {
   return <PlaceContext.Provider value={place}>{children}</PlaceContext.Provider>
 }
 
-const BRIEF = "The person chose this project during Tend's first run and has not asked for anything yet. Start nothing: wait for their first message."
-
 const linesOf = (at: At, grown: string | null): readonly string[] => {
   if (at.kind === "home") return ["This is Home, my garden.", "Every Tendy has one."]
   if (at.kind === "project") return ["A bit empty in here.", "What are you working on?"]
@@ -74,7 +72,7 @@ export function SetupTour({ client, data, home, onYours, onAsk }: {
   const start = (folder: string): void => once(async () => {
     setAt({ kind: "starting", folder, started: null, unkept: null })
     const started = await asked(
-      () => client.call("tendies.start", { role: GARDENER, parent: home.id, name: null, brief: BRIEF, machine: home.machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }),
+      () => client.call("tendies.start", { role: GARDENER, parent: home.id, name: null, brief: "", machine: home.machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }),
       (called): Started => {
         const why = noticeOf(called)
         if (why !== null) return { kind: "refused", why }
@@ -139,7 +137,10 @@ export function SetupTour({ client, data, home, onYours, onAsk }: {
         <Press kind="quiet" icon="clock" onClick={() => setAt({ kind: "later" })}>Nothing yet</Press>
       </>
     )
-    if (at.kind === "starting") return grown === null ? null : reply(`Hi, ${grown}!`, { kind: "safety", refused: null })
+    if (at.kind === "starting") {
+      if (at.started === null) return null
+      return reply(grown === null ? "Got it" : `Hi, ${grown}!`, { kind: "safety", refused: null })
+    }
     if (at.kind === "later") return reply("Got it", { kind: "safety", refused: null })
     if (at.kind === "safety") return (
       <>
@@ -178,7 +179,7 @@ export function SetupTour({ client, data, home, onYours, onAsk }: {
       ) : null}
       {at.kind === "list" ? <p className="mt-2 mb-0 text-body text-muted">Questions about boards, roles, toolkits and more. Each has an Ask press that I answer.</p> : null}
       {at.kind === "checked" && !at.on ? <p className="mt-2 mb-0 text-body text-muted">{SKIPPED_WORDS}</p> : null}
-      {at.kind === "starting" && grown === null ? (
+      {at.kind === "starting" && at.started === null ? (
         <p role="status" className="mt-3 mb-0 flex items-center gap-2 text-body text-muted">
           <Loader />
           <span>Starting a Tendy for {nameOf(at.folder)}…</span>

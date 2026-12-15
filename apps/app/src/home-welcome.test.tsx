@@ -1,8 +1,10 @@
 import "../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
+import { manualClock } from "../../../packages/world/src/fake"
+import { TimersContext } from "./kit/timers"
 import { meetTendy, napEnds, tendySpeaks } from "../test-support/meet"
 import { HomeWelcome, type WelcomeState } from "./home-welcome"
 
@@ -10,17 +12,20 @@ afterEach(cleanup)
 
 const welcome = (state: WelcomeState) => {
   const actions: string[] = []
+  const clock = manualClock(0)
   const draw = (state: WelcomeState) => (
-    <HomeWelcome
-      state={state}
-      onMet={() => actions.push("met")}
-      onPick={(adapter) => actions.push(adapter)}
-      onRetry={() => actions.push("retry")}
-      onManual={() => actions.push("manual")}
-    />
+    <TimersContext.Provider value={clock}>
+      <HomeWelcome
+        state={state}
+        onMet={() => actions.push("met")}
+        onPick={(adapter) => actions.push(adapter)}
+        onRetry={() => actions.push("retry")}
+        onManual={() => actions.push("manual")}
+      />
+    </TimersContext.Provider>
   )
   const view = render(draw(state))
-  return { ...view, actions, update: (next: WelcomeState) => view.rerender(draw(next)) }
+  return { ...view, actions, clock, update: (next: WelcomeState) => view.rerender(draw(next)) }
 }
 
 const met = async (state: WelcomeState) => {
@@ -43,6 +48,14 @@ test("Tendy is asleep when the welcome opens: he says nothing and asks nothing, 
   expect(page.queryAllByRole("button")).toHaveLength(0)
   expect(page.queryByRole("status")).toBeNull()
   expect(page.actions).toEqual([])
+})
+
+test("manual setup stays reachable when animation events never arrive", () => {
+  const page = welcome({ kind: "missing" })
+  act(() => page.clock.advance(7000))
+  fireEvent.click(page.getByRole("button", { name: "Hey!" }))
+  fireEvent.click(page.getByRole("button", { name: "Set up manually" }))
+  expect(page.actions).toEqual(["met", "manual"])
 })
 
 test("he wakes by himself when his nap ends, stirring first, and says hello with Hey! as the only press", () => {

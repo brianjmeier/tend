@@ -4,6 +4,7 @@ import { cx, Icon } from "./kit/icons"
 import { Loader } from "./kit/loader"
 import { FOCUS_RING, Press, pressClass } from "./kit/primitives"
 import { ProgramMark } from "./kit/program-mark"
+import { useTimers } from "./kit/timers"
 import { TendMark } from "./kit/wordmark"
 
 export type WelcomeState =
@@ -92,6 +93,16 @@ export function HomeWelcome({ state, onMet, onPick, onRetry, onManual }: Welcome
   const says = useId()
   const next = useRef<HTMLButtonElement>(null)
   const asleep = woke === "asleep"
+  const timers = useTimers()
+
+  useEffect(() => {
+    if (step !== "quiet") return
+    const timeout = timers.setTimeout(() => {
+      setWoke("roused")
+      setStep("hello")
+    }, 7000)
+    return () => timers.clearTimeout(timeout)
+  }, [step, timers])
 
   useEffect(() => {
     if (!asleep) return
