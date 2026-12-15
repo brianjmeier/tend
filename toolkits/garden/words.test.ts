@@ -28,6 +28,11 @@ const named = (text: string): readonly string[] => [...text.matchAll(/`([a-z][a-
 const TEXTS = [...WORDS.map((one) => one.says), garden.tools.about.says, PROCEDURES["tendies.start"].tool.says, PROCEDURES["machines.held"].tool.says, garden.tools.peers.says, messages.tools.mail.says]
 
 describe("the texts a Tendy reads about Tend", () => {
+  test("the Tend definition covers every agent and the garden it belongs to", () => {
+    expect(WORDS.find(({ word }) => word === "Tend")!.says).toContain("directs agents")
+    expect(WORDS.find(({ word }) => word === "Tend")!.says).toContain("Tendies under it")
+  })
+
   test("garden says to name a Tendy one starts for its work, since its garden goes by that name", () => {
     expect(WORDS.find((one) => one.word === "garden")!.says).toContain("Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it.")
   })
@@ -36,9 +41,9 @@ describe("the texts a Tendy reads about Tend", () => {
     expect(WORDS.find((one) => one.word === "garden")!.says).toContain("A garden with no repository of its own is given one with `garden.chooseRepository`, except Home; changing one already chosen is the person's, on that garden's board.")
   })
 
-  test("garden, toolkit, Automations and settings say a Tendy proposes them with settings.change and the person's Change writes them, and none says only the person sets them", () => {
-    const entries = ["garden", "toolkit", "Automations", "settings"].map((word) => WORDS.find((one) => one.word === word)!.says)
-    expect(entries.map((says) => [says.includes("`settings.change`"), says.includes("Change"), /only the person/.test(says)])).toEqual(entries.map(() => [true, true, false]))
+  test("settings proposals name the tool the Tendy calls and the Save button the person sees", () => {
+    const entries = ["garden", "toolkit", "Automations", "settings", "person's folder"].map((word) => WORDS.find((one) => one.word === word)!.says)
+    expect(entries.map((says) => [says.includes("`settings.change`"), says.includes("Save"), /only the person/.test(says)])).toEqual(entries.map(() => [true, true, false]))
   })
 
   test("settings says never to send the person to set a setting by hand, and whom to mail instead", () => {

@@ -6,6 +6,8 @@ import { drawnAnswer, pagedAnswer } from "../../packages/tend/src/answers"
 import { COMPONENTS, decodeView, defineRole, defineToolkit, done, DRAWN_KINDS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TYPE, unreadIn, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { contract, garden, gardenDescribedBy, type MakeDescribingBench, type MakeErasingBench, type MakeMakersBench } from "tend/testing"
 import { KIT_DESCRIBER, KIT_VERSION } from "../../packages/kit/src/index"
+import { STATE_WORDS } from "../../packages/kit/src/given"
+import { EDGE_WORDS, NODE_LINE_WORDS, NODE_TITLE_WORDS } from "../../packages/kit/src/parts/graph/graph"
 import { problemsIn } from "../../packages/kit/src/check"
 import { partsIn } from "../../packages/kit/src/presses"
 
@@ -806,6 +808,12 @@ contract.paging(erasingFake, board)
 contract.placing(erasingFake, board)
 
 describe("board.note", () => {
+  test("the tool and visual skill give Graph its own limits before a Tendy draws", () => {
+    const limits = `Graph allows up to ${NODE_TITLE_WORDS} words per title, ${NODE_LINE_WORDS} per detail, ${STATE_WORDS} per state and ${EDGE_WORDS} per edge label.`
+    expect(board.tools.note.says).toContain(limits)
+    expect(board.skills.find(skill => skill.name === "visual-kit")?.body).toContain(limits)
+  })
+
   const noting = () => {
     const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed], roles: [roleOn("noter", ["board.note", "board.erase"], "board.garden")] }, KIT_DESCRIBER)
     const noter = g.wear("noter")
