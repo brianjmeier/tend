@@ -1369,14 +1369,14 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
   })
 
   const landedUnanswered = async (pair: Severable, token: string, to: TendyId, body: string): Promise<Answer> => {
-    pair.stall()
+    const dropped = pair.dropReplyTo("mail.deliver")
     const sent = mailBy(pair.home, token, to, body)
-    // The send starts on a real socket. Advancing the simulated clock here
-    // can time out the stalled link before the request reaches the peer.
-    const landed = await until(async () => bodiesOn(pair.far()), seen => seen.includes(body))
-    expect(landed).toEqual([body])
+    const lost = await until(async () => dropped(), Boolean)
     await cutOff(pair)
-    return sent
+    const kept = await sent
+    expect(lost).toBe(true)
+    expect(bodiesOn(pair.far())).toEqual([body])
+    return kept
   }
 
   test("a letter with no key that landed on devbox while its answer was lost is kept, asked again under the id it was sent under, and delivered once", async () => {
