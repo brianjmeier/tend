@@ -42,7 +42,7 @@ configurable capture; CS-01 supplies the log file it exports.
 | [CS-07 — Fault-injection harness for reconnect and restart](issues/07-fault-harness.md) | task | done |
 | [CS-08 — Reap the processes a worker leaves behind](issues/08-worker-process-reaping.md) | bug | ready-for-agent |
 | [CS-09 — A refused stream object says why, instead of reading as a dead socket](issues/09-stream-refusal-carries-its-reason.md) | bug | ready-for-agent |
-| [CS-10 — Every Worker that was running is working again after a reset](issues/10-work-resumes-after-reset.md) | feature | needs-triage |
+| [CS-10 — Every Worker that was running is working again after a reset](issues/10-work-resumes-after-reset.md) | feature | wontfix |
 | [CS-11 — An agent hears the daemon's sentence, not "Tend's agent tools are unavailable."](issues/11-agent-hears-the-refusal.md) | bug | done |
 | [CS-12 — The full suite answers in minutes, not half an hour](issues/12-full-suite-in-minutes.md) | task | needs-triage |
 | [CS-13 — The boot sweep's revive outlives the remote handover](issues/13-boot-revive-outlives-the-handover.md) | bug | needs-triage |

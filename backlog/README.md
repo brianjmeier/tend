@@ -1647,7 +1647,7 @@ idiom, and a fault harness. Brian's focus after the audit.
 | [CS-07 — Fault-injection harness for reconnect and restart](core-stability/issues/07-fault-harness.md) | task | done |
 | [CS-08 — Reap the processes a worker leaves behind](core-stability/issues/08-worker-process-reaping.md) | bug | ready-for-human |
 | [CS-09 — A refused stream object says why, instead of reading as a dead socket](core-stability/issues/09-stream-refusal-carries-its-reason.md) | bug | ready-for-agent |
-| [CS-10 — Every Worker that was running is working again after a reset](core-stability/issues/10-work-resumes-after-reset.md) | feature | needs-triage |
+| [CS-10 — Every Worker that was running is working again after a reset](core-stability/issues/10-work-resumes-after-reset.md) | feature | wontfix |
 | [CS-11 — An agent hears the daemon's sentence, not "Tend's agent tools are unavailable."](core-stability/issues/11-agent-hears-the-refusal.md) | bug | done |
 | [CS-12 — The full suite answers in minutes, not half an hour](core-stability/issues/12-full-suite-in-minutes.md) | task | needs-triage |
 | [CS-13 — The boot sweep's revive outlives the remote handover](core-stability/issues/13-boot-revive-outlives-the-handover.md) | bug | needs-triage |
