@@ -33,9 +33,9 @@ const BUILDER = [
 ].join("\n\n")
 
 describe("each role's opening, the skill named role a Tendy opens before its first act", () => {
-  test("the Gardener's is its one skill, says it is the person's way in, and names no mail", () => {
+  test("the Gardener’s opening stays first, with MCP guidance available separately", () => {
     expect([gardener.skills.map((skill) => String(skill.name)), opening(gardener), opening(gardener)!.body.includes("messages.mail")]).toEqual([
-      ["role"],
+      ["role", "mcp-servers"],
       { description: "You are a Gardener: the person's way in to the Tendies of the garden you head. Start a Tendy for each piece of work and do none of it yourself.", body: GARDENER },
       false,
     ])

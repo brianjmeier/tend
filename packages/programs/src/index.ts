@@ -1,3 +1,4 @@
+import type { NativeMcp } from "./mcp"
 import { GRAMMAR, idKind, passes, type At, type Fact, type FileEdit, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type ProgramTools, type Refusal, type TendyId, type Skill, type ToolKind, type WidgetPlacement } from "../../protocol/src/index"
 import type { KINDS } from "./entries"
 import { countOf, fieldsOf, textOf, type Fields } from "./fields"
@@ -95,6 +96,7 @@ export type Resume =
   | { readonly kind: "fork"; readonly token: ResumeToken }
 
 export type LaunchPlan = {
+  readonly withoutMcp: readonly NativeMcp[]
   readonly cwd: string
   readonly folder: string
   readonly guidance: Guidance

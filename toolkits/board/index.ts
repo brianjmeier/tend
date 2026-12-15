@@ -240,6 +240,12 @@ export default defineToolkit({
         return answer.kind === "done" ? doneAll({ ...answer.done, shown: NOTE_SHOWN }) : answer
       },
     },
+    export: {
+      says: "Export your board as a standalone HTML file, a Mermaid flowchart or both. Tend returns each path with its rendered preview for you to check. Omit elements for the whole board or list card titles, note names, statement names, page names or region ids. Use plan/start for node start in note plan and report#totals for element totals on HTML page report.",
+      input: { format: { type: "string", enum: ["html", "mermaid", "both"] }, elements: { type: "array", items: "string", optional: true } },
+      onlyReads: false,
+      call: (tend, input) => tend.exportBoard(input.format, input.elements ?? null),
+    },
     kit: {
       says: `Answers concise OpenUI Lang signatures and copy-pasteable recipes for composing visual notes with board.note, by topic (${KIT_TOPICS.join(", ")}). Call it whenever you need exact argument order for Diagram, Code, Compare, Branches, Split, or live work-status parts.`,
       input: { topic: { type: "string", enum: KIT_TOPICS } },

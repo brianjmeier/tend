@@ -17,6 +17,7 @@ import type { SecretsAsking } from "../asks/index"
 import { decidedBy, type Choice, type Decided } from "../proposals/index"
 import type { HandleRefusal, Handles } from "./handles"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
+import { serially } from "../scope/serial"
 
 export const SETTINGS_PROPOSED =
   "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Change to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since."
@@ -227,12 +228,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (set === null) proposals.delete(tendy)
     else proposals.set(tendy, Symbol())
   }
-  let proposing: Promise<unknown> = Promise.resolve()
-  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = proposing.then(work)
-    proposing = next.catch(() => undefined)
-    return next
-  }
+  const inTurn = serially()
   const isWaiting = (tendy: TendyId, input: SettingsChange): boolean => sameJson(heldOf(tendy) as unknown as Json, input as unknown as Json)
 
   const movedWords = (changer: Changer, label: string): string => {

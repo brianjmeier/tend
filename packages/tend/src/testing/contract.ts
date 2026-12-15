@@ -173,6 +173,8 @@ const startedOf = (answer: Answer): TendyId => field(answer, "started") as Tendy
 
 const MINUTE = 60_000
 
+const THIS_WEEK: Raising = { key: "week", holdsUp: "the week's plan", argument: { kind: "none" }, context: "Which week?", questions: [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }], several: false }], wait: { kind: "blocks" }, answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } }
+
 const SHELF_GROUPS = [{ name: "Shelf", waits: false }]
 
 const ON_THE_SHELF = { group: "Shelf", tags: [], progress: null }
@@ -1282,26 +1284,44 @@ export const supervisors = (make: MakeBench): void => {
       expect([ownWords(refused), lifted, await builder.call("count.add", {})]).toEqual(["lid refused count.add: the lid is shut", done("lifted", "written"), done("count", 1)])
     })
 
-    test("a supervisor's push is refused, and its squash, as are a toolkit's own hand's: neither holds a worktree of its own", async () => {
-      const edge: Push = { to: "refs/heads/feature/edge" as RefName, lease: null }
-      const main = "main" as Branch
-      const answers: Answer[] = []
-      const pushing: SupervisorDeclaration<unknown> = {
-        id: "push",
+    const asSupervisorAndToolkit = async (attempt: (tend: Tend) => Promise<Answer[]>) => {
+      const supervisor: Answer[] = []
+      const watching: SupervisorDeclaration<unknown> = {
+        id: "watch",
         when: async () => true,
         then: async (tend): Promise<Ruling> => {
-          answers.push(await tend.push(edge), await tend.squash(main, "Squashed by a supervisor."))
+          supervisor.push(...await attempt(tend))
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineToolkit({ id: "own", name: "Own", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, words: {}, publishes: { pushed: { shape: "list", every: MINUTE, read: async (tend) => [await tend.push(edge), await tend.squash(main, "Squashed by a toolkit.")].map((answer) => `${kindOf(answer)}: ${ownWords(answer)}`) } }, skills: [], components: {}, results: [], ended: async () => {} })
-      const b = await make([counting(), own, supervising("watcher", "owner", [pushing], [])], [plain("builder", ["count.add", "own.nothing"])])
+      const own = defineToolkit({ id: "own", name: "Own", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, words: {}, publishes: { answers: { shape: "list", every: MINUTE, read: attempt } }, skills: [], components: {}, results: [], ended: async () => {} })
+      const b = await make([own, supervising("watcher", "owner", [watching], [])], [plain("builder", ["own.nothing"])])
       const builder = await b.wear("builder")
       expect(await builder.call("own.nothing", {})).toEqual(done("nothing", null))
       await b.advance(MINUTE)
-      const bySupervisor = `invalid: ${noWorktreeWords("supervisor")}`
-      const byToolkit = `invalid: ${noWorktreeWords("toolkit")}`
-      expect([answers.map((answer) => `${kindOf(answer)}: ${ownWords(answer)}`), b.published("own.pushed")]).toEqual([[bySupervisor, bySupervisor], [byToolkit, byToolkit]])
+      return { supervisor, toolkit: b.published("own.answers") }
+    }
+
+    test("a supervisor's push is refused, and its squash, as are a toolkit's own hand's: neither holds a worktree of its own", async () => {
+      const edge: Push = { to: "refs/heads/feature/edge" as RefName, lease: null }
+      const answers = await asSupervisorAndToolkit(async (tend) => [await tend.push(edge), await tend.squash("main" as Branch, "Squash the changes.")])
+      const bySupervisor = refused("invalid", noWorktreeWords("supervisor"))
+      const byToolkit = refused("invalid", noWorktreeWords("toolkit"))
+      expect(answers).toEqual({ supervisor: [bySupervisor, bySupervisor], toolkit: [byToolkit, byToolkit] })
+    })
+
+    test("a supervisor and a toolkit's own hand can neither raise nor revise an ask nor add a listener", async () => {
+      const answers = await asSupervisorAndToolkit(async (tend) => [
+        await tend.ask(THIS_WEEK),
+        await tend.revise({ ...THIS_WEEK, change: "The rota waits on it too." }),
+        await tend.listen({ id: "rota", every: MINUTE, when: "async () => null", then: "async () => ({ kind: 'settled' })" }),
+      ])
+      const denied = [
+        refused("denied", "an ask is raised by a Tendy, as its own"),
+        refused("denied", "an ask is revised by the Tendy that raised it, as its own"),
+        refused("denied", "only a Tendy adds a listener, for itself: a toolkit and a role declare their own in listens"),
+      ]
+      expect(answers).toEqual({ supervisor: denied, toolkit: denied })
     })
   })
 }
@@ -1331,6 +1351,12 @@ export const briefs = (make: MakeBench): void => {
 export const tendies = (make: MakeBench): void => {
   describe("Tendies", () => {
     const bench = (): Bench | Promise<Bench> => make([], [plain("planner", [])])
+
+    test("a Tendy with no worktree is refused a push by name", async () => {
+      const planner = await wearOn(bench(), "planner")
+      const name = getTendy(planner.roster(), tendyOf(planner))!.name
+      expect(await planner.push({ to: "refs/heads/plan" as RefName, lease: null })).toEqual(refused("invalid", `${name} has no worktree`))
+    })
 
     test("a Tendy's roster entry counts the turns it has ended: none at its start, and each turn it ends adds one and leaves it resting, as every reader of the roster sees", async () => {
       const b = await bench()
@@ -2210,8 +2236,7 @@ export const comments = (make: MakeCommentingBench): void => {
     test("a comment on an ask the Tendy raised reaches it with the ask's question, and one on an ask it did not raise is refused in words", async () => {
       const b = await bench()
       const planner = await paged(b)
-      const raising: Raising = { key: "week", holdsUp: "the week's plan", argument: { kind: "none" }, context: "Which week?", questions: [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }], several: false }], wait: { kind: "blocks" }, answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } }
-      const raised = await planner.ask(raising)
+      const raised = await planner.ask(THIS_WEEK)
       const ask = raised.kind === "queued" && raised.condition.on.kind === "asks" ? raised.condition.on.asks[0]! : ("ask-none" as AskId)
       expect(await b.comment({ kind: "comments", to: tendyOf(planner), comments: [{ about: { kind: "ask", ask, on: { kind: "page" } }, body: "Next week." }] }, "send-1")).toEqual(done("sent", 1))
       expect((await b.letters(tendyOf(planner)))[0]).toContain(`Thread ${planner.threads().threads[0]!.id}, on your ask ${ask}:\nOn the ask “This week?”: Next week.`)

@@ -212,6 +212,14 @@ describe("an MCP server a toolkit redefines", () => {
     ])
   })
 
+  test("invalid arguments name only the public tool", async () => {
+    const { g, remote } = await redefined(["notes"])
+    const unfit = await g.wear("prober").call("mcp_proxy.call", { target: "notes.run_query", arguments: '{"table":"tea"}' })
+    expect(unfit).toMatchObject({ kind: "refused", refusal: { why: expect.stringContaining("notes.run_query") } })
+    expect(JSON.stringify(unfit)).not.toContain("kettle.ask")
+    expect(remote.counts.calls).toBe(0)
+  })
+
   test("is listed among a Tendy's own tools as the toolkit shows it, while the machine's settings still list what the server itself has", async () => {
     const { proxying } = await redefined(["notes"])
     const listed = await proxying.listedFor([MCP_PROXY_CALL])

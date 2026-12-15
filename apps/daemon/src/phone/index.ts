@@ -10,6 +10,7 @@ import { notifications } from "./notifications"
 import { providers } from "./providers"
 import type { Report } from "../scope/task"
 import type { Read } from "../serve/index"
+import { serially } from "../scope/serial"
 import { devices as openDevices, type Devices } from "./devices"
 import { sealedDoor } from "./door"
 import { relayLink, type LinkState, type RelayLink } from "./link"
@@ -121,7 +122,7 @@ export const phone = (options: PhoneOptions): Phone => {
   let address = ""
   let running: Running | null = null
   let failed: string | null = null
-  let following: Promise<void> = Promise.resolve()
+  const inTurn = serially()
   let kept: Promise<Devices> | null = null
   const lines = new Map<string, Set<() => void>>()
 
@@ -210,15 +211,6 @@ export const phone = (options: PhoneOptions): Phone => {
     failed = null
     if (relay !== null) await started(relay)
     options.changed()
-  }
-
-  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    const ran = following.then(work)
-    following = ran.then(
-      () => undefined,
-      () => undefined,
-    )
-    return ran
   }
 
   const state = (): PhoneState => {

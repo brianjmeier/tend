@@ -681,7 +681,10 @@ describe("listeners, draws and the repository", () => {
     expect(await tend.draw("canvas", view, "own")).toEqual(drawnAnswer("canvas"))
     expect(kindOf(await tend.draw("a region", view, "own"))).toBe("invalid")
     await tend.page("canvas", "plan", { kind: "markdown", markdown: "# Plan" })
-    const to = parseRefName("refs/heads/planning") as RefName
+    const to = parseRefName(`refs/heads/${tendyOf(tend)}`) as RefName
+    await tend.push({ to, lease: null })
+    expect(g.record().pushes).toEqual([])
+    g.worktree(tendyOf(tend), "file:///o/shed.git")
     expect(await tend.push({ to, lease: null })).toEqual(done("pushed", to))
     const squashed = await tend.squash(parseBranch("main") as Branch, "Plan the week")
     expect(String(field(squashed, "squashed"))).toMatch(/^[0-9a-f]{40}$/)

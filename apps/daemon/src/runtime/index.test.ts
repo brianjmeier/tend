@@ -129,6 +129,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     describe: async () => refused("unreachable", "no garden is described in this test"),
     erase: async () => refused("unreachable", "no card is erased in this test"),
     place: async () => refused("unreachable", "no card is placed in this test"),
+    exportBoard: async () => refused("unreachable", "no board renderer in this test"),
     described: () => NOT_DESCRIBED,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     sources: () => [],

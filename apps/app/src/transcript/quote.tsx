@@ -4,7 +4,7 @@ import { createPortal } from "react-dom"
 import { Icon } from "../kit/icons"
 import { Kbd, pressClass } from "../kit/primitives"
 import { COMMENT_KEY, ownsLetters } from "../shell/keys"
-import { NoteForm, NotesContext } from "./diff"
+import { NotesContext } from "./diff"
 
 type Picked = { readonly quote: string; readonly range: Range }
 
@@ -30,12 +30,6 @@ export const pressAt: Placing = (over, own, room) => {
   return { left: inside(over.right + GAP, own.width, room.left, room.right), top: inside(top, own.height, room.top, room.bottom) }
 }
 
-export const noteAt: Placing = (over, own, room) => {
-  const below = over.bottom + GAP
-  const fits = below + own.height <= room.bottom - EDGE
-  return { left: inside(over.right - own.width, own.width, room.left, room.right), top: inside(fits ? below : over.top - GAP - own.height, own.height, room.top, room.bottom) }
-}
-
 const pickedIn = (log: HTMLElement): Picked | null => {
   const selection = log.ownerDocument.getSelection()
   if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return null
@@ -54,7 +48,7 @@ const selectionBox = (range: Range): Box => {
   return { left: inPage.left + box.left * scale, right: inPage.left + box.right * scale, top: inPage.top + box.top * scale, bottom: inPage.top + box.bottom * scale }
 }
 
-function Floating({ over, pane, place, look, children }: { readonly over: Range; readonly pane: HTMLElement; readonly place: Placing; readonly look: string; readonly children: ReactNode }) {
+function Floating({ over, pane, children }: { readonly over: Range; readonly pane: HTMLElement; readonly children: ReactNode }) {
   const own = useRef<HTMLDivElement | null>(null)
   const [at, setAt] = useState<At | null>(null)
   useLayoutEffect(() => {
@@ -63,7 +57,7 @@ function Floating({ over, pane, place, look, children }: { readonly over: Range;
     if (node === null || view === null) return
     const measure = (): void => {
       const size = node.getBoundingClientRect()
-      const next = place(selectionBox(over), size, roomOf(pane.getBoundingClientRect(), { width: view.innerWidth, height: view.innerHeight }))
+      const next = pressAt(selectionBox(over), size, roomOf(pane.getBoundingClientRect(), { width: view.innerWidth, height: view.innerHeight }))
       setAt((was) => was !== null && was.left === next.left && was.top === next.top ? was : next)
     }
     measure()
@@ -73,70 +67,61 @@ function Floating({ over, pane, place, look, children }: { readonly over: Range;
       view.removeEventListener("resize", measure)
       node.ownerDocument.removeEventListener("scroll", measure, true)
     }
-  }, [over, pane, place, children])
+  }, [over, pane, children])
   return (
-    <div ref={own} className={`fixed z-[var(--z-menu)] ${look}`} style={at === null ? { left: 0, top: 0, visibility: "hidden" } : at}>
+    <div ref={own} className="fixed z-[var(--z-menu)] rounded-press bg-surface shadow-pop" style={at === null ? { left: 0, top: 0, visibility: "hidden" } : at}>
       {children}
     </div>
   )
 }
 
 export function Quoting({ log }: { readonly log: RefObject<HTMLElement | null> }) {
-  const notes = useContext(NotesContext)
+  const quote = useContext(NotesContext)?.quote
+  return quote ? <ChatSelection log={log} quote={quote} /> : null
+}
+
+function ChatSelection({ log, quote }: { readonly log: RefObject<HTMLElement | null>; readonly quote: (words: string) => boolean }) {
   const [picked, setPicked] = useState<Picked | null>(null)
-  const [noting, setNoting] = useState<Picked | null>(null)
-  const held = useRef({ picked, noting })
-  held.current = { picked, noting }
-  useEffect(() => {
-    const element = log.current
-    if (element === null || notes === null) return
-    const doc = element.ownerDocument
-    const read = (): void => setPicked(pickedIn(element))
-    const keyed = (event: KeyboardEvent): void => {
-      const now = held.current
-      if (now.picked === null || now.noting !== null || event.defaultPrevented || event.key.toLowerCase() !== COMMENT_KEY.toLowerCase()) return
-      if (event.metaKey || event.ctrlKey || event.altKey || ownsLetters(event.target)) return
-      event.preventDefault()
-      setNoting(now.picked)
-    }
-    doc.addEventListener("selectionchange", read)
-    doc.addEventListener("keydown", keyed)
-    return () => {
-      doc.removeEventListener("selectionchange", read)
-      doc.removeEventListener("keydown", keyed)
-    }
-  }, [log, notes])
   const element = log.current
-  if (notes === null || element === null) return null
-  const done = (): void => {
-    setNoting(null)
-    element.focus({ preventScroll: true })
+  useEffect(() => {
+    const pane = log.current
+    if (!pane) return
+    const doc = pane.ownerDocument
+    const read = (): void => setPicked(pickedIn(pane))
+    doc.addEventListener("selectionchange", read)
+    return () => doc.removeEventListener("selectionchange", read)
+  }, [log])
+  if (!element || !picked) return null
+  return <QuotePress picked={picked} pane={element} onQuote={quote} clear={() => setPicked(null)} />
+}
+
+function QuotePress({ picked, pane, onQuote, clear }: { readonly picked: Picked; readonly pane: HTMLElement; readonly onQuote: (words: string) => boolean; readonly clear: () => void }) {
+  const comment = (): void => {
+    const selection = pane.ownerDocument.getSelection()
+    selection?.removeAllRanges()
+    if (!onQuote(picked.quote)) {
+      selection?.addRange(picked.range)
+      return
+    }
+    clear()
   }
-  if (noting !== null)
-    return createPortal(
-      <Floating over={noting.range} pane={element} place={noteAt} look="w-[min(360px,90vw)] [&>form]:m-0 [&>form]:shadow-pop">
-        <NoteForm
-          empty="quotes"
-          quote={noting.quote}
-          onCancel={done}
-          onCollect={(note) => {
-            const taken = notes.collect({ on: { kind: "chat" }, quote: noting.quote, note })
-            if (!taken) return false
-            element.ownerDocument.getSelection()?.removeAllRanges()
-            done()
-            return true
-          }}
-        />
-      </Floating>,
-      element.ownerDocument.body,
-    )
-  if (picked === null) return null
-  return <SelectionPress over={picked.range} pane={element} onComment={() => setNoting(picked)} />
+  useEffect(() => {
+    const keyed = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.key.toLowerCase() !== COMMENT_KEY.toLowerCase()) return
+      if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing || ownsLetters(event.target)) return
+      event.preventDefault()
+      comment()
+    }
+    const doc = pane.ownerDocument
+    doc.addEventListener("keydown", keyed)
+    return () => doc.removeEventListener("keydown", keyed)
+  })
+  return <SelectionPress over={picked.range} pane={pane} onComment={comment} />
 }
 
 export function SelectionPress({ over, pane, onComment }: { readonly over: Range; readonly pane: HTMLElement; readonly onComment: () => void }) {
   return createPortal(
-    <Floating over={over} pane={pane} place={pressAt} look="rounded-press bg-surface shadow-pop">
+    <Floating over={over} pane={pane}>
       <button
         type="button"
         aria-label="Comment on the selection"

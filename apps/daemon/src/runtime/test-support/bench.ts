@@ -248,7 +248,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), can, world)
   const talks = conversations(world, `${UNDER}/conversations`, attached(world, `${UNDER}/conversations`).prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench", (tendy, waiting) => roster.endRun(tendy, waiting), () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
   const programAsks = talks.events.subscribe(life.signal)
-  const ran = runs({ world, adapters: fakeAdapters(() => program), here: { machine, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [fakeEntry(program, machine)], spent: () => [], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits, on) => talks.open(tendy, running, able, limits, on), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), carry: (tendy) => void talks.of(tendy)?.carry(), answer: (tendy) => programToolsFor(registry, roster.roster(), tendy), noSignIn: async () => null })
+  const ran = runs({ withoutMcp: async () => [], world, adapters: fakeAdapters(() => program), here: { machine, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [fakeEntry(program, machine)], spent: () => [], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits, on) => talks.open(tendy, running, able, limits, on), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), carry: (tendy) => void talks.of(tendy)?.carry(), answer: (tendy) => programToolsFor(registry, roster.roster(), tendy), noSignIn: async () => null })
   const choices = models({ world, writer, ladders: () => itemsOf(SOLO), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role) => programToolsRefusal(programToolsOf(registry, role), program), fenceOf: () => ANYTHING, banned: () => [], credentials: () => [], listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   const trees = worktrees(working, world.files, `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
@@ -444,6 +444,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     describe: describing.write,
+    exportBoard: async () => refused("unreachable", "The runtime bench has no board renderer."),
     erase: erasing,
     place: placing,
     described: describing.read,

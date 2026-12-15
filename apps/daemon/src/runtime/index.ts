@@ -35,7 +35,7 @@ import {
   tendyAbove,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, noToolWords, notItsOwnWords, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, noToolWords, notItsOwnWords, ONLY_A_TENDY_LISTENS, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, stampOf, TIP, type BuiltFrom, type MachineId, type ReadingAt, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -62,6 +62,7 @@ import { ASKED, type Made } from "../serve/index"
 import { onceOf, startedAgain, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
 import { partKey, partKeyIn, storeOver } from "./stores"
 import type { Fate } from "../worktrees/index"
+import { serially } from "../scope/serial"
 import { openRecentCalls } from "./calls"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
 
@@ -127,6 +128,7 @@ export type RuntimeOptions = {
   readonly describe: (tendy: TendyId, describing: Describing) => Promise<Answer>
   readonly erase: (tendy: TendyId, card: Erased, by: Hand) => Promise<Answer>
   readonly place: (tendy: TendyId, place: CardPlace) => Promise<Answer>
+  readonly exportBoard: Host["exportBoard"]
   readonly described: (tendy: TendyId) => Described
   readonly board: (tendy: TendyId) => BoardRead
   readonly sources: () => readonly PublishedSource[]
@@ -206,8 +208,6 @@ const notWired = (verb: string): Answer => refused("unreachable", `${verb} is no
 
 const NOT_ITS_TENDY = refused("denied", DRAWN_BY_ITS_TENDY)
 
-const ONLY_A_TENDY_LISTENS = "only a Tendy adds a listener, for itself: a toolkit and a role declare their own in listens"
-
 const ownCodeOf = (tend: Tend, toolkit: ToolkitId | null, to: TendyId): OwnCode | null => {
   if (tend.caller.kind !== "tendy" || tend.caller.who.tendy !== to) return null
   if (tend.madeBy.kind === "written") return { kind: "written" }
@@ -238,7 +238,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
-  const starting = new Map<string, Promise<Answer>>()
+  const starting = serially<string>().on
 
   const toolkitStore = (toolkit: ToolkitId): Store => storeOver(writer, ["tools", toolkit])
   const tendyStore = (tendy: TendyId): Store => storeOver(writer, tendyStoreScope(tendy))
@@ -369,14 +369,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const startOnce = (scope: readonly string[], asked: Once, key: string, run: (claim: Claim | null) => Promise<Answer>): Promise<Answer> => {
     const named = [...scope, key].join(" ")
-    const kept = (): Promise<Answer> => startKept(scope, asked, key, run)
-    const before = starting.get(named)
-    const next = before === undefined ? kept() : before.then(kept, kept)
-    starting.set(named, next)
-    void next.finally(() => {
-      if (starting.get(named) === next) starting.delete(named)
-    }).catch(() => undefined)
-    return next
+    return starting(named, () => startKept(scope, asked, key, run))
   }
 
   const gatedStart = async (by: Hand, begun: TendyStart, helping: ToolkitId | null, pressed: Pressed | null, claim: Claim | null, fork: Forking): Promise<Answer> => (begun.route === null ? homeUnheard(begun.parent) : null) ?? start(by, begun, helping, pressed, claim, fork)
@@ -553,6 +546,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     },
     propose: async (_tend, by, edit) => propose(by, edit),
     describe,
+    exportBoard: options.exportBoard,
     erase: (tendy, card) => erase(tendy, card, { kind: "tendy", tendy }),
     place,
     described,

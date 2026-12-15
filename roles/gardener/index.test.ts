@@ -28,7 +28,7 @@ const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role a Tendy at the head of a garden wears, Home's among them", () => {
   test("picks no supervisor, starts its board from a lead's (Home's own starts from Home's), and picks only calls that answer today, holding the garden toolkit as every role does", () => {
-    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "messages.fyi", "messages.unfyi", "messages.broadcast", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.erase", "board.kit", "board.move", "board.view", "pr.tended", "pr.leave", "pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.assignReview", "tendy.standing", "settings.read", "settings.change", "settings.withdraw", "secrets.ask", "models.askAgain", "databases.releaseFor", "databases.using"], false, [], []] as never)
+    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "messages.fyi", "messages.unfyi", "messages.broadcast", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.erase", "board.kit", "board.export", "board.move", "board.view", "pr.tended", "pr.leave", "pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.assignReview", "tendy.standing", "settings.read", "settings.change", "settings.withdraw", "secrets.ask", "models.askAgain", "databases.releaseFor", "databases.using"], false, [], []] as never)
   })
 
   test("reads the code of its garden's repository and does not change it: it works in a reading checkout, which Tend tells it of where it is placed and refuses an edit in", () => {
@@ -63,11 +63,11 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     expect([body.includes("Your board lists the Tendies by itself. Keep it true: set your own standing with `tendy.standing` whenever where you stand changes, the end included, and end a Tendy with `garden.end` once its work is finished."), body.includes("A pull request it still tends is then handed on to be fixed while the garden's Automations are on; when the person wants it left alone, leave it with `pr.leave` first."), body.includes("merged, closed or left alone"), Object.keys(gardenToolkit.tools.end.input).includes("why")]).toEqual([true, true, false, true])
   })
 
-  test("its one skill, role, names only the calls the role picks", () => {
+  test("the role skill names only the calls the role picks", () => {
     const [role] = gardener.skills
     const named = [...role!.body.matchAll(CALLS_NAMED)].map((found) => found[1])
     const held = [...gardener.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`), ...PROCEDURES["machines.held"].tool.calls] as readonly string[]
-    expect([gardener.skills.map((skill) => skill.name), [...new Set(named)].filter((call) => !held.includes(call!))]).toEqual([["role"], []] as never)
+    expect([gardener.skills.map((skill) => skill.name), [...new Set(named)].filter((call) => !held.includes(call!))]).toEqual([["role", "mcp-servers"], []] as never)
   })
 
   test("a change it proposes to its garden's board waits there until the person keeps or drops it, as each board tool says", () => {
@@ -200,4 +200,11 @@ describe("the Gardener looks for a pull request nobody tends in its garden", () 
     const looks = (await g.advance(60 * 60_000)).filter((one) => one.for.kind === "tendy" && one.for.tendy === g.home && (one.listener === "orphans" || one.listener === "watch"))
     expect([looks.filter((one) => one.listener === "orphans").length, looks.filter((one) => one.listener === "watch").length, [...new Set(looks.map((one) => one.seen))], g.world.http.sent(), g.record().mails]).toEqual([12, 4, ["nothing"], [], []] as never)
   })
+})
+
+test("the Gardener has guidance for duplicate MCPs that leaves launch behavior to the adapters", () => {
+  const skill = gardener.skills.find((one) => String(one.name) === "mcp-servers")
+  expect(skill?.body).toContain("MCP servers")
+  expect(skill?.body).toContain("only when Tend starts")
+  expect(skill?.body).not.toContain("mcp.json")
 })

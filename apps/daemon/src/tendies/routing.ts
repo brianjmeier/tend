@@ -6,6 +6,7 @@ import type { RunRecord, Runs } from "../runs/index"
 import type { Report } from "../scope/task"
 import { HANDOFF_ASKED, NO_HANDOFF_WRITTEN } from "../turns/hand-off"
 import { routeWords, type Conversations, type RouteNames, type Written } from "../turns/index"
+import { serially } from "../scope/serial"
 
 export type RoutingOptions = {
   readonly world: Pick<World, "clock">
@@ -92,10 +93,10 @@ export const routing = (options: RoutingOptions): Routing => {
   const holds = new Map<TendyId, Until>()
   const heldSaid = new Map<TendyId, string>()
   const lastRefusal = new Map<TendyId, ModelRefusal>()
-  let serial: Promise<void> = Promise.resolve()
+  const serial = serially()
 
   const inOrder = (work: () => Promise<void>): void => {
-    serial = serial.then(work).catch((error: unknown) => report("routing a Tendy", error))
+    void serial(work).catch((error: unknown) => report("routing a Tendy", error))
   }
 
   const ticking = timer(world.clock, (woken) => {
@@ -310,7 +311,7 @@ export const routing = (options: RoutingOptions): Routing => {
     follow: async (signal) => {
       signal.addEventListener("abort", () => ticking.stop(), { once: true })
       for await (const { tendy, event } of turns.subscribe(signal)) inOrder(() => heard(tendy, event))
-      await serial
+      await serial.drain()
     },
     repinned: (tendy) => inOrder(async () => void (await route(tendy, { kind: "pinned" }))),
     released: () => inOrder(wakeHeld),

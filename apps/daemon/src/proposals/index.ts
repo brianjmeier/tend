@@ -3,6 +3,7 @@ import { refusal } from "../../../../packages/tend/src/answers"
 import { stampOf, type Clock } from "../../../../packages/world/src/index"
 import { statedSame, type Asks, type Chose, type Stated, type Taken } from "../asks/index"
 import type { Report } from "../scope/task"
+import { serially } from "../scope/serial"
 
 export type Offer = Omit<AskOption, "lean" | "whole">
 
@@ -58,7 +59,7 @@ const headOf = (choice: Choice): string => choice.question.split("\n")[0] ?? cho
 
 export const openProposals = (options: ProposalsOptions): Proposals => {
   const { sources, report } = options
-  let chain: Promise<unknown> = Promise.resolve()
+  const serial = serially()
 
   const choicesOf = async (tendy: TendyId): Promise<readonly Choice[]> => (await Promise.all(sources.map((source) => source(tendy)))).flat()
 
@@ -91,11 +92,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     else shown.set(tendy, current)
   }
 
-  const changed = (tendy: TendyId): Promise<void> => {
-    const next = chain.then(() => stated(tendy))
-    chain = next.catch(() => undefined)
-    return next
-  }
+  const changed = (tendy: TendyId): Promise<void> => serial(() => stated(tendy))
 
   const later = (tendy: TendyId): void => {
     void changed(tendy).catch((error: unknown) => report(`the proposals of ${tendy} were not stated again`, error))

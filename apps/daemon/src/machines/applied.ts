@@ -2,6 +2,7 @@ import { decodeWith, json, text, union, type Json } from "../../../../packages/p
 import { nameOf, type Files, type MachineId } from "../../../../packages/world/src/index"
 import type { Answer } from "../link/index"
 import type { Report } from "../scope/task"
+import { singleFlight } from "../scope/serial"
 
 export const REMEMBERED = 256
 
@@ -33,7 +34,7 @@ const decoder = new TextDecoder()
 export const appliedOn = (options: AppliedOptions): Applied => {
   const { files, under, report, machine } = options
   const senders = new Map<string, Sender>()
-  const runs = new Map<string, Promise<void>>()
+  const { pending: runs, run: applyOnce } = singleFlight<string, Answer>()
 
   const pathOf = (from: string, seq: number): string => `${under}/${from}/${seq}.json`
 
@@ -106,39 +107,32 @@ export const appliedOn = (options: AppliedOptions): Applied => {
   }
 
   const ran = async (from: MachineId, id: string, run: () => Promise<Answer>): Promise<Answer> => {
-    const key = `${from}/${id}`
-    const settled = Promise.withResolvers<void>()
-    runs.set(key, settled.promise)
-    try {
-      const marked = await began(from, id).then(
-        () => true,
-        (error: unknown) => {
-          report(`${id} from ${from} was not run, since this daemon could not write down that it began it`, error)
-          return false
-        },
-      )
-      if (!marked) return { kind: "failed", why: unbegunWords(machine) }
-      const answer = await run()
-      if (answer.kind === "answered") await answered(from, id, answer.value)
-      else await unbegun(from, id)
-      return answer
-    } finally {
-      runs.delete(key)
-      settled.resolve()
-    }
+    const marked = await began(from, id).then(
+      () => true,
+      (error: unknown) => {
+        report(`${id} from ${from} was not run, since this daemon could not write down that it began it`, error)
+        return false
+      },
+    )
+    if (!marked) return { kind: "failed", why: unbegunWords(machine) }
+    const answer = await run()
+    if (answer.kind === "answered") await answered(from, id, answer.value)
+    else await unbegun(from, id)
+    return answer
   }
 
   const once = async (from: MachineId, id: string, run: () => Promise<Answer>): Promise<Answer> => {
     await loaded
     const known = senders.get(from)?.held.get(id)
     if (known?.kept.kind === "answered") return { kind: "answered", value: known.kept.answer }
-    const running = runs.get(`${from}/${id}`)
+    const key = `${from}/${id}`
+    const running = runs.get(key)
     if (running !== undefined) {
-      await running
+      await running.catch(() => undefined)
       return once(from, id, run)
     }
     if (known !== undefined) return { kind: "failed", why: cutOffWords(machine) }
-    return ran(from, id, run)
+    return applyOnce(key, () => ran(from, id, run))
   }
 
   return { once, running: () => runs.size }

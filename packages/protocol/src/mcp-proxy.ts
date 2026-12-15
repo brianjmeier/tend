@@ -80,10 +80,15 @@ export const MCP_PROXY_SERVERS_LIST: ListControl = {
   ],
 }
 
-export const mcpProxyNameRefusal = (name: string, toolIds: readonly string[]): string | null => {
+type ToolkitName = { readonly id: string; readonly redefines: { readonly host: string } | null }
+
+export const mcpProxyHost = (url: unknown): string | null => typeof url === "string" && URL.canParse(url) ? new URL(url).host : null
+
+const mcpProxyNameRefusal = (name: string, url: unknown, toolkits: readonly ToolkitName[]): string | null => {
   if (!MCP_PROXY_NAME.test(name)) return `an MCP server's name is letters, digits, - and _, at most ${MCP_PROXY_NAME_AT_MOST} characters, and "${name}" is not`
   if (KEPT_FOR_TEND.includes(name.toLowerCase())) return `an MCP server cannot be named "${name}": Tend keeps that name for its own tools`
-  if (toolIds.includes(name)) return `an MCP server cannot be named "${name}": a toolkit of Tend's is called that`
+  const toolkit = toolkits.find((one) => one.id === name)
+  if (toolkit !== undefined && toolkit.redefines?.host !== mcpProxyHost(url)) return `a toolkit already uses "${name}" for other tools`
   return null
 }
 
@@ -110,12 +115,12 @@ const signInRefusal = (name: string, signIn: unknown): string | null => {
   return typeof signIn.callback === "string" && isHttp(signIn.callback) ? null : `the callback address of the client ${name} brings must be an http(s) address`
 }
 
-const serverRefusal = (value: unknown, toolIds: readonly string[]): string | null => {
+const serverRefusal = (value: unknown, toolkits: readonly ToolkitName[]): string | null => {
   if (!isRecord(value)) return "each MCP server is a name, an address, how it signs in and its pinned tools"
   const unknown = Object.keys(value).find((key) => !["name", "url", "pinned", "signIn"].includes(key))
   if (unknown !== undefined) return `an MCP server does not know the key "${unknown}"`
   if (typeof value.name !== "string") return "each MCP server has a name"
-  const named = mcpProxyNameRefusal(value.name, toolIds)
+  const named = mcpProxyNameRefusal(value.name, value.url, toolkits)
   if (named !== null) return named
   const url = urlRefusal(value.name, value.url)
   if (url !== null) return url
@@ -124,12 +129,25 @@ const serverRefusal = (value: unknown, toolIds: readonly string[]): string | nul
   return signInRefusal(value.name, value.signIn)
 }
 
-export const mcpProxyServersRefusal = (value: Json, toolIds: readonly string[]): string | null => {
+const serversShapeRefusal = (value: Json, toolkits: readonly ToolkitName[]): string | null => {
   if (!Array.isArray(value)) return "the MCP servers are a list"
   const named = value.flatMap((one) => (isRecord(one) && typeof one.name === "string" ? [one.name] : []))
   const twice = named.find((name, at) => named.indexOf(name) !== at)
   if (twice !== undefined) return `two MCP servers are named ${twice}`
-  return value.map((one) => serverRefusal(one, toolIds)).find((refusal) => refusal !== null) ?? null
+  return value.map((one) => serverRefusal(one, toolkits)).find((refusal) => refusal !== null) ?? null
+}
+
+export const mcpProxyServersRefusal = (value: Json, toolkits: readonly ToolkitName[]): string | null => {
+  const why = serversShapeRefusal(value, toolkits)
+  if (why !== null) return why
+  const names = new Map<string, string>()
+  for (const server of value as readonly McpProxyServer[]) {
+    const host = new URL(server.url).host
+    const first = names.get(host)
+    if (first !== undefined) return `${first} and ${server.name} both use ${host}. Keep one MCP server per host`
+    names.set(host, server.name)
+  }
+  return null
 }
 
 const signInRead = (signIn: Json | undefined): Json => {
@@ -142,7 +160,7 @@ export const mcpProxyServersRead = (value: Json): Json => (Array.isArray(value) 
 
 export const mcpProxyServersIn = (value: Json): readonly McpProxyServer[] => {
   const read = mcpProxyServersRead(value)
-  return Array.isArray(read) && mcpProxyServersRefusal(read, []) === null ? read.map((one) => one as McpProxyServer) : []
+  return Array.isArray(read) && serversShapeRefusal(read, []) === null ? read.map((one) => one as McpProxyServer) : []
 }
 
 export const pinnedToolsOf = (servers: readonly McpProxyServer[]): readonly string[] => servers.flatMap((server) => server.pinned.map((tool) => `${server.name}.${tool}`))

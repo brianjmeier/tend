@@ -91,6 +91,7 @@ const planIn = (program: Program, route: Route, root: string): LaunchPlan => ({
   hook: gated(program.can()) ? hook() : null,
   resume: null,
   server: "tend_0123456789abcdef",
+  withoutMcp: [],
   programTools: "all",
 })
 

@@ -5,6 +5,7 @@ import { nowAt, type MachineId, type World } from "../../../../packages/world/sr
 import type { Entry } from "../diagnostics/index"
 import type { Link, LinkCredential, LinkState, Served } from "../link/index"
 import type { Report } from "../scope/task"
+import { serially } from "../scope/serial"
 import { heardOver, type Heard, type HeardKept } from "./heard"
 import { linksServing } from "./index"
 import type { Listings } from "./listings"
@@ -121,7 +122,7 @@ export const linking = (options: LinkingOptions): Linking => {
   const links = linksServing(credential, serves, world, report, life)
   const kept = new Map<MachineId, Kept>()
   const connects = hearing()
-  let following: Promise<unknown> = Promise.resolve()
+  const inTurn = serially()
 
   const unlink = (machine: MachineId, was: Kept): void => {
     was.keeping.abort()
@@ -270,11 +271,7 @@ export const linking = (options: LinkingOptions): Linking => {
   }
 
   return {
-    follow: (value) => {
-      const next = following.then(() => followNow(value))
-      following = next.catch(() => undefined)
-      return next
-    },
+    follow: (value) => inTurn(() => followNow(value)),
     link: (machine) => links.get(machine),
     links: () => [...kept].map(([machine, one]) => ({ machine, host: one.alias, link: wireLink(one.link.state()), seen: one.heard.seen(), build: one.build, start: one.doing, ownHandOff: one.ownHandOff() })),
     entries: () => [...kept.values()].map((one) => one.heard.entry()),

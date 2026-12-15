@@ -3,6 +3,7 @@ import { nameOf, nowAt, sleep, thrownWords, type World } from "../../../../packa
 import type { ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { entries, entryName, foldersOf, holdsCode, loadRegistry, type CameFrom, type Folder, type Registry } from "../registry/index"
+import { serially } from "../scope/serial"
 
 export type FolderState = { readonly folder: Folder; readonly kind: "current"; readonly notes: readonly string[]; readonly refused: readonly FolderRefusal[] } | { readonly folder: Folder; readonly kind: "refused"; readonly why: string }
 
@@ -287,12 +288,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     serve(next.joined.served, paths)
   }
 
-  let building: Promise<void> = Promise.resolve()
-  const queued = (paths: readonly string[], files: Fingerprint): Promise<void> => {
-    const next = building.then(() => rebuild(paths, files))
-    building = next.catch(() => {})
-    return next
-  }
+  const building = serially()
 
   const beat = (): Promise<boolean> => sleep(world.clock, BEAT_MS, signal).then(
     () => true,
@@ -306,7 +302,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     stale = false
     seen = now
     asked = paths
-    return !signal.aborted && changed ? queued(paths, now) : building
+    return !signal.aborted && changed ? building(() => rebuild(paths, now)) : building.drain()
   }
 
   const beats = async (): Promise<void> => {

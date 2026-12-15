@@ -8,6 +8,7 @@ import { startingWords, unservedWords } from "../machines/far"
 import type { Report } from "../scope/task"
 import type { SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
+import { serially } from "../scope/serial"
 import { asideFolderOf, crossesHome, sentCodec, stampCodec, type HomeCopy, type Sent, type SentFile, type SentPart } from "./home-copy"
 import { NONE_HELD, type About, type HomeEvent, type Message, type Outgoing, type Said, type Stamp, type Told } from "./home-rule"
 import { HOME_IN_A_TURN, homeAlreadyMovingWords, homeChoosesWords, homeThereWords, type HomeMoving, type HomeRefusal, type HomeTaking, type Tendies } from "./index"
@@ -158,13 +159,7 @@ export const homeGated = (writer: Writer, refusal: (key: PartKey, value: Json | 
 export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
   const { machine, roster, files, conversations, copy, report } = options
   const { keysOf } = copy
-  let chain: Promise<unknown> = Promise.resolve()
-
-  const serial = <T,>(work: () => Promise<T>): Promise<T> => {
-    const next = chain.then(work)
-    chain = next.catch(() => undefined)
-    return next
-  }
+  const serial = serially()
 
   const deadline = (ms: number, signal: AbortSignal): { readonly signal: AbortSignal; readonly done: () => void } => {
     const ended = new AbortController()
@@ -283,7 +278,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
   const freed = async (signal: AbortSignal): Promise<boolean> => {
     const timed = deadline(ASK_DEADLINE_MS, signal)
     const late = new Promise<boolean>((resolve) => timed.signal.addEventListener("abort", () => resolve(false), { once: true }))
-    const free = await Promise.race([chain.then(() => true), late])
+    const free = await Promise.race([serial.drain().then(() => true), late])
     timed.done()
     return free
   }

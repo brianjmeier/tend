@@ -159,7 +159,7 @@ function WordChip({ found, source, linked = false }: { readonly found: FoundWord
         <Popover.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={8} className="z-[var(--z-menu)]">
           <Popover.Popup
             aria-label={found.said}
-            className="pops-in max-h-[var(--available-height)] w-[410px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-palette bg-surface shadow-pop outline-none"
+            className="pops-in max-h-[var(--available-height)] w-[460px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-palette bg-surface shadow-pop outline-none"
             onClick={event => event.stopPropagation()}
             onPointerDown={event => event.stopPropagation()}
           >

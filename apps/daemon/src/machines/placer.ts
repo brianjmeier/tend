@@ -8,6 +8,7 @@ import type { FarFile } from "./far-file"
 import type { Reached, Swept } from "./linking"
 import { leftWords, OWN_FLAG, type Own, type OwnPacked } from "./own"
 import { WORKTREES_FLAG } from "../worktrees/index"
+import { serially } from "../scope/serial"
 
 export const SHIPS_FLAG = "--ships"
 
@@ -165,7 +166,7 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
   const sh = shell(alias)
   let placed: Placed | null = null
   let opens: Pipe | null = null
-  let owning: Promise<unknown> = Promise.resolve()
+  const inTurn = serially()
   let handOff: OwnHandOff = { kind: "clear" }
   let nothingThere = false
 
@@ -192,12 +193,6 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
     const unpacked = await ran(scriptOf(PLACE, [handing.handedTo, handing.sha256, handing.folder]), signal)
     if (unpacked.kind === "refused") return unpacked.why
     return ranOk(unpacked.output) ? null : `${handing.what} could not be put on ${machine}: ${said(unpacked.output)}`
-  }
-
-  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = owning.then(work)
-    owning = next.catch(() => undefined)
-    return next
   }
 
   const handedThere = async (place: ProgramPlace, signal: AbortSignal): Promise<{ readonly kind: "read"; readonly sha256: string } | { readonly kind: "refused"; readonly why: string }> => {

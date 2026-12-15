@@ -4,6 +4,7 @@ import type { Vars } from "../../../../packages/programs/src/environment"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import type { Link, LinkState } from "../link/index"
 import type { SignIns, Signing } from "../models/sign-in"
+import { singleFlight } from "../scope/serial"
 
 export type MachineSignIns = {
   begin(machine: string): Promise<Signing<SignInStarted>>
@@ -33,7 +34,7 @@ const signedOutOf = (linked: Linked | null): SignedOut | null => {
 
 export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns => {
   const kept = new Map<string, Kept>()
-  const starting = new Map<string, Promise<Signing<SignInStarted>>>()
+  const starting = singleFlight<string, Signing<SignInStarted>>()
   const awaiting = new Map<MachineId, string>()
 
   const keptFor = (key: string): Kept | null => [...kept.values()].find((one) => one.started.key === key) ?? null
@@ -76,11 +77,7 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
     const { cure } = out
     const joined = waitingFor(cure) ?? heldSignedIn(machine, out)?.started ?? null
     if (joined !== null) return { kind: "answered", value: joined }
-    const already = starting.get(cure.executable)
-    if (already !== undefined) return already
-    const now = started(cure).finally(() => starting.delete(cure.executable))
-    starting.set(cure.executable, now)
-    return now
+    return starting.run(cure.executable, () => started(cure))
   }
 
   const heldSignedIn = (machine: MachineId, out: SignedOut): SignInOpen | null => {

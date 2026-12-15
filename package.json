@@ -20,6 +20,7 @@
     "rollback:local": "bun run apps/install/src/rollback-main.ts",
     "relay": "bun apps/relay/src/main.ts",
     "test": "bun tooling/test-parallel.ts suite --no-isolate --timings=.cache/tend/test-timings.json --update-timings --path-ignore-patterns='**/*.lane.test.ts' ./apps ./packages ./roles ./toolkits ./tests ./tooling && bun run test:lane",
+    "test:mcp": "bun test ./packages/protocol/src/mcp-proxy.test.ts ./packages/programs/src/mcp.test.ts ./apps/daemon/src/compose-mcp-replacements.test.ts && bun tooling/verify-mcp.ts",
     "test:suite": "bun tooling/test-parallel.ts suite --no-isolate --timings=.cache/tend/test-timings.json --update-timings --path-ignore-patterns='**/*.lane.test.ts' --path-ignore-patterns='**/tests/tracer/**' ./apps ./packages ./roles ./toolkits ./tests ./tooling",
     "test:mac": "bun tooling/test-parallel.ts suite --no-isolate --timings=.cache/tend/test-timings.json --update-timings ./tests/tracer ./apps/channel/src/real.test.ts ./apps/install/src/real.test.ts ./packages/world/src/real-terminal.test.ts ./tooling/release/mobile-upgrade.test.ts",
     "test:lane": "bun tooling/test-parallel.ts lane --no-isolate .lane.test.ts",

@@ -1,3 +1,5 @@
+import { accountHome } from "../../../../packages/programs/src/home"
+import type { McpPlace } from "../../../../packages/programs/src/mcp"
 import type { Hand, ProgramName, ProgramTools, Skill, TendyId } from "../../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import type { SpentSign } from "../../../../packages/programs/src/spent"
@@ -10,10 +12,12 @@ import { nowAt, tokenOf, type Files, type World } from "../../../../packages/wor
 import type { DaemonScope } from "../scope/daemon-runtime"
 import { ownTask, type Report } from "../scope/task"
 import type { HandOffWhy } from "../turns/index"
+import { inFlight } from "../scope/serial"
 
 export type Helper = { readonly command: string; readonly args: readonly string[] }
 
 export type RunsOptions = {
+  readonly withoutMcp: (tendy: TendyId, kind: Program["kind"], place: McpPlace) => Promise<LaunchPlan["withoutMcp"]>
   readonly world: World
   readonly adapters: Adapters
   readonly here: Here
@@ -121,9 +125,9 @@ export const runs = (options: RunsOptions): Runs => {
   const workIn = workFolder(world.files, under)
   const records: RunRecord[] = []
   const credentials = new Map<string, TendyId>()
-  const starting = new Map<TendyId, Promise<void>>()
+  const { pending: starting, track: trackStart } = inFlight<TendyId, void>()
   const enders = new Map<RunId, (why: RunEnd) => void>()
-  const over = new Map<RunId, Promise<void>>()
+  const { pending: over, track: trackRun } = inFlight<RunId, void>()
 
   const update = (id: RunId, change: (run: RunRecord) => RunRecord): void => {
     const index = records.findIndex((run) => run.id === id)
@@ -158,8 +162,12 @@ export const runs = (options: RunsOptions): Runs => {
   const serverOf = (going: Continuing): string => (going.kind === "continue" && going.server !== null ? going.server : serverName(world.random))
 
   const planFor = async (run: RunId, launching: Launching, programTools: ProgramTools, token: string, program: Program, resume: LaunchPlan["resume"], server: string): Promise<LaunchPlan> => {
+    const cwd = await workIn(launching.tendy, launching.worktree)
+    const { credential } = launching.route
+    const account = credential.kind === "home" ? accountHome(`${under}/homes`, program.name, credential.name) : null
     return {
-      cwd: await workIn(launching.tendy, launching.worktree),
+      cwd,
+      withoutMcp: await options.withoutMcp(launching.tendy, program.kind, { cwd, account }),
       folder: await folderOf(run),
       guidance: launchGuidance(launching, programTools),
       skills: programTools === "none" ? [] : launching.skills,
@@ -180,11 +188,10 @@ export const runs = (options: RunsOptions): Runs => {
   const held = async (tendy: TendyId, work: () => Promise<Launched>): Promise<Launched> => {
     if (!scope.accepting) return { kind: "refused", why: "the daemon is stopping" }
     const done = Promise.withResolvers<void>()
-    starting.set(tendy, done.promise)
+    trackStart(tendy, done.promise)
     try {
       return await work()
     } finally {
-      if (starting.get(tendy) === done.promise) starting.delete(tendy)
       done.resolve()
     }
   }
@@ -273,7 +280,7 @@ export const runs = (options: RunsOptions): Runs => {
       const reopening = Promise.withResolvers<void>()
       const reopens = (): boolean => plan.resume !== null && !turned && !ending.aborted && exit.kind === "exited"
       const finished = Promise.withResolvers<void>()
-      over.set(id, finished.promise)
+      trackRun(id, finished.promise)
       enders.set(id, (why) => {
         exit = why
         replaced.abort()
@@ -283,13 +290,13 @@ export const runs = (options: RunsOptions): Runs => {
         if (event.kind === "resumable") update(id, (record) => ({ ...record, token: event.token }))
         if (event.kind === "exited" && exit.kind === "exited") exit = { kind: "exited", code: event.code }
         if (event.kind === "turn-started") turned = true
-        if (event.kind === "exited" && reopens()) starting.set(tendy, reopening.promise)
+        if (event.kind === "exited" && reopens()) trackStart(tendy, reopening.promise)
       }
       const inner = launched.running
       const watched: Running = {
         deliver: async (delivery) => {
           const answer = await inner.deliver(delivery)
-          if (answer.kind === "gone" && reopens()) starting.set(tendy, reopening.promise)
+          if (answer.kind === "gone" && reopens()) trackStart(tendy, reopening.promise)
           return answer
         },
         stop: () => inner.stop(),
@@ -323,11 +330,9 @@ export const runs = (options: RunsOptions): Runs => {
         await Promise.race([read.promise, stopped])
       } finally {
         ended(id, token, signal.aborted ? { kind: "stopped", by: { kind: "tend" } } : exit)
-        over.delete(id)
         finished.resolve()
       }
       if (reopens()) await reopenAfter(program, built, plan.route.program, leftFrom)
-      if (starting.get(tendy) === reopening.promise) starting.delete(tendy)
       reopening.resolve()
     })
     return outcome.promise

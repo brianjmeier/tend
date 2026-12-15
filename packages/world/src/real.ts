@@ -686,7 +686,10 @@ const realHttp: Http = {
   },
 }
 
+type Browser = new (options: { width: number; height: number; backend: "webkit" | { type: "chrome"; url: false } }) => import("./index").WebView
+
 export const realWorld = (): World => ({
+  openWebView: (width, height) => new (Bun as typeof Bun & { WebView: Browser }).WebView({ width, height, backend: process.platform === "darwin" ? "webkit" : { type: "chrome", url: false } }),
   program: process.execPath,
   clock: realClock,
   gauges: realGauges(process),

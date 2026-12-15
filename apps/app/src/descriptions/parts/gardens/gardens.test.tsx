@@ -116,6 +116,21 @@ test("a parent row's leaf is its fold press, and a caret beside it points down w
   expect(caret()).toBe("chevron_r")
 })
 
+test("the arrow and sprout toggle the same garden without opening it", () => {
+  const { view, seen } = drawnLive(GARDENS, fixture())
+  const row = tree(view).getByRole("treeitem", { name: "Moss" })
+  const arrow = () => row.querySelector('[data-glyph^="chevron"]')!
+  fireEvent.click(arrow())
+  expect(row.getAttribute("aria-expanded")).toBe("false")
+  expect(tree(view).queryByRole("treeitem", { name: /^Willow/ })).toBeNull()
+  fireEvent.click(arrow())
+  expect(row.getAttribute("aria-expanded")).toBe("true")
+  expect(arrow().closest("button")).toBe(within(row).getByRole("button", { name: "Fold Moss" }))
+  fireEvent.click(row.querySelector("[data-leaf]")!)
+  expect(row.getAttribute("aria-expanded")).toBe("false")
+  expect(seen.acts).toEqual([])
+})
+
 test("the tree's keys: one stop, arrows walk it, left folds a garden and right unfolds it, and Enter steps in", () => {
   const { view, seen } = drawnLive(GARDENS, fixture())
   const item = (name: string) => tree(view).getByRole("treeitem", { name })

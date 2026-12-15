@@ -6,6 +6,7 @@ import type { SettingDecl } from "../../../../packages/tend/src/declare"
 import { howItEnded, spawnFaultWords, type Command, type Exit, type Piped, type Processes } from "../../../../packages/world/src/index"
 import { RELAY_MAIN } from "../../../pack/src/relay"
 import type { Report } from "../scope/task"
+import { serially } from "../scope/serial"
 
 export const PHONE_RELAY_HERE = SettingId.spelled(PHONE_RELAY_HERE_SETTING)
 
@@ -69,7 +70,7 @@ const endedWords = (exit: Exit, errors: Uint8Array): string => {
 export const relayRunner = (options: RelayRunnerOptions): RelayRunner => {
   let run: Run = OFF
   let stopped = false
-  let following: Promise<unknown> = Promise.resolve()
+  const inTurn = serially()
 
   const shownAs = (watched: Run, shown: RelayHere): void => {
     if (watched !== run) return
@@ -100,12 +101,6 @@ export const relayRunner = (options: RelayRunnerOptions): RelayRunner => {
     const ending = run
     run = OFF
     if (ending.piped !== null) await ending.piped.group.kill()
-  }
-
-  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    const ran = following.then(work)
-    following = ran.catch(() => undefined)
-    return ran
   }
 
   return {

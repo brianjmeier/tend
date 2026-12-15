@@ -7,6 +7,17 @@ import { loadStash, saveStash, stashDiscard, stashKey, stashRestore, stashToggle
 const placeOf = (kept: Map<string, string>, key: string): Place => ({ read: () => kept.get(key) ?? null, write: (text) => void kept.set(key, text) })
 
 describe("the draft stash", () => {
+  test("quoted replies survive storage alongside plain drafts with the same visible Markdown", () => {
+    const place = placeOf(new Map(), "drafts")
+    const text = "> Shelf plan:\n\nkeep this"
+    const reply = { quotes: ["Shelf plan:"], reply: "keep this" }
+    saveStash(place, [text, reply])
+    const saved = loadStash(place)
+    expect(stashRestore("", saved, 0).draft).toBe(text)
+    expect(stashRestore("", saved, 1).draft).toEqual(reply)
+    expect(loadStash({ read: () => '[{"quotes":[1],"reply":"wrong type"}]', write: () => {} })).toEqual([])
+  })
+
   test("⌘S parks the words; ⌘S on an empty composer pops the latest back", () => {
     expect(stashToggle("park me", ["older"])).toEqual({ draft: "", stash: ["older", "park me"] })
     expect(stashToggle("  ", ["older", "newer"])).toEqual({ draft: "newer", stash: ["older"] })

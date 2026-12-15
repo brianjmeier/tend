@@ -56,8 +56,6 @@ const toldOf = ({ look, own, inside }: LeafLook): string | null => {
 
 const LOOK_DOT = { waits: "bg-waits", stuck: "bg-amber", working: "bg-green" } as const
 
-const CARET_ROOM = 14
-
 const CARET = 8
 
 const opened = (seen: Seen, row: TendyRowView) => seen.live.act({ kind: "open", subject: seen.tree.lineOf(row).subject })
@@ -217,25 +215,23 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       {fold === "leaf" ? (
         leaf
       ) : (
-        <>
-          <span aria-hidden="true" style={{ left: `${Math.max(0, indentOf(depth) - CARET_ROOM)}px` }} className={cx("pointer-events-none absolute top-1/2 z-1 flex -translate-y-1/2 text-faint group-hover/line:text-ink group-focus-within/line:text-ink", fold === "open" && REACHED)}>
-            <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={CARET} />
-          </span>
-          <Tip text={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`} keys={null}>
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`}
-              className={cx(glyphPressClass("tree"), mobile && "mx-0! size-8! before:-inset-1.5!")}
-              onClick={(event) => {
-                keep(event)
-                onFold(row.id, fold === "open")
-              }}
-            >
-              {leaf}
-            </button>
-          </Tip>
-        </>
+        <Tip text={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`} keys={null}>
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`}
+            className={cx(glyphPressClass("tree"), mobile ? "h-8! before:-inset-y-1.5!" : "-mr-[5px] pr-[5px]")}
+            onClick={(event) => {
+              keep(event)
+              onFold(row.id, fold === "open")
+            }}
+          >
+            <span aria-hidden="true" className={cx("flex w-5 justify-center text-faint group-hover/line:text-ink group-focus-within/line:text-ink", fold === "open" && REACHED)}>
+              <Icon name={fold === "folded" ? "chevron_r" : "chevron_d"} size={CARET} />
+            </span>
+            {leaf}
+          </button>
+        </Tip>
       )}
       <span className={cx("flex min-w-0 flex-1 [overflow-wrap:anywhere]", mobile ? "flex-col" : "flex-wrap items-baseline gap-x-2")}>
         {said.subject.kind === "home" || yard ? (

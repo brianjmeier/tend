@@ -838,7 +838,7 @@ describe("MCP servers through the composed daemon", () => {
     const why = refusedWhy
     expect([why(tend), why(tool), why(bad), why(ftp)]).toEqual([
       'MCP servers cannot take that value: an MCP server cannot be named "tend": Tend keeps that name for its own tools.',
-      'MCP servers cannot take that value: an MCP server cannot be named "shelf": a toolkit of Tend\'s is called that.',
+      'MCP servers cannot take that value: a toolkit already uses "shelf" for other tools.',
       `MCP servers cannot take that value: an MCP server's name is letters, digits, - and _, at most 64 characters, and "two words" is not.`,
       "MCP servers cannot take that value: the address of notes must be an http(s) address.",
     ])

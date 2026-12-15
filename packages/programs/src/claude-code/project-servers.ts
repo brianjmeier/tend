@@ -43,7 +43,7 @@ const serversAt = async (files: Files, folder: string): Promise<Listed> => {
   }
 }
 
-const gitRoot = async (files: Files, folder: string): Promise<string> => {
+export const gitRoot = async (files: Files, folder: string): Promise<string> => {
   for (const at of upward(folder)) if ((await files.kind(`${at}/.git`)).kind !== "missing") return at
   return folder
 }

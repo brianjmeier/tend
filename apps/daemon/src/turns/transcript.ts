@@ -1,5 +1,6 @@
 import { at, decodeWith, SEGMENT_BYTES, struct, transcriptRow, WHOLE_PARTS, type At, type Cursor, type Cut, type PersonLine, type Row, type TranscriptPage, type TranscriptRow, type TurnEdge, type WholePart, type WholeSegment } from "../../../../packages/protocol/src/index"
 import { FileError, folderOf, nameOf, nowAt, type Clock, type Files } from "../../../../packages/world/src/index"
+import { serially } from "../scope/serial"
 
 export type { Cursor, PersonLine, Row, TranscriptPage } from "../../../../packages/protocol/src/index"
 
@@ -145,7 +146,7 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
   const cuts: Span[] = []
   let standingNs: number[] | null = null
   let loaded: Promise<void> | null = null
-  let written: Promise<void> = Promise.resolve()
+  const write = serially()
 
   const load = (): Promise<void> => {
     loaded ??= files.read(path).then(
@@ -240,9 +241,7 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     standingNs?.push(...made.map((row) => row.n))
     made.forEach(cutBy)
     const bytes = new TextEncoder().encode(added.join(""))
-    const write = written.then(() => files.appendPrivate(path, bytes))
-    written = write.catch(() => undefined)
-    await write
+    await write(() => files.appendPrivate(path, bytes))
     return made
   }
 

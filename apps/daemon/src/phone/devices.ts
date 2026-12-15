@@ -4,6 +4,7 @@ import { deviceKey, deviceNameRefusal, PAIRING_CODE_LETTERS, PAIRING_MINUTES, ty
 import { fromBase64Url } from "../../../../packages/protocol/src/keys"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { FileError, nowAt, type World } from "../../../../packages/world/src/index"
+import { serially } from "../scope/serial"
 
 export const PAIRING_MS = PAIRING_MINUTES * 60_000
 export const PAIRING_TRIES = 5
@@ -65,19 +66,12 @@ export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | 
   let kept = [...(await readDevices(world.files, folder))]
   let live: Live | null = null
 
-  let writing: Promise<void> = Promise.resolve()
-
-  const write = (): Promise<void> => {
-    const turn = writing.then(async () => {
+  const inTurn = serially()
+  const write = (): Promise<void> =>
+    inTurn(async () => {
       await world.files.createDirAll(folder)
       await world.files.writePrivate(devicesAt(folder), new TextEncoder().encode(JSON.stringify(kept)))
     })
-    writing = turn.then(
-      () => undefined,
-      () => undefined,
-    )
-    return turn
-  }
 
   const drawn = (): string => {
     const bytes = new Uint8Array(PAIRING_CODE_LETTERS)

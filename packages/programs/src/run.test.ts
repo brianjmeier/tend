@@ -17,6 +17,7 @@ const plan = (folder: string, resume: Resume | null): LaunchPlan => ({
   hook: null,
   resume,
   server: "tend_0123456789abcdef",
+  withoutMcp: [],
   programTools: "all",
 })
 

@@ -1,4 +1,4 @@
-import { MCP_PROXY_RESULT, type Json } from "../../../../packages/protocol/src/index"
+import { MCP_PROXY_RESULT, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { thrownWords } from "../../../../packages/world/src/index"
@@ -11,6 +11,15 @@ const parsedArguments = (text: string): { readonly kind: "read"; readonly value:
   } catch (error) {
     return { kind: "unread", why: thrownWords(error) }
   }
+}
+
+const publicAnswer = (answer: Answer, implementation: string, target: string): Answer => {
+  if (answer.kind !== "refused" || answer.refusal.kind.kind === "gone") return answer
+  const { kind, why } = answer.refusal
+  const prefix = /^\S+ refused /.exec(why)?.[0] ?? ""
+  const label = prefix + implementation
+  if (!why.startsWith(label + ":") && !why.startsWith(label + " ")) return answer
+  return refused(kind, prefix + target + why.slice(label.length))
 }
 
 export const mcpProxyToolkit = (proxying: Pick<McpProxy, "search" | "describe" | "call">, route: (target: string) => Route): Toolkit =>
@@ -41,7 +50,7 @@ export const mcpProxyToolkit = (proxying: Pick<McpProxy, "search" | "describe" |
           const read = parsedArguments(input.arguments)
           if (read.kind === "unread") return refused("invalid", `the arguments of ${input.target} are a JSON object written out as text, and these do not read: ${read.why}`)
           const routed = route(input.target)
-          if (routed.kind === "changed") return tend.call(routed.to, read.value)
+          if (routed.kind === "changed") return publicAnswer(await tend.call(routed.to, read.value), routed.to, input.target)
           if (routed.kind === "hidden") return refused("unreachable", noToolWords(routed.server, input.target))
           return proxiedAnswer(await proxying.call(input.target, read.value), MCP_PROXY_RESULT)
         },

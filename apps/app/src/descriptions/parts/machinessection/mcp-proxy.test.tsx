@@ -55,7 +55,7 @@ const daemon = (first: readonly McpProxyServer[], listing: "answers" | "fails") 
       "settings.list": () => answered([]),
       "settings.listHere": () => answered(listedHere()),
       "settings.writeHere": (choice) => {
-        const refusal = mcpProxyServersRefusal(mcpProxyServersRead(choice.value ?? []), ["shelf"])
+        const refusal = mcpProxyServersRefusal(mcpProxyServersRead(choice.value ?? []), [{ id: "shelf", redefines: null }])
         if (refusal !== null) return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `mcpProxy.servers cannot take that value: ${refusal}` } })
         servers = mcpProxyServersIn(choice.value ?? [])
         return answered({ kind: "done", done: { written: choice.id } })
@@ -173,7 +173,7 @@ describe("MCP servers in this machine's settings", () => {
     await act(async () => void fireEvent.change(within(entry()).getByRole("textbox", { name: "Address" }), { target: { value: " https://boards.example/mcp  " } }))
     expect(within(entry()).getByRole("status").textContent).toBe("Its tools are offered once it is added and signed in.")
     await press(within(entry()).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(within(entry()).getByRole("alert").textContent).toBe('mcpProxy.servers cannot take that value: an MCP server cannot be named "shelf": a toolkit of Tend\'s is called that'))
+    await waitFor(() => expect(within(entry()).getByRole("alert").textContent).toBe('mcpProxy.servers cannot take that value: a toolkit already uses "shelf" for other tools'))
     await act(async () => void fireEvent.change(name, { target: { value: "boards " } }))
     await press(within(entry()).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(serverRow("boards")).not.toBeNull())

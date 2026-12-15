@@ -96,6 +96,8 @@ const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, 
   if (carried) expect(g.carry(idOf(lead), "fixer", "step-back").kind).toBe("done")
   const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix what the shelf's pull request owes.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
   if (started === null) throw new Error("the lead started no fixer")
+  g.worktree(started, "git@github.com:o/r.git")
+  answer(g.world.http, detailOf(pull(1, 1), { login: TEND }))
   expect((await g.tendOf(started).call("pr.take", ONE)).kind).toBe("done")
   const queued = (shown: ReturnType<typeof detailOf>): void => {
     for (const _ of Array.from({ length: reads })) answer(g.world.http, shown)
@@ -260,6 +262,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
 
   test("two pull requests waiting at once are answered apart: one stepped back, one carried on, and the push refusal names the one that still waits", async () => {
     const { g, started, queued, pushed, letters } = await planted(true)
+    answer(g.world.http, detailOf(pull(2, 1), { login: TEND }))
     expect((await g.tendOf(started).call("pr.take", TWO)).kind).toBe("done")
     queued(blockedAt(3))
     queued(blockedOn(2, 3))

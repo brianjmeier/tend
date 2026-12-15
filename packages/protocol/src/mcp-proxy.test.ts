@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test"
 import { MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRead, mcpProxyServersRefusal } from "./mcp-proxy"
 import { fieldsRefusal, kindRefusal } from "./settings"
 
-const NOTES = { name: "notes", url: "https://notes.example/mcp", pinned: ["search"], signIn: { kind: "registers" } }
+const NOTES = { name: "notes", url: "https://notes.example/mcp", pinned: ["search"], signIn: { kind: "registers" as const } }
 
-const CHAT = { name: "chat", url: "https://chat.example/mcp", pinned: [], signIn: { kind: "brought", clientId: "chat-client-1", callback: "http://127.0.0.1:7911/chat/landed" } }
+const CHAT = { name: "chat", url: "https://chat.example/mcp", pinned: [], signIn: { kind: "brought" as const, clientId: "chat-client-1", callback: "http://127.0.0.1:7911/chat/landed" } }
 
 describe("an MCP server's fields", () => {
   test("say what each is: a name and an address typed and trimmed, its pinned tools offered from what the server named lists, and how it signs in, with a brought client's id and callback asked only for a brought client", () => {
@@ -48,4 +48,11 @@ describe("an MCP server's sign-in", () => {
     expect(mcpProxyServersRead([older, switched, CHAT])).toEqual([{ ...older, signIn: { kind: "registers" } }, NOTES, CHAT])
     expect(mcpProxyServersIn([older])).toEqual([{ ...older, signIn: { kind: "registers" } }])
   })
+})
+
+test("a second name for the same MCP host is refused on write, even at a different path, without hiding servers saved before the check", () => {
+  const alias = { ...CHAT, url: "https://NOTES.example:443/other?key=private" }
+  expect(mcpProxyServersRefusal([NOTES, alias], [])).toBe("notes and chat both use notes.example. Keep one MCP server per host")
+  expect(mcpProxyServersRefusal([NOTES, { ...alias, url: "https://notes.example:444/mcp" }], [])).toBeNull()
+  expect(mcpProxyServersIn([NOTES, alias])).toEqual([NOTES, alias])
 })

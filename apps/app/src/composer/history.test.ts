@@ -3,6 +3,14 @@ import { describe, expect, test } from "bun:test"
 import { historyStep } from "./history"
 
 describe("the composer's sent history", () => {
+  test("browsing preserves the draft's selected passage without interpreting a typed greater-than sign", () => {
+    const history = ["> 5 plants"]
+    const reply = { quotes: ["Shelf plan:"], reply: "keep this" }
+    const up = historyStep(history, null, reply, -1)!
+    expect(up.draft).toBe("> 5 plants")
+    expect(historyStep(history, up.browse, up.draft, 1)?.draft).toEqual(reply)
+  })
+
   test("↑ walks back from the draft, ↓ walks forward, and past the newest the draft returns", () => {
     const history = ["first", "second"]
     const up = historyStep(history, null, "typing", -1)!

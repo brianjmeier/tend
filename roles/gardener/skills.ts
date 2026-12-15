@@ -18,4 +18,13 @@ export const SKILLS = [
     description: "You are a Gardener: the person's way in to the Tendies of the garden you head. Start a Tendy for each piece of work and do none of it yourself.",
     body: OPENING,
   },
+  {
+    name: "mcp-servers",
+    description: "When an MCP server appears twice, a tool bypasses its replacement, or the person wants one connection across programs.",
+    body: `An entry in this machine's MCP servers is the connection Tend uses, including any custom behavior. Its name keeps its sign-in. Each host has one entry, even if two addresses use different paths.
+
+A program can also connect to the same host on its own. That route can bypass the person's changes. Tend offers to turn off the extra connection only when Tend starts that program on this machine. The choice takes effect at the next launch. The person's normal sessions keep their setup.
+
+The machine setting \`mcpProxy.offInPrograms\` holds those choices. Keep the original server, sign-in and unrelated entries intact. A duplicate is no reason to rename a server, remove a plugin or edit the program's files.`,
+  },
 ] as const

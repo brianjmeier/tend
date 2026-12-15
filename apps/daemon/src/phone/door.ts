@@ -10,6 +10,7 @@ import { done } from "../../../../packages/tend/src/answers"
 import type { Cryptography, KeyPair, Random, Serve, Served, Timers } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import { PHONE_CALLS, PHONE_STREAMS } from "../serve/index"
+import { serially } from "../scope/serial"
 import type { Device, Devices } from "./devices"
 import type { PipeCarrier, PipeDoor } from "./link"
 import { TOLD, type ToldCode, type ToldRelay } from "./told"
@@ -102,8 +103,8 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   let who: Who = { kind: "stranger", asked: "nothing" }
   let challenge: string | null = null
   let letGo: () => void = () => {}
-  let inbound: Promise<void> = Promise.resolve()
-  let outbound: Promise<boolean> = Promise.resolve(true)
+  const inbound = serially()
+  const outbound = serially()
   const flights = new Map<number, AbortController>()
   const filling = new Map<number, Filling>()
   const dropping = new Map<number, number>()
@@ -133,15 +134,12 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     if (shake.kind !== "sealed") finish(SILENT_CODE, TOLD.sealLate)
   }, SEAL_OPEN_MS)
 
-  const queued = (send: () => Promise<boolean>): Promise<boolean> => {
-    const sent = outbound.then(async () => (gone ? false : send()))
-    outbound = sent.catch((error: unknown) => {
+  const queued = (send: () => Promise<boolean>): Promise<boolean> =>
+    outbound(async () => (gone ? false : send())).catch((error: unknown) => {
       report("sealing a frame for the phone", error)
       finish(BROKEN_CODE, TOLD.sealBroken)
       return false
     })
-    return outbound
-  }
 
   const sendPlain = (plain: Uint8Array): Promise<boolean> =>
     queued(async () => {
@@ -397,13 +395,13 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
 
   return {
     heard: (bytes) => {
-      inbound = inbound
-        .then(() => hear(bytes))
-        .then(() => carrier.read(bytes.length))
-        .catch((error: unknown) => {
-          report("reading a frame from a phone", error)
-          finish(BROKEN_CODE, TOLD.sealBroken)
-        })
+      void inbound(async () => {
+        await hear(bytes)
+        await carrier.read(bytes.length)
+      }).catch((error: unknown) => {
+        report("reading a frame from a phone", error)
+        finish(BROKEN_CODE, TOLD.sealBroken)
+      })
     },
     ended: end,
   }

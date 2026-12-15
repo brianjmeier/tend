@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, heldLimitWords, isLongMessage, longMessageFile, pointedLine, SayId, type Pointed, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
@@ -31,6 +31,7 @@ import {
   type Slot,
   type Uploaded,
 } from "../composer/attachments"
+import { quotePrefix, replyOf, restoredDraft, savedDraft, withQuotes, type SavedDraft } from "../composer/quotes"
 import { isCommandLine, tendCommandsFor } from "../composer/commands"
 import { namingIn } from "../comments/naming"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
@@ -89,9 +90,9 @@ import { machineSignInCalls } from "../reach/sign-in"
 import { AskCard } from "../asks/ask-card"
 import { ClearPress, ClearTogether } from "../asks/clear-all"
 
-export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly Note[] }
+export type Held = { readonly draft: string; readonly quotes: readonly string[]; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly Note[] }
 
-export const NOTHING_HELD: Held = { draft: "", files: [], sends: [], takenBack: null, goingBack: null, notes: [] }
+export const NOTHING_HELD: Held = { draft: "", quotes: [], files: [], sends: [], takenBack: null, goingBack: null, notes: [] }
 
 const joined = (parts: readonly string[]): string => parts.filter((part) => part.trim() !== "").join("\n\n")
 
@@ -104,7 +105,7 @@ export const intoBox = (held: Held, taken: Returned): Held => {
 
 export const restored = (held: Held): Held => ({
   ...held,
-  draft: joined([held.takenBack?.words ?? "", held.draft]),
+  draft: quotePrefix(held.quotes) + joined([held.takenBack?.words ?? "", replyOf(held)]),
   files: [...held.files, ...keptSlots(held.takenBack?.files ?? [])],
   takenBack: null,
 })
@@ -306,7 +307,12 @@ export type TalkProps = {
   readonly pointing: Pointing
 }
 
-export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, readingAt, boxes, stops, onAct, files, platform, pointing }: TalkProps) {
+export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld: hold, onSettings, stashAt, sendsAt, readingAt, boxes, stops, onAct, files, platform, pointing }: TalkProps) {
+  const onHeld = useCallback<TalkProps["onHeld"]>((change) => hold((was) => {
+    const next = change(was)
+    if (next.quotes.length === 0 || next.draft === was.draft) return next
+    return next.draft.startsWith(quotePrefix(next.quotes)) ? next : { ...next, quotes: [] }
+  }), [hold])
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const above = useAbove(client, tendy.id, transcript.kind === "read" && !history.earlier, starterOpener(data, onAct))
   const wholes = useTendyWholes(client, tendy.id)
@@ -337,11 +343,11 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
 
   const refused = (why: string) => notice({ words: why, tone: "error" })
 
-  useKeptDraft(client, tendy.id, held.draft, (draft) => onHeld((now) => ({ ...now, draft })), lost, refused)
+  useKeptDraft(client, tendy.id, held.draft, (draft) => onHeld((now) => ({ ...now, ...restoredDraft(draft) })), lost, refused)
   const sentBefore = useSent(client, tendy.id, lastSaid(rows))
   const browse = useRef<HistoryBrowse | null>(null)
-  const [stash, setStashHeld] = useState<readonly string[]>(() => loadStash(stashAt))
-  const setStash = (next: readonly string[]): void => {
+  const [stash, setStashHeld] = useState<readonly SavedDraft[]>(() => loadStash(stashAt))
+  const setStash = (next: readonly SavedDraft[]): void => {
     setStashHeld(next)
     saveStash(stashAt, next)
   }
@@ -450,7 +456,11 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     const words = held.draft.trim()
     if (words.length === 0 && held.files.length === 0) return
     if (held.files.length === 0 && ranHere(words)) return
-    if (boxAnswer !== null && goes === "now") return held.files.length > 0 ? refused(ANSWER_TAKES_WORDS) : answerFromBox(boxAnswer, held.draft)
+    if (boxAnswer !== null && goes === "now") {
+      if (held.quotes.length > 0) return refused("Remove the quote or stash this reply before answering the question.")
+      if (held.files.length > 0) return refused(ANSWER_TAKES_WORDS)
+      return answerFromBox(boxAnswer, held.draft)
+    }
     if (isLongMessage(words)) return void sendLong(words, goes)
     go(words, goes, held.files)
   }
@@ -693,23 +703,23 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
       return true
     }
     if (command.kind === "stash") {
-      const next = stashToggle(held.draft, stash)
+      const next = stashToggle(savedDraft(held), stash)
       browse.current = null
-      onHeld((now) => ({ ...now, draft: next.draft }))
+      onHeld((now) => ({ ...now, ...restoredDraft(next.draft) }))
       setStash(next.stash)
       return true
     }
-    const recalled = historyStep(sentBefore, browse.current, held.draft, command.delta)
+    const recalled = historyStep(sentBefore, browse.current, savedDraft(held), command.delta)
     if (recalled === null) return false
     browse.current = recalled.browse
-    onHeld((now) => ({ ...now, draft: recalled.draft }))
+    onHeld((now) => ({ ...now, ...restoredDraft(recalled.draft) }))
     return true
   }
 
   const restore = (index: number): void => {
-    const next = stashRestore(held.draft, stash, index)
+    const next = stashRestore(savedDraft(held), stash, index)
     browse.current = null
-    onHeld((now) => ({ ...now, draft: next.draft }))
+    onHeld((now) => ({ ...now, ...restoredDraft(next.draft) }))
     setStash(next.stash)
   }
 
@@ -722,12 +732,37 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
 
   const surface = useRef<HTMLElement | null>(null)
   const places = usePlaces(data, tendy.id)
+  const focusMessage = (): void => {
+    const field = surface.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+    if (!field) return
+    field.focus({ preventScroll: true })
+    field.setSelectionRange(field.value.length, field.value.length)
+  }
   const notes = useMemo((): Notes => ({
+    quote: boxAnswer !== null || shared !== null ? null : (words) => {
+      const at = latest.current
+      if (!at.quotes.includes(words)) {
+        const next = withQuotes(at, [...at.quotes, words])
+        if (isLongMessage(next.draft)) {
+          refused("This quote would exceed the 16 KiB draft limit. Select a shorter passage.")
+          return false
+        }
+        browse.current = null
+        onHeld((was) => ({ ...was, ...next }))
+      }
+      focusMessage()
+      return true
+    },
     collect: (note) => {
       onHeld((was) => ({ ...was, notes: noted(was.notes, note) }))
       return true
     },
-  }), [onHeld])
+  }), [onHeld, boxAnswer, shared, notice])
+
+  const removeQuote = (index: number): void => {
+    onHeld((was) => ({ ...was, ...withQuotes(was, was.quotes.filter((_, at) => at !== index)) }))
+    focusMessage()
+  }
 
   const notesIntoBox = (): void => {
     const at = latest.current
@@ -736,7 +771,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     if (made.kind === "refused") return refused(made.why)
     browse.current = null
     onHeld((was) => ({ ...was, draft: made.draft, notes: [] }))
-    surface.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')?.focus()
+    focusMessage()
   }
 
   const working = tendy.state.kind === "working"
@@ -922,7 +957,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               shared={shared}
               platform={platform}
               placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou", boxAnswers: asked === "shown" ? (boxAnswer?.placeholder ?? null) : null })}
-              draft={held.draft}
+              draft={held.quotes.length === 0 ? held.draft : { message: held.draft, quotes: held.quotes, remove: removeQuote }}
               onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}
               working={working}
               route={routeShownOf(hosting, route)}
@@ -962,7 +997,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               own={tendy.id}
               onSend={send}
               onBox={onBox}
-              stash={stash}
+              stash={stash.map((entry) => restoredDraft(entry).draft)}
               onRestore={restore}
               onDiscard={(index) => setStash(stashDiscard(stash, index))}
               onStop={offers.stopTurns && stoppable ? stopper.press : null}
