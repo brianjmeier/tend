@@ -27,6 +27,11 @@ describe("the facts print every one of the program's chips as given", () => {
     expect(printLineOf([{ id: "context", label: "context", value: "12k / 200k (6%)" }, { id: "cost", label: "cost", value: "$0.04" }], null, NOW, ZONE, "free").facts).toEqual(["context 12k / 200k (6%) · cost $0.04"])
   })
 
+  test("the model a program ran on is not printed here: the route press names it", () => {
+    const model = { id: "model", label: "model", value: "claude-opus-9" }
+    expect([printLineOf([model, { id: "cost", label: "cost", value: "$0.04" }], null, NOW, ZONE, "free").facts, printLineOf([model], null, NOW, ZONE, "free")]).toEqual([["cost $0.04"], NO_PRINT_LINE])
+  })
+
   test("nothing said and no limit is an empty line", () => {
     expect(printLineOf([], null, NOW, ZONE, "free")).toEqual(NO_PRINT_LINE)
     expect(NO_PRINT_LINE).toEqual({ facts: [], mark: null })
