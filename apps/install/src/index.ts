@@ -235,7 +235,7 @@ export const remove = async (world: InstallWorld, asked: Asked, say: Say): Promi
   const { agent } = context
   const open = await notOpen(context)
   if (open !== null) return failed(open)
-  const stuck = await stopped(context, "nothing was replaced")
+  const stuck = await stopped(context, "nothing was removed")
   if (stuck !== null) return failed(stuck)
   if ((await files.kind(agent.plist)).kind !== "missing") {
     say(`Removing the launch agent ${agent.plist}.`)

@@ -315,6 +315,14 @@ describe("bun run install:local remove", () => {
     expect(held.launchd.loaded).toBe(false)
   })
 
+  test("leaves the agent file and app in place and says nothing was removed when the agent will not stop", async () => {
+    const held = await benched({ drains: Number.MAX_SAFE_INTEGER })
+    await installed(held)
+    expect(await removed(held)).toEqual({ kind: "failed", why: "dev.tend.daemon did not stop within 10 seconds of being asked: launchd still holds it as pid 4242, so nothing was removed." })
+    expect(await held.bench.files.kind(AGENT.plist)).toEqual({ kind: "file" })
+    expect(await held.bench.files.kind(DEST)).toEqual({ kind: "folder" })
+  })
+
   test("leaves a folder in Applications that is not this app", async () => {
     const held = await benched()
     await held.bench.files.writeAtomic(`${DEST}/Contents/Info.plist`, encoded(infoPlist({ name: "Other", identifier: "com.example.other" }, "x")))
