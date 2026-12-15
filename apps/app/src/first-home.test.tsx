@@ -13,6 +13,7 @@ import { pickingNothing } from "../test-support/files"
 import { JUNIPER, NO_TRANSCRIPT, NOWHERE_OUTSIDE, manualEvery } from "../test-support/garden-app-harness"
 import { DESK_SCREENS, heldScreens } from "../test-support/screens"
 import { fakeScroll } from "../test-support/scroll"
+import { meetTendy } from "../test-support/meet"
 import { memoryNotes } from "../test-support/starts"
 import { fakeVisibility } from "../test-support/visibility"
 import { NO_ALERTS } from "./asks/alerts"
@@ -65,17 +66,12 @@ const start = (script: Script, stream = [bare] as readonly ReturnType<typeof fix
   return { app, client, inputs, clock, starts: () => inputs("tendies.startHome") }
 }
 
-test("a practice garden is a choice after Home starts and preserves the active conversation and its draft", async () => {
-  const { app, client, inputs, starts, clock } = start(single)
-  await app.findByText("Starting Home with Pi…")
-  expect(app.queryByText("Take the tour")).toBeNull()
+test("the practice garden walks through its steps from Look and keys, never from a new Home's talk, and sends nothing", async () => {
+  const { app, inputs, starts, clock } = start(single, [home], "settings")
+  const section = await app.findByRole("region", { name: "Look and keys" })
+  expect(app.getAllByRole("button", { name: "Take the tour" })).toHaveLength(1)
   expect(document.querySelector("[data-tour]")).toBeNull()
-  await act(async () => client.show(home))
-  const entry = await app.findByRole("button", { name: "Take the tour" })
-  const message = app.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
-  fireEvent.input(message, { target: { value: "Remember this question" } })
-  expect(document.querySelector("[data-tour]")).toBeNull()
-  await act(async () => void fireEvent.click(entry))
+  await act(async () => void fireEvent.click(within(section).getByRole("button", { name: "Take the tour" })))
   const guide = await app.findByRole("region", { name: "Practice garden" })
   const next = () => fireEvent.click(within(guide).getByRole("button", { name: "Next" }))
   await act(async () => void next())
@@ -92,11 +88,7 @@ test("a practice garden is a choice after Home starts and preserves the active c
   await act(async () => void fireEvent.click(within(card).getAllByRole("radio")[1]!))
   await act(async () => void fireEvent.click(within(guide).getByRole("button", { name: "Skip the tour" })))
   expect(document.querySelector("[data-tour]")).toBeNull()
-  const again = await app.findByRole("textbox", { name: "Message" })
-  expect(again).toBe(message)
-  expect(message.value).toBe("Remember this question")
-  expect(document.activeElement).toBe(message)
-  expect(starts()).toHaveLength(1)
+  expect(starts()).toEqual([])
   expect([...inputs("tendies.say"), ...inputs("asks.answer"), ...inputs("terminals.open"), ...inputs("settings.write")]).toEqual([])
 })
 
@@ -113,6 +105,7 @@ test("the tour reopens from Look and keys and returns to the same Settings row",
 
 test("even when starting Home in a touch layout the desktop tour is not offered", async () => {
   const { app, client } = start(single, [bare], "main", heldScreens("phone", "one"))
+  await meetTendy()
   await app.findByText("Starting Home with Pi…")
   await act(async () => client.show(home))
   expect(document.querySelector("[data-tour]")).toBeNull()
@@ -127,8 +120,32 @@ test("the same Look and keys section in a separate board window cannot launch pr
   expect(within(look).queryByRole("button", { name: "Take the tour" })).toBeNull()
 })
 
+test("a lone program is found while Tendy sleeps and starts only after the person has met him", async () => {
+  const { app, inputs, starts } = start(single)
+  await waitFor(() => expect(inputs("machines.programs")).toEqual([{ machine: "local" }]))
+  await act(async () => {})
+  expect(starts()).toEqual([])
+  expect(app.queryByText("Starting Home with Pi…")).toBeNull()
+  await meetTendy()
+  await app.findByText("Starting Home with Pi…")
+  expect(starts()).toEqual([{ machine: "local", program: "pi" }])
+  expect(inputs("machines.programs")).toHaveLength(1)
+})
+
+test("a topic pressed at the end of the setup is sent to Home as the person's own message, word for word", async () => {
+  const { app, client, inputs } = start({ ...single, "settings.write": kept, "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) })
+  await meetTendy()
+  await act(async () => client.show(home))
+  const conversation = await app.findByRole("region", { name: /Conversation with/ })
+  for (const reply of ["Nice garden!", "Nothing yet", "Got it", "Yes, check them", "Good!", "No need"]) await act(async () => void fireEvent.click(await within(conversation).findByRole("button", { name: reply })))
+  await act(async () => void fireEvent.click(within(conversation).getByRole("button", { name: "What roles are there?" })))
+  await waitFor(() => expect(inputs("tendies.say").map((said) => [(said as { tendy: unknown }).tendy, (said as { words: unknown }).words])).toEqual([[JUNIPER, "What roles are there?"]]))
+  expect(document.querySelector("[data-setup-tour]")).toBeNull()
+})
+
 test("one local program starts Home once, waits for the data stream, and opens its empty conversation without sending anything", async () => {
   const { app, client, inputs, starts } = start(single)
+  await meetTendy()
   await app.findByText("Starting Home with Pi…")
   await act(async () => client.show(bare))
   expect(inputs("machines.programs")).toEqual([{ machine: "local" }])
@@ -136,19 +153,20 @@ test("one local program starts Home once, waits for the data stream, and opens i
   expect(inputs("machines.hosts")).toEqual([])
   await act(async () => client.show(home))
   const conversation = await app.findByRole("region", { name: /Conversation with/ })
-  expect(within(conversation).getByRole("heading", { name: "What would you like to work on?" })).toBeDefined()
-  expect(await within(conversation).findByText("Home is running with Pi. Ask Tendy to help you get started.")).toBeDefined()
+  expect(await within(conversation).findByRole("heading", { name: "This is Home, my garden. Every Tendy has one." })).toBeDefined()
+  expect(within(conversation).getAllByRole("button", { name: "Nice garden!" })).toHaveLength(1)
   expect(within(conversation).getByRole("textbox", { name: "Message" }).textContent).toBe("")
   expect([...inputs("settings.write"), ...inputs("tendies.say")]).toEqual([])
   expect(app.queryByText("Go on to Safety")).toBeNull()
   expect(starts()).toHaveLength(1)
   await act(async () => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "agent", words: "Here is the garden you requested.", ended: { kind: "whole" } } } } }))
   await within(conversation).findByText("Here is the garden you requested.")
-  expect(app.queryByText(/ask Tendy to help/i)).toBeNull()
+  expect(document.querySelector("[data-setup-tour]")).toBeNull()
 })
 
 test("a choice sends just the requested adapter, even when the board arrives before the start reply", async () => {
   const { app, client, starts } = start({ ...single, "machines.programs": () => answered([pi, claude]) })
+  await meetTendy()
   const choice = await app.findByRole("button", { name: "Claude Code" })
   expect(app.queryByText("Take the tour")).toBeNull()
   const release = client.holds()
@@ -158,13 +176,14 @@ test("a choice sends just the requested adapter, even when the board arrives bef
   expect(app.getByText("Starting Home with Claude Code…")).toBeDefined()
   await act(async () => release())
   await app.findByRole("textbox", { name: "Message" })
-  expect(await app.findByText(/Home is running with Claude Code/)).toBeDefined()
+  expect(await app.findByRole("heading", { name: /This is Home, my garden/ })).toBeDefined()
   expect(starts()).toEqual([{ machine: "local", program: "claude-code" }])
 })
 
 test("missing programs and a failed search allow retry or explicit manual setup", async () => {
   let attempts = 0
   const { app, inputs, starts } = start({ "machines.programs": () => ++attempts === 1 ? answered([{ kind: "missing", adapter: "pi", called: "Pi" }]) : failed(500, "unknown", "Search failed") })
+  await meetTendy()
   fireEvent.click(await app.findByRole("button", { name: "Try again" }))
   expect((await app.findByRole("alert")).textContent).toContain("Search failed")
   expect(inputs("machines.hosts")).toEqual([])
@@ -175,6 +194,7 @@ test("missing programs and a failed search allow retry or explicit manual setup"
 
 test("a kept Home whose program failed to launch opens with a way to change the program, never creates another Home", async () => {
   const { app, client, starts } = start({ ...single, "tendies.startHome": () => answered({ kind: "done", done: { started: JUNIPER, launchFailure: "Pi is signed out" } }) })
+  await meetTendy()
   await waitFor(() => expect(starts()).toHaveLength(1))
   await act(async () => client.show(home))
   expect(await app.findByText(/Pi is signed out/)).toBeDefined()
@@ -182,7 +202,7 @@ test("a kept Home whose program failed to launch opens with a way to change the 
   fireEvent.click(app.getByRole("button", { name: "Open settings" }))
   await app.findByRole("tabpanel", { name: "Settings" })
   expect(starts()).toHaveLength(1)
-  expect(app.queryByText(/ask Tendy to help/i)).toBeNull()
+  expect(document.querySelector("[data-setup-tour]")).toBeNull()
 })
 
 test("secondary windows, a machine waiting for a linked Home, and existing Homes do not discover or start a program", async () => {
@@ -192,7 +212,7 @@ test("secondary windows, a machine waiting for a linked Home, and existing Homes
     const { app, inputs, starts } = start(single, [data], mode)
     await act(async () => {})
     expect([inputs("machines.programs"), starts()]).toEqual([[], []])
-    expect(app.queryByText(/ask Tendy to help/i)).toBeNull()
+    expect(document.querySelector("[data-setup-tour]")).toBeNull()
     expect(app.queryByText("Take the tour")).toBeNull()
     expect(document.querySelector("[data-tour]")).toBeNull()
     cleanup()
@@ -201,6 +221,7 @@ test("secondary windows, a machine waiting for a linked Home, and existing Homes
 
 test("a previously open Settings pane gives way to a new Home, once", async () => {
   const { app, client } = start(single, [bare], "settings")
+  await meetTendy()
   await app.findByText("Starting Home with Pi…")
   await act(async () => client.show(home))
   await app.findByRole("tabpanel", { name: "Home" })
@@ -210,6 +231,7 @@ test("a previously open Settings pane gives way to a new Home, once", async () =
 test("a Home that appears before program discovery returns cancels the proposed start", async () => {
   const pending = { ...bare, machines: [{ ...available, newHome: { kind: "waiting", machines: ["loft"] } as const }] }
   const { app, client, inputs, starts } = start(single, [pending])
+  await meetTendy()
   await app.findByText(/Checking for an existing Home/)
   expect(app.getByRole("button", { name: "Review machines" })).toBeDefined()
   const release = client.holds()
@@ -218,12 +240,13 @@ test("a Home that appears before program discovery returns cancels the proposed 
   await act(async () => client.show(home))
   await act(async () => release())
   expect(starts()).toEqual([])
-  expect(app.queryByText(/ask Tendy to help/i)).toBeNull()
+  expect(document.querySelector("[data-setup-tour]")).toBeNull()
 })
 
 test("a refused start can be retried, and each click asks once", async () => {
   let attempts = 0
   const { app, starts } = start({ ...single, "tendies.startHome": () => ++attempts === 1 ? answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Pi is unavailable" } }) : kept() })
+  await meetTendy()
   expect((await app.findByRole("alert")).textContent).toContain("Pi is unavailable")
   fireEvent.click(app.getByRole("button", { name: "Try again" }))
   await app.findByText("Starting Home with Pi…")
@@ -233,6 +256,7 @@ test("a refused start can be retried, and each click asks once", async () => {
 test("reviewing machines never grants permission to change Safety on a configured Home that arrives later", async () => {
   const pending = { ...bare, machines: [{ ...available, newHome: { kind: "waiting", machines: ["loft"] } as const }] }
   const { app, client, inputs, starts } = start(single, [pending])
+  await meetTendy()
   fireEvent.click(await app.findByRole("button", { name: "Review machines" }))
   await act(async () => client.show(home))
   expect(app.queryByText("Go on to Safety")).toBeNull()

@@ -43,6 +43,11 @@
   --duration-wake: 1200ms;
   --delay-wake: 1000ms;
   --duration-rest: 600ms;
+  --duration-nap: 3000ms;
+  --duration-nap-still: 1200ms;
+  --duration-breath: 2000ms;
+  --duration-hop: 233ms;
+  --duration-z: 3000ms;
   --delay-rest: 2000ms;
   --leaf-period: 7s;
   --leaf-lift: 20deg;

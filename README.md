@@ -3,9 +3,9 @@
 <img align="right" width="116" src="apps/app/src/spawn/tendy-peek.webp" alt="Tendy">
 
 Tend gives each coding agent a board where you can see its work and answer
-its questions. A garden holds a Tendy and the Tendies it starts. Roles give
-them tools and rules. Personal toolkits can teach those roles new ways to
-work.
+its questions. Each agent is a Tendy with a garden of its own, where it puts
+the Tendies it starts. Roles give them tools and rules. Personal toolkits can
+teach those roles new ways to work.
 
 [Try the interactive demo](https://tend.brianmeier.dev/scenes/index.html#decide) · [Read the docs](https://tend.brianmeier.dev/docs/)
 
