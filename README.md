@@ -137,7 +137,8 @@ installation and recovery testing.
 Add a test beside the behavior you change. Run the relevant checks from
 the repository root. Open a pull request with the problem you saw, how to
 reproduce it and the result you expect. [CI](.github/workflows/ci.yml)
-and [upgrade checks](.github/workflows/update.yml) run on pull requests.
+runs on pull requests and pushes to main. [Upgrade checks](.github/workflows/update.yml)
+run during delivery or when a maintainer explicitly starts a rehearsal.
 
 ## License
 

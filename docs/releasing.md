@@ -1,8 +1,9 @@
 # Releasing Tend
 
-[Upgrade and release](../.github/workflows/update.yml) runs the upgrade checks
-on pull requests, pushes to main and manual branch runs. Only pushing a new
-stable version tag starts delivery. The maintainer’s push is the approval.
+[CI](../.github/workflows/ci.yml) checks pull requests and pushes to main.
+[Upgrade and release](../.github/workflows/update.yml) runs the platform upgrade
+checks as part of delivery. A maintainer can also start a manual rehearsal
+without signing or publishing. Only a new stable version tag starts delivery. The maintainer’s push is the approval.
 No separate GitHub App or second approver is needed for a tagged release.
 The workflow never creates a source tag. Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
 
@@ -31,10 +32,11 @@ The desktop binaries and signed APK come from that release. Before there is
 a public release, the checks use a [pinned source snapshot](../tooling/release/bootstrap.commit)
 at 0.0.0. This fixture is the reviewed 0.1.77 source with only its three
 version pins changed. It lives on the separate branch `codex/public-zero-base`
-and must never be tagged or distributed. The first public version is 0.0.1.
-The first rehearsal upgrades 0.0.0 to 0.0.1, then 0.0.1 to 0.0.2.
+and must never be tagged or distributed. The first delivery rehearses
+an upgrade from this fixture to the pinned version, then a second desktop
+upgrade from the candidate to the following patch.
 A checkout missing the exact pinned commit fails before packaging.
-The first APK pair uses the same signing identity. CI can exercise an
+The first APK pair uses the same signing identity. A manual run can exercise an
 unchanged version pin by incrementing the patch in its disposable checkout.
 Tag runs require the actual pinned version to advance.
 
@@ -181,11 +183,11 @@ a signed Debian or RPM repository.
 Choose the reviewed current tip of main whose three [version pins](../apps/channel/src/pins.ts)
 agree. A maintainer creates and pushes the matching stable source tag.
 Keep main at that commit until delivery completes.
-For example, for a reviewed commit pinned at 0.0.1, the commands would be
+For example, for a reviewed commit pinned at 0.0.2, the commands would be
 
 ```sh
-git tag -a v0.0.1 <reviewed-commit> -m 'Tend 0.0.1'
-git push origin refs/tags/v0.0.1
+git tag -a v0.0.2 <reviewed-commit> -m 'Tend 0.0.2'
+git push origin refs/tags/v0.0.2
 ```
 
 After the checks, CD notarizes the Mac app in signed Apple mode.
