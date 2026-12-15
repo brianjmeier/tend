@@ -4,7 +4,7 @@ export type Word = { readonly word: string; readonly says: string }
 export const WORDS: readonly Word[] = [
   {
     word: "Tend",
-    says: "The app where one person directs agents. Each agent is a Tendy. A Tendy and the Tendies it starts form a garden. The person follows their work and answers their questions on the garden's board.",
+    says: "The app where one person directs agents. Each agent is a Tendy. A garden is a Tendy and the Tendies under it. The person follows their work and answers their questions on the garden's board.",
   },
   {
     word: "Tendy",

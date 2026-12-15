@@ -69,8 +69,8 @@ export const reference = async (registry: Registry) => {
       <p>${marked(s.description)}</p>
       <p class="used-by">${escape(uses)}</p>
       <div class="cta-row">
-        <button type="button" class="cta" data-skill="../${s.path}" aria-label="Copy ${escape(label)}"><svg class="g"><use href="#g-copy"/></svg><span aria-live="polite">Copy skill</span></button>
-        <a class="cta" href="../${s.path}"><svg class="g"><use href="#g-code"/></svg>SKILL.md</a>
+        <button type="button" class="cta" data-skill="../${s.path}" aria-label="Copy skill for ${escape(label)}"><svg class="g"><use href="#g-copy"/></svg><span aria-live="polite">Copy skill</span></button>
+        <a class="cta" href="../${s.path}" aria-label="SKILL.md for ${escape(label)}"><svg class="g"><use href="#g-code"/></svg>SKILL.md</a>
       </div>
       <details><summary>Read instructions</summary><pre>${escape(files.get(s.path)!)}</pre></details>
     </article>`

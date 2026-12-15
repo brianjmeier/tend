@@ -30,6 +30,7 @@ const TEXTS = [...WORDS.map((one) => one.says), garden.tools.about.says, PROCEDU
 describe("the texts a Tendy reads about Tend", () => {
   test("a Tendy can explain what Tend is and how the person finds a pending question", () => {
     expect(WORDS.find(({ word }) => word === "Tend")!.says).toContain("directs agents")
+    expect(WORDS.find(({ word }) => word === "Tend")!.says).toContain("Tendies under it")
     expect(WORDS.find(({ word }) => word === "ask")!.says).toContain("press `T`")
   })
 

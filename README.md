@@ -24,12 +24,14 @@ Lily drew both paths. The function retries once. If the server responds
 with another 429, the caller gets that response.
 
 <details>
-<summary>See Lily’s diagram and the six lines of code</summary>
+<summary>See Lily’s diagram and the sample function</summary>
 
 ```js
 async function load(url) {
-  const first = await fetch(url)
-  if (first.status !== 429) return first
+  const first =
+    await fetch(url)
+  if (first.status !== 429)
+    return first
   await sleep(1000)
   return fetch(url)
 }
@@ -41,7 +43,8 @@ async function load(url) {
 
 ## How does Tend work?
 
-Ask any agent in Tend. We call them **Tendies**. Here’s what we asked Lily.
+Ask a **Tendy**. That’s what we call each agent in Tend. We asked Lily
+for an example.
 
 > What’s a listener in Tend? Show me on the board with a simple example.
 
@@ -86,8 +89,7 @@ without a daemon or an agent account.
 
 1. On [first run](https://tend.brianmeier.dev/docs/install.html#first-run),
    choose an agent program for **Home**, your garden of gardens.
-   Tend looks for **Claude Code**,
-   **Pi**, and **OpenCode** on your computer.
+   Tend looks for **Claude Code**, **Pi**, and **OpenCode** on your computer.
 2. Tell Home’s agent, the **Gardener**, what you need. You can also
    choose **New Tendy** to pick a role and start an agent yourself.
 3. Open a Tendy’s board to see its work or leave a comment. Press
@@ -97,7 +99,7 @@ without a daemon or an agent account.
 
 ### Board
 
-A Tendy and the Tendies it starts form a **garden**. Each garden has a
+A **garden** is a Tendy and the Tendies under it. Each garden has a
 [board](https://tend.brianmeier.dev/docs/board.html) where agents show
 their work. Comment on a diagram to ask about a specific step. The
 comment goes to the agent that drew it.

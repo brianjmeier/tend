@@ -20,7 +20,7 @@ test("the glossary and machine-readable reference give the full answer to every 
   const glossary = page("words")
   for (const code of glossary.querySelectorAll("dd code")) code.replaceWith("`" + code.textContent + "`")
   const entries = [...glossary.querySelectorAll("dt")].map(term => ({ word: term.textContent, says: term.nextElementSibling!.textContent }))
-  expect(entries).toEqual(WORDS)
+  expect(entries).toEqual([...WORDS])
   expect(JSON.parse(files.get("library.json")!).words).toEqual(WORDS)
   expect(glossary.getElementById("person-s-folder")?.textContent).toBe("person's folder")
 })
@@ -38,8 +38,11 @@ test("each role links to the same skill files it receives, with separate role in
   const paths = [...files.keys()].filter(path => path.endsWith("/SKILL.md"))
   expect(paths.length).toBeGreaterThan(0)
   for (const path of paths) {
-    expect(index.querySelector(`a[href="../${path}"]`)).not.toBeNull()
-    expect(index.querySelector(`[data-skill="../${path}"]`)?.closest("article")?.querySelector("pre")?.textContent).toBe(files.get(path))
+    const copy = index.querySelector(`[data-skill="../${path}"]`)!
+    const link = index.querySelector(`a[href="../${path}"]`)!
+    expect(copy.getAttribute("aria-label")).toStartWith("Copy skill")
+    expect(link.getAttribute("aria-label")).toStartWith("SKILL.md")
+    expect(copy.closest("article")?.querySelector("pre")?.textContent).toBe(files.get(path))
     expect(files.get("llms.txt")).toContain(path)
   }
   expect(page("toolkits").getElementById("shipped-list")!.textContent).toContain("computer")
