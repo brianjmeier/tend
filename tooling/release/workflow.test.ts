@@ -135,7 +135,7 @@ test("the hosted upgrade checks exercise personal edits and exact release inputs
   expect(driver).toContain("edited = edit_toolkit(")
   expect(driver).toContain("require_edited_toolkit(edited,")
   expect(await script("desktop-package.sh")).toContain("https://github.com/$DISTRIBUTION/releases/latest/download/latest.json")
-  expect(await script("remote-upgrade.sh")).toContain("personal_upgrade.py")
+  expect(await script("remote-upgrade.sh")).toContain("tooling/release/desktop-upgrade.py")
 })
 
 test("before accepting a candidate, launch it and prove it can itself install the next patch", async () => {
@@ -170,4 +170,49 @@ test("each Apple family gets a separate runner and both must pass before any rel
   expect(upgrade.if).toBeUndefined()
   expect(apple.steps!.filter(step => step.run?.includes("ios-unsigned.sh")).map(step => step.if)).toEqual(["matrix.family == 'iPhone'"])
   expect(apple.steps!.find(step => step.uses?.includes("actions/upload-artifact"))?.if).toContain("matrix.family == 'iPhone'")
+})
+
+test("only release staging and promotion can write the source repository's releases", () => {
+  const writes = Object.entries(jobs).filter(([, job]) => (job.permissions as { contents?: string } | undefined)?.contents === "write")
+  expect(writes.map(([name]) => name)).toEqual(["draft", "publish"])
+  for (const [, job] of writes) {
+    expect(job.environment).toBe("release")
+    expect(job.if).toContain("github.event_name == 'workflow_run'")
+    expect(job.if).toContain("needs.plan.outputs.release == 'true'")
+    expect(job.permissions).toEqual({ contents: "write", actions: "read" })
+    const token = job.steps!.find(step => step.env?.GH_TOKEN)?.env?.GH_TOKEN
+    expect(token).toBe("${{ env.DISTRIBUTION == github.repository && github.token || secrets.TEND_RELEASE_TOKEN }}")
+  }
+  expect(runs("draft")).toContain("--verify-tag")
+})
+
+test("signed upgrades run on fresh native runners and exercise real SSH without long-lived host keys", async () => {
+  const remote = jobs.remote!
+  expect(remote.strategy?.matrix.include).toEqual([
+    { target: "macos-arm64", runner: "macos-15" },
+    { target: "linux-x64", runner: "ubuntu-24.04" },
+    { target: "linux-arm64", runner: "ubuntu-24.04-arm" },
+  ])
+  expect(remote["runs-on"]).toBe("${{ matrix.runner }}")
+  expect(JSON.stringify(remote)).not.toMatch(/secrets\.|TEND_UPGRADE_|REMOTE_HOST/)
+  const preflight = "bash tooling/release/hosted-linux.sh"
+  expect(runs("package")).toContain(preflight)
+  expect(runs("remote")).toContain(preflight)
+  const script = await Bun.file(import.meta.dir + "/remote-upgrade.sh").text()
+  expect(script).toContain("RUNNER_ENVIRONMENT")
+  expect(script).toContain("desktop.ts verify")
+  expect(script).toContain("linked-upgrade.ts")
+  expect(script).toContain("--transport ssh")
+  expect(script).not.toMatch(/ssh_remote|REMOTE_KEY|REMOTE_HOST/)
+  const setup = await Bun.file(import.meta.dir + "/hosted-linux.sh").text()
+  expect(setup).toContain("systemctl start")
+  expect(setup).toContain("systemd-run --user")
+  expect(setup.indexOf("RUNNER_ENVIRONMENT")).toBeLessThan(setup.indexOf("sudo"))
+  for (const file of ["hosted-linux.sh", "remote-upgrade.sh"]) {
+    const result = Bun.spawnSync(["bash", "tooling/release/" + file], {
+      cwd: root, env: { PATH: "/bin:/usr/bin", GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "self-hosted" },
+    })
+    expect(result.exitCode).not.toBe(0)
+    expect(result.stderr.toString()).toContain("GitHub-hosted")
+  }
 })

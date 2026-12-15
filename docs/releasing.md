@@ -23,7 +23,7 @@ fails. Every build and artifact transfer takes place in the trusted run.
 | Linked Mac and Linux | Start the old Home and link an isolated account through a temporary loopback SSH server. Start a Tendy there. Upgrade Home, check that Tend replaced the peer daemon and archive and retired the old process, then read the old conversation and get a new reply. |
 | Android | On a fresh API 35 emulator, install and launch the old APK, verify the pairing page, update in place and launch again. Check both APKs, signer, installed bytes, version codes, first installation time, app user and saved data. |
 | iPhone and iPad | Build simulator apps from the two revisions. Each family runs on its own machine. Pair the original app with a temporary Home and open its board. Upgrade in place, authenticate the saved device without a new pairing code and render the replacement board twice. Check bundle identity, exact build number, version and data container. Both jobs must pass. Only signed Apple delivery uploads to TestFlight. |
-| Release only | Repeat the desktop and linked checks over pinned SSH on each remote host with the final signed downloads, the real manifest and the old trusted key. Update the Android emulator with the signed APK that will ship. The full source CI suite must pass too. |
+| Release only | Repeat the desktop and linked checks on fresh GitHub-hosted runners, using temporary loopback SSH for linked machines, with the final signed downloads, the real manifest and the old trusted key. Update the Android emulator with the signed APK that will ship. The full source CI suite must pass too. |
 
 The baseline is the latest stable release in the public downloads repository.
 The manifest must name the same version and source commit as its source tag.
@@ -90,7 +90,7 @@ TestFlight. Apple has not notarized that Mac app and Gatekeeper can stop it
 from opening. The release notes must say so. All three desktop archives
 still require verified production updater signatures, and the Android APK
 requires its normal release key. The five protected environments for
-release, Android and the three remote upgrade hosts remain mandatory.
+release, Android and the three signed upgrade jobs remain mandatory.
 
 With `signed`, signing, notarization and TestFlight must all pass.
 Apple Developer enrollment alone does not select this mode or populate the
@@ -136,9 +136,10 @@ before moving to signed builds.
    Use a notarization-only credential with no TestFlight upload rights.
    Set distinct repository variables `NOTARY_API_KEY_ID` and
    `TESTFLIGHT_API_KEY_ID`. Set `NOTARY_API_ISSUER` and the PEM secret
-   `NOTARY_API_PRIVATE_KEY` in `release`. In either mode give
-   `TEND_RELEASE_TOKEN` contents
-   write access only to the downloads repository. Back up signing keys securely.
+   `NOTARY_API_PRIVATE_KEY` in `release`. When source and downloads share one repository, only the draft and
+   promotion jobs have `contents: write`. They use the job token and require
+   the tag to exist. A separate downloads repository requires a
+   `TEND_RELEASE_TOKEN` secret with contents write access only there. Back up signing keys securely.
 4. Configure [phone signing and TestFlight](phone-betas.md) in
    `phone-android` and, for signed Apple delivery, `phone-ios` and
    `deliver-ios`. The phone build number
@@ -147,24 +148,15 @@ before moving to signed builds.
    fixture and leaves the first public build (2001) above the development
    rehearsals (1077 and 1078). Keep a single signing identity for each
    platform and verify that the code exceeds all prior distributed builds.
-5. Create `upgrade-macos-arm64`, `upgrade-linux-x64` and
-   `upgrade-linux-arm64`. In each, set `TEND_UPGRADE_HOST` to
-   `user@host` on port 22 and `TEND_UPGRADE_KNOWN_HOSTS` to the verified
-   OpenSSH host key line. Put the dedicated private key in
-   `TEND_UPGRADE_KEY`. Missing hosts or mismatched keys fail the release.
-
-Use dedicated, disposable, non-root accounts with no real Tend profile.
-Allow SSH from the hosted runners and execution in /tmp. The non-interactive
-PATH needs Bun 1.4.5, Git, Python 3, OpenSSH client and server, tar, gzip
-and standard Unix utilities. The Mac needs a logged-in GUI session able
-to open windows. Linux needs the Tend GTK/WebKit runtime, Xvfb, xauth
-and dbus-run-session. The Linux account needs a running systemd user
-manager with a user bus at `$XDG_RUNTIME_DIR/bus`, a mounted `/proc`,
-`systemd-run` and `systemctl`. The check creates a uniquely named
-transient service for the temporary app and verifies one automatic restart.
-Each host runs both desktop versions and both sides
-of its own linked-machine check. The remote account and runners do not
-receive the release signing keys.
+5. Restrict `upgrade-macos-arm64`, `upgrade-linux-x64` and
+   `upgrade-linux-arm64` to main. These environments require no secrets.
+   Each signed upgrade uses a new hosted runner of the target architecture.
+   It checks the archive signature, checksum, prior trust root and release
+   manifest before running the actual update against a disposable profile.
+   Linux checks exactly one automatic restart under the runner's systemd
+   user manager. The linked check runs a temporary SSH server on loopback
+   and verifies the peer upgrade in a separate home. No persistent host,
+   external SSH key or personal machine participates.
 
 ## Confirm the artifact handoff
 

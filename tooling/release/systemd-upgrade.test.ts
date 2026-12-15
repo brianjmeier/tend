@@ -88,5 +88,5 @@ test("only the Linux remote requires the user manager and keeps the signed rehea
   const remote = await Bun.file(import.meta.dir + "/remote-upgrade.sh").text()
   expect(remote).toContain('xvfb-run -a "${runner[@]}" --systemd')
   expect(remote).not.toContain("dbus-run-session")
-  expect(remote).toContain("desktop-upgrade.py personal_upgrade.py")
+  expect(remote).toContain("tooling/release/desktop-upgrade.py")
 })
