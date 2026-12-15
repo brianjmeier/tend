@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { useLayoutEffect, useReducer, useRef, useState, type RefObject } from "react"
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
-import { stepsAt } from "../../../../../../packages/view/src/fill"
+import { placementOf } from "../../../../../../packages/view/src/fill"
 import type { Tendy, TendyRowView } from "../../../../../../packages/view/src/index"
 import { useTimers } from "../../../kit/timers"
 import type { Folds } from "../../listing"
@@ -10,31 +10,24 @@ import { treeLines, type ListedLine, type SiblingOrder } from "../../region-kind
 const MINUTE = 60_000
 
 type TreeRoot = RefObject<HTMLDivElement | null>
+type Calls = ReadonlyMap<TendyId, ReadonlySet<TendyId>>
 
-const useBusy = (root: TreeRoot): boolean => {
+const usePointed = (root: TreeRoot): boolean => {
   const [pointed, point] = useState(true)
-  const [focused, focus] = useState(false)
   useLayoutEffect(() => {
     const side = root.current?.closest("nav") ?? root.current
     if (side === null) return
     const enter = () => point(true)
     const leave = () => point(false)
-    const inside = () => focus(true)
-    const outside = (event: FocusEvent) => focus(event.relatedTarget instanceof Node && side.contains(event.relatedTarget))
     point(side.matches(":hover"))
-    focus(side.contains(side.ownerDocument.activeElement))
     side.addEventListener("pointerenter", enter)
     side.addEventListener("pointerleave", leave)
-    side.addEventListener("focusin", inside)
-    side.addEventListener("focusout", outside)
     return () => {
       side.removeEventListener("pointerenter", enter)
       side.removeEventListener("pointerleave", leave)
-      side.removeEventListener("focusin", inside)
-      side.removeEventListener("focusout", outside)
     }
   }, [root])
-  return pointed || focused
+  return pointed
 }
 
 const positions = (root: HTMLElement) => new Map([...root.querySelectorAll<HTMLElement>("[data-garden]")].map((row) => [row, row.getBoundingClientRect().top]))
@@ -47,39 +40,57 @@ const glide = (root: HTMLElement, before: ReadonlyMap<HTMLElement, number>) => {
   }
 }
 
-const floated = (siblings: readonly ListedLine[], up: ReadonlySet<TendyId>, pinned: ReadonlySet<TendyId>) => {
-  const free = siblings.filter(({ row }) => !pinned.has(row.id))
-  free.sort((a, b) => Number(up.has(b.row.id)) - Number(up.has(a.row.id)))
+const floated = (ids: readonly TendyId[], up: ReadonlySet<TendyId> | undefined, pinned: ReadonlySet<TendyId>): readonly TendyId[] => {
+  if (!up?.size) return ids
+  const free = ids.filter((id) => !pinned.has(id))
+  free.sort((a, b) => Number(up.has(b)) - Number(up.has(a)))
   let next = 0
-  return siblings.map((line) => (pinned.has(line.row.id) ? line : free[next++]!))
+  return ids.map((id) => (pinned.has(id) ? id : free[next++]!))
 }
 
-const menuAt = (line: ListedLine, at: number): ListedLine => {
-  const { row } = line
-  if (!row.moves.beside.length) return line
-  return { ...line, row: { ...row, moves: { ...row.moves, ...stepsAt(row.moves.beside, row.id, at) } } }
+const arranged = (siblings: readonly ListedLine[], up: ReadonlySet<TendyId> | undefined, pinned: ReadonlySet<TendyId>) => {
+  if (!up?.size) return siblings
+  const lines = new Map(siblings.map((line) => [line.row.id, line]))
+  const ids = [...lines.keys()]
+  const here = (id: TendyId) => lines.get(id)!.row.machine === null
+  const local = floated(ids.filter(here), up, pinned)
+  if (local.length === ids.length) return local.map((id) => lines.get(id)!)
+  // Other machines can float a caller here, but they cannot occupy one of our saved slots.
+  const remotePins = new Set(ids.filter((id) => !here(id) && pinned.has(id)))
+  let next = 0
+  return floated(ids, up, remotePins).map((id) => lines.get(here(id) ? local[next++]! : id)!)
 }
 
-export const useSidebarLines = (root: TreeRoot, gardens: readonly TendyRowView[], folds: Folds, tendies: readonly Tendy[], calling: ReadonlySet<TendyId>, held: boolean): readonly ListedLine[] => {
+export const useSidebarLines = (root: TreeRoot, gardens: readonly TendyRowView[], folds: Folds, tendies: readonly Tendy[], calling: ReadonlySet<TendyId>, held: boolean) => {
   const timers = useTimers()
-  const busy = useBusy(root)
-  const [up, setUp] = useState<ReadonlySet<TendyId>>(new Set())
+  const pointed = usePointed(root)
+  const [, checkFocus] = useReducer((n: number) => n + 1, 0)
+  const [raised, setRaised] = useState<Calls>(new Map())
   const next = useRef(0)
   const first = useRef<ReadonlyMap<HTMLElement, number> | null>(null)
   const pinned = new Set(tendies.filter((one) => one.sidebar.pinned).map((one) => one.id))
   const byNeed = new Set(tendies.filter((one) => one.sidebar.order === "needs").map((one) => one.id))
-  const wanted = new Set<TendyId>()
+  const wanted = new Map<TendyId, ReadonlySet<TendyId>>()
+  const place = (row: TendyRowView) => placementOf(row.moves.beside, row.id, (ids) => floated(ids, raised.get(row.moves.parent), pinned))
   let changed = false
   const order: SiblingOrder = (siblings) => {
-    if (siblings.length < 2 || (byNeed.size === 0 && up.size === 0)) return siblings
-    if (byNeed.has(siblings[0]!.row.moves.parent)) {
+    if (siblings.length < 2) return siblings
+    const parent = siblings[0]!.row.moves.parent
+    if (byNeed.has(parent)) {
+      const callers = new Set<TendyId>()
       for (const { row, hides } of siblings) {
-        if (calling.has(row.id) || hides.some((one) => calling.has(one.id))) wanted.add(row.id)
+        if (!pinned.has(row.id) && (calling.has(row.id) || hides.some((one) => calling.has(one.id)))) callers.add(row.id)
       }
+      if (callers.size) wanted.set(parent, callers)
     }
-    const shown = floated(siblings, up, pinned)
-    changed ||= floated(siblings, wanted, pinned).some((line, at) => line !== shown[at])
-    return shown.map(menuAt)
+    const shown = arranged(siblings, raised.get(parent), pinned)
+    changed ||= arranged(siblings, wanted.get(parent), pinned).some((line, at) => line !== shown[at])
+    if (!raised.has(parent)) return shown
+    return shown.map((line) => {
+      const { row } = line
+      const { up, down } = place(row)
+      return { ...line, row: { ...row, moves: { ...row.moves, up, down } } }
+    })
   }
   const lines = treeLines(gardens, 1, folds, calling, order)
   useLayoutEffect(() => {
@@ -89,16 +100,26 @@ export const useSidebarLines = (root: TreeRoot, gardens: readonly TendyRowView[]
       glide(tree, first.current)
       first.current = null
     }
-    if (!changed || busy || held) return
-    const place = () => {
-      first.current = positions(tree)
-      next.current = timers.now() + MINUTE
-      setUp(wanted)
-    }
+    if (!changed || pointed || held) return
     const remaining = next.current - timers.now()
-    if (remaining <= 0) return place()
-    const timer = timers.setTimeout(place, remaining)
-    return () => timers.clearTimeout(timer)
+    if (remaining > 0) {
+      const timer = timers.setTimeout(checkFocus, remaining)
+      return () => timers.clearTimeout(timer)
+    }
+    // A removed row may never blur. A portalled menu leaves only its trigger inside the sidebar.
+    const side = tree.closest("nav") ?? tree
+    if (side.contains(side.ownerDocument.activeElement) || side.querySelector("[data-popup-open]")) {
+      const menus = new MutationObserver(() => checkFocus())
+      menus.observe(side, { subtree: true, attributeFilter: ["data-popup-open"] })
+      side.addEventListener("focusout", checkFocus)
+      return () => {
+        side.removeEventListener("focusout", checkFocus)
+        menus.disconnect()
+      }
+    }
+    first.current = positions(tree)
+    next.current = timers.now() + MINUTE
+    setRaised(wanted)
   })
-  return lines
+  return { lines, place }
 }

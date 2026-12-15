@@ -235,8 +235,10 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const stays = (tendy: Tendy): boolean => yards.has(tendy.id) || snoozeOf(data, tendy.id) !== null
   const gardenNamed = (id: TendyId): string => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? id))
   const stepsOf = (tendy: Tendy): Pick<Moves, "up" | "down" | "beside"> => {
-    const beside = tendy.parent === null || home === null || tendy.machine !== home.machine || stays(tendy) ? [] : startedOf(tendy.parent).map((one) => one.id)
-    return stepsAt(beside, tendy.id, beside.indexOf(tendy.id))
+    if (tendy.parent === null || home === null || tendy.machine !== home.machine || stays(tendy)) return { beside: [], up: null, down: null }
+    const beside = startedOf(tendy.parent).filter((one) => one.machine === home.machine).map((one) => one.id)
+    const { up, down } = placementOf(beside, tendy.id, (ids) => ids)
+    return { beside, up, down }
   }
   const movingOf = (tendy: Tendy): string | null => {
     const move = data.moves.find((one) => one.tendy === tendy.id)
@@ -284,17 +286,22 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   return { home, homeId, byId, childrenOf, startedOf, backyardsOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowHeadOf, rowOf }
 }
 
-// The slot is the one the person sees. Its predecessor for garden.order is in the saved order.
-export const placeAt = (beside: readonly TendyId[], tendy: TendyId, from: number, to: number): After | null => {
-  if (from < 0 || to === from || to < 0 || to >= beside.length) return null
-  return to === 0 ? "first" : beside.filter((id) => id !== tendy)[to - 1]!
+export const placementOf = (beside: readonly TendyId[], tendy: TendyId, show: (ids: readonly TendyId[]) => readonly TendyId[]) => {
+  const shown = show(beside)
+  const at = shown.indexOf(tendy)
+  // Lifting the row can shift a pin. Find the target among the rows left behind,
+  // then insert the new pin in that slot of the saved order.
+  const rest = beside.filter((id) => id !== tendy)
+  const left = show(rest)
+  const edge = (target: TendyId | undefined, above: boolean): After | null => {
+    if (at < 0 || target === undefined || target === shown[at + (above ? 1 : -1)]) return null
+    const index = left.indexOf(target)
+    if (index < 0) return null
+    const slot = above ? index : index + 1
+    return slot === 0 ? "first" : rest[slot - 1]!
+  }
+  return { up: edge(shown[at - 1], true), down: edge(shown[at + 1], false), edge }
 }
-
-export const stepsAt = (beside: readonly TendyId[], tendy: TendyId, at: number): Pick<Moves, "up" | "down" | "beside"> => ({
-  beside,
-  up: placeAt(beside, tendy, at, at - 1),
-  down: placeAt(beside, tendy, at, at + 1),
-})
 
 export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "sprout"; readonly palette: Palette; readonly subject: Subject }
 

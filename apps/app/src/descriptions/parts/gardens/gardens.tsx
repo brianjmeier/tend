@@ -3,7 +3,7 @@ import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "rea
 
 import type { After, TendyId } from "../../../../../../packages/protocol/src/index"
 import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/gardens"
-import { gardenTreeOf, placeAt, type GardenTree } from "../../../../../../packages/view/src/fill"
+import { gardenTreeOf, type GardenTree } from "../../../../../../packages/view/src/fill"
 import { activityOf, listedAt, type Choice, type MoveAsked, type Palette, type TendyRowView } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import { navGround, navRowClass } from "../../../kit/primitives"
@@ -97,17 +97,14 @@ const orderLine = (rows: readonly Measured[], under: Measured, above: boolean): 
   return { left: under.left + under.indent, top: edge, width: under.width - under.indent }
 }
 
-const dropAt = (at: Point, rows: readonly Measured[], row: TendyRowView): Drop | null => {
+const dropAt = (at: Point, rows: readonly Measured[], row: TendyRowView, edge: (target: TendyId, above: boolean) => After | null): Drop | null => {
   const beside = row.moves.beside
   const under = rows.find((one) => at.y >= one.top && at.y < one.top + one.height)
   if (under === undefined || under.id === row.id) return null
   const part = (at.y - under.top) / under.height
   if ((part < EDGE || part > 1 - EDGE) && beside.includes(under.id)) {
     const above = part < EDGE
-    const siblings = rows.filter((one) => beside.includes(one.id))
-    const from = siblings.findIndex((one) => one.id === row.id)
-    const edge = siblings.indexOf(under) + (above ? 0 : 1)
-    const after = placeAt(beside, row.id, from, from < edge ? edge - 1 : edge)
+    const after = edge(under.id, above)
     return after === null ? null : { kind: "order", after, line: orderLine(rows, under, above) }
   }
   if (row.snooze.kind === "snoozable" && row.snooze.backyard === under.id) return { kind: "snooze", backyard: under.id }
@@ -293,8 +290,8 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
     if (row) scroll.reveal(row, "nearest")
   }, [listed, scroll])
   const [asking, setAsking] = useState<Asking | null>(null)
-  const drag = usePointerDrag<TendyRowView, Drop>({
-    targetAt: (at, row) => dropAt(at, measured(root.current), row),
+  const drag: PointerDrag<TendyRowView, Drop> = usePointerDrag<TendyRowView, Drop>({
+    targetAt: (at, row) => dropAt(at, measured(root.current), row, place(row).edge),
     same: sameDrop,
     onDrop: (row, drop) => {
       if (drop?.kind === "order") void live.act({ kind: "order", tendy: row.id, after: drop.after })
@@ -303,7 +300,7 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
       if (drop?.kind === "snooze") setAsking({ kind: "snooze", row })
     },
   })
-  const gardens = useSidebarLines(root, tree.gardens, folds, live.data.tendies, calling, drag.held !== null || asking !== null)
+  const { lines: gardens, place } = useSidebarLines(root, tree.gardens, folds, live.data.tendies, calling, drag.held !== null || asking !== null)
   const lines = [homeLine(tree), ...gardens, ...treeLines(tree.backyards, 1, folds, calling, (rows) => rows)]
   const stop = [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id
   const answered = (words: string) => {

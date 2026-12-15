@@ -5,8 +5,8 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { AskId, orderRefusal, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
 import { backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../../../packages/view/src/fake"
-import { GARDEN_IN_VIEW } from "../../live"
 import { withPlacing } from "../../../shell/ordering"
+import { GARDEN_IN_VIEW } from "../../live"
 import { portsFor, UNSCRIPTED, drawnWith, windowFactsOn } from "../../../../test-support/descriptions/ports"
 import { windowOf } from "../../window"
 import { drawnLive, drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
@@ -109,8 +109,7 @@ test("a folded row floats for the call it hides; opening it lets the row sink at
 
 test("the floated first row offers only Move down, to the second saved slot", async () => {
   const { view, seen } = drawnLive(GARDENS, byNeed("t-reed"))
-  const first = tree(view).getByRole("treeitem", { name: /^Thistle/ })
-  await act(async () => openMenu(within(first).getByRole("button", { name: /^More: / })))
+  await more(view, /^Thistle/)
   expect(view.queryByRole("menuitem", { name: "Move up" })).toBeNull()
   await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Move down" })))
   expect(seen.acts).toEqual([{ kind: "order", tendy: at("t-reed"), after: at("t-tidal-wren") }])
@@ -374,20 +373,26 @@ const answered = async (view: View, title: string, words: string, verb: string) 
   })
 }
 
-const more = async (view: View, name: RegExp) => {
+const more = async (view: View, name: RegExp | string) => {
   const row = tree(view).getByRole("treeitem", { name })
   await act(async () => openMenu(within(row).getByRole("button", { name: /^More: / })))
+}
+
+const moveDown = async (view: View, name: RegExp) => {
+  await more(view, name)
+  await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Move down" })))
 }
 
 const placing = (data: ReturnType<typeof fixture>) => {
   const { view, seen, movedTo } = drawnLive(GARDENS, data)
   const redraw = () => {
-    const actions = seen.acts.flatMap((one) => ("kind" in one && one.kind === "order" ? [{ ...one, landed: true }] : []))
-    expect(actions).toHaveLength(1)
-    const { tendy, after } = actions[0]!
+    expect(seen.acts).toHaveLength(1)
+    const action = seen.acts[0]!
+    if (!("kind" in action) || action.kind !== "order") throw new Error("Expected a placement")
+    const { tendy, after } = action
     const onRoster = (id: TendyId) => data.tendies.find((one) => one.id === id)!
     expect(orderRefusal(onRoster(tendy), after === "first" ? "first" : onRoster(after), data.tendies.find((one) => one.parent === null)!.machine)).toBeNull()
-    const settled = withPlacing(data, actions)
+    const settled = withPlacing(data, [{ tendy, after, landed: true }])
     movedTo(settled, FIXTURE_NOW)
     return order(view)
   }
@@ -406,22 +411,15 @@ for (const move of ["drag", "menu"]) {
     const { view, redraw } = placing({ ...data, tendies: data.tendies.map((one) => one.id === "t-quiet-heron" ? { ...one, sidebar: { ...one.sidebar, pinned: true } } : one) })
     expect(order(view).slice(2, 6)).toEqual(["t-reed", "t-quiet-heron", "t-tidal-wren", "t-dusk-otter"])
     if (move === "drag") await dragged(view, /^Thistle/, /^Rowan/, BOTTOM)
-    else {
-      await more(view, /^Thistle/)
-      await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Move down" })))
-    }
-    const after = redraw()
-    expect(after.indexOf("t-reed")).toBe(after.indexOf("t-quiet-heron") + 1)
+    else await moveDown(view, /^Thistle/)
+    expect(redraw().slice(2, 6)).toEqual(["t-tidal-wren", "t-quiet-heron", "t-reed", "t-dusk-otter"])
   })
 
   test(`${move}: a remote caller floats without becoming a local placement's predecessor`, async () => {
     const data = byNeed("t-reed")
     const { view, redraw } = placing({ ...data, tendies: data.tendies.map((one) => one.id === "t-reed" ? { ...one, machine: "devbox" } : one) })
     if (move === "drag") await dragged(view, /^Rowan/, /^Willow/, BOTTOM)
-    else {
-      await more(view, /^Rowan/)
-      await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Move down" })))
-    }
+    else await moveDown(view, /^Rowan/)
     expect(redraw().slice(2, 6)).toEqual(["t-reed", "t-tidal-wren", "t-dusk-otter", "t-quiet-heron"])
     await more(view, /^Rowan/)
     expect(view.queryByRole("menuitem", { name: "Move down" })).toBeNull()
@@ -432,7 +430,7 @@ test("a remote sibling is not a drop target for a local placement", async () => 
   const data = byNeed("t-reed")
   const { view, seen } = drawnLive(GARDENS, { ...data, tendies: data.tendies.map((one) => one.id === "t-reed" ? { ...one, machine: "devbox" } : one) })
   await dragged(view, /^Willow/, /^Thistle/, TOP)
-  expect(seen.acts).toEqual([])
+  expect([seen.acts, view.queryByRole("alertdialog")]).toEqual([[], null])
 })
 
 test("a row's open menu holds the order and the focused action until the menu closes", async () => {
@@ -442,9 +440,11 @@ test("a row's open menu holds the order and the focused action until the menu cl
   act(() => up.focus())
   movedTo(byNeed("t-reed"), FIXTURE_NOW)
   expect([order(view), document.activeElement?.textContent]).toEqual([placed, "Move up"])
+  movedTo(byNeed("t-fern"), FIXTURE_NOW)
+  expect(order(view)).toEqual(placed)
   await act(async () => fireEvent.keyDown(up, { key: "Escape" }))
   await act(async () => (document.activeElement as HTMLElement).blur())
-  expect(order(view)[2]).toBe("t-reed")
+  expect(order(view)[1]).toBe("t-fern")
 })
 
 test("removing a focused row releases the order even when the browser sends no blur", () => {
@@ -535,13 +535,10 @@ test("a drag is never a press: the row dropped is not opened", async () => {
 
 test("Move up and Move down in a row's menu place it among the rows beside it, and the first offers no Move up", async () => {
   const { view, seen } = drawnLive(GARDENS, fixture())
-  const menu = async (name: RegExp | string) => {
-    await act(async () => openMenu(within(tree(view).getByRole("treeitem", { name })).getByRole("button", { name: /^More: / })))
-    return view.getAllByRole("menuitem").map((one) => one.textContent)
-  }
-  expect(await menu("Moss")).not.toContain("Move up")
+  await more(view, "Moss")
+  expect(view.queryByRole("menuitem", { name: "Move up" })).toBeNull()
   await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Move down" })))
-  await menu(/^Willow/)
+  await more(view, /^Willow/)
   await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Move up" })))
   expect(seen.acts).toEqual([
     { kind: "order", tendy: at("t-moss"), after: at("t-fern") },
