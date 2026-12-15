@@ -11,11 +11,16 @@ const read = async (name: string) => z.looseObject({ on: z.looseObject({ workflo
 const update = await read("update")
 const phones = await read("phone-beta")
 
-test("only the signing jobs' final uploads supply artifact IDs to the release", () => {
+test("only the designated signed APK, IPA and desktop uploads supply artifact IDs to the release", () => {
   for (const [platform, output] of [["android", "apk"], ["ios", "ipa"]] as const) {
     const producer = "phone-" + platform
     const signed = job.parse(phones.jobs[producer])
-    expect(signed.steps.at(-1)).toMatchObject({ id: "signed", uses: expect.stringMatching(/^actions\/upload-artifact@/) })
+    const selected = signed.steps.filter(step => step.id === "signed")
+    expect(selected).toHaveLength(1)
+    expect(selected[0]).toMatchObject({
+      uses: expect.stringMatching(/^actions\/upload-artifact@/),
+      with: { path: "${{ runner.temp }}/" + producer + "/" },
+    })
     expect(signed.outputs?.artifact).toBe("${{ steps.signed.outputs.artifact-id }}")
     expect(phones.on.workflow_call?.outputs?.[output]?.value).toBe("${{ jobs." + producer + ".outputs.artifact }}")
   }

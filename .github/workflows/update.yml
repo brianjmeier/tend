@@ -201,6 +201,8 @@ jobs:
           rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
           bash tooling/release/prepare-source.sh
           BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/android-upgrade.sh rehearse
+      - name: Validate the candidate Google Play bundle without signing or uploading it
+        run: bash tooling/release/verify-aab.sh
 
       - id: fingerprint
         if: needs.plan.outputs.release == 'true' && needs.plan.outputs.published == 'false'

@@ -48,6 +48,8 @@ const said = (stdout: string, code: number, stderr: string): Output => ({ exit: 
 
 const RELEASE_OUTPUTS = `${REPO}/${ANDROID_GENERATED}/app/build/outputs/apk/universal/release`
 const RELEASE_APK = `${RELEASE_OUTPUTS}/app-universal-release-unsigned.apk`
+const RELEASE_BUNDLE = `${REPO}/${ANDROID_GENERATED}/app/build/outputs/bundle/universalRelease/app-universal-release.aab`
+const AAB = `${REPO}/.cache/tend/phone/android/unsigned.aab`
 const RELEASE_METADATA = `${RELEASE_OUTPUTS}/output-metadata.json`
 const UNSIGNED = `${REPO}/.cache/tend/phone/android/unsigned.apk`
 const ICONS = `${REPO}/.cache/phone/android-icons`
@@ -70,6 +72,7 @@ type Bench = {
   readonly manifest?: string
   readonly gradle?: string
   readonly writeApk?: boolean
+  readonly writeBundle?: boolean
   readonly metadata?: string
 }
 
@@ -121,6 +124,7 @@ const benched = async (options?: Bench) => {
       if (options?.failBuild) return said("", 1, "gradle failed")
       const release = !cmd.args.includes("--debug")
       if (options?.writeApk ?? true) await write(release ? RELEASE_APK : APK, release ? "release-apk-bytes" : "apk-bytes")
+      if (release && (options?.writeBundle ?? true)) await write(RELEASE_BUNDLE, "bundle-bytes")
       const asked = release ? (JSON.parse(cmd.args[cmd.args.indexOf("--config") + 1]!) as { readonly bundle: { readonly android: { readonly versionCode: number } } }) : null
       if (asked !== null) await write(RELEASE_METADATA, options?.metadata ?? metadataOf({ versionCode: asked.bundle.android.versionCode }))
       return said("Built APK", 0, "")
@@ -203,24 +207,33 @@ const secretsHandedOn = (ran: readonly Command[]): readonly string[] => ran.flat
 describe("building the unsigned Android release APK for a beta", () => {
   const CONFIG = JSON.stringify({ version: VERSION_PIN, bundle: { android: { versionCode: 42 } } })
 
-  test("builds every Android target in release with the caller's version code and the pinned version name, and leaves one unsigned universal APK under .cache", async () => {
+  test("a stale AAB cannot stand in for a missing Play bundle", async () => {
+    const { bench, world } = await benched({ writeBundle: false })
+    for (const path of [RELEASE_BUNDLE, AAB]) await bench.files.writeAtomic(path, new TextEncoder().encode("old"))
+    const built = await buildAndroidRelease(world, { repo: REPO, node: NODE, versionCode: "42" })
+    expect(built.kind).toBe("refused")
+    expect((await bench.files.kind(AAB)).kind).toBe("missing")
+  })
+
+  test("builds every Android target in release with the caller's version code and the pinned version name, and leaves a universal APK and Play bundle under .cache", async () => {
     const { bench, world, ran } = await benched()
     const built = await buildAndroidRelease(world, { repo: REPO, node: NODE, versionCode: "42" })
-    expect(built).toEqual({ kind: "built", apk: UNSIGNED, versionCode: 42, versionName: VERSION_PIN })
+    expect(built).toEqual({ kind: "built", apk: UNSIGNED, bundle: AAB, versionCode: 42, versionName: VERSION_PIN })
     expect(ran.map((cmd) => [cmd.program, ...cmd.args])).toEqual([
       [NODE, CLI, "android", "init", "--ci"],
       [NODE, CLI, "icon", `${SHELL}/icons/phone.json`, "--output", ICONS],
-      [NODE, CLI, "android", "build", "--apk", "--ci", "--config", CONFIG],
+      [NODE, CLI, "android", "build", "--apk", "--aab", "--ci", "--config", CONFIG],
     ])
     expect([
       await read(bench, UNSIGNED),
+      await read(bench, AAB),
       await read(bench, `${RES}/mipmap-hdpi/ic_launcher.png`),
       await read(bench, `${RES}/mipmap-hdpi/ic_launcher_foreground.png`),
       await read(bench, `${RES}/values/ic_launcher_background.xml`),
       (await bench.files.kind(`${RES}/AppIcon-512@2x.png`)).kind,
       manifestRefusals(await read(bench, `${REPO}/${ANDROID_MANIFEST}`)),
       secretsHandedOn(ran),
-    ]).toEqual(["release-apk-bytes", "Tendy", "Tendy with space for the launcher mask", "<resources />", "missing", [], []])
+    ]).toEqual(["release-apk-bytes", "bundle-bytes", "Tendy", "Tendy with space for the launcher mask", "<resources />", "missing", [], []])
   })
 
   test("refuses a version code that is not a whole number from 1 to 2100000000 before running anything, and removes an earlier unsigned APK", async () => {

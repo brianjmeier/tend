@@ -5,7 +5,7 @@ import { z } from "zod"
 const workflows = resolve(import.meta.dir, "../../.github/workflows")
 const source = await Bun.file(`${workflows}/phone-beta.yml`).text()
 const siblings = (await Promise.all(["ci.yml", "update.yml"].map((name) => Bun.file(`${workflows}/${name}`).text()))).join("\n")
-const step = z.looseObject({ id: z.string().optional(), uses: z.string().optional(), run: z.string().optional(), env: z.record(z.string(), z.string()).optional() })
+const step = z.looseObject({ id: z.string().optional(), with: z.record(z.string(), z.unknown()).optional(), uses: z.string().optional(), run: z.string().optional(), env: z.record(z.string(), z.string()).optional() })
 type Step = z.infer<typeof step>
 const job = z.looseObject({ needs: z.string().optional(), if: z.string().optional(), "runs-on": z.string().optional(), environment: z.string().optional(), uses: z.string().optional(), steps: z.array(step).optional() })
 const workflow = z.object({
@@ -89,9 +89,9 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     expect(conditions.filter((line) => !/\|\| exit 1$/.test(line))).toEqual([])
   })
 
-  test("betas stay private artifacts that expire, and the Mac's feed is untouched", () => {
+  test("betas stay in short-lived artifacts, and the Mac's feed is untouched", () => {
     const uploads = Object.keys(jobs).flatMap((name) => stepsOf(name).filter((one) => one.uses?.startsWith("actions/upload-artifact@")))
-    expect(uploads.length).toBe(3)
+    expect(uploads.length).toBe(4)
     for (const one of uploads) expect(Number(z.object({ "retention-days": z.number() }).loose().parse(one.with)["retention-days"])).toBeLessThanOrEqual(7)
     expect(source).not.toMatch(/gh release|latest\.json|release-main|tend-release|TEND_RELEASE|testflight|altool|upload-app|GH_TOKEN/i)
   })
@@ -133,4 +133,24 @@ test("the iOS runner has Tauri's tools before it starts the disposable simulator
   const wrapper = await Bun.file(resolve(import.meta.dir, "ios-upgrade.sh")).text()
   expect(wrapper.indexOf("build_mask=$(umask)")).toBeLessThan(wrapper.indexOf('source "$here/mobile-upgrade.sh"'))
   expect(wrapper).toContain('umask "$build_mask"')
+})
+
+test("the Play bundle is verified before the keys are used and kept separate from direct updates", async () => {
+  const step = stepsOf("phone-android")
+  const check = step.findIndex(ran("verify-aab.sh"))
+  expect(check).toBeGreaterThan(-1)
+  expect(check).toBeLessThan(step.findIndex(one => one.id === "sign"))
+  expect(step[check]!.run).toContain('$BUNDLE_DIGEST')
+  expect(step[check]!.run).toContain("shasum -a 256 -c")
+  expect(source).toContain("needs.android.outputs.bundle_digest")
+  expect(source).toContain("TEND_SIGN_PLAY_BUNDLE: 'true'")
+  const uploads = step.filter(one => one.uses?.startsWith("actions/upload-artifact@"))
+  expect(uploads.map(one => one.with?.path)).toEqual(["${{ runner.temp }}/phone-android/", "${{ runner.temp }}/play-bundle/"])
+  const sign = await Bun.file(resolve(import.meta.dir, "android-sign.sh")).text()
+  expect(sign).toContain("jarsigner -verify -strict")
+  expect(sign).toContain("jarsigner -sigfile TEND")
+  expect(sign).toContain("-keypass:env ANDROID_KEY_PASSWORD")
+  expect(sign).toContain("Tend-$BUILD_NUMBER.aab")
+  expect(siblings).toContain("bash tooling/release/verify-aab.sh")
+  expect(siblings).not.toContain(".aab")
 })

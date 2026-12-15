@@ -133,7 +133,10 @@ before moving to signed builds.
    For signed Apple delivery, in `release` set `APPLE_SIGNING_IDENTITY` to the full Developer ID
    Application identity. Store the base64 PKCS#12 identity in
    `APPLE_CERTIFICATE` and its password in `APPLE_CERTIFICATE_PASSWORD`.
-   Use a notarization-only credential with no TestFlight upload rights.
+   Use a separate team key for notarization. Apple assigns team keys
+   [role-based access across all apps](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/).
+   A Developer key can also upload builds. Give each key only to its
+   own environment and keep key IDs distinct.
    Set distinct repository variables `NOTARY_API_KEY_ID` and
    `TESTFLIGHT_API_KEY_ID`. Set `NOTARY_API_ISSUER` and the PEM secret
    `NOTARY_API_PRIVATE_KEY` in `release`. When source and downloads share one repository, only the draft and

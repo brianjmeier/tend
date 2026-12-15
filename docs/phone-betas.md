@@ -47,12 +47,27 @@ version name and version code. Debuggable builds are rejected.
 
 ### Android
 
-The signed APK and checksum ship with the desktop downloads. Android
+The same Android build produces a universal APK and an Android App Bundle
+(AAB). The workflow validates the bundle with Google's pinned bundletool,
+checks the application ID, version and debug flag, and verifies each digest
+on the signing runner. The APK and bundle use the configured Android
+identity. The signed APK and checksum ship with the desktop downloads. Android
 requires permission to [install from that source](https://developer.android.com/distribute/marketing-tools/alternative-distribution).
 The OS confirms the install. Preserve the app ID and signing key between
 versions. A debug install signed by a different key may require one fresh
 install and pairing. Check a second upgrade on the same phone and verify
 the old pairing still works.
+
+The separate `tend-play-<build number>` Actions artifact holds the signed
+AAB and its checksum for seven days. No workflow sends it to Google Play.
+Before the first upload, confirm the app record for `dev.tend.window` and
+choose a [Play App Signing](https://developer.android.com/studio/publish/app-signing)
+identity. Cross-store updates require matching app signing certificates.
+If Google generates a different app signing key, the direct APK cannot
+update a Play installation in place. Keep upload credentials and Play API
+access separate from the signing identity. Automating uploads requires
+[Play Developer API access](https://developers.google.com/android-publisher/getting_started)
+for the chosen app and track.
 
 ### iPhone and iPad
 

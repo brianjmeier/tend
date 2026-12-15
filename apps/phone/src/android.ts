@@ -345,7 +345,7 @@ export const buildForAndroid = async (world: PhoneWorld, asked: AndroidBuildAske
 
 export type AndroidReleaseAsked = AndroidBuildAsked & { readonly versionCode: string }
 
-export type AndroidReleased = { readonly kind: "built"; readonly apk: string; readonly versionCode: number; readonly versionName: string } | Refused
+export type AndroidReleased = { readonly kind: "built"; readonly apk: string; readonly bundle: string; readonly versionCode: number; readonly versionName: string } | Refused
 
 type ReleaseExpected = { readonly identifier: string; readonly versionCode: number; readonly versionName: string }
 
@@ -356,6 +356,7 @@ const MOST_APK_BYTES = 1024 * 1024 * 1024
 const RELEASE_OUTPUTS = `${ANDROID_GENERATED}/app/build/outputs/apk/universal/release`
 
 const RELEASE_VARIANT = "universalRelease"
+const RELEASE_BUNDLES = `${ANDROID_GENERATED}/app/build/outputs/bundle/${RELEASE_VARIANT}`
 
 const UNSIGNED_APK = "app-universal-release-unsigned.apk"
 
@@ -400,7 +401,9 @@ export const buildAndroidRelease = async (world: PhoneWorld, asked: AndroidRelea
   const { files } = world
   const { repo } = asked
   const unsigned = `${repo}/${ANDROID_UNSIGNED}`
+  const bundle = `${repo}/.cache/tend/phone/android/unsigned.aab`
   await files.remove(unsigned)
+  await files.remove(bundle)
   const versionCode = versionCodeOf(asked.versionCode)
   if (versionCode === null) return refused(`${JSON.stringify(asked.versionCode)} is not an Android version code: give a whole number from 1 to ${MOST_VERSION_CODE}, higher than the last one shipped.`)
   const prepared = await preparedProject(world, asked, "run bun run build:page first.")
@@ -408,9 +411,11 @@ export const buildAndroidRelease = async (world: PhoneWorld, asked: AndroidRelea
   if (prepared.gradle.includes("signingConfig")) return refused(`${repo}/${ANDROID_GRADLE} signs the release itself, and this build makes an unsigned APK for a separate signing step: remove its signingConfig.`)
   const outputs = `${repo}/${RELEASE_OUTPUTS}`
   await files.remove(outputs)
+  const bundles = `${repo}/${RELEASE_BUNDLES}`
+  await files.remove(bundles)
   const expected: ReleaseExpected = { identifier: prepared.conf.identifier, versionCode, versionName: VERSION_PIN }
   const config = JSON.stringify({ version: VERSION_PIN, bundle: { android: { versionCode } } })
-  const built = await prepared.run(["android", "build", "--apk", "--ci", "--config", config])
+  const built = await prepared.run(["android", "build", "--apk", "--aab", "--ci", "--config", config])
   if (!succeeded(built)) return refused(`The release did not build for Android: ${outputWords(built)}`)
   const recordPath = `${outputs}/output-metadata.json`
   if ((await files.kind(recordPath)).kind !== "file") return refused(`The Android build finished, but wrote no ${recordPath}.`)
@@ -420,7 +425,13 @@ export const buildAndroidRelease = async (world: PhoneWorld, asked: AndroidRelea
   if ((await files.kind(apk)).kind !== "file") return refused(`The Android build finished, but no APK was written at ${apk}.`)
   const copied = await files.copyPrivate(apk, unsigned, MOST_APK_BYTES)
   if (copied.kind === "over") return refused(`${apk} is over ${copied.most} bytes, more than any phone app of Tend's should be.`)
-  return { kind: "built", apk: unsigned, versionCode, versionName: VERSION_PIN }
+  if ((await files.kind(bundles)).kind !== "folder") return refused(`No Android App Bundle was written to ${bundles}.`)
+  const candidates = (await files.list(bundles)).filter(path => path.endsWith(".aab"))
+  const source = candidates[0]
+  if (candidates.length !== 1 || !source || (await files.kind(source)).kind !== "file") return refused(`Expected a single Android App Bundle in ${bundles}.`)
+  const saved = await files.copyPrivate(source, bundle, MOST_APK_BYTES)
+  if (saved.kind === "over") return refused(`The Android App Bundle exceeds ${saved.most} bytes.`)
+  return { kind: "built", apk: unsigned, bundle, versionCode, versionName: VERSION_PIN }
 }
 
 type Adb = (args: readonly string[]) => Promise<Output>

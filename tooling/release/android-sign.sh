@@ -27,6 +27,15 @@ unset ANDROID_KEYSTORE
 "$tools/apksigner" sign --ks "$tmp/release.keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
   --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
   --out "$tmp/signed.apk" "$tmp/aligned.apk"
+if [[ "${TEND_SIGN_PLAY_BUNDLE:-false}" == true ]]; then
+  bundle="Tend-$BUILD_NUMBER.aab"
+  [[ -s "$dir/unsigned.aab" && ! -L "$dir/unsigned.aab" && ! -e "$dir/$bundle" && ! -L "$dir/$bundle" ]] || exit 1
+  jarsigner -sigfile TEND -keystore "$tmp/release.keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
+    -keypass:env ANDROID_KEY_PASSWORD -signedjar "$tmp/$bundle" "$dir/unsigned.aab" "$ANDROID_KEY_ALIAS"
+  jarsigner -verify -strict -keystore "$tmp/release.keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD "$tmp/$bundle" "$ANDROID_KEY_ALIAS"
+  cp "$tmp/$bundle" "$dir/$bundle"
+  (cd "$dir" && shasum -a 256 "$bundle" > "$bundle.sha256")
+fi
 unset ANDROID_KEY_PASSWORD ANDROID_KEYSTORE_PASSWORD
 "$tools/zipalign" -c -P 16 4 "$tmp/signed.apk"
 bash tooling/release/verify-apk.sh "$tmp/signed.apk" "$VERSION" "$BUILD_NUMBER"

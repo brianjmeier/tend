@@ -72,6 +72,7 @@ jobs:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.bundle.outputs.digest }}
+      bundle_digest: ${{ steps.bundle.outputs.bundle_digest }}
       version: ${{ steps.bundle.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,13 +109,19 @@ jobs:
           bun -e 'import { VERSION_PIN } from "./packages/world/src/install"; console.log("version=" + VERSION_PIN)' >> "$GITHUB_OUTPUT"
           apk=.cache/tend/phone/android/unsigned.apk
           [[ -s "$apk" && ! -L "$apk" ]] || exit 1
+          aab=.cache/tend/phone/android/unsigned.aab
+          [[ -s "$aab" && ! -L "$aab" ]] || exit 1
+          cp "$aab" "$RUNNER_TEMP/unsigned.aab"
+          shasum -a 256 "$RUNNER_TEMP/unsigned.aab" | awk '{print "bundle_digest="$1}' >> "$GITHUB_OUTPUT"
           cp "$apk" "$RUNNER_TEMP/unsigned.apk"
           shasum -a 256 "$RUNNER_TEMP/unsigned.apk" | awk '{print "digest="$1}' >> "$GITHUB_OUTPUT"
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tend-android-unsigned-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/unsigned.apk
+          path: |
+            ${{ runner.temp }}/unsigned.apk
+            ${{ runner.temp }}/unsigned.aab
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
@@ -127,6 +134,7 @@ jobs:
     environment: phone-android
     env:
       VERSION: ${{ needs.android.outputs.version }}
+      TEND_SIGN_PLAY_BUNDLE: 'true'
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,14 +150,20 @@ jobs:
           artifact-ids: ${{ needs.android.outputs.artifact }}
           merge-multiple: true
           path: ${{ runner.temp }}
-      - name: Verify the exact unsigned APK on a clean runner
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '17' }
+      - name: Verify the exact unsigned APK and Android App Bundle on a clean runner
         env:
           DIGEST: ${{ needs.android.outputs.digest }}
+          BUNDLE_DIGEST: ${{ needs.android.outputs.bundle_digest }}
         run: |
           [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
           echo "$DIGEST  $RUNNER_TEMP/unsigned.apk" | shasum -a 256 -c -
+          [[ "$BUNDLE_DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          echo "$BUNDLE_DIGEST  $RUNNER_TEMP/unsigned.aab" | shasum -a 256 -c -
           mkdir -p .cache/tend/phone/android
-          mv "$RUNNER_TEMP/unsigned.apk" .cache/tend/phone/android/unsigned.apk
+          mv "$RUNNER_TEMP/unsigned.apk" "$RUNNER_TEMP/unsigned.aab" .cache/tend/phone/android/
+          bash tooling/release/verify-aab.sh
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
       - id: sign
         env:
@@ -165,11 +179,23 @@ jobs:
           mkdir "$out"
           cp ".cache/tend/phone/android/Tend-$BUILD_NUMBER.apk" ".cache/tend/phone/android/Tend-$BUILD_NUMBER.apk.sha256" "$out/"
           (cd "$out" && shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256")
+          mkdir "$RUNNER_TEMP/play-bundle"
+          cp ".cache/tend/phone/android/Tend-$BUILD_NUMBER.aab" ".cache/tend/phone/android/Tend-$BUILD_NUMBER.aab.sha256" "$RUNNER_TEMP/play-bundle/"
+          (cd "$RUNNER_TEMP/play-bundle" && shasum -a 256 -c "Tend-$BUILD_NUMBER.aab.sha256")
       - id: signed
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tend-android-${{ inputs.build_number }}
           path: ${{ runner.temp }}/phone-android/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Retain the Play bundle separately from APK downloads
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tend-play-${{ inputs.build_number }}
+          path: ${{ runner.temp }}/play-bundle/
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
