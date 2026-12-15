@@ -66,8 +66,9 @@ describe("the tracer: Claude Code's stand-in says its usage and compacts", () =>
     await rm(root, { recursive: true, force: true })
   })
 
-  test("tendies.hosting carries the context with its cached tokens against the model's window, and the cost, read again the same", () => {
+  test("tendies.hosting carries the model the program ran on, the context with its cached tokens against that model's window, and the cost, read again the same", () => {
     const facts = [
+      { id: "model", label: "model", value: "claude-stand-in" },
       { id: "context", label: "context", value: "12k / 200k (6%)" },
       { id: "cost", label: "cost", value: "$0.04" },
     ]
@@ -75,6 +76,6 @@ describe("the tracer: Claude Code's stand-in says its usage and compacts", () =>
   })
 
   test("the compaction is one row carrying the summary the program wrote after its boundary, and the facts stay through it", () => {
-    expect([seen.rows.filter((row) => row.kind === "compacted"), seen.compacted.facts.map((fact) => fact.id)]).toEqual([[{ kind: "compacted", summary: { kind: "said", words: STAND_IN_SUMMARY, cut: { kind: "whole" } } }], ["context", "cost"]])
+    expect([seen.rows.filter((row) => row.kind === "compacted"), seen.compacted.facts.map((fact) => fact.id)]).toEqual([[{ kind: "compacted", summary: { kind: "said", words: STAND_IN_SUMMARY, cut: { kind: "whole" } } }], ["model", "context", "cost"]])
   })
 })

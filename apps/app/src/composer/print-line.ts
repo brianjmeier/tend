@@ -1,4 +1,4 @@
-import { limitThenWords, untilWords, usageLimitWords, warningWords, type At, type Fact, type LimitShown } from "../../../../packages/protocol/src/index"
+import { limitThenWords, MODEL_FACT, untilWords, usageLimitWords, warningWords, type At, type Fact, type LimitShown } from "../../../../packages/protocol/src/index"
 
 export type LimitMark = { readonly kind: "spent"; readonly words: string; readonly below: string; readonly title: string } | { readonly kind: "warning"; readonly words: string }
 
@@ -23,7 +23,7 @@ const markOf = (limit: LimitShown, now: At, zone: string, held: Held): LimitMark
   }
 }
 
-export const printLineOf = (facts: readonly Fact[], limit: LimitShown | null, now: At, zone: string, held: Held): PrintLine => ({
-  facts: facts.length === 0 ? [] : [facts.map(factOf).join(" · ")],
-  mark: limit === null ? null : markOf(limit, now, zone, held),
-})
+export const printLineOf = (facts: readonly Fact[], limit: LimitShown | null, now: At, zone: string, held: Held): PrintLine => {
+  const printed = facts.filter((fact) => fact.id !== MODEL_FACT)
+  return { facts: printed.length === 0 ? [] : [printed.map(factOf).join(" · ")], mark: limit === null ? null : markOf(limit, now, zone, held) }
+}

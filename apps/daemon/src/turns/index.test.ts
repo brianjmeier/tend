@@ -512,7 +512,7 @@ describe("stop", () => {
     for (const event of [{ kind: "context-reset", summary: null }, { kind: "facts", facts: COST }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
     await settle()
-    expect([atThePress, conversation.state(), b.kept.facts(BUILDER), await conversation.deliver(person("go on"))]).toEqual([{ kind: "idle" }, { kind: "idle" }, COST, { kind: "started" }])
+    expect([atThePress, conversation.state(), b.kept.facts(BUILDER, ON_FAKE), await conversation.deliver(person("go on"))]).toEqual([{ kind: "idle" }, { kind: "idle" }, COST, { kind: "started" }])
   })
 
   test("an ask open at the person's Stop is taken back from the person's asks", async () => {
@@ -2622,29 +2622,37 @@ describe("the program's facts and its usage warning", () => {
 
   test("are none before the program says any, and the newest set it says replaces the last", async () => {
     const { b, feed } = await fedOn()
-    const before = b.kept.facts(BUILDER)
+    const before = b.kept.facts(BUILDER, ON_FAKE)
     await feed([{ kind: "facts", facts: CONTEXT }])
-    const first = b.kept.facts(BUILDER)
+    const first = b.kept.facts(BUILDER, ON_FAKE)
     const touched = b.touches()
     await feed([{ kind: "facts", facts: COST }])
-    expect([before, first, b.kept.facts(BUILDER), b.touches() > touched]).toEqual([[], CONTEXT, COST, true])
+    expect([before, first, b.kept.facts(BUILDER, ON_FAKE), b.touches() > touched]).toEqual([[], CONTEXT, COST, true])
   })
 
   test("an empty set keeps the last facts", async () => {
     const { b, feed } = await fedOn()
     await feed([{ kind: "facts", facts: CONTEXT }, { kind: "facts", facts: [] }])
-    expect(b.kept.facts(BUILDER)).toEqual(CONTEXT)
+    expect(b.kept.facts(BUILDER, ON_FAKE)).toEqual(CONTEXT)
   })
 
   test("a start over and the Tendy's end clear them, and they are not kept for a new reader", async () => {
     const { b, feed } = await fedOn()
     await feed([{ kind: "facts", facts: CONTEXT }])
-    const fresh = b.again().facts(BUILDER)
+    const fresh = b.again().facts(BUILDER, ON_FAKE)
     await b.kept.startedOver(BUILDER)
-    const over = b.kept.facts(BUILDER)
+    const over = b.kept.facts(BUILDER, ON_FAKE)
     await feed([{ kind: "facts", facts: CONTEXT }])
     await b.kept.forget(BUILDER)
-    expect([fresh, over, b.kept.facts(BUILDER)]).toEqual([[], [], []])
+    expect([fresh, over, b.kept.facts(BUILDER, ON_FAKE)]).toEqual([[], [], []])
+  })
+
+  test("the model among them is given only for the route it was said on: on another route, or with none, the rest are given without it", async () => {
+    const { b, feed } = await fedOn()
+    const model = { id: "model", label: "model", value: "fake-large" }
+    await feed([{ kind: "facts", facts: [model, ...COST] }])
+    const other: Route = { ...ON_FAKE, model: "small" as never }
+    expect([b.kept.facts(BUILDER, ON_FAKE), b.kept.facts(BUILDER, other), b.kept.facts(BUILDER, null)]).toEqual([[model, ...COST], COST, COST])
   })
 
   test("a warning is heard by this Tendy alone, stays through the turn that heard it and the next, and is gone after the second settle", async () => {
