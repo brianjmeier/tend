@@ -805,7 +805,7 @@ Revisions 176–182 were filed on 0.1.78: five false health repeats join UPK-543
 | [UPK-545 — A cut check list and superseded cancelled runs never block pr.askBot or pr.gates](upkeep/issues/545-superseded-ci-bot.md) | P0 | bug | done |
 | [UPK-546 — review-loop.look, pr.orphans and fixer.owed finish on long histories and stop once a pull request is closed](upkeep/issues/546-slow-closed-pr-listeners.md) | P0 | bug | done |
 | [UPK-547 — A board whose kept description holds an old Graph node can still take notes and erases](upkeep/issues/547-old-graph-nodes-block-board-edits.md) | P0 | bug | done |
-| [UPK-548 — A Tendy can read back the notes and cards on its board, and export them](upkeep/issues/548-board-note-readback-and-export.md) | P2 | feature | needs-triage |
+| [UPK-548 — A Tendy can read back the notes and cards on its board, and export them](upkeep/issues/548-board-note-readback-and-export.md) | P2 | feature | done |
 | [UPK-549 — A database lease whose stack is up confirms its own login and becomes ready](upkeep/issues/549-lease-login-not-confirmed.md) | P0 | bug | done |
 | [UPK-550 — A pull request's tender is let go when its worktree is removed](upkeep/issues/550-stale-tender-on-removed-worktree.md) | P2 | bug | needs-triage |
 | [UPK-551 — review-loop.look finishes within its time on 0.1.79](upkeep/issues/551-review-loop-look-timeouts-on-0-1-79.md) | P1 | bug | needs-triage |

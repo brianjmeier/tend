@@ -1,7 +1,8 @@
 # UPK-548 — A Tendy can read back the notes and cards on its board, and export them
 
 ID: UPK-548
-Status: needs-triage
+Status: done
+Landed: 874811c11e
 Type: feature
 Created: 2026-12-14
 Project: upkeep
@@ -13,7 +14,9 @@ Priority: P2
 
 ## How it is proved
 
-To be settled at triage. Tracked as a request only: no feature work until it is ruled on.
+A Tendy calls `board.export` for its whole board or a selection. Tend writes standalone HTML, a Mermaid flowchart, or both, and returns each path with rendered previews the Tendy can inspect. The Tendy can pass a checked file to `files.give`.
+
+`apps/daemon/src/compose-board-export.test.ts` checks the files and previews through MCP, including that an unselected card stays out of both files. Tests in `packages/renderer/src/boards/` cover named cards, diagram nodes, HTML elements and readable previews of long boards. `apps/daemon/src/boards/export.test.ts` checks incomplete exports are removed.
 
 ## Reports
 
