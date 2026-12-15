@@ -2028,6 +2028,7 @@ describe("the person goes back to an earlier message, through the daemon's socke
     const first = await openedOn(under)
     const { tendy, second } = await talkedTwice(first)
     const asTendy = await rpc(first, "tendies.goBack", tendyToken(first, 0), { tendy, row: second })
+    await until(() => rpcAnswer(first, "tendies.state", first.app, { tendy }), (state) => state.kind === "idle")
     const back = (await rpc(first, "tendies.goBack", first.app, { tendy, row: second })).body
     const again = (await rpc(first, "tendies.goBack", first.app, { tendy, row: second })).body
     const sent = (await rpc(first, "tendies.sent", first.app, { tendy })).body

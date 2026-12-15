@@ -577,7 +577,7 @@ function RouteSaid({ on, kept }: { readonly on: RunsOn; readonly kept: KeptProgr
   return (
     <span data-route-said="" className="inline-flex min-w-0 items-center gap-1">
       <ProgramMark kind={kept?.kind ?? null} size={12} />
-      <span className="min-w-0">{routeWords({ ...on, program: kept?.shown ?? on.program })}</span>
+      <span className="min-w-0">{routeWords({ ...on, program: kept?.shown ?? on.program, ran: null })}</span>
     </span>
   )
 }

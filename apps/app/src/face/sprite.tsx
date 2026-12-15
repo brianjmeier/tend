@@ -18,36 +18,28 @@ const SHEETS: Readonly<Record<Palette, { readonly sheet: string; readonly look: 
   unlisted: { sheet: new URL("./assets/tendy-sage.png", import.meta.url).href, look: `${WORN} grayscale opacity-40` },
 }
 
-const placeOf = (cell: number): string => `${-(cell % SHEET.columns) * SHEET.cellWidth}px ${-Math.floor(cell / SHEET.columns) * SHEET.cellHeight}px`
+export const placeOf = (cell: number): string => `${-(cell % SHEET.columns) * SHEET.cellWidth}px ${-Math.floor(cell / SHEET.columns) * SHEET.cellHeight}px`
 
-const POSE_NAMES = Object.keys(POSES) as readonly Pose[]
+type Played = { readonly keyframes: string; readonly cycle: number }
 
-type Timing = { readonly pose: Pose; readonly starts: readonly number[]; readonly cycle: number }
-
-const timingOf = (pose: Pose): Timing => {
+export const playedAs = (name: string, cells: readonly number[], durationsMs: readonly number[], holds: boolean): Played => {
   const starts: number[] = []
-  const cycle = POSES[pose].durationsMs.reduce((at, duration) => {
+  const cycle = durationsMs.reduce((at, duration) => {
     starts.push(at)
     return at + duration
   }, 0)
-  return { pose, starts, cycle }
-}
-
-const keyframesOf = ({ pose, starts, cycle }: Timing): string => {
-  const { cells, playback } = POSES[pose]
   const steps = cells.map((cell, frame) => `${((starts[frame]! / cycle) * 100).toFixed(4)}% { background-position: ${placeOf(cell)}; }`)
-  const held = playback === "once" ? [`100% { background-position: ${placeOf(cells.at(-1)!)}; }`] : []
-  return `@keyframes tendy-${pose} { ${[...steps, ...held].join(" ")} }`
+  const held = holds ? [`100% { background-position: ${placeOf(cells.at(-1)!)}; }`] : []
+  return { keyframes: `@keyframes ${name} { ${[...steps, ...held].join(" ")} }`, cycle }
 }
 
-const playOf = ({ pose, cycle }: Timing): string =>
-  `[data-plays="${pose}"] { animation: tendy-${pose} ${cycle}ms step-end ${POSES[pose].playback === "once" ? "1 forwards" : "infinite"}; }`
+const POSE_NAMES = Object.keys(POSES) as readonly Pose[]
 
-const TIMINGS = POSE_NAMES.map(timingOf)
+const PLAYED = POSE_NAMES.map((pose) => ({ pose, ...playedAs(`tendy-${pose}`, POSES[pose].cells, POSES[pose].durationsMs, POSES[pose].playback === "once") }))
 
 export const POSE_SHEET = [
-  ...TIMINGS.map(keyframesOf),
-  ...TIMINGS.map(playOf),
+  ...PLAYED.map(({ keyframes }) => keyframes),
+  ...PLAYED.map(({ pose, cycle }) => `[data-plays="${pose}"] { animation: tendy-${pose} ${cycle}ms step-end ${POSES[pose].playback === "once" ? "1 forwards" : "infinite"}; }`),
   `@media (prefers-reduced-motion: reduce) { [data-plays] { animation: none; } }`,
 ].join("\n")
 
