@@ -176,6 +176,6 @@ footer a { color: var(--muted); }
 [data-skills] .cta-row { margin: 12px 0 0; gap: 8px; }
 [data-skills] button { cursor: pointer; }
 [data-skills] .cta { padding: 7px 12px; font-size: 14px; }
-[data-skills] summary { cursor: pointer; color: var(--accent-text); font-size: 14px; margin-top: 12px; }
+[data-skills] summary { cursor: pointer; color: var(--accent-text); font-size: 14px; line-height: 32px; margin-top: 8px; }
 [data-skills] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .page .quoted dd, .page .way { overflow-wrap: anywhere; }

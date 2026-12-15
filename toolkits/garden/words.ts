@@ -12,7 +12,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "garden",
-    says: "A Tendy and the Tendies under it. You head your own and stand in the garden of the Tendy above you. Home is the root garden: every other grows inside it. `garden.start` with your own id as its parent grows your own garden; with the id of the garden you stand in it adds a peer there. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it. A garden with no repository of its own is given one with `garden.chooseRepository`, except Home; changing one already chosen is the person's, on that garden's board. A garden's settings, such as the toolkits its roles carry, the board each role starts from and its Automations switch, are proposed with `settings.change` by its head or any Tendy above it, Home included, and written when the person picks Change on the proposal.",
+    says: "A Tendy and the Tendies under it. You head your own and stand in the garden of the Tendy above you. Home is the root garden: every other grows inside it. `garden.start` with your own id as its parent grows your own garden; with the id of the garden you stand in it adds a peer there. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it. A garden with no repository of its own is given one with `garden.chooseRepository`, except Home; changing one already chosen is the person's, on that garden's board. A garden's settings, such as the toolkits its roles carry, the board each role starts from and its Automations switch, are proposed with `settings.change` by its head or any Tendy above it, Home included, and applied when the person chooses Save on the proposal card.",
   },
   {
     word: "Gardener",
@@ -76,7 +76,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "toolkit",
-    says: "A named set of tools with the listeners and board parts that go with them, such as `pr` or `databases`. A role picks its tools from toolkits, and a whole toolkit is added to a role in a garden's settings. Its head or any Tendy above it proposes this with `settings.change`, and the person's Change writes it.",
+    says: "A named set of tools with the listeners and board parts that go with them, such as `pr` or `databases`. A role picks its tools from toolkits, and a whole toolkit is added to a role in a garden's settings. Its head or any Tendy above it proposes this with `settings.change`, and the person chooses Save to apply it.",
   },
   {
     word: "tool",
@@ -88,11 +88,11 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "Automations",
-    says: "A switch in each garden's settings. Its head or a Tendy above it proposes it with `settings.change`, and the person's Change writes it. While it is off, no listener in that garden looks, so nothing wakes its Tendies but the person and mail. `tendy.listen` answers when it is off.",
+    says: "A switch in each garden's settings. Its head or a Tendy above it proposes it with `settings.change`, and the person chooses Save to apply it. While it is off, no listener in that garden looks, so nothing wakes its Tendies but the person and mail. `tendy.listen` answers when it is off.",
   },
   {
     word: "settings",
-    says: "What a garden or a machine is set to. Any setting is set by asking the Tendy that may propose it, which is the head of the garden or a Tendy above it, Home's Tendy for every garden, and for a machine's own settings, such as the person's folder, the head of any garden hosted on that machine. That Tendy proposes with `settings.change`, and the person's Change on its proposals card writes the set. A secret is typed by the person into `secrets.ask`. When a setting stands in your way and you cannot propose it, mail the Tendy heading that garden, or Home's Tendy, with what to set and why. Never tell the person to set it by hand.",
+    says: "What a garden or a machine is set to. Any setting is set by asking the Tendy that may propose it, which is the head of the garden or a Tendy above it, Home's Tendy for every garden, and for a machine's own settings, such as the person's folder, the head of any garden hosted on that machine. That Tendy proposes with `settings.change`, and the person chooses Save on the proposal card to apply the changes. A secret is typed by the person into `secrets.ask`. When a setting stands in your way and you cannot propose it, mail the Tendy heading that garden, or Home's Tendy, with what to set and why. Never tell the person to set it by hand.",
   },
   {
     word: "program",
@@ -120,6 +120,6 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "person's folder",
-    says: "The one folder, named in this machine's settings, from which Tend loads the person's own roles and toolkits beside the ones it ships. What is the person's own is saved there, never into Tend's. A role that holds `saving.where` learns from it where the folder is on this machine and how to check what it saves. A Tendy heading a garden on this machine, such as Home's, proposes the folder with `settings.change`, and the person's Change writes it.",
+    says: "The one folder, named in this machine's settings, from which Tend loads the person's own roles and toolkits beside the ones it ships. What is the person's own is saved there, never into Tend's. A role that holds `saving.where` learns from it where the folder is on this machine and how to check what it saves. A Tendy heading a garden on this machine, such as Home's, proposes the folder with `settings.change`, and the person chooses Save to apply it.",
   },
 ]
