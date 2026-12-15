@@ -831,6 +831,7 @@ export type Severable = Pair & {
   cut(): Promise<void>
   mend(): void
   stall(): void
+  dropReplyTo(procedure: string): () => boolean
   silenceAfter(heard: string): void
   older(on: boolean): void
   readsOld(on: boolean): void
@@ -893,7 +894,9 @@ export const listingHeldIn = (channel: Channel, holding: ListingsHeld, asked: st
 export const TAKE_ASKED = `"procedure":"${FAR_HOME}"`
 export const COPY_ASKED = `"procedure":"${FAR_HOME_COPY}"`
 export const REFUSED_CALL_BACK = `"procedure":"${FAR_HOME_BACK}Unknown"`
-export const heldOutIn = (channel: Channel, held: readonly (readonly [ListingsHeld, string])[], refusing: () => boolean, heard: string[], told: string[]): Channel => {
+type DroppedReply = { readonly procedure: string; id: string | null; lost: boolean }
+export const heldOutIn = (channel: Channel, held: readonly (readonly [ListingsHeld, string])[], refusing: () => boolean, heard: string[], told: string[], dropReplyTo: () => DroppedReply | null = () => null): Channel => {
+  const encoder = new TextEncoder()
   const decoder = new TextDecoder()
   let partial = ""
   const incoming = channel.incoming.pipeThrough(
@@ -902,14 +905,32 @@ export const heldOutIn = (channel: Channel, held: readonly (readonly [ListingsHe
         partial += decoder.decode(bytes, { stream: true })
         const lines = partial.split("\n")
         partial = lines.pop() ?? ""
-        heard.push(...lines)
-        onward.enqueue(bytes)
+        const drop = dropReplyTo()
+        if (drop === null || drop.id === null) {
+          heard.push(...lines)
+          onward.enqueue(bytes)
+          return
+        }
+        for (const line of lines) {
+          const answer: unknown = JSON.parse(line)
+          if (isRecord(answer) && answer.id === drop.id && (answer.kind === "answer" || answer.kind === "failed")) {
+            drop.lost = true
+            continue
+          }
+          heard.push(line)
+          onward.enqueue(encoder.encode(line + "\n"))
+        }
       },
     }),
   )
   const send = (bytes: Uint8Array): ReturnType<Channel["outgoing"]["send"]> => {
     const line = new TextDecoder().decode(bytes)
     told.push(line)
+    const drop = dropReplyTo()
+    if (drop !== null && drop.id === null && line.includes(drop.procedure)) {
+      const call: unknown = JSON.parse(line)
+      if (isRecord(call) && call.kind === "call" && call.procedure === drop.procedure && typeof call.id === "string") drop.id = call.id
+    }
     const holding = held.find(([one, asked]) => one.held && line.includes(asked))?.[0]
     const sent = refusing() ? new TextEncoder().encode(line.replaceAll(CALL_BACK_ASKED, REFUSED_CALL_BACK)) : bytes
     if (holding === undefined) return channel.outgoing.send(sent)
@@ -947,6 +968,7 @@ export const linkedPairWith = async (code: string, build: (under: string) => Bui
   let farDaemon: Daemon | null = null
   let severed = false
   let stalled = false
+  let drop: DroppedReply | null = null
   let silencedAfter: string | null = null
   let silenced = false
   let older = false
@@ -982,7 +1004,7 @@ export const linkedPairWith = async (code: string, build: (under: string) => Bui
       const opened = await socketPipe(installUnder(farUnder).linkSocket, linkSockets).open(machine, lane, signal)
       if (opened.kind !== "opened") return opened
       lanes.add(opened.channel)
-      return { kind: "opened", channel: heldOutIn(olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older, () => readsOld), [[takes, TAKE_ASKED], [callBacksOut, CALL_BACK_ASKED], [listingsOut, LISTING_ASKED], [copiesOut, COPY_ASKED]], () => refusingCallBacks, heard, sent) }
+      return { kind: "opened", channel: heldOutIn(olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older, () => readsOld), [[takes, TAKE_ASKED], [callBacksOut, CALL_BACK_ASKED], [listingsOut, LISTING_ASKED], [copiesOut, COPY_ASKED]], () => refusingCallBacks, heard, sent, () => drop) }
     }),
     run: clock.counted("devbox started", async (...[, script]: Parameters<Pipe["run"]>): ReturnType<Pipe["run"]> => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -1034,11 +1056,17 @@ export const linkedPairWith = async (code: string, build: (under: string) => Bui
     mend: () => {
       severed = false
       stalled = false
+      drop = null
       silenced = false
       silencedAfter = null
     },
     stall: () => {
       stalled = true
+    },
+    dropReplyTo: (procedure) => {
+      const reply: DroppedReply = { procedure, id: null, lost: false }
+      drop = reply
+      return () => reply.lost
     },
     silenceAfter: (heard) => {
       silencedAfter = heard

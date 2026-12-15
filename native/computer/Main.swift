@@ -13,15 +13,21 @@ enum Mac {
         return URL(fileURLWithPath: String(cString: path))
     }
 
-    static func focusedApplication() throws -> pid_t {
+    private static let system = AXUIElementCreateSystemWide()
+    private static let timeoutStatus = AXUIElementSetMessagingTimeout(system, 0.25)
+
+    static func focusedApplication() -> KeyboardFocus {
         // A synchronous input sequence does not pump AppKit's run loop. Ask Accessibility for live focus.
+        guard timeoutStatus == .success else { return .failed(.timeout, timeoutStatus) }
         var value: CFTypeRef?
-        let system = AXUIElementCreateSystemWide()
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { throw Failure.changed }
+        let read = AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &value)
+        guard read == .success else { return .failed(.application, read) }
+        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return .invalid(.application) }
         var pid: pid_t = 0
-        guard AXUIElementGetPid(value as! AXUIElement, &pid) == .success else { throw Failure.changed }
-        return pid
+        let lookup = AXUIElementGetPid(value as! AXUIElement, &pid)
+        guard lookup == .success else { return .failed(.pid, lookup) }
+        guard pid > 0 else { return .invalid(.pid) }
+        return .app(pid)
     }
 
     static func currentView() throws -> View {
@@ -33,27 +39,31 @@ enum Mac {
               let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier != "com.apple.loginwindow" else {
             throw Failure("The Mac needs an active desktop with an awake display.")
         }
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        let front = windows?.first { row in
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            throw Failure("The Mac could not read the foreground window list.")
+        }
+        let front = windows.first { row in
             row[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier && row[kCGWindowLayer as String] as? Int == 0
         }
         let window = front?[kCGWindowNumber as String] as? CGWindowID
         let rect = front?[kCGWindowBounds as String] as? NSDictionary
         let frame = rect.flatMap { CGRect(dictionaryRepresentation: $0) }
-        let identity = "\(window ?? kCGNullWindowID)/\(frame ?? .null)"
-        return View(display: display, bounds: CGDisplayBounds(display), application: app.processIdentifier, window: identity)
+        return View(display: display, bounds: CGDisplayBounds(display), application: app.processIdentifier,
+                    window: window ?? kCGNullWindowID, windowBounds: frame)
     }
 
     static func capture(_ view: View) async throws -> Snapshot {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first(where: { $0.displayID == view.display }) else { throw Failure.changed }
+        guard let display = content.displays.first(where: { $0.displayID == view.display }) else {
+            throw Failure.newFrame("The main display is no longer available for capture.")
+        }
         let filter = SCContentFilter(display: display, excludingWindows: [])
         let config = SCStreamConfiguration()
         config.width = view.width
         config.height = view.height
         config.showsCursor = true
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        guard try currentView() == view else { throw Failure.changed }
+        try view.check(currentView())
         return try Snapshot(view, image)
     }
 
@@ -67,21 +77,21 @@ enum Mac {
             FileHandle.standardOutput.write(try JSONEncoder().encode(shot))
             return
         }
-        guard CGPreflightPostEventAccess() || CGRequestPostEventAccess() else {
-            throw Failure("The Mac needs Accessibility for Tend or its daemon in System Settings under Privacy & Security.")
-        }
         let events = try request.events(on: view)
+        try request.action.checkAccess(canPost: CGPreflightPostEventAccess() || CGRequestPostEventAccess()) {
+            AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+        }
         let stop = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
         stop.setEventHandler { stop.cancel() }
         stop.activate()
         signal(SIGTERM, SIG_IGN)
         defer { stop.cancel() }
-        guard try currentView() == view else { throw Failure.changed }
+        try view.check(currentView())
         try deliver(events, check: {
             if stop.isCancelled { throw Failure("Mac input was interrupted.") }
             if IsSecureEventInputEnabled() { throw Failure("Secure keyboard entry is active. Let the person handle this field.") }
-            if request.action == .type, try currentView() != view { throw Failure.changed }
-            if request.action == .type || request.action == .key { try view.checkKeyboardFocus(focusedApplication) }
+        }, checkFocus: {
+            try view.checkPress(focus: focusedApplication, current: currentView, pause: { usleep(20_000) })
         }, post: { event in
             if request.action == .type {
                 event.postToPid(view.application)

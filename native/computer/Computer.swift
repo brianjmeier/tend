@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -7,7 +8,10 @@ struct Failure: Error {
     let reason: String
     init(_ reason: String) { self.reason = reason }
     static let invalid = Failure("Invalid Mac input.")
-    static let changed = Failure("The Mac display or focus changed. Look again with computer.screen.")
+    static func newFrame(_ reason: String) -> Failure {
+        Failure("\(reason) Look again with computer.screen.")
+    }
+    static let accessibility = "Check Accessibility for Tend or its daemon in System Settings under Privacy & Security."
     static let event = Failure("macOS could not create the input event.")
 }
 
@@ -23,28 +27,75 @@ func claim(helper: URL, parent: URL) throws -> FileHandle {
     return file
 }
 
-struct View: Equatable {
+enum KeyboardFocus {
+    enum Operation: String {
+        case timeout = "AXUIElementSetMessagingTimeout"
+        case application = "AXUIElementCopyAttributeValue"
+        case pid = "AXUIElementGetPid"
+    }
+
+    case app(pid_t)
+    case failed(Operation, AXError)
+    case invalid(Operation)
+
+    var isTransient: Bool {
+        guard case .failed(let operation, let error) = self, operation != .timeout else { return false }
+        return error == .cannotComplete || error == .noValue || error == .invalidUIElement
+    }
+}
+
+struct View: Codable {
     let display: CGDirectDisplayID
     let bounds: CGRect
     let application: pid_t
-    let window: String
-    let width: Int
-    let height: Int
+    let window: CGWindowID
+    let windowBounds: CGRect?
 
-    init(display: CGDirectDisplayID, bounds: CGRect, application: pid_t, window: String) {
-        self.display = display
-        self.bounds = bounds
-        self.application = application
-        self.window = window
-        let scale = min(1, 1280 / max(bounds.width, bounds.height))
-        width = Int((bounds.width * scale).rounded())
-        height = Int((bounds.height * scale).rounded())
+    private var scale: CGFloat { min(1, 1280 / max(bounds.width, bounds.height)) }
+    var width: Int { Int((bounds.width * scale).rounded()) }
+    var height: Int { Int((bounds.height * scale).rounded()) }
+
+    var target: String {
+        get throws { String(decoding: try JSONEncoder().encode(self), as: UTF8.self) }
     }
 
-    var target: String { "\(display)/\(bounds)/\(application)/\(window)" }
+    func check(_ current: View) throws {
+        guard display == current.display else { throw Failure.newFrame("The main display changed.") }
+        guard bounds == current.bounds else { throw Failure.newFrame("The display bounds changed.") }
+        guard application == current.application else { throw Failure.newFrame("The frontmost app changed.") }
+        guard window == current.window else { throw Failure.newFrame("The foreground window changed.") }
+        guard windowBounds == current.windowBounds else { throw Failure.newFrame("The foreground window moved or resized.") }
+    }
 
-    func checkKeyboardFocus(_ focused: () throws -> pid_t) throws {
-        guard try focused() == application else { throw Failure.changed }
+    func checkPress(focus: () -> KeyboardFocus, current: () throws -> View, pause: () -> Void) throws {
+        try checkKeyboardFocus(focus, pause: pause)
+        try check(current())
+        // A focus change can race the window list. No retry after this snapshot.
+        try requireFocus(focus())
+    }
+
+    func checkKeyboardFocus(_ read: () -> KeyboardFocus, pause: () -> Void) throws {
+        var focus = read()
+        var retries = 0
+        while focus.isTransient && retries < 2 {
+            pause()
+            focus = read()
+            retries += 1
+        }
+        try requireFocus(focus)
+    }
+
+    private func requireFocus(_ focus: KeyboardFocus) throws {
+        switch focus {
+        case .app(let pid):
+            guard pid == application else { throw Failure.newFrame("A different app has keyboard focus.") }
+        case .invalid(let operation):
+            throw Failure("Mac Accessibility returned an invalid result for keyboard focus (\(operation.rawValue)).")
+        case .failed(let operation, let error):
+            let reason = "Mac Accessibility could not verify keyboard focus (\(operation.rawValue), AXError \(error.rawValue))."
+            if error == .apiDisabled { throw Failure("\(reason) \(Failure.accessibility)") }
+            throw Failure(reason)
+        }
     }
 
     func point(_ x: Int, _ y: Int) throws -> CGPoint {
@@ -61,10 +112,10 @@ struct Snapshot: Encodable {
     let image: String
 
     init(_ view: View, _ source: CGImage) throws {
-        guard view.width == source.width, view.height == source.height else { throw Failure.changed }
+        guard view.width == source.width, view.height == source.height else { throw Failure.newFrame("The screenshot dimensions changed.") }
         width = view.width
         height = view.height
-        target = view.target
+        target = try view.target
         let data = NSMutableData()
         let failed = Failure("The Mac could not encode the screenshot.")
         guard let writer = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { throw failed }
@@ -134,7 +185,16 @@ private func scroll(_ direction: String, _ pixels: Int, at point: CGPoint) throw
     return event
 }
 
-enum Action: String, Decodable { case screen, move, click, scroll, drag, key, type }
+enum Action: String, Decodable {
+    case screen, move, click, scroll, drag, key, type
+
+    func checkAccess(canPost: Bool, trusted: () -> Bool) throws {
+        guard canPost else { throw Failure("The Mac cannot post input. \(Failure.accessibility)") }
+        if (self == .key || self == .type) && !trusted() {
+            throw Failure("The Mac needs Accessibility to verify keyboard focus. \(Failure.accessibility)")
+        }
+    }
+}
 
 struct Request: Decodable {
     let action: Action
@@ -154,7 +214,11 @@ struct Request: Decodable {
     }
 
     func events(on view: View) throws -> [CGEvent] {
-        guard try fields.decode(String.self, forKey: .target) == view.target else { throw Failure.changed }
+        let target = try fields.decode(String.self, forKey: .target)
+        guard let captured = try? JSONDecoder().decode(View.self, from: Data(target.utf8)) else {
+            throw Failure.newFrame("The Mac could not read the captured display and window.")
+        }
+        try captured.check(view)
         func number(_ key: Field) throws -> Int { try fields.decode(Int.self, forKey: key) }
         func word(_ key: Field) throws -> String { try fields.decode(String.self, forKey: key) }
         switch action {
@@ -200,10 +264,12 @@ struct Request: Decodable {
     }
 }
 
-func deliver(_ events: [CGEvent], check: () throws -> Void, post: (CGEvent) -> Void) throws {
+func deliver(_ events: [CGEvent], check: () throws -> Void, checkFocus: () throws -> Void, post: (CGEvent) -> Void) throws {
     var previous: CGEvent?
     for event in events {
         do {
+            // A shortcut can change focus on key-down. Its matching release still belongs to that press.
+            if event.type == .keyDown { try checkFocus() }
             try check()
         } catch {
             guard let previous else { throw error }
