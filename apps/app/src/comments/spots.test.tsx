@@ -64,7 +64,8 @@ const TOUCH_PIN = 44
 const SEEN_PIN = 24
 
 const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, pinPx: number) => {
-  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(fixtureBodies()) } })
+  const bodies = fixtureBodies().map((one) => (one.page === PREVIEW && one.body.kind === "html" ? { ...one, body: { kind: "html" as const, html: one.body.html.replace("<head>", "<head><title>Invoice preview</title>") } } : one))
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(bodies) } })
   const scroll = fakeScroll()
   scroll.wide = 1000
   scroll.tall = 600

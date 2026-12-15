@@ -73,7 +73,7 @@ describe("Page of a garden's canvas", () => {
 
   test("with a page whose body is not here says so in words", async () => {
     const shownOn = await canvasOf(OTTER, unheld(), fixtureBodies(), [])
-    expect(shownOn.textContent).toBe("Handoff · Willow drew this · 1h agoThe page's words have not arrived.")
+    expect(shownOn.textContent).toBe("Page · Willow drew this · 1h agoThe page's words have not arrived.")
     expect(shownOn.querySelector("iframe")).toBeNull()
   })
 
@@ -83,13 +83,13 @@ describe("Page of a garden's canvas", () => {
     expect([shownOn.querySelector("script"), shownOn.querySelector("[data-drawing-card] header")!.textContent]).toEqual([null, "Canvas · Willow drew this · 1h ago"])
   })
 
-  test("a page's head is the page's own title, else a markdown page's first heading, else its id in words", async () => {
+  test("a page's head is the page's own title, else a markdown page's first heading, else Page", async () => {
     const titled = fixtureBodies().map((one) => (one.tendy === REED && one.body.kind === "html" ? { ...one, body: { kind: "html" as const, html: one.body.html.replace("<head>", "<head><title>Invoice 1042, for the plan</title>") } } : one))
     const headOf = async (here: TendyId, bodies: readonly FixtureBody[]) => {
       const head = (await canvasOf(here, fixture(), bodies, [])).querySelector("[data-drawing-card] header h3")!.textContent
       cleanup()
       return head
     }
-    expect([await headOf(REED, titled), await headOf(OTTER, fixtureBodies()), await headOf(REED, fixtureBodies())]).toEqual(["Invoice 1042, for the plan", "Rounding handed to review", "Invoice preview"])
+    expect([await headOf(REED, titled), await headOf(OTTER, fixtureBodies()), await headOf(REED, fixtureBodies())]).toEqual(["Invoice 1042, for the plan", "Rounding handed to review", "Page"])
   })
 })

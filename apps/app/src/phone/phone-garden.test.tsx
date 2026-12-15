@@ -564,15 +564,14 @@ const pagedTwice = (data: Data): Data => ({
   pages: [...data.pages, { tendy: MOSS, page: SEEDS, format: "html", revision: 1 }, { tendy: MOSS, page: SOWING, format: "scripted", revision: 1 }],
 })
 
-const pagesScript = (seeds: PhonePage): Script => ({
-  ...PHONE_SCRIPT,
-  "boards.phonePage": (input) => answered(input.page === SEEDS ? seeds : { kind: "notCrossed", revision: 1, title: "Seed plan" }),
-})
-
 const SEEDS_CROSSED: PhonePage = { kind: "crossed", revision: 1, body: { kind: "html", html: SEEDS_HTML } }
 
-const onMoss = async (open: (href: string) => void, scroll: () => FakeScroll, seeds: PhonePage): Promise<FakeClient> => {
-  const client = mountedAs({ ...ON_A_PHONE, data: pagedTwice(fixture()), script: pagesScript(seeds), scroll, open })
+const onMoss = async (open: (href: string) => void, scroll: () => FakeScroll, title: string): Promise<FakeClient> => {
+  const script: Script = {
+    ...PHONE_SCRIPT,
+    "boards.phonePage": (input) => answered(input.page === SEEDS ? SEEDS_CROSSED : { kind: "notCrossed", revision: 1, title }),
+  }
+  const client = mountedAs({ ...ON_A_PHONE, data: pagedTwice(fixture()), script, scroll, open })
   await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
   await act(async () => void fireEvent.click(gardenLine(MOSS)!))
   await settled()
@@ -592,7 +591,7 @@ const SCRIPTED_SAID = "This page is drawn on the computer only: it runs a script
 
 describe("a page a Tendy drew, on the phone", () => {
   test("a page of words draws in a frame that runs no script and loads nothing, and a scripted page's place says in one sentence, once, that it is drawn on the computer only, under the head that names it", async () => {
-    const client = await onMoss(() => {}, fakeScroll, SEEDS_CROSSED)
+    const client = await onMoss(() => {}, fakeScroll, "Seed plan")
     await waitFor(() => expect(shownBody().querySelector("iframe")).not.toBeNull())
     await settled()
     const frames = [...shownBody().querySelectorAll("iframe")]
@@ -607,9 +606,16 @@ describe("a page a Tendy drew, on the phone", () => {
     ]).toEqual([1, PAGE_CONTRACT.words.sandbox, true, [["Seed plan", SCRIPTED_SAID]], 1, ["boards.phonePage"]])
   })
 
+  test("a scripted page without a title is headed Page, not its key in words", async () => {
+    await onMoss(() => {}, fakeScroll, "")
+    const card = shownBody().querySelector<HTMLElement>("[data-page-not-crossed]")!
+    expect(within(card).getByRole("heading", { level: 3, name: "Page" }).textContent).toBe("Page")
+    expect(card.textContent).not.toContain("Sowing")
+  })
+
   test("a page of words takes neither the pointer nor the focus, and a link in it opens only through the phone's own opener and only over http(s)", async () => {
     const opened: string[] = []
-    await onMoss((href) => void opened.push(href), fakeScroll, SEEDS_CROSSED)
+    await onMoss((href) => void opened.push(href), fakeScroll, "Seed plan")
     const frame = await frameShown()
     await settled()
     const card = frame.closest<HTMLElement>("[data-card]")!
@@ -634,7 +640,7 @@ describe("a page a Tendy drew, on the phone", () => {
   test("a page of words taller than the ceiling is held at 40,000 px with the press for the rest, as on the computer", async () => {
     const scroll = fakeScroll()
     scroll.sizeOf = (element) => (element.tagName === "HTML" && element.ownerDocument !== document ? { width: 390, height: 100_000 } : null)
-    await onMoss(() => {}, () => scroll, SEEDS_CROSSED)
+    await onMoss(() => {}, () => scroll, "Seed plan")
     const frame = await frameShown()
     await settled()
     await act(async () => void fireEvent.load(frame))

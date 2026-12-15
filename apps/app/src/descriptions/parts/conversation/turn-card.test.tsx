@@ -164,7 +164,7 @@ test("a turn that drew into the garden's own canvas, drawn by its Page, names th
   fireEvent.mouseEnter(press)
   const lit = [...view.container.querySelectorAll("[data-card].outline-accent")].map((one) => one.getAttribute("data-card"))
   fireEvent.click(press)
-  expect([press.textContent, lit, cameraOf(view), document.activeElement?.getAttribute("data-card")]).toEqual(["Drew on the boardRounding notes", ["canvas"], { x: 44, y: -844, scale: 1 }, "canvas"])
+  expect([press.textContent, lit, cameraOf(view), document.activeElement?.getAttribute("data-card")]).toEqual(["Drew on the boardPage", ["canvas"], { x: 44, y: -844, scale: 1 }, "canvas"])
 })
 
 test("a pressed turn's card keeps its card outlined while the pointer stays on the row or the card it brought in has the focus, and a second press lights it again", () => {

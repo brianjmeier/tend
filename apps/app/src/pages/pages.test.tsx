@@ -250,7 +250,7 @@ describe("a page refused while Tend could not be reached", () => {
 })
 
 describe("an html page on a canvas, in its card", () => {
-  const CHART = PageId.spelled("chart")
+  const CHART = PageId.spelled("Q7_84")
   const htmlCanvas = (frames: () => Frame) => {
     const client = fakeClient({ live: [], reachable: true, script: { "boards.page": () => frames() }, stream: [] })
     const Canvas = RENDERS.canvas
@@ -262,6 +262,20 @@ describe("an html page on a canvas, in its card", () => {
     return { client, view }
   }
   const inset = (element: Element): boolean => element.closest("[data-drawing-card]") !== null
+
+  test("the card never names a page by its key, while loading or after a blank title arrives", async () => {
+    const { client, view } = htmlCanvas(() => read(1, { kind: "html", html: "<title>   </title><p>Spend by week</p>" }))
+    const release = client.holds()
+    const card = within(view.container)
+    const heading = () => card.getByRole("heading", { level: 3, name: "Page" }).textContent
+    expect(card.getByRole("status").textContent).toBe("Loading this page")
+    expect(heading()).toBe("Page")
+    expect(view.container.textContent).not.toContain(CHART)
+    await released(release)
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull())
+    expect(heading()).toBe("Page")
+    expect(view.container.textContent).not.toContain(CHART)
+  })
 
   test("keeps the loader, the refusal line, what sits over the frame and the frame itself inside the one card", async () => {
     let now = failed(404, "unknown", 'Willow does not show a page "chart" now')

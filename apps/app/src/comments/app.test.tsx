@@ -251,7 +251,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     await openReed()
     const back = [behindDots(), pins(), sendLine()]
     fireEvent.click(canvas().querySelector<HTMLElement>("[data-spot-pin]")!)
-    expect([back, readsOf(canvas().querySelector("[data-spot-box] [data-draft]")!)]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "Comments · 2 to send to ThistleSend"], "On Invoice preview: Move this up."])
+    expect([back, readsOf(canvas().querySelector("[data-spot-box] [data-draft]")!)]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "Comments · 2 to send to ThistleSend"], "On Page: Move this up."])
   })
 
   const placedAt = (offsetX: number, words: string) => {
@@ -390,7 +390,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     cleanup()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
-    expect([away, behindDots(), pins(), sendLine()]).toEqual([[["On Invoice preview, no longer drawn", "On Invoice preview, no longer drawn"], "Comments · 2 to send to ThistleSend"], ["Clear handoff."], [["1", "25% 50%"]], "Comments · 2 to send to ThistleSend"])
+    expect([away, behindDots(), pins(), sendLine()]).toEqual([[["On Page, no longer drawn", "On Page, no longer drawn"], "Comments · 2 to send to ThistleSend"], ["Clear handoff."], [["1", "25% 50%"]], "Comments · 2 to send to ThistleSend"])
   })
 })
 

@@ -96,7 +96,7 @@ describe("a canvas", () => {
   })
 
   test("with an html page says who drew it and when above the frame, as a markdown page and a view do", async () => {
-    expect((await canvas(by(htmlPage))).querySelector("header")!.textContent).toBe("Handoff · Willow drew this · just now")
+    expect((await canvas(by(htmlPage))).querySelector("header")!.textContent).toBe("Page · Willow drew this · just now")
   })
 
   test("with a markdown page lets no html through: a script tag in it is words", async () => {
@@ -133,7 +133,7 @@ describe("a canvas", () => {
 
   test("with a page whose body is not here says so in words", async () => {
     const shownOn = await canvas(by({ kind: "unheld", page: HANDOFF }))
-    expect([shownOn.querySelector("header")!.textContent, shownOn.textContent!.endsWith("The page's words have not arrived.")]).toEqual(["Handoff · Willow drew this · just now", true])
+    expect([shownOn.querySelector("header")!.textContent, shownOn.textContent!.endsWith("The page's words have not arrived.")]).toEqual(["Page · Willow drew this · just now", true])
     expect(shownOn.querySelector("iframe")).toBeNull()
   })
 
@@ -175,10 +175,10 @@ describe("a drawing region", () => {
     const title = (on: HTMLElement): string | null => on.querySelector("iframe")!.getAttribute("title")
     const unheld: Drawing = { kind: "unheld", page: HANDOFF }
     expect([await seen(madeBy("the Presses toolkit", unheld), words), await seen(madeBy(null, unheld), words), await seen(madeBy("the Presses toolkit", htmlPage), title), await seen(madeBy(null, htmlPage), title)]).toEqual([
-      "Handoff · the Presses toolkit drew this · just now",
-      "Handoff · Drawn just now",
-      "Handoff, by the Presses toolkit",
-      "Handoff",
+      "Page · the Presses toolkit drew this · just now",
+      "Page · Drawn just now",
+      "Page, by the Presses toolkit",
+      "Page",
     ])
   })
 

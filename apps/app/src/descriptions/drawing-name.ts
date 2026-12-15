@@ -32,6 +32,6 @@ export const useDrawingNamer = (): DrawingNamer => {
     if (titled !== "") return titled
     if (drawing.kind === "view") return roleNameOf(drawing.on.region)
     const own = drawing.kind === "page" && book !== null ? ownTitle(book.shown(drawing.tendy, drawing.page)) : ""
-    return own === "" ? roleNameOf(drawing.page) : own
+    return own === "" ? "Page" : own
   }, [book, heardCount, titles])
 }

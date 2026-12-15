@@ -374,17 +374,17 @@ const showingNotes = (data: Data): Data => ({
   drawn: [...data.drawn, { by: WREN, region: CANVAS, view: { kind: "page", tendy: WREN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: WREN }, at: null }],
 })
 
-test("a Decision naming a page offers Show and the page's name, in its asker's garden and in the garden it helps, its tooltip saying where it brings the card, and the press shows that card", async () => {
+test("a Decision for a page without a title offers Show Page in its asker's garden and in the garden it helps, its tooltip saying where it brings the card, and the press shows that card", async () => {
   const away = drawnLiveAt(DECIDES, wrenHelpsMoss(showingNotes(fixture())), MOSS_GARDEN)
-  const awayPress = away.view.getByRole("button", { name: "Show Rounding notes" })
+  const awayPress = away.view.getByRole("button", { name: "Show Page" })
   await act(async () => void fireEvent.focus(awayPress))
   const tip = (await away.view.findByRole("tooltip")).textContent
   fireEvent.click(awayPress)
   cleanup()
   const here = drawnLive(DECIDES, showingNotes(fixture()))
-  fireEvent.click(here.view.getByRole("button", { name: "Show Rounding notes" }))
+  fireEvent.click(here.view.getByRole("button", { name: "Show Page" }))
   const shown: Act = { kind: "show", tendy: WREN, region: CANVAS }
-  expect([tip, away.seen.acts, here.seen.acts]).toEqual(["Bring Rounding notes into view on Safety reviewer for Moss's canvas", [shown], [shown]])
+  expect([tip, away.seen.acts, here.seen.acts]).toEqual(["Bring Page into view on Safety reviewer for Moss's canvas", [shown], [shown]])
 })
 
 test("a Decision naming no page, or a page no longer on its asker's board, offers no Show press", () => {

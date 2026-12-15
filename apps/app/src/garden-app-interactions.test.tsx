@@ -2315,7 +2315,7 @@ describe("an ask that names a page", () => {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
     return [focused?.getAttribute("data-card") ?? null, focused?.closest(".outline-accent") !== null && focused !== null]
   }
-  const showPress = async () => waitFor(() => body().getAllByRole("button", { name: "Show Rounding notes" })[0]!)
+  const showPress = async () => waitFor(() => body().getAllByRole("button", { name: "Show Page" })[0]!)
 
   test("pressed on its card on Home, which a helper of Home's asks, Show opens the asker's garden in the pane in view with that page's card brought in and marked", async () => {
     mounted({ stream: [helping(JUNIPER)(namingNotes(fixture()))] })
@@ -2386,9 +2386,9 @@ describe("an ask that names a page", () => {
       drawn: data.drawn.map((one) => (one.by === WREN && one.region === CANVAS ? { ...one, view: { kind: "page", tendy: WREN, page: pond } } : one)),
       pages: [...data.pages, { tendy: WREN, page: pond, format: "html", revision: 1 }],
     }
-    const read = answersBodies([...fixtureBodies(), { tendy: WREN, page: pond, revision: 1, body: { kind: "html", html: "<h1>Pond notes</h1><p>The east end is shallow.</p>" } }])
+    const read = answersBodies([...fixtureBodies(), { tendy: WREN, page: pond, revision: 1, body: { kind: "html", html: "<title>Pond depth</title><h1>Pond notes</h1><p>The east end is shallow.</p>" } }])
     mountedIn(WREN, { stream: [words], script: { ...NO_TRANSCRIPT, "boards.page": read } })
-    await clicked(await waitFor(() => body().getAllByRole("button", { name: "Show Pond notes" })[0]!))
+    await clicked(await waitFor(() => body().getAllByRole("button", { name: "Show Pond depth" })[0]!))
     await waitFor(() => expect(shown()).toEqual(["canvas", true]))
   })
 
