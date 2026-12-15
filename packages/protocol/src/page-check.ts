@@ -105,7 +105,6 @@ const tagAt = (html: string, at: number): RegExpExecArray | null => {
 }
 
 const piecesOf = (html: string): readonly Piece[] => {
-  const lower = html.toLowerCase()
   const pieces: Piece[] = []
   let at = 0
   const lineAt = linesFrom(html, 1)
@@ -123,8 +122,9 @@ const piecesOf = (html: string): readonly Piece[] => {
       pieces.push({ kind: "tag", tag: { name, closing, attributes: attributesOf(tag[3]!) }, line: lineAt(at) })
       at += tag[0].length
       if (!closing && RAW_TEXT.has(name)) {
-        const end = lower.indexOf(`</${name}`, at)
-        const stop = end === -1 ? html.length : end
+        const end = new RegExp(`</${name}(?=[\\t\\n\\f\\r />])`, "gi")
+        end.lastIndex = at
+        const stop = end.exec(html)?.index ?? html.length
         pieces.push({ kind: "text", text: html.slice(at, stop), raw: name, line: lineAt(at) })
         at = stop
       }
@@ -139,6 +139,17 @@ const piecesOf = (html: string): readonly Piece[] => {
 }
 
 export const pageIdsOf = (html: string): readonly string[] => piecesOf(html).flatMap((piece) => (piece.kind === "tag" && !piece.tag.closing ? [piece.tag.attributes.get("id") ?? ""] : [])).filter((id) => id !== "")
+
+export const rawPageTitleOf = (html: string): string => {
+  let foreign = 0
+  for (const piece of piecesOf(html)) {
+    if (piece.kind === "tag") {
+      const { name, closing } = piece.tag
+      if (name === "svg" || name === "math") foreign = Math.max(0, foreign + (closing ? -1 : 1))
+    } else if (piece.raw === "title" && foreign === 0) return piece.text
+  }
+  return ""
+}
 
 type Fold = { readonly closed: boolean; summary: boolean }
 

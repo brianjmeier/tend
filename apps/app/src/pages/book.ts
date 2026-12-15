@@ -4,7 +4,9 @@ import type { DrawnPage } from "../../../../packages/view/src/index"
 import type { PhoneWords } from "../../../../packages/view/src/phone-line"
 import { outcomeOf } from "../outcome"
 
-export type PageGot = { readonly kind: "crossed"; readonly revision: number; readonly body: PageBody } | { readonly kind: "notCrossed"; readonly revision: number; readonly said: string }
+type NotCrossed = { readonly kind: "notCrossed"; readonly title: string; readonly said: string }
+
+export type PageGot = { readonly kind: "crossed"; readonly revision: number; readonly body: PageBody } | (NotCrossed & { readonly revision: number })
 
 export type PageReader = (call: Call, asked: PageAsked) => Promise<PageGot | Refused | Waits>
 
@@ -18,14 +20,14 @@ export const wordsPages =
   async (call, asked) => {
     const read = await call("boards.phonePage", asked)
     if (isRefused(read) || isWaits(read) || read.kind === "crossed") return read
-    return { kind: "notCrossed", revision: read.revision, said: words.notCrossed }
+    return { ...read, said: words.notCrossed }
   }
 
 export type PageShown =
   | { readonly kind: "loading" }
   | { readonly kind: "shown"; readonly body: PageBody; readonly refused: string | null }
   | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "notCrossed"; readonly said: string }
+  | NotCrossed
 
 export type PageBook = {
   readonly shown: (tendy: TendyId, page: PageId) => PageShown
@@ -52,7 +54,7 @@ const keyOf = (tendy: TendyId, page: PageId): string => `${tendy}\u0000${page}`
 const shownOf = (entry: Entry): PageShown => {
   const why = entry.refused === null ? null : entry.refused.why
   if (entry.held !== null && entry.held.kind === "crossed") return { kind: "shown", body: entry.held.body, refused: why }
-  if (entry.held !== null && why === null && entry.held.revision >= entry.asked) return { kind: "notCrossed", said: entry.held.said }
+  if (entry.held !== null && why === null && entry.held.revision >= entry.asked) return entry.held
   return why === null ? LOADING : { kind: "refused", why }
 }
 

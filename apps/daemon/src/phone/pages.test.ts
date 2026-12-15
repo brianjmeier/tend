@@ -19,7 +19,7 @@ describe("a page read for the phone", () => {
     const html = `<!-- <title>Comment</title> --><script>const sample = '</scripture><title>Script</title>'</script>
       <TITLE lang="en"> Seed   plan &amp; costs &mdash; &#50; </TITLE><p>For the computer only.</p>`
     const body: PageBody = { kind: "scripted", html, presses: [], tells: true }
-    const expected = { kind: "notCrossed", revision: 3, title: "Seed plan & costs — 2" }
+    const expected = { kind: "notCrossed", revision: 3, title: "Seed plan & costs — 2" } as const
     expect(phonePageOf({ revision: 3, body })).toEqual(expected)
     expect(onTheWire(body)).toEqual({ kind: "decoded", value: expected })
   })

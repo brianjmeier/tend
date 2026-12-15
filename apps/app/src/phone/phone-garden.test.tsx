@@ -40,7 +40,7 @@ const RELAY = relayReach({ name: "iPhone", relay: "https://relay.test", words: p
 
 const doorRefuses: Script = Object.fromEntries((Object.keys(PROCEDURES) as ProcedureName[]).filter((name) => !PHONE_CALLS.has(name)).map((name) => [name, () => failed(403, "unauthorized", `${name} is ${REFUSED_WORDS}`)]))
 
-const crossedOf = (body: PageBody, revision: number): PhonePage => (body.kind === "scripted" ? { kind: "notCrossed", revision } : { kind: "crossed", revision, body })
+const crossedOf = (body: PageBody, revision: number): PhonePage => (body.kind === "scripted" ? { kind: "notCrossed", revision, title: "" } : { kind: "crossed", revision, body })
 
 const PHONE_SCRIPT: Script = {
   ...doorRefuses,
@@ -549,6 +549,12 @@ const TWO_PAGES = 'root = Stack("stack", [words, sowing])\nwords = Page("canvas"
 
 const pagedTwice = (data: Data): Data => ({
   ...data,
+  tendies: data.tendies.map((one) => {
+    if (one.id !== MOSS) return one
+    const { template } = one.board
+    const regions = template.regions.map((region) => (region.id === "plan" ? { ...region, title: null } : region))
+    return { ...one, board: { ...one.board, template: { ...template, regions } } }
+  }),
   descriptions: data.descriptions.filter((one) => one.tendy !== MOSS).concat({ tendy: MOSS, kit: KIT_VERSION, text: TWO_PAGES }),
   drawn: [
     ...data.drawn.filter((one) => one.by !== MOSS || one.region !== RegionId.spelled("plan")),

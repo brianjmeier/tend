@@ -44,7 +44,7 @@ export function PageFetched({
         ) : (
           <div role="status" className="flex items-center gap-2 text-ui text-muted">
             <Loader />
-            Loading the page {drawing.page}
+            Loading this page
           </div>
         ),
       )}

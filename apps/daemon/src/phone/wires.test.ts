@@ -16,7 +16,7 @@ import priorKept from "./test-support/wire-0-1-76/kept-names.json"
 import priorPage from "./test-support/wire-0-1-76/transcript-page.json"
 import priorRow from "./test-support/wire-0-1-76/transcript-row.json"
 import { MARK_0_1_76, PROVEN_ON, WIRE_0_1_76 } from "./wire-0-1-76"
-import { BEFORE_MEDIA, BEFORE_PUSH, BEFORE_SKIPS, phoneWires, PRIOR_MARKS } from "./wires"
+import { BEFORE_MEDIA, BEFORE_PAGE_TITLES, BEFORE_PUSH, BEFORE_SKIPS, phoneWires, PRIOR_MARKS } from "./wires"
 
 const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "application/json"]]
 
@@ -50,7 +50,9 @@ const answersOf = (fixture: object): Readonly<Record<string, unknown>> => fixtur
 
 const unskipped = currentAnswered.map((one) => ({ ...one, replies: one.replies.filter((reply) => reply.kind !== "skipped") }))
 
-const beforeSkips = { ...WIRE_SHAPES, answered: unskipped }
+const { "phone-page": _phonePage, ...beforePageTitles } = WIRE_SHAPES
+
+const beforeSkips = { ...beforePageTitles, answered: unskipped }
 
 const earlierShapes = { ...beforeSkips, thread: currentThreads.filter((one) => one.about.kind !== "board"), "transcript-row": currentRows.filter((one) => one.about?.kind !== "shared") }
 
@@ -80,7 +82,8 @@ test("each prior phone mark is derived from the data and calls that build read",
   }))).toEqual([...BEFORE_SNOOZES])
   expect(withoutCalls([])).toBe("t44dgbbybswtk")
   expect(wireMarkOf({ ...THIS_WIRE, shapes: beforeSkips })).toBe(BEFORE_SKIPS)
-  expect(PRIOR_MARKS).toEqual([...BEFORE_SNOOZES, "n6jqaehej3aug", "enliaz2yywdp6", "t44dgbbybswtk", "s2nkxhvxy2ckw"])
+  expect(wireMarkOf({ ...THIS_WIRE, shapes: beforePageTitles })).toBe(BEFORE_PAGE_TITLES)
+  expect(PRIOR_MARKS).toEqual([...BEFORE_SNOOZES, "n6jqaehej3aug", "enliaz2yywdp6", "t44dgbbybswtk", "s2nkxhvxy2ckw", "kirhyd4acn2pa"])
 })
 
 test("a phone on a prior wire is told its own mark in health only on the wire the 0.1.76 answers are proven on", () => {
@@ -93,7 +96,7 @@ test("a phone on a prior wire is told its own mark in health only on the wire th
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "kirhyd4acn2pa", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "kqpigbausp3yy", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {
@@ -381,7 +384,7 @@ test("earlier phones read board comments and shared mail throughout data, live, 
   const now = said(thread.about, { kind: "shared", files: [] })
   const old = said(oldAbout, { kind: "nothing" })
   const wires = phoneWires(WIRE_MARK)
-  for (const wire of [wires.unasked, ...PRIOR_MARKS.filter((mark) => mark !== BEFORE_SKIPS).map(wires.prior)]) {
+  for (const wire of [wires.unasked, ...PRIOR_MARKS.filter((mark) => mark !== BEFORE_SKIPS && mark !== BEFORE_PAGE_TITLES).map(wires.prior)]) {
     const lines = await linesRead(wire.served("/v1/data/stream", linesOf([ndjson([data, change])])))
     expect(lines).toEqual([
       { ...data, data: { threads: [{ ...thread, about: oldAbout }], descriptions: [{ ...description, text: oldText, kit: 6 }] } },

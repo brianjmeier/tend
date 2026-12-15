@@ -1,5 +1,5 @@
 import { beforeCommentPanes, withSourceTones } from "../../../../packages/kit/src/language"
-import { answeredAsk, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type KeptName, type Lists, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { answeredAsk, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, phonePage, textsOf, transcriptPage, waitingCall, type Above, type Decoder, type Grown, type KeptName, type Lists, type LiveChange, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { replyWords } from "../../../../packages/view/src/asks"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "kirhyd4acn2pa"
+export const PROVEN_ON = "kqpigbausp3yy"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board"
 
@@ -191,11 +191,17 @@ const streamThen =
     return { ...served, lines: linesThen(served.lines, linesAs()) }
   }
 
-const healthFor = (mark: string) => wholeThen((text) => ({ ...readAs(health, "the daemon's health", text), wire: mark }))
+const beforePageTitles = (mark: string) => ({
+  [HEALTH_PATH]: wholeThen((text) => ({ ...readAs(health, "the daemon's health", text), wire: mark })),
+  "/v1/rpc/boards.phonePage": wholeThen((text) => {
+    const page = readAs(phonePage, "a page for the phone", text)
+    return page.kind === "crossed" ? page : { kind: page.kind, revision: page.revision }
+  }),
+})
 
 const priorWire = (reader: Reader, mark: string): PhoneWire => {
   const answers: Readonly<Record<string, (served: Served) => Served>> = {
-    [HEALTH_PATH]: healthFor(mark),
+    ...beforePageTitles(mark),
     "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(reader, readAs(transcriptPage, "a page of a transcript", text))),
     "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(reader, readAs(above, "the rows above a fork", text))),
     "/v1/live": streamThen(() => liveLineThen(reader)),
@@ -217,4 +223,6 @@ export const preSnoozeWire = (mark: string): PhoneWire => priorWire(mark === MAR
 
 export const preBoardWire = (mark: string): PhoneWire => priorWire("before-board", mark)
 
-export const preSkipWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(skipsThen)) })
+export const preSkipWire = (mark: string): PhoneWire => wireOf({ ...beforePageTitles(mark), "/v1/data/stream": streamThen(dataLinesThen(skipsThen)) })
+
+export const prePageTitleWire = (mark: string): PhoneWire => wireOf(beforePageTitles(mark))

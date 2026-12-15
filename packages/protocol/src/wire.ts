@@ -23,6 +23,7 @@ import machineLink from "../fixtures/machine-link.json"
 import machineReports from "../fixtures/machine-reports.json"
 import memoryFloor from "../fixtures/memory-floor.json"
 import personLine from "../fixtures/person-line.json"
+import phonePage from "../fixtures/phone-page.json"
 import reading from "../fixtures/reading.json"
 import procedureAnswers from "../fixtures/procedure-answers.json"
 import procedureInputs from "../fixtures/procedure-inputs.json"
@@ -80,6 +81,7 @@ export const WIRE_SHAPES: Readonly<Record<string, unknown>> = {
   "machine-reports": machineReports,
   "memory-floor": memoryFloor,
   "person-line": personLine,
+  "phone-page": phonePage,
   reading,
   "refusal-record": refusalRecord,
   "role-info": roleInfo,

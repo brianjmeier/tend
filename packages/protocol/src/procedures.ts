@@ -82,8 +82,8 @@ export const pageAsked = struct<PageAsked>({ tendy: TendyId, page: PageId })
 export type PageRead = { readonly revision: number; readonly body: PageBody }
 export const pageRead = struct<PageRead>({ revision: whole, body: pageBody })
 
-export type PhonePage = { readonly kind: "crossed"; readonly revision: number; readonly body: WordsBody } | { readonly kind: "notCrossed"; readonly revision: number }
-export const phonePage = union<PhonePage>({ crossed: { revision: whole, body: wordsBody }, notCrossed: { revision: whole } })
+export type PhonePage = { readonly kind: "crossed"; readonly revision: number; readonly body: WordsBody } | { readonly kind: "notCrossed"; readonly revision: number; readonly title: string }
+export const phonePage = union<PhonePage>({ crossed: { revision: whole, body: wordsBody }, notCrossed: { revision: whole, title: text } })
 
 export type Holdings = { readonly fills: number; readonly files: number }
 export const holdings = struct<Holdings>({ fills: whole, files: whole })

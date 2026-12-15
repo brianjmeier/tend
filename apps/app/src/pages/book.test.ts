@@ -8,7 +8,7 @@ import { pageBook, wordsPages, type PageShown } from "./book"
 const OTTER = TendyId.spelled("t-dusk-otter")
 const SOWING = PageId.spelled("sowing")
 
-const SCRIPTED: PhonePage = { kind: "notCrossed", revision: 1 }
+const SCRIPTED: PhonePage = { kind: "notCrossed", revision: 1, title: "Seed plan" }
 
 const settledOf = (book: ReturnType<typeof pageBook>): Promise<PageShown> =>
   new Promise((resolve) => {
