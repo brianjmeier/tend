@@ -584,7 +584,7 @@ describe("the fallback ladder", () => {
     step("work-pi", { kind: "home", name: "seat two" }, "opus-x", "Opus X", "low", "free", null),
     step("spare", { kind: "home", name: "far seat" }, null, null, null, "elsewhere", null),
   ]
-  const LADDER: Ladder = { kind: "steps", steps: STEPS, when: (at) => at.slice(11, 16), kindOf: (program) => (program === "spare" ? "claude-code" : "pi") }
+  const LADDER: Ladder = { steps: STEPS, when: (at) => at.slice(11, 16) }
   const opened = (pickable: Pickable, chosen: RouteChoice | null) => shownOn(READ(pickable), chosen, "each", OPENS_ON_ROUTE, { ...QUIET, now: runs("spare", OWN_SIGN_IN, null), ladder: LADDER })
   const ONE_LADDER: Pickable = { ...PICKS, ladders: [LadderName.spelled("agents")] }
   const rungs = (dialog: HTMLElement) => [...dialog.querySelectorAll<HTMLElement>("[data-rung]")].map((one) => [one.dataset["rung"], one.getAttribute("aria-label")])
