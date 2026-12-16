@@ -7,6 +7,7 @@ import { machineWords } from "../../../../packages/view/src/machines"
 import { MoveGarden } from "../spawn/move"
 import { tendyRowOf } from "../../../../packages/view/src/fill"
 import { isListed, type Acts, type BoxAnswer, type Data, type Tendy } from "../../../../packages/view/src/index"
+import { readsHomeCopy } from "../../../../packages/view/src/set-up"
 import { stampOf, type Ids } from "../../../../packages/world/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
 import {
@@ -836,6 +837,11 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const tendyRefs = useTendyRefs(data.tendies, onAct)
   const here = data.machines.some((one) => one.kind === "here" && one.machine === tendy.machine)
   const away = useMachineAway(data.machines, tendy.machine)
+  const moveHome = (): void =>
+    void client.call("tendies.claimHome", {}).then((called) => {
+      const why = noticeOf(called)
+      if (why !== null) notice({ words: why, tone: "error" })
+    })
   const opensFiles = offers.openFiles
   const machine = useMemo(() => (opensFiles ? fileMachineOf(tendy.machine, here, async () => {
     const outcome = outcomeOf(await client.call("machines.links", {}))
@@ -857,7 +863,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
       >
         {isDraggingFiles && offers.attachFiles ? <DropTarget /> : null}
         <div className="flex min-h-0 flex-col">
-          {away === null ? null : <MachineAwayBanner away={away} name={machineWords(tendy.machine)} retry={offers.reconnectMachines ? retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" })) : null} signIn={offers.signInMachines ? machineSignInCalls(client.call, tendy.machine) : null} />}
+          {away === null ? null : <MachineAwayBanner away={away} name={machineWords(tendy.machine)} retry={offers.reconnectMachines ? retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" })) : null} signIn={offers.signInMachines ? machineSignInCalls(client.call, tendy.machine) : null} moveHome={offers.moveHome && readsHomeCopy(data, tendy.id) ? moveHome : null} />}
           {lost && away === null && tellsTheLine ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
           {firstTalk && fresh.failure !== null && rows.length === 0 ? (
             <Banner press={{ label: "Open settings", icon: "settings", onPress: () => onSettings(tendy.id) }}>{fresh.failure}</Banner>

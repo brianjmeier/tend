@@ -1193,7 +1193,7 @@ type HomeShown = { readonly kind: "shell"; readonly home: Tendy } | { readonly k
 const shownOf = (known: Exclude<HomeKnown, { readonly kind: "place" }>, data: Data, active: Subject): HomeShown => {
   if (known.kind === "home") return { kind: "shell", home: known.home }
   const home = homeOf(data)
-  return known.kind === "unreached" && active.kind !== "home" && home !== null ? { kind: "shell", home } : { kind: "out", out: known }
+  return known.kind === "unreached" && home !== null && (known.movable || active.kind !== "home") ? { kind: "shell", home } : { kind: "out", out: known }
 }
 
 const WAITING_FRAME = "flex h-full min-h-dvh items-center justify-center bg-paper px-5 text-center text-ink"

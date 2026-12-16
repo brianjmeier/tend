@@ -9,6 +9,8 @@ const newHomeOf = (data: Data): NewHome => data.machines.flatMap((one) => (one.k
 
 const unreachedOf = (data: Data): Unreached | null => data.machines.flatMap((one) => (one.kind === "here" && one.unreached !== null ? [one.unreached] : []))[0] ?? null
 
+export const readsHomeCopy = (data: Data, tendy: TendyId): boolean => unreachedOf(data)?.movable === true && homeOf(data)?.id === tendy
+
 export const homeKnownOf = (data: Data): HomeKnown => {
   const unreached = unreachedOf(data)
   if (unreached !== null) return { kind: "unreached", ...unreached }

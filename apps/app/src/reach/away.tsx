@@ -17,6 +17,10 @@ export const retryOf = (call: Client["call"], machines: readonly MachineEntry[],
     })
 }
 
+const copyWords = (name: string): string => `${name} is unreachable. This is Home as this machine last kept it, and what you send waits for ${name}.`
+
+const MOVE_HOME_HERE = "Move Home here"
+
 export const awaySentence = (away: MachineAway, name: string): string => {
   if (away === "reconnecting") return `Reconnecting to ${name}. This chat may be behind.`
   if (away === "unreachable") return `${name} is unreachable. This chat stopped updating.`
@@ -24,7 +28,7 @@ export const awaySentence = (away: MachineAway, name: string): string => {
   return `${name} needs you to sign in. This chat stopped updating.`
 }
 
-export function MachineAwayBanner({ away, name, retry, signIn }: { readonly away: MachineAway; readonly name: string; readonly retry: (() => void) | null; readonly signIn: MachineSignInCalls | null }) {
+export function MachineAwayBanner({ away, name, retry, signIn, moveHome }: { readonly away: MachineAway; readonly name: string; readonly retry: (() => void) | null; readonly signIn: MachineSignInCalls | null; readonly moveHome: (() => void) | null }) {
   if (away === "signIn" && signIn !== null)
     return (
       <SignInBanner calls={signIn} name={name} tone="lost" busy={false} title={null} redial={retry === null ? null : { label: "Retry", icon: "retry", onPress: retry }}>
@@ -32,10 +36,12 @@ export function MachineAwayBanner({ away, name, retry, signIn }: { readonly away
       </SignInBanner>
     )
   const calm = away === "reconnecting" || away === "stopped"
-  const presses: readonly BannerPress[] = calm || retry === null ? [] : [{ label: "Retry", icon: "retry", onPress: retry }]
+  const retries: readonly BannerPress[] = calm || retry === null ? [] : [{ label: "Retry", icon: "retry", onPress: retry }]
+  const copied = away === "unreachable" && moveHome !== null
+  const presses: readonly BannerPress[] = copied ? [...retries, { label: MOVE_HOME_HERE, icon: "home", onPress: moveHome }] : retries
   return (
     <StandingBanner tone={calm ? "warn" : "lost"} busy={away === "reconnecting"} title={null} presses={presses}>
-      {awaySentence(away, name)}
+      {copied ? copyWords(name) : awaySentence(away, name)}
     </StandingBanner>
   )
 }

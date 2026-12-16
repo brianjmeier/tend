@@ -9,7 +9,7 @@ import type { Report } from "../scope/task"
 import type { SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
 import { serially } from "../scope/serial"
-import { asideFolderOf, crossesHome, sentCodec, stampCodec, type HomeCopy, type Sent, type SentFile, type SentPart } from "./home-copy"
+import { asideFolderOf, climbs, crossesHome, sentCodec, unpacked, stampCodec, type HomeCopy, type Sent, type SentFile, type SentPart } from "./home-copy"
 import { NONE_HELD, type About, type HomeEvent, type Message, type Outgoing, type Said, type Stamp, type Told } from "./home-rule"
 import { HOME_IN_A_TURN, homeAlreadyMovingWords, homeChoosesWords, homeThereWords, type HomeMoving, type HomeRefusal, type HomeTaking, type Tendies } from "./index"
 
@@ -349,8 +349,6 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     }
   }
 
-  const climbs = (path: string): boolean => path.includes("\\") || path.split("/").some((segment) => segment === "" || segment === "." || segment === "..")
-
   const partsOf = (tendy: TendyId, parts: readonly SentPart[]): ReadonlyMap<PartKey, Json> | null => {
     const kept = new Map<PartKey, Json>()
     for (const part of parts) {
@@ -361,21 +359,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     return kept
   }
 
-  const cleared = async (at: string): Promise<void> => {
-    const kind = await files.kind(at)
-    if (kind.kind === "folder") for (const path of await files.list(at)) await cleared(path)
-    if (kind.kind !== "missing") await files.remove(at)
-  }
-
-  const placed = (tendy: TendyId, sentFiles: readonly SentFile[]) => async (): Promise<void> => {
-    const folder = `${conversations}/${tendy}`
-    await cleared(folder)
-    for (const file of sentFiles) {
-      const at = `${folder}/${file.path}`
-      await files.createDirAll(at.slice(0, at.lastIndexOf("/")))
-      await files.writePrivate(at, new Uint8Array(Buffer.from(file.bytes, "base64")))
-    }
-  }
+  const placed = (tendy: TendyId, sentFiles: readonly SentFile[]) => (): Promise<void> => unpacked(files, `${conversations}/${tendy}`, sentFiles)
 
   const taking = async (input: Json, eventOf: (home: TendyId, sent: Sent) => HomeEvent): Promise<Took> => {
     const read = decodeWith(sentCodec, input)
