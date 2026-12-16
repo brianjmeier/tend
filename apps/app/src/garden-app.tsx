@@ -1,6 +1,6 @@
 import { Activity, useContext, type ComponentType, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { namingIn } from "./comments/naming"
-import { useTouchBack } from "./screen/back"
+import { TouchSheets, useTouchBack } from "./screen/back"
 
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
 import { DIALING_MACHINE, REPOSITORY, SayId, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
@@ -761,15 +761,11 @@ function Shell(props: ShellProps) {
   const activeSubject = focusedLeaf(tabs.tabs.workspace).active
   const openBubbleFold = foot === null ? null : (besides.get(foot)?.fold ?? null)
   const layersOpen =
-    Number(jumping !== null) +
-    Number(nexting.kind !== "closed") +
     Number(draftingGarden) +
     Number(frameState.side === "turned") +
     Number(openBubbleFold !== null) +
     Number(!sameTab(activeSubject, HOME))
-  useTouchBack(layout !== "panes", layersOpen, () => {
-    if (jumping !== null) return setJumping(null)
-    if (nexting.kind !== "closed") return setNexting(NOT_NEXTING)
+  const sheets = useTouchBack(layout !== "panes", layersOpen, () => {
     if (draftingGarden) return hideDraft()
     if (frameState.side === "turned") return frameState.restSide("press")
     if (openBubbleFold !== null) return openBubbleFold()
@@ -1076,7 +1072,9 @@ function Shell(props: ShellProps) {
         </Guard>
       </div>}
       <Activity mode={practicing ? "hidden" : "visible"}>
-        <OpenTour.Provider value={Practice ? takeTour : null}>{workspace}</OpenTour.Provider>
+        <OpenTour.Provider value={Practice ? takeTour : null}>
+          <TouchSheets.Provider value={sheets}>{workspace}</TouchSheets.Provider>
+        </OpenTour.Provider>
       </Activity>
       <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} outside={outside} notice={setNotice} opensFiles={offered.openFiles} />} />
     </>

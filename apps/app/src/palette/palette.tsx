@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react"
 
+import { ModalLayer } from "../kit/modal-layer"
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import type { ListedSetting, TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME } from "../../../../packages/view/src/index"
@@ -241,7 +242,8 @@ export function JumpPalette({
     },
   ]
   return (
-    <div
+    <ModalLayer
+      dismiss={onClose}
       className="fixed inset-0 z-[var(--z-dialog)] bg-scrim"
       data-palette=""
       onPointerDown={(event) => {
@@ -251,7 +253,7 @@ export function JumpPalette({
         pointerArmed.current = pointer.moved(event) !== null
       }}
     >
-      <div className="absolute left-1/2 top-[120px] -translate-x-1/2 touch:top-[max(var(--safe-area-inset-top),20px)]">
+      <div className="absolute left-1/2 top-[120px] -translate-x-1/2 touch:contents">
         <Palette
           title={view.title}
           placeholder={view.placeholder}
@@ -279,6 +281,6 @@ export function JumpPalette({
           }
         />
       </div>
-    </div>
+    </ModalLayer>
   )
 }

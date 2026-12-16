@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { useRef, useState, type ReactNode } from "react"
 
 import { PROGRAMS_OWN_CHOICE, Effort, LadderName, ModelId, ProgramName, TendyId, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
-import { boxHeightPx, DESKTOP_LIGHT, PHONE_LIGHT, visibleTextIn } from "../../test-support/drawn-style"
+import { boxHeightPx, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT, visibleTextIn } from "../../test-support/drawn-style"
 import { heldRecents, NEVER_ASKED, pickerHost, UNSAID } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../test-support/program-marks"
 import { manualClock, type ManualClock } from "../../../../packages/world/src/fake"
@@ -969,8 +969,10 @@ describe("the rail draws each program's mark", () => {
 describe("at phone width", () => {
   test("the rail shows program names above the list, the levels stay in a row below and every option is at least 44 pixels tall", () => {
     const { column, dialog } = shown(READ(PICKS), picked("work-pi", "opus-x", "high"), "each")
-    const has = (element: Element, made: string): boolean => element.classList.contains(made)
-    expect([has(column("Programs"), "phone:flex-row"), has(column("Effort of Opus X"), "phone:flex-row")]).toEqual([true, true])
+    for (const name of ["Programs", "Effort of Opus X"]) {
+      expect(computedStyleOf(column(name), PHONE_LIGHT).get("flex-direction")).toBe("row")
+      expect(computedStyleOf(column(name), DESKTOP_LIGHT).get("flex-direction")).toBe("column")
+    }
     const program = within(column("Programs")).getByRole("option", { name: "work-pi" })
     expect(visibleTextIn(program, PHONE_LIGHT)).toContain("work-pi")
     expect(visibleTextIn(program, DESKTOP_LIGHT)).not.toContain("work-pi")

@@ -127,6 +127,43 @@ describe("the garden through the phone's door", () => {
     expect(document.querySelector("[data-bubble]")).toBeNull()
   })
 
+  test("Close dismisses an agent's sheet immediately and tells its garden once", async () => {
+    const text = 'root = Stack("stack", [Combobox("Choose a garden", @Do("Close the garden picker."), [Press("Meadow", "check", @Do("Open Meadow."))])])'
+    const client = mountedAs({ ...ON_A_PHONE, data: { ...fixture(), descriptions: [{ tendy: MOSS, text, kit: KIT_VERSION }] }, script: { ...PHONE_SCRIPT, "gardens.press": () => answered({ kind: "done", done: { sent: true } }) } })
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+    fireEvent.click(gardenLine(MOSS)!)
+    const picker = await body().findByRole("dialog", { name: "Choose a garden" })
+    expect(picker.querySelector("[data-sheet-handle]")).not.toBeNull()
+    fireEvent.click(within(picker).getByRole("button", { name: "Close" }))
+    await settled()
+    expect(picker.isConnected).toBe(false)
+    expect(client.calls.filter((call) => call.name === "gardens.press").map((call) => call.input)).toEqual([{ tendy: MOSS, word: "Close", what: "Close the garden picker.", done: { kind: "pressed" } }])
+  })
+
+  test("the model picker opens as a sheet above the conversation, and Close or system Back dismisses just that sheet", async () => {
+    const client = mountedOnPhone(fixture())
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+    const talk = await opened(MOSS, "Moss")
+    const trigger = within(talk).getByRole("button", { name: /^Choose the program and model/ })
+    const picker = () => body().queryByRole("dialog", { name: "What Moss runs on" })
+    fireEvent.click(trigger)
+    await settled()
+    const sheet = picker()!
+    expect(sheet.getAttribute("aria-modal")).toBe("true")
+    expect(within(sheet).getByRole("heading", { name: "What Moss runs on" })).toBeDefined()
+    expect(sheet.closest("[data-sheet-viewport]")).not.toBeNull()
+    expect(document.activeElement).not.toBe(within(sheet).queryByRole("searchbox"))
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }))
+    await waitFor(() => expect(picker()).toBeNull())
+    expect(document.activeElement).toBe(trigger)
+    fireEvent.click(trigger)
+    await settled()
+    await act(async () => window.dispatchEvent(new window.Event("popstate")))
+    await waitFor(() => expect(picker()).toBeNull())
+    expect(talk.isConnected).toBe(true)
+    expect(client.calls.some((call) => call.name === "tendies.pin" || call.name === "tendies.unpin")).toBe(false)
+  })
+
   test("the paired phone changes the program and model and can return to the garden default without opening settings", async () => {
     let hosting = HOSTING
     const model = { ...UNSAID, id: ModelId.spelled("orchid"), name: "Orchid", preferred: true, efforts: [], defaultEffort: null }

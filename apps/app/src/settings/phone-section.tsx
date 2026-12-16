@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react"
 
+import { ModalLayer, ModalPanel } from "../kit/modal-layer"
 import README from "../../../relay/README.md?raw"
 
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
@@ -146,7 +147,8 @@ function Instructions({ onClose }: { readonly onClose: () => void }) {
   const root = useRef<HTMLDivElement | null>(null)
   const trap = useOverlayFocus(root, "button", ALWAYS_RETURNS_FOCUS)
   return (
-    <div
+    <ModalLayer
+      dismiss={onClose}
       ref={root}
       tabIndex={-1}
       className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-scrim p-4"
@@ -160,7 +162,7 @@ function Instructions({ onClose }: { readonly onClose: () => void }) {
         trap(event)
       }}
     >
-      <div role="dialog" aria-modal="true" aria-label="How to run a relay" data-relay-instructions="" className="flex max-h-[90dvh] w-full max-w-[720px] flex-col rounded-palette bg-surface shadow-pop" onClick={(event) => event.stopPropagation()}>
+      <ModalPanel role="dialog" aria-modal="true" aria-label="How to run a relay" data-relay-instructions="" className="flex max-h-[90dvh] w-full max-w-[720px] flex-col rounded-palette bg-surface shadow-pop" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <strong className="text-pane-title text-ink">How to run a relay</strong>
           <Press kind="quiet" icon="x" onClick={onClose}>
@@ -170,8 +172,8 @@ function Instructions({ onClose }: { readonly onClose: () => void }) {
         <div tabIndex={0} className="min-h-0 overflow-y-auto px-4 pb-4">
           <Markdown text={INSTRUCTIONS} drawnIn="page" />
         </div>
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalLayer>
   )
 }
 
