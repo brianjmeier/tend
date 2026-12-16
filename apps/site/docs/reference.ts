@@ -88,11 +88,13 @@ export const reference = async (registry: Registry) => {
   return files
 }
 
+export const COPIED = ["index.html", "landed.js", "theme-toggle.js", "fonts", "tendy", "scenes"]
+
 if (import.meta.main) {
   const out = join(site, "dist")
   const files = await reference(await shipped())
   await rm(out, { recursive: true, force: true })
-  for (const path of ["index.html", "landed.js", "theme-toggle.js", "demo.js", "garden.css", "fonts", "tendy", "scenes"]) {
+  for (const path of COPIED) {
     await cp(join(site, path), join(out, path), { recursive: true })
   }
   for (const page of await readdir(import.meta.dir)) {

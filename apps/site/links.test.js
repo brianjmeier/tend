@@ -1,14 +1,34 @@
 import { expect, test } from "bun:test"
 import { readdir, readFile } from "node:fs/promises"
 
-test("the site serves the garden without preview middleware or a password form", async () => {
+test("the site serves the front page without preview middleware or a password form", async () => {
   const root = new URL("./", import.meta.url)
   const files = await readdir(root)
   expect(files).not.toContain("middleware.js")
   expect(files).not.toContain("wip-page.js")
   const page = await readFile(new URL("index.html", root), "utf8")
-  expect(page).toContain('src="scenes/garden.js"')
   expect(page).not.toMatch(/type="password"|action="\/unlock"/)
+})
+
+test("every file and heading the front page points to is in the site", async () => {
+  const root = new URL("./", import.meta.url)
+  const page = await readFile(new URL("index.html", root), "utf8")
+  const asked = [...page.matchAll(/(?:href|src)="([^"]+)"|url\("([^"]+)"\)/g)].map((found) => found[1] ?? found[2])
+  const local = asked.filter((target) => !/^(?:https?:|#)/.test(target) && !target.startsWith("scenes/"))
+  expect(local.length).toBeGreaterThan(10)
+  const missing = []
+  for (const target of local) {
+    const [path, heading] = target.split("#")
+    const file = Bun.file(new URL(path.endsWith("/") ? path + "index.html" : path, root))
+    if (!(await file.exists())) missing.push(target)
+    else if (heading !== undefined && !(await file.text()).includes(`id="${heading}"`)) missing.push(target)
+  }
+  expect(missing).toEqual([])
+})
+
+test("the front page holds no dialog, frame, film or button that starts a demo", async () => {
+  const page = await readFile(new URL("index.html", import.meta.url), "utf8")
+  expect(page).not.toMatch(/<dialog|<iframe|<video|data-try/)
 })
 
 test("the landing page and docs point to public source and offer no unsigned download", async () => {
