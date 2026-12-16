@@ -54,7 +54,7 @@ export type Repo = {
 
 export type RecordAt = (pull: PrRef) => PrRecord | null
 
-const recordAtOf = (now: Stored): RecordAt => (pull) => {
+export const recordAtOf = (now: Pick<Stored, "get">): RecordAt => (pull) => {
   const read = decodeRecord(keyOf(pull), now.get(keyOf(pull)))
   return read.kind === "kept" ? read.record : null
 }

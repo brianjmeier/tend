@@ -4,7 +4,7 @@ import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
 import { answer, detailOf, drive, head, ok, pull, signedIn, status, TEND, type Pull } from "../github/fixtures"
-import { allSent, doneOf, ONE } from "./fixtures"
+import { allSent, doneOf, keeping, ONE } from "./fixtures"
 import pr from "./index"
 import { WATCH_LOOK_MS } from "./watch"
 
@@ -62,18 +62,6 @@ const RIPE: Shown = { comments: [], checks: [UNIT, BOT_FAILED], reviews: [OLD_RE
 const atHead = (version: number): Shown => ({ ...RIPE, more: { headRefOid: head(1, version) } })
 
 type Watched = { readonly g: Garden; readonly me: TendyId; readonly take: () => Promise<Answer>; readonly call: (name: string) => Promise<Answer>; readonly callAt: (name: string, at: string) => Promise<Answer>; readonly read: (key: string) => Promise<Json>; readonly plant: (key: string, value: Json) => Promise<Answer> }
-
-const keeping = {
-  ...pr,
-  tools: {
-    ...pr.tools,
-    plant: { says: "Keeps a value as pr kept it before.", input: { key: "string", value: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => {
-      const kept = await tend.store.put(input.key, JSON.parse(input.value) as Json)
-      return kept.kind === "written" ? { kind: "done", done: { kept: input.key } } : { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: "not kept" } }
-    } },
-    peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, call: async (tend: Tend, input: { readonly key: string }) => ({ kind: "done", done: { value: await tend.store.get(input.key) } }) },
-  },
-} as typeof pr
 
 const fixer = defineRole({ id: "fixer", tools: [...Object.keys(keeping.tools).map((name) => `pr.${name}`), "github.pulls"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
