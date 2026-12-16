@@ -2,12 +2,13 @@
   "use strict"
 
   const PAGES = [
-    { section: "Start", pages: [
-      ["index", "Agent skills"],
-      ["install", "Install and first run"],
-      ["words", "The words"],
+    { section: "Start here", pages: [
+      ["ai", "For AI"],
+      ["humans", "For Humans"],
     ] },
     { section: "Using Tend", pages: [
+      ["install", "Install and first run"],
+      ["words", "The words"],
       ["board", "The board, asks and the T key"],
       ["gardens", "Home and gardens"],
       ["phone", "Phone and relay"],
