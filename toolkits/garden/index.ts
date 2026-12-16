@@ -192,7 +192,7 @@ export default defineToolkit({
       call: async (tend, input) => tend.resultOf(input.of),
     },
     peers: {
-      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state, status and result. status is the sentence its row on the board shows, such as waits for Fern or Stalled with what it owes; result is the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.",
+      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state, status and result. status is its state in words, such as waits for Fern or Stalled with what it owes; result is the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.",
       input: {},
       onlyReads: true,
       call: async (tend) =>

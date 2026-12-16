@@ -8,13 +8,13 @@ const span = (ms: number): string => {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`
 }
 
-export const WAITING_FOR_AN_AGENT = "waiting for an agent"
+const WAITING_FOR_AN_AGENT = "waiting for an agent"
 
 export const NEEDS_YOU = "needs you"
 
-export const STALLED = "Stalled"
+const STALLED = "Stalled"
 
-export const missedWords = (owedTo: string | null): string => `${STALLED} · No result${owedTo === null ? "" : ` for ${owedTo}`} after a reminder`
+const missedWords = (owedTo: string | null): string => `${STALLED} · No result${owedTo === null ? "" : ` for ${owedTo}`} after a reminder`
 
 export const workWords = (state: WorkState): string => {
   switch (state.kind) {

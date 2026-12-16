@@ -395,7 +395,7 @@ describe("garden.peers", () => {
     )
   })
 
-  test("each peer's status is the sentence its row on the board shows, from the same state: a wait, a stall and a question", async () => {
+  test("each peer's status is its state in words: a wait, a stall and a question", async () => {
     const g = planted()
     const builder = g.wear("builder")
     const home = g.roster.roster().entries[0]!
