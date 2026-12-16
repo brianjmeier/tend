@@ -88,22 +88,18 @@ const told = async (root: string): Promise<Seen> => {
   const code = `${app}/code`
   const own = `${root}/own`
   const under = `${root}/u`
-  await cp(CODE, code, { recursive: true })
-  const carried = await sdkFilesIn(files, REPO)
-  const digested = await sdkDigest(files, REPO)
-  if (carried.kind === "refused" || digested.kind === "refused") throw new Error("the tree's SDK is not whole")
-  for (const path of carried.paths) await files.writeAtomic(`${code}/${path}`, await files.read(`${REPO}/${path}`))
   const target = hostTarget(process.platform, process.arch)!.target
   const env: readonly (readonly [string, string])[] = [["PATH", process.env.PATH ?? ""], ["HOME", root]]
-  const head = await headOf(realWorld().processes, env, REPO)
+  const [carried, digested, head] = await Promise.all([sdkFilesIn(files, REPO), sdkDigest(files, REPO), headOf(realWorld().processes, env, REPO)])
+  if (carried.kind === "refused" || digested.kind === "refused") throw new Error("the tree's SDK is not whole")
   if (head.kind === "refused") throw new Error(head.why)
-  const compiled = await realWorld().processes.run(daemonCompile(REPO, process.execPath, env, `${VERSION_PIN}+sdkproof`, digested.digest, head.value, target, `${app}/tend-daemon`), null)
+  const [compiled] = await Promise.all([
+    realWorld().processes.run(daemonCompile(REPO, process.execPath, env, `${VERSION_PIN}+sdkproof`, digested.digest, head.value, target, `${app}/tend-daemon`), null),
+    cp(CODE, code, { recursive: true }).then(() => Promise.all(carried.paths.map(async (path) => files.writeAtomic(`${code}/${path}`, await files.read(`${REPO}/${path}`))))),
+    mkdir(`${own}/toolkits/lamp`, { recursive: true }).then(() => writeFile(`${own}/toolkits/lamp/index.ts`, LAMP("true"))).then(() => writeFile(`${own}/toolkits/lamp/index.test.ts`, LAMP_TEST("true"))),
+    mkdir(`${own}/roles`, { recursive: true }).then(() => writeFile(`${own}/roles/lighter.ts`, LIGHTER)),
+  ])
   if (compiled.exit.kind !== "code" || compiled.exit.code !== 0) throw new Error(`the daemon did not compile: ${new TextDecoder().decode(compiled.stderr)}`)
-  await mkdir(`${own}/toolkits/lamp`, { recursive: true })
-  await mkdir(`${own}/roles`, { recursive: true })
-  await writeFile(`${own}/toolkits/lamp/index.ts`, LAMP("true"))
-  await writeFile(`${own}/toolkits/lamp/index.test.ts`, LAMP_TEST("true"))
-  await writeFile(`${own}/roles/lighter.ts`, LIGHTER)
 
   const daemon = Bun.spawn([`${app}/tend-daemon`, "--under", under, "--code", code], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {

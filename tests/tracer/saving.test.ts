@@ -148,34 +148,34 @@ const doneWith = <T>(answer: Answer, name: string): T => {
   return (answer.done as Record<string, unknown>)[name] as T
 }
 
-const appCode = async (code: string): Promise<string> => {
+const writeFiles = async (code: string, paths: readonly string[]): Promise<void> => {
   const files = realWorld().files
-  const carried = await sdkFilesIn(files, REPO)
-  const digested = await sdkDigest(files, REPO)
-  if (carried.kind === "refused" || digested.kind === "refused") throw new Error("the tree's SDK is not whole")
-  for (const path of [...(await shippedFilesIn(files, REPO)), ...carried.paths]) await files.writeAtomic(`${code}/${path}`, await files.read(`${REPO}/${path}`))
-  await writeFile(`${code}/roles/saver.ts`, SAVER)
-  return digested.digest
+  await Promise.all(paths.map(async (path) => files.writeAtomic(`${code}/${path}`, await files.read(`${REPO}/${path}`))))
 }
 
 type Said = { readonly n: number; readonly words: string }
 
 const told = async (root: string): Promise<Seen> => {
+  const files = realWorld().files
   const app = `${root}/app`
   const code = `${app}/code`
   const own = `${root}/own`
   const under = `${root}/u`
   const program = `${root}/program`
-  const digest = await appCode(code)
   const target = hostTarget(process.platform, process.arch)!.target
   const env: readonly (readonly [string, string])[] = [["PATH", process.env.PATH ?? ""], ["HOME", root]]
-  const head = await headOf(realWorld().processes, env, REPO)
+  const [carried, shipped, head] = await Promise.all([sdkFilesIn(files, REPO), shippedFilesIn(files, REPO), headOf(realWorld().processes, env, REPO)])
+  if (carried.kind === "refused") throw new Error("the tree's SDK is not whole")
   if (head.kind === "refused") throw new Error(head.why)
-  const compiled = await realWorld().processes.run(daemonCompile(REPO, process.execPath, env, `${VERSION_PIN}+savingproof`, digest, head.value, target, `${app}/tend-daemon`), null)
+  const digested = await sdkDigest(files, REPO)
+  if (digested.kind === "refused") throw new Error("the tree's SDK is not whole")
+  const [compiled] = await Promise.all([
+    realWorld().processes.run(daemonCompile(REPO, process.execPath, env, `${VERSION_PIN}+savingproof`, digested.digest, head.value, target, `${app}/tend-daemon`), null),
+    writeFiles(code, [...shipped, ...carried.paths]).then(() => writeFile(`${code}/roles/saver.ts`, SAVER)),
+    mkdir(own, { recursive: true }),
+    writeFile(program, PROGRAM).then(() => chmod(program, 0o755)),
+  ])
   if (compiled.exit.kind !== "code" || compiled.exit.code !== 0) throw new Error(`the daemon did not compile: ${new TextDecoder().decode(compiled.stderr)}`)
-  await mkdir(own, { recursive: true })
-  await writeFile(program, PROGRAM)
-  await chmod(program, 0o755)
 
   const daemon = Bun.spawn([`${app}/tend-daemon`, "--under", under, "--code", code], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
@@ -230,8 +230,13 @@ const told = async (root: string): Promise<Seen> => {
     await writeFile(`${lamp}/index.test.ts`, LAMP_TEST)
     const leaked = await whereOnce((seen) => seen.namesThisGarden.length > 0)
     await writeFile(`${lamp}/index.ts`, LAMP("", "true"))
-    const [typed, examplesTyped] = await Promise.all([shell(here.typeCheck, root), shell(here.examples.typeCheck, root)])
-    const [tested, onBun, examplesTested] = await Promise.all([shell(here.test, root), shell(testLine("bun", here.folder), root), shell(here.examples.test, root)])
+    const [typed, examplesTyped, tested, onBun, examplesTested] = await Promise.all([
+      shell(here.typeCheck, root),
+      shell(here.examples.typeCheck, root),
+      shell(here.test, root),
+      shell(testLine("bun", here.folder), root),
+      shell(here.examples.test, root),
+    ])
     await writeFile(`${lamp}/index.ts`, LAMP("", "undeclaredLight"))
     const mistyped = await shell(here.typeCheck, root)
     await writeFile(`${lamp}/index.ts`, LAMP("", "false"))

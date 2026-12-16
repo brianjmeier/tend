@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { openWriter, parsePartKey, type PartKey } from "../../apps/daemon/src/state/index"
-import { hostTarget, pack, PROGRAM, type Packed } from "../../apps/pack/src/index"
+import { built, hostTarget, planOf, PROGRAM, type Packed } from "../../apps/pack/src/index"
 import { realWorld } from "../../packages/world/src/real"
 
 const HOST = hostTarget(process.platform, process.arch)!
@@ -39,7 +39,14 @@ describe("the compiled tend-daemon --prepare", () => {
   beforeAll(async () => {
     root = await mkdtemp(`${tmpdir()}/tend-prepare-`)
     await Bun.write(`${root}/tmp/.keep`, "")
-    packed = await pack(realWorld(), { repo: REPO, out: `${root}/out`, bun: process.execPath, dirty: true })
+    const world = realWorld()
+    const planned = await planOf(world, { repo: REPO, out: `${root}/out`, bun: process.execPath, dirty: true })
+    if (planned.kind === "refused") {
+      packed = planned
+      return
+    }
+    const hostCompile = planned.plan.compiles.filter((one) => one.folder === HOST.folder)
+    packed = await built(world, { ...planned.plan, compiles: hostCompile, copies: [] })
   }, 240_000)
 
   afterAll(async () => {
