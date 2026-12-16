@@ -20,7 +20,7 @@ describe("a call the person did not make by hand acts as the person only from th
   })
 
   test("a listener's call and a written trigger never act as the person", async () => {
-    const listened = await asked({ kind: "listener", listener: "l-1" })
+    const listened = await asked({ kind: "listener", listener: "l-1", toolkit: null })
     const written = await asked({ kind: "written", listener: "l-1" })
     expect([listened, written]).toEqual([refused("denied", "by a toolkit"), refused("denied", "by a toolkit")] as never)
   })

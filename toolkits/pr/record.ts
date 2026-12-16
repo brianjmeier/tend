@@ -16,7 +16,17 @@ export type Block =
   | { readonly kind: "testRecord" }
   | { readonly kind: "approvals"; readonly count: number }
 
-export type SetBlock = { readonly block: Block; readonly by: string; readonly at: number }
+export const REASON_KINDS = ["hand", "train", "earlier"] as const
+
+export type ReasonKind = (typeof REASON_KINDS)[number]
+
+export type Reason = { readonly kind: ReasonKind; readonly by: string; readonly at: number }
+
+export type Reasons = readonly [Reason, ...Reason[]]
+
+export type SetBlock = { readonly block: Block; readonly by: string; readonly at: number; readonly reasons: Reasons }
+
+export const setOf = (block: Block, reasons: Reasons): SetBlock => ({ block, by: reasons[0].by, at: Math.min(...reasons.map((one) => one.at)), reasons })
 
 export type ProofKind = "preview" | "testRecord"
 
@@ -105,8 +115,36 @@ const block: Decoder<Block> = {
 
 const proofKind = words<ProofKind>(["preview", "testRecord"])
 
+const reasonOf = struct<Reason>({ kind: words<ReasonKind>(REASON_KINDS), by: text, at: whole })
+
+type StoredSet = { readonly block: Block; readonly reasons: readonly Reason[] }
+
+const storedSet = struct<StoredSet>({ block, reasons: list(reasonOf) })
+
+const BRANCH_REASONS: { readonly [reason: string]: readonly ReasonKind[] } = { set: ["hand"], drawn: ["train"], both: ["hand", "train"] }
+
+const kindsOf = (reason: unknown): readonly ReasonKind[] | null => {
+  if (reason === undefined) return ["earlier"]
+  return typeof reason === "string" && Object.hasOwn(BRANCH_REASONS, reason) ? BRANCH_REASONS[reason]! : null
+}
+
+const withReasons = (value: unknown): unknown => {
+  if (!isRecord(value)) return value
+  if ("reasons" in value) return { block: value.block, reasons: value.reasons }
+  const kinds = kindsOf(value.reason)
+  return kinds === null ? value : { block: value.block, reasons: kinds.map((kind) => ({ kind, by: value.by, at: value.at })) }
+}
+
+const setBlock: Decoder<SetBlock> = {
+  decode: (value, where, refuse) => {
+    const read = storedSet.decode(withReasons(value), where, refuse)
+    const [first, ...more] = read.reasons
+    return first === undefined ? refuse(`${where}.reasons names no reason the wait stands for`) : setOf(read.block, [first, ...more])
+  },
+}
+
 const blockedWhole: Decoder<Blocked> = struct<Blocked>({
-  blocks: list(struct<SetBlock>({ block, by: text, at: whole })),
+  blocks: list(setBlock),
   proofs: list(struct<Proof>({ kind: proofKind, head: text, link: text, by: text, at: whole })),
   unmet: list(block),
   judgedAt: nullable(text),
@@ -223,6 +261,8 @@ export const readRecord = async (tend: Pick<Tend, "store">, ref: PrRef): Promise
 const isEmpty = (kept: PrRecord): boolean =>
   kept.claim === null && kept.progress.length === 0 && kept.blocked === null && kept.nudged === null && kept.nudgeRefused === null && kept.verdicts.length === 0 && kept.waits.length === 0 && kept.tending === null
 
+export const storedRecord = (record: PrRecord): Json | null => (isEmpty(record) ? null : (record as unknown as Json))
+
 export type Changed<T> = { readonly kind: "changed"; readonly record: PrRecord; readonly value: T } | Refused
 
 export const changeAt = async <T>(tend: Pick<Tend, "store">, key: string, move: (kept: PrRecord) => { readonly record: PrRecord; readonly value: T }): Promise<Changed<T>> => {
@@ -235,7 +275,7 @@ export const changeAt = async <T>(tend: Pick<Tend, "store">, key: string, move: 
     }
     const moved = move(read.record)
     outcome.changed = { kind: "changed", record: moved.record, value: moved.value }
-    return isEmpty(moved.record) ? null : moved.record
+    return storedRecord(moved.record)
   })
   if (written.kind === "closed") return { kind: "refused", refusing: "unreachable", why: `the call ended before pr could keep ${key}; nothing was kept` }
   return outcome.changed ?? { kind: "refused", refusing: "unreachable", why: `the store did not change ${key}` }

@@ -173,8 +173,6 @@ export const waitClosedTrouble = (key: string, closed: string, how: Unlanded, no
 
 export const unknownWaitWords = (key: string): string => `${key} is no ticket you started or that waits: start the tickets it waits on first, then this one`
 
-export const waitLoopWords = (key: string, on: string): string => `${key} cannot wait on ${on}, as ${on} already waits on ${key}: a ticket never waits on itself, nor round a loop`
-
 export const noWaitWords = (key: string): string => `${key} is no ticket that waits, so there is nothing to drop: only a ticket that waits is dropped`
 
 export const waitedOnWords = (key: string, by: string): string => `${by} waits on ${key}, so ${key} is not dropped: drop ${by} first`

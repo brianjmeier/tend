@@ -6,11 +6,12 @@ export type Rulings = {
   readonly stackedStayDrafts: boolean
   readonly adrLabel: string
   readonly readFirst: boolean
+  readonly reviewBot: string | null
 }
 
-export const DEFAULT_RULINGS: Rulings = { followUpsOnceApproved: true, landNeedsApproval: true, stackedStayDrafts: true, adrLabel: "adr", readFirst: false }
+export const DEFAULT_RULINGS: Rulings = { followUpsOnceApproved: true, landNeedsApproval: true, stackedStayDrafts: true, adrLabel: "adr", readFirst: false, reviewBot: null }
 
-type Declared = keyof Rulings
+type Declared = Exclude<keyof Rulings, "reviewBot">
 
 const DECLARED: readonly Declared[] = ["followUpsOnceApproved", "landNeedsApproval", "stackedStayDrafts", "adrLabel", "readFirst"]
 
@@ -39,6 +40,22 @@ export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map((field) => (
   critical: CRITICAL[field],
 }))
 
+export const BOT_ASK = "pr.botAsk"
+
+const NAMED = /(?<![\p{L}\p{N}._-])@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?)/giu
+
+export const namedIn = (ask: string): readonly string[] => [...ask.matchAll(NAMED)].map((one) => one[1] ?? "")
+
+export const botOf = (ask: string): string | null => {
+  const named = namedIn(ask)
+  return named.length === 1 ? (named[0] ?? null) : null
+}
+
+const reviewBotOf = (tend: Pick<Tend, "setting">): string | null => {
+  const ask = tend.setting(BOT_ASK, text)
+  return ask.kind === "value" ? botOf(ask.value.trim()) : null
+}
+
 export type RulingsRead = { readonly kind: "rulings"; readonly rulings: Rulings } | Extract<SettingRead<never>, { readonly kind: "refused" }>
 
 export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
@@ -55,6 +72,6 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   if (readFirst.kind === "refused") return readFirst
   return {
     kind: "rulings",
-    rulings: { followUpsOnceApproved: followUpsOnceApproved.value, landNeedsApproval: landNeedsApproval.value, stackedStayDrafts: stackedStayDrafts.value, adrLabel: adrLabel.value, readFirst: readFirst.value },
+    rulings: { followUpsOnceApproved: followUpsOnceApproved.value, landNeedsApproval: landNeedsApproval.value, stackedStayDrafts: stackedStayDrafts.value, adrLabel: adrLabel.value, readFirst: readFirst.value, reviewBot: reviewBotOf(tend) },
   }
 }

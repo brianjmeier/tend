@@ -181,7 +181,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     await look(g)
     expect([didFrom(g, from), lettersTo(g, idOf(tender))]).toEqual([
       [],
-      [`#4 closed without merging, so o/r#1 is still blocked by it, and Tend leaves it as it is: the person or ${nameOf(g, idOf(tender))} removes it with pr.unblock #4.`],
+      [`#4 closed without merging, so o/r#1 still waits for it, and Tend leaves it as it is: the person or ${nameOf(g, idOf(tender))} removes it with pr.unblock #4.`],
     ])
     shows(g, DRAFT)
     expect(await blockedBy(tender)).toEqual(["#4"])
@@ -252,7 +252,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     const outcomes = (await g.acted()).filter((one) => one.listener === "afters").map((one) => one.outcome.kind)
     expect([didFrom(g, from), lettersTo(g, idOf(tender)), outcomes.includes("crashed")]).toEqual([
       [],
-      [`#9 cannot be seen: closed, never existed, or out of reach, so o/r#1 may be blocked by it for good, and Tend leaves it as it is: the person or ${nameOf(g, idOf(tender))} removes it with pr.unblock #9.`],
+      [`#9 cannot be seen: closed, never existed, or out of reach, so o/r#1 may wait for it for good, and Tend leaves it as it is: the person or ${nameOf(g, idOf(tender))} removes it with pr.unblock #9.`],
       false,
     ])
   })
@@ -482,7 +482,6 @@ describe("every waiting record is read on every look, each wait write is done on
     stands(g, 4, "open", 1)
     mutates(g, 1)
     shows(g)
-    mutates(g, 1)
     comments(g, 2)
     const [kept, cleared] = await Promise.all([tender.call("pr.keepBlocks", B), g.press(g.home).call("pr.unblock", { ...B, by: "#4" })])
     shows(g)
@@ -592,5 +591,60 @@ describe("every waiting record is read on every look, each wait write is done on
     comments(g, 1)
     await look(g)
     expect(didFrom(g, from).filter((one) => !one.startsWith("comment"))).toEqual(["draft"])
+  })
+})
+
+describe("a wait several hands hold is looked at and worded for all of them", () => {
+  const blockAs = async (g: Garden, holder: Tend): Promise<void> => {
+    shows(g, DRAFT)
+    stands(g, 4, "open", 2)
+    comments(g, 2)
+    doneOf(await holder.call("pr.block", { ...B, by: "#4" }))
+  }
+
+  const afterMerging = async (first: "person" | "fixer"): Promise<number> => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    const person = g.press(g.home)
+    for (const holder of first === "person" ? [person, fixer] : [fixer, person]) await blockAs(g, holder)
+    stands(g, 4, "merged", 3)
+    shows(g, DRAFT)
+    shows(g, DRAFT)
+    mutates(g, 2)
+    comments(g, 2)
+    await look(g)
+    return (await outcomes(g)).length
+  }
+
+  test("an untended pull request whose wait the person and a live Tendy both hold is looked at again, whoever set it first", async () => {
+    expect([await afterMerging("person"), await afterMerging("fixer")]).toEqual([1, 1])
+  })
+
+  const closedWords = async (holders: (g: Garden, tender: Tend) => readonly Tend[]): Promise<readonly string[]> => {
+    const g = planted("t0ken")
+    const tender = g.wear("fixer")
+    await tender.call("pr.take", B)
+    for (const holder of holders(g, tender)) await blockAs(g, holder)
+    stands(g, 4, "closed", 2)
+    await look(g)
+    return lettersTo(g, idOf(tender))
+  }
+
+  const closedSo = "#4 closed without merging, so o/r#1 still waits for it, and Tend leaves it as it is"
+
+  test("a closed pull request the tender and the person both wait for is removed by the person alone, whichever set it first", async () => {
+    const words = `${closedSo}: the person removes it with pr.unblock #4.`
+    expect([await closedWords((g, tender) => [tender, g.press(g.home)]), await closedWords((g, tender) => [g.press(g.home), tender])]).toEqual([[words], [words]])
+  })
+
+  test("a closed pull request two Tendies wait for names both, each removing its own", async () => {
+    const g = planted("t0ken")
+    const tender = g.wear("fixer")
+    const other = g.wear("fixer")
+    await tender.call("pr.take", B)
+    for (const holder of [tender, other]) await blockAs(g, holder)
+    stands(g, 4, "closed", 2)
+    await look(g)
+    expect(lettersTo(g, idOf(tender))).toEqual([`${closedSo}: the person removes it with pr.unblock #4, or ${nameOf(g, idOf(tender))} and ${nameOf(g, idOf(other))} each lift their own.`])
   })
 })

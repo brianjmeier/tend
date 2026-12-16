@@ -86,8 +86,17 @@ export const restingOf = (fault: Fault): string | null => {
 
 export const PASSING_ERROR_TYPES: readonly string[] = ["RATE_LIMITED", "TIMEOUT", "SERVICE_UNAVAILABLE", "INTERNAL"]
 
+const TRY_AGAIN = /\btry (?:the \w+ )?again\b/i
+
+export const saysTryAgain = (fault: Fault): boolean => {
+  if (fault.kind === "tried") return saysTryAgain(fault.last)
+  if (fault.kind === "status") return fault.status === 409 || TRY_AGAIN.test(fault.message ?? "")
+  return fault.kind === "graphql" && TRY_AGAIN.test(fault.why)
+}
+
 export const isAnsweredNo = (fault: Fault): boolean => {
   if (fault.kind === "tried") return isAnsweredNo(fault.last)
+  if (saysTryAgain(fault)) return false
   if (fault.kind === "graphql") return fault.type !== null && !PASSING_ERROR_TYPES.includes(fault.type)
   return fault.kind === "status" && fault.status >= 400 && fault.status < 500 && fault.status !== 429
 }

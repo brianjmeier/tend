@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, defineToolkit, type Json, type Tend, type TendyId, type Toolkit } from "tend"
+import { defineRole, defineToolkit, type Json, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, head, ok, pull, signedIn, status, TEND, type Pull } from "../github/fixtures"
@@ -7,7 +7,7 @@ import github from "../github/index"
 import { allSent, doneOf, ONE, planted } from "./fixtures"
 import pr from "./index"
 import { BOT_NUDGE_SETTING } from "./landing"
-import { NUDGE_AFTER_MINUTES, NUDGE_AFTER_SETTING, refusedLetter } from "./nudge"
+import { NUDGE_AFTER_MINUTES, NUDGE_AFTER_SETTING } from "./nudge"
 import { WATCH_LOOK_MS } from "./watch"
 
 const LINK = "https://github.com/o/r/pull/1"
@@ -44,7 +44,7 @@ const watched = async (nudge: string): Promise<Watched> => {
 
 const CARRIES_PR = defineRole({ id: "bystander", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["pr"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const NOT_NOW: Toolkit = defineToolkit({
+const notNow = (rulings: Ruling[]): Toolkit => defineToolkit({
   id: "not-now",
   name: "Not now",
   needs: "Needs nothing beside it.",
@@ -54,7 +54,7 @@ const NOT_NOW: Toolkit = defineToolkit({
   listens: [],
   words: {}, publishes: {},
   base: false,
-  supervises: { covers: "owner", supervisors: [{ id: "not-now", when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "pr.resolveBot" ? true : null), then: async () => ({ kind: "refuse", reason: "not now", stands: "until the person speaks" }) }], helpers: [] },
+  supervises: { covers: "owner", supervisors: [{ id: "not-now", when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "pr.resolveBot" ? true : null), then: async () => rulings.shift() ?? { kind: "allow", reason: "the person allows it", words: null } }], helpers: [] },
   skills: [],
   components: {},
   results: [],
@@ -110,6 +110,16 @@ describe("the review bot is asked again on the clock", () => {
     expect(said(g)).toEqual([NUDGE, NUDGE])
   })
 
+  test("a push on the final read posts nothing and tells no one, and the next look judges the new head", async () => {
+    const { g, me } = await watched(NUDGE)
+    posting(g)
+    const moved = ripe({ headRefOid: head(1, 2) })
+    await look(g, ripe(), moved)
+    const first = said(g)
+    await look(g, moved, moved)
+    expect([first, said(g), lettersTo(g, me)]).toEqual([[], [NUDGE], []])
+  })
+
   test("only the holder asks: a Tendy whose role carries pr but holds nothing never asks, and the holder asks once though its role does not pick pr.resolveBot", async () => {
     const g = garden({ toolkits: [github, pr], roles: [READS_ONLY, CARRIES_PR] })
     signedIn(g.world.processes, "t0ken")
@@ -122,14 +132,33 @@ describe("the review bot is asked again on the clock", () => {
     expect([said(g), lettersTo(g, me), lettersTo(g, idOf(bystander))]).toEqual([[NUDGE], [], []])
   })
 
-  test("a refusal by Safety of the ask is told to the holder in its words, and nothing is posted", async () => {
-    const g = garden({ toolkits: [github, pr, NOT_NOW], roles: [READS_ONLY] })
+  const judged = async (rulings: Ruling[]): Promise<{ readonly g: Garden; readonly me: TendyId }> => {
+    const g = garden({ toolkits: [github, pr, notNow(rulings)], roles: [READS_ONLY] })
     signedIn(g.world.processes, "t0ken")
     g.choose("pr.botNudge", NUDGE)
     const { me } = await holding(g, "reader")
+    return { g, me }
+  }
+
+  const watchFailed = async (g: Garden): Promise<string | null> => {
+    const outcome = (await g.acted()).filter((one) => String(one.listener) === "watch").at(-1)?.outcome ?? null
+    return outcome !== null && outcome.kind === "failed" ? outcome.refusal.why : null
+  }
+
+  test("a refusal by Safety of the ask posts nothing and is the look's own refusal in its words: pr keeps nothing and writes no letter of its own", async () => {
+    const { g, me } = await judged([{ kind: "refuse", reason: "not now", stands: "until the person speaks" }])
     posting(g)
     await look(g, ripe(), ripe())
-    expect([said(g), lettersTo(g, me)]).toEqual([[], [refusedLetter({ ...ONE, link: LINK }, head(1, 1), "not-now refused pr.resolveBot: not now")]])
+    expect([said(g), lettersTo(g, me), await watchFailed(g)]).toEqual([[], [], "not-now refused pr.resolveBot: not now"])
+  })
+
+  test("Safety refusing the ask once, while what it read is so, is not a refusal kept at the head: the next look Safety allows posts it", async () => {
+    const { g, me } = await judged([{ kind: "refuse", reason: "not now", stands: "while what it read is so" }])
+    posting(g)
+    await look(g, ripe(), ripe())
+    const first = said(g)
+    await look(g, ripe(), ripe())
+    expect([first, said(g), lettersTo(g, me)]).toEqual([[], [NUDGE], []])
   })
 
   test("a Tendy from before records whose result names the pull request another holds: the two ask once between them", async () => {
@@ -147,7 +176,7 @@ describe("the review bot is asked again on the clock", () => {
     const { g, tend } = await watched(NUDGE)
     posting(g)
     answer(g.world.http, detailOf(ripe({ comments: { nodes: [{ id: "C2", author: { __typename: "User", login: "kim" }, body: NUDGE, createdAt: "2026-01-05T08:40:00Z" }] } }), { login: TEND }))
-    const asked = doneOf(await tend.call("pr.resolveBot", ONE))
+    const asked = doneOf(await tend.call("pr.resolveBot", { ...ONE, head: head(1, 1) }))
     expect([asked.posted, said(g)]).toEqual([null, []])
   })
 
@@ -223,7 +252,7 @@ describe("the review bot is asked again on the clock", () => {
     expect(letters[0]).toStartWith(`The review bot was not asked again on ${LINK} at ${head(1, 1).slice(0, 7)}: `)
     posting(g)
     answer(g.world.http, detailOf(ripe(), { login: TEND }))
-    await tend.call("pr.resolveBot", ONE)
+    await tend.call("pr.resolveBot", { ...ONE, head: head(1, 1) })
     expect(said(g).length).toBe(2)
   })
 })

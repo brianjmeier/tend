@@ -7,7 +7,7 @@ import { answer, detail, detailOf, drive, head, kindOf, ok, pull, status, TEND, 
 import pr from "./index"
 import { allSent, call, doneOf, graphqlOk, lostAnswer, missingPull, ONE, planted, REST, supervisedBy, wordsSafety, writesSent } from "./fixtures"
 import { BODY_LIMIT } from "./send"
-import { NO_COMMIT, NO_THREAD, ON_A_THREAD, REPLIES_WITHIN_MS } from "./writes"
+import { NO_COMMIT, NO_THREAD, ON_A_THREAD, ONLY_THE_PERSON_DISMISSES, REPLIES_WITHIN_MS } from "./writes"
 import { ONLY_THE_OPENING } from "./landing"
 import { CATCHES } from "../garden/voice"
 
@@ -26,7 +26,7 @@ const WRITES: readonly Write[] = [
   { name: "pr.resolve", input: { ...ONE, threads: ["T1"] }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
   { name: "pr.review", input: { ...ONE, commit: head(1, 1), verdict: "approve", body: "", comments: [] }, reads: true, method: "POST", url: `${PULL}/reviews`, by: "person" },
   { name: "pr.close", input: ONE, reads: false, method: "PATCH", url: PULL, by: "person" },
-  { name: "pr.dismiss", input: { ...ONE, review: "R1", message: "Stale" }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
+  { name: "pr.dismiss", input: { ...ONE, review: "R1", head: head(1, 1), message: "Stale" }, reads: true, method: "POST", url: GRAPHQL_URL, by: "person" },
   { name: "pr.progress", input: { ...ONE, line: "reading the diff" }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
   { name: "pr.requestReview", input: { ...ONE, reviewers: ["fern-dev"] }, reads: true, method: "POST", url: `${PULL}/requested_reviewers`, by: "person" },
 ]
@@ -315,33 +315,63 @@ describe("pr.resolve", () => {
 })
 
 describe("pr.dismiss", () => {
+  test("only the person's own press dismisses a review: a Tendy is refused, its tender too, and GitHub is not called", async () => {
+    const g = planted("t0ken")
+    const holder = g.wear("fixer")
+    const other = g.wear("fixer")
+    const input = { ...ONE, review: "R1", head: head(1, 1), message: "Stale after the rebase." }
+    const unheld = await call(other, "pr.dismiss", input)
+    await call(holder, "pr.take", ONE)
+    const answers = [unheld, await call(other, "pr.dismiss", input), await call(holder, "pr.dismiss", input)]
+    expect([answers.map((one) => [kindOf(one), why(one)]), g.world.http.sent()]).toEqual([answers.map(() => ["denied", ONLY_THE_PERSON_DISMISSES]), []] as never)
+  })
+
+  test("when GitHub shows another head than the one named, nothing is dismissed", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 2))
+    const answered = await call(g.press(g.home), "pr.dismiss", { ...ONE, review: "R1", head: head(1, 1), message: "Stale after the rebase." })
+    expect([kindOf(answered), why(answered), writesSent(g)]).toEqual(["invalid", `#1 is at ${head(1, 2).slice(0, 7)} now, not ${head(1, 1).slice(0, 7)} as asked: read it again with pr.view, and dismiss at the head you mean; nothing was dismissed`, []] as never)
+  })
+
   test("a dismissal message that opens as Tendy already is sent with one opening (AFTER-220 review)", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
     answer(g.world.http, graphqlOk({ dismissPullRequestReview: { pullRequestReview: { id: "R1", state: "DISMISSED" } } }))
-    await asFixer(g, "pr.dismiss", { ...ONE, review: "R1", message: "🌱 Tendy here. Stale after the rebase." })
+    await call(g.press(g.home), "pr.dismiss", { ...ONE, head: head(1, 1), review: "R1", message: "🌱 Tendy here. Stale after the rebase." })
     expect(writesSent(g)).toEqual([{ method: "POST", url: GRAPHQL_URL, body: { review: "R1", message: "🌱 Tendy here. Stale after the rebase." } }])
   })
 
   test("a dismissal message that is only Tendy's opening is refused like an empty one and sends nothing (AFTER-220 delta read)", async () => {
     const g = planted("t0ken")
-    const answered = await asFixer(g, "pr.dismiss", { ...ONE, review: "R1", message: "🌱 Tendy here." })
+    const answered = await call(g.press(g.home), "pr.dismiss", { ...ONE, head: head(1, 1), review: "R1", message: "🌱 Tendy here." })
     expect([kindOf(answered), why(answered)]).toEqual(["invalid", "pr.dismiss needs a message saying why: GitHub shows it on the pull request"])
     expect(g.world.http.sent()).toEqual([])
   })
 
-  test("dismisses the pull request's own approval with its message", async () => {
+  test("the person's own press dismisses the pull request's own approval with its message", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
     answer(g.world.http, graphqlOk({ dismissPullRequestReview: { pullRequestReview: { id: "R1", state: "DISMISSED" } } }))
-    expect(doneOf(await asFixer(g, "pr.dismiss", { ...ONE, review: "R1", message: "Stale after the rebase." }))).toEqual({ dismissed: "R1", was: "APPROVED", by: "ana" })
+    expect(doneOf(await call(g.press(g.home), "pr.dismiss", { ...ONE, head: head(1, 1), review: "R1", message: "Stale after the rebase." }))).toEqual({ dismissed: "R1", was: "APPROVED", by: "ana" })
     expect(writesSent(g)).toEqual([{ method: "POST", url: GRAPHQL_URL, body: { review: "R1", message: "🌱 Tendy here. Stale after the rebase." } }])
+  })
+
+  test("when GitHub answers no, the refusal is denied in GitHub's words; a lost answer says the dismissal may have landed", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, ok({ data: null, errors: [{ type: "UNPROCESSABLE", path: ["dismissPullRequestReview"], message: "Can not dismiss a review that is already dismissed" }] }))
+    const person = g.press(g.home)
+    const no = await call(person, "pr.dismiss", { ...ONE, head: head(1, 1), review: "R1", message: "Stale after the rebase." })
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, lostAnswer)
+    const lost = await call(person, "pr.dismiss", { ...ONE, head: head(1, 1), review: "R1", message: "Stale after the rebase." })
+    expect([kindOf(no), why(no), kindOf(lost), why(lost)]).toEqual(["denied", "GitHub answered no: Can not dismiss a review that is already dismissed", "unreachable", expect.stringContaining("so the dismissal may have landed")])
   })
 
   test("a review that is not the pull request's own is refused and nothing is sent (report 43)", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
-    const answered = await asFixer(g, "pr.dismiss", { ...ONE, review: "PRR_other", message: "Stale" })
+    const answered = await call(g.press(g.home), "pr.dismiss", { ...ONE, head: head(1, 1), review: "PRR_other", message: "Stale" })
     expect([kindOf(answered), why(answered)]).toEqual(["invalid", "o/r#1 has no review PRR_other: pr.view lists its reviews; nothing was sent"])
     expect(writesSent(g)).toEqual([])
   })
@@ -349,7 +379,7 @@ describe("pr.dismiss", () => {
   test("a commented review is refused: GitHub dismisses only an approval or a change request", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [{ id: "R2", author: { __typename: "User", login: "kim" }, authorAssociation: "MEMBER", state: "COMMENTED", body: "hm", commit: null }] } }, { login: TEND }))
-    expect(why(await asFixer(g, "pr.dismiss", { ...ONE, review: "R2", message: "x" }))).toBe("o/r#1's review R2 is COMMENTED: GitHub dismisses only an approval or a change request")
+    expect(why(await call(g.press(g.home), "pr.dismiss", { ...ONE, head: head(1, 1), review: "R2", message: "x" }))).toBe("o/r#1's review R2 is COMMENTED: GitHub dismisses only an approval or a change request")
   })
 })
 

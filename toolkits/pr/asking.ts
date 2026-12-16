@@ -1,17 +1,17 @@
 import { decodeWith, isRecord, list, refusal, struct, text, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
-import type { PrFacts } from "../github/facts"
-import { callerOf, linkOf, type Tended } from "./tender"
+import { identityKey, type PrFacts } from "../github/facts"
+import { localNow, type Local } from "./at-write"
+import { callerOf, forTender, linkOf, type Tended } from "./tender"
 import { afterMsOf } from "./nudge"
 import { tellOnceIn } from "./orphans"
-import type { PrRef } from "./reads"
+import { evidenceAt, outvotedOpen, plan, stepExpected, unmovedOf } from "./outvoted-plan"
+import { SETTLED, type PrRef } from "./reads"
 import { keyOf } from "./record"
-import { sameReviewer, together } from "./reviewers"
-import { REFUSED_BY_GITHUB } from "./writes"
+import { REFUSED_BY_GITHUB, sameReviewer, together } from "./reviewers"
+import type { Rulings } from "./rulings"
 
 export const ASKING_TOLD = "asking:told"
-
-const SETTLED: Outcome = { kind: "settled" }
 
 type AskedOne = { readonly login: string; readonly reviews: readonly string[] }
 
@@ -30,10 +30,10 @@ const askedOf = (kept: Json | null): Asked => {
 
 export const among = (logins: readonly string[], login: string): boolean => logins.some((one) => sameReviewer(one, login))
 
-const reviewsBy = (facts: PrFacts, login: string): readonly string[] => facts.reviews.filter((review) => sameReviewer(review.by.login, login)).map((review) => review.id)
+const reviewsBy = (facts: PrFacts, login: string): readonly string[] => facts.reviews.filter((review) => review.by !== null && sameReviewer(review.by.login, login)).map((review) => review.id)
 
 const askedAgain = (facts: PrFacts, before: AskedOne): boolean =>
-  !before.login.includes("/") && facts.reviews.some((review) => sameReviewer(review.by.login, before.login) && review.head !== facts.head && !before.reviews.includes(review.id))
+  !before.login.includes("/") && facts.reviews.some((review) => review.by !== null && sameReviewer(review.by.login, before.login) && review.head !== facts.head && !before.reviews.includes(review.id))
 
 const dueFor = (facts: PrFacts, record: Asked, login: string): boolean => {
   const before = record.asked.find((one) => sameReviewer(one.login, login)) ?? null
@@ -42,12 +42,11 @@ const dueFor = (facts: PrFacts, record: Asked, login: string): boolean => {
 
 const staleReviewers = (facts: PrFacts): readonly string[] =>
   facts.reviews
-    .filter((review) => !review.by.bot && review.head !== facts.head)
-    .map((review) => review.by.login)
+    .flatMap((review) => (review.by === null || review.by.bot || review.head === facts.head ? [] : [review.by.login]))
     .filter((login, at, all) => all.findIndex((one) => sameReviewer(one, login)) === at)
 
 export const staleOf = (facts: PrFacts): readonly string[] => {
-  const reviewed = facts.reviews.filter((review) => review.head === facts.head).map((review) => review.by.login)
+  const reviewed = facts.reviews.flatMap((review) => (review.head === facts.head && review.by !== null ? [review.by.login] : []))
   return staleReviewers(facts).filter((login) => !among([facts.author.login, ...reviewed], login))
 }
 
@@ -63,6 +62,20 @@ export const writtenAsTend = (facts: PrFacts): boolean => facts.tend !== null &&
 export const requestsNow = (facts: PrFacts, now: number, afterMs: number | null): boolean => writtenAsTend(facts) && facts.state === "open" && !facts.draft && checksAllow(facts, now, afterMs)
 
 const ready = (tend: Tend, facts: PrFacts): boolean => requestsNow(facts, tend.world.clock.now(), afterMsOf(tend))
+
+const withoutOutvoted = (tend: Tend, local: Local, facts: PrFacts, rulings: Rulings): PrFacts => {
+  if (!stepExpected(local, plan(evidenceAt(tend, local, { ...facts, queuePosition: null }, rulings)), facts.head)) return facts
+  const outvoted = outvotedOpen(facts, rulings).flatMap((one) => (one.by === null ? [] : [identityKey(one.by)]))
+  return { ...facts, reviews: facts.reviews.filter((review) => review.by === null || !outvoted.includes(identityKey(review.by))) }
+}
+
+export const watchAsks = (tend: Tend, local: Local, facts: PrFacts, rulings: Rulings): readonly string[] =>
+  ready(tend, facts) ? dueOf(withoutOutvoted(tend, local, facts, rulings), askedOf(local.kept(askedKey(local.pull)))) : []
+
+const requestedIn = (answer: Answer): readonly string[] | null => {
+  const requested = answer.kind === "done" ? answer.done["requested"] : null
+  return Array.isArray(requested) ? requested.filter((one): one is string => typeof one === "string") : null
+}
 
 export const askedFor = async (tend: Tend, pull: PrRef): Promise<Asked> => askedOf(await tend.store.get(askedKey(pull)))
 
@@ -104,27 +117,31 @@ const notAsked = async (tend: Tend, me: TendyId, pull: Tended, due: readonly str
   return tellOnce(tend, me, `${keyOf(pull)}: ${whyOf(answer)}`, notAskedWords(pull, due, answer))
 }
 
-const askOn = async (tend: Tend, me: TendyId, pull: Tended, facts: PrFacts): Promise<string | null> => {
-  if (!ready(tend, facts)) return null
-  const due = dueOf(facts, askedOf(await tend.store.get(askedKey(pull))))
+const askOn = async (tend: Tend, me: TendyId, pull: Tended, facts: PrFacts, rulings: Rulings): Promise<string | null> => {
+  const local = await localNow(tend, pull)
+  const due = local.kind === "committed" ? watchAsks(tend, local.value, facts, rulings) : []
   if (due.length === 0) return null
   const first = await requestOf(tend, pull, due)
-  if (first.kind === "done") return keepAsked(tend, pull, facts, due, [])
+  if (unmovedOf(first) !== null) return null
+  if (first.kind === "done") return keepAsked(tend, pull, facts, requestedIn(first) ?? due, [])
   if (!refusedByGitHub(first)) return notAsked(tend, me, pull, due, first)
   const answers = await eachAlone(tend, pull, due, first)
-  const done = due.filter((_, at) => answers[at]?.kind === "done")
+  const unmoved = due.filter((_, at) => unmovedOf(answers[at] ?? first) !== null)
+  const done = due.filter((_, at) => answers[at]?.kind === "done" && unmovedOf(answers[at]) === null)
   const refused = due.filter((_, at) => refusedByGitHub(answers[at] ?? first))
-  const left = due.filter((login) => !among([...done, ...refused], login))
+  const left = due.filter((login) => !among([...done, ...refused, ...unmoved], login))
   const troubles = [await keepAsked(tend, pull, facts, done, refused)]
+  const now = await localNow(tend, pull)
+  if (now.kind === "refused" || !forTender(tend, now.value.record)) return troubles[0] ?? null
   for (const login of refused) troubles.push(await tellOnce(tend, me, `${keyOf(pull)}: refused ${login}`, refusedWords(pull, login)))
   const other = answers.find((answer) => answer.kind !== "done" && !refusedByGitHub(answer)) ?? first
   if (left.length > 0) troubles.push(await notAsked(tend, me, pull, left, other))
   return troubles.find((trouble) => trouble !== null) ?? null
 }
 
-export const askAgain = async (tend: Tend, pull: Tended, facts: PrFacts): Promise<Outcome> => {
+export const askAgain = async (tend: Tend, pull: Tended, facts: PrFacts, rulings: Rulings): Promise<Outcome> => {
   const me = callerOf(tend)
   if (me === null) return SETTLED
-  const trouble = await askOn(tend, me, pull, facts)
+  const trouble = await askOn(tend, me, pull, facts, rulings)
   return trouble === null ? SETTLED : { kind: "failed", refusal: refusal("unreachable", trouble) }
 }

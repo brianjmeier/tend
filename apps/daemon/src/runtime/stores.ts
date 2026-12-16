@@ -1,7 +1,7 @@
 import type { Json } from "../../../../packages/protocol/src/index"
 import type { Store, Written } from "../../../../packages/tend/src/tend"
 import { hexOf } from "../../../../packages/world/src/index"
-import { parsePartKey, type PartKey, type Writer } from "../state/index"
+import { parsePartKey, type Doc, type PartKey, type Writer } from "../state/index"
 
 const SEGMENT = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/
 const ENCODED = "x.0"
@@ -44,15 +44,19 @@ export const storeOver = (writer: Writer, scope: readonly string[]): Store => {
     await writer.commit((doc) => new Map([[part, change(doc.part(part))]]))
     return WRITTEN
   }
+  const keysIn = (doc: Doc): readonly string[] =>
+    doc
+      .keys()
+      .filter((part) => part.startsWith(prefix) && !part.slice(prefix.length).includes("/"))
+      .map((part) => unsegment(part.slice(prefix.length)))
+      .sort()
   return {
     get: async (key) => writer.doc().part(keyOf(key)),
-    keys: async () =>
-      writer
-        .doc()
-        .keys()
-        .filter((part) => part.startsWith(prefix) && !part.slice(prefix.length).includes("/"))
-        .map((part) => unsegment(part.slice(prefix.length)))
-        .sort(),
+    keys: async () => keysIn(writer.doc()),
+    transact: async (change) => {
+      await writer.commit((doc) => new Map([...change({ get: (key) => doc.part(keyOf(key)), keys: () => keysIn(doc) })].map(([key, value]) => [keyOf(key), value] as const)))
+      return WRITTEN
+    },
     put: (key, value) => commit(key, () => value),
     remove: (key) => commit(key, () => null),
     update: (key, change) => commit(key, change),

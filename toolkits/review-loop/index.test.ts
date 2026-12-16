@@ -12,7 +12,7 @@ import { allSent, graphqlOk } from "../pr/fixtures"
 import { FORKED_PULL } from "../pr/reviewing"
 import { graphOf } from "../../packages/kit/src/parts/graph/graph"
 import review from "../review/index"
-import reviewLoop, { ADR_DRAFT, adrAskKey, BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_EVERY_MS, FLOW_NAME, FLOW_SAYS, githubNoReason, landedLetter, leftOutName, LOOK_MS, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, roundsKey, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords, waitLoopWords } from "./index"
+import reviewLoop, { ADR_DRAFT, adrAskKey, BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_EVERY_MS, FLOW_NAME, FLOW_SAYS, githubNoReason, landedLetter, leftOutName, LOOK_MS, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, roundsKey, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords } from "./index"
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -990,7 +990,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     Array.from({ length: 3 }).forEach(() => loop.shows(built, LANDABLE))
     loop.g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: loop.heads.get(built)! }))
     await loop.look()
-    expect([asked.length, asked[0]?.includes("blocked by the person: write the release note"), asked[0]?.includes("blocked by the person: hold it for the launch"), held2, merges(loop).length]).toEqual([1, true, true, [], 1] as never)
+    expect([asked.length, asked[0]?.includes("waits for the person: write the release note"), asked[0]?.includes("waits for the person: hold it for the launch"), held2, merges(loop).length]).toEqual([1, true, true, [], 1] as never)
   })
 
   test("a base that merges through a queue: the look joins it and it reads in the merge queue, then landed once GitHub merges it; a queue that refuses it tells its holder once in GitHub's words and raises one ask", async () => {
@@ -1847,10 +1847,26 @@ describe("the plan says what waits on what", () => {
     expect([waits, refusedAs(unknown), refusedAs(looping), refusedAs(bare)[0], before, builders()]).toEqual([
       { waits: { key: "jars", on: ["shelf"] } },
       ["invalid", unknownWaitWords("nope")],
-      ["invalid", waitLoopWords("shelf", "jars")],
+      ["invalid", "shelf cannot wait for jars: jars already waits for shelf, so that would close a loop"],
       "invalid",
       ["Build the shelf."],
       ["Build the shelf.", "Put the jars on the shelf."],
+    ] as never)
+  })
+
+  test("waits are kept before any Builder starts for them, and a longer loop or a ticket waiting on itself is refused with the path it would close", async () => {
+    const loop = loopGarden()
+    const { g, lead, start } = loop
+    await start("shelf", "Build the shelf.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+    doneOf(await lead.call("review-loop.start", { key: "lids", brief: "Lid the jars.", waitsOn: ["jars"] }))
+    const round = await lead.call("review-loop.start", { key: "shelf", brief: "Build the shelf.", waitsOn: ["lids"] })
+    const itself = await lead.call("review-loop.start", { key: "cups", brief: "Stack the cups.", waitsOn: ["cups"] })
+    const builders = g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief)
+    expect([refusedAs(round), refusedAs(itself), builders]).toEqual([
+      ["invalid", "shelf cannot wait for lids: lids waits for jars, which waits for shelf, so that would close a loop"],
+      ["invalid", "cups cannot wait for itself"],
+      ["Build the shelf."],
     ] as never)
   })
 

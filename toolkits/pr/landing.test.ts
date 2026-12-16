@@ -184,7 +184,7 @@ const unblockAs = (tend: Tend, by: string): Promise<Answer> => call(tend, "pr.un
 
 const capital = (name: string): string => `${name.slice(0, 1).toUpperCase()}${name.slice(1)}`
 
-const blockedWords = (by: string): string => `#1 is blocked by ${by}: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included, until each block ends. pr.view says what ends each; pr.unblock removes one`
+const blockedWords = (by: string): string => `#1 waits for ${by}: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included, until each wait ends. pr.view says what ends each; pr.unblock removes one`
 
 describe("blocks: what a keep does", () => {
   test("a pull request nothing blocks keeps nothing: no read, no write", async () => {
@@ -200,7 +200,7 @@ describe("blocks: what a keep does", () => {
     comments(g, 1)
     const done = doneOf(await blockAs(fixer, "preview"))
     expect(did(g)).toEqual(["comment"])
-    expect(said(g)).toEqual([`🌱 Tendy here. ${capital(nameOf(fixer))} changed what blocks this pull request: added a preview round at this head. It is blocked by a preview round at this head.`])
+    expect(said(g)).toEqual([`🌱 Tendy here. ${capital(nameOf(fixer))} changed what blocks this pull request: added a preview round at this head. It waits for a preview round at this head.`])
     expect(done.blockedBy).toEqual(["preview"])
   })
 
@@ -371,7 +371,7 @@ describe("who removes a block (eeb329f39)", () => {
     const none = await unblockAs(fixer, "#4")
     await blockedAs(g, fixer, "preview")
     const other = await unblockAs(fixer, "#4")
-    expect([why(none), why(other)]).toEqual(["nothing blocks #1", "#1 is not blocked by #4; it is blocked by preview"])
+    expect([why(none), why(other)]).toEqual(["nothing blocks #1", "#1 does not wait for #4; it waits for preview"])
   })
 
   test("a proof is recorded only with a link into that pull request, and only for a block it has", async () => {
@@ -382,7 +382,7 @@ describe("who removes a block (eeb329f39)", () => {
     expect(g.world.http.sent()).toEqual([])
     shows(g)
     const none = await call(fixer, "pr.proved", { ...ONE, block: "preview", link: LINK })
-    expect([kindOf(none), why(none)]).toEqual(["invalid", "o/r#1 is not blocked by preview: block it with pr.block first"])
+    expect([kindOf(none), why(none)]).toEqual(["invalid", "o/r#1 does not wait for preview: add it with pr.block first"])
   })
 })
 
@@ -401,9 +401,9 @@ describe("a ticket blocks a pull request until it closes", () => {
       [kindOf(gone), why(gone)],
       [kindOf(unasked), why(unasked)],
     ]).toEqual([
-      ["invalid", "GAR-12 is closed already (done), so nothing is blocked by it"],
-      ["invalid", "GAR-12 is not a ticket Linear knows, so nothing is blocked by it"],
-      ["unreachable", "Tend cannot tell whether GAR-12 is open, so nothing is blocked by it: tickets.closed was refused: Linear did not answer"],
+      ["invalid", "GAR-12 is closed already (done), so nothing waits for it"],
+      ["invalid", "GAR-12 is not a ticket Linear knows, so nothing waits for it"],
+      ["unreachable", "Tend cannot tell whether GAR-12 is open, so nothing waits for it: tickets.closed was refused: Linear did not answer"],
     ])
     expect(g.world.http.sent()).toEqual([])
   })
@@ -422,9 +422,9 @@ describe("a ticket blocks a pull request until it closes", () => {
     shows(g, DRAFT)
     mutates(g, 2)
     const lifted = doneOf(await keepAs(fixer))
-    expect([kindOf(unread), why(unread)]).toEqual(["unreachable", expect.stringContaining("not kept whole: the tickets it is blocked by: not read, so none lifts: tickets.closed was refused: Linear did not answer")])
+    expect([kindOf(unread), why(unread)]).toEqual(["unreachable", expect.stringContaining("not kept whole: the tickets it waits for: not read, so none lifts: tickets.closed was refused: Linear did not answer")])
     expect([lifted.lifted, lifted.wrote, lifted.blockedBy]).toEqual([[`GAR-12: ${nameOf(fixer)} was told`], ["ready", "auto-merge on"], []])
-    expect(g.record().mails.map((mail) => mail.body)).toEqual(["#1 is no longer blocked by GAR-12: GAR-12 closed (done)."])
+    expect(g.record().mails.map((mail) => mail.body)).toEqual(["#1 no longer waits for GAR-12: GAR-12 closed (done)."])
     expect(did(g)).toEqual(["autoMergeOff", "draft", "comment", "comment", "ready", "autoMergeOn"])
   })
 })
@@ -446,7 +446,7 @@ describe("a check blocks a pull request until it passes (39699bf6d, 2d029d9d8)",
     shows(g, DRAFT, passing("deploy"))
     mutates(g, 2)
     expect(doneOf(await keepAs(fixer))).toMatchObject({ kept: "settled", wrote: ["ready", "auto-merge on"], lifted: [`check: deploy: ${nameOf(fixer)} was told`], waits: [] })
-    expect(g.record().mails.map((mail) => mail.body)).toEqual(["#1 is no longer blocked by check: deploy: its deploy check passed."])
+    expect(g.record().mails.map((mail) => mail.body)).toEqual(["#1 no longer waits for check: deploy: its deploy check passed."])
     expect(did(g)).toEqual(["autoMergeOff", "draft", "comment", "comment", "ready", "autoMergeOn"])
   })
 
@@ -521,7 +521,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     const queued = await call(fixer, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
     expect([kindOf(direct), why(direct), kindOf(queued), allSent(g).some((sent) => sent.method === "PUT" || queryOf(sent.body).includes("enqueuePullRequest"))]).toEqual([
       "invalid",
-      headMovedWords(ONE.number, head(1, 1), head(1, 2)),
+      headMovedWords(ONE.number, head(1, 1), head(1, 2), "merge"),
       "invalid",
       false,
     ] as never)
@@ -622,7 +622,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     const unread = doneOf(await call(person, "pr.draft", { ...ONE, blockedBy: "GAR-12" }))
     expect([nobody, unread, did(g), (await g.keys("pr")).filter((key) => key.startsWith("pr:"))]).toEqual([
       { draft: 1, sent: true, dequeued: true, notBlocked: '"Sage" names no doer: a doer is person or the name of a Tendy on the roster' },
-      { draft: 1, sent: false, dequeued: false, notBlocked: "Tend cannot tell whether GAR-12 is open, so nothing is blocked by it: tickets.closed was refused: Linear did not answer" },
+      { draft: 1, sent: false, dequeued: false, notBlocked: "Tend cannot tell whether GAR-12 is open, so nothing waits for it: tickets.closed was refused: Linear did not answer" },
       ["dequeue", "draft"],
       [],
     ])
@@ -693,7 +693,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     comments(g, 1)
     await blockAs(person, "testRecord")
     shows(g, DRAFT)
-    expect(doneOf(await call(person, "pr.view", ONE)).blocked).toEqual([{ by: "testRecord", setBy: "the person", at: "2026-01-05T09:00:00.000Z", ends: "a test record is posted at its head and recorded with pr.proved", byThePerson: false }])
+    expect(doneOf(await call(person, "pr.view", ONE)).blocked).toEqual([{ by: "testRecord", setBy: "the person", reasons: ["the person set it"], at: "2026-01-05T09:00:00.000Z", ends: "a test record is posted at its head and recorded with pr.proved", byThePerson: false }])
   })
 })
 
@@ -865,6 +865,8 @@ describe("who closes a pull request (AFTER-126)", () => {
 })
 
 describe("pr.resolveBot (bf0247ffd)", () => {
+  const AT_HEAD = { ...ONE, head: head(1, 1) }
+
   const withNudge = (): Garden => {
     const { g } = planted()
     g.choose("pr.botNudge", NUDGE)
@@ -876,9 +878,9 @@ describe("pr.resolveBot (bf0247ffd)", () => {
     const fixer = g.wear("fixer")
     shows(g)
     comments(g, 1)
-    expect(doneOf(await call(fixer, "pr.resolveBot", ONE)).done).toBe(`Asked the review bot to resolve its threads on #1 at ${head(1, 1).slice(0, 7)}`)
+    expect(doneOf(await call(fixer, "pr.resolveBot", AT_HEAD)).done).toBe(`Asked the review bot to resolve its threads on #1 at ${head(1, 1).slice(0, 7)}`)
     shows(g)
-    expect(doneOf(await call(fixer, "pr.resolveBot", ONE)).posted).toBeNull()
+    expect(doneOf(await call(fixer, "pr.resolveBot", AT_HEAD)).posted).toBeNull()
     expect(said(g)).toEqual([NUDGE])
   })
 
@@ -888,15 +890,15 @@ describe("pr.resolveBot (bf0247ffd)", () => {
     shows(g)
     g.world.http.respond("POST", COMMENTS, lostAnswer)
     shows(g, { comments: { nodes: [{ id: "C9", author: { __typename: "User", login: TEND }, body: NUDGE }] } })
-    expect(doneOf(await call(fixer, "pr.resolveBot", ONE)).posted).toBeNull()
+    expect(doneOf(await call(fixer, "pr.resolveBot", AT_HEAD)).posted).toBeNull()
     shows(g)
-    await call(fixer, "pr.resolveBot", ONE)
+    await call(fixer, "pr.resolveBot", AT_HEAD)
     expect(said(g)).toEqual([NUDGE])
   })
 
   test("with no nudge set it posts nothing and says where to set it", async () => {
     const { g } = planted()
-    const answered = await call(g.wear("fixer"), "pr.resolveBot", ONE)
+    const answered = await call(g.wear("fixer"), "pr.resolveBot", AT_HEAD)
     expect([kindOf(answered), why(answered)]).toEqual(["invalid", "pr.botNudge is empty: no comment asks the review bot to resolve its threads; the person sets it in settings"])
     expect(g.world.http.sent()).toEqual([])
   })
@@ -1087,9 +1089,92 @@ describe("a ticket Linear answers as gone or a duplicate (fix round)", () => {
     expect([moved.lifted, moved.blockedBy, g.record().mails.map((mail) => mail.body), kindOf(unread), why(unread).includes("the ticket GAR-40: Linear answers it as duplicate")]).toEqual([
       [`GAR-12: now GAR-40; ${nameOf(fixer)} was told`],
       ["GAR-40"],
-      ["#1 is now blocked by GAR-40, not GAR-12: GAR-12 closed as a duplicate of GAR-40."],
+      ["#1 now waits for GAR-40, not GAR-12: GAR-12 closed as a duplicate of GAR-40."],
       "unreachable",
       true,
+    ])
+  })
+
+  const reasonsOn = async (g: Garden, tend: Tend): Promise<Json> => {
+    shows(g, DRAFT)
+    return (doneOf(await call(tend, "pr.view", ONE)).blocked as readonly { readonly by: string; readonly reasons: Json }[]).map((one) => [one.by, one.reasons]) as unknown as Json
+  }
+  const movedOnto = async (first: "person" | "fixer"): Promise<{ readonly g: Garden; readonly fixer: Tend; readonly person: Tend }> => {
+    const { g, linear } = planted()
+    const fixer = g.wear("fixer")
+    const person = g.press(g.home)
+    const [onTarget, onDuplicate] = first === "fixer" ? [fixer, person] : [person, fixer]
+    shows(g, DRAFT)
+    comments(g, 1)
+    doneOf(await blockAs(onTarget, "GAR-40"))
+    shows(g, DRAFT)
+    comments(g, 1)
+    doneOf(await blockAs(onDuplicate, "GAR-12"))
+    linear.answer = duplicateOf("GAR-12", "GAR-40")
+    shows(g, DRAFT)
+    comments(g, 1)
+    doneOf(await keepAs(fixer))
+    linear.answer = NONE_CLOSED
+    return { g, fixer, person }
+  }
+
+  test("a duplicate moved onto a ticket the pull request already waits for keeps every reason, so a Tendy's unblock leaves the person's hold standing", async () => {
+    const { g, fixer, person } = await movedOnto("fixer")
+    const before = await reasonsOn(g, person)
+    shows(g, DRAFT)
+    comments(g, 1)
+    await unblockAs(fixer, "GAR-40")
+    expect([before, await reasonsOn(g, person)]).toEqual([
+      [["GAR-40", [`${nameOf(fixer)} set it`, "the person set it"]]],
+      [["GAR-40", ["the person set it"]]],
+    ])
+  })
+
+  test("the person's wait moved under a Tendy's duplicate keeps the Tendy's reason too, whichever came first", async () => {
+    const { g, fixer, person } = await movedOnto("person")
+    expect(await reasonsOn(g, person)).toEqual([["GAR-40", ["the person set it", `${nameOf(fixer)} set it`]]])
+  })
+
+  const heldByTwo = async (closing: Answer): Promise<{ readonly g: Garden; readonly one: Tend; readonly two: Tend; readonly lifted: Json }> => {
+    const { g, linear } = planted()
+    const one = g.wear("fixer")
+    const two = g.wear("fixer")
+    const person = g.press(g.home)
+    for (const holder of [one, person, two]) {
+      shows(g, DRAFT)
+      comments(g, 1)
+      doneOf(await blockAs(holder, "GAR-12"))
+    }
+    linear.answer = closing
+    shows(g, DRAFT)
+    mutates(g, 2)
+    comments(g, 1)
+    return { g, one, two, lifted: doneOf(await keepAs(one)).lifted ?? null }
+  }
+
+  const mailsOf = (g: Garden): Json => g.record().mails.map((mail) => [mail.to, mail.body]) as unknown as Json
+
+  const tendyOf = (tend: Tend): string => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : "")
+
+  test("a ticket that closes tells every Tendy that holds its wait, the person's hold beside them changing nothing", async () => {
+    const { g, one, two, lifted } = await heldByTwo(closedAs("GAR-12", "done"))
+    expect([lifted, mailsOf(g)]).toEqual([
+      [`GAR-12: ${nameOf(one)} and ${nameOf(two)} were told`],
+      [
+        [tendyOf(one), "#1 no longer waits for GAR-12: GAR-12 closed (done)."],
+        [tendyOf(two), "#1 no longer waits for GAR-12: GAR-12 closed (done)."],
+      ],
+    ])
+  })
+
+  test("a ticket closed as a duplicate tells every Tendy that holds its wait where it went", async () => {
+    const { g, one, two, lifted } = await heldByTwo(duplicateOf("GAR-12", "GAR-40"))
+    expect([lifted, mailsOf(g)]).toEqual([
+      [`GAR-12: now GAR-40; ${nameOf(one)} and ${nameOf(two)} were told`],
+      [
+        [tendyOf(one), "#1 now waits for GAR-40, not GAR-12: GAR-12 closed as a duplicate of GAR-40."],
+        [tendyOf(two), "#1 now waits for GAR-40, not GAR-12: GAR-12 closed as a duplicate of GAR-40."],
+      ],
     ])
   })
 })
@@ -1110,15 +1195,15 @@ describe("pr.block names a pull request GitHub shows (fix round)", () => {
     const kept = doneOf(await keepAs(fixer))
     expect([kindOf(missing), why(missing), kept.kept, kept.waits]).toEqual([
       "invalid",
-      "#9 is not a pull request in o/r, so nothing is blocked by it",
+      "#9 is not a pull request in o/r, so nothing waits for it",
       "waits",
-      ["blocked by #8", "#8 is not a pull request GitHub shows in o/r, so the block on it never ends by itself: remove it with pr.unblock #8"],
+      ["waits for #8", "#8 is not a pull request GitHub shows in o/r, so the block on it never ends by itself: remove it with pr.unblock #8"],
     ])
   })
 })
 
 describe("two keeps racing (fix round)", () => {
-  test("a keep that planned a release from a record a block changed meanwhile keeps once more, and puts the pull request back", async () => {
+  test("a keep that planned a release from a record a block changed meanwhile sends no release and keeps once more: the pull request stays held", async () => {
     const { g } = planted()
     const person = g.press(g.home)
     shows(g, AUTO)
@@ -1139,7 +1224,7 @@ describe("two keeps racing (fix round)", () => {
     const writes = allSent(g)
       .slice(from)
       .flatMap((sent) => (sent.url === GRAPHQL && !queryOf(sent.body).trimStart().startsWith("query") ? [WRITES.find(([mutation]) => queryOf(sent.body).includes(mutation))?.[1] ?? "?"] : []))
-    expect(writes).toEqual(["ready", "autoMergeOn", "autoMergeOff", "draft"])
+    expect(writes).toEqual([])
   })
 })
 
@@ -1402,4 +1487,99 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
     adrShown(g)
     expect(doneOf(await call(g.press(g.home), "pr.merge", { ...ONE, how: "squash", head: head(1, 1), adr: true }))).toEqual({ merged: 1, head: head(1, 1), how: "squash" })
   })
+})
+
+describe("authority when a merge read is in flight", () => {
+  for (const change of ["hold", "release"] as const) {
+    for (const queue of [false, true]) {
+      test("a " + change + " committed during the read stops " + (queue ? "enqueue" : "merge"), async () => {
+        const arrived = Promise.withResolvers<void>()
+        const resume = Promise.withResolvers<void>()
+        const guarded = {
+          ...pr,
+          tools: {
+            ...pr.tools,
+            merge: {
+              ...pr.tools.merge!,
+              call: async (tend: Tend, input: Parameters<typeof pr.tools.merge.call>[1]) => {
+                const http: typeof tend.world.http = {
+                  send: async (request, signal) => {
+                    const response = await tend.world.http.send(request, signal)
+                    if (request.url === GRAPHQL) {
+                      arrived.resolve()
+                      await resume.promise
+                    }
+                    return response
+                  },
+                }
+                return pr.tools.merge.call({ ...tend, world: { ...tend.world, http } }, input)
+              },
+            },
+          },
+        } as typeof pr
+        const g = garden({ toolkits: [github, guarded], roles: [role("fixer")] })
+        signedIn(g.world.processes, "t0ken")
+        const owner = g.wear("fixer")
+        doneOf(await call(owner, "pr.take", ONE))
+        shows(g, { isMergeQueueEnabled: queue })
+        const merging = call(owner, "pr.merge", { ...ONE, how: queue ? "queue" : "squash", head: head(1, 1) })
+        await Promise.race([arrived.promise, merging.then(() => { throw new Error("the merge never reached GitHub") })])
+        if (change === "hold") {
+          shows(g, DRAFT)
+          comments(g, 1)
+          doneOf(await blockAs(g.press(g.home), "person: final sign-off"))
+        } else {
+          doneOf(await call(owner, "pr.leave", { ...ONE, why: "the person will finish it by hand" }))
+        }
+        if (queue) answer(g.world.http, graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 1 } } }))
+        else g.world.http.respond("PUT", MERGE, ok({ merged: true }))
+        const start = writesSent(g).length
+        resume.resolve()
+        const result = await merging
+        expect([result.kind, writesSent(g).slice(start)]).toEqual(["refused", []])
+      })
+    }
+  }
+})
+
+test("a hold committed during the ready read stops the ready: the pull request stays a draft", async () => {
+  const arrived = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  const guarded = {
+    ...pr,
+    tools: {
+      ...pr.tools,
+      ready: {
+        ...pr.tools.ready!,
+        call: async (tend: Tend, input: Parameters<typeof pr.tools.ready.call>[1]) => {
+          const http: typeof tend.world.http = {
+            send: async (request, signal) => {
+              const response = await tend.world.http.send(request, signal)
+              if (request.url === GRAPHQL) {
+                arrived.resolve()
+                await resume.promise
+              }
+              return response
+            },
+          }
+          return pr.tools.ready.call({ ...tend, world: { ...tend.world, http } }, input)
+        },
+      },
+    },
+  } as typeof pr
+  const g = garden({ toolkits: [github, guarded], roles: [role("fixer")] })
+  signedIn(g.world.processes, "t0ken")
+  const owner = g.wear("fixer")
+  doneOf(await call(owner, "pr.take", ONE))
+  shows(g, DRAFT)
+  const readying = call(owner, "pr.ready", ONE)
+  await Promise.race([arrived.promise, readying.then(() => { throw new Error("ready never reached GitHub") })])
+  shows(g, DRAFT)
+  comments(g, 1)
+  doneOf(await blockAs(g.press(g.home), "person: final sign-off"))
+  mutates(g, 1)
+  const start = writesSent(g).length
+  resume.resolve()
+  const result = await readying
+  expect([result.kind, writesSent(g).slice(start)]).toEqual(["refused", []])
 })

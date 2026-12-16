@@ -91,14 +91,18 @@ export const compareUrl = (base: string, at: string): string => `https://api.git
 
 export const compared = (behind: number): Answered => ok({ status: behind === 0 ? "ahead" : "diverged", ahead_by: 1, behind_by: behind, total_commits: 1 })
 
-export const detailOf = (shown: Json, viewer: Json): Answered =>
+export const detailIn = (repository: { readonly [field: string]: Json }, shown: Json, viewer: Json): Answered =>
   ok({
     data: {
       rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" },
       viewer,
-      repository: { defaultBranchRef: { name: "main" }, pullRequest: shown },
+      repository: { ...repository, defaultBranchRef: { name: "main" }, pullRequest: shown },
     },
   })
+
+export const detailOf = (shown: Json, viewer: Json): Answered => detailIn({}, shown, viewer)
+
+export const SQUASH_ONLY: { readonly [field: string]: Json } = { squashMergeAllowed: true, mergeCommitAllowed: false, rebaseMergeAllowed: false }
 
 export const detail = (n: number, version: number): Answered => detailOf(pull(n, version), { login: TEND })
 
@@ -148,7 +152,9 @@ export const HEAD = "a".repeat(40)
 
 export const OLD_HEAD = "b".repeat(40)
 
-export const reviewed = (id: string, by: Author, state: Review["state"], at: string | null): Review => ({ id, by, association: "MEMBER", state, head: at, body: "" })
+export const submittedOf = (id: string): string => `2026-01-05T09:${String(Number(id.replace(/\D/g, "") || "0")).padStart(2, "0")}:00Z`
+
+export const reviewed = (id: string, by: Author, state: Review["state"], at: string | null): Review => ({ id, by, association: "MEMBER", state, submittedAt: submittedOf(id), head: at, body: "" })
 
 export const threadOf = (id: string, by: Author, changes: Partial<Thread>): Thread => ({ id, resolved: false, openedBy: by, openedIn: "COMMENTED", severity: null, lastBy: by, words: "", wordsCut: false, replies: 0, path: null, line: null, ...changes })
 
@@ -179,6 +185,7 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   queuePosition: null,
   autoMerge: false,
   autoMergeMethod: null,
+  mergeMethods: null,
   ci: "green",
   passedChecks: ["unit"],
   failedChecks: [],

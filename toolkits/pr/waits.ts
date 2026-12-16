@@ -2,27 +2,17 @@ import type { Tend } from "tend"
 
 import type { PrFacts } from "../github/facts"
 import { among, askedFor, dueOf, requestsNow, staleOf, writtenAsTend, type Asked } from "./asking"
-import { blockedShort, byWords, endsWords, openAt, type Names } from "./blocks"
-import { gates, type GateName } from "./gates"
-import { namesOf, short } from "./landing"
+import { blockedShort, byWords, endsWords, holdersOf, openAt, type Names } from "./blocks"
+import { botLogin, gates, type GateName } from "./gates"
+import { namesOf } from "./landing"
+import { short } from "./send"
 import { afterMsOf, botLookOf, MOST_ASKS, type BotLook } from "./nudge"
 import type { PrRef } from "./reads"
 import type { PrRecord, SetBlock } from "./record"
 import { sameReviewer } from "./reviewers"
 import type { Rulings } from "./rulings"
 import { callerOf, tenderOf } from "./tender"
-
-export type WaitTone = "plain" | "ok" | "warn" | "waits"
-
-export const WAIT_TONES: readonly WaitTone[] = ["plain", "ok", "warn", "waits"]
-
-export type BadgeTone = "plain" | "good" | "warn" | "waits"
-
-export const BADGE_TONES: { readonly [T in WaitTone]: BadgeTone } = { plain: "plain", ok: "good", warn: "warn", waits: "waits" }
-
-export type Who = "you" | "person" | "reviewer" | "bot" | "ci" | "tend" | "queue" | "draft"
-
-export const WHOS: readonly Who[] = ["you", "person", "reviewer", "bot", "ci", "tend", "queue", "draft"]
+import type { WaitTone, Who } from "./wait-tones"
 
 export type Wait = { readonly who: Who; readonly tone: WaitTone; readonly short: string; readonly line: string; readonly then: string | null }
 
@@ -65,7 +55,7 @@ const personWaits = (facts: PrFacts, asked: Asked, now: number, afterMs: number 
     return [wait("reviewer", "plain", `${login} re-requested`, `${login} reviewed an older head and is asked again to review ${at}.`, null)]
   })
   const requested = facts.requestedReviewers
-    .filter((login) => !among(stale, login) && !facts.reviews.some((review) => review.head === facts.head && sameReviewer(review.by.login, login)))
+    .filter((login) => !botLogin(login) && !among(stale, login) && !facts.reviews.some((review) => review.head === facts.head && review.by !== null && sameReviewer(review.by.login, login)))
     .map((login) => wait("reviewer", "plain", `${login} requested`, `${login} is asked to review ${at} and has not yet.`, null))
   return [...older, ...requested]
 }
@@ -93,8 +83,8 @@ const draftWaits = (facts: PrFacts, rulings: Rulings): readonly Wait[] => [
 export const READY: Wait = wait("you", "waits", "ready to merge", "Nothing it waits on is left.", "Merge it.")
 
 const blockWait = (set: SetBlock, names: Names): Wait => {
-  const line = `It is blocked by ${byWords(set.block, names)}, set by ${names(set.by)}.`
-  const then = `It is no longer blocked once ${endsWords(set.block, names)}.`
+  const line = `It waits for ${byWords(set.block, names)}, set by ${holdersOf(set, names)}.`
+  const then = `It stops waiting once ${endsWords(set.block, names)}.`
   return set.block.kind === "action" && set.block.doer === "person" ? wait("person", "waits", blockedShort(set.block), line, then) : wait("tend", "plain", blockedShort(set.block), line, then)
 }
 

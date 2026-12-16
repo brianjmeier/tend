@@ -1,4 +1,4 @@
-import { actsFor, ComponentId, decodeWith, defineToolkit, done, filledSince, flag, gardenCalled, getTendy, list, nullable, outcomeOf, own, refused, struct, text, treeBelow, union, valueOf, whole, words as oneOf, type Answer, type Ending, type Json, type Outcome, type Region, type Roster, type RosterEntry, type Tend, type TendyId, type Trouble } from "tend"
+import { actsFor, ComponentId, decodeWith, defineToolkit, done, filledSince, flag, gardenCalled, getTendy, list, loopThrough, loopWords, nullable, outcomeOf, own, refused, struct, text, treeBelow, union, valueOf, whole, words as oneOf, type Answer, type Ending, type Json, type Outcome, type Region, type Roster, type RosterEntry, type Tend, type TendyId, type Trouble } from "tend"
 
 import { resultCodec, type Result } from "../build/index"
 import { shape, type Mergeable } from "../github/facts"
@@ -7,9 +7,9 @@ import { gardenRepository, readingAtHead } from "../pr/reviewing"
 import { alive } from "../pr/tender"
 import { clipped } from "../pr/train-graph"
 import { findingCodec, quoted, reviewedCodec, VERDICTS, type Finding, type Review, type Reviewed, type Verdict } from "../review/index"
-import { ADR_DRAFT, CI_FAILING, CI_WAITING, ADR_HELD_WHY, ADR_READY_WHY, adrAskKey, adrMergeTrouble, BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, DROP_SAYS, MERGE_ADR_SAYS, droppedWhy, ENDED_LINE, FLOW_NAME, FLOW_PROPOSED, FLOW_SAYS, GITHUB_HOLDS_WHY, githubHeldLetter, githubHeldLine, githubNoReason, HANDED_BACK_WHY, pullEndedWhy, HANDED_IN_AGAIN_WHY, HEAD_MOVED_WHY, idleLine, landedLetter, noReviewerLetter, noReviewerLine, UNLOOPED_LINE, landsByYouTrouble, leftOutName, MOVED_LINE, MOVED_SINCE_ASKED, NO_REVIEW_WAITS_WHY, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, otherBriefWords, otherPullWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, reviewerGoneTrouble, STEP_BACK_AFTER, STEP_BACK, CONTINUED_REVIEW, roundLine, reviewDirection, roundsKey, MERGE_SAYS, REVIEW_AGAIN_SAYS, START_SAYS, startedWhy, startingWords, STILL_DRAFT, TAKE_SAYS, tendedNowWhy, unknownWaitWords, waitClosedKey, waitClosedTrouble, waitedOnWords, waitLoopWords, waitsOnLine, type HeldOn, type Unlanded } from "./words"
+import { ADR_DRAFT, CI_FAILING, CI_WAITING, ADR_HELD_WHY, ADR_READY_WHY, adrAskKey, adrMergeTrouble, BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, DROP_SAYS, MERGE_ADR_SAYS, droppedWhy, ENDED_LINE, FLOW_NAME, FLOW_PROPOSED, FLOW_SAYS, GITHUB_HOLDS_WHY, githubHeldLetter, githubHeldLine, githubNoReason, HANDED_BACK_WHY, pullEndedWhy, HANDED_IN_AGAIN_WHY, HEAD_MOVED_WHY, idleLine, landedLetter, noReviewerLetter, noReviewerLine, UNLOOPED_LINE, landsByYouTrouble, leftOutName, MOVED_LINE, MOVED_SINCE_ASKED, NO_REVIEW_WAITS_WHY, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, otherBriefWords, otherPullWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, reviewerGoneTrouble, STEP_BACK_AFTER, STEP_BACK, CONTINUED_REVIEW, roundLine, reviewDirection, roundsKey, MERGE_SAYS, REVIEW_AGAIN_SAYS, START_SAYS, startedWhy, startingWords, STILL_DRAFT, TAKE_SAYS, tendedNowWhy, unknownWaitWords, waitClosedKey, waitClosedTrouble, waitedOnWords, waitsOnLine, type HeldOn, type Unlanded } from "./words"
 
-export { ADR_DRAFT, adrAskKey, BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_NAME, FLOW_SAYS, githubNoReason, landedLetter, landsByYouTrouble, leftOutName, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, otherBriefWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, reviewerGoneTrouble, STEP_BACK_AFTER, roundsKey, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords, waitLoopWords } from "./words"
+export { ADR_DRAFT, adrAskKey, BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_NAME, FLOW_SAYS, githubNoReason, landedLetter, landsByYouTrouble, leftOutName, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, otherBriefWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, reviewerGoneTrouble, STEP_BACK_AFTER, roundsKey, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords } from "./words"
 
 export const LOOK_MS = 120_000
 
@@ -374,7 +374,7 @@ const unreached = (answer: Answer): boolean => answer.kind === "refused" && answ
 
 const personsReasons = (gates: readonly Gate[], blocked: readonly Blocking[]): readonly string[] => [
   ...gates.filter((one) => one.gate === "notAdr" && !one.passes).map((one) => one.why),
-  ...blocked.filter((one) => one.byThePerson).map((one) => `blocked by ${one.by}, until ${one.ends}`),
+  ...blocked.filter((one) => one.byThePerson).map((one) => `waits for ${one.by}, until ${one.ends}`),
 ]
 
 const asking = async (tend: Tend, key: string, loop: Loop, pull: Pull, at: string, reasons: readonly string[]): Promise<Answer> => {
@@ -546,7 +546,7 @@ type Reasons = { readonly kind: "reasons"; readonly reasons: readonly string[]; 
 
 const heldBy = (gates: readonly Gate[], blocked: readonly Blocking[], loop: Loop, facts: Facts): readonly string[] => [
   ...gates.filter((one) => !one.passes && one.gate !== "ready").map((one) => one.why),
-  ...blocked.map((one) => `blocked by ${one.by}, until ${one.ends}`),
+  ...blocked.map((one) => `waits for ${one.by}, until ${one.ends}`),
   ...(facts.draft ? [STILL_DRAFT] : []),
   ...(loop.toldAt === facts.head && loop.toldWhy !== null ? [githubNoReason(loop.toldWhy)] : []),
 ]
@@ -881,15 +881,15 @@ const looked = async (tend: Tend, keys: readonly string[]): Promise<Outcome> => 
   return outcomeOf([...answers, ...waited].find((one) => one.kind !== "done") ?? LOOKED)
 }
 
-const loopsBack = (waits: ReadonlyMap<string, readonly string[]>, from: string, to: string, seen: ReadonlySet<string>): boolean =>
-  from === to || (!seen.has(from) && (waits.get(from) ?? []).some((next) => loopsBack(waits, next, to, new Set([...seen, from]))))
-
 const waitRefusal = (key: string, waitsOn: readonly string[], tickets: ReadonlyMap<string, Ticket>, waits: ReadonlyMap<string, Waiting>): Answer | null => {
   const unknown = waitsOn.find((one) => one !== key && !tickets.has(one) && !waits.has(one))
   if (unknown !== undefined) return refused("invalid", unknownWaitWords(unknown))
-  const graph = new Map([...[...waits.values()].map((one) => [one.key, one.waitsOn] as const), [key, waitsOn] as const])
-  const looping = waitsOn.find((one) => loopsBack(graph, one, key, new Set()))
-  return looping === undefined ? null : refused("invalid", waitLoopWords(key, looping))
+  const edges = [...waits.values()].filter((one) => one.key !== key).flatMap((one) => one.waitsOn.map((on) => ({ waits: one.key, on })))
+  for (const on of waitsOn) {
+    const path = loopThrough(edges, { waits: key, on }, (one) => one)
+    if (path !== null) return refused("invalid", loopWords({ waits: key, on }, path, (one) => one))
+  }
+  return null
 }
 
 const start = async (tend: Tend, key: string, brief: string, waitsOn: readonly string[]): Promise<Answer> => {

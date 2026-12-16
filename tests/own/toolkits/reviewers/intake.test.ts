@@ -38,6 +38,11 @@ describe("which pull requests a review is wanted on", () => {
     expect(intakeOf(asked({ reviews: [reviewed("R1", person(OWNER), "CHANGES_REQUESTED", HEAD)] }), [])).toEqual({ kind: "review", round: 1, asks: [] })
   })
 
+  test("a bot under the owner's login is not the owner: its review is no round, and asking it is not asking the owner", () => {
+    const under = bot(OWNER)
+    expect([intakeOf(asked({ reviews: [reviewed("R1", under, "CHANGES_REQUESTED", HEAD)] }), []), intakeOf(unasked({ requestedReviewers: [`${OWNER}[bot]`] }), []).kind]).toEqual([REVIEW, "out"])
+  })
+
   test("GitHub still wanting an approval starts one, but not at a head the owner already reviewed", () => {
     expect([intakeOf(unasked({ decision: "REVIEW_REQUIRED" }), []), intakeOf(unasked({ decision: "REVIEW_REQUIRED", reviews: [reviewed("R1", person(OWNER), "APPROVED", HEAD)] }), []).kind]).toEqual([REVIEW, "out"])
   })

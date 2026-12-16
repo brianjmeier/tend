@@ -80,10 +80,10 @@ export const writeTools = {
     call: async (tend, input) => answered(await requestReview(tend, refOf(input), input.reviewers)),
   }),
   dismiss: defineTool({
-    says: "Dismiss an approval or a change request on a pull request, named by its review id from pr.view, saying why, after the opening Tend writes as Tendy; a review not on this pull request is refused.",
-    input: { ...PR, review: "string", message: "string" },
+    says: "Dismiss an approval or a change request on a pull request at head, named by its review id from pr.view, saying why, after the opening Tend writes as Tendy. Only the person's own press dismisses; pr's watch may dismiss by itself a change request on an older head that two later approvals of the head outvote, on a pull request it tends while nothing else holds it, as pr.view says. Refused when GitHub shows another head now, or the review is not on this pull request.",
+    input: { ...PR, review: "string", head: "string", message: "string" },
     onlyReads: false,
-    call: async (tend, input) => answered(await dismiss(tend, refOf(input), input.review, input.message)),
+    call: async (tend, input) => answered(await dismiss(tend, refOf(input), input.review, input.head, input.message)),
   }),
   attach: defineTool({
     says: "Upload images and videos (png, jpg, gif, webp, svg, mp4, mov, webm) from your checkout for a pull request through gh attach and answer their links; it posts no comment and writes no branch. files are paths relative to your checkout, to says where you will put the links (comment or body), caption is the link text and the upload's title (default the path). Answers files (each file's url) and markdown: images show inline, a video shows as a link, not a player. With to body, put markdown in the description with pr.edit; with comment, post it as a pr.reply with outcome comment. A path outside your checkout is refused, and so is a failed upload, in gh attach's own words.",

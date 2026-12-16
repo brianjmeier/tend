@@ -70,7 +70,10 @@ export type Store = {
   remove(key: string): Promise<Written>
   keys(): Promise<readonly string[]>
   update(key: string, change: (now: Json | null) => Json | null): Promise<Written>
+  transact(change: (now: Stored) => ReadonlyMap<string, Json | null>): Promise<Written>
 }
+
+export type Stored = { get(key: string): Json | null; keys(): readonly string[] }
 
 export type SettingRead<T> = { readonly kind: "value"; readonly value: T } | { readonly kind: "refused"; readonly refusal: Refusal }
 
@@ -457,6 +460,7 @@ const closedStore = (store: Store, ended: AbortSignal): Store => {
     put: (key, value) => (ended.aborted ? closed : store.put(key, value)),
     remove: (key) => (ended.aborted ? closed : store.remove(key)),
     update: (key, change) => (ended.aborted ? closed : store.update(key, change)),
+    transact: (change) => (ended.aborted ? closed : store.transact(change)),
   }
 }
 

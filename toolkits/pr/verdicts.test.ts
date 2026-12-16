@@ -21,6 +21,13 @@ const memory = (): { readonly store: Store } => {
         return written
       },
       keys: async () => [...values.keys()],
+      transact: async (change) => {
+        for (const [key, next] of change({ get: (key) => values.get(key) ?? null, keys: () => [...values.keys()] })) {
+          if (next === null) values.delete(key)
+          else values.set(key, next)
+        }
+        return written
+      },
       update: async (key, move) => {
         const next = move(values.get(key) ?? null)
         if (next === null) values.delete(key)

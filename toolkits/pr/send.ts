@@ -1,6 +1,6 @@
 import { decodeWith, text, whole, type Json, type Tend } from "tend"
 
-import { faultWords, isSignInFault, WRITE_STALL_MS, type Client, type Fault, type Read } from "../github/client"
+import { faultWords, isAnsweredNo, isSignInFault, saysTryAgain, WRITE_STALL_MS, type Client, type Fault, type Read } from "../github/client"
 import { absentOr, shape } from "../github/facts"
 import { faultRefusal, isMissing, missingRefusal, repoPath, type PrRef, type Refused } from "./reads"
 
@@ -29,6 +29,26 @@ export const wroteRefusal = (fault: Fault, ref: PrRef, what: string): Refused =>
   if (lost(fault)) return { kind: "refused", refusing: "unreachable", why: `${faultWords(fault)}, so ${what} may have landed: read ${named(ref)} with pr.view before you repeat it` }
   return faultRefusal(fault)
 }
+
+export const GITHUB_SAID_NO = "GitHub answered no: "
+
+const githubWords = (fault: Fault): string => {
+  if (fault.kind === "tried") return githubWords(fault.last)
+  if (fault.kind === "status") return fault.message ?? `HTTP ${fault.status}`
+  if (fault.kind === "graphql") return fault.why
+  return faultWords(fault)
+}
+
+export const answeredRefusal = (fault: Fault, ref: PrRef, what: string): Refused => {
+  const refusal = wroteRefusal(fault, ref, what)
+  if (refusal.refusing !== "unreachable" || lost(fault)) return refusal
+  if (saysTryAgain(fault)) return { kind: "refused", refusing: "unreachable", why: `GitHub asks to try again: ${githubWords(fault)}` }
+  return isAnsweredNo(fault) ? denied(`${GITHUB_SAID_NO}${githubWords(fault)}`) : refusal
+}
+
+export const sentence = (words: string): string => (/[.!?]$/.test(words) ? words : `${words}.`)
+
+export const short = (head: string): string => head.slice(0, 7)
 
 export const stops = (fault: Fault): boolean => isSignInFault(fault) || isMissing(fault)
 

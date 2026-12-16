@@ -1,6 +1,6 @@
 import type { Tend, TendyId } from "tend"
 
-const PR_TOOLKIT = "pr"
+export const PR_TOOLKIT = "pr"
 
 export type Acting = { readonly kind: "person" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "code"; readonly hand: string } | { readonly kind: "undrawn" }
 

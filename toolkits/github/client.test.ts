@@ -358,3 +358,18 @@ describe("a text read", () => {
     expect(await client(tend).restText("/repos/o/r/actions/jobs/7/logs")).toEqual({ kind: "fault", fault: { kind: "status", status: 404, message: "Not Found" } })
   })
 })
+
+describe("GitHub asking to try again", () => {
+  test("a 409, or an answer whose words ask to try again, is not an answered no; a 405 that stays true still is", () => {
+    const faults: readonly Fault[] = [
+      { kind: "status", status: 405, message: "Base branch was modified. Review and try the merge again." },
+      { kind: "status", status: 409, message: null },
+      { kind: "tried", tries: 3, last: { kind: "status", status: 405, message: "Head branch was modified. Review and try the merge again." } },
+      { kind: "graphql", type: "UNPROCESSABLE", path: ["done"], why: "The base branch moved; try again." },
+      { kind: "status", status: 405, message: "Merge commits are not allowed on this repository." },
+      { kind: "status", status: 405, message: "Pull Request is not mergeable" },
+      { kind: "status", status: 422, message: "Do not try this against a protected branch" },
+    ]
+    expect(faults.map(isAnsweredNo)).toEqual([false, false, false, false, true, true, true])
+  })
+})

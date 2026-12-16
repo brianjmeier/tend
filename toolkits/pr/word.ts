@@ -4,14 +4,15 @@ import { client } from "../github/client"
 import { sameLogin, type PrFacts } from "../github/facts"
 import { openAt } from "./blocks"
 import { draftBlocks, landBlocks } from "./gates"
-import { short } from "./landing"
+import { short } from "./send"
 import { fresh, repositoryIn, type PrRef } from "./reads"
 import { readRecord, type PrRecord } from "./record"
 import { originOf } from "./reviewing"
 import { rulingsOf, type Rulings } from "./rulings"
 import { markStand, readStand, standOf, STAGES, type Stage, type Stand } from "./stand"
 import { allTended, linkOf, sameRef } from "./tender"
-import { BADGE_TONES, waitsNow, type Wait } from "./waits"
+import { BADGE_TONES } from "./wait-tones"
+import { waitsNow, type Wait } from "./waits"
 import { rememberedRefs, rememberedWord, rememberWord, terminal } from "./word-status"
 
 const REPO = String.raw`([A-Za-z0-9-]{1,39})/([\w.-]{1,100})`
@@ -134,7 +135,7 @@ const offered = (ref: PrRef, facts: PrFacts, record: PrRecord, rules: Rulings): 
   }
   actions.push({ label: "Comment", confirm: `Post this review comment on ${at}?`, prompt: "Review comment", call: { tool: "pr.review", input: { ...ref, commit, verdict: "comment", comments: [] } } })
   const viewer = facts.tend
-  if (!facts.draft && facts.whole && viewer !== null && !sameLogin(viewer, facts.author.login) && !facts.reviews.some((review) => review.head === commit && review.state === "APPROVED" && sameLogin(review.by.login, viewer))) {
+  if (!facts.draft && facts.whole && viewer !== null && !sameLogin(viewer, facts.author.login) && !facts.reviews.some((review) => review.head === commit && review.state === "APPROVED" && review.by !== null && sameLogin(review.by.login, viewer))) {
     actions.push({ label: "Approve", confirm: `Approve ${at} on GitHub?`, prompt: null, call: { tool: "pr.review", input: { ...ref, commit, verdict: "approve", comments: [], body: "" } } })
   }
   if (facts.queuePosition === null && !blocked && landBlocks(facts, rules, true).length === 0) {

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
 import { handFacts, HEAD, OLD_HEAD, person, reviewed, TEND } from "../github/fixtures"
-import { BLOCK_FORMS, blockedRefusal, blocksView, byWords, changedNote, inert, judge, movedNote, parseBlock, pressedBlock, withBlocks, withProof, type Doers, type Names } from "./blocks"
+import { BLOCK_FORMS, blockedRefusal, blocksView, byWords, changedNote, inert, judge, lifted, movedNote, parseBlock, pressedBlock, withProof, withReason, withTrainReasons, type Doers, type Names } from "./blocks"
 import { answeredWords, NOTHING_DONE, owedOf, STACKED_WORDS, STILL_DRAFT_WORDS, UNKEPT_METHOD, type Done, type Shown, type Stops, type Write } from "./owed"
-import { NOT_BLOCKED, type Block, type Blocked, type SetBlock } from "./record"
+import { NOT_BLOCKED, setOf, type Block, type Blocked, type SetBlock } from "./record"
 
 const names: Names = (hand) => ({ person: "the person", tend: "Tend", "tendy:t-1": "Fern", "tendy:t-2": "Moss" })[hand] ?? "a Tendy that has ended"
 
@@ -17,7 +17,7 @@ const blockOf = (written: string): Block => {
   return read.block
 }
 
-const set = (written: string, by: string): SetBlock => ({ block: blockOf(written), by, at: Date.parse("2026-01-04T09:00:00Z") })
+const set = (written: string, by: string): SetBlock => setOf(blockOf(written), [{ kind: "hand", by, at: Date.parse("2026-01-04T09:00:00Z") }])
 
 const book = (sets: readonly SetBlock[], changes: Partial<Blocked>): Blocked => ({ ...NOT_BLOCKED, blocks: sets, unmet: sets.map((one) => one.block), ...changes })
 
@@ -67,50 +67,78 @@ describe("what blocks a pull request, written", () => {
 describe("who removes a block", () => {
   const setting = (by: string, person: boolean, started: readonly string[] = []) => ({ by, person, started, at: 1, names, live: () => true })
   const ended = (by: string, person: boolean) => ({ by, person, started: [], at: 1, names, live: (hand: string) => hand !== "tendy:t-2" })
-  const left = (changed: ReturnType<typeof withBlocks>) => (changed.kind === "blocked" ? changed.blocked.blocks.map((one) => one.block) : changed.why)
+  const left = (changed: ReturnType<typeof lifted>) => (changed.kind === "blocked" ? changed.blocked.blocks.map((one) => one.block) : changed.why)
 
   test("a Tendy removes a block it set, never another hand's: that is refused naming who set it", () => {
     const blocked = book([set("preview", "tendy:t-1"), set("#4", "tendy:t-2")], {})
-    expect(left(withBlocks(blocked, [blockOf("#4")], setting("tendy:t-1", false)))).toEqual([{ kind: "pr", pr: 4 }])
-    expect(left(withBlocks(blocked, [blockOf("preview")], setting("tendy:t-1", false)))).toBe('only the person, whoever set it or the Tendy that started its setter removes "#4"; Moss set it: keep it, or ask the person')
+    expect(left(lifted(blocked, blockOf("preview"), setting("tendy:t-1", false)))).toEqual([{ kind: "pr", pr: 4 }])
+    expect(left(lifted(blocked, blockOf("#4"), setting("tendy:t-1", false)))).toBe('only the person, whoever set it or the Tendy that started its setter removes "#4"; Moss set it: keep it, or ask the person')
   })
 
   test("the Tendy that started a block's setter removes it too, and no other Tendy does", () => {
     const blocked = book([set("GAR-12", "tendy:t-2")], {})
-    expect(left(withBlocks(blocked, [], setting("tendy:t-1", false, ["tendy:t-2"])))).toEqual([])
-    expect(withBlocks(blocked, [], setting("tendy:t-1", false, ["tendy:t-3"])).kind).toBe("refused")
+    expect(left(lifted(blocked, blockOf("GAR-12"), setting("tendy:t-1", false, ["tendy:t-2"])))).toEqual([])
+    expect(lifted(blocked, blockOf("GAR-12"), setting("tendy:t-1", false, ["tendy:t-3"])).kind).toBe("refused")
   })
 
   test("an action is marked done by its doer or the person, never by its setter", () => {
     const blocked = book([set("Moss: rebase it", "tendy:t-1")], {})
-    expect(left(withBlocks(blocked, [], setting("tendy:t-1", false)))).toBe('only Moss or the person marks "Moss: rebase it" done')
-    expect(left(withBlocks(blocked, [], setting("tendy:t-2", false)))).toEqual([])
-    expect(left(withBlocks(blocked, [], setting("person", true)))).toEqual([])
+    const action = blockOf("Moss: rebase it")
+    expect(left(lifted(blocked, action, setting("tendy:t-1", false)))).toBe('only Moss or the person marks "Moss: rebase it" done')
+    expect(left(lifted(blocked, action, setting("tendy:t-2", false)))).toEqual([])
+    expect(left(lifted(blocked, action, setting("person", true)))).toEqual([])
   })
 
   test("an action whose doer has ended is marked done by the person or the Tendy that started its doer, never by its setter", () => {
     const blocked = book([set("Moss: rebase it", "tendy:t-3")], {})
-    expect(left(withBlocks(blocked, [], ended("tendy:t-3", false)))).toBe('"Moss: rebase it" is for a Tendy that has ended, so only the person or Fern, which started it, marks it done')
-    expect(left(withBlocks(blocked, [], ended("tendy:t-1", false)))).toEqual([])
-    expect(left(withBlocks(blocked, [], ended("person", true)))).toEqual([])
+    const action = blockOf("Moss: rebase it")
+    expect(left(lifted(blocked, action, ended("tendy:t-3", false)))).toBe('"Moss: rebase it" is for a Tendy that has ended, so only the person or Fern, which started it, marks it done')
+    expect(left(lifted(blocked, action, ended("tendy:t-1", false)))).toEqual([])
+    expect(left(lifted(blocked, action, ended("person", true)))).toEqual([])
   })
 
   test("a check is removed by the person only, even by the Tendy that set it", () => {
     const blocked = book([set("check: e2e", "tendy:t-1")], {})
-    expect(left(withBlocks(blocked, [], setting("tendy:t-1", false)))).toBe('"check: e2e" lifts by itself when its check passes at the head; removing it by hand is the person\'s')
-    expect(left(withBlocks(blocked, [], setting("person", true)))).toEqual([])
+    expect(left(lifted(blocked, blockOf("check: e2e"), setting("tendy:t-1", false)))).toBe('"check: e2e" lifts by itself when its check passes at the head; removing it by hand is the person\'s')
+    expect(left(lifted(blocked, blockOf("check: e2e"), setting("person", true)))).toEqual([])
   })
 
   test("a block kept keeps its setter, one added counts open until a keep judges it, and a change unjudges the head", () => {
     const blocked = book([set("preview", "tendy:t-1")], { unmet: [], judgedAt: HEAD })
-    const moved = withBlocks(blocked, [blockOf("preview"), blockOf("testRecord")], setting("person", true))
-    if (moved.kind !== "blocked") throw new Error(moved.why)
-    expect([moved.blocked.blocks.map((one) => one.by), moved.blocked.unmet, moved.blocked.judgedAt]).toEqual([["tendy:t-1", "person"], [{ kind: "testRecord" }], null])
+    const moved = withReason(blocked, blockOf("testRecord"), { kind: "hand", by: "person", at: 1 })
+    expect([moved.blocks.map((one) => one.reasons.map((reason) => reason.by)), moved.unmet, moved.judgedAt]).toEqual([[["tendy:t-1"], ["person"]], [{ kind: "testRecord" }], null])
+  })
+
+  test("the same hand adding the same block again adds nothing, and another hand's reason stands beside it", () => {
+    const blocked = book([set("#4", "tendy:t-1")], { unmet: [], judgedAt: HEAD })
+    const again = withReason(blocked, blockOf("#4"), { kind: "hand", by: "tendy:t-1", at: 9 })
+    const person = withReason(again, blockOf("#4"), { kind: "hand", by: "person", at: 9 })
+    expect([again, person.blocks.map((one) => one.reasons.map((reason) => reason.by)), person.judgedAt]).toEqual([blocked, [["tendy:t-1", "person"]], HEAD])
+  })
+
+  test("a Tendy lifting its own reason leaves another's standing, saying who still holds it; the person's lift takes every reason", () => {
+    const blocked = withReason(book([set("#4", "tendy:t-1")], {}), blockOf("#4"), { kind: "hand", by: "person", at: 9 })
+    const fern = lifted(blocked, blockOf("#4"), setting("tendy:t-1", false))
+    if (fern.kind !== "blocked") throw new Error(fern.why)
+    expect([fern.blocked.blocks.map((one) => one.reasons), left(lifted(fern.blocked, blockOf("#4"), setting("tendy:t-1", false))), left(lifted(blocked, blockOf("#4"), setting("person", true)))]).toEqual([
+      [[{ kind: "hand", by: "person", at: 9 }]],
+      'only the person, whoever set it or the Tendy that started its setter removes "#4"; the person set it: keep it, or ask the person',
+      [],
+    ])
+  })
+
+  test("a Tendy never lifts a train's reason with pr.unblock, and taking one train's reason off keeps the others", () => {
+    const train = (by: string, at: number) => ({ kind: "train" as const, by, at })
+    const both = withTrainReasons(book([set("#4", "tendy:t-1")], {}), blockOf("#4"), [train("tendy:t-1", 2), train("tendy:t-2", 3)])
+    const fern = lifted(both, blockOf("#4"), setting("tendy:t-1", false))
+    if (fern.kind !== "blocked") throw new Error(fern.why)
+    const oneTrain = withTrainReasons(fern.blocked, blockOf("#4"), [train("tendy:t-2", 3)])
+    expect([fern.blocked.blocks[0]?.reasons, oneTrain.blocks[0]?.reasons, withTrainReasons(oneTrain, blockOf("#4"), []).blocks]).toEqual([[train("tendy:t-1", 2), train("tendy:t-2", 3)], [train("tendy:t-2", 3)], []])
   })
 
   test("a proof is recorded only for a block the pull request has", () => {
     const proof = { kind: "preview" as const, head: HEAD, link: "https://github.com/o/r/pull/7#issuecomment-1", by: "tendy:t-1", at: 1 }
-    expect(withProof(book([set("testRecord", "person")], {}), proof)).toEqual({ kind: "refused", why: "is not blocked by preview: block it with pr.block first" })
+    expect(withProof(book([set("testRecord", "person")], {}), proof)).toEqual({ kind: "refused", why: "does not wait for preview: add it with pr.block first" })
     expect(withProof(book([set("preview", "person")], {}), proof).kind).toBe("blocked")
   })
 })
@@ -147,7 +175,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     const owes = owed(blocked, judge(blocked, handFacts({}), new Set()), shown({ autoMerge: true, autoMergeMethod: "REBASE" }), OPEN)
     const both = owes.next(blocked, took("autoMergeOff", "draft"))
     const refused = owes.next(blocked, NOTHING_DONE)
-    expect([owes.writes, owes.waits, both?.drafted, both?.requeue, both?.requeueMethod, both?.judgedAt, refused?.drafted, refused?.requeue]).toEqual([["autoMergeOff", "draft"], ["blocked by preview"], true, true, "REBASE", HEAD, false, false])
+    expect([owes.writes, owes.waits, both?.drafted, both?.requeue, both?.requeueMethod, both?.judgedAt, refused?.drafted, refused?.requeue]).toEqual([["autoMergeOff", "draft"], ["waits for preview"], true, true, "REBASE", HEAD, false, false])
   })
 
   test("once nothing blocks it it owes the ready of the draft it made and auto-merge on again, and nothing is left owed once both went through", () => {
@@ -240,12 +268,12 @@ describe("the refusal a merge, close, ready or auto-merge press meets (53bec6d78
   test("names what blocks it, and counts an at-head block open at a head no keep has judged", () => {
     const met = book([set("preview", "person"), set("#4", "person")], { unmet: [], judgedAt: OLD_HEAD })
     expect(blockedRefusal(7, met, OLD_HEAD, names)).toBeNull()
-    expect(blockedRefusal(7, met, HEAD, names)).toStartWith("#7 is blocked by preview: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included")
+    expect(blockedRefusal(7, met, HEAD, names)).toStartWith("#7 waits for preview: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included")
     expect(blockedRefusal(7, null, HEAD, names)).toBeNull()
   })
 
   test("pr.view's list says each open block, who set it, when and what ends it", () => {
-    expect(blocksView([set("GAR-12", "tendy:t-1")], names)).toEqual([{ by: "GAR-12", setBy: "Fern", at: "2026-01-04T09:00:00.000Z", ends: "GAR-12 closes: done, canceled, a duplicate or gone", byThePerson: false }])
+    expect(blocksView([set("GAR-12", "tendy:t-1")], names)).toEqual([{ by: "GAR-12", setBy: "Fern", reasons: ["Fern set it"], at: "2026-01-04T09:00:00.000Z", ends: "GAR-12 closes: done, canceled, a duplicate or gone", byThePerson: false }])
   })
 })
 
@@ -279,12 +307,44 @@ describe("the comments Tend posts (06264d13f4)", () => {
 
   test("a change says what changed and what blocks the pull request now", () => {
     const now = book([set("#4", "person"), set("preview", "tendy:t-2")], { unmet: [{ kind: "preview" }] })
-    expect(changedNote("tendy:t-2", 1, [set("#4", "person")], now, [], names)?.words).toBe("🌱 Tendy here. Moss changed what blocks this pull request: added a preview round at this head. It is blocked by a preview round at this head.")
+    expect(changedNote("tendy:t-2", 1, [set("#4", "person")], now, [], names)?.words).toBe("🌱 Tendy here. Moss changed what blocks this pull request: added a preview round at this head. It waits for a preview round at this head.")
     expect(changedNote("person", 1, [set("#4", "person")], book([], {}), [], names)?.words).toBe("🌱 Tendy here. The person changed what blocks this pull request: removed #4. Nothing blocks it now.")
     expect(changedNote("person", 1, [set("#4", "person")], book([set("#4", "person")], {}), [], names)).toBeNull()
   })
 
   test("a block its setter's starter removed says it was removed for the setter", () => {
     expect(changedNote("tendy:t-1", 1, [set("preview", "tendy:t-2")], book([], {}), ["tendy:t-2"], names)?.words).toBe("🌱 Tendy here. Fern changed what blocks this pull request: removed a preview round at this head for Moss. Nothing blocks it now.")
+  })
+})
+
+describe("a wait several hands hold is worded for all of them", () => {
+  const NINE = Date.parse("2026-01-04T09:00:00Z")
+  const TEN = Date.parse("2026-01-04T10:00:00Z")
+  const heldBy = (written: string, ...hands: readonly (readonly [string, number])[]): SetBlock => {
+    const [first, ...more] = hands.map(([by, at]) => ({ kind: "hand" as const, by, at }))
+    if (first === undefined) throw new Error("no hand")
+    return setOf(blockOf(written), [first, ...more])
+  }
+
+  test("a draft names every hand that holds a wait, whichever came first", () => {
+    const noteOf = (held: SetBlock): string => movedNote(judge(book([held], {}), handFacts({}), new Set()), "draft", HEAD, names)?.words.split("\n")[1] ?? ""
+    expect([noteOf(heldBy("#4", ["tendy:t-1", NINE], ["person", TEN])), noteOf(heldBy("#4", ["person", NINE], ["tendy:t-1", TEN]))]).toEqual([
+      "- #4, set by Fern at 2026-01-04T09:00:00.000Z and the person at 2026-01-04T10:00:00.000Z",
+      "- #4, set by the person at 2026-01-04T09:00:00.000Z and Fern at 2026-01-04T10:00:00.000Z",
+    ])
+  })
+
+  test("a wait the starter removed says whom it was removed for, whichever reason came first", () => {
+    const removed = (held: SetBlock): string | undefined => changedNote("tendy:t-1", 1, [held], book([], {}), ["tendy:t-2"], names)?.words
+    const words = "🌱 Tendy here. Fern changed what blocks this pull request: removed a preview round at this head for Moss. Nothing blocks it now."
+    expect([removed(heldBy("preview", ["tendy:t-2", NINE], ["tendy:t-1", TEN])), removed(heldBy("preview", ["tendy:t-1", NINE], ["tendy:t-2", TEN]))]).toEqual([words, words])
+  })
+
+  test("pr.view says a wait stands since its earliest reason, whatever order the reasons were kept in", () => {
+    const held = setOf(blockOf("#4"), [
+      { kind: "hand", by: "tendy:t-1", at: TEN },
+      { kind: "train", by: "tendy:t-2", at: NINE },
+    ])
+    expect(blocksView([held], names)[0]?.at).toBe("2026-01-04T09:00:00.000Z")
   })
 })

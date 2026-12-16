@@ -195,3 +195,36 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
     expect(draftBlocks(handFacts({ labels: ["adr"], draft: true }), DEFAULT_RULINGS, false).map((one) => one.gate)).toEqual(["notAdr"])
   })
 })
+
+describe("a change request on an older head that two approvals of the head outvote, in the ordinary gates", () => {
+  const lee = person("lee")
+  const REVIEW_BOT = { ...DEFAULT_RULINGS, reviewBot: "coderabbitai" }
+  const stale = reviewed("R0", kim, "CHANGES_REQUESTED", OLD_HEAD)
+  const staleDismissed = reviewed("R2", kim, "DISMISSED", OLD_HEAD)
+  const byTend = [dismissed("R2", person(TEND))]
+  const shutWith = (facts: PrFacts, rulings: typeof DEFAULT_RULINGS): readonly GateName[] => gates(facts, rulings).gates.filter((one) => !one.passes).map((one) => one.gate)
+  const why = (facts: PrFacts, rulings: typeof DEFAULT_RULINGS): string => gates(facts, rulings).gates.find((one) => one.gate === "changesAnswered")?.why ?? "no such gate"
+  const TEND_WORDS = `@kim's change request was dismissed as @${TEND}, the login Tend works as here, so Tend cannot tell that dismissal from its own and never counts it: Tend may not clear a change request for itself. A dismissed review cannot be dismissed again, so it stands until @kim approves`
+
+  test("it still stands, and the gate only adds that pr's watch may dismiss it by itself", () => {
+    const shown = handFacts({ decision: "CHANGES_REQUESTED", reviews: [stale, reviewed("R1", ana, "APPROVED", HEAD), reviewed("R3", lee, "APPROVED", HEAD)] })
+    expect([shutWith(shown, DEFAULT_RULINGS), gates(shown, DEFAULT_RULINGS).reviewers.changes]).toEqual([["changesAnswered"], ["kim"]])
+    expect(why(shown, DEFAULT_RULINGS)).toBe(`@kim requested changes: it stands until they approve or a person dismisses it; @kim asked on an older head, and 2 approvals stand on ${HEAD.slice(0, 7)}, by @ana, @lee: pr's watch may dismiss that change request and land the pull request by itself while nothing else holds it`)
+  })
+
+  test("the review bot pr.botAsk names counts toward the two in those words, its [bot] suffix and case aside", () => {
+    const shown = handFacts({ decision: "CHANGES_REQUESTED", reviews: [stale, reviewed("R1", ana, "APPROVED", HEAD), reviewed("R3", bot("CodeRabbitAI[bot]"), "APPROVED", HEAD)] })
+    expect(why(shown, REVIEW_BOT)).toContain("2 approvals stand on")
+    expect(why(shown, DEFAULT_RULINGS)).toBe("@kim requested changes: it stands until they approve or a person dismisses it")
+  })
+
+  test("Tend's own dismissal of it never opens the ordinary gate, whoever calls pr.merge", () => {
+    const after = handFacts({ reviews: [staleDismissed, reviewed("R1", ana, "APPROVED", HEAD), reviewed("R3", lee, "APPROVED", HEAD)], dismissals: byTend })
+    expect([shutWith(after, DEFAULT_RULINGS), why(after, DEFAULT_RULINGS), landBlocks(after, DEFAULT_RULINGS, true).map((one) => one.gate)]).toEqual([["changesAnswered"], TEND_WORDS, ["changesAnswered"]])
+  })
+
+  test("a person's dismissal of it opens the gate", () => {
+    const facts = handFacts({ reviews: [staleDismissed, reviewed("R1", ana, "APPROVED", HEAD), reviewed("R3", lee, "APPROVED", HEAD)], dismissals: [dismissed("R2", person("bob"))] })
+    expect(gates(facts, DEFAULT_RULINGS).lands).toBe(true)
+  })
+})

@@ -413,7 +413,7 @@ describe("requested reviewers", () => {
 
   test("are asked for a page of 100 with whether GitHub has more, people and teams, in both the full detail and the review status", () => {
     for (const query of [DETAIL_QUERY, REVIEW_QUERY]) {
-      expect(query).toContain("reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login } ... on Team { slug organization { login } } } } }")
+      expect(query).toContain("reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }")
     }
   })
 
@@ -442,9 +442,15 @@ describe("requested reviewers", () => {
     },
   }
 
-  test("a team still asked is named org/team beside the people, in the full detail; a reviewer GitHub names neither way is left out", async () => {
+  test("a team still asked is named org/team beside the people, in the full detail; a reviewer GitHub names neither way leaves the review state unknown", async () => {
     const { facts } = await read([detailOf(mixed, { login: TEND })], [])
-    expect([facts.whole, facts.requestedReviewers]).toEqual([true, ["lee", "o/kettles"]])
+    expect([facts.whole, facts.requestedReviewers]).toEqual([false, ["lee", "o/kettles"]])
+  })
+
+  test("a review asked of a bot or a mannequin is named, so the review state stays whole, and the bot is named as a bot", async () => {
+    const asked: Pull = { ...mixed, reviewRequests: { pageInfo: { hasNextPage: false }, nodes: [{ requestedReviewer: { __typename: "User", login: "lee" } }, { requestedReviewer: { __typename: "Bot", login: "copilot-pull-request-reviewer" } }, { requestedReviewer: { __typename: "Mannequin", login: "ghost-kim" } }] } }
+    const { facts } = await read([detailOf(asked, { login: TEND })], [])
+    expect([facts.whole, facts.requestedReviewers]).toEqual([true, ["lee", "copilot-pull-request-reviewer[bot]", "ghost-kim"]])
   })
 
   test("a team-only request is still seen in the review status", async () => {

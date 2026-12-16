@@ -3,7 +3,7 @@ import { decodeWith, nullable, struct, text, whole, words, type Chip, type Tend 
 import type { PrRef } from "./reads"
 import { keyOf, type Tending } from "./record"
 import { markStand } from "./stand"
-import { WAIT_TONES } from "./waits"
+import { WAIT_TONES } from "./wait-tones"
 
 type Status = { readonly ref: PrRef; readonly chip: Chip | null; readonly at: number }
 

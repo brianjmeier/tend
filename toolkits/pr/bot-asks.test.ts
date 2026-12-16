@@ -61,7 +61,7 @@ const RIPE: Shown = { comments: [], checks: [UNIT, BOT_FAILED], reviews: [OLD_RE
 
 const atHead = (version: number): Shown => ({ ...RIPE, more: { headRefOid: head(1, version) } })
 
-type Watched = { readonly g: Garden; readonly me: TendyId; readonly call: (name: string) => Promise<Answer>; readonly read: (key: string) => Promise<Json>; readonly plant: (key: string, value: Json) => Promise<Answer> }
+type Watched = { readonly g: Garden; readonly me: TendyId; readonly take: () => Promise<Answer>; readonly call: (name: string) => Promise<Answer>; readonly callAt: (name: string, at: string) => Promise<Answer>; readonly read: (key: string) => Promise<Json>; readonly plant: (key: string, value: Json) => Promise<Answer> }
 
 const keeping = {
   ...pr,
@@ -84,12 +84,12 @@ const unheld = (ask: string, resolve: string): Watched => {
   if (resolve !== "") g.choose("pr.botNudge", resolve)
   const tend = g.wear("fixer")
   const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
-  return { g, me, call: (name) => tend.call(name, ONE), read: async (key) => doneOf(await tend.call("pr.peek", { key })).value ?? null, plant: (key, value) => tend.call("pr.plant", { key, value: JSON.stringify(value) }) }
+  return { g, me, take: () => tend.call("pr.take", ONE), call: (name) => tend.call(name, { ...ONE, head: head(1, 1) }), callAt: (name, at) => tend.call(name, { ...ONE, head: at }), read: async (key) => doneOf(await tend.call("pr.peek", { key })).value ?? null, plant: (key, value) => tend.call("pr.plant", { key, value: JSON.stringify(value) }) }
 }
 
 const watched = async (ask: string, resolve: string): Promise<Watched> => {
   const made = unheld(ask, resolve)
-  await made.call("pr.take")
+  await made.take()
   return made
 }
 
@@ -101,7 +101,7 @@ const shows = (g: Garden, shown: Shown, times: number): void => {
 
 const ASK_READS = 4
 
-const MOST_READS = 5
+const MOST_READS = 6
 
 const lookAfter = async (g: Garden, shown: Shown, reads: number, after: number): Promise<void> => {
   shows(g, shown, reads)
@@ -256,14 +256,14 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   })
 
   const resolvedAfter = async (lastAskAt: number): Promise<readonly (readonly string[])[]> => {
-    const { g, call } = unheld(ASK, RESOLVE)
+    const { g, call, take } = unheld(ASK, RESOLVE)
     posting(g, 4)
     await byHand(g, call, RIPE)
     await g.advance(15 * MINUTE)
     await byHand(g, call, RIPE)
     await g.advance((lastAskAt - 15) * MINUTE)
     await byHand(g, call, RIPE)
-    await call("pr.take")
+    await take()
     const asked = postsSeen(g).length
     await lookAfter(g, RIPE, MOST_READS, (45 - lastAskAt) * MINUTE)
     const first = postsSeen(g).slice(asked)
@@ -491,7 +491,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   })
 
   test("an ask that GitHub never took spaces the asks and counts toward three, and never toward the resolve", async () => {
-    const { g, call } = unheld(ASK, RESOLVE)
+    const { g, call, take } = unheld(ASK, RESOLVE)
     g.world.http.respond("POST", COMMENTS, status(502, [], ""))
     posting(g, 3)
     await byHand(g, call, RIPE)
@@ -499,7 +499,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     await byHand(g, call, RIPE)
     await g.advance(15 * MINUTE)
     await byHand(g, call, RIPE)
-    await call("pr.take")
+    await take()
     await looks(g, 3, RIPE)
     expect(postsSeen(g)).toEqual([ASK, ASK, ASK])
   })
@@ -540,6 +540,42 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect(postsSeen(g).slice(before)).toEqual([])
   })
 
+  const RED = { ...RIPE, checks: [run("unit", "COMPLETED", "FAILURE", "ci-runner"), BOT_FAILED] }
+
+  const resolvedWhenTheWriterReads = async (last: Shown): Promise<{ readonly posts: readonly string[]; readonly nudged: Json }> => {
+    const { g, read } = await watched(ASK, RESOLVE)
+    posting(g, 5)
+    await askLooks(g, 3, RIPE)
+    const before = postsSeen(g).length
+    shows(g, RIPE, 4)
+    shows(g, last, 3)
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    return { posts: postsSeen(g).slice(before), nudged: ((await read("pr:o/r#1")) as { readonly nudged: Json }).nudged }
+  }
+
+  test("the resolve tool judges its own last read as the clock did: a review by the bot or a red check seen only there posts nothing and keeps the head unnudged", async () => {
+    expect([await resolvedWhenTheWriterReads({ ...RIPE, reviews: [OLD_REVIEW, BOT_REVIEWED_HEAD] }), await resolvedWhenTheWriterReads(RED), await resolvedWhenTheWriterReads(RIPE)]).toEqual([
+      { posts: [], nudged: null },
+      { posts: [], nudged: null },
+      { posts: [RESOLVE], nudged: head(1, 1) },
+    ])
+  })
+
+  test("with the review ask empty, the resolve tool judges its own last read too: a red check or a review by the bot there posts nothing", async () => {
+    const green: Shown = { ...RIPE, checks: [UNIT] }
+    const resolvedAt = async (last: Shown): Promise<readonly string[]> => {
+      const { g } = await watched("", RESOLVE)
+      posting(g, 1)
+      show(g, green)
+      shows(g, last, 4)
+      await g.advance(WATCH_LOOK_MS)
+      await g.acted()
+      return postsSeen(g)
+    }
+    expect([await resolvedAt({ ...green, checks: [run("unit", "COMPLETED", "FAILURE", "ci-runner")] }), await resolvedAt({ ...green, reviews: [OLD_REVIEW, BOT_REVIEWED_HEAD] }), await resolvedAt(green)]).toEqual([[], [], [RESOLVE]])
+  })
+
   test("nothing is mailed to the Tendy when an ask goes out, and a refused ask tells the tender once for that head", async () => {
     const quiet = await watched(ASK, RESOLVE)
     posting(quiet.g, 1)
@@ -575,4 +611,212 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     const line = 'Name the review bot once with @, as in "@lint-owl review".'
     expect(["", "@lint-owl review", "(@lint-owl) review", "please review", "@lint-owl @spell-cat review", "review, mail me@lint-owl.com", "review, see notes_@lint-owl"].map(refuses)).toEqual([null, null, null, line, line, line, line])
   })
+})
+
+describe("the review bot named in pr.botAsk is nudged by the clock alone when it does not answer", () => {
+  const CR_ASK = "@coderabbitai review"
+  const CR_RESOLVE = "@coderabbitai resolve"
+  const RABBIT = { __typename: "Bot", login: "coderabbitai" }
+  const RABBIT_OLD = reviewBy("RC", RABBIT, head(1, 0))
+  const RIPE_CR: Shown = { comments: [], checks: [UNIT, posted("CodeRabbit", "FAILURE", "coderabbitai[bot]")], reviews: [RABBIT_OLD], more: { byBot: byLogin([RABBIT_OLD], "coderabbitai"), byBotApp: byLogin([], "coderabbitai") } }
+  const said = (id: string, minutes: number, body: string): Json => ({ id, author: RABBIT, body, createdAt: at(minutes) })
+  const RATE_LIMITED = "> [!WARNING]\n> ## Rate limit exceeded\n>\n> @robin has exceeded the limit for the number of commits or files that can be reviewed per hour. Please wait **12 minutes and 3 seconds** before requesting another review.\n>\n> After the wait time has elapsed, a review can be triggered using the `@coderabbitai review` command as a PR comment."
+  const bodiesSent = (g: Garden): readonly Json[] => allSent(g).filter((sent) => sent.method === "POST" && sent.url === COMMENTS).map((sent) => sent.body)
+
+  test("a push on the final resolve read must not mark the new commit as nudged", async () => {
+    const { g, read } = await watched(CR_ASK, CR_RESOLVE)
+    posting(g, 5)
+    await askLooks(g, 3, RIPE_CR)
+    expect(postsSeen(g)).toEqual([CR_ASK, CR_ASK, CR_ASK])
+    shows(g, RIPE_CR, 4)
+    const moved = head(1, 2)
+    shows(g, { ...RIPE_CR, more: { ...RIPE_CR.more, headRefOid: moved } }, 2)
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    const record = await read("pr:o/r#1") as { nudged: string | null }
+    expect([postsSeen(g).includes(CR_RESOLVE), record.nudged === moved]).toEqual([false, false])
+  })
+
+  const MOVED_CR: Shown = { ...RIPE_CR, more: { ...RIPE_CR.more, headRefOid: head(1, 2) } }
+
+  test("a push on the final ask read posts no ask and keeps none at either commit", async () => {
+    const { g, read } = await watched(CR_ASK, CR_RESOLVE)
+    posting(g, 1)
+    shows(g, RIPE_CR, 2)
+    shows(g, MOVED_CR, 2)
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    expect([postsSeen(g), await read("bot-asks:o/r#1")]).toEqual([[], null])
+  })
+
+  test("a push on the final read is no refusal: no letter, nothing kept as refused, and the next look asks at the new commit", async () => {
+    const { g, me, read } = await watched(CR_ASK, CR_RESOLVE)
+    posting(g, 5)
+    await askLooks(g, 3, RIPE_CR)
+    shows(g, RIPE_CR, 4)
+    shows(g, MOVED_CR, 2)
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    await askLook(g, MOVED_CR)
+    const record = await read("pr:o/r#1") as { nudged: string | null; nudgeRefused: string | null }
+    expect([postsSeen(g), lettersTo(g, me), record.nudged, record.nudgeRefused]).toEqual([[CR_ASK, CR_ASK, CR_ASK, CR_ASK], [], null, null])
+  })
+
+  test("a resolve post whose answer was lost converges from what GitHub shows, now or on the next look, and is never posted twice", async () => {
+    const resolved: Json = { id: "R1", author: { __typename: "User", login: TEND }, body: CR_RESOLVE, createdAt: at(46) }
+    const after = async (seenAtOnce: boolean): Promise<readonly Json[]> => {
+      const { g, me, read } = await watched(CR_ASK, CR_RESOLVE)
+      posting(g, 3)
+      g.world.http.respond("POST", COMMENTS, status(502, [], ""))
+      posting(g, 1)
+      await askLooks(g, 3, RIPE_CR)
+      const landed: Shown = { ...RIPE_CR, comments: [resolved] }
+      shows(g, RIPE_CR, 6)
+      show(g, seenAtOnce ? landed : RIPE_CR)
+      await g.advance(WATCH_LOOK_MS)
+      await g.acted()
+      await looks(g, 2, landed)
+      const record = await read("pr:o/r#1") as { nudged: string | null }
+      return [postsSeen(g).length, lettersTo(g, me).length, record.nudged]
+    }
+    expect([await after(true), await after(false)]).toEqual([[4, 0, head(1, 1)], [4, 0, null]])
+  })
+
+  test("pr.askBot and pr.resolveBot called by hand with a head GitHub no longer shows post nothing and say which head it shows", async () => {
+    const { g, callAt } = unheld(CR_ASK, CR_RESOLVE)
+    posting(g, 2)
+    show(g, RIPE_CR)
+    const stale = "c0ffee".padEnd(40, "0")
+    const ask = doneOf(await callAt("pr.askBot", stale))
+    show(g, RIPE_CR)
+    const resolve = doneOf(await callAt("pr.resolveBot", stale))
+    const said = `#1 is at ${head(1, 1).slice(0, 7)} now, not c0ffee0 as asked; nothing was posted`
+    expect([ask.posted, String(ask.done), resolve.posted, String(resolve.done), postsSeen(g)]).toEqual([null, said, null, said, []])
+  })
+
+  test("three asks posted byte-exact, 15 minutes apart, then exactly the resolve once at that head, each without Tendy's opening", async () => {
+    const { g } = await watched(CR_ASK, CR_RESOLVE)
+    posting(g, 5)
+    await looks(g, 6, RIPE_CR)
+    expect(bodiesSent(g)).toEqual([{ body: CR_ASK }, { body: CR_ASK }, { body: CR_ASK }, { body: CR_RESOLVE }])
+    expect(bodiesSent(g).some((one) => JSON.stringify(one).includes("Tendy here"))).toBe(false)
+  })
+
+  test("a rate-limited reply, or any bot comment that is not a review on the commit, is no answer: the asks go on, then the resolve comes", async () => {
+    const quiet: Shown = { ...RIPE_CR, comments: [said("L1", 1, RATE_LIMITED), said("W1", 2, "## Walkthrough\n\nThe upload moves into its own module."), { id: "O1", author: { __typename: "Bot", login: "coverage-bot" }, body: "Coverage 91%", createdAt: at(3) }] }
+    const { g } = await watched(CR_ASK, CR_RESOLVE)
+    posting(g, 5)
+    await looks(g, 6, quiet)
+    expect(postsSeen(g)).toEqual([CR_ASK, CR_ASK, CR_ASK, CR_RESOLVE])
+  })
+
+  test("a rate-limited or review-limit reply that says reviewing, or another bot saying it is reviewing, never holds the resolve back", async () => {
+    const limited = "> [!WARNING]\n> ## Rate limit exceeded\n>\n> @robin has exceeded the limit for the number of commits or files that can be reviewed per hour. Please wait **12 minutes and 3 seconds** before requesting another review.\n>\n> We are reviewing the commits already queued; after the wait, a review can be triggered using the `@coderabbitai review` command as a PR comment."
+    const resolvedWith = async (comments: readonly Json[]): Promise<readonly string[]> => {
+      const { g } = await watched(CR_ASK, CR_RESOLVE)
+      posting(g, 5)
+      await looks(g, 6, { ...RIPE_CR, comments })
+      return postsSeen(g)
+    }
+    const quota = "> [!WARNING]\n> ## Review limit reached\n>\n> This organization has used its reviews for the day. We are reviewing the pull requests already queued; the next review is possible tomorrow."
+    const deploy = { id: "D1", author: { __typename: "Bot", login: "deploy-bot" }, body: "Reviewing the preview deployment for this commit", createdAt: at(2) }
+    expect([await resolvedWith([said("L1", 1, limited)]), await resolvedWith([said("Q1", 1, quota)]), await resolvedWith([deploy])]).toEqual([
+      [CR_ASK, CR_ASK, CR_ASK, CR_RESOLVE],
+      [CR_ASK, CR_ASK, CR_ASK, CR_RESOLVE],
+      [CR_ASK, CR_ASK, CR_ASK, CR_RESOLVE],
+    ])
+  })
+
+  test("a refusal that may pass is asked again on the next look without a letter, and a final refusal stops the clock at that head with one letter", async () => {
+    const after = async (refused: ReturnType<typeof status>): Promise<readonly [number, number]> => {
+      const { g, me } = await watched(CR_ASK, CR_RESOLVE)
+      g.world.http.respond("POST", COMMENTS, refused)
+      posting(g, 1)
+      await looks(g, 2, RIPE_CR)
+      return [postsSeen(g).length, lettersTo(g, me).length]
+    }
+    const serverError = status(500, [], '{"message":"Server Error"}')
+    const secondaryLimit = status(403, [["retry-after", "60"]], '{"message":"You have exceeded a secondary rate limit."}')
+    const notAllowed = status(403, [], '{"message":"Resource not accessible by integration"}')
+    expect([await after(serverError), await after(secondaryLimit), await after(notAllowed)]).toEqual([[2, 0], [2, 0], [1, 1]])
+  })
+
+  test("a resolve post that fails with a fault that may pass is posted again on the next look, exactly as written and once, with no letter", async () => {
+    const { g, me } = await watched(CR_ASK, CR_RESOLVE)
+    posting(g, 3)
+    g.world.http.respond("POST", COMMENTS, status(500, [], '{"message":"Server Error"}'))
+    posting(g, 1)
+    await looks(g, 6, RIPE_CR)
+    expect([postsSeen(g), lettersTo(g, me)]).toEqual([[CR_ASK, CR_ASK, CR_ASK, CR_RESOLVE, CR_RESOLVE], []])
+  })
+
+  test("a new head starts again: three more asks, then one more resolve, never a second resolve at a head", async () => {
+    const { g } = await watched(CR_ASK, CR_RESOLVE)
+    const moved: Shown = { ...RIPE_CR, more: { ...RIPE_CR.more, headRefOid: head(1, 2) } }
+    posting(g, 8)
+    await askLooks(g, 3, RIPE_CR)
+    await look(g, RIPE_CR)
+    await askLooks(g, 3, moved)
+    await look(g, moved)
+    expect(postsSeen(g)).toEqual([CR_ASK, CR_ASK, CR_ASK, CR_RESOLVE, CR_ASK, CR_ASK, CR_ASK, CR_RESOLVE])
+  })
+})
+
+describe("a released PR stays released while the watch runs", () => {
+  for (const action of ["askBot", "resolveBot"] as const) {
+    test(action + " stops when the holder leaves during the last read", async () => {
+      const arrived = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
+      const gated = {
+        ...keeping,
+        tools: {
+          ...keeping.tools,
+          [action]: {
+            ...keeping.tools[action]!,
+            call: async (tend: Tend, input: Parameters<typeof keeping.tools.askBot.call>[1]) => {
+              const http: typeof tend.world.http = {
+                send: async (request, signal) => {
+                  const response = await tend.world.http.send(request, signal)
+                  if (request.url !== COMMENTS) {
+                    arrived.resolve()
+                    await resume.promise
+                  }
+                  return response
+                },
+              }
+              const scope = { ...tend, world: { ...tend.world, http } }
+              return keeping.tools[action].call(scope, input)
+            },
+          },
+        },
+      } as typeof pr
+      const g = garden({ toolkits: [github, gated], roles: [fixer] })
+      signedIn(g.world.processes, "t0ken")
+      g.choose("pr.botAsk", ASK)
+      g.choose("pr.botNudge", RESOLVE)
+      const tender = g.wear("fixer")
+      doneOf(await tender.call("pr.take", ONE))
+      posting(g, 5)
+      if (action === "resolveBot") await askLooks(g, 3, RIPE)
+      const before = postsSeen(g).length
+      const running = look(g, RIPE)
+      await Promise.race([arrived.promise, running.then(() => { throw new Error("the clock never reached the write") })])
+      doneOf(await tender.call("pr.leave", { ...ONE, why: "the person will take it from here" }))
+      resume.resolve()
+      await running
+      expect(postsSeen(g).slice(before)).toEqual([])
+    })
+  }
+})
+
+describe("a manual ask needs no readable record of the pull request", () => {
+  for (const planted of [false, true]) {
+    test(`askBot by hand ${planted ? "with" : "without"} an unreadable record still posts`, async () => {
+      const made = unheld(ASK, RESOLVE)
+      if (planted) doneOf(await made.plant("pr:o/r#1", { from: "a later version", blocked: 7 } as unknown as Json))
+      posting(made.g, 1)
+      const asked = await byHand(made.g, made.call, RIPE)
+      expect([asked.kind, postsSeen(made.g)]).toEqual(["done", [ASK]])
+    })
+  }
 })

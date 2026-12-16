@@ -10,7 +10,7 @@ import { NATIVE_ASK_GOES, nativeAskRuling, READS_IN_REACH, readsJudged, REVIEWER
 import { UNMATCHED } from "./rules"
 
 
-const LISTENER = { kind: "listener", listener: "keep" } as GatedCall["madeBy"]
+const LISTENER = { kind: "listener", listener: "keep", toolkit: null } as GatedCall["madeBy"]
 const CALLER: GatedCall["madeBy"] = { kind: "caller" }
 const WRITTEN = { kind: "written", listener: "keep" } as GatedCall["madeBy"]
 const TOOLKIT = { kind: "toolkit", toolkit: "pr" } as GatedCall["madeBy"]

@@ -1,19 +1,23 @@
-import { decodeWith, flag, refusesNothing, tendyAbove, type Answer, type Json, type SettingDeclaration, type Tend } from "tend"
+import { decodeWith, flag, refusesNothing, struct, tendyAbove, whole, type Answer, type Json, type SettingDeclaration, type Tend } from "tend"
 
-import { client, faultWords, isAnsweredNo, type Client, type Fault, type Read } from "../github/client"
-import { absentOr, keptFacts, queueEntry, shape, tends, type MergeMethod, type PrFacts } from "../github/facts"
+import { client, isAnsweredNo, type Client, type Read } from "../github/client"
+import { absentOr, keptFacts, queueEntry, shape, type MergeMethod, type PrFacts } from "../github/facts"
 import { commented, NAME, ownWords } from "../garden/voice"
 import { actingOf, adrConsent, handOfActing, UNDRAWN_WORDS } from "./acting"
-import { blockedRefusal, blocksView, byWords, changedNote, judge, liftedMail, movedNote, openAt, parseBlock, pressedBlock, sameBlock, unmetOf, withBlocks, withoutLifted, withProof, type Doer, type Doers, type Judged, type Names, type Note } from "./blocks"
+import { blockedRefusal, blocksView, byWords, changedNote, drawnOnly, judge, lifted, liftedMail, movedNote, openAt, parseBlock, pressedBlock, reasonWords, sameBlock, unmetOf, withoutLifted, withProof, withReason, withTrainReasons, type Doer, type Doers, type Judged, type Names, type Note, type Setting } from "./blocks"
+import { afterEdgesInto, commitWaits, edgeReason, loopRefusal, recordOf, trainsUnread, unedited, type Edge, type Edited, type Repo, type Rewritten, type Train } from "./depends"
 import { draftBlocks, landBlocks } from "./gates"
 import { answeredWords, owedOf, WRITE_WORDS, type Done, type Owed, type Shown, type Write } from "./owed"
 import { madeSinceHead } from "./owes"
+import { atWrite, localNow, ridingWords, type Local } from "./at-write"
+import { byWatch, replanned, watchNo } from "./outvoted-plan"
 import { fresh, isMissing, notOpen, repoPath, type PrRef, type Refused } from "./reads"
-import { change, NOT_BLOCKED, readRecord, type AnsweredNo, type Block, type Blocked, type PrRecord, type ProofKind, type SetBlock } from "./record"
+import { change, keyOf, NOT_BLOCKED, readRecord, type AnsweredNo, type Block, type Blocked, type PrRecord, type ProofKind, type SetBlock } from "./record"
+import { together } from "./reviewers"
 import { rulingsOf, type Rulings } from "./rulings"
 import { finishWord } from "./word-status"
-import { blank, BODY_LIMIT, clipped, commentsPath, denied, invalid, named, pullPath, sentOnce, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
-import { actRefusal, callerOf, lookerOf } from "./tender"
+import { answeredRefusal, blank, BODY_LIMIT, clipped, commentsPath, denied, GITHUB_SAID_NO, invalid, named, pullPath, sentOnce, short, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
+import { actorRefusal, actRefusal, callerOf, lookerOf } from "./tender"
 import { closedOf, howOf, type Closed } from "./tickets"
 
 const TENDY = "tendy:"
@@ -32,6 +36,10 @@ export const MERGE_HOWS = ["squash", "merge", "rebase"] as const
 
 export type MergeHow = (typeof MERGE_HOWS)[number]
 
+export const MERGE_WAYS = [...MERGE_HOWS, "queue"] as const
+
+export type MergeWay = (typeof MERGE_WAYS)[number]
+
 export const thePerson = (tend: Tend): boolean => actingOf(tend).kind === "person"
 
 export const actingHand = (tend: Tend): string | null => handOfActing(actingOf(tend))
@@ -46,7 +54,7 @@ export const startedBy = (tend: Tend): readonly string[] => {
   return tend.roster().entries.flatMap((entry) => (tendyAbove(entry) === acting.tendy ? [`${TENDY}${entry.id}`] : []))
 }
 
-const liveOf =
+export const liveOf =
   (tend: Tend) =>
   (hand: string): boolean =>
     !hand.startsWith(TENDY) || entryOf(tend, hand) !== null
@@ -73,8 +81,6 @@ export const doersOf =
     return entry === undefined ? null : doerOf(tend, `${TENDY}${entry.id}`)
   }
 
-export const short = (head: string): string => head.slice(0, 7)
-
 type Judging = { readonly kind: "judging"; readonly rulings: Rulings; readonly record: PrRecord } | Refused
 
 const judging = async (tend: Tend, ref: PrRef): Promise<Judging> => {
@@ -90,13 +96,16 @@ const variablesOf = (facts: PrFacts, write: Write, method: MergeMethod): Json =>
 
 const sendWrite = (tend: Tend, github: Client, facts: PrFacts, write: Write, method: MergeMethod): Promise<Read<Json>> => sentOnce(tend, github, (within) => within.graphql(MUTATION[write], variablesOf(facts, write, method)))
 
-const claimNote = async (tend: Tend, ref: PrRef, id: string): Promise<boolean> => {
-  const changed = await change(tend, ref, (record) => {
-    if (record.blocked === null) return { record, value: true }
-    if (record.blocked.noted === id) return { record, value: false }
-    return { record: { ...record, blocked: { ...record.blocked, noted: id } }, value: true }
+type NoteClaim = "claimed" | "taken" | "changed"
+
+const claimNote = async (tend: Tend, ref: PrRef, id: string, seen: ReadNow, write: Write): Promise<NoteClaim> => {
+  const claimed = await atWrite<NoteClaim>(tend, ref, (local) => {
+    const book = local.record.blocked
+    if (!stillOwed(tend, local, seen, write)) return unedited("changed")
+    if (book === null || book.noted === id) return unedited("taken")
+    return { ...unedited("claimed"), records: [{ pull: ref, before: local.record, after: { ...local.record, blocked: { ...book, noted: id } } }] }
   })
-  return changed.kind === "refused" || changed.value
+  return claimed.kind === "refused" ? "changed" : claimed.value
 }
 
 const releaseNote = async (tend: Tend, ref: PrRef, id: string, was: string | null): Promise<void> => {
@@ -192,7 +201,7 @@ const closedTickets = async (tend: Tend, book: Blocked): Promise<Tickets> => {
   const tickets = book.blocks.flatMap((set) => (set.block.kind === "ticket" ? [set.block.ticket] : []))
   if (tickets.length === 0) return { ending: [], moving: [], failed: [] }
   const read = await closedOf(tend, tickets)
-  if (read.kind === "refused") return { ending: [], moving: [], failed: [{ what: "the tickets it is blocked by", why: `not read, so none lifts: ${read.why}` }] }
+  if (read.kind === "refused") return { ending: [], moving: [], failed: [{ what: "the tickets it waits for", why: `not read, so none lifts: ${read.why}` }] }
   const ending: Ending[] = []
   const moving: Moving[] = []
   const failed: Failure[] = []
@@ -207,34 +216,48 @@ const closedTickets = async (tend: Tend, book: Blocked): Promise<Tickets> => {
   return { ending, moving, failed }
 }
 
+const tendyHolders = (set: SetBlock): readonly string[] => [...new Set(set.reasons.flatMap((one) => (one.by.startsWith(TENDY) ? [one.by] : [])))]
+
+const toldHolders = async (tend: Tend, set: SetBlock, words: string): Promise<string | null> => {
+  const hands = tendyHolders(set)
+  if (hands.length === 0) return null
+  const live = hands.flatMap((hand) => {
+    const entry = entryOf(tend, hand)
+    return entry === null ? [] : [entry]
+  })
+  if (live.length === 0) return "its setter has ended, so nobody was told"
+  const told: string[] = []
+  const untold: string[] = []
+  for (const entry of live) {
+    const sent = await tend.mail(entry.id, words)
+    if (sent.kind === "refused") untold.push(`${entry.name} was not told: ${sent.refusal.why}`)
+    else told.push(entry.name)
+  }
+  return [told.length === 0 ? "" : `${together(told)} ${told.length === 1 ? "was" : "were"} told`, ...untold].filter((part) => part !== "").join("; ")
+}
+
 const toldOf = async (tend: Tend, ref: PrRef, ended: Ending): Promise<string> => {
   const names = namesOf(tend)
   const by = byWords(ended.set.block, names)
-  const setter = entryOf(tend, ended.set.by)
-  if (setter === null) return ended.set.by.startsWith(TENDY) ? `${by}: its setter has ended, so nobody was told` : by
-  const told = await tend.mail(setter.id, liftedMail(ended.set, ref.number, ended.why, names))
-  return told.kind === "refused" ? `${by}: ${setter.name} was not told: ${told.refusal.why}` : `${by}: ${setter.name} was told`
+  const told = await toldHolders(tend, ended.set, liftedMail(ended.set, ref.number, ended.why, names))
+  return told === null ? by : `${by}: ${told}`
 }
 
-const sameSet = (one: SetBlock, other: SetBlock): boolean => sameBlock(one.block, other.block) && one.by === other.by && one.at === other.at
+const sameSet = (one: SetBlock, other: SetBlock): boolean => sameBlock(one.block, other.block) && JSON.stringify(one.reasons) === JSON.stringify(other.reasons)
 
-const movedTo = (book: Blocked, moves: readonly Moving[]): Blocked => {
-  const left = withoutLifted(
-    book,
-    moves.map((one) => one.set),
+const movedTo = (book: Blocked, moves: readonly Moving[]): Blocked =>
+  moves.reduce(
+    (so, one) => one.set.reasons.reduce((next, reason) => withReason(next, { kind: "ticket", ticket: one.to }, reason), so),
+    withoutLifted(
+      book,
+      moves.map((one) => one.set),
+    ),
   )
-  const added = moves.flatMap((one): readonly SetBlock[] => [{ block: { kind: "ticket", ticket: one.to }, by: one.set.by, at: one.set.at }])
-  const fresh = added.filter((set, at) => !left.blocks.some((kept) => sameBlock(kept.block, set.block)) && added.findIndex((one) => sameBlock(one.block, set.block)) === at)
-  return { ...left, blocks: [...left.blocks, ...fresh], unmet: [...left.unmet, ...fresh.map((set) => set.block)] }
-}
 
 const movedOf = async (tend: Tend, ref: PrRef, moved: Moving): Promise<string> => {
-  const names = namesOf(tend)
-  const from = byWords(moved.set.block, names)
-  const setter = entryOf(tend, moved.set.by)
-  if (setter === null) return moved.set.by.startsWith(TENDY) ? `${from}: now ${moved.to}; its setter has ended, so nobody was told` : `${from}: now ${moved.to}`
-  const told = await tend.mail(setter.id, `#${ref.number} is now blocked by ${moved.to}, not ${from}: ${moved.why}.`)
-  return told.kind === "refused" ? `${from}: now ${moved.to}; ${setter.name} was not told: ${told.refusal.why}` : `${from}: now ${moved.to}; ${setter.name} was told`
+  const from = byWords(moved.set.block, namesOf(tend))
+  const told = await toldHolders(tend, moved.set, `#${ref.number} now waits for ${moved.to}, not ${from}: ${moved.why}.`)
+  return told === null ? `${from}: now ${moved.to}` : `${from}: now ${moved.to}; ${told}`
 }
 
 type Changes = { readonly gone: readonly Ending[]; readonly moved: readonly Moving[] }
@@ -316,9 +339,43 @@ export const planned = (record: PrRecord, facts: PrFacts, merged: readonly numbe
   return { owed, judged, book }
 }
 
-type Sent = { readonly accepted: readonly Write[]; readonly answeredNo: readonly AnsweredNo[]; readonly failed: readonly Failure[] }
+type Sent = { readonly accepted: readonly Write[]; readonly answeredNo: readonly AnsweredNo[]; readonly failed: readonly Failure[]; readonly changed: boolean; readonly undone: boolean }
 
-const written = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts, plan: Planned): Promise<Sent> => {
+type ReadNow = { readonly facts: PrFacts; readonly merged: readonly number[] }
+
+const stillOwed = (tend: Tend, local: Local, seen: ReadNow, write: Write): boolean => {
+  const read = rulingsOf(tend)
+  if (read.kind === "refused") return false
+  const now = planned(local.record, seen.facts, seen.merged, read.rulings, namesOf(tend))
+  return now.owed.writes.includes(write) && (write !== "autoMergeOn" || local.riding === "free" || thePerson(tend))
+}
+
+type Pressed = { readonly on: boolean; readonly presses: number }
+
+const pressedKey = (ref: PrRef): string => `auto-merge-pressed:${keyOf(ref)}`
+
+const pressedIn = (local: Local): Pressed => {
+  const read = decodeWith(struct<Pressed>({ on: flag, presses: whole }), local.kept(pressedKey(local.pull)))
+  return read.kind === "decoded" ? read.value : { on: false, presses: 0 }
+}
+
+const holdsStand = async (tend: Tend, ref: PrRef, seen: ReadNow, write: Write): Promise<Pressed | null> => {
+  const cleared = await atWrite(tend, ref, (local) => unedited(stillOwed(tend, local, seen, write) ? pressedIn(local) : null))
+  return cleared.kind === "committed" ? cleared.value : null
+}
+
+const PRESSED_OFF = "auto-merge off, which the person pressed while Tend's auto-merge on was on its way"
+
+const pressedOffSince = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts, before: Pressed): Promise<"kept" | "undone" | Failure> => {
+  const local = await localNow(tend, ref)
+  const now = local.kind === "committed" ? pressedIn(local.value) : before
+  if (now.presses === before.presses || now.on) return "kept"
+  const off = await sendWrite(tend, github, facts, "autoMergeOff", PRESS_METHOD)
+  return off.kind === "read" ? "undone" : { what: PRESSED_OFF, why: `${wroteRefusal(off.fault, ref, WRITE_WORDS.autoMergeOff).why}: auto-merge is on, so turn it off again` }
+}
+
+const written = async (tend: Tend, github: Client, ref: PrRef, plan: Planned, seen: ReadNow): Promise<Sent> => {
+  const facts = seen.facts
   const accepted: Write[] = []
   const answeredNo: AnsweredNo[] = []
   const failed: Failure[] = []
@@ -328,20 +385,27 @@ const written = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts, p
   for (const write of plan.owed.writes) {
     const skipped = write === "autoMergeOn" && readyFirst && !accepted.includes("ready")
     if (skipped && failed.some((one) => one.what === WRITE_WORDS.ready)) failed.push({ what: WRITE_WORDS[write], why: "not sent: the ready before it did not go through" })
+    const stood = skipped ? null : await holdsStand(tend, ref, seen, write)
+    if (!skipped && stood === null) return { accepted, answeredNo, failed, changed: true, undone: false }
     const sent = skipped ? null : await sendWrite(tend, github, facts, write, method)
     if (sent !== null && sent.kind === "fault" && isAnsweredNo(sent.fault)) answeredNo.push({ write, head: facts.head, why: wroteRefusal(sent.fault, ref, WRITE_WORDS[write]).why })
     if (sent !== null && sent.kind === "fault" && !isAnsweredNo(sent.fault)) failed.push({ what: WRITE_WORDS[write], why: wroteRefusal(sent.fault, ref, WRITE_WORDS[write]).why })
     if (sent !== null && sent.kind === "read") {
       accepted.push(write)
+      const pressed = write === "autoMergeOn" && stood !== null ? await pressedOffSince(tend, github, ref, facts, stood) : "kept"
+      if (pressed === "undone") return { accepted, answeredNo, failed, changed: true, undone: true }
+      if (pressed !== "kept") failed.push(pressed)
       const note = movedNote(plan.judged, write, facts.head, namesOf(tend))
-      const ours = note !== null && note.id !== state.noted && (await claimNote(tend, ref, note.id))
+      const claim = note === null || note.id === state.noted ? "taken" : await claimNote(tend, ref, note.id, seen, write)
+      if (claim === "changed") return { accepted, answeredNo, failed, changed: true, undone: false }
+      const ours = note !== null && claim === "claimed"
       const trouble = note === null || !ours ? null : await posted(tend, github, ref, note)
       if (note !== null && trouble !== null) await releaseNote(tend, ref, note.id, state.noted)
       if (note !== null && ours && trouble === null) state.noted = note.id
       if (trouble !== null) failed.push({ what: "the comment saying why", why: trouble })
     }
   }
-  return { accepted, answeredNo, failed }
+  return { accepted, answeredNo, failed, changed: false, undone: false }
 }
 
 const onRefusedWords = (ref: PrRef, facts: PrFacts, no: AnsweredNo): string =>
@@ -369,18 +433,18 @@ const keepOnce = async (tend: Tend, ref: PrRef, given: Given): Promise<Pass> => 
   const book = lifted.record.blocked
   const afters = book === null ? { merged: [], troubles: [], missing: [] } : await mergedSet(github, ref, book, seen.open)
   const plan = planned(lifted.record, facts, afters.merged, ready.rulings, names)
-  const sent = await written(tend, github, ref, facts, plan)
+  const sent = await written(tend, github, ref, plan, { facts, merged: afters.merged })
   const done: Done = { accepted: sent.accepted, answeredNo: sent.answeredNo }
-  const failed: Failure[] = [...lifted.failed, ...afters.troubles.map((why) => ({ what: "a pull request it is blocked by", why })), ...sent.failed]
+  const failed: Failure[] = [...lifted.failed, ...afters.troubles.map((why) => ({ what: "a pull request it waits for", why })), ...sent.failed]
   const stored = plan.book !== null || sent.accepted.length > 0 || sent.answeredNo.length > 0 ? await change(tend, ref, (now) => {
     const after = keptAfter(now.blocked, plan, done, afters.merged)
     return { record: { ...now, blocked: after.blocked }, value: after.same }
   }) : null
   if (stored !== null && stored.kind === "refused") failed.push({ what: "what the keep judged", why: `not kept: ${stored.why}` })
   const answered = sent.answeredNo.map((no) => ({ write: no.write, head: no.head, says: saysOf(ref, facts, no) }))
-  const said = { wrote: sent.accepted.map((write) => WRITE_WORDS[write]), answeredNo: answered, lifted: lifted.lifted, blockedBy: unmetOf(plan.judged).map((block) => byWords(block, names)), judgedFrom: seen.from }
+  const said = { wrote: [...sent.accepted, ...(sent.undone ? ["autoMergeOff" as const] : [])].map((write) => WRITE_WORDS[write]), answeredNo: answered, lifted: lifted.lifted, blockedBy: unmetOf(plan.judged).map((block) => byWords(block, names)), judgedFrom: seen.from }
   const kept = answerOf(tend, record, said, [...plan.owed.waits, ...afters.missing, ...answered.map((one) => one.says)], failed)
-  return { answer: kept, again: stored !== null && stored.kind === "changed" && !stored.value }
+  return { answer: kept, again: sent.changed || (stored !== null && stored.kind === "changed" && !stored.value) }
 }
 
 const joined = (first: KeepAnswer, then: KeepAnswer): KeepAnswer => {
@@ -426,52 +490,96 @@ const blocksAnswer = async (tend: Tend, ref: PrRef, kept: KeepAnswer, more: read
   return wrote({ blocks, ...saidOf(kept) })
 }
 
-type BlocksMoved = { readonly kind: "moved"; readonly before: readonly SetBlock[] } | { readonly kind: "refused"; readonly why: string }
-
 export type Moved = { readonly kind: "moved"; readonly answer: Wrote; readonly kept: boolean } | Refused
 
-export const moveBlocks = async (tend: Tend, ref: PrRef, nextOf: (book: Blocked) => readonly Block[]): Promise<Moved> => {
+export type BlockEdit = { readonly kind: "add"; readonly block: Block } | { readonly kind: "remove"; readonly block: Block }
+
+export const settingOf = (tend: Tend, by: string): Setting => ({ by, person: thePerson(tend), started: startedBy(tend), at: tend.world.clock.now(), names: namesOf(tend), live: liveOf(tend) })
+
+const drawnOnlyWords = (pull: PrRef, on: number, edge: Edge, names: Names): string =>
+  `${named(pull)} waits for #${on} only because ${names(edge.by)} drew it on the merge train: take the arrow off with pr.trainUnedge`
+
+const withoutEdges = (repo: Repo, gone: readonly Edge[]): ReadonlyMap<string, Train> =>
+  new Map([...repo.trains].flatMap(([key, train]) => (train.edges.some((edge) => gone.includes(edge)) ? [[key, { ...train, edges: train.edges.filter((edge) => !gone.includes(edge)) }] as const] : [])))
+
+const blocksWritten = (pull: PrRef, record: PrRecord, next: Blocked, trains: ReadonlyMap<string, Train>, stillWaits: string | null): Edited<string | null> => ({
+  ...unedited(stillWaits),
+  records: [{ pull, before: record, after: { ...record, blocked: next } }],
+  trains,
+})
+
+export const stillWaitsWords = (pull: PrRef, set: SetBlock, names: Names): string => `${named(pull)} still waits for ${byWords(set.block, names)}: ${set.reasons.map((one) => reasonWords(one, names)).join(", ")}`
+
+const removed = (repo: Repo, pull: PrRef, record: PrRecord, target: Block, setting: Setting): Edited<string | null> | Refused => {
+  const book = record.blocked ?? NOT_BLOCKED
+  const kept = book.blocks.find((set) => sameBlock(set.block, target))
+  const edges = target.kind === "pr" ? afterEdgesInto(repo, pull, target.pr) : []
+  const unread = target.kind === "pr" ? trainsUnread(repo) : null
+  if (unread !== null && kept !== undefined && kept.reasons.some((one) => one.kind === "train")) return unread
+  const drawn = target.kind === "pr" && kept !== undefined && unread === null ? withTrainReasons(book, target, edges.map(edgeReason)) : book
+  const now = drawn.blocks.find((set) => sameBlock(set.block, target))
+  const edge = edges[0]
+  if (target.kind === "pr" && !setting.person && now !== undefined && drawnOnly(now) && edge !== undefined) return denied(drawnOnlyWords(pull, target.pr, edge, setting.names))
+  const result = lifted(drawn, target, setting)
+  if (result.kind === "refused") return denied(result.why)
+  const left = result.blocked.blocks.find((set) => sameBlock(set.block, target))
+  const trains = target.kind === "pr" && setting.person ? withoutEdges(repo, edges) : new Map<string, Train>()
+  return blocksWritten(pull, record, result.blocked, trains, left === undefined ? null : stillWaitsWords(pull, left, setting.names))
+}
+
+export const blocksEdited = (repo: Repo, pull: PrRef, edit: BlockEdit, setting: Setting): Edited<string | null> | Refused => {
+  const read = recordOf(repo, pull)
+  if (read.kind === "refused") return read
+  const record = read.record
+  const target = edit.block
+  if (edit.kind === "remove") return removed(repo, pull, record, target, setting)
+  if (target.kind === "pr") {
+    const loop = loopRefusal(repo, { waits: pull, on: { ...pull, number: target.pr } }, [])
+    if (loop !== null) return invalid(loop)
+  }
+  return blocksWritten(pull, record, withReason(record.blocked ?? NOT_BLOCKED, target, { kind: "hand", by: setting.by, at: setting.at }), new Map(), null)
+}
+
+export const settleMoved = async (tend: Tend, moved: Rewritten, by: string, at: number): Promise<Wrote> => {
+  const names = namesOf(tend)
+  const kept = await keep(tend, moved.pull, { facts: null, open: [] })
+  const now = await readRecord(tend, moved.pull)
+  if (now.kind === "refused") return now
+  const note = changedNote(by, at, (moved.before.blocked ?? NOT_BLOCKED).blocks, now.record.blocked ?? NOT_BLOCKED, startedBy(tend), names)
+  const trouble = note === null ? null : await posted(tend, client(tend), moved.pull, note)
+  return blocksAnswer(tend, moved.pull, kept, trouble === null ? [] : [{ what: "the comment saying what changed", why: trouble }])
+}
+
+export const moveBlocks = async (tend: Tend, ref: PrRef, edit: BlockEdit): Promise<Moved> => {
   const by = actingHand(tend)
   if (by === null) return denied(UNDRAWN_WORDS)
-  const at = tend.world.clock.now()
-  const names = namesOf(tend)
-  const started = startedBy(tend)
-  const changed = await change<BlocksMoved>(tend, ref, (record) => {
-    const book = record.blocked ?? NOT_BLOCKED
-    const result = withBlocks(book, nextOf(book), { by, person: thePerson(tend), started, at, names, live: liveOf(tend) })
-    if (result.kind === "refused") return { record, value: result }
-    return { record: { ...record, blocked: result.blocked }, value: { kind: "moved", before: book.blocks } }
-  })
-  if (changed.kind === "refused") return changed
-  if (changed.value.kind === "refused") return denied(changed.value.why)
-  const kept = await keep(tend, ref, { facts: null, open: [] })
-  const now = await readRecord(tend, ref)
-  if (now.kind === "refused") return now
-  const note = changedNote(by, at, changed.value.before, now.record.blocked ?? NOT_BLOCKED, started, names)
-  const trouble = note === null ? null : await posted(tend, client(tend), ref, note)
-  const answer = await blocksAnswer(tend, ref, kept, trouble === null ? [] : [{ what: "the comment saying what changed", why: trouble }])
+  const setting = settingOf(tend, by)
+  const committed = await commitWaits(tend, ref, (repo) => blocksEdited(repo, ref, edit, setting))
+  if (committed.kind === "refused") return committed
+  const settled = await settleMoved(tend, committed.moved[0]!, by, setting.at)
+  const answer = settled.kind === "done" && committed.value !== null ? wrote({ ...settled.done, stillWaits: committed.value }) : settled
   return { kind: "moved", answer, kept: answer.kind === "done" }
 }
 
 const ticketRefusal = async (tend: Tend, block: Block): Promise<Refused | null> => {
   if (block.kind !== "ticket") return null
   const read = await closedOf(tend, [block.ticket])
-  if (read.kind === "refused") return unreachable(`Tend cannot tell whether ${block.ticket} is open, so nothing is blocked by it: ${read.why}`)
+  if (read.kind === "refused") return unreachable(`Tend cannot tell whether ${block.ticket} is open, so nothing waits for it: ${read.why}`)
   const closed = read.closed.find((one) => one.ticket === block.ticket)
   if (closed === undefined) return null
-  return invalid(closed.closing.kind === "gone" ? `${block.ticket} is not a ticket Linear knows, so nothing is blocked by it` : `${block.ticket} is closed already (${howOf(closed.closing)}), so nothing is blocked by it`)
+  return invalid(closed.closing.kind === "gone" ? `${block.ticket} is not a ticket Linear knows, so nothing waits for it` : `${block.ticket} is closed already (${howOf(closed.closing)}), so nothing waits for it`)
 }
 
 const pullRefusal = async (tend: Tend, ref: PrRef, block: Block): Promise<Refused | null> => {
   if (block.kind !== "pr") return null
   const stands = await standsOf(client(tend), ref, block.pr)
-  if (stands.kind === "missing") return invalid(`#${block.pr} is not a pull request in ${ref.owner}/${ref.repo}, so nothing is blocked by it`)
-  return stands.kind === "trouble" ? unreachable(`Tend cannot tell whether #${block.pr} is a pull request in ${ref.owner}/${ref.repo}, so nothing is blocked by it: ${stands.why}`) : null
+  if (stands.kind === "missing") return invalid(`#${block.pr} is not a pull request in ${ref.owner}/${ref.repo}, so nothing waits for it`)
+  return stands.kind === "trouble" ? unreachable(`Tend cannot tell whether #${block.pr} is a pull request in ${ref.owner}/${ref.repo}, so nothing waits for it: ${stands.why}`) : null
 }
 
 const blockRefusal = async (tend: Tend, ref: PrRef, block: Block): Promise<Refused | null> => (await ticketRefusal(tend, block)) ?? (await pullRefusal(tend, ref, block))
 
-const added = (tend: Tend, ref: PrRef, block: Block): Promise<Moved> => moveBlocks(tend, ref, (book) => [...book.blocks.map((set) => set.block), block])
+const added = (tend: Tend, ref: PrRef, block: Block): Promise<Moved> => moveBlocks(tend, ref, { kind: "add", block })
 
 export const blockBy = async (tend: Tend, ref: PrRef, written: string): Promise<Wrote> => {
   const read = parseBlock(written, ref.number, doersOf(tend))
@@ -484,7 +592,7 @@ export const blockBy = async (tend: Tend, ref: PrRef, written: string): Promise<
 
 const notBlockedWords = (ref: PrRef, written: string, book: Blocked | null, names: Names): string => {
   const now = (book ?? NOT_BLOCKED).blocks.map((set) => byWords(set.block, names))
-  return now.length === 0 ? `nothing blocks #${ref.number}` : `#${ref.number} is not blocked by ${written.trim()}; it is blocked by ${now.join(", ")}`
+  return now.length === 0 ? `nothing blocks #${ref.number}` : `#${ref.number} does not wait for ${written.trim()}; it waits for ${now.join(", ")}`
 }
 
 const namedBlock = (tend: Tend, ref: PrRef, book: Blocked | null, written: string): Block | null => {
@@ -502,7 +610,7 @@ export const unblock = async (tend: Tend, ref: PrRef, written: string): Promise<
   const book = kept.record.blocked
   const target = namedBlock(tend, ref, book, written)
   if (target === null) return invalid(notBlockedWords(ref, written, book, namesOf(tend)))
-  const moved = await moveBlocks(tend, ref, (now) => now.blocks.map((set) => set.block).filter((one) => !sameBlock(one, target)))
+  const moved = await moveBlocks(tend, ref, { kind: "remove", block: target })
   return moved.kind === "moved" ? moved.answer : moved
 }
 
@@ -526,71 +634,80 @@ export const proved = async (tend: Tend, ref: PrRef, kind: ProofKind, link: stri
   return blocksAnswer(tend, ref, await keep(tend, ref, { facts: null, open: [] }), [])
 }
 
-type Pressing = { readonly kind: "pressing"; readonly rulings: Rulings; readonly record: PrRecord; readonly facts: PrFacts } | Refused
-
-const pressing = async (tend: Tend, github: Client, ref: PrRef): Promise<Pressing> => {
-  const ready = await judging(tend, ref)
-  if (ready.kind === "refused") return ready
-  const found = await fresh(github, ref)
-  return found.kind === "found" ? { kind: "pressing", rulings: ready.rulings, record: ready.record, facts: found.facts } : found
-}
-
 const blocksRefusal = (ref: PrRef, what: string, whys: readonly string[]): string | null => (whys.length === 0 ? null : `#${ref.number} does not ${what}: ${whys.join("; ")}`)
-
-const firstOf = (refusals: readonly (string | null)[]): string | null => refusals.find((one) => one !== null) ?? null
 
 const forgotten = (now: PrRecord): PrRecord => ({ ...now, blocked: null, nudged: null, nudgeRefused: null, verdicts: [] })
 
 const enqueuedShape = shape({ enqueuePullRequest: shape({ mergeQueueEntry: absentOr(queueEntry, null) }) })
-
-const GITHUB_SAID_NO = "GitHub answered no: "
-
-const githubWords = (fault: Fault): string => {
-  if (fault.kind === "tried") return githubWords(fault.last)
-  if (fault.kind === "status") return fault.message ?? `HTTP ${fault.status}`
-  if (fault.kind === "graphql") return fault.why
-  return faultWords(fault)
-}
-
-const mergeRefusal = (fault: Fault, ref: PrRef, what: string): Refused => {
-  const refusal = wroteRefusal(fault, ref, what)
-  return refusal.refusing === "unreachable" && isAnsweredNo(fault) ? denied(`${GITHUB_SAID_NO}${githubWords(fault)}`) : refusal
-}
 
 export const githubSaidNo = (answer: Answer): string | null =>
   answer.kind === "refused" && answer.refusal.kind.kind === "denied" && answer.refusal.why.startsWith(GITHUB_SAID_NO) ? answer.refusal.why.slice(GITHUB_SAID_NO.length) : null
 
 const enqueued = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts): Promise<Wrote> => {
   const sent = await sentOnce(tend, github, (within) => within.graphql(ENQUEUE, { id: facts.id, head: facts.head }))
-  if (sent.kind === "fault") return mergeRefusal(sent.fault, ref, "adding it to the merge queue")
+  if (sent.kind === "fault") return answeredRefusal(sent.fault, ref, "adding it to the merge queue")
   const read = decodeWith(enqueuedShape, sent.value)
   return wrote({ queued: ref.number, head: facts.head, position: read.kind === "decoded" ? (read.value.enqueuePullRequest.mergeQueueEntry?.position ?? null) : null })
 }
 
-export const headMovedWords = (number: number, asked: string, shown: string): string => `#${number} is at ${shown.slice(0, 7)} now, not ${asked.slice(0, 7)} as asked: read it again with pr.view, and merge the head you mean; nothing was merged`
+const AT_THE_HEAD: Readonly<Record<"merge" | "dismiss", string>> = { merge: "merge the head you mean; nothing was merged", dismiss: "dismiss at the head you mean; nothing was dismissed" }
 
-export const merge = async (tend: Tend, ref: PrRef, how: MergeHow, head: string, adr = false, expectedTender?: Json): Promise<Wrote> => {
+export const headMovedWords = (number: number, asked: string, shown: string, verb: "merge" | "dismiss"): string =>
+  `#${number} is at ${short(shown)} now, not ${short(asked)} as asked: read it again with pr.view, and ${AT_THE_HEAD[verb]}`
+
+const merged = async (tend: Tend, ref: PrRef, record: PrRecord, facts: PrFacts, how: MergeHow, saidNo: (no: Refused) => Wrote): Promise<Wrote> => {
+  const sent = await sentOnce(tend, client(tend), (within) => within.rest("PUT", `${pullPath(ref)}/merge`, { merge_method: how, sha: facts.head }))
+  if (sent.kind === "fault") return saidNo(answeredRefusal(sent.fault, ref, "the merge"))
+  const forgot = await change(tend, ref, (now) => ({ record: forgotten(now), value: now.tending }))
+  await finishWord(tend, ref, forgot.kind === "refused" ? record.tending : forgot.value, "merged")
+  return wrote({ merged: ref.number, head: facts.head, how, ...(forgot.kind === "refused" ? { troubles: [`merged, but what blocked it was not forgotten: ${forgot.why}`] } : {}) })
+}
+
+const watchMerge = async (tend: Tend, ref: PrRef, how: MergeWay, head: string): Promise<Wrote> => {
+  const github = client(tend)
+  const found = await fresh(github, ref)
+  if (found.kind !== "found") return found
+  const facts = found.facts
+  const cleared = await atWrite<{ readonly record: PrRecord; readonly stop: Wrote | null }>(tend, ref, (local) =>
+    unedited({ record: local.record, stop: replanned(tend, local, ref, facts, (now) => now.kind === "land" && now.head === head && now.how === how, `land it at ${short(head)} by ${how}`, "merged") }),
+  )
+  if (cleared.kind === "refused") return cleared
+  if (cleared.value.stop !== null) return cleared.value.stop
+  const saidNo = (no: Refused): Wrote => watchNo(tend, no)
+  if (how === "queue") {
+    const queued = await enqueued(tend, github, ref, facts)
+    return queued.kind === "refused" ? saidNo(queued) : queued
+  }
+  return merged(tend, ref, cleared.value.record, facts, how, saidNo)
+}
+
+const noQueueWords = (number: number): string => `#${number}'s base branch takes no merge queue: merge it by squash, merge or rebase; nothing was merged`
+
+export const merge = async (tend: Tend, ref: PrRef, how: MergeWay, head: string, adr = false, expectedTender?: Json): Promise<Wrote> => {
+  if (byWatch(tend)) return watchMerge(tend, ref, how, head)
   const consent = adrConsent(tend, adr, expectedTender)
   const who = await actRefusal(tend, ref, "merges", consent)
   if (who !== null) return who
+  const ruled = rulingsOf(tend)
+  if (ruled.kind === "refused") return invalid(ruled.refusal.why)
+  const person = thePerson(tend)
   const github = client(tend)
-  const press = await pressing(tend, github, ref)
-  if (press.kind === "refused") return press
-  const { facts, record } = press
-  if (facts.head !== head) return invalid(headMovedWords(ref.number, head, facts.head))
-  const refusal = firstOf([blocksRefusal(ref, "land yet", landBlocks(facts, press.rulings, consent !== null || thePerson(tend)).map((one) => one.why)), blockedRefusal(ref.number, record.blocked, facts.head, namesOf(tend))])
-  if (refusal !== null) return denied(refusal)
-  if (consent !== null) {
-    const changed = await actRefusal(tend, ref, "merges", consent)
-    if (changed !== null) return changed
-  }
+  const found = await fresh(github, ref)
+  if (found.kind !== "found") return found
+  const facts = found.facts
+  if (facts.head !== head) return invalid(headMovedWords(ref.number, head, facts.head, "merge"))
+  const cleared = await atWrite(tend, ref, (local) => {
+    const now = rulingsOf(tend)
+    if (now.kind === "refused") return invalid(now.refusal.why)
+    const gated = blocksRefusal(ref, "land yet", landBlocks(facts, now.rulings, consent !== null || person).map((one) => one.why))
+    const held = blockedRefusal(ref.number, local.record.blocked, facts.head, namesOf(tend))
+    return actorRefusal(tend, ref, local.record.tending, "merges", consent) ?? (gated === null ? null : denied(gated)) ?? (held === null ? null : denied(held)) ?? (person || local.riding === "free" ? null : denied(`${ridingWords(ref.number, local.riding)}: ask the person; nothing was merged`)) ?? unedited(local.record)
+  })
+  if (cleared.kind === "refused") return cleared
   if (facts.queuePosition !== null) return wrote({ queued: ref.number, head: facts.head, position: facts.queuePosition })
   if (facts.mergeQueue) return enqueued(tend, github, ref, facts)
-  const sent = await sentOnce(tend, github, (within) => within.rest("PUT", `${pullPath(ref)}/merge`, { merge_method: how, sha: facts.head }))
-  if (sent.kind === "fault") return mergeRefusal(sent.fault, ref, "the merge")
-  const forgot = await change(tend, ref, (now) => ({ record: forgotten(now), value: null }))
-  await finishWord(tend, ref, record.tending, "merged")
-  return wrote({ merged: ref.number, head: facts.head, how, ...(forgot.kind === "refused" ? { troubles: [`merged, but what blocked it was not forgotten: ${forgot.why}`] } : {}) })
+  if (how === "queue") return invalid(noQueueWords(ref.number))
+  return merged(tend, ref, cleared.value, facts, how, (no) => no)
 }
 
 export const ONLY_THE_OPENING = "pr.close's comment is only Tendy's opening, which Tend writes itself: give the words after it, or no comment; nothing was closed"
@@ -599,18 +716,17 @@ const lastJudged = (book: Blocked | null): string => (book === null ? "" : (book
 
 export const close = async (tend: Tend, ref: PrRef, comment: string | null): Promise<Wrote> => {
   if (comment !== null && !blank(comment) && blank(ownWords(comment))) return invalid(ONLY_THE_OPENING)
-  const who = await actRefusal(tend, ref, "closes")
-  if (who !== null) return who
-  const kept = await readRecord(tend, ref)
+  const kept = await atWrite(tend, ref, (local) => {
+    const held = blockedRefusal(ref.number, local.record.blocked, lastJudged(local.record.blocked), namesOf(tend))
+    return actorRefusal(tend, ref, local.record.tending, "closes", null) ?? (held === null ? null : denied(held)) ?? unedited(local)
+  })
   if (kept.kind === "refused") return kept
-  const refusal = blockedRefusal(ref.number, kept.record.blocked, lastJudged(kept.record.blocked), namesOf(tend))
-  if (refusal !== null) return denied(refusal)
   const github = client(tend)
   const closed = await sentOnce(tend, github, (within) => within.rest("PATCH", pullPath(ref), { state: "closed" }))
   if (closed.kind === "fault") return wroteRefusal(closed.fault, ref, "closing it")
   const closer = callerOf(tend)
   const forgot = await change(tend, ref, (now) => ({ record: { ...forgotten(now), claim: null, tending: closer !== null && now.tending?.tendy === closer ? null : now.tending }, value: null }))
-  await finishWord(tend, ref, kept.record.tending, "closed")
+  await finishWord(tend, ref, kept.value.record.tending, "closed")
   const troubles: { readonly [field: string]: Json } = forgot.kind === "refused" ? { troubles: [`closed, but what blocked it was not forgotten: ${forgot.why}`] } : {}
   const url = urlOf(closed.value)
   if (comment === null || blank(comment)) return wrote({ closed: true, url, comment: null, ...troubles })
@@ -620,15 +736,24 @@ export const close = async (tend: Tend, ref: PrRef, comment: string | null): Pro
 }
 
 export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
+  const ruled = rulingsOf(tend)
+  if (ruled.kind === "refused") return invalid(ruled.refusal.why)
   const github = client(tend)
-  const press = await pressing(tend, github, ref)
-  if (press.kind === "refused") return press
-  const { facts, record } = press
+  const found = await fresh(github, ref)
+  if (found.kind !== "found") return found
+  const facts = found.facts
   const closed = notOpen(ref, facts.state, "it is not marked ready")
   if (closed !== null) return closed
   if (!facts.draft) return wrote({ ready: ref.number, sent: false, why: `#${ref.number} is not a draft; nothing was sent` })
-  const refusal = firstOf([blocksRefusal(ref, "leave draft, so it stays one", draftBlocks(facts, press.rulings, thePerson(tend)).map((one) => one.why)), blockedRefusal(ref.number, record.blocked, facts.head, namesOf(tend))])
-  if (refusal !== null) return denied(refusal)
+  const cleared = await atWrite(tend, ref, (local) => {
+    const now = rulingsOf(tend)
+    if (now.kind === "refused") return invalid(now.refusal.why)
+    const gated = blocksRefusal(ref, "leave draft, so it stays one", draftBlocks(facts, now.rulings, thePerson(tend)).map((one) => one.why))
+    const held = blockedRefusal(ref.number, local.record.blocked, facts.head, namesOf(tend))
+    const refusal = gated ?? held
+    return refusal === null ? unedited(null) : denied(refusal)
+  })
+  if (cleared.kind === "refused") return cleared
   const sent = await sendWrite(tend, github, facts, "ready", PRESS_METHOD)
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "marking it ready")
   return wrote({ ready: ref.number, sent: true })
@@ -679,16 +804,24 @@ export const draft = async (tend: Tend, ref: PrRef, blockedBy: string): Promise<
 export const autoMerge = async (tend: Tend, ref: PrRef, on: boolean): Promise<Wrote> => {
   if (!thePerson(tend)) return denied(`only the person turns #${ref.number}'s auto-merge on or off`)
   const github = client(tend)
-  const press = await pressing(tend, github, ref)
-  if (press.kind === "refused") return press
-  const { facts, record } = press
-  const refusal = on ? firstOf([blockedRefusal(ref.number, record.blocked, facts.head, namesOf(tend)), facts.draft ? `#${ref.number} is a draft: mark it ready first` : null]) : null
-  if (refusal !== null) return denied(refusal)
+  const found = await fresh(github, ref)
+  if (found.kind !== "found") return found
+  const facts = found.facts
+  if (on && facts.draft) return denied(`#${ref.number} is a draft: mark it ready first`)
+  const cleared = await atWrite(tend, ref, (local) => {
+    const book = local.record.blocked
+    const held = on ? blockedRefusal(ref.number, book, facts.head, namesOf(tend)) : null
+    if (held !== null) return denied(held)
+    const pressed = new Map<string, Json | null>([[pressedKey(ref), { on, presses: pressedIn(local).presses + 1 }]])
+    const records = on || book === null ? [] : [{ pull: ref, before: local.record, after: { ...local.record, blocked: { ...book, requeue: false } } }]
+    return { ...unedited(null), records, others: pressed }
+  })
+  if (cleared.kind === "refused") return cleared
   const write: Write = on ? "autoMergeOn" : "autoMergeOff"
   const sent = facts.autoMerge === on ? null : await sendWrite(tend, github, facts, write, PRESS_METHOD)
   if (sent !== null && sent.kind === "fault") return wroteRefusal(sent.fault, ref, WRITE_WORDS[write])
-  const changed = await change(tend, ref, (now) => ({ record: { ...now, blocked: now.blocked === null ? null : { ...now.blocked, requeue: false } }, value: null }))
-  if (changed.kind === "refused") return changed
+  const changed = on ? await change(tend, ref, (now) => ({ record: { ...now, blocked: now.blocked === null ? null : { ...now.blocked, requeue: false } }, value: null })) : null
+  if (changed !== null && changed.kind === "refused") return changed
   return wrote({ autoMerge: on, sent: sent !== null })
 }
 
@@ -696,29 +829,6 @@ export const BOT_NUDGE = "pr.botNudge"
 
 export const BOT_NUDGE_SETTING: SettingDeclaration = { id: BOT_NUDGE, label: "The comment that asks the review bot to resolve its threads", default: "", control: { kind: "text", trims: true }, refuses: refusesNothing, critical: { why: "it is posted on pull requests in your name" } }
 
-const nudgesOf = (facts: PrFacts, nudge: string): number => facts.comments.filter((comment) => tends(facts, comment.by) && comment.body.trim() === nudge).length
-
 export const askedSince = (facts: PrFacts, nudge: string): boolean => facts.comments.some((comment) => comment.body.trim() === nudge && madeSinceHead(facts, comment.at))
 
-const askBot = async (tend: Tend, github: Client, ref: PrRef, before: PrFacts, body: string): Promise<Wrote> => {
-  const head = before.head
-  const unasked = wrote({ posted: null, done: `#${ref.number}: the review bot was already asked at ${short(head)}; nothing was posted` })
-  if (askedSince(before, body)) return unasked
-  const claimed = await change(tend, ref, (record) => ({ record: { ...record, nudged: head }, value: record.nudged !== head }))
-  if (claimed.kind === "refused") return claimed
-  if (!claimed.value) return unasked
-  const sent = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body }))
-  if (sent.kind === "read") return wrote({ posted: urlOf(sent.value), done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}` })
-  const after = await fresh(github, ref)
-  if (after.kind === "found" && nudgesOf(after.facts, body) > nudgesOf(before, body)) return wrote({ posted: null, done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}` })
-  const released = await change(tend, ref, (record) => ({ record: record.nudged === head ? { ...record, nudged: null } : record, value: null }))
-  return released.kind === "refused" ? released : wroteRefusal(sent.fault, ref, "the comment asking the review bot")
-}
-
-export const resolveBot = async (tend: Tend, ref: PrRef, nudge: string): Promise<Wrote> => {
-  if (blank(nudge)) return invalid(`${BOT_NUDGE} is empty: no comment asks the review bot to resolve its threads; the person sets it in settings`)
-  const github = client(tend)
-  const before = await fresh(github, ref)
-  if (before.kind !== "found") return before
-  return askBot(tend, github, ref, before.facts, nudge.trim())
-}
+export const headMoved = (ref: PrRef, head: string, now: string): string => `#${ref.number} is at ${short(now)} now, not ${short(head)} as asked; nothing was posted`

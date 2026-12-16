@@ -12,9 +12,9 @@ import { openTend, TOOL_DEADLINE_MS, type Host, type Opened, type Store } from "
 const TENDY = TendyId.spelled("t-fern")
 const FOLDER = "/under/work/t-fern"
 const URL = "https://example.com/notes"
-const MADE_BY: MadeBy = { kind: "listener", listener: ListenerId.spelled("watch") }
+const MADE_BY: MadeBy = { kind: "listener", listener: ListenerId.spelled("watch"), toolkit: null }
 
-const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
 
 const host = new Proxy({} as Host, {
   get: (_target, verb) => () => {

@@ -9,7 +9,7 @@ import type { PrFacts } from "../github/facts"
 import pr from "./index"
 import { NONE } from "./asking"
 import type { Names } from "./blocks"
-import { EMPTY, NOT_BLOCKED, type Block, type PrRecord } from "./record"
+import { EMPTY, NOT_BLOCKED, setOf, type Block, type PrRecord } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
 import type { Train } from "./train"
 import { drawTrain, TRAIN_NAME, TRAIN_NONE, type Seen } from "./train-graph"
@@ -23,7 +23,7 @@ const edge = (from: number, to: number, kind: "after" | "stacked"): Train["edges
 
 const NAMES: Names = (hand) => (hand === "person" ? "the person" : "Fern")
 
-const blockedBy = (...blocks: readonly Block[]): PrRecord => ({ ...EMPTY, blocked: { ...NOT_BLOCKED, blocks: blocks.map((block) => ({ block, by: "tendy:t-fern", at: 0 })), unmet: blocks } })
+const blockedBy = (...blocks: readonly Block[]): PrRecord => ({ ...EMPTY, blocked: { ...NOT_BLOCKED, blocks: blocks.map((block) => setOf(block, [{ kind: "hand", by: "tendy:t-fern", at: 0 }])), unmet: blocks } })
 
 const after = (...numbers: readonly number[]): PrRecord => blockedBy(...numbers.map((pr): Block => ({ kind: "pr", pr })))
 
@@ -56,7 +56,7 @@ describe("the train is drawn (PULL-10)", () => {
       nodes: [
         ["pr-1", "#1 Add the tray API", "Fern tends", ["merged", "good"], "", "https://github.com/o/r/pull/1"],
         ["pr-2", "#2 Rename the soil table", "Moss tends", ["ready to merge", "waits"], "", "https://github.com/o/r/pull/2"],
-        ["pr-3", "#3 Water on a timer", "Sage tends · blocked by #2", ["blocked by #2", "plain"], "", "https://github.com/o/r/pull/3"],
+        ["pr-3", "#3 Water on a timer", "Sage tends · waits for #2", ["waits for #2", "plain"], "", "https://github.com/o/r/pull/3"],
         ["pr-4", "#4 Timer settings page", "Sage tends", ["stacked on #3", "plain"], "", "https://github.com/o/r/pull/4"],
         ["pr-5", "#5 Tray API docs", "Fern tends", ["1st in queue", "good"], "", "https://github.com/o/r/pull/5"],
       ],
@@ -89,17 +89,17 @@ describe("the train is drawn (PULL-10)", () => {
       (drawTrain({ members: [member(1)], edges: [] }, [unread], NAMES) as { readonly nodes: readonly (readonly Json[])[] }).nodes[0],
     ]).toEqual([
       ["closed unmerged", "warn"],
-      ["blocked: the person's", "waits"],
-      ["blocked", "plain"],
+      ["needs the person", "waits"],
+      ["needs a check", "plain"],
       ["CI red", "warn"],
       ["CI running", "plain"],
       ["needs approval", "plain"],
       ["conflicts with main", "warn"],
       ["stacked", "plain"],
-      ["blocked by #9", "plain"],
-      ["waits on check", "plain"],
+      ["waits for #9", "plain"],
+      ["needs a check", "plain"],
       ["needs 2 approvals", "plain"],
-      ["blocked", "plain"],
+      ["needs a Tendy", "plain"],
       ["pr-1", "o/r#1", "nobody tends", ["cannot be read", "warn"], "", ""],
     ])
   })
