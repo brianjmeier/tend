@@ -74,7 +74,8 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
       if (cmd.program === CARGO) {
         if (fails.cargo) return said("error[E0425]: cannot find value `x`", 101)
         const targetDir = cmd.args[cmd.args.indexOf("--target-dir") + 1]!
-        await bench.files.writeProgram(`${targetDir}/release/tend-window`, encoded(targetDir.endsWith("-release") ? "the release window" : "the window"))
+        const release = cmd.env.some(([name]) => name === "TAURI_CONFIG")
+        await bench.files.writeProgram(`${targetDir}/release/tend-window`, encoded(release ? "the release window" : "the window"))
         return said("")
       }
       if (cmd.args[0] === "--force") return fails.sign ? said("codesign: cannot sign", 1) : said("")
@@ -126,12 +127,12 @@ describe("the app the build command makes", () => {
     expect(windowBuild(REPO, CARGO, ENV, LOCAL).env).toEqual(ENV)
   })
 
-  test("a release window is built into its own cargo folder, with the production verification key and HTTPS endpoint", async () => {
+  test("a release window shares the cargo dependency cache and sets the production verification key and HTTPS endpoint", async () => {
     const { bench, world, ran } = await benched()
     bench.env.set("TAURI_CONFIG", SMUGGLED)
     expect((await packAppFor(world, BUILT, { ...ASKED, updates: RELEASE })).kind).toBe("packed")
     const cargo = ran.find((one) => one.program === CARGO)!
-    expect(cargo.args).toEqual(["build", "--release", "--locked", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo-release`])
+    expect(cargo.args).toEqual(["build", "--release", "--locked", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo`])
     expect(cargo.env).toEqual([...ENV, ["TAURI_CONFIG", JSON.stringify({ plugins: { updater: { pubkey: "public-test", endpoints: [FEED], dangerousInsecureTransportProtocol: false } } })]])
     expect(await read(bench, `${APP}/Contents/MacOS/tend-window`)).toBe("the release window")
   })

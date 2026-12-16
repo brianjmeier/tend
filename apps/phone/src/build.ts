@@ -46,7 +46,7 @@ const SIMULATOR_SURFACES: Surfaces = { kind: "on", push: "development", signing:
 
 export const NO_XCODEGEN = "The Xcode project is made again by xcodegen, and xcodegen is not on the PATH."
 
-export const HANDED_ON = ["PATH", "HOME", "USER", "TMPDIR", "DEVELOPER_DIR", "CARGO_HOME", "RUSTUP_HOME"] as const
+export const HANDED_ON = ["PATH", "HOME", "USER", "TMPDIR", "DEVELOPER_DIR", "CARGO_HOME", "CARGO_BUILD_JOBS", "CARGO_INCREMENTAL", "CARGO_PROFILE_RELEASE_DEBUG", "RUSTUP_HOME"] as const
 
 const BOTH_FAMILIES = [1, 2] as const
 

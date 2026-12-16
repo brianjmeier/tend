@@ -12,7 +12,44 @@ if [[ "$1" == rehearse && "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT
 else
   mkdir -p "$rehearsal"
 fi
-if [[ "$1" == signed ]]; then
+if [[ "$1" == build ]]; then
+  builder=$PWD/tooling/release/build-apk.sh
+  case "${2:-}" in
+    old)
+      : "${BASE_DIR:?}"
+      source_dir=$BASE_DIR
+      number=$OLD_NUMBER
+      mkdir -p "$PWD/.cache/cargo" "$source_dir/.cache"
+      if [[ ! -e "$source_dir/.cache/cargo" && ! -L "$source_dir/.cache/cargo" ]]; then
+        ln -s "$PWD/.cache/cargo" "$source_dir/.cache/cargo"
+      fi
+      ;;
+    new)
+      source_dir=$PWD
+      number=$BUILD_NUMBER
+      ;;
+    *) exit 2 ;;
+  esac
+  (
+    cd "$source_dir"
+    bun run build:page
+    bash "$builder" "$number"
+  )
+  apk="$source_dir/.cache/tend/phone/android/unsigned.apk"
+  [[ -s "$apk" && ! -L "$apk" ]] || exit 1
+  cp "$apk" "$RUNNER_TEMP/android-$2.apk"
+  (cd "$RUNNER_TEMP" && shasum -a 256 "android-$2.apk" > "android-$2.apk.sha256")
+  exit 0
+elif [[ "$1" == rehearse-apks ]]; then
+  [[ $# == 3 && -s "$2" && ! -L "$2" && -s "$3" && ! -L "$3" ]] || exit 2
+  keytool -genkeypair -keystore "$rehearsal/key.jks" -storepass disposable -keypass disposable -keyalg RSA -alias ci -dname "CN=Tend upgrade test" -validity 1
+  trap 'rm -f "$rehearsal/key.jks"' EXIT
+  "$tools/zipalign" -P 16 4 "$2" "$rehearsal/old-aligned.apk"
+  "$tools/apksigner" sign --ks "$rehearsal/key.jks" --ks-pass pass:disposable --out "$rehearsal/old.apk" "$rehearsal/old-aligned.apk"
+  "$tools/zipalign" -P 16 4 "$3" "$rehearsal/new-aligned.apk"
+  "$tools/apksigner" sign --ks "$rehearsal/key.jks" --ks-pass pass:disposable --out "$rehearsal/new.apk" "$rehearsal/new-aligned.apk"
+  rm -f -- "$rehearsal/old-aligned.apk" "$rehearsal/new-aligned.apk"
+elif [[ "$1" == signed ]]; then
   : "${DISTRIBUTION:?}" "${ANDROID_CERT_SHA256:?}"
   if [[ "${PUBLISHED:?}" == true ]]; then
     curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "https://github.com/$DISTRIBUTION/releases/download/v$CURRENT/Tend-$OLD_NUMBER.apk" -o "$rehearsal/old.apk"

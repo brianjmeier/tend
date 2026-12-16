@@ -7,7 +7,7 @@ const source = await Bun.file(`${workflows}/phone-beta.yml`).text()
 const siblings = (await Promise.all(["ci.yml", "update.yml"].map((name) => Bun.file(`${workflows}/${name}`).text()))).join("\n")
 const step = z.looseObject({ id: z.string().optional(), with: z.record(z.string(), z.unknown()).optional(), uses: z.string().optional(), run: z.string().optional(), env: z.record(z.string(), z.string()).optional() })
 type Step = z.infer<typeof step>
-const job = z.looseObject({ needs: z.string().optional(), if: z.string().optional(), "runs-on": z.string().optional(), environment: z.string().optional(), uses: z.string().optional(), steps: z.array(step).optional() })
+const job = z.looseObject({ needs: z.union([z.string(), z.array(z.string())]).optional(), if: z.string().optional(), "runs-on": z.string().optional(), environment: z.string().optional(), uses: z.string().optional(), steps: z.array(step).optional() })
 const workflow = z.object({
   on: z.object({ workflow_call: z.object({ inputs: z.record(z.string(), z.unknown()) }), workflow_dispatch: z.object({ inputs: z.record(z.string(), z.looseObject({ required: z.boolean(), type: z.string() })) }) }).strict(),
   permissions: z.record(z.string(), z.string()),
@@ -20,7 +20,11 @@ const stepsOf = (name: string): readonly Step[] => jobs[name]?.steps ?? []
 const at = (name: string, found: (one: Step) => boolean) => stepsOf(name).findIndex(found)
 const ran = (text: string) => (one: Step) => one.run?.includes(text) === true
 const secretSteps = (name: string) => stepsOf(name).filter((one) => JSON.stringify(one).includes("secrets.")).map((one) => [one.id, Object.keys(one.env ?? {}).sort()])
-const verified = (name: string): boolean => name === "verify" || (jobs[name]?.needs !== undefined && verified(jobs[name].needs))
+const needsOf = (name: string): readonly string[] => {
+  const needs = jobs[name]?.needs
+  return needs === undefined ? [] : Array.isArray(needs) ? needs : [needs]
+}
+const verified = (name: string): boolean => name === "verify" || needsOf(name).some((one) => verified(one))
 
 describe("a phone beta is built only from the main commit that passed CI", () => {
   test("signed and rehearsal builds share the supported integer Android platform", () => {
@@ -44,11 +48,17 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     expect(source).not.toMatch(/run_number|continue-on-error|secrets: inherit|contents: write|git push|pull_request/)
   })
 
-  test("secrets reach only one step of a protected job that waits for CI", () => {
+  test("secrets reach only one step of a protected job that waits for CI", async () => {
     expect(Object.keys(jobs).sort()).toEqual(["android", "phone-android", "phone-ios", "protections", "verify"])
-    expect(jobs.android).toMatchObject({ needs: "verify", if: "inputs.platform == 'android' || inputs.platform == 'both'", "runs-on": "ubuntu-24.04" })
+    expect(jobs.android).toMatchObject({ needs: ["protections", "verify"], "runs-on": "ubuntu-24.04" })
+    expect(jobs.android?.if).toContain("inputs.platform == 'android' || inputs.platform == 'both'")
+    expect(jobs.android?.if).toContain("needs.protections.result == 'success'")
+    expect(jobs.android?.if).toContain("needs.verify.result == 'success'")
     expect(jobs["phone-android"]).toMatchObject({ needs: "android", environment: "phone-android" })
-    expect(jobs["phone-ios"]).toMatchObject({ needs: "verify", if: "inputs.platform == 'ios' || inputs.platform == 'both'", environment: "phone-ios", "runs-on": "macos-26" })
+    expect(jobs["phone-ios"]).toMatchObject({ needs: ["protections", "verify"], environment: "phone-ios", "runs-on": "macos-26" })
+    expect(jobs["phone-ios"]?.if).toContain("inputs.platform == 'ios' || inputs.platform == 'both'")
+    expect(jobs["phone-ios"]?.if).toContain("needs.protections.result == 'success'")
+    expect(jobs["phone-ios"]?.if).toContain("needs.verify.result == 'success'")
     expect(secretSteps("android")).toEqual([])
     expect(secretSteps("phone-android")).toEqual([["sign", ["ANDROID_CERT_SHA256", "ANDROID_KEYSTORE", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"]]])
     expect(secretSteps("phone-ios")).toEqual([["identity", ["IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD", "IOS_MOBILE_PROVISION", "IOS_SHARE_PROVISION", "IOS_WIDGET_PROVISION"]]])
@@ -56,6 +66,21 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
       const { steps, ...rest } = jobs[name]!
       expect(JSON.stringify(rest)).not.toContain("secrets.")
       if (steps?.some((one) => JSON.stringify(one).includes("secrets."))) expect(verified(name) && jobs[name]?.environment !== undefined).toBe(true)
+    }
+    expect(workflow.on.workflow_dispatch.inputs).not.toHaveProperty("verified")
+    const update = z.looseObject({ jobs: z.record(z.string(), z.looseObject({ needs: z.array(z.string()).optional(), uses: z.string().optional(), with: z.record(z.string(), z.unknown()).optional() })) })
+      .parse(Bun.YAML.parse(await Bun.file(`${workflows}/update.yml`).text()))
+    for (const [, caller] of Object.entries(update.jobs)) {
+      if (caller.uses === "./.github/workflows/phone-beta.yml" && caller.with?.verified === true) {
+        const needed = caller.needs ?? []
+        expect(needed.some((name) => update.jobs[name]?.uses === "./.github/workflows/ci.yml")).toBe(true)
+      }
+    }
+    for (const [name, prefix] of [["android", "cargo-android-release-"], ["phone-ios", "cargo-ios-device-"]] as const) {
+      const cache = stepsOf(name).find((one) => one.uses?.startsWith("actions/cache@"))
+      expect(cache).toBeDefined()
+      expect(String(cache?.with?.key)).toStartWith(prefix)
+      expect(String(cache?.with?.path)).toContain(".cache/cargo")
     }
   })
 

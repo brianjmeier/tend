@@ -10,6 +10,9 @@ rm -f "$out/$file" "$out/$file.sha256"
 temp=$(mktemp -d "$out/staging.XXXXXXXX")
 trap 'rm -rf -- "$temp"' EXIT
 clean=(env -i HOME="$HOME" PATH="$PATH" USER="$USER" TMPDIR="${TMPDIR:-/tmp}" VERSION="$VERSION" BUILD_NUMBER="$BUILD_NUMBER")
+for var in CARGO_BUILD_JOBS CARGO_INCREMENTAL CARGO_PROFILE_RELEASE_DEBUG; do
+  if [[ -n "${!var:-}" ]]; then clean+=("$var=${!var}"); fi
+done
 "${clean[@]}" bun run build:page
 app=$("${clean[@]}" bun tooling/release/ios-unsigned.ts build)
 [[ -d "$app" && ! -L "$app" ]] || exit 1

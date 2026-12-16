@@ -14,6 +14,10 @@ if [[ "$RELEASE" == true ]]; then
 fi
 previous="$RUNNER_TEMP/current"
 [[ "$(git -C "$previous" rev-parse HEAD)" == "${BASELINE:?}" ]] || exit 1
+mkdir -p "$PWD/.cache/cargo" "$previous/.cache"
+if [[ ! -e "$previous/.cache/cargo" && ! -L "$previous/.cache/cargo" ]]; then
+  ln -s "$PWD/.cache/cargo" "$previous/.cache/cargo"
+fi
 out="$RUNNER_TEMP/$TARGET"
 mkdir -p "$out/old" "$out/new"
 if [[ "$PUBLISHED" == true || "$RELEASE" == true ]]; then
