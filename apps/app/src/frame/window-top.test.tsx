@@ -242,6 +242,30 @@ test("typing on the page leaves the lifted head where it stands, though the brow
   expect(lifts).toEqual(["19px", "19px", "19px"])
 })
 
+test("typing a message or a comment never measures the head again", async () => {
+  const scroll = fakeScroll()
+  const measured = { head: 0 }
+  scroll.boxOf = (element) => {
+    if (element.matches("h1, [data-page-title]")) measured.head += 1
+    return { x: 0, y: 0, width: 100, height: 20 }
+  }
+  pageAt("panes", HOME_OPENING, fixture(), scroll, {})
+  await frameShown()
+  const head = await waitFor(() => document.querySelector<HTMLElement>("[data-beside-steps]") ?? Promise.reject(new Error("no lifted head")))
+  const composer = document.createElement("div")
+  composer.setAttribute("data-composer", "")
+  const comment = document.createElement("textarea")
+  await act(async () => void head.parentElement!.append(composer, comment))
+  const before = measured.head
+  for (const words of ["h", "he", "hello"]) {
+    await act(async () => {
+      composer.replaceChildren(document.createElement("span"))
+      comment.textContent = words
+    })
+  }
+  expect(measured.head - before).toBe(0)
+})
+
 const stylesheet = await Bun.file(new URL("../design-system.css", import.meta.url)).text()
 
 const PANE_DOWN = 6
