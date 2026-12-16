@@ -557,8 +557,7 @@
           "kind": "tool",
           "tool": "crew.mail",
           "called": {
-            "kind": "tend",
-            "served": null
+            "kind": "tend"
           },
           "input": {
             "kind": "said",

@@ -176,7 +176,7 @@ describe("a start over", () => {
 })
 
 describe("mail a Tendy sent", () => {
-  const sent = (tool: string, input: { readonly [field: string]: string }): TranscriptRow => ({ kind: "tool", tool, called: { kind: "tend", served: null }, input: { kind: "said", input }, output: "Mailed Fern.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
+  const sent = (tool: string, input: { readonly [field: string]: string }): TranscriptRow => ({ kind: "tool", tool, called: { kind: "tend" }, input: { kind: "said", input }, output: "Mailed Fern.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
 
   test("the mail call is the messages tool's own mail action", () => {
     expect([`${messages.id}.mail`, "mail" in messages.tools]).toEqual([MAIL_CALL, true])
@@ -208,13 +208,13 @@ describe("mail a Tendy sent", () => {
   })
 
   test("reads as a message to the Tendy named while the mail call is still running", () => {
-    const shown = render(given(<Writing open={{ kind: "tool", item: "item-3", tool: MAIL_CALL, called: { kind: "tend", served: null }, input: { kind: "said", input: { to: FERN, body: "The shelf is full." } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
+    const shown = render(given(<Writing open={{ kind: "tool", item: "item-3", tool: MAIL_CALL, called: { kind: "tend" }, input: { kind: "said", input: { to: FERN, body: "The shelf is full." } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
     const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")
     expect([heading?.textContent, shown.container.querySelector("[data-trace='tool']")]).toEqual(["Message toFernThe shelf is full.running", null])
   })
 
   test("its folded line wraps beside the chevron and icon, with the running word at the right edge of the first line", () => {
-    const shown = render(given(<Writing open={{ kind: "tool", item: "item-3", tool: MAIL_CALL, called: { kind: "tend", served: null }, input: { kind: "said", input: { to: FERN, body: "The shelf is full." } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
+    const shown = render(given(<Writing open={{ kind: "tool", item: "item-3", tool: MAIL_CALL, called: { kind: "tend" }, input: { kind: "said", input: { to: FERN, body: "The shelf is full." } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
     const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!
     const line = heading.querySelector("[data-folded-line]")!
     const word = heading.querySelector("[data-trace-word]")!
@@ -283,7 +283,7 @@ describe("mail a Tendy sent", () => {
 describe("an ask a Tendy raised, in the conversation", () => {
   const ASK_CALL = `${messages.id}.ask`
   const asking = { key: "go-on", holdsUp: "the release", answerWithinMinutes: 60, context: "The person asked me to check first.", questions: [{ question: "Go on?", options: [{ label: "Yes" }, { label: "No" }] }, { question: "Which branch?", options: [] }], wait: { kind: "blocks" } }
-  const raised: TranscriptRow = { kind: "tool", tool: ASK_CALL, called: { kind: "tend", served: null }, input: { kind: "said", input: asking }, output: "Asked.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
+  const raised: TranscriptRow = { kind: "tool", tool: ASK_CALL, called: { kind: "tend" }, input: { kind: "said", input: asking }, output: "Asked.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
   const lineOf = (shown: ReturnType<typeof render>) => [shown.container.querySelector("[data-turn='asked']")?.textContent ?? null, shown.container.querySelector("[data-trace='tool']"), shown.container.textContent!.includes("{")]
 
   test("the ask call is the messages tool's own ask action", () => {
@@ -294,7 +294,7 @@ describe("an ask a Tendy raised, in the conversation", () => {
     const ended = drawnRow(2, raised)
     const done = lineOf(ended)
     cleanup()
-    const running = lineOf(render(given(<Writing open={{ kind: "tool", item: "item-1", tool: ASK_CALL, called: { kind: "tend", served: null }, input: { kind: "said", input: asking }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING)))
+    const running = lineOf(render(given(<Writing open={{ kind: "tool", item: "item-1", tool: ASK_CALL, called: { kind: "tend" }, input: { kind: "said", input: asking }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING)))
     expect([done, running]).toEqual([
       ["Asked you: Go on?", null, false],
       ["Asked you: Go on?", null, false],
@@ -336,7 +336,7 @@ describe("a long message the person sent as a file", () => {
 describe("a file a Tendy gave, in the conversation", () => {
   const RECEIPT = { id: "0a13cbcf", name: "sheet.csv", bytes: 2048 }
   const answered = JSON.stringify([{ type: "text", text: JSON.stringify({ kind: "done", done: RECEIPT }) }])
-  const gave = (outcome: ToolOutcome, output: string): TranscriptRow => ({ kind: "tool", tool: GIVE_CALL, called: { kind: "tend", served: null }, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output, outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
+  const gave = (outcome: ToolOutcome, output: string): TranscriptRow => ({ kind: "tool", tool: GIVE_CALL, called: { kind: "tend" }, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output, outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
 
   test("the give call is the files tool's own give action", () => {
     expect([`${files.id}.give`, "give" in files.tools]).toEqual([GIVE_CALL, true])

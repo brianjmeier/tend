@@ -139,7 +139,7 @@ test("a phone on a prior wire is told its own mark in health only on the wire th
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "6k7ayiq4llndq", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "ktgluz45dh4p4", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {
@@ -447,7 +447,7 @@ test("a phone from before the switch row was one structured row reads each switc
   const routeBefore = (model: string | null) => ({ program: "pi", credential: { kind: "own" }, model, effort: null })
   const note = "Moved from Claude Code to Pi. Pi gets this conversation's history with the next message."
   const at = "2026-12-13T09:00:00.000Z"
-  const now = { n: 1, at, row: { kind: "switched", from: route("anthropic/claude-opus-5-5", "Opus 5.5"), to: route(null, null), why: "spent", frees: "2026-12-13T11:20:00.000Z", said: "You've hit your limit", handed: { history: "whole", note }, caveats: ["pi is spent."] } }
+  const now = { n: 1, at, row: { kind: "switched", from: route("anthropic/claude-opus-5-5", "Opus 5.5"), to: route(null, null), why: "spent", frees: "2026-12-13T11:20:00.000Z", said: "You've hit your limit", handed: note, caveats: ["pi is spent."] } }
   const then = { n: 1, at, row: { kind: "switched", from: routeBefore("anthropic/claude-opus-5-5"), to: routeBefore(null), caveats: [note, "pi is spent."] } }
   const page = { rows: [now], older: null, newer: null }
   const above = { kind: "read", starter: "t-1", name: "Fern", at: now.at, rows: [now], older: null }
@@ -482,7 +482,7 @@ test("a phone from before calls named their server reads a served call as it did
   const live = [
     { kind: "stand", epoch: "e-1", n: 0, page, open: [open], queued: [] },
     { kind: "change", n: 1, change: { kind: "opened", open } },
-    { kind: "change", n: 2, change: { kind: "grew", item: "i-1", grown: { kind: "called", called: { kind: "tend", served } } } },
+    { kind: "change", n: 2, change: { kind: "grew", item: "i-1", grown: { kind: "called", called } } },
   ]
   const wires = phoneWires(WIRE_MARK)
   for (const wire of PRIOR_MARKS.map((mark) => wires.prior(mark))) {
@@ -490,7 +490,7 @@ test("a phone from before calls named their server reads a served call as it did
     expect(await linesRead(wire.served("/v1/live", linesOf([ndjson(live)])))).toEqual([
       { ...live[0], page: { ...page, rows: [then] }, open: [{ ...open, called: calledThen }] },
       { ...live[1], change: { kind: "opened", open: { ...open, called: calledThen } } },
-      { ...live[2], change: { kind: "grew", item: "i-1", grown: { kind: "called", called: { kind: "tend" } } } },
+      { ...live[2], change: { kind: "grew", item: "i-1", grown: { kind: "called", called: calledThen } } },
     ])
   }
   expect(bodyOf(wires.asked.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual(page)

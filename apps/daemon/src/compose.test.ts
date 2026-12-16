@@ -108,7 +108,7 @@ describe("the composed daemon, over its socket", () => {
     expect([(said.body as { kind: string }).kind, launches]).toEqual(["done", 1])
     expect(transcript).toEqual([
       { kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } },
     ])
   })

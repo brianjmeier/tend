@@ -51,7 +51,7 @@ describe("the assembler", () => {
   test("a turn's events become one done tool row and the agent's words once, each as its item closes", () => {
     const { rows, made } = rowsBy([{ kind: "turn-started" }, ...called("item-1", "mcp__tend_00__shelf_put"), ...said("item-2", "jam is on the shelf"), { kind: "turn-ended" }])
     expect(rows).toEqual([
-      { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: UNSAID, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: UNSAID, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "jam is on the shelf", ended: WHOLE },
     ])
     expect(made.resting()).toBe(true)
@@ -193,7 +193,7 @@ describe("the assembler", () => {
     const { made, rows } = rowsBy([{ kind: "turn-started" }, { kind: "item-opened", item: itemRef("item-1"), what: { kind: "tool", tool: "shelf_peek" } }])
     expect(rows).toEqual([])
     expect(rowsOf(made.read({ kind: "exited", code: 1 }))).toEqual([
-      { kind: "tool", tool: "shelf_peek", called: { kind: "tend", served: null }, input: UNSAID, output: "", outcome: { kind: "failed", why: "its program ended" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: UNSAID, output: "", outcome: { kind: "failed", why: "its program ended" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
     ])
     expect(made.resting()).toBe(true)
   })

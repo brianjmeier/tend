@@ -39,7 +39,7 @@ const DONE: ToolOutcome = { kind: "done" }
 
 const NO_EDITS: Edits = { files: [], cut: { kind: "whole" }, added: 0, removed: 0 }
 
-const TEND: Called = { kind: "tend", served: null }
+const TEND: Called = { kind: "tend" }
 
 const shell = (line: string): Called => ({ kind: "program", does: "shell", title: "Bash", gist: line, served: null })
 

@@ -43,7 +43,7 @@ const counted = (calls: readonly string[]): readonly InnerCall[] =>
 const sentIn = (given: Json): SentMail | null => (isRecord(given) && typeof given.to === "string" && typeof given.body === "string" ? { to: given.to, body: given.body } : null)
 
 const calledBy = (what: Exclude<ItemKind, { readonly kind: "message" | "thinking" }>, callOf: CallOf): Naming => {
-  if (what.kind === "tool") return { tool: callOf(what.tool), called: { kind: "tend", served: null } }
+  if (what.kind === "tool") return { tool: callOf(what.tool), called: { kind: "tend" } }
   if (what.kind === "call") return { tool: what.name, called: calledFor(what) }
   if (what.kind === "agent") return { tool: what.name, called: { kind: "agent" } }
   return { tool: what.kind, called: { kind: "asked" } }

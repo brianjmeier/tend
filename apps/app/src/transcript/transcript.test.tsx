@@ -126,7 +126,7 @@ describe("the person's own words", () => {
     const question = "Start these five project gardens, with these words?"
     const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question, options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], words: "", page: { kind: "none" as const } }
     const pick: TranscriptRow = { kind: "person", words: "Yes, start all five", id: null, files: [], pointed: [], how }
-    const asked: TranscriptRow = { kind: "tool", tool: "messages.ask", called: { kind: "tend", served: null }, input: { kind: "said", input: { questions: [{ question }] } }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
+    const asked: TranscriptRow = { kind: "tool", tool: "messages.ask", called: { kind: "tend" }, input: { kind: "said", input: { questions: [{ question }] } }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
     const times = (text: string): number => text.split(question).length - 1
     const under = drawn(page([asked, pick]), [])
     expect(times(under.container.textContent ?? "")).toBe(1)
@@ -167,7 +167,7 @@ describe("the transcript's page", () => {
     const view = drawn(
       page([
         { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
-        { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+        { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
         { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
         { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full", about: { kind: "nothing" } },
         { kind: "agent", words: "Noted.", ended: { kind: "whole" } },
@@ -453,7 +453,7 @@ const WHOLE = { kind: "whole" } as const
 
 describe("a tool row", () => {
   test("is the tool's name and done, closed, with nothing to open when it kept nothing", () => {
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     const row = view.container.querySelector("[data-trace='tool'] > div")!
     expect(row.textContent).toBe("shelf.putdone")
     expect(row.getAttribute("role")).toBeNull()
@@ -464,7 +464,7 @@ describe("a tool row", () => {
 
   test("a closed call opens to its arguments and its result, the result read into a JSON block", () => {
     const view = wrapped(
-      <Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "said", input: { item: "jam" } }, output: '{"kind":"done","done":{"items":["jam"]}}', outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />,
+      <Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "said", input: { item: "jam" } }, output: '{"kind":"done","done":{"items":["jam"]}}', outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />,
     )
     const heading = view.container.querySelector("[data-trace='tool'] [aria-expanded]")!
     expect([heading.textContent, heading.getAttribute("aria-expanded"), view.container.querySelector("[data-tool-body]")]).toEqual(["shelf.putdone", "false", null])
@@ -475,7 +475,7 @@ describe("a tool row", () => {
   })
 
   test("a blocked call says so in red and is open on why, once", () => {
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.drop", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.drop", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     const word = view.getByText("blocked")
     expect([word.className.includes("text-red"), word.className.includes("font-mono")]).toEqual([true, true])
     expect(view.container.querySelector("[data-why]")!.textContent).toBe("the gate refused it")

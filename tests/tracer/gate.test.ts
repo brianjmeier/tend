@@ -134,7 +134,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
     expect(seen.rows.slice(8, 12)).toEqual([
       { kind: "person", words: "put jam on the shelf", id: SayId.spelled("say-shelf"), files: [], pointed: [], how: { kind: "typed" } },
       thought("put jam on the shelf"),
-      { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "said", input: { item: "jam" } }, output: JSON.stringify({ kind: "done", done: { items: ["jam"] } }), outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "said", input: { item: "jam" } }, output: JSON.stringify({ kind: "done", done: { items: ["jam"] } }), outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "I put jam on the shelf.", ended: WHOLE },
     ])
   })

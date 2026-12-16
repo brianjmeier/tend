@@ -52,7 +52,7 @@ describe("a tool row", () => {
   })
 
   test("says when its program never gave its arguments, and how much of it was left out when it was cut", () => {
-    const unsaid: TranscriptRow = { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "cut", bytes: 9_000, lines: 120, rest: { kind: "kept", bytes: 13_096 } }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
+    const unsaid: TranscriptRow = { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "cut", bytes: 9_000, lines: 120, rest: { kind: "kept", bytes: 13_096 } }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
     expect(decoded(unsaid)).toEqual({ kind: "decoded", value: unsaid })
   })
 
@@ -122,14 +122,14 @@ describe("a start over, a switch and a compaction", () => {
 describe("a switch row", () => {
   const route = { program: "pi", credential: null, model: "deepseek-v4", modelShown: "DeepSeek V4", effort: "low" }
 
-  test("says why it moved, when the route it left frees, the provider's own words, and what the new program was handed: the whole history or a handoff, in the note's words, or nothing when the program kept its conversation", () => {
+  test("says why it moved, when the route it left frees, the provider's own words, and what the new program was handed: in the note's words, or nothing when the program kept its conversation", () => {
     const switched = (fields: object) => decoded({ kind: "switched", from: route, to: route, caveats: ["Tend moved this conversation."], ...fields }).kind
-    const handed = { history: "handoff", note: "Moved from Claude Code to Pi. Pi gets the handoff Claude Code wrote, not the whole history, with the next message." }
+    const handed = "Moved from Claude Code to Pi. Pi gets the handoff Claude Code wrote, not the whole history, with the next message."
     expect([
       switched({ why: "spent", frees: "2026-11-11T16:30:00.000Z", said: "You've hit your limit", handed }),
       switched({ why: "pinned", frees: null, said: null, handed: null }),
       switched({ why: "moved", frees: null, said: null, handed: null }),
-      switched({ why: "spent", frees: null, said: null, handed: { history: "kept", note: "" } }),
+      switched({ why: "spent", frees: null, said: null, handed: { note: "" } }),
     ]).toEqual(["decoded", "decoded", "refused", "refused"])
   })
 
