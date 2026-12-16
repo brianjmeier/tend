@@ -145,7 +145,7 @@ describe("the design system sheet", () => {
 
   test("the chrome's words read on every chrome shade in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
-      ["chrome-ink", "chrome-muted"].forEach((foreground) =>
+      ["chrome-ink", "chrome-muted", "chrome-faint"].forEach((foreground) =>
         ["chrome", "chrome-raised", "chrome-high"].forEach((background) =>
           expect([appearance, foreground, background, contrastRatio(hexIn(selector, foreground), hexIn(selector, background)) >= 4.5]).toEqual([appearance, foreground, background, true]),
         ),
@@ -155,7 +155,7 @@ describe("the design system sheet", () => {
 
   test("the chrome's words and quiet words read on its field in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
-      ["chrome-ink", "chrome-muted"].forEach((foreground) =>
+      ["chrome-ink", "chrome-muted", "chrome-faint"].forEach((foreground) =>
         expect([appearance, foreground, contrastRatio(hexIn(selector, foreground), hexIn(selector, "chrome-field")) >= 4.5]).toEqual([appearance, foreground, true]),
       ),
     )
@@ -185,8 +185,8 @@ describe("the design system sheet", () => {
 
   test("the chrome's shades are the mint palette's own, a cool tint deeper than the page in both appearances", () => {
     const shades = ["chrome", "chrome-raised", "chrome-high", "chrome-ink", "chrome-muted", "chrome-focus", "chrome-field"]
-    expect(shades.map((name) => hexIn("@theme", name))).toEqual(["#e5ede7", "#dde7e1", "#d0e4d8", "#12271f", "#4a5e54", "#14694d", "#eef3f0"])
-    expect(shades.map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#0a110e", "#16211c", "#213129", "#edf6ef", "#a4b7ad", "#87dfb9", "#16211c"])
+    expect(shades.map((name) => hexIn("@theme", name))).toEqual(["#e5ede7", "#dde7e1", "#d0e4d8", "#12271f", "#40544b", "#14694d", "#eef3f0"])
+    expect(shades.map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#0a110e", "#16211c", "#213129", "#edf6ef", "#bcccc2", "#87dfb9", "#16211c"])
   })
 
   test("the chrome frames the page and raised things sit above it: chrome deepest, then paper, then the card, in both appearances", () => {
