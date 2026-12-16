@@ -1,5 +1,6 @@
 import "../../test-support/dom"
 import { WINDOW_REACH } from "../kit/offered"
+import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness"
 
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -72,7 +73,7 @@ const openedOn = async (client: ReturnType<typeof fakeClient>): Promise<HTMLElem
       opening={HOME_OPENING}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-      leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
+      leaves={{ random: () => 0, still: () => false }} turn={TURNS_AT_ONCE}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
       scroll={tallScroll()}

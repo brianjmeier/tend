@@ -1,4 +1,5 @@
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { TURNS_AT_ONCE } from "./garden-app-harness"
 
 import { answered, fakeClient, type Script } from "../../../packages/client/src/fake"
 import type { Data } from "../../../packages/view/src/index"
@@ -64,7 +65,7 @@ const mounted = ({ data, script, reach, updates, opening, screens, scroll, seen 
       opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-      leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
+      leaves={{ random: () => 0, still: () => false }} turn={TURNS_AT_ONCE}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
       scroll={scroll}

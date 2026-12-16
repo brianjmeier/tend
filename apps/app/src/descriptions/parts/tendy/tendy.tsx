@@ -154,19 +154,14 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
   const escapeStops = escStops(granted.offered.stopTurns, live.data, tendy, pressing)
   const planted = tendyIn(live.data, tendy)
   const who = whoIn(live.data, tendy)
-  const arriving = useContext(ArrivingTendy)
-  const rappels = arriving !== null && arriving.tendy === tendy
+  const shared = useContext(ArrivingTendy)
+  const arriving = shared !== null && shared.tendy === tendy ? shared : null
   const [touchedDown, setTouchedDown] = useState(false)
-  const hanging = rappels && !touchedDown
+  const hanging = arriving !== null && !touchedDown
   const down = useCallback(() => setTouchedDown(true), [])
-  const landed = useCallback(() => {
-    setTouchedDown(true)
-    arriving?.landed()
-  }, [arriving])
-  const folded = rappels && !kept.open && pane.width > 0
   useEffect(() => {
-    if (folded) landed()
-  }, [folded, landed])
+    if (arriving !== null && !kept.open && pane.width > 0) arriving.landed()
+  }, [arriving, kept.open, pane.width])
   if (talk === null) return null
   if (planted === null || who === null)
     return (
@@ -267,7 +262,7 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
             <span className={cx("flex", hanging && "invisible")}>
               <Sprite palette={who.palette} size="garden" pose={faceIn(live.data, planted).pose} ahead={null} />
             </span>
-            {rappels && kept.open && arriving !== null ? <Rappelling palette={who.palette} from={arriving.from} press={press} bubble={drawnBubble} veil={veil} onDown={down} onLanded={landed} /> : null}
+            {arriving !== null && kept.open ? <Rappelling palette={who.palette} from={arriving.from} press={press} bubble={drawnBubble} veil={veil} onDown={down} onLanded={arriving.landed} /> : null}
             {waitsOnYou(live, tendy) ? <span data-waits-dot="" aria-hidden="true" className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-waits ring-2 ring-surface" /> : null}
           </button>
         </Tip>}
