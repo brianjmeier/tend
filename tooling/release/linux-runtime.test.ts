@@ -21,7 +21,7 @@ const runner: Machine = { kernel: "Linux", arch: "x86_64", uid: "1001" }
 const machine = (made: Machine) => {
   stub("uname", `[[ "$1" == -m ]] && echo ${made.arch} || echo ${made.kernel}`)
   stub("id", `[[ "$1" == -un ]] && echo runner || { [[ "$1" == -g ]] && echo 118 || echo ${made.uid}; }`)
-  tool("docker", `[[ "$1" == build ]] && cat > '${root}/dockerfile'; exit 0`)
+  tool("docker", `[[ "$1" == build ]] && if [[ " $* " == *" -f - "* ]]; then cat > '${root}/dockerfile'; else cp "\${*: -1}/Dockerfile" '${root}/dockerfile'; fi; exit 0`)
 }
 
 const fixture = (target: string) => {
@@ -118,7 +118,7 @@ describe("a distro runs the real probe in its own non-root container", () => {
       const { code, ran } = run([distro])
       const dockerfile = readFileSync(join(root, "dockerfile"), "utf8")
       expect(code).toBe(0)
-      expect(ran.split("\n")[0]).toBe(`docker build --pull --platform linux/amd64 --tag tend-linux-runtime:${distro} -`)
+      expect(ran.split("\n")[0]).toMatch(new RegExp(`^docker build --pull --platform linux/amd64 --tag tend-linux-runtime:${distro} /\\S+/tend-linux-image[.]\\w+$`))
       expect(dockerfile.startsWith(`FROM ${image}\n`)).toBe(true)
       expect(dockerfile).toContain(`${manager} `)
       expect(dockerfile).toContain(manager === "dnf" ? "openssh-clients" : "openssh-client")
@@ -168,7 +168,7 @@ describe("a distro runs the real probe in its own non-root container", () => {
     const refused = run(["ubuntu-26.04"])
     expect([refused.code, refused.ran.includes("docker run")]).toEqual([7, false])
     writeFileSync(calls, "")
-    tool("docker", `[[ "$1" == build ]] && { cat >/dev/null; exit 0; }; exit 3`)
+    tool("docker", `[[ "$1" == build ]] && exit 0; exit 3`)
     const { code, ran } = run(["ubuntu-26.04"])
     expect([code, ran.split("\n").filter(Boolean).length]).toEqual([3, 2])
   })

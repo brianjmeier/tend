@@ -22,6 +22,7 @@ const replay = (scenario: "hosted" | "local" | "existing" | "linked" | "scratch"
     mkdirSync(release, { recursive: true })
     writeFileSync(log, "")
     copyFileSync(join(import.meta.dir, "android-upgrade.sh"), join(release, "android-upgrade.sh"))
+    copyFileSync(join(import.meta.dir, "transient.sh"), join(release, "transient.sh"))
     make(join(tools, "bun"), '[[ "$*" == "run build:page" ]]')
     make(join(tools, "keytool"), 'touch "$RUNNER_TEMP/apk-test/key.jks"')
     make(join(release, "build-apk.sh"), `
@@ -110,6 +111,7 @@ test("parallel build mode shares the cargo cache for old, writes verified unsign
     mkdirSync(release, { recursive: true })
     writeFileSync(log, "")
     copyFileSync(join(import.meta.dir, "android-upgrade.sh"), join(release, "android-upgrade.sh"))
+    copyFileSync(join(import.meta.dir, "transient.sh"), join(release, "transient.sh"))
     make(join(tools, "bun"), '[[ "$*" == "run build:page" ]]')
     make(join(tools, "keytool"), 'touch "$RUNNER_TEMP/apk-test/key.jks"')
     make(join(release, "build-apk.sh"), `
