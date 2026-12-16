@@ -237,14 +237,9 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
         {moving === null ? null : <span className="basis-full text-meta font-normal text-muted">{moving}</span>}
         {row.wake === null ? null : <span data-row-wake="" className="basis-full text-meta font-normal text-muted">{row.wake}</span>}
         {row.unrevived === null ? null : <span data-row-unrevived="" className="text-meta font-normal text-waits-text">{row.unrevived}</span>}
+        {wakes === null ? null : <span data-row-wakes="" className="basis-full text-meta font-normal text-muted">{wakes}</span>}
       </span>
-      {wakes === null ? (
-        <HeldCalls row={row} />
-      ) : (
-        <span data-row-wakes="" className="ml-[6px] flex-none whitespace-nowrap text-meta font-normal text-muted">
-          {wakes}
-        </span>
-      )}
+      {wakes === null ? <HeldCalls row={row} /> : null}
       {said.subject.kind === "home" ? null : (
         <span className={cx("flex flex-none", REACHED)} onClick={keep} onKeyDown={keep}>
           <RowMenu row={row} spot={sideSpot(row.id)} />

@@ -472,6 +472,14 @@ test("each Backyard stands after the whole tree, folded at first, a second machi
   expect(tree(view).getByRole("treeitem", { name: /^Rowan/ }).getAttribute("aria-label")).toBe("Rowan, waits for the wake, wakes Fri 9:00")
 })
 
+test("a snoozed garden's wake time stands on its own line under the name, so a long name never shares the row with it", () => {
+  const { view } = drawnLive(GARDENS, backyardsFixture())
+  unfolded(view, "Backyard")
+  const row = tree(view).getAllByRole("treeitem").find((item) => item.dataset.garden === "t-quiet-heron")
+  const wakes = row?.querySelector<HTMLElement>("[data-row-wakes]")
+  expect([wakes?.textContent, wakes?.parentElement === row?.querySelector("[data-garden-role]")?.parentElement, wakes?.classList.contains("basis-full")]).toEqual(["Fri 9:00", true, true])
+})
+
 test("the keys walk from the tree into a Backyard: down reaches it, right unfolds it and steps onto the first garden in it, and Enter opens that garden", () => {
   const { view, seen } = drawnLive(GARDENS, backyardsFixture())
   const item = (name: RegExp | string) => tree(view).getByRole("treeitem", { name })
