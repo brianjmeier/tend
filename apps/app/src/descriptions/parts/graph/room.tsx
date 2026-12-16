@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react"
 
 import { useScroll, useSizeOf } from "../../../transcript/scroll"
 import { useCanvasSeat } from "../../selection"
+import { zoomed } from "../conversation/camera"
 import { useSizedBy } from "../drawing"
 import { PressButton } from "../press/press"
 import type { Size } from "./layout"
@@ -53,12 +54,14 @@ export function DrawingRoom({ room, marks, look, drawing, scale, children }: {
   )
   const framed = look === "" ? content : <div className={look}>{content}</div>
   if (room.kind !== "compact" || shown >= 0.75) return framed
-  const enlarged = room.scale * shown >= 0.99
+  const target = zoomed(1 / shown)
+  const enlarged = room.scale >= 0.99 * target
+  const label = target < 1 / shown ? "Enlarge drawing" : "View full size"
   return (
     <>
       {framed}
       <div className="flex justify-center">
-        <PressButton look="plain" glyph={enlarged ? "fit" : "grow"} word={enlarged ? "Fit to board" : "View full size"} onPress={() => room.zoom(enlarged ? "fit" : 1 / shown)} />
+        <PressButton look="plain" glyph={enlarged ? "fit" : "grow"} word={enlarged ? "Fit to board" : label} onPress={() => room.zoom(enlarged ? "fit" : target)} />
       </div>
     </>
   )

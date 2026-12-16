@@ -11,6 +11,7 @@ import { drawnWith, portsFor, SEEN_SEATS, UNSCRIPTED, windowFactsOn } from "../.
 import { recordedPresses, MOSS_GARDEN } from "../../../../test-support/descriptions/seen-live"
 import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 import { fakeScroll } from "../../../../test-support/scroll"
+import { ZOOM_MAX } from "./camera"
 
 afterEach(cleanup)
 
@@ -166,20 +167,34 @@ test("a diagram laying its nodes out again keeps the board fitted to the column"
   expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
 })
 
-test("a dense drawing opens fitted, can be read at full size, and returns to the board", () => {
+const drawingAt = (width: number) => {
   const board = 'root = Stack("stack", [Conversation("Talk", [Diagram("Path", "flow", [Node("start", "Start", [], "", "same")])])])'
   const { view, scroll } = drawnOf(390, 700, fixture(), board)
   const placed = scroll.placeOf
   scroll.placeOf = (element) => {
     if (element.hasAttribute("data-diagram-room")) return { width: 300, height: 0 }
-    if (element.querySelector(":scope > * > [data-diagram-node]")) return { width: 600, height: 80 }
+    if (element.querySelector(":scope > * > [data-diagram-node]")) return { width, height: 80 }
     return placed(element)
   }
   act(() => scroll.resize())
   const scale = Number(view.container.querySelector<HTMLElement>("[data-diagram-room]")!.dataset.scale)
+  return { view, scale }
+}
+
+test("a dense drawing opens fitted, can be read at full size, and returns to the board", () => {
+  const { view, scale } = drawingAt(600)
   expect(cameraOf(view).scale).toBe(1)
   fireEvent.click(view.getByRole("button", { name: "View full size" }))
   expect(cameraOf(view).scale * scale).toBeCloseTo(1)
+  fireEvent.click(view.getByRole("button", { name: "Fit to board" }))
+  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
+})
+
+test("a drawing wider than the zoom limit can still return to the board", () => {
+  const { view, scale } = drawingAt(4_000)
+  expect(1 / scale).toBeGreaterThan(ZOOM_MAX)
+  fireEvent.click(view.getByRole("button", { name: "Enlarge drawing" }))
+  expect(cameraOf(view).scale).toBe(ZOOM_MAX)
   fireEvent.click(view.getByRole("button", { name: "Fit to board" }))
   expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
 })
