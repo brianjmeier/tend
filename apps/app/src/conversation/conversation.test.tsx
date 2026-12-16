@@ -1950,7 +1950,7 @@ describe("the conversation draws each program's mark from the kinds its hosting 
   })
 
   test("both sides of a switch between two kept programs carry their own marks, the same before and after the Tendy moves back", async () => {
-    const switched: TranscriptRow = { kind: "switched", from: on("old-claude"), to: on("work-pi"), caveats: [] }
+    const switched: TranscriptRow = { kind: "switched", from: on("old-claude"), to: on("work-pi"), why: "pinned", frees: null, said: null, handed: null, caveats: [] }
     talking(hostingScript(ON_PI), REED, fixture(), [switched])
     await waitFor(async () => expect(await switchMarks()).toEqual([markOf("claude-code"), markOf("pi")]))
     cleanup()
@@ -1959,7 +1959,7 @@ describe("the conversation draws each program's mark from the kinds its hosting 
   })
 
   test("a side naming a program the garden no longer keeps draws the plain glyph beside its name", async () => {
-    talking(hostingScript(ON_PI), REED, fixture(), [{ kind: "switched", from: on("gone-codex"), to: on("work-pi"), caveats: [] }])
+    talking(hostingScript(ON_PI), REED, fixture(), [{ kind: "switched", from: on("gone-codex"), to: on("work-pi"), why: "pinned", frees: null, said: null, handed: null, caveats: [] }])
     await waitFor(async () => expect(await switchMarks()).toEqual([PLAIN, markOf("pi")]))
     expect(document.querySelector("[data-switch-routes]")?.textContent).toContain("gone-codex")
   })

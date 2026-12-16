@@ -208,8 +208,8 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
     return fields === null || !isTextOrNull(fields.summary) ? null : { kind: "context-reset", summary: fields.summary }
   }
   if (value.kind === "model-refused") {
-    const refusal = exactly(value, ["kind", "refusal"]) === null ? null : decodeRefusal(value.refusal)
-    return refusal === null ? null : { kind: "model-refused", refusal }
+    const refusal = exactly(value, ["kind", "refusal", "said"]) === null || !isTextOrNull(value.said) ? null : decodeRefusal(value.refusal)
+    return refusal === null ? null : { kind: "model-refused", refusal, said: value.said as string | null }
   }
   if (value.kind === "commands") {
     const listed = exactly(value, ["kind", "commands"]) === null || !Array.isArray(value.commands) ? null : value.commands.map((one) => exactly(one, ["name", "description", "kind"]))

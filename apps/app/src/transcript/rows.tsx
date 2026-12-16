@@ -767,7 +767,7 @@ export function Entry({ n, row, above, nameOf, programOf, edit }: { readonly n: 
     case "wentBack":
       return <Divider kind="wentBack">{WENT_BACK}</Divider>
     case "switched":
-      return <Switched from={row.from} to={row.to} caveats={row.caveats} programOf={programOf} />
+      return <Switched from={row.from} to={row.to} caveats={[...(row.handed === null ? [] : [row.handed.note]), ...row.caveats]} programOf={programOf} />
     case "compacted":
       return <Compaction n={n} summary={row.summary} />
   }

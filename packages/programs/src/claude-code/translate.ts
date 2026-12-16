@@ -323,6 +323,7 @@ export const following = (spent: SpentSigns): Follow => {
   let tokens: number | null = null
   let model: string | null = null
   let refusal: ModelRefusal | null = null
+  let refusedWith: string | null = null
   let boundary = false
 
   const counted = (usage: Fields): void => {
@@ -345,19 +346,24 @@ export const following = (spent: SpentSigns): Follow => {
     return []
   }
 
-  const erred = (frame: Fields): void => {
-    const text = errorText(frame)
+  const limitOf = (frame: Fields, text: string): ModelRefusal | null => {
     const signed = spentBy(spent(), text)
-    if (signed !== null) {
-      refusal = signed
-      return
+    if (signed !== null) return signed
+    if (frame.error !== "rate_limit") return null
+    const reason = providerReason(text)
+    return refusal?.kind === "spent" ? { ...refusal, reason } : { kind: "spent", window: UNNAMED, resets: null, reason }
+  }
+
+  const erred = (frame: Fields): boolean => {
+    const text = errorText(frame)
+    const limit = limitOf(frame, text)
+    if (limit === null) {
+      refusal ??= troubleOf(frame.error, text)
+      return false
     }
-    if (frame.error === "rate_limit") {
-      const reason = providerReason(text)
-      refusal = refusal?.kind === "spent" ? { ...refusal, reason } : { kind: "spent", window: UNNAMED, resets: null, reason }
-      return
-    }
-    refusal ??= troubleOf(frame.error, text)
+    refusal = limit
+    refusedWith = text.trim() === "" ? null : text.trim()
+    return true
   }
 
   const ending = (frame: Fields, read: readonly ProgramEvent[]): readonly ProgramEvent[] => {
@@ -369,8 +375,9 @@ export const following = (spent: SpentSigns): Follow => {
       if (window !== null) windows.set(named, window)
     }
     const facts = factsOf(numberOf(frame.total_cost_usd))
-    const refused: readonly ProgramEvent[] = refusal === null ? [] : [{ kind: "model-refused", refusal }]
+    const refused: readonly ProgramEvent[] = refusal === null ? [] : [{ kind: "model-refused", refusal, said: refusedWith }]
     refusal = null
+    refusedWith = null
     return [...read.filter((event) => event.kind !== "turn-ended"), ...(facts.length === 0 ? [] : [{ kind: "facts", facts } as const]), ...refused, { kind: "turn-ended" }]
   }
 
@@ -451,8 +458,8 @@ export const following = (spent: SpentSigns): Follow => {
   const heard = (frame: Fields, line: string): readonly ProgramEvent[] => {
     if (frame.type === "stream_event") return typeof frame.parent_tool_use_id === "string" ? [] : stream(fieldsOf(frame.event))
     if (frame.type === "rate_limit_event") return limited(frame)
-    if (frame.type === "assistant" && (frame.is_api_error_message === true || typeof frame.error === "string")) erred(frame)
-    const read = translate(line)
+    const refusing = frame.type === "assistant" && (frame.is_api_error_message === true || typeof frame.error === "string") && erred(frame)
+    const read = refusing ? translate(line).filter((event) => itemOf(event) === null) : translate(line)
     if (frame.type === "result") return ending(frame, read)
     const id = textOf(fieldsOf(frame.message).id)
     if (frame.type !== "assistant" || id === null || !streamed.has(id)) return read

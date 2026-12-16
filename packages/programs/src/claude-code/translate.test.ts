@@ -407,23 +407,24 @@ describe("Claude Code's usage limits", () => {
 
   test("rejected (UNVERIFIED: never recorded) refuses the turn as a spent window with its reset, once, before the turn ends", () => {
     expect(refusalsIn([REJECTED, ended({})])).toEqual([
-      { kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: "2026-09-16T16:20:00.000Z", reason: null } },
+      { kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: "2026-09-16T16:20:00.000Z", reason: null }, said: null },
       { kind: "turn-ended" },
     ])
-    expect(refusalsIn([line({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } }), ended({})])[0]).toEqual({ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("usage"), resets: null, reason: null } })
+    expect(refusalsIn([line({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } }), ended({})])[0]).toEqual({ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("usage"), resets: null, reason: null }, said: null })
   })
 
   test("a refusal is said for the turn that heard it alone, and the next turn ends refusing nothing", () => {
     expect(refusalsIn([REJECTED, ended({}), ended({})]).map((event) => event.kind)).toEqual(["model-refused", "turn-ended", "turn-ended"])
   })
 
-  test("the provider's rate_limit words are the reason, kept on the limit the turn already reported, whichever came first", () => {
+  test("the provider's rate_limit words are the reason, kept on the limit the turn already reported, whichever came first, and said whole on the refusal, never as the agent's words", () => {
     const words = "You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit · your 5-hour limit resets 11:20am (UTC)"
     const reason = "You've hit your individual spend limit"
-    const spent: ProgramEvent = { kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: "2026-09-16T16:20:00.000Z", reason } }
+    const spent: ProgramEvent = { kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: "2026-09-16T16:20:00.000Z", reason }, said: words }
     expect(refusalsIn([REJECTED, apiError("rate_limit", words), ended({})])).toEqual([spent, { kind: "turn-ended" }])
+    expect([REJECTED, apiError("rate_limit", words), ended({})].flatMap(following(NO_SIGNS)).filter((event) => event.kind === "item-opened" || event.kind === "text-delta")).toEqual([])
     expect(refusalsIn([apiError("rate_limit", words), REJECTED, ended({})])).toEqual([spent, { kind: "turn-ended" }])
-    expect(refusalsIn([apiError("rate_limit", words), ended({})])[0]).toEqual({ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("usage"), resets: null, reason } })
+    expect(refusalsIn([apiError("rate_limit", words), ended({})])[0]).toEqual({ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("usage"), resets: null, reason }, said: words })
   })
 
   const EXPIRED_SIGN_IN_TEXTS = [
@@ -438,7 +439,7 @@ describe("Claude Code's usage limits", () => {
   ]
 
   test("an assistant error saying the sign-in expired, or authentication_failed, or a failed result saying so, is signed out, once a turn", () => {
-    const signedOut: ProgramEvent[] = [{ kind: "model-refused", refusal: { kind: "signed-out" } }, { kind: "turn-ended" }]
+    const signedOut: ProgramEvent[] = [{ kind: "model-refused", refusal: { kind: "signed-out" }, said: null }, { kind: "turn-ended" }]
     for (const text of EXPIRED_SIGN_IN_TEXTS) expect(refusalsIn([apiError("unknown", text), ended({})])).toEqual(signedOut)
     expect(refusalsIn([apiError("authentication_failed", "Please run /login"), ended({})])).toEqual(signedOut)
     for (const text of EXPIRED_SIGN_IN_TEXTS) expect(refusalsIn([ended({ subtype: "error_during_execution", is_error: true, errors: [text] })])).toEqual(signedOut)
@@ -452,26 +453,26 @@ describe("Claude Code's usage limits", () => {
     const refused = (): readonly ProgramEvent[] => [apiError("unknown", litellm), ended({})].flatMap(following(() => signs)).filter((event) => event.kind === "model-refused")
     expect(refused()).toEqual([])
     signs = [{ status: 422, says: "budget_exceeded" }]
-    expect(refused()).toEqual([{ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("budget"), resets: null, reason: "Budget has been exceeded" } }])
+    expect(refused()).toEqual([{ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("budget"), resets: null, reason: "Budget has been exceeded" }, said: litellm }])
   })
 
   test("a model the API says is missing or a 5xx is a server error, an overloaded API is overloaded, and a plain API error or another process refreshing the login refuses nothing", () => {
     const refusalOf = (error: string, text: string) => refusalsIn([apiError(error, text), ended({})]).filter((event) => event.kind === "model-refused")
-    expect(refusalOf("unknown", 'API Error: 404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-opus-9"}}')).toEqual([{ kind: "model-refused", refusal: { kind: "server-error" } }])
-    expect(refusalOf("unknown", "There's an issue with the selected model (claude-opus-9). It may not exist or you may not have access to it. Run /model to pick a different model.")).toEqual([{ kind: "model-refused", refusal: { kind: "server-error" } }])
-    expect(refusalOf("server_error", "API Error: 500 Internal server error")).toEqual([{ kind: "model-refused", refusal: { kind: "server-error" } }])
-    expect(refusalOf("unknown", 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}')).toEqual([{ kind: "model-refused", refusal: { kind: "overloaded" } }])
+    expect(refusalOf("unknown", 'API Error: 404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-opus-9"}}')).toEqual([{ kind: "model-refused", refusal: { kind: "server-error" }, said: null }])
+    expect(refusalOf("unknown", "There's an issue with the selected model (claude-opus-9). It may not exist or you may not have access to it. Run /model to pick a different model.")).toEqual([{ kind: "model-refused", refusal: { kind: "server-error" }, said: null }])
+    expect(refusalOf("server_error", "API Error: 500 Internal server error")).toEqual([{ kind: "model-refused", refusal: { kind: "server-error" }, said: null }])
+    expect(refusalOf("unknown", 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}')).toEqual([{ kind: "model-refused", refusal: { kind: "overloaded" }, said: null }])
     expect(refusalOf("invalid_request", "API Error: 400 prompt is too long")).toEqual([])
     expect(refusalOf("unknown", "Could not refresh your login because another Claude Code process is refreshing it (or exited mid-refresh) · Try again in a minute")).toEqual([])
   })
 
   test("a result whose stop reason is a refusal is a refused request (no recording holds one: built from the result frame the old Claude Code adapter read, stop_reason \"refusal\"), and one that ended its turn refuses nothing", () => {
-    expect(refusalsIn([ended({ stop_reason: "refusal", result: "" })])).toEqual([{ kind: "model-refused", refusal: { kind: "content-refused" } }, { kind: "turn-ended" }])
+    expect(refusalsIn([ended({ stop_reason: "refusal", result: "" })])).toEqual([{ kind: "model-refused", refusal: { kind: "content-refused" }, said: null }, { kind: "turn-ended" }])
     expect(refusalsIn([ended({ stop_reason: "end_turn" })])).toEqual([{ kind: "turn-ended" }])
   })
 
   test("a refused request that was also spent says spent, the limit being what moves it first", () => {
-    expect(refusalsIn([REJECTED, ended({ stop_reason: "refusal" })])[0]).toEqual({ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: "2026-09-16T16:20:00.000Z", reason: null } })
+    expect(refusalsIn([REJECTED, ended({ stop_reason: "refusal" })])[0]).toEqual({ kind: "model-refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: "2026-09-16T16:20:00.000Z", reason: null }, said: null })
   })
 })
 

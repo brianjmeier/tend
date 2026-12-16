@@ -1,4 +1,4 @@
-import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type Handed, type SwitchWhy, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type After,
   type AskAnswer,
@@ -95,7 +95,7 @@ export type Conversation = {
   carry(): Promise<void>
   notify(notice: string): Promise<void>
   note(words: string, detail: Json): Promise<void>
-  switched(from: Route, to: Route, caveats: readonly string[]): Promise<void>
+  switched(move: Switch): Promise<void>
   again(): Promise<Delivered>
   compact(): Promise<Refusal | null>
   compactWhenSettled(keep: string): Promise<Refusal | null>
@@ -146,6 +146,14 @@ export type Pages = {
   personLines(): Promise<readonly PersonLine[]>
   whole(row: number, part: WholePart, from: number): Promise<WholeRead>
 }
+
+export type Switch = { readonly from: Route; readonly to: Route; readonly why: SwitchWhy; readonly frees: At | null; readonly said: string | null; readonly caveats: readonly string[] }
+
+type HandedWhy = Extract<HandOffWhy, { readonly kind: "moved" | "written" | "unnamed" }>
+
+const isHanded = (why: HandOffWhy): why is HandedWhy => why.kind === "moved" || why.kind === "written" || why.kind === "unnamed"
+
+const handedOf = (why: HandedWhy, names: RouteNames): Handed => ({ history: why.kind === "written" ? "handoff" : "whole", note: noteWords(why, names.program) })
 
 export type Warning = { readonly window: string; readonly utilization: number; readonly resets: At | null }
 
@@ -334,6 +342,8 @@ type Owner = {
   saidOn: Route | null
   widgets: readonly ProgramWidget[]
   warning: (Warning & { readonly fresh: boolean }) | null
+  moving: boolean
+  handed: HandedWhy | null
 }
 
 type Owned = {
@@ -901,6 +911,8 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
 
   const beginSwitch = (asked: Switching): void => {
     asked.begun = true
+    owner.moving = true
+    owner.handed = null
     void launch(tendy, asked.to, asked.handover)
       .catch((error: unknown) => String(error))
       .then((why) => job(() => landed(asked, why)))
@@ -909,12 +921,14 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
 
   const landed = async (asked: Switching, why: string | null): Promise<void> => {
     if (switching === asked) switching = null
+    owner.moving = false
     if (why === null) {
       tell(tendy, { kind: "switched", route: asked.to })
       asked.answer(null)
       owner.current?.carry()
       return
     }
+    owner.handed = null
     await write([{ kind: "note", words: `Tend could not move this conversation to ${routeWords(asked.to, names())}, so it stays where it was: ${why}.`, detail: null }])
     asked.answer({ kind: { kind: "unreachable" }, why })
     await dispatch()
@@ -1061,7 +1075,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     if (event.kind === "steered-in") await readIn()
     const over = minded(event)
     if (event.kind === "widget") keepWidget(event)
-    if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal, on })
+    if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal, said: event.said, on })
     if (event.kind === "asked") tell(tendy, { kind: "asked", asked: event.asked })
     if (turn !== null && event.kind === "item-opened") turn.unanswered = null
     if (turn !== null) listen()
@@ -1352,7 +1366,13 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     },
     carry: () => job(dispatch),
     note: (words, detail) => job(() => write([{ kind: "note", words, detail }])),
-    switched: (from, to, caveats) => job(() => write([{ kind: "switched", from: ranOn(from, names()), to: ranOn(to, names()), caveats }])),
+    switched: (move) =>
+      job(async () => {
+        const handed = owner.handed
+        owner.handed = null
+        const shown = names()
+        await write([{ kind: "switched", from: ranOn(move.from, shown), to: ranOn(move.to, shown), why: move.why, frees: move.frees, said: move.said, handed: handed === null ? null : handedOf(handed, shown), caveats: move.caveats }])
+      }),
     handOffTurn: async (words) => {
       const asked = Promise.withResolvers<Written>()
       const begun = await job(async (): Promise<Written | null> => {
@@ -1413,7 +1433,8 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       job(async () => {
         const rows = await owedRows(owner.transcript, why, names())
         if (rows === null) return
-        await write(rows)
+        if (owner.moving && isHanded(why)) owner.handed = why
+        else await write(rows)
         notice = { ...notice, handOff: { why, folder } }
       }),
     restToGoBack: (row) =>
@@ -1534,7 +1555,7 @@ export const conversations = (
   const ownerOf = (tendy: TendyId): Owner => {
     const found = owners.get(tendy)
     if (found !== undefined) return found
-    const made: Owner = { run: serially(), current: null, started: null, transcript: transcript(world.files, world.clock, rowsAt(tendy), WHOLES_BYTES), says: new Map(), drafts: serially(), facts: [], saidOn: null, widgets: [], warning: null }
+    const made: Owner = { run: serially(), current: null, started: null, transcript: transcript(world.files, world.clock, rowsAt(tendy), WHOLES_BYTES), says: new Map(), drafts: serially(), facts: [], saidOn: null, widgets: [], warning: null, moving: false, handed: null }
     owners.set(tendy, made)
     return made
   }
@@ -1681,7 +1702,11 @@ export const conversations = (
       if (open !== null) return open.handOff(why, folder)
       return owedWhileResting(tendy, async (kept) => {
         const rows = await owedRows(kept, why, names(tendy))
-        return rows === null ? null : { rows, change: (now) => ({ ...now, handOff: { why, folder } }) }
+        if (rows === null) return null
+        const owner = ownerOf(tendy)
+        const handing = owner.moving && isHanded(why)
+        if (handing) owner.handed = why
+        return { rows: handing ? [] : rows, change: (now) => ({ ...now, handOff: { why, folder } }) }
       })
     },
     goBack: async (tendy, row, ended) => {

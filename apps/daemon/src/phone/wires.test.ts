@@ -55,7 +55,11 @@ type RouteThen = { readonly model: string | null; readonly modelShown?: string |
 
 const routeThen = ({ modelShown: _shown, ...then }: RouteThen) => then
 
-const unswitched = currentRows.map((one) => (one.kind === "switched" && one.from !== undefined && one.to !== undefined ? { ...one, from: routeThen(one.from), to: routeThen(one.to) } : one))
+const unswitched = currentRows.map((one) => {
+  if (one.kind !== "switched" || one.from === undefined || one.to === undefined) return one
+  const { why: _why, frees: _frees, said: _said, handed: _handed, ...then } = one
+  return { ...then, from: routeThen(one.from), to: routeThen(one.to) }
+})
 
 const beforeSwitches = { ...WIRE_SHAPES, "transcript-row": unswitched }
 
@@ -126,7 +130,7 @@ test("a phone on a prior wire is told its own mark in health only on the wire th
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "sje7txw3eu33e", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "5kj5ejd5knkqg", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {
@@ -429,12 +433,13 @@ test("a phone from before skipped questions reads a skip as the person's words s
   expect((then as { readonly data: { readonly answered: unknown } }).data.answered).toEqual(told.data.answered)
 })
 
-test("a phone from before the switch row named its models reads each switch without the shown names, in a transcript, fork history and live lines, and this wire keeps them", async () => {
+test("a phone from before the switch row was one structured row reads each switch as it did: no shown names, no reason, time or provider's words, and the hand-off note as its first caveat; this wire keeps them all", async () => {
   const route = (model: string | null, modelShown: string | null) => ({ program: "pi", credential: { kind: "own" }, model, modelShown, effort: null })
   const routeBefore = (model: string | null) => ({ program: "pi", credential: { kind: "own" }, model, effort: null })
-  const switched = (from: unknown, to: unknown) => ({ n: 1, at: "2026-12-13T09:00:00.000Z", row: { kind: "switched", from, to, caveats: ["pi is spent."] } })
-  const now = switched(route("anthropic/claude-opus-5-5", "Opus 5.5"), route(null, null))
-  const then = switched(routeBefore("anthropic/claude-opus-5-5"), routeBefore(null))
+  const note = "Moved from Claude Code to Pi. Pi gets this conversation's history with the next message."
+  const at = "2026-12-13T09:00:00.000Z"
+  const now = { n: 1, at, row: { kind: "switched", from: route("anthropic/claude-opus-5-5", "Opus 5.5"), to: route(null, null), why: "spent", frees: "2026-12-13T11:20:00.000Z", said: "You've hit your limit", handed: { history: "whole", note }, caveats: ["pi is spent."] } }
+  const then = { n: 1, at, row: { kind: "switched", from: routeBefore("anthropic/claude-opus-5-5"), to: routeBefore(null), caveats: [note, "pi is spent."] } }
   const page = { rows: [now], older: null, newer: null }
   const above = { kind: "read", starter: "t-1", name: "Fern", at: now.at, rows: [now], older: null }
   const live = [{ kind: "stand", epoch: "e-1", n: 0, page, open: [], queued: [] }, { kind: "change", n: 1, change: { kind: "row", row: now } }]

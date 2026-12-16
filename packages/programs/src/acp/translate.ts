@@ -84,7 +84,7 @@ const updated = (update: Fields, current: ItemKind | null, tools: ToolCalls): re
 const answered = (result: Fields): readonly ProgramEvent[] => {
   if (typeof result.stopReason !== "string") return []
   const usage = usageIn(fieldsOf(result.usage), "inputTokens", "outputTokens")
-  const refused: readonly ProgramEvent[] = result.stopReason === "refusal" ? [{ kind: "model-refused", refusal: { kind: "content-refused" } }] : []
+  const refused: readonly ProgramEvent[] = result.stopReason === "refusal" ? [{ kind: "model-refused", refusal: { kind: "content-refused" }, said: null }] : []
   return [...usage, ...refused, { kind: "turn-ended" }]
 }
 
@@ -178,7 +178,7 @@ export const following = (who: string, reader: Reader): Follow => {
       return ended([
         ...reader.held(),
         ...closing(false),
-        ...(refusal === null ? [] : [{ kind: "model-refused", refusal } as const]),
+        ...(refusal === null ? [] : [{ kind: "model-refused", refusal, said: why } as const]),
         { kind: "item-opened", item, what: { kind: "message" } },
         { kind: "text-delta", item, text: why },
         { kind: "item-closed", item, outcome: { kind: "failed", why } },

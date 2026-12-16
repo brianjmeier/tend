@@ -832,6 +832,32 @@ describe("a switch moves the conversation to another route between turns", () =>
     expect(await b.rows()).toEqual([{ kind: "person", words: "hello", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "agent", words: "on two", ended: { kind: "whole" } }])
   })
 
+  test("a hand-off made while it moves is folded into the switch row: no note of its own, the row says whether the new program gets the whole history or the handoff, in the note's own words; one that is not a move keeps its note", async () => {
+    const handed = async (why: HandOffWhy) => {
+      const b = bench(NONE, null)
+      const first = await b.open(b.program)
+      b.program.play([{ kind: "say", text: "on one" }])
+      await first.conversation.deliver(person("hello"))
+      await settle()
+      b.launching(async (tendy) => {
+        const counted = await launched(b.program)
+        b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES, ON_FAKE)
+        await b.kept.handOff(tendy, why, "/tend/runs/moved")
+        return null
+      })
+      await b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED, "afterToolCall")
+      await b.kept.of(BUILDER)!.switched({ from: ELSEWHERE, to: ELSEWHERE, why: "pinned", frees: null, said: null, caveats: ["Tend moved this conversation."] })
+      return (await b.rows()).filter((row) => row.kind === "note" || row.kind === "switched").map((row) => (row.kind === "switched" ? [row.handed, row.caveats] : row.kind))
+    }
+    const from = ProgramName.spelled("work-claude")
+    const to = ProgramName.spelled("fake")
+    expect(await Promise.all([handed({ kind: "moved", from, to }), handed({ kind: "written", from, to, words: "the plan" }), handed({ kind: "unreopened", on: to, why: "no conversation found" })])).toEqual([
+      [[{ history: "whole", note: "Moved from work-claude to fake. fake gets this conversation's history with the next message." }, ["Tend moved this conversation."]]],
+      [[{ history: "handoff", note: "Moved from work-claude to fake. fake gets the handoff work-claude wrote, not the whole history, with the next message." }, ["Tend moved this conversation."]]],
+      ["note", [null, ["Tend moved this conversation."]]],
+    ])
+  })
+
   test("a pick asked during a turn moves once the running tool call closes: the old run says nothing more, ends on its own, and the new run carries on before the words that waited", async () => {
     const { b, first, asked } = await switchable()
     b.holdCalls()
@@ -2078,13 +2104,13 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
     expect(states).toEqual([[{ kind: "working", verb: "compacting" }, true], [{ kind: "idle" }, true], [{ kind: "working", verb: "compacting" }, true], [{ kind: "idle" }, true]])
   })
 
-  test("a switch names the route it left and the route it took, as the person listed the program, its model and its effort, with its caveats", async () => {
+  test("a switch names the route it left and the route it took, as the person listed the program, its model and its effort, why it moved, when the route it left frees, what the provider said, and its caveats; with no hand-off the program keeps its own conversation", async () => {
     const b = bench(NONE, null)
     const { conversation } = await b.open(b.program)
     const from: Route = { program: ProgramName.spelled("pi"), credential: { kind: "own" }, model: "deepseek" as never, effort: "low" as never }
     const to: Route = { program: ProgramName.spelled("codex"), credential: { kind: "own" }, model: null, effort: null }
-    await conversation.switched(from, to, ["pi is spent."])
-    expect(await b.rows()).toEqual([{ kind: "switched", from: { program: "pi", credential: { kind: "own" }, model: "deepseek", modelShown: "deepseek", effort: "low" }, to: { program: "codex", credential: { kind: "own" }, model: null, modelShown: null, effort: null }, caveats: ["pi is spent."] } as never])
+    await conversation.switched({ from, to, why: "spent", frees: "2026-11-11T16:30:00.000Z", said: "You've hit your limit · resets 4:30pm", caveats: ["pi is spent."] })
+    expect(await b.rows()).toEqual([{ kind: "switched", from: { program: "pi", credential: { kind: "own" }, model: "deepseek", modelShown: "deepseek", effort: "low" }, to: { program: "codex", credential: { kind: "own" }, model: null, modelShown: null, effort: null }, why: "spent", frees: "2026-11-11T16:30:00.000Z", said: "You've hit your limit · resets 4:30pm", handed: null, caveats: ["pi is spent."] } as never])
   })
 
   test("a start over is a row of its own", async () => {

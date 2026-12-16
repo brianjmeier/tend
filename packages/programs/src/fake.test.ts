@@ -497,7 +497,7 @@ describe("the fake program's turns", () => {
     const opened = await launched(program, plan(hook()))
     await opened.running.deliver(prompt("Go."))
 
-    expect(await turn(opened)).toContainEqual({ kind: "model-refused", refusal })
+    expect(await turn(opened)).toContainEqual({ kind: "model-refused", refusal, said: null })
   })
 
   test("a turn tells the program's facts, a warning and a compaction with its summary as it is played", async () => {
@@ -576,7 +576,7 @@ describe("the fake turn events", () => {
       { kind: "resumable", token: "conversation-1" as ResumeToken },
       { kind: "stalled", silentForMs: 90_000 },
       { kind: "working" },
-      { kind: "model-refused", refusal: { kind: "rate-limited", resets: null }, on: { program: NAME, credential: { kind: "own" }, model: null, effort: null } },
+      { kind: "model-refused", refusal: { kind: "rate-limited", resets: null }, said: null, on: { program: NAME, credential: { kind: "own" }, model: null, effort: null } },
     ] as const
     for (const event of sent) turns.send(TENDY, event)
 

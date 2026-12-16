@@ -140,6 +140,16 @@ export const typedWhenUnsaid = <T>(codec: Decoder<T>, kept: (value: Record<strin
 
 export type TurnEdge = "opened" | "ended" | "stopped"
 
+export type SwitchWhy = "spent" | "spend-limit" | "rate-limited" | "overloaded" | "server-error" | "signed-out" | "content-refused" | "warned" | "returned" | "freed" | "pinned"
+
+export const SWITCH_WHYS: readonly SwitchWhy[] = ["spent", "spend-limit", "rate-limited", "overloaded", "server-error", "signed-out", "content-refused", "warned", "returned", "freed", "pinned"]
+
+export type SwitchHistory = "whole" | "handoff"
+
+export type Handed = { readonly history: SwitchHistory; readonly note: string }
+
+const handed = struct<Handed>({ history: words<SwitchHistory>(["whole", "handoff"]), note: text })
+
 export type TranscriptRow =
   | { readonly kind: "turn"; readonly edge: TurnEdge }
   | { readonly kind: "person"; readonly words: string; readonly id: SayId | null; readonly files: readonly FileFacts[]; readonly pointed: readonly string[]; readonly how: HowSaid }
@@ -151,7 +161,7 @@ export type TranscriptRow =
   | { readonly kind: "note"; readonly words: string; readonly detail: Json }
   | { readonly kind: "startedOver" }
   | { readonly kind: "wentBack"; readonly before: number }
-  | { readonly kind: "switched"; readonly from: RunsOn; readonly to: RunsOn; readonly caveats: readonly string[] }
+  | { readonly kind: "switched"; readonly from: RunsOn; readonly to: RunsOn; readonly why: SwitchWhy | null; readonly frees: At | null; readonly said: string | null; readonly handed: Handed | null; readonly caveats: readonly string[] }
   | { readonly kind: "compacted"; readonly summary: Summary }
 
 const rowKinds = union<TranscriptRow>({
@@ -165,7 +175,7 @@ const rowKinds = union<TranscriptRow>({
   note: { words: text, detail: json },
   startedOver: {},
   wentBack: { before: whole },
-  switched: { from: runsOn, to: runsOn, caveats: list(text) },
+  switched: { from: runsOn, to: runsOn, why: nullable(words(SWITCH_WHYS)), frees: nullable(at), said: nullable(text), handed: nullable(handed), caveats: list(text) },
   compacted: { summary },
 })
 
@@ -174,7 +184,9 @@ const calledWhenUnsaid = (codec: Decoder<TranscriptRow>): Decoder<TranscriptRow>
     codec.decode(isRecord(value) && value.kind === "tool" && !Object.hasOwn(value, "called") ? { ...value, called: { kind: "program", does: "other", title: typeof value.tool === "string" ? value.tool : "", gist: "" } } : value, where, refuse),
 })
 
-export const transcriptRow: Decoder<TranscriptRow> = kindFilledSince("person", { pointed: [] }, calledWhenUnsaid(typedWhenUnsaid(rowKinds, (value) => value.kind === "person")))
+const BEFORE_WHY: Readonly<Record<string, null>> = { why: null, frees: null, said: null, handed: null }
+
+export const transcriptRow: Decoder<TranscriptRow> = kindFilledSince("switched", BEFORE_WHY, kindFilledSince("person", { pointed: [] }, calledWhenUnsaid(typedWhenUnsaid(rowKinds, (value) => value.kind === "person"))))
 
 export type Cursor = { readonly kind: "before"; readonly row: number } | { readonly kind: "after"; readonly row: number }
 
