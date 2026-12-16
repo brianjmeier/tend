@@ -228,7 +228,11 @@ impl<B: Backend> State<B> {
                 None
             }
             (Err(message), _) => {
+                let version = self.view.version.take();
                 self.discard(message);
+                if self.asked == Asked::Person {
+                    self.view.version = version;
+                }
                 None
             }
         }

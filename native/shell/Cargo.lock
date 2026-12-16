@@ -4362,6 +4362,7 @@ dependencies = [
  "hyper-util",
  "libc",
  "minisign",
+ "reqwest",
  "semver",
  "serde",
  "serde_json",
