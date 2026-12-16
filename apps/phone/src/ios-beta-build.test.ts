@@ -8,6 +8,7 @@ import { buildForTestFlight, profileRefusals, type BetaAsked, type BetaWorld, ty
 const REPO = "/checkout"
 const NODE = "/usr/local/bin/node"
 const XCODEGEN = "/opt/homebrew/bin/xcodegen"
+const XCODEBUILD = "/usr/bin/xcodebuild"
 const PLUTIL = "/usr/bin/plutil"
 const CODESIGN = "/usr/bin/codesign"
 const UNZIP = "/usr/bin/unzip"
@@ -15,13 +16,16 @@ const SECURITY = "/usr/bin/security"
 const SHELL = `${REPO}/native/shell`
 const CLI = `${REPO}/node_modules/@tauri-apps/cli/tauri.js`
 const GENERATED = `${SHELL}/gen/apple`
-const EXPORTED = `${GENERATED}/build/arm64/Tend.ipa`
+const EXPORT_DIR = `${GENERATED}/build/testflight`
+const EXPORTED = `${EXPORT_DIR}/Tend.ipa`
+const OPTIONS = `${GENERATED}/build/ExportOptions.plist`
+const ARCHIVE = `${GENERATED}/build/tend-window_iOS.xcarchive`
 const IPA = `${REPO}/.cache/tend/phone/ios/Tend.ipa`
 const UNPACKED = `${REPO}/.cache/phone/ipa`
 const APP = `${UNPACKED}/Payload/Tend.app`
 const TEAM = "ABCDE12345"
 const PROFILE = "Tend App Store"
-const ASKED: BetaAsked = { repo: REPO, build: "42", node: NODE, xcodegen: XCODEGEN, plutil: PLUTIL, codesign: CODESIGN, unzip: UNZIP, security: SECURITY }
+const ASKED: BetaAsked = { repo: REPO, build: "42", node: NODE, xcodegen: XCODEGEN, xcodebuild: XCODEBUILD, plutil: PLUTIL, codesign: CODESIGN, unzip: UNZIP, security: SECURITY }
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/runner"], ["USER", "runner"], ["APPLE_DEVELOPMENT_TEAM", TEAM], ["APPLE_PROVISIONING_PROFILE", PROFILE], ["IOS_CERTIFICATE_PASSWORD", "never handed on"]] as const
 const CONF = { name: "Tend", identifier: "dev.tend.window" }
 
@@ -163,6 +167,14 @@ const benched = async (setup: Setup): Promise<Bench> => {
         return said("", 0, "")
       }
       if (cmd.program === SECURITY) return said(profileText(cmd.args.at(-1)!), 0, "")
+      if (cmd.program === PLUTIL && second === "xml1") {
+        await write(OPTIONS, new TextDecoder().decode(cmd.stdin))
+        return said("", 0, "")
+      }
+      if (cmd.program === XCODEBUILD) {
+        if (setup.exports) await write(EXPORTED, "the new ipa")
+        return said("", 0, "")
+      }
       if (cmd.program === PLUTIL && cmd.args.at(-1) === "-") return plutilOnProfile(setup, cmd.args, cmd.stdin)
       if (cmd.program === PLUTIL) return said(JSON.stringify(setup.info), 0, "")
       if (cmd.program === CODESIGN && first === "--verify") return setup.verifies ? said("", 0, "") : said("", 1, `${APP}: a sealed resource is missing or invalid`)
@@ -177,7 +189,7 @@ const benched = async (setup: Setup): Promise<Bench> => {
         await write(`${REPO}/.cache/phone/icons/ios/AppIcon-60x60@3x.png`, "Tendy at 180")
         return said("", 0, "")
       }
-      if (setup.exports) await write(EXPORTED, "the new ipa")
+      await bench.files.createDirAll(ARCHIVE)
       return said("Finished 1 iOS Bundle", 0, "")
     },
   }
@@ -200,7 +212,9 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
       [NODE, CLI, "ios", "init", "--ci"],
       [NODE, CLI, "icon", `${SHELL}/icons/phone.json`, "--output", `${REPO}/.cache/phone/icons`],
       [XCODEGEN, "generate", "--spec", "project.yml"],
-      [NODE, CLI, "ios", "build", "--target", "aarch64", "--export-method", "app-store-connect", "--config", overlay, "--ci"],
+      [NODE, CLI, "ios", "build", "--target", "aarch64", "--archive-only", "--config", overlay, "--ci"],
+      [PLUTIL, "-convert", "xml1", "-o", OPTIONS, "-"],
+      [XCODEBUILD, "-exportArchive", "-archivePath", ARCHIVE, "-exportOptionsPlist", OPTIONS, "-exportPath", EXPORT_DIR],
       [UNZIP, "-q", EXPORTED, "-d", UNPACKED],
       [CODESIGN, "--verify", "--deep", "--strict", APP],
       [PLUTIL, "-convert", "json", "-o", "-", `${APP}/Info.plist`],
@@ -216,6 +230,11 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
     ])
     for (const cmd of ran.slice(-7)) expect(new TextDecoder().decode(cmd.stdin)).toBe("<plist>the profile</plist>")
     expect(ran.find((cmd) => cmd.program === XCODEGEN)!.cwd).toBe(GENERATED)
+    expect(JSON.parse(await textAt(bench, OPTIONS))).toEqual({
+      method: "app-store-connect", destination: "export", teamID: TEAM, signingStyle: "manual",
+      signingCertificate: "Apple Distribution", manageAppVersionAndBuildNumber: false,
+      provisioningProfiles: { "dev.tend.window": PROFILE },
+    })
     expect(await textAt(bench, IPA)).toBe("the new ipa")
     expect(await bench.files.kind(EXPORTED)).toEqual({ kind: "missing" })
   })
@@ -259,6 +278,9 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
     expect(await buildForTestFlight(world, ASKED)).toEqual({ kind: "built", ipa: IPA })
     const spec = JSON.parse(await textAt(bench, `${GENERATED}/surfaces.yml`))
     expect(spec.targets.tend_iOS.entitlements.properties["aps-environment"]).toBe("production")
+    expect(JSON.parse(await textAt(bench, OPTIONS)).provisioningProfiles).toEqual({
+      "dev.tend.window": PROFILE, "dev.tend.window.widget": WIDGET_PROFILE, "dev.tend.window.share": SHARE_PROFILE,
+    })
     expect(spec.targets.TendWidget.settings.base["PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]"]).toBe(WIDGET_PROFILE)
     expect(spec.targets.TendShare.settings.base["PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]"]).toBe(SHARE_PROFILE)
     expect(spec.targets.TendWidget.info.properties).toMatchObject({ CFBundleShortVersionString: VERSION_PIN, CFBundleVersion: "42" })
@@ -313,7 +335,7 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
     const { bench, world } = await benched({ ...SETUP, exports: false })
     await bench.files.writeAtomic(IPA, encoded("an older ipa"))
     await bench.files.writeAtomic(EXPORTED, encoded("an older export"))
-    expect(refusedWith(await buildForTestFlight(world, ASKED))).toBe(`Tauri exported no IPA at ${EXPORTED}.`)
+    expect(refusedWith(await buildForTestFlight(world, ASKED))).toBe(`Expected one exported IPA under ${EXPORT_DIR}.`)
     expect(await bench.files.kind(IPA)).toEqual({ kind: "missing" })
   })
 
@@ -348,7 +370,7 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
   test("reads a profile holding dates and certificate data, which plutil cannot turn into JSON whole, one needed key at a time", async () => {
     const { ran, world } = await benched(SETUP)
     expect(await buildForTestFlight(world, ASKED)).toEqual({ kind: "built", ipa: IPA })
-    expect(ran.filter((cmd) => cmd.program === PLUTIL && cmd.args.at(-1) === "-").map((cmd) => cmd.args[0])).toEqual(Array(7).fill("-extract"))
+    expect(ran.filter((cmd) => cmd.program === PLUTIL && new TextDecoder().decode(cmd.stdin) === "<plist>the profile</plist>").map((cmd) => cmd.args[0])).toEqual(Array(7).fill("-extract"))
   })
 
   test("refuses, and keeps no IPA, when plutil cannot read a key for any reason but its absence", async () => {

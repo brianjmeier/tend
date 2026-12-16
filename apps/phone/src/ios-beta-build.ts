@@ -12,6 +12,7 @@ export type BetaAsked = AppTools & {
   readonly build: string
   readonly node: string | null
   readonly xcodegen: string | null
+  readonly xcodebuild: string
   readonly unzip: string
   readonly security: string
 }
@@ -26,7 +27,7 @@ const UNPACKED = ".cache/phone/ipa"
 
 const DEVICE_TARGET = "aarch64"
 
-const DEVICE_BUILD = `${GENERATED}/build/arm64`
+const DEVICE_BUILD = `${GENERATED}/build`
 
 const EXPORT_METHOD = "app-store-connect"
 
@@ -185,8 +186,11 @@ export const buildForTestFlight = async (world: BetaWorld, asked: BetaAsked): Pr
   if (prepared.kind === "refused") return prepared
   const { conf, env, run } = prepared
   const tool = (program: string, args: readonly string[], cwd: string, stdin: Uint8Array) => processes.run({ program, args, cwd, env, stdin }, null)
-  const exported = `${repo}/${DEVICE_BUILD}/${conf.name}.ipa`
-  await files.remove(exported)
+  const archive = `${repo}/${DEVICE_BUILD}/tend-window_iOS.xcarchive`
+  const options = `${repo}/${DEVICE_BUILD}/ExportOptions.plist`
+  const folder = `${repo}/${DEVICE_BUILD}/testflight`
+  await files.remove(archive)
+  await files.remove(folder)
   const project = `${repo}/${GENERATED}/project.yml`
   const signed = signedProject(new TextDecoder().decode(await files.read(project)), team, profile)
   if (signed === null) return refused(`${project} has no DEVELOPMENT_TEAM line for ${team} to sign beside: the Tauri template moved, and apps/phone/src/ios-beta-build.ts must follow it.`)
@@ -194,9 +198,27 @@ export const buildForTestFlight = async (world: BetaWorld, asked: BetaAsked): Pr
   const generated = await regenerated(world, xcodegen, repo, env)
   if (!succeeded(generated)) return refused(`The signed Xcode project was not made: ${outputWords(generated)}`)
   const release = JSON.stringify({ version: VERSION_PIN, bundle: { iOS: { bundleVersion: build } } })
-  const built = await run(["ios", "build", "--target", DEVICE_TARGET, "--export-method", EXPORT_METHOD, "--config", release, "--ci"])
+  const built = await run(["ios", "build", "--target", DEVICE_TARGET, "--archive-only", "--config", release, "--ci"])
   if (!succeeded(built)) return refused(`The app did not build for TestFlight: ${outputWords(built)}`)
-  if ((await files.kind(exported)).kind !== "file") return refused(`Tauri exported no IPA at ${exported}.`)
+  // Xcode signs every executable again at export. Tauri's default export only maps the app.
+  const provisioningProfiles: Record<string, string> = { [conf.identifier]: profile }
+  if (surfaces.kind === "on" && surfaces.signing.kind === "profiles") {
+    const ids = surfaceIds(conf.identifier)
+    provisioningProfiles[ids.widget] = surfaces.signing.widget
+    provisioningProfiles[ids.share] = surfaces.signing.share
+  }
+  const settings = {
+    method: EXPORT_METHOD, destination: "export", teamID: team, signingStyle: "manual",
+    signingCertificate: DISTRIBUTION, manageAppVersionAndBuildNumber: false, provisioningProfiles,
+  }
+  const plist = await tool(asked.plutil, ["-convert", "xml1", "-o", options, "-"], repo, new TextEncoder().encode(JSON.stringify(settings)))
+  if (!succeeded(plist)) return refused(`Could not write the TestFlight export settings: ${outputWords(plist)}`)
+  await files.createDirAll(folder)
+  const result = await tool(asked.xcodebuild, ["-exportArchive", "-archivePath", archive, "-exportOptionsPlist", options, "-exportPath", folder], repo, new Uint8Array())
+  if (!succeeded(result)) return refused(`Xcode could not export the TestFlight archive: ${outputWords(result)}`)
+  const exports = (await files.list(folder)).filter(path => path.endsWith(".ipa"))
+  const [exported] = exports
+  if (exports.length !== 1 || !exported || (await files.kind(exported)).kind !== "file") return refused(`Expected one exported IPA under ${folder}.`)
   const opened = await tool(asked.unzip, ["-q", exported, "-d", unpacked], repo, new Uint8Array())
   if (!succeeded(opened)) return refused(`${exported} could not be opened: ${outputWords(opened)}`)
   const app = `${unpacked}/Payload/${conf.name}.app`

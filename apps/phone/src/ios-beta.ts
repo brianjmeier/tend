@@ -15,6 +15,7 @@ const built = await buildForTestFlight(realWorld(), {
   build: args[0]!,
   node: Bun.which("node"),
   xcodegen: Bun.which("xcodegen"),
+  xcodebuild: "/usr/bin/xcodebuild",
   plutil: "/usr/bin/plutil",
   codesign: "/usr/bin/codesign",
   unzip: "/usr/bin/unzip",
