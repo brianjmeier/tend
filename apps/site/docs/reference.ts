@@ -52,6 +52,7 @@ export const reference = async (registry: Registry) => {
     "> Skills and glossary shipped with Tend. A garden can add its own toolkits.",
     "",
     "- [Role assignments, skill paths and garden.about definitions](library.json)",
+    "- [Every docs page in reading order](docs/ai.html#pages)",
     ...skills.map(s => `- [${s.owner} / ${s.name}](${s.path}) — ${s.description}`),
     "",
   ].join("\n"))
@@ -75,7 +76,7 @@ export const reference = async (registry: Registry) => {
       <details><summary>Read instructions</summary><pre>${escape(files.get(s.path)!)}</pre></details>
     </article>`
   })
-  await render("index.html", "<!-- skills -->", cards.join("\n"))
+  await render("ai.html", "<!-- skills -->", cards.join("\n"))
   await render("words.html", "<!-- words -->", WORDS.map(({ word, says }) =>
     `<dt id="${slug(word)}">${escape(word)}</dt><dd>${marked(says)}</dd>`
   ).join("\n"))

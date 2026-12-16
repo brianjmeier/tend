@@ -1,4 +1,5 @@
 import { beforeAll, expect, test } from "bun:test"
+import { readdir } from "node:fs/promises"
 import { Window } from "happy-dom"
 import { roleHeld } from "../../../packages/tend/src/holding"
 import { WORDS } from "../../../toolkits/garden/words"
@@ -27,7 +28,7 @@ test("the glossary and machine-readable reference give the full answer to every 
 
 test("each role links to the same skill files it receives, with separate role instructions and shared toolkit skills", () => {
   const library = JSON.parse(files.get("library.json")!)
-  const index = page("index")
+  const index = page("ai")
   for (const { id } of registry.roles()) {
     const held = roleHeld(registry, id)
     expect(library.roles[id].map((path: string) => files.get(path))).toEqual(held.skills.map(skill => skill.body))
@@ -54,4 +55,22 @@ test("the deploy copies every file the front page asks for", async () => {
   const asked = [...page.matchAll(/(?:href|src)="([^"]+)"|url\("([^"]+)"\)/g)].map((found) => found[1] ?? found[2]!)
   const tops = new Set(asked.filter((target) => !/^(?:https?:|#)/.test(target)).map((target) => target.split(/[/#]/)[0]!))
   expect([...tops].filter((top) => top !== "docs" && !COPIED.includes(top))).toEqual([])
+})
+
+test("the AI door lists every docs page once, and every stop on the human map opens a real page and heading", async () => {
+  const docs = new URL("./", import.meta.url)
+  const pages = (await readdir(docs)).filter(name => name.endsWith(".html") && !["index.html", "ai.html", "humans.html"].includes(name))
+  const listed = [...page("ai").querySelectorAll("ol.plain-list a")].map(link => link.getAttribute("href"))
+  expect(listed.toSorted()).toEqual(pages.toSorted())
+  const map = await Bun.file(new URL("humans.html", docs)).text()
+  const human = new browser.DOMParser().parseFromString(map, "text/html")
+  const stops = [...human.querySelectorAll(".node h3 a")].map(link => link.getAttribute("href")!)
+  expect(stops.length).toBeGreaterThan(10)
+  for (const stop of stops) {
+    const [file, heading] = stop.split("#")
+    const html = await Bun.file(new URL(file!, docs)).text()
+    if (heading !== undefined) expect(html).toContain(`id="${heading}"`)
+  }
+  for (const ref of human.querySelectorAll(".ref")) expect(human.getElementById(ref.getAttribute("href")!.slice(1))).not.toBeNull()
+  for (const link of human.querySelectorAll(".link")) expect(link.getAttribute("aria-hidden")).toBe("true")
 })
