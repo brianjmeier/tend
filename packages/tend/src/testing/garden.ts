@@ -110,6 +110,12 @@ import {
   isRecord,
   type WordsFound,
   type WordDetail,
+  askFactWords,
+  NO_NOTE_FACTS,
+  resolvedNoteFacts,
+  type NoteFact,
+  type NoteFacts,
+  type Observed,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
 import { branchRef, FROM_UNKNOWN, parseBranch, parseCommitId, parseMachineId, stampOf, TIP, type Branch, type BuiltFrom, type CommitId, type MachineId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
@@ -1349,6 +1355,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     describe: describeOn,
     exportBoard: async () => refused("unreachable", "The test garden has no board renderer."),
     described: (tendy) => gardenShows(tendy),
+    noteFacts: (tendy) => noteFactsOf(tendy),
     erase: (tendy, card) => erasedBy(tendy, card, { kind: "tendy", tendy }),
     place: placedOn,
     propose: async (_tend, by, edit) => {
@@ -1598,6 +1605,19 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const entry = entryOf(tendy)
     const template = templateOf(code, startedFrom(code, entry.role, startsOf(entry, startsOver(tendy))))
     return template === null ? NOT_DESCRIBED : { kind: "described", text: template, kit: describer.kit }
+  }
+
+  const noteFactsOf = (tendy: TendyId): NoteFacts => {
+    const declared = describer.factsIn(keptText(gardenShows(tendy)))
+    if (declared.kind === "refused") return NO_NOTE_FACTS
+    const observe = (fact: NoteFact): Observed => {
+      const source = fact.source
+      if (source.kind === "source") return { kind: "unavailable", why: "the test garden reads no sources for notes" }
+      const asked = kept.asks.find((one) => one.id === source.ask && one.from === tendy)
+      if (asked === undefined) return { kind: "unavailable", why: `no ask ${source.ask} is kept here` }
+      return { kind: "now", value: askFactWords(openAsks.has(asked.id) ? "open" : "answered"), at: null }
+    }
+    return resolvedNoteFacts(declared.facts, declared.cited, {}, observe)
   }
 
   const pressDescribed = async ({ tendy, ...pressing }: GardenPress): Promise<Answer> => {

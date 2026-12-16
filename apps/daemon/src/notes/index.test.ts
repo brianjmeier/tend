@@ -41,6 +41,7 @@ const bench = async (): Promise<Bench> => {
   const asks = new Map<string, AskHeld>()
   let reads = 0
   const made = notes({
+    clock: { now: () => Date.parse(AT) },
     describer: KIT_DESCRIBER,
     writer,
     described: (tendy) => shown.get(tendy) ?? { kind: "none" },
@@ -53,6 +54,7 @@ const bench = async (): Promise<Bench> => {
     },
     ask: (id) => asks.get(id) ?? null,
     published: (name) => name.startsWith("shop."),
+    touched: () => {},
   })
   return {
     notes: made,
@@ -153,11 +155,27 @@ describe("authored words on a note", () => {
     expect([after, on.notes.facts(FERN).cited[0]?.cited.kind]).toEqual(["stale", "current"])
   })
 
-  test("words written before a cited value was read are not checked, and a later read does not certify them", async () => {
+  test("words written before a cited value was first read take that first read as what they were written against, when it comes within minutes", async () => {
     const on = await bench()
     on.asks.set("ask-7", { from: FERN, state: "open" })
     await on.write(FERN, plan())
-    releaseIs(on, "open")
+    const before = on.notes.facts(FERN).cited[0]?.cited
+    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), { kind: "read", value: { state: "open" }, at: "2026-12-16T10:01:00.000Z" })
+    await on.notes.adopt()
+    const adopted = on.notes.facts(FERN).cited[0]?.cited
+    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), { kind: "read", value: { state: "closed" }, at: "2026-12-16T10:02:00.000Z" })
+    await on.notes.adopt()
+    expect([before, adopted, on.notes.facts(FERN).cited[0]?.cited.kind]).toEqual([{ kind: "unverified", unread: ["Release"] }, { kind: "current" }, "stale"])
+  })
+
+  test("a first read that comes long after the words were written never certifies them", async () => {
+    const on = await bench()
+    on.asks.set("ask-7", { from: FERN, state: "open" })
+    await on.write(FERN, plan())
+    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), { kind: "read", value: { state: "open" }, at: "2026-12-16T11:00:00.000Z" })
+    await on.notes.adopt()
+    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), { kind: "read", value: { state: "open" }, at: "2026-12-16T11:01:00.000Z" })
+    await on.notes.adopt()
     expect(on.notes.facts(FERN).cited[0]?.cited).toEqual({ kind: "unverified", unread: ["Release"] })
   })
 

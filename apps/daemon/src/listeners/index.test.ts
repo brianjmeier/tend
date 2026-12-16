@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { BuildId, GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Automations, type Hand, type Json, type RoleInfo, type SourceBinding } from "../../../../packages/protocol/src/index"
+import { BuildId, GARDENER, NOT_DESCRIBED, NO_NOTE_FACTS, RoleId, TendyId, ToolkitId, type Automations, type Hand, type Json, type RoleInfo, type SourceBinding } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
@@ -250,6 +250,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     place: async () => refused("unreachable", "no card is placed in this test"),
     exportBoard: async () => refused("unreachable", "no board renderer in this test"),
     described: () => NOT_DESCRIBED,
+    noteFacts: () => NO_NOTE_FACTS,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     sources: () => [],
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),

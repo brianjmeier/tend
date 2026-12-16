@@ -2,7 +2,7 @@ import { actsFor } from "../../../../packages/tend/src/ports"
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { BuildId, GARDENER, NOT_DESCRIBED, ProgramName, RoleId, TendyId, ToolkitId, type Answer, type Picked, type Json, type ReportedGroup, isRecord } from "../../../../packages/protocol/src/index"
+import { BuildId, GARDENER, NOT_DESCRIBED, NO_NOTE_FACTS, ProgramName, RoleId, TendyId, ToolkitId, type Answer, type Picked, type Json, type ReportedGroup, isRecord } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
@@ -132,6 +132,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     place: async () => refused("unreachable", "no card is placed in this test"),
     exportBoard: async () => refused("unreachable", "no board renderer in this test"),
     described: () => NOT_DESCRIBED,
+    noteFacts: () => NO_NOTE_FACTS,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     sources: () => [],
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),

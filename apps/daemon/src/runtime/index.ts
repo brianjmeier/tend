@@ -1,4 +1,4 @@
-import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, readingAt, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, readingAt, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type NoteFacts, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
@@ -136,6 +136,7 @@ export type RuntimeOptions = {
   readonly place: (tendy: TendyId, place: CardPlace) => Promise<Answer>
   readonly exportBoard: Host["exportBoard"]
   readonly described: (tendy: TendyId) => Described
+  readonly noteFacts: (tendy: TendyId) => NoteFacts
   readonly board: (tendy: TendyId) => BoardRead
   readonly sources: () => readonly PublishedSource[]
   readonly code: () => Promise<CodeHere>
@@ -240,7 +241,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, fate, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, assign, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks, settled, troubleOpen } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, fate, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, assign, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks, settled, troubleOpen, noteFacts } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -557,6 +558,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     erase: (tendy, card) => erase(tendy, card, { kind: "tendy", tendy }),
     place,
     described,
+    noteFacts,
     comment: (by, letter) => comments.deliver(by, letter, `tool-${world.ids.mint()}`),
     reply: comments.reply,
     resolve: comments.resolve,

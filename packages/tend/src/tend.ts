@@ -41,6 +41,8 @@ import {
   type CardPlace,
   type PlacedCard,
   type Pressed,
+  factWords,
+  type NoteFacts,
 } from "../../protocol/src/index"
 import { inReach, reaches, rulingOf, tendiesNamed, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type BuiltFrom, type MachineId, type Push, type ReadingAt, type RefName, type Timers, type World } from "../../world/src/index"
@@ -296,6 +298,7 @@ export type Host = {
   place(tendy: TendyId, place: CardPlace): Promise<Answer>
   exportBoard(tendy: TendyId, format: BoardFormat, elements: readonly string[] | null, signal: AbortSignal): Promise<Answer>
   described(tendy: TendyId): Described
+  noteFacts(tendy: TendyId): NoteFacts
   comment(by: Hand, letter: Letter): Promise<Answer>
   reply(by: Hand, thread: ThreadId, body: string): Promise<Answer>
   resolve(by: Hand, thread: ThreadId, resolved: boolean): Promise<Answer>
@@ -455,7 +458,13 @@ export const DESCRIBED_BY_ITS_TENDY = "a garden's description is written and rea
 
 export const NO_DESCRIPTION = "your garden has no description yet: write one with board.describe"
 
-const descriptionAnswer = (described: Described): Answer => (described.kind === "described" ? doneAll({ description: described.text, kit: described.kit }) : done("none", NO_DESCRIPTION))
+export const LIVE_FACTS = "Tend reads each Fact from its source and redraws it with no turn of yours, so you never poll, redraw or forward it; a passage that may be stale keeps your words until you rewrite its note"
+
+const descriptionAnswer = (described: Described, facts: () => NoteFacts): Answer => {
+  if (described.kind === "none") return done("none", NO_DESCRIPTION)
+  const live = factWords(facts())
+  return doneAll({ description: described.text, kit: described.kit, ...(live.length === 0 ? {} : { live: [...live], maintains: LIVE_FACTS }) })
+}
 
 export const PROPOSED_BY_ITS_TENDY = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a toolkit's own hand propose none"
 
@@ -625,7 +634,7 @@ export const openTend = (opening: Opening): Opened => {
     exportBoard: (format, elements) => byItsOwn("Only a Tendy can export its own board.", (by) => act(() => host.exportBoard(by, format, elements, tend.signal))),
     description: () => {
       const by = itsTendy()
-      return by === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(by))
+      return by === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(by), () => host.noteFacts(by))
     },
     comment: (to, about, body) => {
       const read = decodeWith(letterCodec, { kind: "comments", to, comments: [{ about, body }] })
