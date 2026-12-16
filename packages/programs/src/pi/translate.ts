@@ -2,7 +2,7 @@ import type { Fact, Json } from "../../../protocol/src/index"
 import { costFact, tokensOf, wholePercent } from "../facts"
 import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { LAST_REPLY_KEY, pacedBy } from "./pace"
-import { codeCalls, itemOf, itemRef, servedTitle, shownCall, usageIn, type CallTable, type ItemKind, type ItemOutcome, type ItemRef, type MadeCall, type ModelRefusal, type ProgramEvent } from "../index"
+import { codeCalls, itemOf, itemRef, shownCall, usageIn, type CallTable, type ItemKind, type ItemOutcome, type ItemRef, type MadeCall, type ModelRefusal, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
 import { spentBy, type SpentSign, type SpentSigns } from "../spent"
 import { pairOf, pairsIn, unnumbered } from "../edits"
@@ -282,7 +282,7 @@ export const following = (spent: SpentSigns): Follow => {
     const parent = textOf(frame.parentToolCallId)
     const name = textOf(frame.toolName)
     if (parent === null || name === null) return []
-    const calls = [...(inner.get(parent) ?? []), { tool: servedTitle(name), given: (frame.args ?? null) as Json }]
+    const calls = [...(inner.get(parent) ?? []), { tool: name, given: (frame.args ?? null) as Json }]
     inner.set(parent, calls)
     return [{ kind: "inner-calls", item: itemRef(parent), calls, from: "ran" }]
   }

@@ -4,7 +4,7 @@ import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from
 import { NO_SIGNS } from "../../../packages/programs/src/spent"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type Chosen, type Here as ProgramsHere, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
-import { programToolsRefusal } from "../../../packages/programs/src/index"
+import { programToolsRefusal, servedOf, servedTitle, TEND_SERVED } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { knownBySources, publishedSources } from "../../../packages/tend/src/starts"
@@ -210,11 +210,12 @@ const MADE_HERE = "tend-daemon-folder"
 
 export const callOf =
   (registry: () => Pick<Registry, "toolkits">): ((programTool: string) => string) =>
-  (programTool) =>
-    registry()
-      .toolkits()
-      .flatMap(callsOf)
-      .find((call) => programTool === mcpName(call) || programTool.endsWith(`__${mcpName(call)}`)) ?? programTool
+  (programTool) => {
+    const served = servedOf(programTool)
+    const spelled = served === null ? programTool : served.server === TEND_SERVED ? served.tool : null
+    const call = spelled === null ? undefined : registry().toolkits().flatMap(callsOf).find((one) => spelled === one || spelled === mcpName(one))
+    return call ?? servedTitle(programTool)
+  }
 
 type Read = { readonly kind: "gated"; readonly gated: Gated } | { readonly kind: "refused"; readonly answer: GateAnswer }
 

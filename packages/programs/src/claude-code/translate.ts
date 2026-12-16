@@ -8,7 +8,7 @@ import { contextFact, costFact, modelFact } from "../facts"
 import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { ASK_USER_QUESTION } from "./asks"
 import { CALLS } from "./hook"
-import { WindowName, callsInCode, codeCalls, itemOf, itemRef, servedTitle, shownCall, providerReason, resumeToken, usageIn, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
+import { WindowName, callsInCode, codeCalls, itemOf, itemRef, shownCall, providerReason, resumeToken, usageIn, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
 const AGENTS: readonly string[] = ["Task", "Agent"]
 
@@ -90,7 +90,7 @@ const reportedCalls = (item: ItemRef, output: string): readonly ProgramEvent[] =
     const counted = COUNTED.exec(one)
     return counted === null ? [one] : Array.from({ length: Number(counted[2]) }, () => counted[1]!)
   })
-  return [{ kind: "inner-calls", item, calls: calls.map((tool) => ({ tool: servedTitle(tool), given: null })), from: "ran" }]
+  return [{ kind: "inner-calls", item, calls: calls.map((tool) => ({ tool, given: null })), from: "ran" }]
 }
 
 const hunkOf = (hunk: unknown): string | null => {

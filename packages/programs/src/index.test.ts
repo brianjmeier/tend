@@ -12,6 +12,8 @@ import {
   shownCall,
   renderGuidance,
   sameRoute,
+  servedOf,
+  servedTitle,
   sharedTakes,
   type CallTable,
   type Route,
@@ -109,10 +111,28 @@ describe("a program's own calls", () => {
     expect(callsInCode("return 1")).toEqual([])
   })
 
+  test("a served tool is named by its server, Tend's own server as Tend under any launch's name, then the tool", () => {
+    expect(["mcp__tend_c760616877896d14__garden.peers", "mcp__tend_00__pr_reply", "mcp__tend__shelf_put", "tend_0011.pr_reply", "tend.shelf_put", "mcp__github__get_issue", "mcp__codemode__run", "mcp__plugin_slack_slack__send"].map(servedTitle)).toEqual([
+      "Tend · garden.peers",
+      "Tend · pr_reply",
+      "Tend · shelf_put",
+      "Tend · pr_reply",
+      "Tend · shelf_put",
+      "github · get_issue",
+      "codemode · run",
+      "plugin_slack_slack · send",
+    ])
+  })
+
+  test("a tool no server serves is named as it came", () => {
+    expect(["Read", "garden.peers", "messages_mail", "tender.put", "github/create_issue"].map(servedOf)).toEqual([null, null, null, null, null])
+    expect(servedTitle("garden.peers")).toBe("garden.peers")
+  })
+
   test("a call in a program's code names an MCP server and tool, and is given only the words written in its own braces", () => {
     const code = 'await tool("mcp__github__get_issue", { repo: "acme/web", number: 42 })\nawait tools.messages_mail({ to: "Fern", body: note }); await tools.pr_reply({ body: "LGTM" })'
     expect(callsInCode(code)).toEqual([
-      { tool: "github · get_issue", given: { repo: "acme/web" } },
+      { tool: "mcp__github__get_issue", given: { repo: "acme/web" } },
       { tool: "messages_mail", given: { to: "Fern" } },
       { tool: "pr_reply", given: { body: "LGTM" } },
     ])
