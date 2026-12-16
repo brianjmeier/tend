@@ -961,7 +961,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
 describe("a Tendy leaves a result and a listener another Tendy wrote reads it, through the daemon's socket", () => {
   const MINUTE_MS = 60_000
   const LOOK_EVERY_MS = 90_000
-  const PICKS = `"shelf.put", "tendy.listen", "messages.mail"]`
+  const PICKS = `"shelf.put", "tendy.listen", "tendy.listeners", "messages.mail"]`
   const CHASE = "Your turn ended with no result: leave one with garden.leaveResult."
   const CAME_BACK = "The review came back"
 
@@ -1147,18 +1147,20 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     expect([woke.length, toParent.length]).toEqual([1, 1])
   })
 
-  test("an authored listener cannot excuse a child ending a turn without a result", async () => {
+  test("an authored listener that is looking cannot excuse a child ending a turn without a result: it is reminded once, then its starter is told", async () => {
     const daemon = await openedOn(await resultCode(), await scratch(), manualClock(FAKE_START), sourcesCounted())
     try {
       const parent = await startUnder(daemon, "builder", await homeOf(daemon))
       const name = (await linesOf(daemon)).find((one) => one.id === parent)!.name
       daemon.program.play([{ kind: "call", tool: "tendy_listen" }, { kind: "say", text: "I will look later." }])
-      const child = await startChild(daemon, tendyToken(daemon, 0), parent, "Shelf reader")
+      const child = await startChild(daemon, tendyToken(daemon, 0), parent, "Spruce")
       const reminded = await deliveredWith(daemon, idleReminder([], name))
-      const told = await deliveredWith(daemon, idleTwiceWords("Shelf reader"))
+      const listening = await tool(daemon, tendyToken(daemon, 1), "tendy.listeners", {})
+      const told = await deliveredWith(daemon, idleTwiceWords("Spruce"))
       const rows = await rowsOf(daemon, child)
+      const looks = listening.kind === "done" ? (listening.done.listeners as readonly { readonly next: string | null }[]).map((one) => one.next !== null) : JSON.stringify(listening)
       expect(rows.some((row) => row.kind === "tool" && row.tool === "tendy.listen" && row.outcome.kind === "done")).toBe(true)
-      expect([reminded.length, told.length, (await lettersTo(daemon, child, idleReminder([], name))).length]).toEqual([1, 1, 1])
+      expect([looks, reminded.length, told.length, (await lettersTo(daemon, child, idleReminder([], name))).length]).toEqual([[true], 1, 1, 1])
     } finally {
       await daemon.stop()
     }
