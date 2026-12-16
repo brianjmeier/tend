@@ -74,6 +74,7 @@ test("credentials are scoped to protected jobs, signing and final promotion are 
     expect(lineage(name)).toContain("ready")
   }
   expect(jobs.sign?.environment).toBe("release")
+  expect(jobs.sign?.["runs-on"]).toBe("macos-26")
   expect(jobs.mobile?.if).toContain("github.event_name == 'workflow_run'")
   expect(jobs.ready?.needs?.sort()).toEqual(["android", "ios", "ios-device", "linux", "package-linux", "package-mac"])
   expect(runs("ready")).toContain("length == 6")
