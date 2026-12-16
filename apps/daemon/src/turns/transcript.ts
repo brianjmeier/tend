@@ -83,13 +83,16 @@ type Held = { readonly n: number; readonly part: WholePart; readonly bytes: numb
 
 const startsCharacter = (bytes: Uint8Array, at: number): boolean => at >= bytes.length || ((bytes[at] ?? 0) & 0xc0) !== 0x80
 
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+
 const segmentOf = (bytes: Uint8Array, from: number): WholeSegment => {
   let end = Math.min(bytes.length, from + SEGMENT_BYTES)
   while (end > from && !startsCharacter(bytes, end)) end -= 1
-  return { text: new TextDecoder().decode(bytes.subarray(from, end)), next: end < bytes.length ? end : null }
+  return { text: decoder.decode(bytes.subarray(from, end)), next: end < bytes.length ? end : null }
 }
 
-const linesOf = (bytes: Uint8Array): string[] => new TextDecoder().decode(bytes).split("\n").filter((line) => line !== "")
+const linesOf = (bytes: Uint8Array): string[] => decoder.decode(bytes).split("\n").filter((line) => line !== "")
 
 export const STOPPED_NOTE: TurnRow = { kind: "note", words: "Stopped.", detail: null }
 
@@ -229,7 +232,7 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
       const all = await heldNow()
       for (const [offset, one] of kept.entries()) {
         for (const whole of one.wholes) {
-          const bytes = new TextEncoder().encode(whole.text)
+          const bytes = encoder.encode(whole.text)
           await files.writePrivate(wholeAt(first + offset, whole.part), bytes)
           all.push({ n: first + offset, part: whole.part, bytes: bytes.length })
         }
@@ -240,7 +243,7 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     lines.push(...added.map((line) => line.slice(0, -1)))
     standingNs?.push(...made.map((row) => row.n))
     made.forEach(cutBy)
-    const bytes = new TextEncoder().encode(added.join(""))
+    const bytes = encoder.encode(added.join(""))
     await write(() => files.appendPrivate(path, bytes))
     return made
   }

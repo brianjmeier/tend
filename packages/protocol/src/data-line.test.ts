@@ -92,6 +92,18 @@ describe("what a changed line keeps of what was held", () => {
     const now = documentOf(read(held, lineBetween(textsOf(SHELF), textsOf({ ...SHELF, jams: [jar("plum", 2), jar("fig", 9), jar("quince", 4)] }), 1)))
     expect([now.jams[0] === held.jams[0], now.jams[2] === held.jams[2], now.jams[1] === held.jams[1], now.labels === held.labels]).toEqual([true, true, false, true])
   })
+  test("an item or list changed in place between calls is serialized again and sent in the diff", () => {
+    const first = { name: "plum", jars: 2 }
+    const jams = [first]
+    const doc = { jams, labels: ["top"] }
+    const before = textsOf(doc)
+    first.jars = 5
+    jams.push({ name: "fig", jars: 1 })
+    const now = textsOf(doc)
+    const held = documentOf(read(null, lineBetween(null, before, 0)))
+    const applied = documentOf(read(held, lineBetween(before, now, 1)))
+    expect(applied.jams).toEqual([jar("plum", 5), jar("fig", 1)])
+  })
 })
 
 describe("a line that cannot be read onto what is held", () => {

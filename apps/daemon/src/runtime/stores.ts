@@ -8,13 +8,16 @@ const ENCODED = "x.0"
 const UNITS = "x.1"
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/
 
-const unhex = (text: string): string => new TextDecoder().decode(Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16)))
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+
+const unhex = (text: string): string => decoder.decode(Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16)))
 
 const unitsOf = (text: string): string => String.fromCharCode(...(text.match(/.{4}/g) ?? []).map((unit) => Number.parseInt(unit, 16)))
 
 // UTF-8 turns an unpaired surrogate into U+FFFD, which would give two keys one part, so such a key is spelled by its UTF-16 units.
 const encoded = (text: string): string =>
-  LONE_SURROGATE.test(text) ? `${UNITS}${Array.from({ length: text.length }, (_, at) => text.charCodeAt(at).toString(16).padStart(4, "0")).join("")}` : `${ENCODED}${hexOf(new TextEncoder().encode(text))}`
+  LONE_SURROGATE.test(text) ? `${UNITS}${Array.from({ length: text.length }, (_, at) => text.charCodeAt(at).toString(16).padStart(4, "0")).join("")}` : `${ENCODED}${hexOf(encoder.encode(text))}`
 
 const segment = (text: string): string => (SEGMENT.test(text) && !text.includes("..") && !text.startsWith("x.") ? text : encoded(text))
 

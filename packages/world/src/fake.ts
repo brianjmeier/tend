@@ -1087,9 +1087,14 @@ export const fakeSockets = (): FakeSockets => {
       if (serve === undefined) return { kind: "unreachable", why: `nothing listens on ${request.socket}` }
       const path = servedPathOf(request.url)
       const asked = new AbortController()
-      signal?.addEventListener("abort", () => asked.abort(signal.reason), { once: true })
-      const served = await serve({ method: request.method, path, headers: request.headers, body: request.body.slice(), signal: asked.signal })
-      return { kind: "response", status: served.status, headers: served.headers, body: await drained(served) }
+      const onAbort = (): void => asked.abort(signal?.reason)
+      signal?.addEventListener("abort", onAbort, { once: true })
+      try {
+        const served = await serve({ method: request.method, path, headers: request.headers, body: request.body.slice(), signal: asked.signal })
+        return { kind: "response", status: served.status, headers: served.headers, body: await drained(served) }
+      } finally {
+        signal?.removeEventListener("abort", onAbort)
+      }
     },
   }
 }

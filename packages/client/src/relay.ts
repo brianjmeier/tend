@@ -34,7 +34,10 @@ const onItsWay = (state: RelayState): boolean => state.kind === "dialling" || st
 
 export const rungOf = (failures: number): number => Math.min(FIRST_RUNG_MS * 2 ** (failures - 1), LAST_RUNG_MS)
 
-const encoded = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
+const encoder = new TextEncoder()
+const textDecoder = new TextDecoder()
+
+const encoded = (value: unknown): Uint8Array => encoder.encode(JSON.stringify(value))
 
 export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, tooBig: string): RelayClient => {
   const { clock } = reach
@@ -125,6 +128,17 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
       let status: number | null = null
       let held = ""
       let broken: Error | null = null
+      let settled = false
+      const done = (finish: () => void): void => {
+        if (settled) return
+        settled = true
+        signal.removeEventListener("abort", onAbort)
+        finish()
+      }
+      const onAbort = (): void => {
+        stop()
+        done(resolve)
+      }
       const stop = line.ask(method, path, body, {
         status: (said) => {
           status = said
@@ -136,38 +150,38 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
             held = text
             return
           }
-          const cut = text.lastIndexOf("\n") + 1
-          held = text.slice(cut)
-          for (const one of text.slice(0, cut).split("\n").filter((said) => said.trim().length > 0)) {
-            const done: Read | null = broken === null ? read(one) : null
-            if (done?.kind === "broken") broken = done.error
+          let start = 0
+          let end = text.indexOf("\n", start)
+          while (end >= 0) {
+            const one = text.slice(start, end)
+            if (broken === null && one.trim().length > 0) {
+              const result = read(one)
+              if (result.kind === "broken") broken = result.error
+            }
+            start = end + 1
+            end = text.indexOf("\n", start)
           }
+          held = start === 0 ? text : text.slice(start)
           if (broken !== null) {
+            const error = broken
             stop()
-            reject(broken)
+            done(() => reject(error))
           }
         },
         end: () => {
           if (broken !== null) return
-          if (status === null) return reject(new Error(UNANSWERED))
-          if (status !== 200) return reject(new Error(refusedWords(what, status, held)))
-          if (signal.aborted) return resolve()
-          reject(new Error(`the computer ended ${what}`))
+          if (status === null) return done(() => reject(new Error(UNANSWERED)))
+          if (status !== 200) return done(() => reject(new Error(refusedWords(what, status!, held))))
+          if (signal.aborted) return done(resolve)
+          done(() => reject(new Error(`the computer ended ${what}`)))
         },
         lost: (why) => {
           if (broken !== null) return
-          if (signal.aborted) return resolve()
-          reject(new Error(why))
+          if (signal.aborted) return done(resolve)
+          done(() => reject(new Error(why)))
         },
       })
-      signal.addEventListener(
-        "abort",
-        () => {
-          stop()
-          resolve()
-        },
-        { once: true },
-      )
+      signal.addEventListener("abort", onAbort, { once: true })
     })
   }
 
@@ -182,7 +196,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
       const answered = await wholeOf(line, "POST", `/v1/rpc/${name}`, body)
       if (answered.kind === "lost") return refusal("unreachable", answered.why)
       if (line === current) steady()
-      const parsed = parsedJson(new TextDecoder().decode(answered.body))
+      const parsed = parsedJson(textDecoder.decode(answered.body))
       if (parsed.kind === "broken") return refusal("undecodable", `${name}: ${parsed.why}`)
       return answerOf(name, answered.status, parsed.value)
     },

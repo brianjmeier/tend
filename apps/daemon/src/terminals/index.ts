@@ -255,16 +255,19 @@ export const terminals = (options: TerminalsOptions): Terminals => {
     timers.clearTimeout(outbox.gone)
     const waited = await new Promise<Read>((resolve) => {
       const quiet = timers.setTimeout(() => answer(outbox, EMPTY), READ_WAIT_MS)
-      const left = (): void => {
-        resolve(EMPTY)
-        retiring(live, null)
-      }
-      signal.addEventListener("abort", left, { once: true })
-      outbox.waiter = (read) => {
+      const deliver = (read: Read): void => {
         timers.clearTimeout(quiet)
         signal.removeEventListener("abort", left)
         resolve(read)
       }
+      const left = (): void => {
+        timers.clearTimeout(quiet)
+        if (outbox.waiter === deliver) outbox.waiter = null
+        resolve(EMPTY)
+        retiring(live, null)
+      }
+      signal.addEventListener("abort", left, { once: true })
+      outbox.waiter = deliver
       if (signal.aborted) left()
     })
     if (!live.ended && outbox.waiter === null) readerGone(live)

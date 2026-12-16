@@ -449,15 +449,16 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
         return Promise.resolve({ kind: "allowed", allowed: pass.allowed })
       }
       return new Promise((resolve, reject) => {
-        d.lateWaiter = resolve
-        signal?.addEventListener(
-          "abort",
-          () => {
-            if (d.lateWaiter === resolve) d.lateWaiter = null
-            reject(signal.reason)
-          },
-          { once: true },
-        )
+        const onAbort = (): void => {
+          if (d.lateWaiter === finish) d.lateWaiter = null
+          reject(signal?.reason)
+        }
+        const finish = (value: Judgment | null): void => {
+          signal?.removeEventListener("abort", onAbort)
+          resolve(value)
+        }
+        d.lateWaiter = finish
+        signal?.addEventListener("abort", onAbort, { once: true })
       })
     },
     allowOnce: (check, by) => {

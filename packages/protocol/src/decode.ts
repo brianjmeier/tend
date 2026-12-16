@@ -46,14 +46,21 @@ const refuseByThrowing: Refuse = (detail) => {
   throw new Refusal(detail)
 }
 
-export const decodeWith = <T>(decoder: Decoder<T>, value: unknown): Decoded<T> => {
+const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
+  if (key === "__proto__") Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true })
+  else target[key] = value
+}
+
+export const decodeAt = <T>(decoder: Decoder<T>, value: unknown, where: string): Decoded<T> => {
   try {
-    return { kind: "decoded", value: decoder.decode(value, "value", refuseByThrowing) }
+    return { kind: "decoded", value: decoder.decode(value, where, refuseByThrowing) }
   } catch (error) {
     if (error instanceof Refusal) return { kind: "refused", why: error.message }
     throw error
   }
 }
+
+export const decodeWith = <T>(decoder: Decoder<T>, value: unknown): Decoded<T> => decodeAt(decoder, value, "value")
 
 export const decodedOr = <T>(decoder: Decoder<T>, value: unknown, otherwise: T): T => {
   const read = decodeWith(decoder, value)
@@ -66,8 +73,17 @@ export const declaredIn = <T>(record: { readonly [name: string]: T }, name: stri
 
 export const isIsoStamp = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value))
 
-export const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean =>
-  Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
+export const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
+  let count = 0
+  for (const key in value) {
+    if (Object.hasOwn(value, key)) count += 1
+  }
+  if (count !== keys.length) return false
+  for (let i = 0; i < keys.length; i += 1) {
+    if (!Object.hasOwn(value, keys[i]!)) return false
+  }
+  return true
+}
 
 export const expectRecord = (value: unknown, where: string, refuse: Refuse): Record<string, unknown> => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
@@ -76,7 +92,11 @@ export const expectRecord = (value: unknown, where: string, refuse: Refuse): Rec
 
 export const expectList = <Value>(value: unknown, where: string, refuse: Refuse, decode: (entry: unknown, at: string, refuse: Refuse) => Value): Value[] => {
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
-  return value.map((entry, index) => decode(entry, `${where}[${index}]`, refuse))
+  const out = new Array<Value>(value.length)
+  for (let i = 0; i < value.length; i += 1) {
+    out[i] = decode(value[i], `${where}[${i}]`, refuse)
+  }
+  return out
 }
 
 export const expectKeys = (value: Record<string, unknown>, required: readonly string[], optional: readonly string[], where: string, refuse: Refuse): void => {
@@ -124,8 +144,17 @@ export const expectOneOf = <T extends string>(value: unknown, words: readonly T[
 const isJson = (value: unknown): value is Json => {
   if (value === null || typeof value === "boolean" || typeof value === "string") return true
   if (typeof value === "number") return Number.isFinite(value)
-  if (Array.isArray(value)) return value.every(isJson)
-  return isRecord(value) && Object.values(value).every(isJson)
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      if (!isJson(value[i])) return false
+    }
+    return true
+  }
+  if (!isRecord(value)) return false
+  for (const key in value) {
+    if (Object.hasOwn(value, key) && !isJson(value[key])) return false
+  }
+  return true
 }
 
 export const json: Decoder<Json> = { decode: (value, where, refuse) => (isJson(value) ? value : refuse(`${where} must be JSON`)) }
@@ -146,7 +175,15 @@ export const at: Decoder<At> = {
   decode: (value, where, refuse) => (typeof value === "string" && RFC_3339.test(value) && isIsoStamp(value) ? value : refuse(`${where} must be an RFC 3339 time`)),
 }
 
-export const words = <T extends string>(choices: readonly T[]): Decoder<T> => ({ decode: (value, where, refuse) => expectOneOf(value, choices, where, refuse) })
+export const words = <T extends string>(choices: readonly T[]): Decoder<T> => {
+  const known = new Set<unknown>(choices)
+  return {
+    decode: (value, where, refuse) => {
+      if (!known.has(value)) refuse(`${where} is unknown`)
+      return value as T
+    },
+  }
+}
 
 export const list = <T>(decoder: Decoder<T>): Decoder<readonly T[]> => ({ decode: (value, where, refuse) => expectList(value, where, refuse, decoder.decode) })
 
@@ -165,15 +202,26 @@ export const pair = <A, B>(first: Decoder<A>, second: Decoder<B>): Decoder<reado
 })
 
 export const dict = <K extends string, T>(key: Decoder<K>, decoder: Decoder<T>): Decoder<Readonly<Record<K, T>>> => ({
-  decode: (value, where, refuse) =>
-    Object.fromEntries(Object.entries(expectRecord(value, where, refuse)).map(([name, entry]) => [key.decode(name, `${where} key "${name}"`, refuse), decoder.decode(entry, `${where}.${name}`, refuse)])) as Record<K, T>,
+  decode: (value, where, refuse) => {
+    const record = expectRecord(value, where, refuse)
+    const out: Record<string, T> = {}
+    for (const name in record) {
+      if (Object.hasOwn(record, name)) {
+        const decodedKey = key.decode(name, `${where} key "${name}"`, refuse)
+        setOwn(out, decodedKey, decoder.decode(record[name], `${where}.${name}`, refuse))
+      }
+    }
+    return out as Record<K, T>
+  },
 })
 
 export type Fields<T> = { readonly [K in keyof T]-?: Decoder<T[K]> }
 
-const decodeFields = <T>(fields: Fields<T>, record: Record<string, unknown>, where: string, refuse: Refuse): T => {
-  const keys = Object.keys(fields) as (keyof T & string)[]
-  return Object.fromEntries(keys.map((key) => [key, fields[key].decode(record[key], `${where}.${key}`, refuse)])) as T
+const decodeInto = (keys: readonly string[], decoders: readonly Decoder<unknown>[], record: Record<string, unknown>, target: Record<string, unknown>, where: string, refuse: Refuse): void => {
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]!
+    setOwn(target, key, decoders[i]!.decode(record[key], `${where}.${key}`, refuse))
+  }
 }
 
 export type SchemedFields<T> = { readonly [K in keyof T]-?: Schemed<T[K]> }
@@ -182,22 +230,73 @@ type Struct = { <T>(fields: SchemedFields<T>): Schemed<T>; <T>(fields: Fields<T>
 
 export const struct: Struct = (<T>(fields: Fields<T>): Decoder<T> => {
   const keys = Object.keys(fields)
+  const decoders = keys.map((key) => (fields as Readonly<Record<string, Decoder<unknown>>>)[key]!)
   const properties = schemasOf(fields as Readonly<Record<string, Decoder<unknown>>>)
-  return describedAs<T>({ decode: (value, where, refuse) => decodeFields(fields, expectExactRecord(value, keys, where, refuse), where, refuse) }, properties === null ? null : objectSchema(properties))
+  return describedAs<T>(
+    {
+      decode: (value, where, refuse) => {
+        const record = expectExactRecord(value, keys, where, refuse)
+        const out: Record<string, unknown> = {}
+        decodeInto(keys, decoders, record, out, where, refuse)
+        return out as T
+      },
+    },
+    properties === null ? null : objectSchema(properties),
+  )
 }) as Struct
 
-export const filledSince = <T>(since: Readonly<Record<string, unknown>>, decoder: Decoder<T>): Decoder<T> => ({
-  decode: (value, where, refuse) => decoder.decode(isRecord(value) ? { ...Object.fromEntries(Object.entries(since).filter(([key]) => !Object.hasOwn(value, key))), ...value } : value, where, refuse),
-})
+export const filledSince = <T>(since: Readonly<Record<string, unknown>>, decoder: Decoder<T>): Decoder<T> => {
+  const keys = Object.keys(since)
+  return {
+    decode: (value, where, refuse) => {
+      if (!isRecord(value)) return decoder.decode(value, where, refuse)
+      let missing = false
+      for (let i = 0; i < keys.length; i += 1) {
+        if (!Object.hasOwn(value, keys[i]!)) {
+          missing = true
+          break
+        }
+      }
+      if (!missing) return decoder.decode(value, where, refuse)
+      const filled: Record<string, unknown> = {}
+      for (let i = 0; i < keys.length; i += 1) {
+        const key = keys[i]!
+        if (!Object.hasOwn(value, key)) setOwn(filled, key, since[key])
+      }
+      for (const key in value) {
+        if (Object.hasOwn(value, key)) setOwn(filled, key, value[key])
+      }
+      return decoder.decode(filled, where, refuse)
+    },
+  }
+}
 
 export const kindFilledSince = <T>(kind: string, since: Readonly<Record<string, unknown>>, decoder: Decoder<T>): Decoder<T> => {
   const filled = filledSince(since, decoder)
   return { decode: (value, where, refuse) => (isRecord(value) && value.kind === kind ? filled : decoder).decode(value, where, refuse) }
 }
 
-export const droppedSince = <T>(dropped: readonly string[], decoder: Decoder<T>): Decoder<T> => ({
-  decode: (value, where, refuse) => decoder.decode(isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => !dropped.includes(key))) : value, where, refuse),
-})
+export const droppedSince = <T>(dropped: readonly string[], decoder: Decoder<T>): Decoder<T> => {
+  const droppedSet = new Set(dropped)
+  return {
+    decode: (value, where, refuse) => {
+      if (!isRecord(value)) return decoder.decode(value, where, refuse)
+      let hasDropped = false
+      for (let i = 0; i < dropped.length; i += 1) {
+        if (Object.hasOwn(value, dropped[i]!)) {
+          hasDropped = true
+          break
+        }
+      }
+      if (!hasDropped) return decoder.decode(value, where, refuse)
+      const kept: Record<string, unknown> = {}
+      for (const key in value) {
+        if (Object.hasOwn(value, key) && !droppedSet.has(key)) setOwn(kept, key, value[key])
+      }
+      return decoder.decode(kept, where, refuse)
+    },
+  }
+}
 
 export const refined = <T>(decoder: Decoder<T>, check: (value: T) => string | null): Decoder<T> => ({
   decode: (value, where, refuse) => {
@@ -221,17 +320,34 @@ const variantsSchema = (variants: Readonly<Record<string, Readonly<Record<string
   return { oneOf: each.map(([kind, properties]) => objectSchema({ kind: { const: kind }, ...properties })) }
 }
 
+type CompiledVariant = { readonly keys: readonly string[]; readonly exactKeys: readonly string[]; readonly decoders: readonly Decoder<unknown>[] }
+
 export const union: Union = (<T extends { readonly kind: string }>(variants: Variants<T>): Decoder<T> => {
-  const kinds = Object.keys(variants) as T["kind"][]
-  return describedAs<T>({
-    decode: (value, where, refuse) => {
-      const record = expectRecord(value, where, refuse)
-      const kind = expectOneOf(record.kind, kinds, `${where}.kind`, refuse)
-      const fields: Fields<Variant<T, typeof kind>> = variants[kind]
-      expectExactRecord(record, ["kind", ...Object.keys(fields)], where, refuse)
-      return { kind, ...decodeFields(fields, record, where, refuse) } as unknown as T
+  const byKind = new Map<string, CompiledVariant>()
+  for (const kind of Object.keys(variants)) {
+    const fields = (variants as unknown as Readonly<Record<string, Readonly<Record<string, Decoder<unknown>>>>>)[kind]!
+    const keys = Object.keys(fields)
+    byKind.set(kind, {
+      keys,
+      exactKeys: ["kind", ...keys],
+      decoders: keys.map((key) => fields[key]!),
+    })
+  }
+  return describedAs<T>(
+    {
+      decode: (value, where, refuse) => {
+        const record = expectRecord(value, where, refuse)
+        const kind = record.kind
+        const compiled = typeof kind === "string" ? byKind.get(kind) : undefined
+        if (compiled === undefined) return refuse(`${where}.kind is unknown`)
+        expectExactRecord(record, compiled.exactKeys, where, refuse)
+        const out: Record<string, unknown> = { kind }
+        decodeInto(compiled.keys, compiled.decoders, record, out, where, refuse)
+        return out as unknown as T
+      },
     },
-  }, variantsSchema(variants as unknown as Readonly<Record<string, Readonly<Record<string, Decoder<unknown>>>>>))
+    variantsSchema(variants as unknown as Readonly<Record<string, Readonly<Record<string, Decoder<unknown>>>>>),
+  )
 }) as Union
 
 export const lazy = <T>(decoder: () => Decoder<T>): Decoder<T> => ({ decode: (value, where, refuse) => decoder().decode(value, where, refuse) })

@@ -209,12 +209,27 @@ const unguessable = (world: World): string => tokenOf(world.random, KEY_BYTES)
 
 const MADE_HERE = "tend-daemon-folder"
 
+const callIndexes = new WeakMap<readonly unknown[], ReadonlyMap<string, string>>()
+
+const callIndexOf = (toolkits: ReturnType<Registry["toolkits"]>): ReadonlyMap<string, string> => {
+  const kept = callIndexes.get(toolkits)
+  if (kept !== undefined) return kept
+  const index = new Map<string, string>()
+  for (const call of toolkits.flatMap(callsOf)) {
+    if (!index.has(call)) index.set(call, call)
+    const mcp = mcpName(call)
+    if (!index.has(mcp)) index.set(mcp, call)
+  }
+  callIndexes.set(toolkits, index)
+  return index
+}
+
 export const callOf =
   (registry: () => Pick<Registry, "toolkits">): CallOf =>
   (programTool) => {
     const served = servedOf(programTool)
     const spelled = served === null ? programTool : served.server === TEND_SERVER ? served.tool : null
-    const call = spelled === null ? undefined : registry().toolkits().flatMap(callsOf).find((one) => spelled === one || spelled === mcpName(one))
+    const call = spelled === null ? undefined : callIndexOf(registry().toolkits()).get(spelled)
     return call ?? servedTitle(programTool)
   }
 

@@ -64,11 +64,30 @@ const closedWhy = (name: string, doors: readonly Handler[]): string => {
   return `${name} is ${WHOSE[first!]} to call, ${HOW[first!]}${others}`
 }
 
+const doorsByName = new WeakMap<readonly Handler[], ReadonlyMap<string, readonly Handler[]>>()
+
+const indexedDoors = (handlers: readonly Handler[]): ReadonlyMap<string, readonly Handler[]> => {
+  const kept = doorsByName.get(handlers)
+  if (kept !== undefined) return kept
+  const byName = new Map<string, Handler[]>()
+  for (let i = 0; i < handlers.length; i += 1) {
+    const handler = handlers[i]!
+    const list = byName.get(handler.name)
+    if (list === undefined) byName.set(handler.name, [handler])
+    else list.push(handler)
+  }
+  doorsByName.set(handlers, byName)
+  return byName
+}
+
 export const doorOf = (handlers: readonly Handler[], name: string, caller: Caller): Door => {
-  const named = handlers.filter((one) => one.name === name)
-  if (named.length === 0) return { kind: "none" }
-  const handler = named.find((one) => one.opens === caller.kind)
-  return handler === undefined ? { kind: "closed", why: closedWhy(name, named) } : { kind: "open", handler }
+  const named = indexedDoors(handlers).get(name)
+  if (named === undefined || named.length === 0) return { kind: "none" }
+  for (let i = 0; i < named.length; i += 1) {
+    const handler = named[i]!
+    if (handler.opens === caller.kind) return { kind: "open", handler }
+  }
+  return { kind: "closed", why: closedWhy(name, named) }
 }
 
 export { PHONE_CALLS, PHONE_STREAMS } from "../../../../packages/protocol/src/phone"
@@ -104,6 +123,8 @@ const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "app
 
 const encoder = new TextEncoder()
 
+const decoder = new TextDecoder()
+
 const encoded = (value: unknown): Uint8Array => encoder.encode(JSON.stringify(value))
 
 const whole = (status: number, value: unknown): Served => ({ kind: "whole", status, headers: JSON_TYPE, body: encoded(value) })
@@ -132,7 +153,7 @@ type Parsed = { readonly kind: "read"; readonly value: unknown } | { readonly ki
 
 const parsedBody = (arrived: Arrived): Parsed => {
   try {
-    return { kind: "read", value: JSON.parse(new TextDecoder().decode(arrived.body)) }
+    return { kind: "read", value: JSON.parse(decoder.decode(arrived.body)) }
   } catch {
     return { kind: "unread" }
   }
@@ -213,7 +234,7 @@ export const serve = (options: ServeOptions): Serve => {
     const caller = callerOf(arrived)
     if (caller === null) return unheld()
     if (caller.kind !== "tendy") return refusedWith("unauthorized", "Tend's MCP endpoint speaks only for a Tendy, by the credential its run was given")
-    const reply = await mcpMessage(options.mcp, caller.tendy, new TextDecoder().decode(arrived.body), arrived.signal)
+    const reply = await mcpMessage(options.mcp, caller.tendy, decoder.decode(arrived.body), arrived.signal)
     if (reply.kind === "accepted") return { kind: "whole", status: 202, headers: [], body: new Uint8Array() }
     return whole(200, reply.message)
   }

@@ -1694,6 +1694,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     setAside.delete(tendy)
     startedOverFrom.delete(tendy)
+    keptSaid.delete(tendy)
+    unrevived.delete(tendy)
+    freshlyPinned.delete(tendy)
+    owed.delete(tendy)
     takeForks(tendy)
     return endedAnswer(tendy, entry.name, gave)
   }
@@ -1946,6 +1950,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         await writer.commit((doc) => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], ...partsNaming(doc, (segment) => segment === tendy).map((part) => [part, null] as const)]))
         records.delete(tendy)
         order.splice(order.indexOf(tendy), 1)
+        keptSaid.delete(tendy)
+        unrevived.delete(tendy)
+        startedOverFrom.delete(tendy)
+        freshlyPinned.delete(tendy)
+        setAside.delete(tendy)
+        called.delete(tendy)
+        owed.delete(tendy)
         touched()
       })
     } catch (error) {
@@ -2623,9 +2634,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
+  const rosterEntryWith = (entry: Live, doc: Doc, currentState: WorkState, names: (garden: TendyId) => RouteNames): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: currentState, helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry))), snooze: snoozeOf(entry), owing: owingOf(finishingIn(doc, entry.id)) })
+
   const rosterEntryOf =
     (names: (garden: TendyId) => RouteNames) =>
-    (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry))), snooze: snoozeOf(entry), owing: owingOf(finishingIn(writer.doc(), entry.id)) })
+    (entry: Live): RosterEntry => rosterEntryWith(entry, writer.doc(), state(entry.id), names)
 
   const rosterEntry = rosterEntryOf(options.names)
 
@@ -2675,20 +2688,19 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const rosterNow = (): Roster => ({ entries: alive().map(rosterEntryOf(namesOnce())) })
 
 
-  const boardShown = (entry: Live): BoardShown => {
+  const boardShown = (entry: Live, code: Registry, doc: Doc, catalogue: ReturnType<typeof loadedCatalogue>): BoardShown => {
     try {
-      const code = registry()
-      const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, startsFor(entry)))
-      const catalogue = loadedCatalogue(code.toolkits())
+      const board = shownBoardOr(doc, entry.id, () => startedBoard(code, entry.role, startsFor(entry)))
       return boardShownOf(board, catalogue, (sources) => options.readings(entry.id, sources))
     } catch (error) {
       return { board: lockedBoard({ id: UNREAD_BOARD.id, regions: [UNREAD_BOARD] }), troubles: [{ region: UNREAD_BOARD.id, why: `${entry.name}'s board could not be read: ${thrownWords(error)}` }], components: [], readings: [] }
     }
   }
 
-  const tendyOf = (knownBy: KnownByOf, names: (garden: TendyId) => RouteNames) => (entry: Live): Tendy => {
-    const { result: _result, turns: _turns, ...shown } = line(entry)
-    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: shown.state.kind === "waitingOnYou" ? shown.state.since : (conversations.edge(entry.id)?.at ?? entry.startedAt), ...boardShown(entry), holds: options.holds(rosterEntryOf(names)(entry)), knownBy: knownBy(entry.id) }
+  const tendyOf = (knownBy: KnownByOf, names: (garden: TendyId) => RouteNames, code: Registry, doc: Doc, catalogue: ReturnType<typeof loadedCatalogue>) => (entry: Live): Tendy => {
+    const currentState = state(entry.id)
+    const shown = { id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: currentState }
+    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: currentState.kind === "waitingOnYou" ? currentState.since : (conversations.edge(entry.id)?.at ?? entry.startedAt), ...boardShown(entry, code, doc, catalogue), holds: options.holds(rosterEntryWith(entry, doc, currentState, names)), knownBy: knownBy(entry.id) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {
@@ -2965,7 +2977,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     archivedEntries,
     endedBy,
     fate,
-    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf(options.knownBy(), namesOnce())), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], views: [], appearances: [], homesAway: homesAway(), moves: [], snoozes: [], backyards: [], machineRoles: [{ machine, roles: registry().roles() }] }),
+    data: () => {
+      const code = registry()
+      const roles = code.roles()
+      const doc = writer.doc()
+      const catalogue = loadedCatalogue(code.toolkits())
+      return { roles, tendies: alive().map(tendyOf(options.knownBy(), namesOnce(), code, doc, catalogue)), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], views: [], appearances: [], homesAway: homesAway(), moves: [], snoozes: [], backyards: [], machineRoles: [{ machine, roles }] }
+    },
     follow,
     cut,
     revive,
