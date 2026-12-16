@@ -182,7 +182,7 @@ describe("the lines followed in the order a Running hears them", () => {
     follow.turnStarted()
     follow.heard(TAPE.said)
     const failed = itemRef("turn-1.failed")
-    expect(follow.failedTurn("Internal error: the provider went away")).toEqual([
+    expect(follow.failedTurn(null, "Internal error: the provider went away")).toEqual([
       { kind: "item-closed", item: MESSAGE, outcome: { kind: "done" } },
       { kind: "item-opened", item: failed, what: { kind: "message" } },
       { kind: "text-delta", item: failed, text: "Internal error: the provider went away" },

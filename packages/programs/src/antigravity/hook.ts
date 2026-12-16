@@ -1,9 +1,9 @@
-import { isRecord, type GateAnswer, type Json, type ProgramCall, type ToolKind } from "../../../protocol/src/index"
-import type { Output } from "../../../world/src/index"
-import { fieldsOf, parsed, textOf, type Fields } from "../fields"
-import { GATED_AS, type HookCall, type HookSaid, type OwnCall } from "../index"
+import { isRecord, type Json, type ToolKind } from "../../../protocol/src/index"
+import { hookCallFor } from "../acp/hook"
+import { fieldsOf, isFields, textOf, type Fields } from "../fields"
+import { GATED_AS, type OwnCall } from "../index"
 
-export const GATE_SAYS = "Tend's gate"
+export { allowed, GATE_SAYS, hookAnswer, hookBlocked, question, type Question } from "../acp/hook"
 
 export type Reading = { readonly does: ToolKind; readonly gated: readonly string[]; readonly shows: readonly string[] }
 
@@ -46,39 +46,33 @@ const fieldOf = (input: Json, field: string): string | null => {
 const firstField = (input: Json, fields: readonly string[]): string | null =>
   fields.map((field) => fieldOf(input, field)).find((value) => value !== null) ?? null
 
-const readingFor = (name: string, kind: string): Reading | null => {
-  if (Object.hasOwn(TOOL_CALLS, name)) return TOOL_CALLS[name]!
-  if (Object.hasOwn(KIND_CALLS, kind)) return KIND_CALLS[kind]!
+export const readingFor = (name: string | null, kind: string | null): Reading | null => {
+  if (name !== null && Object.hasOwn(TOOL_CALLS, name)) return TOOL_CALLS[name]!
+  if (kind !== null && Object.hasOwn(KIND_CALLS, kind)) return KIND_CALLS[kind]!
   return null
 }
 
-const isMcpTool = (name: string): boolean => name === "call_mcp_tool" || name.startsWith("mcp_") || name.startsWith("mcp__")
+export const callInput = (call: Fields): Fields =>
+  isFields(call.rawInput) && Object.keys(call.rawInput).length > 0 ? call.rawInput : fieldsOf(call.args)
 
-export const tendToolOf = (server: string, name: string | null, title: string | null, input: Fields): string | null => {
-  const eagerPrefix = `mcp_${server}_`
-  if (name !== null && name.startsWith(eagerPrefix)) {
-    const tool = name.slice(eagerPrefix.length)
-    return tool === "" ? null : tool
+const isMcpTool = (name: string): boolean => name === "call_mcp_tool" || name.startsWith("mcp_")
+
+const TEND_SERVER = "tend_[0-9a-f]{16}"
+
+const serverPattern = (server: string | null): string => server === null ? TEND_SERVER : server.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+export const tendToolOf = (server: string | null, name: string | null, title: string | null, input: Fields): string | null => {
+  const named = serverPattern(server)
+  const prefixed = new RegExp(`^mcp_(?:${named}_|_${named}__)(.+)$`)
+  const shown = name === null ? title?.trim() ?? null : null
+  const ranTitle = shown === null ? null : (/^Run\s+(mcp_[A-Za-z0-9_-]+)\??$/.exec(shown)?.[1] ?? null)
+  for (const called of [name, ranTitle]) {
+    const tool = called === null ? undefined : prefixed.exec(called)?.[1]
+    if (tool !== undefined) return tool
   }
-  const doublePrefix = `mcp__${server}__`
-  if (name !== null && name.startsWith(doublePrefix)) {
-    const tool = name.slice(doublePrefix.length)
-    return tool === "" ? null : tool
-  }
-  if (name === "call_mcp_tool" && textOf(input.ServerName) === server) {
-    return textOf(input.ToolName)
-  }
-  if (name === null && title !== null) {
-    const runMatch = /^Run\s+mcp_([A-Za-z0-9_-]+)\??$/.exec(title.trim())
-    if (runMatch !== null && `mcp_${runMatch[1]}`.startsWith(eagerPrefix)) {
-      const tool = `mcp_${runMatch[1]}`.slice(eagerPrefix.length)
-      return tool === "" ? null : tool
-    }
-    if (textOf(input.ServerName) === server && /^MCP Tool\s+/.test(title.trim())) {
-      return textOf(input.ToolName)
-    }
-  }
-  return null
+  const viaCall = name === "call_mcp_tool" || (shown !== null && /^MCP Tool\s+/.test(shown))
+  const target = textOf(input.ServerName)
+  return viaCall && target !== null && new RegExp(`^${named}$`).test(target) ? textOf(input.ToolName) : null
 }
 
 export const isOwnTendTool = (server: string, name: string | null, kind: string | null, input: Fields): boolean => {
@@ -98,7 +92,7 @@ const mcpSubject = (tool: string, input: Json): string => {
   return `${tool} ${JSON.stringify(input)}`
 }
 
-export const ownCall = (tool: string, input: Json, kind = "other"): OwnCall => {
+export const ownCall = (tool: string, input: Json, kind: string): OwnCall => {
   if (isMcpTool(tool)) return { kind: "tool", call: "mcp", subject: mcpSubject(tool, input) }
   const reading = readingFor(tool, kind)
   if (reading === null) return { kind: "tool", call: "other", subject: `${tool} ${JSON.stringify(input)}` }
@@ -109,41 +103,4 @@ export const ownCall = (tool: string, input: Json, kind = "other"): OwnCall => {
   return { kind: "tool", call: gated, subject: named }
 }
 
-export type Question = { readonly tool: string; readonly kind: string; readonly input: Json; readonly cwd: string }
-
-export const question = (asked: Question): string => JSON.stringify(asked)
-
-export const hookCall = (stdin: string): HookCall => {
-  const read = parsed(stdin)
-  if (read === null) return { kind: "unread", why: "Tend's Antigravity adapter sent no JSON object" }
-  const { tool, kind, input, cwd } = read
-  if (typeof tool !== "string" || tool === "") return { kind: "unread", why: "Tend's Antigravity adapter named no tool" }
-  if (typeof kind !== "string") return { kind: "unread", why: `Tend's Antigravity adapter named no kind of call for ${tool}` }
-  if (!isRecord(input)) return { kind: "unread", why: `Tend's Antigravity adapter sent no input object for ${tool}` }
-  if (typeof cwd !== "string" || !cwd.startsWith("/")) return { kind: "unread", why: `Tend's Antigravity adapter named no folder ${tool} runs in` }
-  const own = ownCall(tool, input as Json, kind)
-  const call: ProgramCall = own.kind === "command"
-    ? { tool, input: input as Json, call: "command", subject: own.line, cwd }
-    : { tool, input: input as Json, call: own.call, subject: own.call === "other" ? `${tool} ${JSON.stringify(input)}` : own.subject, cwd }
-  return { kind: "call", call }
-}
-
-const BLOCKS = 2
-
-const decision = (said: object): string => `${JSON.stringify(said)}\n`
-
-export const hookAnswer = (answer: GateAnswer): HookSaid =>
-  answer.kind === "allow"
-    ? { code: 0, stdout: decision({ decision: "allow" }), stderr: "" }
-    : { code: 0, stdout: decision({ decision: "reject", reason: `${GATE_SAYS} refused it: ${answer.reason}` }), stderr: "" }
-
-export const hookBlocked = (why: string): HookSaid => {
-  const reason = `${GATE_SAYS} could not judge it, so it was declined: ${why}`
-  return { code: BLOCKS, stdout: decision({ decision: "reject", reason }), stderr: `${reason}\n` }
-}
-
-export const allowed = (said: Output): boolean => {
-  if (said.exit.kind !== "code" || said.exit.code !== 0) return false
-  const read = parsed(new TextDecoder().decode(said.stdout))
-  return read !== null && read.decision === "allow"
-}
+export const hookCall = hookCallFor("Antigravity", (asked) => ownCall(asked.tool, asked.input, asked.kind))

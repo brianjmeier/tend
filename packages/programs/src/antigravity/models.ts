@@ -4,7 +4,7 @@ import { fieldsOf, isFields, textOf, type Fields } from "../fields"
 import type { ModelOffer, ModelsAnswer } from "../index"
 import { lineBytes, lines } from "../lines"
 import { exitWords, frameOf, listedOf, listModels, MODELS_CWD, offerOf, unavailable, unreadable, UNSAID } from "../models"
-import { ACP, DISABLE_TELEMETRY } from "./launch"
+import { ACP, DISABLE_TELEMETRY, INITIALIZE } from "./launch"
 
 export const WHO = "Antigravity"
 
@@ -14,14 +14,7 @@ const EFFORT_ORDER = ["none", "low", "medium", "high", "xhigh", "max"] as const
 
 const AUTH_REQUIRED_CODE = -32000
 
-const CLIENT = { name: "tend", version: "0.1.0" }
-
-const INIT_REQUEST = JSON.stringify({
-  jsonrpc: "2.0",
-  id: 1,
-  method: "initialize",
-  params: { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: CLIENT },
-})
+const INIT_REQUEST = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: INITIALIZE })
 
 const NEW_SESSION_REQUEST = JSON.stringify({
   jsonrpc: "2.0",

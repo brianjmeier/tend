@@ -1,3 +1,4 @@
+import { refusedUnshown, unshownRaised, type Raised as AcpRaised, type SpelledReply, type Spellings, type Unshown } from "../acp/asks"
 import { elicitationAsked, elicitationResult, type Remembered } from "../elicitation"
 import { fieldsOf, isFields, textOf, type Fields } from "../fields"
 import {
@@ -5,11 +6,11 @@ import {
   askedId,
   nothingToPick,
   type AskAnswer,
-  type Asked,
   type AskedOption,
   type AskedQuestion,
   type Reply,
 } from "../index"
+import { WHO } from "./models"
 
 type Choice = { readonly value: string; readonly label: string }
 
@@ -24,20 +25,9 @@ export type Spelling =
   | { readonly kind: "prompt-form"; readonly rpc: unknown; readonly items: readonly PromptItem[] }
   | { readonly kind: "elicitation"; readonly rpc: unknown; readonly remembered: Remembered }
   | { readonly kind: "interaction"; readonly rpc: unknown; readonly choices: readonly Choice[] }
-  | { readonly kind: "unshown"; readonly rpc: unknown; readonly method: string }
+  | Unshown
 
-export type Raised = { readonly asked: Asked; readonly spelling: Spelling }
-
-export type SpelledReply =
-  | { readonly kind: "reply"; readonly rpc: unknown; readonly result: Fields }
-  | { readonly kind: "refuse"; readonly rpc: unknown; readonly why: string }
-  | { readonly kind: "invalid"; readonly why: string }
-
-export const unshownTitle = (method: string): string =>
-  `Antigravity raised "${method}", which Tend cannot show. Dismiss it here; Antigravity hears that you declined.`
-
-export const declinedUnshown = (method: string): string =>
-  `The person declined ${method}, which Tend could not show them.`
+type Raised = AcpRaised<Spelling>
 
 export const isInteractionRequest = (params: Fields): boolean => {
   const call = fieldsOf(params.toolCall)
@@ -101,7 +91,7 @@ const askFormOf = (id: unknown, params: Fields): Raised | null => {
   }
 }
 
-export const elicitationRaised = (id: unknown, params: Fields): Raised => {
+const elicitationRaised = (id: unknown, params: Fields): Raised => {
   const askForm = askFormOf(id, params)
   if (askForm !== null) return askForm
   const mode = textOf(params.mode) ?? "form"
@@ -121,7 +111,7 @@ export const elicitationRaised = (id: unknown, params: Fields): Raised => {
   }
 }
 
-export const interactionRaised = (id: unknown, params: Fields): Raised => {
+const interactionRaised = (id: unknown, params: Fields): Raised => {
   const call = fieldsOf(params.toolCall)
   const rawOptions = Array.isArray(params.options) ? params.options.map(fieldsOf) : []
   const choices: Choice[] = rawOptions.flatMap((entry) => {
@@ -143,11 +133,6 @@ export const interactionRaised = (id: unknown, params: Fields): Raised => {
   }
 }
 
-export const unshownRaised = (id: unknown, method: string): Raised => ({
-  asked: nothingToPick(askedId(String(id)), unshownTitle(method)),
-  spelling: { kind: "unshown", rpc: id, method },
-})
-
 const answerPromptItem = (item: PromptItem, reply: Reply, content: Record<string, unknown>): string | null => {
   if (reply.kind === "words") {
     const target = item.otherKey ?? item.key
@@ -160,10 +145,8 @@ const answerPromptItem = (item: PromptItem, reply: Reply, content: Record<string
   return null
 }
 
-export const spelledReply = (spelling: Spelling, answer: AskAnswer): SpelledReply => {
-  if (spelling.kind === "unshown") {
-    return { kind: "refuse", rpc: spelling.rpc, why: declinedUnshown(spelling.method) }
-  }
+const spelledReply = (spelling: Spelling, answer: AskAnswer): SpelledReply => {
+  if (spelling.kind === "unshown") return refusedUnshown(spelling)
   if (spelling.kind === "interaction") {
     if (answer.kind === "dismissed" || spelling.choices.length === 0) {
       return { kind: "reply", rpc: spelling.rpc, result: { outcome: { outcome: "cancelled" } } }
@@ -194,8 +177,16 @@ export const spelledReply = (spelling: Spelling, answer: AskAnswer): SpelledRepl
   return { kind: "reply", rpc: spelling.rpc, result: { action: "accept", content } }
 }
 
-export const cancelReply = (spelling: Spelling): SpelledReply => {
-  if (spelling.kind === "unshown") return { kind: "refuse", rpc: spelling.rpc, why: declinedUnshown(spelling.method) }
+const cancelReply = (spelling: Spelling): SpelledReply => {
+  if (spelling.kind === "unshown") return refusedUnshown(spelling)
   if (spelling.kind === "interaction") return { kind: "reply", rpc: spelling.rpc, result: { outcome: { outcome: "cancelled" } } }
   return { kind: "reply", rpc: spelling.rpc, result: { action: "cancel" } }
+}
+
+export const spellings: Spellings<Spelling> = {
+  fromPermission: (id, params) => (isInteractionRequest(params) ? interactionRaised(id, params) : null),
+  fromRequest: (id, method, params) => (method === "elicitation/create" ? elicitationRaised(id, params) : null),
+  unshown: (id, method) => unshownRaised(WHO, id, method),
+  reply: spelledReply,
+  cancel: cancelReply,
 }

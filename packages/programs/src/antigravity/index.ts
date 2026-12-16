@@ -2,11 +2,12 @@ import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
 import { FOUR_IMAGES } from "../attachments"
 import { fieldsOf, textOf, type Fields } from "../fields"
-import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
+import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type LaunchPlan, type Program } from "../index"
 import { missing } from "../launch-refusals"
-import type { Answered, Rpc } from "../rpc"
+import { got, versionOf, type Got, type Opened } from "../acp/session"
+import type { Rpc } from "../rpc"
 import { ownCall } from "./hook"
-import { admitted, hookEnv, launchArgs, launchEnv, mcpServers, prepared, sessionMeta, supportsResume, supportsSystemPromptAppend, toolsAt, versionRefusal } from "./launch"
+import { admitted, hookEnv, INITIALIZE, launchArgs, launchEnv, mcpServers, prepared, sessionMeta, supportsResume, supportsSystemPromptAppend, toolsAt, versionRefusal } from "./launch"
 import { antigravityModels } from "./models"
 import { conversation } from "./running"
 import { translate } from "./translate"
@@ -15,27 +16,7 @@ export const ANTIGRAVITY = ProgramName.spelled("antigravity")
 
 const CAN: Capabilities = { ...NONE, fork: true, ownApprovalAsks: true, compact: true }
 
-export const CLIENT = { name: "tend", version: "0.1.0" }
-
-export const INITIALIZE = {
-  protocolVersion: 1,
-  clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, elicitation: { form: {} } },
-  clientInfo: CLIENT,
-}
-
 export type AntigravityOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string }
-
-type Opened = { readonly kind: "opened"; readonly conversation: string } | LaunchRefusal
-
-type Got = { readonly kind: "got"; readonly result: Fields } | { readonly kind: "refused"; readonly why: string } | LaunchRefusal
-
-const got = (who: string, doing: string, answered: Answered): Got => {
-  if (answered.kind === "gone") return missing(`${who} ended before it would ${doing}`)
-  if (answered.kind === "error") return { kind: "refused", why: answered.why }
-  return { kind: "got", result: answered.result }
-}
-
-export const versionOf = (initialized: Fields): string | null => textOf(fieldsOf(initialized.agentInfo).version)
 
 const optionValueOf = (result: Fields, configId: string): string | null => {
   if (!Array.isArray(result.configOptions)) return null
@@ -43,10 +24,8 @@ const optionValueOf = (result: Fields, configId: string): string | null => {
   return option === undefined ? null : textOf(option.currentValue)
 }
 
-const alignedOption = async (rpc: Rpc, who: string, sessionId: string, result: Fields, configId: string, label: string, wanted: string | null): Promise<Got> => {
-  if (wanted === null) return { kind: "got", result }
-  const current = optionValueOf(result, configId)
-  if (current === wanted) return { kind: "got", result }
+const alignedOption = async (rpc: Rpc, who: string, sessionId: string, result: Fields, configId: string, label: string, wanted: string | null): Promise<Exclude<Got, { kind: "refused" }>> => {
+  if (wanted === null || optionValueOf(result, configId) === wanted) return { kind: "got", result }
   const switched = got(who, `select ${label} ${wanted}`, await rpc.request("session/set_config_option", { sessionId, configId, value: wanted }).answered)
   if (switched.kind === "refused") return missing(`${who} could not use ${label} ${wanted}: ${switched.why}`)
   return switched
@@ -54,10 +33,18 @@ const alignedOption = async (rpc: Rpc, who: string, sessionId: string, result: F
 
 const alignedRoute = async (rpc: Rpc, who: string, sessionId: string, result: Fields, plan: LaunchPlan): Promise<Opened> => {
   const afterModel = await alignedOption(rpc, who, sessionId, result, "model", "model", plan.route.model)
-  if (afterModel.kind !== "got") return afterModel.kind === "refused" ? missing(afterModel.why) : afterModel
+  if (afterModel.kind !== "got") return afterModel
   const afterEffort = await alignedOption(rpc, who, sessionId, afterModel.result, "thought_level", "effort", plan.route.effort)
-  if (afterEffort.kind !== "got") return afterEffort.kind === "refused" ? missing(afterEffort.why) : afterEffort
+  if (afterEffort.kind !== "got") return afterEffort
   return { kind: "opened", conversation: sessionId }
+}
+
+type Opening = { readonly method: string; readonly doing: string; readonly from: string | null; readonly known: string | null }
+
+const openingOf = (resume: LaunchPlan["resume"], initialized: Fields): Opening => {
+  if (resume?.kind === "continue") return { method: supportsResume(initialized) ? "session/resume" : "session/load", doing: `reopen its conversation ${resume.token}`, from: resume.token, known: resume.token }
+  if (resume?.kind === "fork") return { method: "session/fork", doing: `fork its conversation ${resume.token}`, from: resume.token, known: null }
+  return { method: "session/new", doing: "open a conversation", from: null, known: null }
 }
 
 const opened = async (rpc: Rpc, plan: LaunchPlan, server: string): Promise<Opened> => {
@@ -69,34 +56,14 @@ const opened = async (rpc: Rpc, plan: LaunchPlan, server: string): Promise<Opene
   if (tooOld !== null) return tooOld
   const who = version === null ? "Antigravity" : `Antigravity ${version}`
   if (!supportsSystemPromptAppend(hello.result)) return missing(`${who} cannot receive Tend’s guidance. Update the Antigravity CLI and try again.`)
-  const servers = mcpServers(plan, server)
-  const _meta = sessionMeta(plan, server)
-
-  if (plan.resume?.kind === "continue") {
-    const token = plan.resume.token
-    const method = supportsResume(hello.result) ? "session/resume" : "session/load"
-    const resumed = got(who, `reopen its conversation ${token}`, await rpc.request(method, { sessionId: token, cwd: plan.cwd, mcpServers: servers, _meta }).answered)
-    if (resumed.kind === "refused") return missing(`${who} could not reopen its conversation ${token}: ${resumed.why}`)
-    if (resumed.kind !== "got") return resumed
-    return alignedRoute(rpc, who, token, resumed.result, plan)
-  }
-
-  if (plan.resume?.kind === "fork") {
-    const token = plan.resume.token
-    const forked = got(who, `fork its conversation ${token}`, await rpc.request("session/fork", { sessionId: token, cwd: plan.cwd, mcpServers: servers, _meta }).answered)
-    if (forked.kind === "refused") return missing(`${who} could not fork its conversation ${token}: ${forked.why}`)
-    if (forked.kind !== "got") return forked
-    const id = textOf(forked.result.sessionId)
-    if (id === null) return missing(`${who} forked a conversation it did not name`)
-    return alignedRoute(rpc, who, id, forked.result, plan)
-  }
-
-  const made = got(who, "open a conversation", await rpc.request("session/new", { cwd: plan.cwd, mcpServers: servers, _meta }).answered)
-  if (made.kind === "refused") return missing(`${who} would not open a conversation: ${made.why}`)
-  if (made.kind !== "got") return made
-  const id = textOf(made.result.sessionId)
-  if (id === null) return missing(`${who} opened a conversation it did not name`)
-  return alignedRoute(rpc, who, id, made.result, plan)
+  const opening = openingOf(plan.resume, hello.result)
+  const params = { ...(opening.from === null ? {} : { sessionId: opening.from }), cwd: plan.cwd, mcpServers: mcpServers(plan, server), _meta: sessionMeta(plan, server) }
+  const answered = got(who, opening.doing, await rpc.request(opening.method, params).answered)
+  if (answered.kind === "refused") return missing(`${who} could not ${opening.doing}: ${answered.why}`)
+  if (answered.kind !== "got") return answered
+  const id = opening.known ?? textOf(answered.result.sessionId)
+  if (id === null) return missing(`${who} could not ${opening.doing}: it named no conversation`)
+  return alignedRoute(rpc, who, id, answered.result, plan)
 }
 
 export const antigravity = (world: World, options: AntigravityOptions): Program => ({
@@ -135,6 +102,6 @@ export const antigravity = (world: World, options: AntigravityOptions): Program 
     return { kind: "running", running }
   },
   translate,
-  ownCall: (tool, input) => ownCall(tool, input),
+  ownCall: (tool, input) => ownCall(tool, input, "other"),
   models: (signal) => antigravityModels(world, options.executable, signal),
 })

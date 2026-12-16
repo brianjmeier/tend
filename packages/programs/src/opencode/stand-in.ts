@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 
 import { fieldsOf, type Fields } from "../fields"
+import { answer, connect, fault, lingered, promptWords, say, wire, type Turn } from "../acp/stand-in"
 import { lines } from "../lines"
-import { ASKS, COMMAND, LINGER_MS, mcpServer, paused, refuserFor, runLine, SHELF, type Server } from "../stand-in-kit"
+import { ASKS, COMMAND, paused, refuserFor, runLine, SHELF, type Server } from "../stand-in-kit"
 
 const COMMANDS = [
   { name: "init", description: "guided AGENTS.md setup" },
@@ -106,10 +107,6 @@ const DIALECTS: Readonly<Record<string, Dialect>> = { "1": V1, "2": V2 }
 
 const dialectOf = (): Dialect => DIALECTS[process.env.OPENCODE_STAND_IN_VERSION ?? "1"] ?? V1
 
-const say = (frame: Fields): void => {
-  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`)
-}
-
 const skillPathsOf = (skills: unknown): readonly string[] => {
   if (Array.isArray(skills)) return skills.map(String)
   const paths = fieldsOf(skills).paths
@@ -133,15 +130,6 @@ const configOf = (): Fields => {
   return config
 }
 
-const connect = (reach: Fields): Promise<Server | null> =>
-  mcpServer(
-    String(reach.name),
-    String(reach.command),
-    Array.isArray(reach.args) ? reach.args.map(String) : [],
-    (Array.isArray(reach.env) ? reach.env : []).map((one): [string, string] => [String(fieldsOf(one).name), String(fieldsOf(one).value)]),
-    "stand-in-opencode",
-  )
-
 const keptPath = (named: string): string => `${KEPT}/${named}`
 
 const main = async (): Promise<void> => {
@@ -158,36 +146,13 @@ const main = async (): Promise<void> => {
   }
   if (joined !== "acp") refuse(`OpenCode is run as \`acp\`, \`--version\`, or \`${dialect.modelsArgs}\` here, not ${JSON.stringify(argv)}`)
   configOf()
-  const asked = new Map<number, (answer: Fields) => void>()
-  let asks = -1
   let initialized = false
   let conversation: string | null = null
   let server: Server | null = null
-  let items = 0
-  type Turn = { readonly id: unknown; cancelled: boolean; wake: () => void }
   let running: Turn | null = null
   const shell: { running: { kill(): void } | null } = { running: null }
 
-  const mint = (prefix: string): string => {
-    items += 1
-    return `${prefix}${items}`
-  }
-  const ask = (method: string, params: Fields): Promise<Fields> => {
-    asks += 1
-    const id = asks
-    const answered = new Promise<Fields>((resolve) => { asked.set(id, resolve) })
-    say({ id, method, params })
-    return answered
-  }
-  const update = (change: Fields): void => say({ method: "session/update", params: { sessionId: conversation, update: change } })
-
-  const spoken = async (sessionUpdate: "agent_message_chunk" | "agent_thought_chunk", words: string): Promise<void> => {
-    const messageId = mint("msg_")
-    for (const word of words.split(/(?<= )/)) {
-      update({ sessionUpdate, messageId, content: { type: "text", text: word } })
-      await paused()
-    }
-  }
+  const { mint, ask, settle, update, spoken } = wire({ askId: (count) => count, messagePrefix: "msg_" }, () => conversation)
 
   const ran = async (now: Turn, line: string): Promise<string> => {
     const toolCallId = mint("call_")
@@ -225,15 +190,6 @@ const main = async (): Promise<void> => {
     return dialect.shelved(server, thing, mint, update)
   }
 
-  const lingered = (now: Turn): Promise<void> =>
-    new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, LINGER_MS)
-      now.wake = () => {
-        clearTimeout(timer)
-        resolve()
-      }
-    })
-
   const compacted = async (now: Turn): Promise<void> => {
     await dialect.compacted(update, spoken)
     running = null
@@ -259,9 +215,6 @@ const main = async (): Promise<void> => {
     say({ id: now.id, result: now.cancelled ? { stopReason: "cancelled", usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, _meta: {} } : { stopReason: "end_turn", usage: { inputTokens: 120, outputTokens: 12, totalTokens: 132 }, _meta: {} } })
   }
 
-  const answer = (id: unknown, result: Fields): void => say({ id, result })
-  const fault = (id: unknown, message: string): void => say({ id, error: { code: -32603, message } })
-  const words = (params: Fields): string => (Array.isArray(params.prompt) ? params.prompt.map((part) => String(fieldsOf(part).text ?? "")).join("\n") : "")
 
   const opened = async (id: unknown, method: string, params: Fields): Promise<void> => {
     if (typeof params.cwd !== "string" || !existsSync(params.cwd) || realpathSync(params.cwd) !== realpathSync(process.cwd())) return fault(id, `the conversation's folder is ${process.cwd()}, not ${JSON.stringify(params.cwd)}`)
@@ -274,7 +227,7 @@ const main = async (): Promise<void> => {
     } else {
       conversation = `ses_${crypto.randomUUID().replaceAll("-", "")}`
     }
-    server = await connect(servers[0]!)
+    server = await connect(servers[0]!, "stand-in-opencode")
     answer(id, method === "session/new" ? { sessionId: conversation, configOptions: [] } : { configOptions: [] })
     update({ sessionUpdate: "available_commands_update", availableCommands: COMMANDS })
   }
@@ -284,7 +237,7 @@ const main = async (): Promise<void> => {
     const params = fieldsOf(frame.params)
     if (frame.jsonrpc !== "2.0") return fault(id, "a frame says jsonrpc 2.0")
     if (typeof method !== "string") {
-      if (typeof id === "number") asked.get(id)?.(frame)
+      if (id !== undefined) settle(id, frame)
       return
     }
     if (method === "initialize") {
@@ -302,7 +255,7 @@ const main = async (): Promise<void> => {
       running = { id, cancelled: false, wake: () => {} }
       mkdirSync(KEPT, { recursive: true })
       writeFileSync(keptPath(conversation), "")
-      void turn(running, words(params))
+      void turn(running, promptWords(params))
       return
     }
     if (method === "session/cancel") {
