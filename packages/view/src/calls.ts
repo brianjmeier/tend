@@ -10,41 +10,153 @@ export type Call =
   | { readonly kind: "unrevived"; readonly why: string }
   | { readonly kind: "chooses"; readonly to: string }
 
-const callerOf = (data: Data, call: WaitingCall): TendyId | null => {
-  const tendy = tendyOfCall(data, call)
-  return tendy !== null && data.tendies.some((one) => one.id === tendy) ? tendy : (homeOf(data)?.id ?? null)
+type CallsIndex = {
+  readonly asksByFrom: ReadonlyMap<TendyId, readonly Ask[]>
+  readonly refusedByCaller: ReadonlyMap<TendyId, readonly Extract<Call, { readonly kind: "refused" }>[]>
+  readonly helpersByParent: ReadonlyMap<TendyId, readonly Tendy[]>
+  readonly callsByTendy: Map<TendyId, readonly Call[]>
+  readonly faceByTendy: Map<TendyId, Face>
+  asksCalling: readonly Ask[] | null
+}
+
+const CALLS_CACHE = new WeakMap<Data, CallsIndex>()
+
+const EMPTY_ASKS: readonly Ask[] = []
+const EMPTY_REFUSED: readonly Extract<Call, { readonly kind: "refused" }>[] = []
+const EMPTY_HELPERS: readonly Tendy[] = []
+const EMPTY_CALLS: readonly Call[] = []
+
+const indexOf = (data: Data): CallsIndex => {
+  const cached = CALLS_CACHE.get(data)
+  if (cached !== undefined) return cached
+  const known = new Set<string>()
+  const helpersByParent = new Map<TendyId, Tendy[]>()
+  for (const one of data.tendies) {
+    known.add(one.id)
+    if (one.parent !== null && !isListed(one)) {
+      let list = helpersByParent.get(one.parent)
+      if (list === undefined) {
+        list = []
+        helpersByParent.set(one.parent, list)
+      }
+      list.push(one)
+    }
+  }
+  const asksByFrom = new Map<TendyId, Ask[]>()
+  for (const ask of data.asks) {
+    let list = asksByFrom.get(ask.from)
+    if (list === undefined) {
+      list = []
+      asksByFrom.set(ask.from, list)
+    }
+    list.push(ask)
+  }
+  const homeId = homeOf(data)?.id ?? null
+  const refusedByCaller = new Map<TendyId, Extract<Call, { readonly kind: "refused" }>[]>()
+  for (const call of data.waiting) {
+    if (call.refused !== null) {
+      const tendy = tendyOfCall(data, call)
+      const caller = tendy !== null && known.has(tendy) ? tendy : homeId
+      if (caller !== null) {
+        let list = refusedByCaller.get(caller)
+        if (list === undefined) {
+          list = []
+          refusedByCaller.set(caller, list)
+        }
+        list.push({ kind: "refused", call, why: call.refused.why })
+      }
+    }
+  }
+  const index: CallsIndex = {
+    asksByFrom,
+    refusedByCaller,
+    helpersByParent,
+    callsByTendy: new Map(),
+    faceByTendy: new Map(),
+    asksCalling: null,
+  }
+  CALLS_CACHE.set(data, index)
+  return index
 }
 
 const stateCalls = (data: Data, tendy: Tendy): readonly Call[] => {
   const { state } = tendy
   if (state.kind === "chooses") return [{ kind: "chooses", to: state.to }]
   if (state.kind === "stoppedByDaemon" && state.revival.kind === "refused" && automationsIn(data, tendy.parent ?? tendy.id) === "on") return [{ kind: "unrevived", why: state.revival.why }]
-  return []
+  return EMPTY_CALLS
 }
 
-export const callsOf = (data: Data, tendy: Tendy): readonly Call[] => [
-  ...data.asks.filter((ask) => ask.from === tendy.id).map((ask): Call => ({ kind: "ask", ask })),
-  ...data.waiting.flatMap((call): readonly Call[] => (call.refused !== null && callerOf(data, call) === tendy.id ? [{ kind: "refused", call, why: call.refused.why }] : [])),
-  ...stateCalls(data, tendy),
-]
+export const callsOf = (data: Data, tendy: Tendy): readonly Call[] => {
+  const index = indexOf(data)
+  const cached = index.callsByTendy.get(tendy.id)
+  if (cached !== undefined) return cached
+  const asks = index.asksByFrom.get(tendy.id) ?? EMPTY_ASKS
+  const refused = index.refusedByCaller.get(tendy.id) ?? EMPTY_REFUSED
+  const state = stateCalls(data, tendy)
+  const result: readonly Call[] =
+    asks.length === 0 && refused.length === 0 && state.length === 0
+      ? EMPTY_CALLS
+      : [...asks.map((ask): Call => ({ kind: "ask", ask })), ...refused, ...state]
+  index.callsByTendy.set(tendy.id, result)
+  return result
+}
 
 export const callsOnYou = (data: Data, tendy: Tendy): boolean => snoozeOf(data, tendy.id) === null && callsOf(data, tendy).length > 0
 
 export const asksCalling = (data: Data): readonly Ask[] => {
-  const calling = new Set(data.tendies.filter((tendy) => snoozeOf(data, tendy.id) === null).flatMap((tendy) => callsOf(data, tendy)).flatMap((call) => (call.kind === "ask" ? [call.ask.id] : [])))
-  const known = new Set<string>(data.tendies.map((tendy) => tendy.id))
-  return data.asks.filter((ask) => calling.has(ask.id) || !known.has(ask.from))
+  const index = indexOf(data)
+  if (index.asksCalling !== null) return index.asksCalling
+  const calling = new Set<string>()
+  const known = new Set<string>()
+  for (const tendy of data.tendies) {
+    known.add(tendy.id)
+    if (snoozeOf(data, tendy.id) === null) {
+      for (const call of callsOf(data, tendy)) {
+        if (call.kind === "ask") calling.add(call.ask.id)
+      }
+    }
+  }
+  const result = data.asks.filter((ask) => calling.has(ask.id) || !known.has(ask.from))
+  index.asksCalling = result
+  return result
 }
 
-const withHelpers = (data: Data, tendy: Tendy): readonly Tendy[] => [tendy, ...data.tendies.filter((one) => one.parent === tendy.id && !isListed(one))]
+const helpersOf = (data: Data, tendy: Tendy): readonly Tendy[] => indexOf(data).helpersByParent.get(tendy.id) ?? EMPTY_HELPERS
 
-export const callsOnYouAt = (data: Data, tendy: Tendy): boolean => withHelpers(data, tendy).some((one) => callsOnYou(data, one))
+export const callsOnYouAt = (data: Data, tendy: Tendy): boolean => {
+  if (callsOnYou(data, tendy)) return true
+  const helpers = helpersOf(data, tendy)
+  for (let i = 0; i < helpers.length; i += 1) {
+    if (callsOnYou(data, helpers[i]!)) return true
+  }
+  return false
+}
 
-const questionWaits = (data: Data, tendy: Tendy): boolean => snoozeOf(data, tendy.id) !== null && withHelpers(data, tendy).some((one) => callsOf(data, one).some((call) => call.kind !== "unrevived"))
+const hasNonUnrevived = (calls: readonly Call[]): boolean => {
+  for (let i = 0; i < calls.length; i += 1) {
+    if (calls[i]!.kind !== "unrevived") return true
+  }
+  return false
+}
+
+const questionWaits = (data: Data, tendy: Tendy): boolean => {
+  if (snoozeOf(data, tendy.id) === null) return false
+  if (hasNonUnrevived(callsOf(data, tendy))) return true
+  const helpers = helpersOf(data, tendy)
+  for (let i = 0; i < helpers.length; i += 1) {
+    if (hasNonUnrevived(callsOf(data, helpers[i]!))) return true
+  }
+  return false
+}
 
 export const faceIn = (data: Data, tendy: Tendy): Face => {
+  const index = indexOf(data)
+  const cached = index.faceByTendy.get(tendy.id)
+  if (cached !== undefined) return cached
   const face = faceOf(tendy.state, callsOnYouAt(data, tendy))
-  return face === IDLE && questionWaits(data, tendy) ? WAITS_FOR_THE_WAKE : face
+  const result = face === IDLE && questionWaits(data, tendy) ? WAITS_FOR_THE_WAKE : face
+  index.faceByTendy.set(tendy.id, result)
+  return result
 }
 
 export const stateCallWords = (tendy: Tendy, call: Extract<Call, { readonly kind: "unrevived" | "chooses" }>): string =>

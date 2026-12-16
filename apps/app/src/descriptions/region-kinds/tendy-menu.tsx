@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react"
+import { memo, useState, type ReactNode } from "react"
 
-import type { After, TendyId } from "../../../../../packages/protocol/src/index"
+import { sameJson, type After, type TendyId } from "../../../../../packages/protocol/src/index"
 import type { Act, Acts, GardenChoice, TendyRowHead } from "../../../../../packages/view/src/index"
 import type { Offered } from "../../../../../packages/view/src/offered"
 import { DownloadsDialog, downloadsOf, useDownloads } from "../../files/downloads"
@@ -25,10 +25,12 @@ const currentOf = (row: TendyRowHead): string => row.moves.parents.find((choice)
 
 type Opens = { readonly downloads: number; readonly showDownloads: () => void; readonly growsIn: () => void; readonly pickDate: () => void }
 
+const RENAME_KEY = printedFor("rename", "none")
+
 const groupsOf = (row: TendyRowHead, home: boolean, act: Acts, offers: Offered, spot: string, opens: Opens): readonly (readonly MenuItem[])[] => {
   const terminal: readonly MenuItem[] = offeredOnly(offers.openTerminals, [{ kind: "glyph", label: "Open terminal", icon: "terminal", onSelect: () => void act(terminalOf(row.id)) }])
   const yard = row.snooze.kind === "backyard"
-  const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies && !yard, [{ kind: "verb", label: "Rename", icon: "pencil", keys: printedFor("rename", "none"), enabled: true, onSelect: () => void act({ kind: "rename", tendy: row.id, spot }) }])
+  const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies && !yard, [{ kind: "verb", label: "Rename", icon: "pencil", keys: RENAME_KEY, enabled: true, onSelect: () => void act({ kind: "rename", tendy: row.id, spot }) }])
   const downloads: readonly MenuItem[] = opens.downloads === 0 ? [] : [{ kind: "glyph", label: `Downloads (${String(opens.downloads)})`, icon: "download", onSelect: opens.showDownloads }]
   const moves: readonly MenuItem[] = offeredOnly(offers.tendTendies && !home, [
     {
@@ -81,7 +83,7 @@ export function useTendyMenu(row: TendyRowHead | null, home: boolean, spot: stri
   return { groups, held }
 }
 
-export function RowMenu({ row, spot }: { readonly row: TendyRowHead; readonly spot: string }) {
+export const RowMenu = memo(function RowMenu({ row, spot }: { readonly row: TendyRowHead; readonly spot: string }) {
   const menu = useTendyMenu(row, false, spot)
   const items = menuGroups(...menu.groups)
   return (
@@ -90,4 +92,4 @@ export function RowMenu({ row, spot }: { readonly row: TendyRowHead; readonly sp
       {menu.held}
     </>
   )
-}
+}, (prev, next) => prev.spot === next.spot && sameJson(prev.row, next.row))

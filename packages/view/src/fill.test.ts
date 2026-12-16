@@ -1493,3 +1493,25 @@ describe("the gardens a Backyard holds", () => {
     expect(tree.backyards.find((row) => row.id === BACKYARD)!.started.map((row) => row.id)).toEqual([QUIET_HERON, FERN, DUSK_OTTER, REED])
   })
 })
+
+describe("a row reads the data it is drawn from", () => {
+  const everyRowIn = (all: readonly TendyRowView[]): readonly TendyRowView[] => all.flatMap((row) => [row, ...everyRowIn(row.started)])
+  const fernIn = (data: Data): TendyRowView => everyRowIn(gardenTreeOf(data, FIXTURE_NOW)!.gardens).find((each) => each.id === FERN)!
+  const helperAs = (data: Data, helper: Data["tendies"][number]): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === STILL_SEDGE ? helper : each)) })
+  const quiet = fixture()
+  const sedge = quiet.tendies.find((each) => each.id === STILL_SEDGE)!
+  const choosing = helperAs(quiet, { ...sedge, state: { kind: "chooses", to: "devbox" } })
+
+  test("a garden whose helper alone comes to need the person shows it needs you, after a row of the data before was drawn", () => {
+    const fresh = fernIn(structuredClone(choosing)).state
+    fernIn(quiet)
+    expect([fresh, fernIn(choosing).state]).toEqual(["needs", "needs"])
+  })
+
+  test("a garden whose helper alone stops needing the person shows it is quiet again, after a row of the data before was drawn", () => {
+    const settled = helperAs(choosing, sedge)
+    const fresh = fernIn(structuredClone(settled)).state
+    fernIn(choosing)
+    expect([fresh, fernIn(settled).state]).toEqual(["idle", "idle"])
+  })
+})

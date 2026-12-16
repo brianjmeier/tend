@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import type { Call, Called } from "../../../../packages/client/src/index"
-import type { Download } from "../../../../packages/protocol/src/index"
+import { sameJson, type Download } from "../../../../packages/protocol/src/index"
 import { thrownWords, type Timers } from "../../../../packages/world/src/index"
 import type { Notice } from "../kit/refusal"
 import { outcomeOf } from "../outcome"
@@ -43,7 +43,7 @@ export const useDownloadsFeed = ({ call, timers, changed, reveal, told, reads }:
       const settled = (listed: readonly Download[] | null): void => {
         reading = false
         if (!live) return
-        if (listed !== null) setRecords(listed)
+        if (listed !== null) setRecords((was) => (sameJson(was, listed) ? was : listed))
         if (queued) {
           queued = false
           next()
@@ -69,25 +69,29 @@ export const useDownloadsFeed = ({ call, timers, changed, reveal, told, reads }:
   useEffect(() => {
     if (reads) read.current()
   }, [call, timers, changed, reads])
-  const settle = (work: Promise<Called<"downloads.again">>): void => {
-    void work.then(
-      (called) => {
-        const outcome = outcomeOf(called)
-        if (outcome.kind === "refused") telling.current({ words: outcome.why, tone: "error" })
-        read.current()
-      },
-      (error: unknown) => telling.current({ words: thrownWords(error), tone: "error" }),
-    )
-  }
-  return {
-    records,
-    open: (record) => {
+  const settle = useCallback(
+    (work: Promise<Called<"downloads.again">>): void => {
+      void work.then(
+        (called) => {
+          const outcome = outcomeOf(called)
+          if (outcome.kind === "refused") telling.current({ words: outcome.why, tone: "error" })
+          read.current()
+        },
+        (error: unknown) => telling.current({ words: thrownWords(error), tone: "error" }),
+      )
+    },
+    [],
+  )
+  const open = useCallback(
+    (record: Download): void => {
       if (record.kind !== "done") return
       void reveal(record.path).then((revealed) => {
         if (revealed.kind === "told") telling.current(revealed.notice)
       })
     },
-    again: (record) => settle(call("downloads.again", { id: record.id })),
-    retry: (record) => settle(call("downloads.retry", { id: record.id })),
-  }
+    [reveal],
+  )
+  const again = useCallback((record: Download): void => settle(call("downloads.again", { id: record.id })), [call, settle])
+  const retry = useCallback((record: Download): void => settle(call("downloads.retry", { id: record.id })), [call, settle])
+  return useMemo(() => ({ records, open, again, retry }), [records, open, again, retry])
 }

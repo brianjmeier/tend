@@ -1,7 +1,7 @@
 import { GardenDraft, NewGarden } from "../../../shell/garden-draft"
-import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { memo, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent } from "react"
 
-import type { After, TendyId } from "../../../../../../packages/protocol/src/index"
+import { sameJson, type After, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/gardens"
 import { gardenTreeOf, placedBefore, type GardenTree } from "../../../../../../packages/view/src/fill"
 import { activityOf, listedAt, type Choice, type MoveAsked, type Palette, type TendyRowView } from "../../../../../../packages/view/src/index"
@@ -159,6 +159,7 @@ function AskedOf({ head, depth, asked, seen, onRefuse }: { readonly head: TendyI
 type LineProps = {
   readonly seen: Seen
   readonly line: ListedLine
+  readonly look: LeafLook
   readonly stop: boolean
   readonly onStop: (tendy: TendyId) => void
   readonly onFold: (tendy: TendyId, folded: boolean) => void
@@ -166,12 +167,32 @@ type LineProps = {
   readonly onAsk: (asking: Asking) => void
 }
 
-function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
+const sameLineProps = (prev: LineProps, next: LineProps): boolean => {
+  const a = prev.line.row
+  const b = next.line.row
+  const prevWakes = a.snooze.kind === "snoozed" ? wakeWhen(a.snooze.until, prev.seen.clock) : null
+  const nextWakes = b.snooze.kind === "snoozed" ? wakeWhen(b.snooze.until, next.seen.clock) : null
+  return (
+    prev.stop === next.stop &&
+    prev.onStop === next.onStop &&
+    prev.onFold === next.onFold &&
+    prev.onAsk === next.onAsk &&
+    prev.seen.live.act === next.seen.live.act &&
+    (a.id === prev.seen.chosen) === (b.id === next.seen.chosen) &&
+    (prev.drag.held?.dragged.id === a.id) === (next.drag.held?.dragged.id === b.id) &&
+    (droppedOn(prev.drag.target) === a.id) === (droppedOn(next.drag.target) === b.id) &&
+    prevWakes === nextWakes &&
+    sameJson(prev.line, next.line) &&
+    sameJson(prev.look, next.look) &&
+    sameJson(prev.seen.tree.lineOf(a), next.seen.tree.lineOf(b))
+  )
+}
+
+const Line = memo(function Line({ seen, line, look, stop, onStop, onFold, drag, onAsk }: LineProps) {
   const { row, depth, fold } = line
   const here = row.id === seen.chosen
   const said = seen.tree.lineOf(row)
   const name = said.name
-  const look = lookOf(line, seen.calling, (one) => activityOf(seen.live.data, one.id))
   const told = toldOf(look)
   const mobile = usePhoneApp()
   const leaf = <Leaf glyph={said.glyph} look={look.look} palette={row.palette} ink={MARK[row.palette]} />
@@ -251,7 +272,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       ))}
     </>
   )
-}
+}, sameLineProps)
 
 function Tree({ name, tree, live }: { readonly name: string; readonly tree: GardenTree; readonly live: Live }) {
   const [held, setHeld] = useState<ReadonlyMap<TendyId, boolean>>(new Map())
@@ -270,7 +291,7 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   const folds = { current: listed, folds: new Map([...tree.gardens.map((row) => [row.id, false] as const), ...held]) }
   const lines = [homeLine(tree), ...treeLines(tree.gardens, 1, folds, calling), ...treeLines(tree.backyards, 1, folds, calling)]
   const stop = [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id
-  const fold = (tendy: TendyId, folded: boolean) => setHeld((was) => new Map([...was, [tendy, folded]]))
+  const fold = useCallback((tendy: TendyId, folded: boolean) => setHeld((was) => new Map([...was, [tendy, folded]])), [])
   const root = useRef<HTMLDivElement | null>(null)
   const scroll = useScroll()
   useEffect(() => {
@@ -309,7 +330,7 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
       <NewGarden />
       <div ref={root} role="tree" aria-label={name} className="@container flex flex-col gap-px" onKeyDown={onKeyDown}>
         {lines.map((line) => (
-          <Line key={line.row.id} seen={seen} line={line} stop={line.row.id === stop} onStop={setCursor} onFold={fold} drag={drag} onAsk={setAsking} />
+          <Line key={line.row.id} seen={seen} line={line} look={lookOf(line, seen.calling, (one) => activityOf(seen.live.data, one.id))} stop={line.row.id === stop} onStop={setCursor} onFold={fold} drag={drag} onAsk={setAsking} />
         ))}
       </div>
       {drag.target?.kind === "order" ? <div aria-hidden="true" data-drop-line="" className="pointer-events-none fixed z-[var(--z-drag)] h-0.5 rounded-full bg-accent" style={{ left: drag.target.line.left, top: drag.target.line.top - 1, width: drag.target.line.width }} /> : null}

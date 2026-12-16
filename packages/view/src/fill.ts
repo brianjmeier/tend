@@ -36,6 +36,7 @@ import {
   type ComponentId,
   type ListedComponent,
   type Params,
+  type Reading,
   type RegionTrouble,
   type GardenBoard,
   type Proposal,
@@ -165,45 +166,261 @@ const insideTrouble = (region: Region, troubles: readonly RegionTrouble[], liste
   return shape === undefined ? null : onlyOnTheBoard(shape)
 }
 
+type ListedDecoded = ReturnType<typeof decodeWith<typeof listed extends Decoder<infer T> ? T : never>>
+
+const LISTED_DECODE_CACHE = new WeakMap<object, ListedDecoded>()
+const GRAPHED_CACHE = new WeakMap<object, ReturnType<typeof graphedOf>>()
+
+const decodeListed = (value: unknown): ListedDecoded => {
+  if (typeof value === "object" && value !== null) {
+    const cached = LISTED_DECODE_CACHE.get(value)
+    if (cached !== undefined) return cached
+    const decoded = decodeWith(listed, value)
+    LISTED_DECODE_CACHE.set(value, decoded)
+    return decoded
+  }
+  return decodeWith(listed, value)
+}
+
+const decodeGraphed = (value: Parameters<typeof graphedOf>[0]): ReturnType<typeof graphedOf> => {
+  if (typeof value === "object" && value !== null) {
+    const cached = GRAPHED_CACHE.get(value)
+    if (cached !== undefined) return cached
+    const decoded = graphedOf(value)
+    GRAPHED_CACHE.set(value, decoded)
+    return decoded
+  }
+  return graphedOf(value)
+}
+
+type PressesCacheEntry = {
+  readonly troubles: readonly RegionTrouble[]
+  readonly components: readonly ListedComponent[]
+  readonly readings: readonly Reading[] | null
+  readonly byRegion: Map<string, ReturnType<typeof pressesIn>>
+}
+
+const PRESSES_CACHE = new WeakMap<GardenBoard, PressesCacheEntry>()
+
+const cachedPressesIn = (board: GardenBoard, owner: Tendy, regionId: string): ReturnType<typeof pressesIn> => {
+  let entry = PRESSES_CACHE.get(board)
+  if (entry === undefined || entry.troubles !== owner.troubles || entry.components !== owner.components || entry.readings !== owner.readings) {
+    entry = { troubles: owner.troubles, components: owner.components, readings: owner.readings, byRegion: new Map() }
+    PRESSES_CACHE.set(board, entry)
+  }
+  const cached = entry.byRegion.get(regionId)
+  if (cached !== undefined) return cached
+  const computed = pressesIn({ board, troubles: owner.troubles, components: owner.components, readings: owner.readings ?? [] }, regionId)
+  entry.byRegion.set(regionId, computed)
+  return computed
+}
+
+const subjectKey = (subject: Subject): string =>
+  subject.kind === "tendy" || subject.kind === "terminal" ? `${subject.kind}:${subject.tendy}` : subject.kind
+
+type DataIndex = {
+  readonly home: Tendy | null
+  readonly homeId: TendyId | null
+  readonly byId: ReadonlyMap<string, Tendy>
+  readonly children: ReadonlyMap<string, readonly Tendy[]>
+  readonly yards: ReadonlyMap<TendyId, string>
+  readonly yardByMachine: ReadonlyMap<string, TendyId>
+  readonly untils: ReadonlyMap<TendyId, At>
+  readonly waits: ReadonlyMap<string, readonly string[]>
+  readonly asksById: ReadonlyMap<AskId, Ask>
+  readonly asksByFrom: ReadonlyMap<TendyId, Ask>
+  readonly movesByTendy: ReadonlyMap<TendyId, Data["moves"][number]>
+  readonly movesWaitingByTendy: ReadonlyMap<TendyId, readonly Data["moves"][number][]>
+  readonly homeChoice: readonly GardenChoice[]
+  readonly gardens: readonly { readonly under: Tendy; readonly depth: number }[]
+  readonly startedCache: Map<TendyId, readonly Tendy[]>
+  readonly backyardsCache: Map<TendyId, readonly Tendy[]>
+  readonly helpersCache: Map<TendyId, readonly Tendy[]>
+  readonly insideCache: Map<TendyId, readonly Tendy[]>
+  readonly offeredCache: Map<string, ReturnType<typeof offeredOn>>
+  readonly factsCache: Map<string, GardenFacts>
+  readonly treeCache: Map<number, GardenTree | null>
+  readonly boardsCache: WeakMap<GardenBoard, Map<string, Board>>
+  readonly rowHeadCache: Map<string, TendyRowHead>
+  readonly choicesCache: Map<TendyId, readonly GardenChoice[]>
+  readonly stepsCache: Map<TendyId, Pick<Moves, "up" | "down" | "beside">>
+}
+
+const DATA_CACHE = new WeakMap<Data, DataIndex>()
+
+const EMPTY_TENDIES: readonly Tendy[] = []
+const EMPTY_STRINGS: readonly string[] = []
+const EMPTY_MOVES: readonly Data["moves"][number][] = []
+
+const dataIndexOf = (data: Data): DataIndex => {
+  const cached = DATA_CACHE.get(data)
+  if (cached !== undefined) return cached
+  const home = homeOf(data)
+  const homeId = home === null ? null : home.id
+  const byId = new Map<string, Tendy>()
+  const children = new Map<string, Tendy[]>()
+  for (const tendy of data.tendies) {
+    byId.set(tendy.id, tendy)
+    if (tendy.parent !== null) {
+      let list = children.get(tendy.parent)
+      if (list === undefined) {
+        list = []
+        children.set(tendy.parent, list)
+      }
+      list.push(tendy)
+    }
+  }
+  const yards = new Map<TendyId, string>()
+  const yardByMachine = new Map<string, TendyId>()
+  for (const one of data.backyards) {
+    yards.set(one.garden, one.machine)
+    if (!yardByMachine.has(one.machine)) yardByMachine.set(one.machine, one.garden)
+  }
+  const untils = new Map<TendyId, At>()
+  for (const one of data.snoozes) untils.set(one.garden, one.until)
+  const waits = new Map<string, string[]>()
+  for (const call of data.waiting) {
+    const by = isWaiting(call) ? tendyOfCall(data, call) : null
+    if (by !== null) {
+      let list = waits.get(by)
+      if (list === undefined) {
+        list = []
+        waits.set(by, list)
+      }
+      list.push(waitsWords(waitingWords(data, call), call.machine))
+    }
+  }
+  const asksById = new Map<AskId, Ask>()
+  const asksByFrom = new Map<TendyId, Ask>()
+  for (const ask of data.asks) {
+    asksById.set(ask.id, ask)
+    if (!asksByFrom.has(ask.from)) asksByFrom.set(ask.from, ask)
+  }
+  const movesByTendy = new Map<TendyId, Data["moves"][number]>()
+  const movesWaitingByTendy = new Map<TendyId, Data["moves"][number][]>()
+  for (const move of data.moves) {
+    if (!movesByTendy.has(move.tendy)) movesByTendy.set(move.tendy, move)
+    for (const waiter of move.waiting) {
+      let list = movesWaitingByTendy.get(waiter)
+      if (list === undefined) {
+        list = []
+        movesWaitingByTendy.set(waiter, list)
+      }
+      list.push(move)
+    }
+  }
+  const startedCache = new Map<TendyId, readonly Tendy[]>()
+  const wakeOf = (tendy: Tendy): number => {
+    const until = untils.get(tendy.id)
+    return until === undefined ? Number.MAX_SAFE_INTEGER : Date.parse(until)
+  }
+  const startedOf = (id: TendyId): readonly Tendy[] => {
+    const kept = startedCache.get(id)
+    if (kept !== undefined) return kept
+    const listedKids = (children.get(id) ?? EMPTY_TENDIES).filter(isListed)
+    let result: readonly Tendy[]
+    if (yards.has(id)) result = [...listedKids].sort((a, b) => wakeOf(a) - wakeOf(b))
+    else if (id === homeId && yards.size > 0) result = listedKids.filter((tendy) => !yards.has(tendy.id))
+    else result = listedKids
+    startedCache.set(id, result)
+    return result
+  }
+  const placedFrom = (id: TendyId, depth: number): readonly { readonly under: Tendy; readonly depth: number }[] =>
+    startedOf(id).flatMap((under) => [{ under, depth }, ...placedFrom(under.id, depth + 1)])
+  const homeChoice: readonly GardenChoice[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME, depth: 0 }]
+  const gardens = homeId === null ? [] : placedFrom(homeId, 1)
+  const index: DataIndex = {
+    home,
+    homeId,
+    byId,
+    children,
+    yards,
+    yardByMachine,
+    untils,
+    waits,
+    asksById,
+    asksByFrom,
+    movesByTendy,
+    movesWaitingByTendy,
+    homeChoice,
+    gardens,
+    startedCache,
+    backyardsCache: new Map(),
+    helpersCache: new Map(),
+    insideCache: new Map(),
+    offeredCache: new Map(),
+    factsCache: new Map(),
+    treeCache: new Map(),
+    boardsCache: new WeakMap(),
+    rowHeadCache: new Map(),
+    choicesCache: new Map(),
+    stepsCache: new Map(),
+  }
+  DATA_CACHE.set(data, index)
+  return index
+}
+
 const tendyOf = (data: Data, subject: Subject): Tendy => {
-  const tendy = subject.kind === "tendy" ? data.tendies.find((each) => each.id === subject.tendy) : homeOf(data)
+  const index = dataIndexOf(data)
+  const tendy = subject.kind === "tendy" ? index.byId.get(subject.tendy) : index.home
   if (tendy === undefined || tendy === null) throw new Error(`No Tendy the data holds has the board of ${subject.kind === "tendy" ? subject.tendy : subject.kind}.`)
   return tendy
 }
 
 const lookupsOf = (data: Data, now: number, owner: Tendy) => {
-  const home = homeOf(data)
-  const homeId = home === null ? null : home.id
-  const byId = new Map<string, Tendy>(data.tendies.map((tendy) => [tendy.id, tendy]))
-  const children = new Map<string, Tendy[]>()
-  for (const tendy of data.tendies) if (tendy.parent !== null) children.set(tendy.parent, children.get(tendy.parent) ?? []).get(tendy.parent)!.push(tendy)
-  const childrenOf = (id: TendyId): readonly Tendy[] => children.get(id) ?? []
-  const yards = new Map(data.backyards.map((one) => [one.garden, one.machine]))
-  const untils = new Map(data.snoozes.map((one) => [one.garden, one.until]))
+  const index = dataIndexOf(data)
+  const { home, homeId, byId, children, yards, yardByMachine, untils, waits, asksById, asksByFrom, movesByTendy, movesWaitingByTendy, homeChoice, gardens } = index
+  const childrenOf = (id: TendyId): readonly Tendy[] => children.get(id) ?? EMPTY_TENDIES
   const wakeOf = (tendy: Tendy): number => {
     const until = untils.get(tendy.id)
     return until === undefined ? Number.MAX_SAFE_INTEGER : Date.parse(until)
   }
-  const soonest = (rows: readonly Tendy[]): readonly Tendy[] => [...rows].sort((a, b) => wakeOf(a) - wakeOf(b))
   const startedOf = (id: TendyId): readonly Tendy[] => {
-    const listed = childrenOf(id).filter(isListed)
-    if (yards.has(id)) return soonest(listed)
-    return id === homeId ? listed.filter((tendy) => !yards.has(tendy.id)) : listed
+    const kept = index.startedCache.get(id)
+    if (kept !== undefined) return kept
+    const listedKids = childrenOf(id).filter(isListed)
+    let result: readonly Tendy[]
+    if (yards.has(id)) result = [...listedKids].sort((a, b) => wakeOf(a) - wakeOf(b))
+    else if (id === homeId && yards.size > 0) result = listedKids.filter((tendy) => !yards.has(tendy.id))
+    else result = listedKids
+    index.startedCache.set(id, result)
+    return result
   }
-  const backyardsOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter((tendy) => yards.has(tendy.id))
-  const helpersOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter((tendy) => !isListed(tendy))
-  const insideOf = (id: TendyId): readonly Tendy[] => childrenOf(id).flatMap((child) => [child, ...insideOf(child.id)])
-  const waits = new Map<string, string[]>()
-  for (const call of data.waiting) {
-    const by = isWaiting(call) ? tendyOfCall(data, call) : null
-    if (by !== null) waits.set(by, waits.get(by) ?? []).get(by)!.push(waitsWords(waitingWords(data, call), call.machine))
+  const backyardsOf = (id: TendyId): readonly Tendy[] => {
+    const kept = index.backyardsCache.get(id)
+    if (kept !== undefined) return kept
+    const result = yards.size === 0 ? EMPTY_TENDIES : childrenOf(id).filter((tendy) => yards.has(tendy.id))
+    index.backyardsCache.set(id, result)
+    return result
+  }
+  const helpersOf = (id: TendyId): readonly Tendy[] => {
+    const kept = index.helpersCache.get(id)
+    if (kept !== undefined) return kept
+    const result = childrenOf(id).filter((tendy) => !isListed(tendy))
+    index.helpersCache.set(id, result)
+    return result
+  }
+  const insideOf = (id: TendyId): readonly Tendy[] => {
+    const kept = index.insideCache.get(id)
+    if (kept !== undefined) return kept
+    const kids = childrenOf(id)
+    const result = kids.length === 0 ? EMPTY_TENDIES : kids.flatMap((child) => [child, ...insideOf(child.id)])
+    index.insideCache.set(id, result)
+    return result
+  }
+  const offeredFor = (machine: string): ReturnType<typeof offeredOn> => {
+    const kept = index.offeredCache.get(machine)
+    if (kept !== undefined) return kept
+    const result = offeredOn(data, machine)
+    index.offeredCache.set(machine, result)
+    return result
   }
   const placeOf = (tendy: Tendy): string => {
     if (tendy.parent === null || tendy.parent === homeId) return HOME_NAME
     return byId.get(tendy.parent)?.name ?? tendy.parent
   }
   const machineOf = (tendy: Tendy): string | null => (home === null || tendy.machine === home.machine ? null : machineWords(tendy.machine))
-  const yardOn = (machine: string): TendyId | null => data.backyards.find((one) => one.machine === machine)?.garden ?? null
+  const yardOn = (machine: string): TendyId | null => yardByMachine.get(machine) ?? null
   const snoozeIn = (tendy: Tendy): RowSnooze => {
     if (yards.has(tendy.id)) return { kind: "backyard" }
     if (tendy.parent === null || tendy.helping !== null) return { kind: "never" }
@@ -216,8 +433,8 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   }
   const heardOf = (tendy: Tendy): string | null => heardWords(data, tendy.machine, now)
   const askOf = (tendy: Tendy): Ask | undefined => {
-    const waits = askIdOf(tendy.state)
-    return waits === null ? data.asks.find((each) => each.from === tendy.id) : data.asks.find((each) => each.id === waits)
+    const waiting = askIdOf(tendy.state)
+    return waiting === null ? asksByFrom.get(tendy.id) : asksById.get(waiting)
   }
   const askedOf = (tendy: Tendy): string => {
     const ask = askOf(tendy)
@@ -226,46 +443,60 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const saidOf = (tendy: Tendy): string => [standingOf(tendy.standing, now), tendy.line].find(isWords) ?? ""
   const unrevivedOf = (tendy: Tendy): string | null => callsOf(data, tendy).flatMap((call) => (call.kind === "unrevived" ? [stateCallWords(tendy, call)] : []))[0] ?? null
   const lineOf = (tendy: Tendy): string => [askedOf(tendy), unrevivedOf(tendy) ?? "", tendy.state.kind === "held" || tendy.state.kind === "waits" ? faceOf(tendy.state, false).word : "", saidOf(tendy)].find(isWords) ?? ""
-  const homeChoice: readonly GardenChoice[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME, depth: 0 }]
-  const placedFrom = (id: TendyId, depth: number): readonly { readonly under: Tendy; readonly depth: number }[] => startedOf(id).flatMap((under) => [{ under, depth }, ...placedFrom(under.id, depth + 1)])
-  const gardens = homeId === null ? [] : placedFrom(homeId, 1)
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
     moveRefusal({ tendy, parent: under.id, here: tendy.machine, seatOf: () => ({ name: under.name, machine: under.machine, helping: under.helping, ended: false }), live: data.tendies }) === null
   const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && (under.id === tendy.parent || mayHold(tendy, under))
-  const choicesFor = (tendy: Tendy): readonly GardenChoice[] => [...homeChoice, ...gardens.filter(({ under }) => maySit(tendy, under)).map(({ under, depth }) => ({ value: under.id, label: under.name, depth }))]
+  const choicesFor = (tendy: Tendy): readonly GardenChoice[] => {
+    const cached = index.choicesCache.get(tendy.id)
+    if (cached !== undefined) return cached
+    const result: readonly GardenChoice[] = [...homeChoice, ...gardens.filter(({ under }) => maySit(tendy, under)).map(({ under, depth }) => ({ value: under.id, label: under.name, depth }))]
+    index.choicesCache.set(tendy.id, result)
+    return result
+  }
   const stays = (tendy: Tendy): boolean => yards.has(tendy.id) || snoozeOf(data, tendy.id) !== null
   const gardenNamed = (id: TendyId): string => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? id))
   const stepsOf = (tendy: Tendy): Pick<Moves, "up" | "down" | "beside"> => {
+    const cached = index.stepsCache.get(tendy.id)
+    if (cached !== undefined) return cached
     const beside = tendy.parent === null || home === null || tendy.machine !== home.machine || stays(tendy) ? [] : startedOf(tendy.parent).map((one) => one.id)
     const at = beside.indexOf(tendy.id)
-    if (at < 0) return { up: null, down: null, beside: [] }
-    return { up: at === 0 ? null : placedBefore(beside, tendy.id, beside[at - 1]!), down: at === beside.length - 1 ? null : placedBefore(beside, tendy.id, beside[at + 2] ?? null), beside }
+    const result: Pick<Moves, "up" | "down" | "beside"> =
+      at < 0
+        ? { up: null, down: null, beside: [] }
+        : { up: at === 0 ? null : placedBefore(beside, tendy.id, beside[at - 1]!), down: at === beside.length - 1 ? null : placedBefore(beside, tendy.id, beside[at + 2] ?? null), beside }
+    index.stepsCache.set(tendy.id, result)
+    return result
   }
   const movingOf = (tendy: Tendy): string | null => {
-    const move = data.moves.find((one) => one.tendy === tendy.id)
+    const move = movesByTendy.get(tendy.id)
     return move === undefined ? null : `moving into ${gardenNamed(move.to)}, waiting on ${andJoined(move.waiting.map(gardenNamed))}`
   }
-  const movesAskedOf = (tendy: Tendy): readonly MoveAsked[] =>
-    data.moves
-      .filter((move) => move.waiting.includes(tendy.id))
-      .map((move) => {
-        const [from, into] = [gardenNamed(move.from), gardenNamed(move.to)]
-        const question = move.from === tendy.id ? `Let ${move.name} go to ${into}?` : `Take ${move.name} in from ${from}?`
-        return { tendy: move.tendy, name: move.name, from, into, question, why: `${capital(move.asker)}: ${move.why}`, changes: move.changes.map(movedSettingLine) }
-      })
+  const movesAskedOf = (tendy: Tendy): readonly MoveAsked[] => {
+    const asked = movesWaitingByTendy.get(tendy.id) ?? EMPTY_MOVES
+    if (asked.length === 0) return []
+    return asked.map((move) => {
+      const [from, into] = [gardenNamed(move.from), gardenNamed(move.to)]
+      const question = move.from === tendy.id ? `Let ${move.name} go to ${into}?` : `Take ${move.name} in from ${from}?`
+      return { tendy: move.tendy, name: move.name, from, into, question, why: `${capital(move.asker)}: ${move.why}`, changes: move.changes.map(movedSettingLine) }
+    })
+  }
   const movesOf = (tendy: Tendy): Moves => {
     const parent = tendy.parent ?? owner.id
     const waits = { moving: movingOf(tendy), asked: movesAskedOf(tendy) }
     if (tendy.helping !== null) return { role: tendy.role, roles: [], parent, parents: [], up: null, down: null, beside: [], ...waits }
-    const roles = yards.has(tendy.id) ? [] : offeredOn(data, tendy.machine).roles
+    const roles = yards.has(tendy.id) ? [] : offeredFor(tendy.machine).roles
     const parents = stays(tendy) ? [] : choicesFor(tendy)
     return { role: tendy.role, roles, parent, parents, ...stepsOf(tendy), ...waits }
   }
 
   const rowHeadOf = (tendy: Tendy): TendyRowHead => {
+    const ownerKey = tendy.parent === null ? owner.id : ""
+    const key = `${ownerKey}\u0000${now}\u0000${tendy.id}`
+    const cached = index.rowHeadCache.get(key)
+    if (cached !== undefined) return cached
     const role = roleWordsIn(data, tendy)
     const face = faceIn(data, tendy)
-    return {
+    const head: TendyRowHead = {
       id: tendy.id,
       name: nameOf(tendy),
       role: role.name,
@@ -276,12 +507,14 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       state: face.state,
       machine: machineOf(tendy),
       heard: heardOf(tendy),
-      callsHeld: waits.get(tendy.id) ?? [],
+      callsHeld: waits.get(tendy.id) ?? EMPTY_STRINGS,
       unrevived: snoozeOf(data, tendy.id) === null ? unrevivedOf(tendy) : null,
       wake: face === WAITS_FOR_THE_WAKE || face === WAITS_FOR_A_FREE_TURN ? face.word : null,
       snooze: snoozeIn(tendy),
       moves: movesOf(tendy),
     }
+    index.rowHeadCache.set(key, head)
+    return head
   }
   const rowOf = (tendy: Tendy): TendyRowView => ({ ...rowHeadOf(tendy), started: startedOf(tendy.id).map(rowOf) })
   return { home, homeId, byId, childrenOf, startedOf, backyardsOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowHeadOf, rowOf }
@@ -317,10 +550,17 @@ export const gardenPathOf = (data: Data, here: TendyId): readonly GardenLine[] =
 export type GardenTree = { readonly home: TendyRowView; readonly gardens: readonly TendyRowView[]; readonly backyards: readonly TendyRowView[]; readonly lineOf: (row: TendyRowView) => GardenLine }
 
 export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
-  const home = homeOf(data)
-  if (home === null) return null
+  const index = dataIndexOf(data)
+  if (index.treeCache.has(now)) return index.treeCache.get(now)!
+  const home = index.home
+  if (home === null) {
+    index.treeCache.set(now, null)
+    return null
+  }
   const { startedOf, backyardsOf, rowOf } = lookupsOf(data, now, home)
-  return { home: rowOf(home), gardens: startedOf(home.id).map(rowOf), backyards: backyardsOf(home.id).map(rowOf), lineOf: (row) => lineIn(home.id, row) }
+  const tree: GardenTree = { home: rowOf(home), gardens: startedOf(home.id).map(rowOf), backyards: backyardsOf(home.id).map(rowOf), lineOf: (row) => lineIn(home.id, row) }
+  index.treeCache.set(now, tree)
+  return tree
 }
 
 
@@ -369,6 +609,10 @@ export const holdsWaits = (holds: HoldsView): number => holds.tendies.flatMap((h
 export type GardenFacts = { readonly header: TendyHeaderView; readonly details: DetailsView; readonly running: RunningView; readonly holds: HoldsView }
 
 export const gardenFactsOf = (subject: Subject, data: Data, now: number): GardenFacts => {
+  const index = dataIndexOf(data)
+  const key = `${subjectKey(subject)}\u0000${now}`
+  const cached = index.factsCache.get(key)
+  if (cached !== undefined) return cached
   const owner = tendyOf(data, subject)
   const { homeId, byId, startedOf, insideOf, placeOf, machineOf, heardOf } = lookupsOf(data, now, owner)
   const isHome = owner.id === homeId
@@ -405,7 +649,9 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
 
   const words = stateWordsOf(data, owner, now)
   const state = [words.word, ...words.age, inside === 0 ? "" : tendiesWords(inside), heard ?? ""].filter(isWords).join(" · ")
-  return { header, details: { tendy: owner.id, state, standing: standingOf(owner.standing, now) }, running, holds }
+  const result: GardenFacts = { header, details: { tendy: owner.id, state, standing: standingOf(owner.standing, now) }, running, holds }
+  index.factsCache.set(key, result)
+  return result
 }
 
 const toolkitMakerIn = (data: Data, toolkit: string): string => {
@@ -425,8 +671,13 @@ export const toolkitCardsOf = (data: Data, tendy: TendyId, now: number): readonl
 }
 
 export const fillBoard: FillBoard = (subject, board, data, now) => {
+  const index = dataIndexOf(data)
+  let byKey = index.boardsCache.get(board)
+  const cacheKey = `${subjectKey(subject)}\u0000${now}`
+  const cachedBoard = byKey?.get(cacheKey)
+  if (cachedBoard !== undefined) return cachedBoard
   const owner = tendyOf(data, subject)
-  const { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowOf } = lookupsOf(data, now, owner)
+  const { homeId, byId, startedOf, helpersOf, insideOf, rowOf } = lookupsOf(data, now, owner)
 
   const isHome = owner.id === homeId
   const members = isHome ? data.tendies : [owner, ...insideOf(owner.id)]
@@ -541,11 +792,11 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     if (shape === "graph" && read !== null && read.kind === "failed") return { shape: "graph", view: { name: region.title ?? "", none: "", drawn: null, on: place.on, read: rowsReadOf(binding, null, read, false) } }
     if (read === null || read.kind === "failed") return null
     if (shape === "graph") {
-      const graphed = graphedOf(read.value)
+      const graphed = decodeGraphed(read.value)
       return graphed.kind === "graph" ? { shape: "graph", view: { ...graphed.view, on: place.on, read: rowsReadOf(binding, quietOf(binding, read), read, false) } } : null
     }
     if (shape !== "list") return null
-    const decoded = decodeWith(listed, read.value)
+    const decoded = decodeListed(read.value)
     if (decoded.kind === "refused") return null
     const rows = rowsOf(decoded.value)
     const each = rows ?? []
@@ -561,11 +812,11 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     if (read === null) return null
     if (read.kind === "failed") return null
     if (shapeOfComponent(region.component) === "graph") {
-      const graphed = graphedOf(read.value)
+      const graphed = decodeGraphed(read.value)
       return graphed.kind === "wrong" ? `${region.source.name} sent a graph this board cannot draw: ${graphed.why}` : null
     }
     if (shapeOfComponent(region.component) !== "list") return null
-    const rows = decodeWith(listed, read.value)
+    const rows = decodeListed(read.value)
     return rows.kind === "refused" ? `${region.source.name} sent rows this board cannot read: ${rows.why}` : null
   }
 
@@ -600,7 +851,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   }
 
   const pressedIn = (region: Region): Place => {
-    const presses = pressesIn({ board, troubles: owner.troubles, components: owner.components, readings: owner.readings ?? [] }, region.id)
+    const presses = cachedPressesIn(board, owner, region.id)
     const numbered = presser("open")
     const placed = new Map(presses.kind === "listed" ? presses.presses.map((one) => [placeKey(one.within, one.row, one.slot), numbered(one.press)]) : [])
     return { at: (within, row, slot) => placed.get(placeKey(within, row, slot)) ?? null, on: { board: subject, region: RegionId.spelled(region.id) }, unpressed: presses.kind === "unkept" ? UNLOCKED : null }
@@ -619,5 +870,11 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return { region, view: trouble === null ? viewIn(region, {}, pressedIn(region), []) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
   })
 
-  return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), repository: repositoryLineOf(data, owner.id) }
+  const filled: Board = { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), repository: repositoryLineOf(data, owner.id) }
+  if (byKey === undefined) {
+    byKey = new Map()
+    index.boardsCache.set(board, byKey)
+  }
+  byKey.set(cacheKey, filled)
+  return filled
 }

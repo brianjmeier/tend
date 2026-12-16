@@ -122,14 +122,39 @@ const OPEN: ReadonlySet<number> = new Set([1, 3, 5])
 
 const CLOSE: ReadonlySet<number> = new Set([2, 4, 6])
 
-export const depthOf = (text: string): number =>
-  tokenize(text).reduce(
-    (at, token) => {
-      const now = at.now + (OPEN.has(token.t) ? 1 : 0) - (CLOSE.has(token.t) ? 1 : 0)
-      return { now, most: Math.max(at.most, now) }
-    },
-    { now: 0, most: 0 },
-  ).most
+export const depthOf = (text: string): number => {
+  let now = 0
+  let most = 0
+  let i = 0
+  const n = text.length
+  while (i < n) {
+    const c = text[i]!
+    if (c === "(" || c === "[" || c === "{") {
+      now += 1
+      if (now > most) most = now
+      i += 1
+    } else if (c === ")" || c === "]" || c === "}") {
+      now -= 1
+      i += 1
+    } else if (c === "#" || (c === "/" && text[i + 1] === "/")) {
+      const nl = text.indexOf("\n", i + 1)
+      i = nl < 0 ? n : nl + 1
+    } else if (c === '"' || c === "'") {
+      i += 1
+      while (i < n) {
+        const ch = text[i]!
+        if (ch === "\\") i += 2
+        else if (ch === c) {
+          i += 1
+          break
+        } else i += 1
+      }
+    } else {
+      i += 1
+    }
+  }
+  return most
+}
 
 export const statementsIn = (text: string): readonly Statement[] => split(tokenize(text)).map((one) => ({ name: one.id, removes: /=\s*null\s*$/.test(text.slice(one.start, one.end)) }))
 

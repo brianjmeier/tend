@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
 import type { IconName } from "../kit/icons"
@@ -99,34 +99,53 @@ export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | n
     })
     if (fresh.length > 0) setSeen((held) => new Map([...held, ...fresh]))
   }, [workspace, nameOf, seen])
-  const nameFor = (tendy: TendyId): string => nameOf(tendy) ?? seen.get(tendy) ?? given.get(tendy) ?? tendy
-  const labelOf = (tab: Subject): string => {
-    if (tab.kind === "tendy") return nameFor(tab.tendy)
-    if (tab.kind === "terminal") return `Terminal · ${tab.tendy === home ? HOME_NAME : nameFor(tab.tendy)}`
-    return TAB_LABEL[tab.kind]
-  }
-  const change = (edit: (workspace: Workspace) => Workspace): void => setWorkspace(edit)
-  const open = (tab: Subject): void => change((held) => steppedTo(held, tab))
-  const openNew = (tab: Subject): void => (layout === "panes" ? change((held) => openedNext(held, tab)) : open(tab))
-  return {
-    tabs: { workspace, active: focusedLeaf(workspace).active, seen, labelOf },
-    change,
-    open,
-    openNew,
-    openStarted: (tendy, name) => {
+  const labelOf = useCallback(
+    (tab: Subject): string => {
+      const nameFor = (tendy: TendyId): string => nameOf(tendy) ?? seen.get(tendy) ?? given.get(tendy) ?? tendy
+      if (tab.kind === "tendy") return nameFor(tab.tendy)
+      if (tab.kind === "terminal") return `Terminal · ${tab.tendy === home ? HOME_NAME : nameFor(tab.tendy)}`
+      return TAB_LABEL[tab.kind]
+    },
+    [nameOf, seen, given, home],
+  )
+  const change = useCallback((edit: (workspace: Workspace) => Workspace): void => setWorkspace(edit), [])
+  const open = useCallback((tab: Subject): void => setWorkspace((held) => steppedTo(held, tab)), [])
+  const openNew = useCallback((tab: Subject): void => (layout === "panes" ? setWorkspace((held) => openedNext(held, tab)) : setWorkspace((held) => steppedTo(held, tab))), [layout])
+  const openStarted = useCallback(
+    (tendy: TendyId, name: string): void => {
       setGiven((held) => new Map(held).set(tendy, name))
       openNew({ kind: "tendy", tendy })
     },
-    openNamed: (tendy, name) => {
+    [openNew],
+  )
+  const openNamed = useCallback(
+    (tendy: TendyId, name: string): void => {
       setGiven((held) => new Map(held).set(tendy, name))
       open({ kind: "tendy", tendy })
     },
-    close: (tab) => change((held) => closedEverywhere(held, tab)),
-    archived: (tendy, parent) => {
-      change((held) => archivedEverywhere(held, tendy, parent === null || parent === home ? HOME : { kind: "tendy", tendy: parent }))
+    [open],
+  )
+  const close = useCallback((tab: Subject): void => setWorkspace((held) => closedEverywhere(held, tab)), [])
+  const archived = useCallback(
+    (tendy: TendyId, parent: TendyId | null): void => {
+      setWorkspace((held) => archivedEverywhere(held, tendy, parent === null || parent === home ? HOME : { kind: "tendy", tendy: parent }))
       setArchives((times) => times + 1)
     },
-    archives,
-    left: kept.left,
-  }
+    [home],
+  )
+  return useMemo(
+    () => ({
+      tabs: { workspace, active: focusedLeaf(workspace).active, seen, labelOf },
+      change,
+      open,
+      openNew,
+      openStarted,
+      openNamed,
+      close,
+      archived,
+      archives,
+      left: kept.left,
+    }),
+    [workspace, seen, labelOf, change, open, openNew, openStarted, openNamed, close, archived, archives, kept.left],
+  )
 }

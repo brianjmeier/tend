@@ -1,5 +1,5 @@
 import { Renderer } from "@openuidev/react-lang"
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { drawnProblems, pressedIn, problemsGrouped, problemWords, readDescription, type Piece, type Pressed, type Problem, type Writer } from "../../../../packages/kit/src/index"
 import { Fold } from "../kit/fold"
@@ -85,12 +85,23 @@ const wordsOf = (met: Met): string => JSON.stringify([met.text, met.problems.map
 
 export const metAgain = (met: Met, next: Met): Met => (wordsOf(met) === wordsOf(next) ? met : next)
 
-function Drawing({ text, writer, onDo, read }: { readonly text: string; readonly writer: Writer; readonly onDo: (pressed: Pressed) => void; readonly read: readonly Problem[] }) {
+const Drawing = memo(function Drawing({ text, writer, onDo, read }: { readonly text: string; readonly writer: Writer; readonly onDo: (pressed: Pressed) => void; readonly read: readonly Problem[] }) {
   const [met, setMet] = useState<Met>({ text, problems: [] })
   const [drawnFrom, setDrawnFrom] = useState({ text, count: 0 })
   const [troubles] = useState(() => troublesOf(SAID_IN_CONSOLE))
   if (drawnFrom.text !== text) setDrawnFrom({ text, count: drawnFrom.count + 1 })
-  const problems = [...read, ...(met.text === text ? met.problems : [])]
+  const problems = useMemo(() => [...read, ...(met.text === text ? met.problems : [])], [read, met, text])
+  const onAction = useCallback(
+    (event: { readonly type: string; readonly params: Readonly<Record<string, unknown>> }) => {
+      const pressed = pressedIn(event)
+      if (pressed !== null) onDo(pressed)
+    },
+    [onDo],
+  )
+  const onError = useCallback(
+    (errors: Parameters<typeof drawnProblems>[0]) => setMet((was) => metAgain(was, { text, problems: drawnProblems(errors) })),
+    [text],
+  )
   return (
     <>
       <TroublesIn value={troubles}>
@@ -100,34 +111,34 @@ function Drawing({ text, writer, onDo, read }: { readonly text: string; readonly
             library={KIT_DRAWN[writer]}
             isStreaming={false}
             publishObservability={false}
-            onAction={(event) => {
-              const pressed = pressedIn(event)
-              if (pressed !== null) onDo(pressed)
-            }}
-            onError={(errors) => setMet((was) => metAgain(was, { text, problems: drawnProblems(errors) }))}
+            onAction={onAction}
+            onError={onError}
           />
         </DrawnFrom.Provider>
       </TroublesIn>
       {problems.length > 0 ? <Problems problems={problems} /> : null}
     </>
   )
-}
+})
 
-function Description({ text, writer, onDo }: { readonly text: string; readonly writer: Writer; readonly onDo: (pressed: Pressed) => void }) {
+const Description = memo(function Description({ text, writer, onDo }: { readonly text: string; readonly writer: Writer; readonly onDo: (pressed: Pressed) => void }) {
   const reading = useMemo(() => readDescription(text, writer), [text, writer])
   const about = useMemo(() => ({ about: askedAboutIn(text), drawn: new Set(askedIn(text)) }), [text])
+  const onDoRef = useRef(onDo)
+  onDoRef.current = onDo
+  const stableOnDo = useCallback((pressed: Pressed) => onDoRef.current(pressed), [])
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {reading.drawn ? (
         <AskedAbout.Provider value={about}>
-          <Drawing text={text} writer={writer} onDo={onDo} read={reading.problems} />
+          <Drawing text={text} writer={writer} onDo={stableOnDo} read={reading.problems} />
         </AskedAbout.Provider>
       ) : (
         <Problems problems={reading.problems} />
       )}
     </div>
   )
-}
+})
 
 export type FrameHeld = { readonly kind: "own"; readonly screen: FrameScreen } | { readonly kind: "inside"; readonly acts: FrameActs; readonly screen: FrameScreen } | { readonly kind: "shared"; readonly acts: FrameActs; readonly state: FrameState }
 
@@ -177,13 +188,14 @@ function LiveWordsHere({ writer, onDo, children }: { readonly writer: Writer; re
   const garden = gardenInView(useLive())
   const { ask } = usePresses()
   const asking = useRef(ask)
-  useEffect(() => {
-    asking.current = ask
-  }, [ask])
+  asking.current = ask
+  const onDoRef = useRef(onDo)
+  onDoRef.current = onDo
   const stableAsk = useCallback<Ask>(question => asking.current(question), [])
+  const stableOnDo = useCallback((pressed: Pressed) => onDoRef.current(pressed), [])
   const access = useMemo(() => ({ garden, ask: stableAsk }), [garden, stableAsk])
   const find = useMemo((): FindWords | null => (garden === null ? null : (texts) => asking.current({ kind: "findWords", garden, texts })), [garden])
-  const draw = useCallback((card: string) => <Description text={card} writer={writer} onDo={onDo} />, [writer, onDo])
+  const draw = useCallback((card: string) => <Description text={card} writer={writer} onDo={stableOnDo} />, [writer, stableOnDo])
   return (
     <LiveWordsIn find={find} draw={draw} access={access}>
       {children}
@@ -193,7 +205,9 @@ function LiveWordsHere({ writer, onDo, children }: { readonly writer: Writer; re
 
 export function Surface({ text, ports }: { readonly text: string; readonly ports: Ports }) {
   const [hiddenAt, setHiddenAt] = useState<string | null>(null)
-  const live = useMemo(() => ({ ...ports.live, act: ports.presses.send }), [ports.live, ports.presses.send])
+  const { data, now, here, inView } = ports.live
+  const send = ports.presses.send
+  const live = useMemo(() => ({ data, now, here, inView, act: send }), [data, now, here, inView, send])
   const hides = useMemo(() => ({ hidden: hiddenAt === text, hide: () => setHiddenAt(text) }), [hiddenAt, text])
   const naming = useMemo(() => ({ renaming: ports.renaming }), [ports.renaming])
   return (

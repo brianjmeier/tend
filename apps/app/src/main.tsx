@@ -1,5 +1,4 @@
 import "./design-system.css"
-import "@xterm/xterm/css/xterm.css"
 
 import { lazy, Suspense, StrictMode, useEffect, type ReactElement } from "react"
 import { flushSync } from "react-dom"
@@ -14,9 +13,7 @@ import { PERSON_ZONE } from "../../../packages/protocol/src/snooze"
 import { zoneTeller } from "./zone"
 import { deviceNameOf, phoneWordsFor } from "../../../packages/view/src/phone-line"
 import { fullScreenIn, shellCommandsIn, shellIn, trayIn } from "../../desktop/src/shell"
-import { systemCryptography } from "../../../packages/world/src/post-quantum"
 import { VERSION_PIN } from "../../../packages/world/src/install"
-import { realLines } from "../../../packages/world/src/real-line"
 import { browserClock } from "./browser-clock"
 import type { Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
@@ -30,10 +27,9 @@ import { Press } from "./kit/primitives"
 import { FirstWindow } from "./first-home"
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
 import { devPhoneShell } from "./phone/dev-shell"
-import { PAIRING_KEY, storageKeep } from "./phone/keep"
 import type { StartNotes } from "./descriptions/starts"
 import { durableStartNotes, notesAtStartup, openedNotes } from "./descriptions/starts-kept"
-import { PhoneApp, type Links } from "./phone/phone-app"
+import type { Links } from "./phone/phone-app"
 import type { GardenReach } from "./kit/offered"
 import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./phone/start"
 import type { Opening } from "./shell/tabs"
@@ -48,7 +44,6 @@ import type { BoardWindows, Place } from "./shell/tabs"
 import type { Outside } from "./transcript/markdown"
 import { updatesPortOf } from "./updates/updates"
 import { keptOverlay, overlayKept, overlayShellOf, type OverlayShell, type OverlaySwitch } from "./overlay/switch"
-import { OverlayApp } from "./overlay/overlay-app"
 import { START_LIMIT_MS, startDrawn, type StartPorts } from "./start/first-paint"
 import { browserScroll as scroll, browserVisibility as visibility } from "./browser-window"
 import { screensOf, type Screens } from "./screen/screen"
@@ -291,8 +286,15 @@ const startOverlay = (shell: Shell): void => {
   machinePainted()
   startDrawn(
     startPorts,
-    async (signal) => ({ appearance: await keptAppearance({ ...appearanceKept(client.call), ...paintedWhile(signal) }), starts: await startsKept }),
-    ({ appearance, starts }) => (
+    async (signal) => {
+      const [appearance, starts, { OverlayApp }] = await Promise.all([
+        keptAppearance({ ...appearanceKept(client.call), ...paintedWhile(signal) }),
+        startsKept,
+        import("./overlay/overlay-app"),
+      ])
+      return { appearance, starts, OverlayApp }
+    },
+    ({ appearance, starts, OverlayApp }) => (
       <>
         <Activity client={client} kind="window" />
         <OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} platform={platform} />
@@ -309,8 +311,18 @@ const startPhone = (links: Links): void => {
   machinePainted()
   startDrawn(
     startPorts,
-    async (signal) => ({ appearance: await keptAppearance({ read: async () => null, write: async () => followed, ...paintedWhile(signal) }), starts: await startsKept }),
-    ({ appearance, starts }) => (
+    async (signal) => {
+      const [appearance, starts, { PhoneApp }, { PAIRING_KEY, storageKeep }, { systemCryptography }, { realLines }] = await Promise.all([
+        keptAppearance({ read: async () => null, write: async () => followed, ...paintedWhile(signal) }),
+        startsKept,
+        import("./phone/phone-app"),
+        import("./phone/keep"),
+        import("../../../packages/world/src/post-quantum"),
+        import("../../../packages/world/src/real-line"),
+      ])
+      return { appearance, starts, PhoneApp, PAIRING_KEY, storageKeep, systemCryptography, realLines }
+    },
+    ({ appearance, starts, PhoneApp, PAIRING_KEY, storageKeep, systemCryptography, realLines }) => (
       <PhoneApp
         keep={storageKeep(window.localStorage, PAIRING_KEY)}
         reach={{ lines: realLines, crypto: systemCryptography, clock }}

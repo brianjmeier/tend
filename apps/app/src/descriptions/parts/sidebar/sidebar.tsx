@@ -189,11 +189,11 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     }
   }, [sheet])
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (sheet || shown !== "turned" || event.key !== "Escape") return
+    if (event.defaultPrevented || shown !== "turned" || event.key !== "Escape") return
     event.preventDefault()
     if (floating) return peeking.drop()
     restSide("keys")
-    folded.current?.querySelector("button")?.focus()
+    if (!sheet) folded.current?.querySelector("button")?.focus()
   }
   const collapse = (): void => {
     if (laid === "sheet") return restSide("press")
