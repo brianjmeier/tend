@@ -7,6 +7,7 @@ import currentLive from "../../../../packages/protocol/fixtures/live-line.json"
 import currentData from "../../../../packages/protocol/fixtures/data.json"
 import currentAnswered from "../../../../packages/protocol/fixtures/answered.json"
 import { appliedTo, BuildId, dataLine, decodeWith, KEPT_NAMES, refined, waitingCall, type Decoder, type Health, type LiveLine, type Lists, type Parts, type Row, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { PHONE_CALLS_BEFORE_PICKER } from "../../../../packages/protocol/src/phone"
 import { THIS_WIRE, WIRE_MARK, WIRE_SHAPES, wireMarkOf, type WireParts } from "../../../../packages/protocol/src/wire"
 import type { Served } from "../../../../packages/world/src/index"
 import priorLive from "./test-support/wire-0-1-76/live-line.json"
@@ -54,8 +55,8 @@ const beforeSkips = { ...WIRE_SHAPES, answered: unskipped }
 
 const earlierShapes = { ...beforeSkips, thread: currentThreads.filter((one) => one.about.kind !== "board"), "transcript-row": currentRows.filter((one) => one.about?.kind !== "shared") }
 
-const addedCalls = new Set(["tendies.hosting", "tendies.picks", "tendies.pin", "tendies.unpin", "models.recents", "models.recent", "models.askAgain", "gardens.press"])
-const previous = { ...THIS_WIRE, calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => !addedCalls.has(name))) }
+const previousCalls: ReadonlySet<string> = PHONE_CALLS_BEFORE_PICKER
+const previous = { ...THIS_WIRE, calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => previousCalls.has(name))) }
 
 test("the phone before the picker and OpenUI presses reads exactly the same data and answers", () => {
   expect(wireMarkOf(previous)).toBe(BEFORE_PICKER)

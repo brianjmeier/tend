@@ -34,17 +34,9 @@ export const PHONE_NOT_PAIRED = "this pairing was revoked or never made"
 
 export const notPairedHere = (why: string): boolean => why === PHONE_UNPAIRED || why === PHONE_REVOKED || why === PHONE_NOT_PAIRED
 
-export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
+export const PHONE_CALLS_BEFORE_PICKER: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "tendies.list",
   "tendies.state",
-  "tendies.hosting",
-  "tendies.picks",
-  "tendies.pin",
-  "tendies.unpin",
-  "models.recents",
-  "models.recent",
-  "models.askAgain",
-  "gardens.press",
   "boards.phonePage",
   "tendies.transcript",
   "tendies.above",
@@ -73,6 +65,18 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "stored.read",
   "stored.write",
   "stored.next",
+])
+
+export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
+  ...PHONE_CALLS_BEFORE_PICKER,
+  "tendies.hosting",
+  "tendies.picks",
+  "tendies.pin",
+  "tendies.unpin",
+  "models.recents",
+  "models.recent",
+  "models.askAgain",
+  "gardens.press",
 ])
 
 export const PHONE_STREAMS: readonly (readonly [LineMethod, string])[] = [

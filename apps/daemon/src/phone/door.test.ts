@@ -17,8 +17,8 @@ import { turn } from "./test-support/waits"
 
 const RELAY = "http://relay.test"
 
-test("a paired phone can operate OpenUI cards and change a Tendy's program without access to machine settings", () => {
-  const way = (name: string) => phoneWay("POST", `/v1/rpc/${name}`).kind
+test("a paired phone on the current wire can operate OpenUI cards and change a Tendy's program without access to machine settings", () => {
+  const way = (name: string) => phoneWay("POST", `/v1/rpc/${name}`, true).kind
   for (const name of ["gardens.press", "tendies.hosting", "tendies.picks", "tendies.pin", "tendies.unpin", "models.recents", "models.recent", "models.askAgain"]) {
     expect(way(name)).toBe("app")
   }
