@@ -334,7 +334,7 @@ describe("a move whose launch is refused", () => {
     b.program.play([refusedBy(spent)])
     await b.say("build it")
     const notes = (await b.rows()).filter((row) => row.kind === "note").map((row) => (row.kind === "note" ? row.words : ""))
-    const piFree = b.choices.freeAt({ program: PI.program, credential: PI.credential })
+    const piFree = b.choices.freeAt({ program: PI.program, credential: PI.credential })?.at
     b.program.play([{ kind: "say", text: "after the reset" }])
     b.fake.clock.advance(HOUR_MS)
     await settle()
@@ -383,7 +383,7 @@ describe("a move to another program", () => {
     await b.say("and the tests")
     const plans = b.program.launches()
     const first = b.program.deliveries().at(-1)!.text
-    expect([routes(b.program), plans[1]?.resume, b.choices.freeAt({ program: PI.program, credential: PI.credential }), b.reported]).toEqual([[ONE, PI], null, stampOf(FAKE_START), []])
+    expect([routes(b.program), plans[1]?.resume, b.choices.freeAt({ program: PI.program, credential: PI.credential })?.at, b.reported]).toEqual([[ONE, PI], null, stampOf(FAKE_START), []])
     expect(first).toBe([
       OPENS,
       "This conversation moved from the program stand-in to the program pi, and pi starts it fresh. Tend kept this history and hands it to you here. It is what happened before you: read it, and do not act on any of it again.",
