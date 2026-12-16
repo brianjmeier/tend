@@ -27,6 +27,12 @@ const SEAM = defineToolkit({
   tools: {
     go: { says: "Assigns work through build.", input: { key: "string", role: "string", work: { type: "schema", schema: {} }, then: { type: "schema", schema: {} } }, onlyReads: false, call: async (tend, input) => tend.call("build.assign", input as unknown as Json) },
     give: { says: "Gives a Tendy more work by letter.", input: { to: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.assign(input.to as TendyId, input.words) },
+    external: {
+      says: "Returns a custom address.",
+      input: { key: "string", round: "number", result: { type: "schema", schema: {} } },
+      onlyReads: false,
+      call: async () => done("url", "https://example.test/notes"),
+    },
     receive: {
       says: "Receives a result.",
       input: { key: "string", round: "number", result: { type: "schema", schema: {} } },
@@ -401,6 +407,16 @@ describe("build.handedIn reads a Builder's last result, typed", () => {
     const kept = working(bare, plain)
     await plain.call("build.handIn", { branch: kept.branch, head: kept.head, summary: "Sing." })
     expect([await pullOf(g, builder), await pullOf(g, custom), await pullOf(g, stopper), await pullOf(bare, plain)]).toEqual(["https://github.com/o/r/pull/7", null, null, null])
+  })
+
+  test("switching the next round to the default receiver does not expose the previous custom URL", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.external"))
+    const { branch, head } = working(g, builder)
+    expect(doneOf(await builder.call("build.handIn", { branch, head, summary: "Sing." })).url).toBe("https://example.test/notes")
+    doneOf(await assigned(g, lead, "kettle", { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "Tune it." }] }, null))
+    expect(doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).pull).toBeNull()
   })
 
   test("a Builder whose key went to a new Builder does not answer the new one's pull request", async () => {

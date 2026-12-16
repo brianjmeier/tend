@@ -286,7 +286,7 @@ const pullUrl = (answered: Json): string | null => {
 const pullOf = async (tend: Tend, of: TendyId, own: Builder | null): Promise<string | null> => {
   if (own === null || own.result?.kind !== "handedIn") return null
   const kept = await keptAt(tend, own.key)
-  const ownRound = kept !== null && kept.then === null && kept.builder === of && kept.result !== null && sameResult(kept.result, own.result)
+  const ownRound = kept !== null && kept.round === own.result.round && kept.then === null && kept.builder === of && kept.result !== null && sameResult(kept.result, own.result)
   return ownRound ? pullUrl(kept.answered) : null
 }
 
