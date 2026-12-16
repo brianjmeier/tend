@@ -109,6 +109,37 @@ export const refusalTakes = (lines: readonly AccountLine[], exact: readonly Acco
   return (line: AccountLine): boolean => tiers.find((tier) => lines.some((one) => one.from === line.from && tier.includes(one.on)))?.includes(line.on) ?? false
 }
 
+export const REFUSAL_CONDITIONS = ["rate-limited", "overloaded", "server-error", "signed-out"] as const satisfies readonly AccountCondition[]
+
+export type RefusalOn = { readonly kind: "spent"; readonly window: string } | { readonly kind: "spend-limit" } | { readonly kind: "content-refused" } | { readonly kind: (typeof REFUSAL_CONDITIONS)[number] }
+
+export const conditionsOfRefusal = (refusal: RefusalOn): readonly AccountCondition[] => {
+  if (refusal.kind === "spent") return [limitOf(refusal.window)]
+  if (refusal.kind === "spend-limit") return ["budget"]
+  if (refusal.kind === "content-refused") return []
+  return [refusal.kind]
+}
+
+const WINDOW_CONDITIONS: Readonly<Record<string, AccountCondition>> = { signed_out: "signed-out", rate_limited: "rate-limited", spend_limit: "budget" }
+
+export const conditionOfWindow = (window: string): AccountCondition => WINDOW_CONDITIONS[window] ?? limitOf(window)
+
+export const MARK_CONDITIONS: readonly AccountCondition[] = [...new Set<AccountCondition>([...LIMIT_KINDS, ...Object.values(WINDOW_CONDITIONS)])]
+
+type Walked = { readonly start: CardId | null; readonly lines: readonly { readonly from: CardId; readonly to: CardId }[] }
+
+const every = (): boolean => true
+
+export const walkedFrom = (map: Walked): readonly CardId[] => (map.start === null ? [] : [map.start, ...reachedFrom(map.lines, map.start, every)])
+
+export const inMapOrder = (map: Walked & { readonly cards: readonly { readonly id: CardId }[] }): readonly CardId[] => [...walkedFrom(map), ...map.cards.map((card) => card.id)].filter((id, at, all) => all.indexOf(id) === at)
+
+export const onTheWay = (map: Walked, to: CardId): readonly CardId[] => {
+  if (map.start === null || map.start === to) return []
+  const before = walkedFrom({ start: map.start, lines: map.lines.filter((line) => line.from !== to && line.to !== to) })
+  return walkedFrom(map).filter((one) => before.includes(one) && reachedFrom(map.lines, one, every).includes(to))
+}
+
 export const MODEL_CONDITIONS = ["security-blocker"] as const
 
 export type ModelCondition = (typeof MODEL_CONDITIONS)[number]

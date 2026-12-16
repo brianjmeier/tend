@@ -1,6 +1,6 @@
-import { accountCardWords, CardId, LadderName, limitOf, machineStartOf, modelOfTarget, modelRunBy, securityMoveOf, type ModelWant, type TendyId, pairOfLadder, reachedFrom, refusalTakes, REST, sameTarget, targetOf, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type FallbackItem as KeptItem, type KeptLadder, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
+import { accountCardWords, CardId, conditionOfWindow, conditionsOfRefusal, inMapOrder, LadderName, machineStartOf, onTheWay, walkedFrom, modelOfTarget, modelRunBy, securityMoveOf, type ModelWant, type TendyId, pairOfLadder, reachedFrom, refusalTakes, REST, sameTarget, targetOf, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type FallbackItem as KeptItem, type KeptLadder, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
 import { sameRoute, type Credential, type Effort, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
-import { accountOf, freeAt, isFree, sameAccount, type Account, type Free, type Ledger, type Mark } from "./ledger"
+import { accountOf, freeAt, isFree, sameAccount, type Account, type Free, type Ledger } from "./ledger"
 
 export { CardId, LadderName, REST }
 
@@ -160,23 +160,7 @@ const STAY: Decision = { kind: "stay" }
 
 const earliest = (ends: readonly Free[]): Free | null => ends.reduce<Free | null>((first, end) => (first === null || Date.parse(end.at) < Date.parse(first.at) ? end : first), null)
 
-const every = (): boolean => true
-
-const walkedFrom = <L extends { readonly from: CardId; readonly to: CardId }>(start: CardId | null, lines: readonly L[]): readonly CardId[] => (start === null ? [] : [start, ...reachedFrom(lines, start, every)])
-
-const inMapOrder = <L extends { readonly from: CardId; readonly to: CardId }>(map: { readonly start: CardId | null; readonly lines: readonly L[]; readonly cards: readonly { readonly id: CardId }[] }): readonly CardId[] =>
-  [...walkedFrom(map.start, map.lines), ...map.cards.map((card) => card.id)].filter((id, at, all) => all.indexOf(id) === at)
-
 export const cardsInOrder = (map: AccountsMap): readonly AccountCard[] => inMapOrder(map).flatMap((id) => map.cards.filter((card) => card.id === id))
-
-const onTheWay = <L extends { readonly from: CardId; readonly to: CardId }>(start: CardId | null, lines: readonly L[], to: CardId): readonly CardId[] => {
-  if (start === null || start === to) return []
-  const before = walkedFrom(
-    start,
-    lines.filter((line) => line.from !== to && line.to !== to),
-  )
-  return walkedFrom(start, lines).filter((one) => before.includes(one) && reachedFrom(lines, one, every).includes(to))
-}
 
 const modelOfRoute = (models: Walk["models"], route: Route): ModelCard | null => {
   const matches = (card: ModelCard): boolean => sameTarget(card.target, targetOf(route.model))
@@ -226,17 +210,6 @@ export const orderOf = (walk: Walk, wanted: Wanted | null): readonly Route[] => 
   })
 }
 
-const conditionsOf = (refusal: ModelRefusal): readonly AccountCondition[] => {
-  if (refusal.kind === "spent") return [limitOf(refusal.window)]
-  if (refusal.kind === "spend-limit") return ["budget"]
-  if (refusal.kind === "content-refused") return []
-  return [refusal.kind]
-}
-
-const MARKED: Readonly<Record<string, AccountCondition>> = { signed_out: "signed-out", rate_limited: "rate-limited", spend_limit: "budget" }
-
-const conditionOfMark = (mark: Mark): AccountCondition => MARKED[mark.window] ?? limitOf(mark.window)
-
 export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledger: Ledger): Decision => {
   const current = standing.route
   const here = accountOf(current)
@@ -251,7 +224,7 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
       const route = card === null ? null : runs(card, want)
       return card === null || route === null ? [] : [{ card, route }]
     })
-  const ranked = placedAll(walkedFrom(walk.accounts.start, walk.accounts.lines), wanted)
+  const ranked = placedAll(walkedFrom(walk.accounts), wanted)
   const routes = ranked.map((one) => one.route)
   const rankOf = (route: Route): number => {
     const rank = routes.findIndex((rung) => sameAccount(accountOf(rung), accountOf(route)))
@@ -286,7 +259,7 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
         })[0]
       if (blocked !== undefined) return { kind: "move", to: blocked.to, wanted: wantedOf(walk.models, blocked.wanted), why }
     }
-    const other = otherIn(along(followed(conditionsOf(event.refusal))), freed)
+    const other = otherIn(along(followed(conditionsOfRefusal(event.refusal))), freed)
     if (other !== null) return move(other, why)
     return freed(current) ? STAY : hold
   }
@@ -301,13 +274,13 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
     return rankOf(best) < rankOf(current) ? move(best, { kind: "pinned" }) : STAY
   }
   if (event.kind === "wake" && !freed(current)) {
-    const onward = firstIn(along(followed(live.map(conditionOfMark))), freed)
+    const onward = firstIn(along(followed(live.map((mark) => conditionOfWindow(mark.window)))), freed)
     return onward === null ? hold : move(onward, { kind: "freed" })
   }
   const best = firstIn(routes, freed)
   if (card === null) return best !== null && !standing.startedHere ? move(best, { kind: "freed" }) : STAY
   if (standing.startedHere) return STAY
-  const restored = placedAll(onTheWay(walk.accounts.start, walk.accounts.lines, card.id), wanted).filter((one) => one.card.restore)
+  const restored = placedAll(onTheWay(walk.accounts, card.id), wanted).filter((one) => one.card.restore)
   const back = firstIn(restored.map((one) => one.route), freed)
   return back === null ? STAY : move(back, { kind: "freed" })
 }
