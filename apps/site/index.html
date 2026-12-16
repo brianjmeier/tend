@@ -56,8 +56,9 @@ header.site .tapped { transform: scale(.9); }
 .greeting h1 { margin: 0 0 6px; font: 490 clamp(34px, 4.4vw, 58px)/1.15 var(--key); letter-spacing: -.035em; }
 .greeting p { margin: 0 auto; max-width: 34ch; font-size: clamp(17px, 1.7vw, 22px); line-height: 1.45; text-wrap: balance; }
 
-.pin { position: sticky; top: calc(var(--head) + 6px); z-index: 2; display: flex; justify-content: center; pointer-events: none; user-select: none; }
+.pin { position: sticky; top: calc(var(--head) + 6px); z-index: 0; display: flex; justify-content: center; pointer-events: none; user-select: none; }
 .board { position: relative; isolation: isolate; width: var(--bw); max-width: 100%; padding: var(--pad) 0 10px; transition: transform .7s cubic-bezier(.45, .05, .3, 1); }
+.tale.reaching .pin { z-index: 2; }
 .tale.telling .board { transform: translate(calc((var(--wrap) - var(--bw)) / 2), max(calc(var(--head) + 12px - var(--card-top)), calc((100vh + var(--head) - var(--stage)) / 2 - var(--card-top)))); }
 .board::before { content: ""; position: absolute; inset: 0 -40px; z-index: -2; background-image: radial-gradient(var(--dots) 1px, transparent 1.2px); background-size: 20px 20px; mask-image: radial-gradient(ellipse 60% 56% at 50% 50%, #000 55%, transparent); }
 .board::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 50% 40% at 50% 42%, var(--glow), transparent); }
@@ -178,7 +179,7 @@ pre.hl { outline: 2px solid var(--waits-text); outline-offset: 1px; }
 footer { padding: 34px 0 48px; color: var(--faint); font-size: 14px; }
 
 @media (max-height: 780px) and (min-width: 1041px) {
-  :root { --head: 52px; --pad: 6px; --perch: 84px; --peek: 150px; }
+  :root { --head: 52px; --pad: 6px; --perch: 84px; --peek: 150px; --stage: 540px; }
   .cue { margin-top: 8px; }
   .greeting h1 { font-size: 38px; margin: 0; }
   .greeting p { font-size: 17px; max-width: none; }
@@ -661,6 +662,7 @@ async function run() {
     if (errand !== null) {
       const item = errand
       errand = null
+      tale.classList.add("reaching")
       await fetchFor(item)
       waiting = true
       continue
@@ -668,6 +670,7 @@ async function run() {
     waiting = false
     going = active
     await (active === null ? climbHome() : swingTo(HOWS[active]))
+    tale.classList.remove("reaching")
   }
   moving = false
 }
