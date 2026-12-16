@@ -78,7 +78,7 @@ const bench = (atOnce: AtOnce, count: number, parts: BenchParts): Bench => {
     attached(w.world, UNDER).prepare,
     async () => null,
     { forking: () => false, signedOut: () => false, paced: (tendy) => pacer?.paced(tendy) ?? false, waitsFor: (tendy, why) => (why === "paced" ? pacedWords(atOnce) : `${tendy} ${why}`) },
-    (tool) => tool,
+    (tool) => ({ tool, served: null }),
     life.signal,
     changes.touch,
     async () => "no launcher in this test",

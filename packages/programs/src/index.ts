@@ -1,5 +1,5 @@
 import type { NativeMcp } from "./mcp"
-import { GRAMMAR, idKind, passes, type At, type Fact, type FileEdit, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type ProgramTools, type Refusal, type TendyId, type Skill, type ToolKind, type WidgetPlacement } from "../../protocol/src/index"
+import { GRAMMAR, idKind, passes, type At, type Fact, type FileEdit, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type ProgramTools, type Refusal, type ServedTool, type TendyId, type Skill, type ToolKind, type WidgetPlacement, TEND_SERVER } from "../../protocol/src/index"
 import type { KINDS } from "./entries"
 import { countOf, fieldsOf, textOf, type Fields } from "./fields"
 import type { Guidance } from "./guidance"
@@ -319,20 +319,16 @@ export const readCall = (name: string, path: string): ItemKind => {
 
 const SERVED = /^mcp__(.+?)__(.+)$/
 
-const TEND_SERVER = /^tend(?:_[0-9a-f]*)?$/
+const TEND_SERVERS = /^tend(?:_[0-9a-f]*)?$/
 
 const TEND_SPACE = /^tend(?:_[0-9a-f]*)?\.(.+)$/
 
-export const TEND_SERVED = "Tend"
-
-export type Served = { readonly server: string; readonly tool: string }
-
-export const servedOf = (tool: string): Served | null => {
+export const servedOf = (tool: string): ServedTool | null => {
   const spaced = TEND_SPACE.exec(tool)?.[1]
-  if (spaced !== undefined) return { server: TEND_SERVED, tool: spaced }
+  if (spaced !== undefined) return { server: TEND_SERVER, tool: spaced }
   const [, server, name] = SERVED.exec(tool) ?? []
   if (server === undefined || name === undefined) return null
-  return { server: TEND_SERVER.test(server) ? TEND_SERVED : server, tool: name }
+  return { server: TEND_SERVERS.test(server) ? TEND_SERVER : server, tool: name }
 }
 
 export const servedTitle = (tool: string): string => {

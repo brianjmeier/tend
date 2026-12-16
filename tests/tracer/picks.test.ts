@@ -128,14 +128,14 @@ describe("a route picked from what the programs offer, on one real daemon with b
   test("a pick onto the other stand-in moves the Tendy there at once, its switch row carries the hand-off note, and its next words are answered by pi", () => {
     const { pinned, moved, rows, launched } = seen!
     expect([pinned.kind, moved.pinned, moved.runsOn]).toEqual(["done", { kind: "route", route: { program: "pi", credential: { kind: "own" }, model: "stand-in/thinker", effort: null } } as never, { program: "pi" as never, credential: { kind: "own" }, model: "stand-in/thinker", modelShown: "Stand-in Thinker", effort: null }])
-    expect(rows.filter((row) => row.kind !== "tool" && row.kind !== "thinking").map(spoken)).toEqual(["person", "agent", `whole: ${MOVED} | Tend moved this conversation from Claude Code on its own sign-in (Stand-in Large · high) to Pi on its own sign-in (Stand-in Thinker): its pin changed.`, "person", "agent"])
+    expect(rows.filter((row) => row.kind !== "tool" && row.kind !== "thinking").map(spoken)).toEqual(["person", "agent", `whole: ${MOVED} | Its pin changed, so this conversation moved to Pi on its own sign-in (Stand-in Thinker).`, "person", "agent"])
     expect(launched.slice(0, 2).map((line) => line.split(" ").slice(0, 2))).toEqual([["claude-code", "stand-in-large"], ["pi", "stand-in/thinker"]])
   })
 
   test("a pick of another model and effort of the program it runs on moves it there at once: pi starts again on that model and level with the conversation kept", () => {
     const { repinned, tuned, tunedRows, launched } = seen!
     expect([repinned.kind, tuned.runsOn]).toEqual(["done", { program: "pi" as never, credential: { kind: "own" }, model: "stand-in/deep", modelShown: "Stand-in Deep", effort: "high" }])
-    expect(tunedRows.filter((row) => row.kind === "switched").map(spoken).at(-1)).toBe("Tend moved this conversation from Pi on its own sign-in (Stand-in Thinker) to Pi on its own sign-in (Stand-in Deep · high): its pin changed.")
+    expect(tunedRows.filter((row) => row.kind === "switched").map(spoken).at(-1)).toBe("Its pin changed, so this conversation moved to Pi on its own sign-in (Stand-in Deep · high).")
     expect(tunedRows.filter((row) => row.kind === "person").map((row) => (row.kind === "person" ? row.words : ""))).toEqual(["hello", "again", "once more"])
     expect(launched.at(-1)?.split(" ").slice(0, 3)).toEqual(["pi", "stand-in/deep", "high"])
   })

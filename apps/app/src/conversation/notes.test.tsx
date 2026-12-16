@@ -34,7 +34,7 @@ const DIFF = "@@ -10,2 +10,2 @@\n-old line\n+new line"
 const EDITED: TranscriptRow = {
   kind: "tool",
   tool: "Edit",
-  called: { kind: "program", does: "edit", title: "Edit", gist: "src/a.ts" },
+  called: { kind: "program", does: "edit", title: "Edit", gist: "src/a.ts", served: null },
   input: { kind: "said", input: { path: "src/a.ts" } },
   output: "Edited src/a.ts",
   outcome: { kind: "done" },

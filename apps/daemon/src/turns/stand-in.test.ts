@@ -64,7 +64,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const program = ADAPTERS["claude-code"].make({ world, homes: `${folder}/homes`, spent: NO_SIGNS }, { kind: "claude-code", name: CLAUDE_CODE, machine: localMachine(), executable: STAND_IN, on: true })
     const launch = await program.launch(plan, life.signal)
     if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
-    const kept = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
+    const kept = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => ({ tool, served: null }), life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
     const ended = (async () => {
       for await (const { event } of kept.events.subscribe(life.signal)) if (event.kind === "ended") return
     })()
@@ -75,12 +75,12 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       { kind: "turn", edge: "opened" },
       { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "thinking", words: "Reading what was asked: put jam on the shelf", cut: { kind: "whole" } },
-      { kind: "tool", tool: "shelf_put", called: { kind: "tend" }, input: { kind: "said", input: { item: "jam" } }, output: "shelved", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf_put", called: { kind: "tend", served: null }, input: { kind: "said", input: { item: "jam" } }, output: "shelved", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } },
       { kind: "turn", edge: "ended" },
     ]
     expect((await conversation.page(null)).rows.map((row) => row.row)).toEqual(rows)
-    const reader = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
+    const reader = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => ({ tool, served: null }), life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
     expect((await reader.pages(BUILDER).page(null)).rows.map((row) => row.row)).toEqual(rows)
   } finally {
     life.abort()

@@ -32,7 +32,7 @@ const PLAN_BOX: Box = { x: 0, y: 1200, width: 600, height: 200 }
 const endedIn = (tool: string, region: string, outcome: ToolOutcome): TranscriptRow => ({
   kind: "tool",
   tool,
-  called: { kind: "tend" },
+  called: { kind: "tend", served: null },
   input: { kind: "said", input: { region, page: "plan-page", html: "<p>Plan</p>" } },
   output: "drawn",
   outcome,

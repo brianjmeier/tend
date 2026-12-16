@@ -1,10 +1,10 @@
-import { TEND_HAND, PERSON_ZONE, zoneOr, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { TEND_HAND, PERSON_ZONE, zoneOr, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn, TEND_SERVER } from "../../../packages/protocol/src/index"
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { NO_SIGNS } from "../../../packages/programs/src/spent"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type Chosen, type Here as ProgramsHere, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
-import { programToolsRefusal, servedOf, servedTitle, TEND_SERVED } from "../../../packages/programs/src/index"
+import { programToolsRefusal, servedOf, servedTitle } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { knownBySources, publishedSources } from "../../../packages/tend/src/starts"
@@ -55,6 +55,7 @@ import { machineSignIns } from "./machines/sign-in"
 import { handedAt, handedFolders, handedYours } from "./machines/handed"
 import { FAR_BUILD } from "./machines/linking"
 import { FAR_LIVE, farLive, liveFollow } from "./machines/live"
+import type { CallOf } from "./turns/assembler"
 import type { LiveNext } from "./turns/live"
 import { sshHostsOf } from "./machines/ssh-hosts"
 import { foldersUnder, knownFoldersOf } from "./folders/index"
@@ -209,12 +210,12 @@ const unguessable = (world: World): string => tokenOf(world.random, KEY_BYTES)
 const MADE_HERE = "tend-daemon-folder"
 
 export const callOf =
-  (registry: () => Pick<Registry, "toolkits">): ((programTool: string) => string) =>
+  (registry: () => Pick<Registry, "toolkits">): CallOf =>
   (programTool) => {
     const served = servedOf(programTool)
-    const spelled = served === null ? programTool : served.server === TEND_SERVED ? served.tool : null
+    const spelled = served === null ? programTool : served.server === TEND_SERVER ? served.tool : null
     const call = spelled === null ? undefined : registry().toolkits().flatMap(callsOf).find((one) => spelled === one || spelled === mcpName(one))
-    return call ?? servedTitle(programTool)
+    return call === undefined ? { tool: servedTitle(programTool), served } : { tool: call, served: null }
   }
 
 type Read = { readonly kind: "gated"; readonly gated: Gated } | { readonly kind: "refused"; readonly answer: GateAnswer }

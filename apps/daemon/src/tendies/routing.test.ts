@@ -69,7 +69,7 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const store = heldWriter(opened.writer)
   const choices = models({ world: fake.world, writer: store.writer, ladders: () => items, gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, banned: () => [], credentials: () => credentials, listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
-  const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, async () => null, { forking: () => false, signedOut: (on) => choices.signedOut(accountOf(on)), paced: () => false, waitsFor:(tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
+  const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, async () => null, { forking: () => false, signedOut: (on) => choices.signedOut(accountOf(on)), paced: () => false, waitsFor:(tendy, why) => `${tendy} ${why}` }, (tool) => ({ tool, served: null }), life.signal, () => {}, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
@@ -133,7 +133,7 @@ describe("a Tendy is moved when its route is spent", () => {
     expect([routes(b.program), plans[1]?.resume?.kind, b.ran.live(TENDY)?.built.home, b.ran.live(TENDY)?.leftFrom]).toEqual([[ONE, TWO], "continue", ONE, ONE])
     expect((await b.rows()).map((row) => said(row))).toEqual([
       { kind: "person", words: "build it", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent.",
+      "stand-in → stand-in: stand-in on the account one's usage is used up, so this conversation moved to stand-in on the account two.",
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
     expect(b.program.deliveries().map((one) => one.text)).toEqual(["build it", "build it"])
@@ -145,7 +145,7 @@ describe("a Tendy is moved when its route is spent", () => {
       frees: spent.resets,
       said: null,
       handed: null,
-      caveats: ["Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent."],
+      caveats: ["stand-in on the account one's usage is used up, so this conversation moved to stand-in on the account two."],
     })
     expect(b.reported).toEqual([])
     expect(b.choices.land(TENDY, TWO)).toMatchObject({ requested: { program: STAND_IN }, reason: "budgetSpent", until: { kind: "at", at: spent.resets } })
@@ -181,7 +181,7 @@ describe("a Tendy is moved when its route is spent", () => {
     await b.say("and the tests")
     expect([early, routes(b.program), turnsAtClimb - turnsBefore, b.ran.live(TENDY)?.leftFrom]).toEqual([2, [ONE, TWO, ONE], 0, null])
     expect((await b.rows()).slice(-3).map((row) => said(row))).toEqual([
-      "stand-in → stand-in: Tend moved this conversation from stand-in on the account two to stand-in on the account one: stand-in on the account one is free again.",
+      "stand-in → stand-in: stand-in on the account one is free again, so this conversation is back on stand-in on the account one.",
       { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "back on one", ended: { kind: "whole" } },
     ])
@@ -391,13 +391,13 @@ describe("a move to another program", () => {
       "You: on it",
       "The person: and the tests",
       "Note: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
-      "Note: Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent.",
+      "Note: stand-in on the account one's usage is used up, so this conversation moved to pi on the account two.",
       CLOSES,
       "and the tests",
     ].join("\n\n"))
     expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
       { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent. Handed the whole: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
+      "stand-in → pi: stand-in on the account one's usage is used up, so this conversation moved to pi on the account two. Handed the whole: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
     await b.stop()
@@ -419,7 +419,7 @@ describe("a pin takes effect at once", () => {
     await b.say("and the tests")
     expect([moved, b.program.launches()[1]?.resume, b.reported]).toEqual([[ONE, PICKED], null, []])
     expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
-      "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on its own sign-in: its pin changed. Handed the whole: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
+      "stand-in → pi: Its pin changed, so this conversation moved to pi on its own sign-in. Handed the whole: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "on pi", ended: { kind: "whole" } },
     ])
@@ -473,7 +473,7 @@ describe("a warning near a limit", () => {
       { kind: "agent", words: "on it", ended: { kind: "whole" } },
       { kind: "mail", from: { kind: "tend" }, words: HANDOFF_ASKED, about: { kind: "nothing" } },
       { kind: "agent", words: "Goal: build it. Done: the parser. Next: the tests.", ended: { kind: "whole" } },
-      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one nearly reached its usage limit. Handed the handoff: Moved from stand-in to stand-in. stand-in gets the handoff stand-in wrote, not the whole history, with the next message.",
+      "stand-in → stand-in: stand-in on the account one is nearly out of usage, so this conversation moved to stand-in on the account two. Handed the handoff: Moved from stand-in to stand-in. stand-in gets the handoff stand-in wrote, not the whole history, with the next message.",
       { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
@@ -718,8 +718,8 @@ describe("a turn that ends well on an account", () => {
     expect([b.ran.live(TENDY)?.plan.route, notes]).toEqual([
       TWO,
       [
-        "stand-in → stand-in: Tend moved this conversation from stand-in on the account two to stand-in on the account three: stand-in on the account two is spent.",
-        "stand-in → stand-in: Tend moved this conversation from stand-in on the account three to stand-in on the account two: stand-in on the account two is free again.",
+        "stand-in → stand-in: stand-in on the account two's usage is used up, so this conversation moved to stand-in on the account three.",
+        "stand-in → stand-in: stand-in on the account two is free again, so this conversation is back on stand-in on the account two.",
       ],
     ])
     await b.stop()
@@ -798,7 +798,7 @@ describe("a refusal is charged to the account that gave it", () => {
     await b.say("continue")
     const moves = (await b.rows()).filter((row) => row.kind === "switched").map(said)
     expect([marked(b), routes(b.program), b.ran.live(TENDY)?.plan.route]).toEqual([[1, 0, 0, 0], [ONE, TWO], TWO])
-    expect(moves).toEqual(["stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent."])
+    expect(moves).toEqual(["stand-in → stand-in: stand-in on the account one's usage is used up, so this conversation moved to stand-in on the account two."])
     expect((await b.rows()).at(-1)).toEqual({ kind: "agent", words: "and on", ended: { kind: "whole" } })
     await b.stop()
   })
@@ -889,7 +889,7 @@ describe("a person's pick of a marked account is tried", () => {
     b.program.play([{ kind: "say", text: "on two" }])
     await b.say("and the tests")
     expect([routes(b.program), b.ran.live(TENDY)?.plan.route]).toEqual([[ONE, TWO], TWO])
-    expect((await b.rows()).filter((row) => row.kind === "switched").map(said)).toEqual(["stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: its pin changed."])
+    expect((await b.rows()).filter((row) => row.kind === "switched").map(said)).toEqual(["stand-in → stand-in: Its pin changed, so this conversation moved to stand-in on the account two."])
     expect((await b.rows()).at(-1)).toEqual({ kind: "agent", words: "on two", ended: { kind: "whole" } })
     await b.stop()
   })
@@ -914,7 +914,7 @@ describe("a person's pick of another model on the account a Tendy runs on", () =
     b.program.play([{ kind: "say", text: "carefully" }])
     await b.say("and the tests")
     expect([routes(b.program), b.ran.live(TENDY)?.plan.route]).toEqual([[ONE, tuned], tuned])
-    expect((await b.rows()).filter((row) => row.kind === "switched").map(said)).toEqual(["stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account one (careful · high): its pin changed."])
+    expect((await b.rows()).filter((row) => row.kind === "switched").map(said)).toEqual(["stand-in → stand-in: Its pin changed, so this conversation moved to stand-in on the account one (careful · high)."])
     await b.stop()
   })
 
@@ -960,8 +960,8 @@ describe("a person's pick of another model on the account a Tendy runs on", () =
     await settle()
     expect([whileLive, routes(b.program), b.ran.live(TENDY)?.plan.route, b.choices.marksOf(accountOf(ONE)), b.reported]).toEqual([[[ONE], []], [ONE, high, max], max, [], []])
     expect((await b.rows()).filter((row) => row.kind === "switched").map(said)).toEqual([
-      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account one (high): its pin changed.",
-      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one (high) to stand-in on the account one (max): its pin changed.",
+      "stand-in → stand-in: Its pin changed, so this conversation moved to stand-in on the account one (high).",
+      "stand-in → stand-in: Its pin changed, so this conversation moved to stand-in on the account one (max).",
     ])
     await b.stop()
   })

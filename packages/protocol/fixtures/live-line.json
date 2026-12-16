@@ -37,7 +37,8 @@
             "kind": "tool",
             "tool": "crew.mail",
             "called": {
-              "kind": "tend"
+              "kind": "tend",
+              "served": null
             },
             "input": {
               "kind": "said",

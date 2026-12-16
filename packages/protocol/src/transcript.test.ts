@@ -6,7 +6,7 @@ import { personLine, transcriptRow, wholeAt, wholeSegment, type TranscriptRow } 
 
 const decoded = (row: unknown) => decodeWith(transcriptRow, row)
 
-const tool = (outcome: unknown): unknown => ({ kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "a.ts", outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
+const tool = (outcome: unknown): unknown => ({ kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }, input: { kind: "said", input: { command: "ls" } }, output: "a.ts", outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
 
 describe("how the person said a line", () => {
   const pressed = { label: "Approve", tool: "messages.mail", input: { to: "t-moss", body: "ship it" }, region: "canvas", drawnBy: { kind: "tendy", tendy: "t-moss" }, at: "2026-01-05T09:00:00.000Z" }
@@ -52,14 +52,14 @@ describe("a tool row", () => {
   })
 
   test("says when its program never gave its arguments, and how much of it was left out when it was cut", () => {
-    const unsaid: TranscriptRow = { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "cut", bytes: 9_000, lines: 120, rest: { kind: "kept", bytes: 13_096 } }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
+    const unsaid: TranscriptRow = { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "cut", bytes: 9_000, lines: 120, rest: { kind: "kept", bytes: 13_096 } }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
     expect(decoded(unsaid)).toEqual({ kind: "decoded", value: unsaid })
   })
 
   test("names what kind of call it was, one of a known few, and one kept before rows named it reads as some other call with no gist", () => {
     const { called: _, ...before } = tool({ kind: "done" }) as { readonly called: unknown }
-    expect(decoded(before)).toMatchObject({ kind: "decoded", value: { tool: "Bash", called: { kind: "program", does: "other", title: "Bash", gist: "" } } })
-    expect(decoded({ ...(tool({ kind: "done" }) as object), called: { kind: "program", does: "teleport", title: "Bash", gist: "" } }).kind).toBe("refused")
+    expect(decoded(before)).toMatchObject({ kind: "decoded", value: { tool: "Bash", called: { kind: "program", does: "other", title: "Bash", gist: "", served: null } } })
+    expect(decoded({ ...(tool({ kind: "done" }) as object), called: { kind: "program", does: "teleport", title: "Bash", gist: "", served: null } }).kind).toBe("refused")
   })
 
   test("counts the lines its edits added and removed, and one kept before rows counted them reads with them counted", () => {

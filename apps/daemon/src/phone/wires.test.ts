@@ -8,7 +8,7 @@ import currentData from "../../../../packages/protocol/fixtures/data.json"
 import currentAnswered from "../../../../packages/protocol/fixtures/answered.json"
 import { appliedTo, BuildId, dataLine, decodeWith, KEPT_NAMES, refined, waitingCall, type Decoder, type Health, type LiveLine, type Lists, type Parts, type Row, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { PHONE_CALLS_BEFORE_PICKER } from "../../../../packages/protocol/src/phone"
-import { THIS_WIRE, WIRE_MARK, WIRE_SHAPES, wireMarkOf, type WireParts } from "../../../../packages/protocol/src/wire"
+import { THIS_WIRE, WIRE_MARK, wireMarkOf, type WireParts } from "../../../../packages/protocol/src/wire"
 import type { Served } from "../../../../packages/world/src/index"
 import priorLive from "./test-support/wire-0-1-76/live-line.json"
 import priorAnswers from "./test-support/wire-0-1-76/procedure-answers.json"
@@ -51,17 +51,26 @@ const answersOf = (fixture: object): Readonly<Record<string, unknown>> => fixtur
 
 const unskipped = currentAnswered.map((one) => ({ ...one, replies: one.replies.filter((reply) => reply.kind !== "skipped") }))
 
+const unserved = <T>(value: T): T =>
+  JSON.parse(JSON.stringify(value), (_key, one: unknown) => {
+    if (typeof one !== "object" || one === null || !Object.hasOwn(one, "served")) return one
+    const { served: _served, ...then } = one as { readonly served: unknown }
+    return then
+  }) as T
+
+const BEFORE_SERVED = unserved(THIS_WIRE)
+
 type RouteThen = { readonly model: string | null; readonly modelShown?: string | null }
 
 const routeThen = ({ modelShown: _shown, ...then }: RouteThen) => then
 
-const unswitched = currentRows.map((one) => {
+const unswitched = unserved(currentRows).map((one) => {
   if (one.kind !== "switched" || one.from === undefined || one.to === undefined) return one
   const { why: _why, frees: _frees, said: _said, handed: _handed, ...then } = one
   return { ...then, from: routeThen(one.from), to: routeThen(one.to) }
 })
 
-const beforeSwitches = { ...WIRE_SHAPES, "transcript-row": unswitched }
+const beforeSwitches = { ...BEFORE_SERVED.shapes, "transcript-row": unswitched }
 
 const beforeSkips = { ...beforeSwitches, answered: unskipped }
 
@@ -76,9 +85,9 @@ const hostingThen = ({ steps: _steps, ...hosting }: HostingNow) => ({
   limit: hosting.limit === null || hosting.limit.kind !== "warning" ? hosting.limit : (({ resets: _resets, ...then }) => then)(hosting.limit),
 })
 
-const hosting = THIS_WIRE.calls["tendies.hosting"]!
+const hosting = BEFORE_SERVED.calls["tendies.hosting"]!
 
-const beforeSwitchesWire: WireParts = { ...THIS_WIRE, calls: { ...THIS_WIRE.calls, "tendies.hosting": { input: hosting.input, answer: hostingThen(hosting.answer as HostingNow) } }, shapes: beforeSwitches }
+const beforeSwitchesWire: WireParts = { ...BEFORE_SERVED, calls: { ...BEFORE_SERVED.calls, "tendies.hosting": { input: hosting.input, answer: hostingThen(hosting.answer as HostingNow) } }, shapes: beforeSwitches }
 
 const previousCalls: ReadonlySet<string> = PHONE_CALLS_BEFORE_PICKER
 const previous = { ...beforeSwitchesWire, calls: Object.fromEntries(Object.entries(beforeSwitchesWire.calls).filter(([name]) => previousCalls.has(name))) }
@@ -110,7 +119,7 @@ test("each prior phone mark is derived from the data and calls that build read",
   expect([withoutCalls(MEDIA_CALLS), withoutCalls([...MEDIA_CALLS, "phone.push", "person.activity", "shares.receive"])]).toEqual([BEFORE_MEDIA, BEFORE_PUSH])
   const generations = [[...MEDIA_CALLS, "phone.push", "person.activity", "shares.receive"], MEDIA_CALLS, []]
   expect(generations.map((added) => wireMarkOf({
-    ...THIS_WIRE,
+    ...BEFORE_SERVED,
     shapes: { ...earlierShapes, data: priorData },
     calls: Object.fromEntries(Object.entries(previous.calls).filter(([name]) => !added.includes(name))),
   }))).toEqual([...BEFORE_SNOOZES])
@@ -130,7 +139,7 @@ test("a phone on a prior wire is told its own mark in health only on the wire th
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "5kj5ejd5knkqg", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "6k7ayiq4llndq", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {
@@ -152,7 +161,7 @@ test("a Tendy's line of changes on 0.1.76's wire reads as 0.1.76's, line for lin
   expect(await linesRead(WIRE_0_1_76.served("/v1/live", linesOf(pieces)))).toEqual(priorLive)
 })
 
-const opened: LiveLine = { kind: "change", n: 4, change: { kind: "opened", open: { kind: "tool", item: "i-1", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "unsaid" }, output: "" } } }
+const opened: LiveLine = { kind: "change", n: 4, change: { kind: "opened", open: { kind: "tool", item: "i-1", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }, input: { kind: "unsaid" }, output: "" } } }
 
 test("a call's kind growing in, which 0.1.76 has no word for, keeps its number and changes nothing there", async () => {
   const grew: LiveLine = { kind: "change", n: 5, change: { kind: "grew", item: "i-1", grown: { kind: "called", called: { kind: "code", code: "return 1", cut: { kind: "whole" }, calls: [], took: { kind: "running" }, mailed: [] } } } }
@@ -168,7 +177,7 @@ const toolRow = (input: unknown, detail: unknown): readonly Row[] => [
   {
     n: 1,
     at: "2026-12-13T09:00:00.000Z",
-    row: { kind: "tool", tool: "Edit", called: { kind: "program", does: "edit", title: "Edit", gist: "a.ts" }, input: { kind: "said", input: input as never }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [{ kind: "unnumbered", path: "a.ts", diff: "+a" }], cut: { kind: "whole" }, added: 1, removed: 0 } },
+    row: { kind: "tool", tool: "Edit", called: { kind: "program", does: "edit", title: "Edit", gist: "a.ts", served: null }, input: { kind: "said", input: input as never }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [{ kind: "unnumbered", path: "a.ts", diff: "+a" }], cut: { kind: "whole" }, added: 1, removed: 0 } },
   },
   { n: 2, at: "2026-12-13T09:00:01.000Z", row: { kind: "note", words: "kept", detail: detail as never } },
 ]
@@ -341,7 +350,7 @@ test("0.1.77 and the early push and media builds keep tool details and waiting s
   const row = toolRow({}, null)[0]!
   const about = { kind: "code", code: OWN, told: "mail" }
   const page = { rows: [row, mailRow(2, about)], older: null, newer: null }
-  const expected = { ...page, rows: [row, mailRow(2, { kind: "nothing" })] }
+  const expected = unserved({ ...page, rows: [row, mailRow(2, { kind: "nothing" })] })
   const own = { ...currentData[0]!.waiting[0]!, from: { kind: "code", code: OWN } }
   const waiting = [own, snoozed("s-1")]
   const wholeLine = wholeWaiting(waiting)
@@ -352,11 +361,11 @@ test("0.1.77 and the early push and media builds keep tool details and waiting s
     const then = await linesRead(wire.served("/v1/data/stream", linesOf([ndjson([wholeLine, change])])))
     expect(then).toEqual(sequenced([{ kind: "whole", data: { ...priorData[0], waiting: [{ ...own, from: own.hand }, waiting[1]] } }, { kind: "changed", parts: [] }]) as unknown[])
     expect(bodyOf(wire.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual(expected)
-    expect(await linesRead(wire.served("/v1/live", linesOf([ndjson([live])])))).toEqual([{ ...live, page: expected }])
+    expect(await linesRead(wire.served("/v1/live", linesOf([ndjson([live])])))).toEqual([unserved({ ...live, page: expected })])
   }
   const current = wires.prior(BEFORE_PUSH)
   expect(await linesRead(current.served("/v1/data/stream", linesOf([ndjson([wholeLine, change])])))).toEqual([wholeLine, change])
-  expect(bodyOf(current.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual(page)
+  expect(bodyOf(current.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual(unserved(page))
 })
 
 test("the 0.1.77 phone alone gets the source tone its board reader requires, on first read and after an edit", async () => {
@@ -459,4 +468,30 @@ test("a phone from before the ladder reads a Tendy's hosting as it did: no steps
   expect(bodyOf(wires.prior(BEFORE_SWITCHES).served("/v1/rpc/tendies.hosting", whole(200, hosting.answer)))).toEqual(hostingThen(hosting.answer as HostingNow))
   expect(bodyOf(wires.prior(BEFORE_SWITCHES).served("/v1/rpc/tendies.hosting", whole(200, now)))).toEqual(then)
   expect(bodyOf(wires.asked.served("/v1/rpc/tendies.hosting", whole(200, now)))).toEqual(now)
+})
+
+test("a phone from before calls named their server reads a served call as it did, with its title and no server or tool apart; this wire keeps them", async () => {
+  const served = { server: "github", tool: "get_issue" }
+  const called = { kind: "program", does: "mcp", title: "github · get_issue", gist: "42", served }
+  const calledThen = { kind: "program", does: "mcp", title: "github · get_issue", gist: "42" }
+  const tool = { kind: "tool", tool: "mcp__github__get_issue", called, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
+  const now = { n: 1, at: "2026-12-13T09:00:00.000Z", row: tool }
+  const then = { ...now, row: { ...tool, called: calledThen } }
+  const page = { rows: [now], older: null, newer: null }
+  const open = { kind: "tool", item: "i-1", tool: "mcp__github__get_issue", called, input: { kind: "unsaid" }, output: "" }
+  const live = [
+    { kind: "stand", epoch: "e-1", n: 0, page, open: [open], queued: [] },
+    { kind: "change", n: 1, change: { kind: "opened", open } },
+    { kind: "change", n: 2, change: { kind: "grew", item: "i-1", grown: { kind: "called", called: { kind: "tend", served } } } },
+  ]
+  const wires = phoneWires(WIRE_MARK)
+  for (const wire of PRIOR_MARKS.map((mark) => wires.prior(mark))) {
+    expect(bodyOf(wire.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual({ ...page, rows: [then] })
+    expect(await linesRead(wire.served("/v1/live", linesOf([ndjson(live)])))).toEqual([
+      { ...live[0], page: { ...page, rows: [then] }, open: [{ ...open, called: calledThen }] },
+      { ...live[1], change: { kind: "opened", open: { ...open, called: calledThen } } },
+      { ...live[2], change: { kind: "grew", item: "i-1", grown: { kind: "called", called: { kind: "tend" } } } },
+    ])
+  }
+  expect(bodyOf(wires.asked.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual(page)
 })

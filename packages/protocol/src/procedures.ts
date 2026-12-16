@@ -105,11 +105,12 @@ export const programCan = struct<ProgramCan>({ steer: flag, compact: flag })
 export type KeptProgram = { readonly name: ProgramName; readonly kind: string; readonly shown: string }
 export const keptProgram = struct<KeptProgram>({ name: ProgramName, kind: text, shown: text })
 
-export type StepState = "now" | "spent" | "free" | "elsewhere"
+export const STEP_STATES = ["now", "spent", "free", "elsewhere"] as const
+
+export type StepState = (typeof STEP_STATES)[number]
 
 export type LadderStep = {
   readonly program: ProgramName
-  readonly kind: string
   readonly credential: PickedCredential
   readonly model: string | null
   readonly modelShown: string | null
@@ -120,12 +121,11 @@ export type LadderStep = {
 
 export const ladderStep = struct<LadderStep>({
   program: ProgramName,
-  kind: text,
   credential: pickedCredential,
   model: nullable(text),
   modelShown: nullable(text),
   effort: nullable(text),
-  state: words<StepState>(["now", "spent", "free", "elsewhere"]),
+  state: words(STEP_STATES),
   frees: nullable(at),
 })
 

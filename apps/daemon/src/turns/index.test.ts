@@ -14,6 +14,7 @@ import { readHeld, writeHeld } from "./held"
 import { BACK_CUT, BACK_NOT_YOURS, CARRY_ON_AFTER_MOVE, BACK_UNSETTLED, BACK_WORDS_WAIT, HANDED_BEFORE_RESTART, NEVER_READ, NO_LONGER_QUEUED, SAYS_KEPT, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
 import { followed } from "./live"
+import type { CallNamed } from "./assembler"
 import { KEPT_BYTES } from "./caps"
 import { rowLine, type WholeRead } from "./transcript"
 
@@ -28,7 +29,7 @@ const QUEUES: Capabilities = { ...NONE, queue: true }
 const ON_FAKE: Route = { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null }
 const CLAUDE_CODE = ADAPTERS["claude-code"].make({ world: fakeWorld(FAKE_START).world, homes: "/homes", spent: NO_SIGNS }, { kind: "claude-code", name: ProgramName.spelled("claude-code"), machine: localMachine(), executable: "/bin/claude", on: true }).can()
 
-const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool)
+const callOf = (tool: string): CallNamed => ({ tool: tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool, served: null })
 
 const ends = (code: number): Script => ({ kind: "ends", output: { exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
 
@@ -159,7 +160,7 @@ describe("a conversation's rows come from the one assembler", () => {
     await settle()
     expect(await b.rows()).toEqual([
       { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } },
     ])
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -179,7 +180,7 @@ describe("a conversation's rows come from the one assembler", () => {
     await settle()
     expect(await b.rows()).toEqual([
       { kind: "person", words: "peek", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf_peek", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "person", words: "again", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ])
@@ -264,7 +265,7 @@ describe("deliveries go in the way the program can take them", () => {
     expect(modes(b.program)).toEqual([["prompt", "first"], ["prompt", "and also this"]])
     expect(await b.rows()).toEqual([
       { kind: "person", words: "first", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf_peek", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "person", words: "and also this", id: null, files: [], pointed: [], how: { kind: "typed" } },
     ])
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -497,7 +498,7 @@ describe("stop", () => {
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await b.rows()).toEqual([
       { kind: "person", words: "start", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf_peek", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "note", words: "Stopped.", detail: null },
     ])
   })
@@ -1349,7 +1350,7 @@ describe("a conversation's line of changes", () => {
     const seen = following(b.kept, stop.signal)
     await settle()
     expect(seen[0]?.kind === "stand" ? [seen[0].open, seen[0].page.rows.map((row) => row.row.kind)] : null).toEqual([
-      [{ kind: "tool", item: expect.any(String), tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "" }],
+      [{ kind: "tool", item: expect.any(String), tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "" }],
       ["turn", "person"],
     ])
     b.freeCalls()
