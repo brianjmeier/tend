@@ -1537,6 +1537,52 @@ describe("the flow lands what it approved, from the head's look", () => {
     }
   })
 
+  test("a decline during the label read survives withdrawal of the ADR offer", async () => {
+    const loop = loopGarden()
+    const built = await fixerOf(loop)
+    const at = loop.heads.get(built)!
+    await lookedAs(loop, built, ADR_READY, 2)
+    const { send } = loop.g.world.http
+    let reads = 0
+    loop.g.world.http.send = async (request, signal) => {
+      if (request.url === GRAPHQL && ++reads === 2) doneOf(await loop.g.answer(adrAsked(loop, at)[0]!.id, "Leave it"))
+      return send(request, signal)
+    }
+    await lookedAs(loop, built, LANDABLE, 2)
+    loop.g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: at }))
+    await lookedAs(loop, built, LANDABLE, 3)
+    expect([merges(loop), openOf(loop)]).toEqual([[], []] as never)
+  })
+
+  test("a Fixer relinquishing a PR withdraws its ADR offer even if the Fixer still lives", async () => {
+    const loop = loopGarden()
+    const built = await fixerOf(loop)
+    await lookedAs(loop, built, ADR_READY, 2)
+    const ref = { owner: "o", repo: "r", number: 1 }
+    doneOf(await loop.lead.call("seam.ask", { call: "pr.leave", input: { ...ref, why: "A different Fixer is taking this." } }))
+    const started = await loop.lead.start({ role: "fixer", parent: loop.head, name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    doneOf(await loop.g.tendOf(String(doneOf(started).started) as TendyId).call("seam.take", ref))
+    await lookedAs(loop, built, ADR_READY, 2)
+    await lookedAs(loop, built, ADR_READY, 2)
+    expect([openOf(loop), merges(loop)]).toEqual([[], []] as never)
+  })
+
+  test("consenting to queue an ADR after the Fixer ends is not a decline when GitHub drops it", async () => {
+    const { loop, built } = await endedFixer()
+    const at = loop.heads.get(built)!
+    const inQueue = adrOf({ ...LANDABLE, more: { isMergeQueueEnabled: true } })
+    await lookedAs(loop, built, inQueue, 2)
+    Array.from({ length: PICK }).forEach(() => loop.shows(built, inQueue))
+    answer(loop.g.world.http, graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 1 } } }))
+    doneOf(await loop.g.answer(adrAsked(loop, at)[0]!.id, "Merge it"))
+    await lookedAs(loop, built, adrOf({ ...LANDABLE, more: { isMergeQueueEnabled: true, mergeQueueEntry: { position: 1 } } }), 1)
+    await lookedAs(loop, built, inQueue, 1)
+    await lookedAs(loop, built, inQueue, 2)
+    expect(openOf(loop)).toEqual([builderEndedKey(1, at)])
+    expect(endedAsked(loop, built).at(-1)).toContain(githubNoReason(DEQUEUED))
+    expect(merges(loop)).toEqual([])
+  })
+
   test("a new tender withdraws a live ADR offer and a later vacancy can raise it again", async () => {
     const loop = loopGarden()
     const built = await fixerOf(loop)

@@ -297,6 +297,9 @@ const asksAboutLanding = (asking: string | null, pull: Pull): boolean => asking 
 
 const landingAskClosed = async (tend: Tend, loop: Loop, pull: Pull, why: string): Promise<{ readonly kind: "loop"; readonly loop: Loop } | Answer> => {
   if (!asksAboutLanding(loop.asking, pull)) return { kind: "loop", loop }
+  // An answer can arrive while GitHub is being read. Let the next look
+  // consume it instead of recording a withdrawal over the person's answer.
+  if (asksAdr(loop.asking, pull) && answered(tend, loop.asking!)) return LOOKED
   const closed = await askClosed(tend, loop.asking!, why)
   return closed.kind === "refused" ? closed : { kind: "loop", loop: { ...loop, asking: null, askedAt: null, adr: null } }
 }
@@ -504,6 +507,11 @@ const landing = async (tend: Tend, head: TendyId, key: string, was: Loop, pull: 
   if (at.value !== facts.head || leftAt(loop, pull, facts.head)) return LOOKED
   if (asksAdr(loop.asking, pull) && !adrIn(gates.value)) return adrWithdrawn(tend, key, loop, pull)
   const taken = loop.assigned.kind === "taken"
+  if (!taken && adrIn(gates.value)) {
+    const tender = valueOf(await tend.call("pr.tender", refOf(pull)), "tender", nullable(text))
+    if (tender.kind !== "value") return tender
+    if (tender.value !== loop.tendy) return adrWithdrawn(tend, key, loop, pull)
+  }
   const backToDraft = facts.draft && loop.readiedAt === facts.head
   if (!taken && facts.draft && !backToDraft && leavesDraft(gates.value, blocked.value)) {
     const readied = await tend.call("pr.ready", refOf(pull))
@@ -573,6 +581,7 @@ const handingBack = async (tend: Tend, key: string, loop: Loop, approvedAt: stri
   const train = valueOf(await tend.call("pr.train", {}), "members", membersCodec)
   if (train.kind !== "value") return train
   if (train.value.some((one) => one.link === pull.url) || (reasons.adr !== "none" && facts.queuePosition !== null)) return adrWithdrawn(tend, key, loop, pull)
+  if (asksAdr(loop.asking, pull) && answered(tend, loop.asking!)) return LOOKED
   if (reasons.adr === "clear") return offerAdr(tend, key, loop, pull, facts.head, true)
   const trouble = builderEndedTrouble(pull.url, pull.number, facts.head, approvedAt, reasons.reasons, tend.world.clock.now())
   const adr = adrAfter(loop, pull, facts.head, reasons.adr)
@@ -942,7 +951,8 @@ const viewedAt = async (tend: Tend, pull: Pull, head: string): Promise<{ readonl
 const mergedAt = async (tend: Tend, key: string, loop: Loop, pull: Pull, how: Json): Promise<Answer> => {
   const merged = await tend.call("pr.merge", how)
   if (merged.kind !== "done" || !Object.hasOwn(merged.done, "queued")) return merged
-  const kept = await written(tend, key, { ...loop, pull: { ...pull, state: "queued" } })
+  const queued = asksAdr(loop.asking, pull) ? { ...loop, adr: null, asking: null } : loop
+  const kept = await written(tend, key, { ...queued, pull: { ...pull, state: "queued" } })
   return kept.kind === "done" ? merged : kept
 }
 
