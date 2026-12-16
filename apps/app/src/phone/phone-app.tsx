@@ -38,6 +38,7 @@ export type PhoneAppProps = {
 }
 
 const TICK_MS = 1_000
+const RECONNECT_GRACE_MS = 5_000
 
 const SAFE_PAGE = "min-h-dvh bg-paper pt-[max(var(--safe-area-inset-top),24px)] pr-[max(var(--safe-area-inset-right),20px)] pb-[max(var(--safe-area-inset-bottom),24px)] pl-[max(var(--safe-area-inset-left),20px)] text-ink"
 
@@ -160,11 +161,29 @@ function LineWords({ shown, heading, onTry, onPair }: { readonly shown: LineShow
   )
 }
 
-const useTicking = (clock: Clock, every: Every, state: RelayState): number => {
-  const [now, setNow] = useState(() => clock.now())
-  useEffect(() => setNow(clock.now()), [clock, state])
-  useEffect(() => (state.kind === "waiting" ? every(TICK_MS, () => setNow(clock.now())) : undefined), [clock, every, state])
-  return now
+const useLineNotice = (state: RelayState, seen: boolean, { clock, every, onShown, words }: PairedProps): LineShown | null => {
+  const reconnecting = seen && (state.kind === "waiting" || state.kind === "dialling" || state.kind === "sealing" || state.kind === "proving")
+  const [elapsed, setElapsed] = useState(false)
+  useEffect(() => {
+    if (!reconnecting) return setElapsed(false)
+    const show = () => setElapsed(true)
+    let timer = clock.setTimeout(show, RECONNECT_GRACE_MS)
+    const stop = onShown(() => {
+      setElapsed(false)
+      clock.clearTimeout(timer)
+      timer = clock.setTimeout(show, RECONNECT_GRACE_MS)
+    })
+    return () => {
+      stop()
+      clock.clearTimeout(timer)
+    }
+  }, [clock, onShown, reconnecting])
+
+  const quiet = reconnecting && !elapsed
+  const counting = state.kind === "waiting" && !quiet
+  const [, tick] = useState(0)
+  useEffect(() => counting ? every(TICK_MS, () => tick((n) => n + 1)) : undefined, [counting, every])
+  return quiet ? null : words.line(state, clock.now())
 }
 
 const pinnedArrival = (pin: Pin | null): Arrival => (pin === null ? { kind: "home" } : { kind: "tendy", tendy: pin.id })
@@ -186,12 +205,12 @@ type PairedProps = {
   readonly onLeave: () => Promise<void>
 }
 
-function Paired({ words, client, pairing, crypto, clock, every, garden, native, arrivals, onShown, piece, onAsk, onForget, onLeave }: PairedProps) {
+function Paired(props: PairedProps) {
+  const { words, client, pairing, crypto, garden, native, arrivals, onShown, piece, onAsk, onForget, onLeave } = props
   const state = useSyncExternalStore(client.watch, client.state)
-  const now = useTicking(clock, every, state)
   const [seen, setSeen] = useState(false)
   if (state.kind === "up" && !seen) setSeen(true)
-  const shown = words.line(state, now)
+  const shown = useLineNotice(state, seen, props)
   const read = native.kind === "native" ? native.read : null
   const keyOf = useCallback(() => pushKey(crypto, pairing.key.secret, pairing.device), [crypto, pairing])
   const pushFailure = usePushTold(client, state.kind === "up", read === null ? null : read.push, keyOf)

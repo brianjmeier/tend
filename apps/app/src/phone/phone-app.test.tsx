@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, type Script } from "../../../../packages/client/src/fake"
 import type { Client } from "../../../../packages/client/src/index"
 import { keepPairing, keptPairing, memoryKeep, PAIRING_LINK_MAX_BYTES, UNPAIR_MS, type MemoryKeep } from "../../../../packages/client/src/pairing"
-import { rungOf } from "../../../../packages/client/src/relay"
+import { rungOf, STEADY_MS } from "../../../../packages/client/src/relay"
 import { CODE, sceneDaemon, type SceneDaemon } from "../../../../packages/client/test-support/relay-scene"
 import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
@@ -368,35 +368,85 @@ describe("the phone with no pairing", () => {
 })
 
 describe("the phone with a pairing", () => {
+  const banner = () => document.querySelector<HTMLElement>("[data-phone-line]")
+
+  const drop = async (fake: FakeWorld) => {
+    act(() => void fake.lines.drop())
+    await waitFor(() => expect(fake.clock.pending()).toContain(rungOf(1)))
+  }
+
+  const missRetry = async (fake: FakeWorld, attempt: number) => {
+    act(() => fake.clock.advance(rungOf(attempt)))
+    await waitFor(() => expect(fake.clock.pending()).toContain(rungOf(attempt + 1)))
+  }
+
   test("opens the garden through the relay", async () => {
     await mounted(true)
     await waitFor(() => expect(gardenShown()).toBe(true))
-    expect(document.querySelector("[data-phone-line]")).toBeNull()
+    expect(banner()).toBeNull()
   })
 
-  test("a dropped line says so over the garden, which stays readable, with when it dials again and a press to try now", async () => {
-    const { fake } = await mounted(true)
+  test("a brief drop and the automatic retry leave the garden clear, even after the notice would have been due", async () => {
+    const { fake, daemon } = await mounted(true)
     await waitFor(() => expect(gardenShown()).toBe(true))
-    act(() => void fake.lines.drop())
-    await waitFor(() => expect(document.querySelector("[data-phone-line]")).not.toBeNull())
-    const sheet = within(document.querySelector("[data-phone-line]") as HTMLElement)
-    expect([sheet.getByRole("heading").textContent, sheet.getByRole("status").textContent, gardenShown()]).toEqual(["The line to the computer dropped", `Dialling again in ${rungOf(1) / 1_000} second.`, true])
+    daemon.quiet("proof")
+    await drop(fake)
+    expect(banner()).toBeNull()
+    act(() => fake.clock.advance(rungOf(1)))
+    await waitFor(() => expect(daemon.held()).toBe(1))
+    expect([banner(), gardenShown()]).toEqual([null, true])
+    act(() => daemon.quiet(null))
+    await waitFor(() => expect(fake.clock.pending()).toContain(STEADY_MS))
+    act(() => fake.clock.advance(5_000))
+    expect(banner()).toBeNull()
+  })
+
+  test("five seconds down across retries shows the current countdown and Try now over the garden", async () => {
+    const { fake, daemon } = await mounted(true)
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    daemon.answering(false)
+    await drop(fake)
+    await missRetry(fake, 1)
+    await missRetry(fake, 2)
+    act(() => fake.clock.advance(1_999))
+    expect(banner()).toBeNull()
+    act(() => fake.clock.advance(1))
+    const sheet = within(banner()!)
+    expect([sheet.getByRole("heading").textContent, sheet.getByRole("status").textContent, gardenShown()]).toEqual(["The relay cannot be reached", "Dialling again in 2 seconds.", true])
     expect([document.querySelector("[data-board-lost]"), body().queryByText("Reconnecting")]).toEqual([null, null])
     const dialled = fake.lines.dialed().length
+    daemon.answering(true)
     fireEvent.click(sheet.getByRole("button", { name: "Try now" }))
     await waitFor(() => expect(fake.lines.dialed().length).toBe(dialled + 1))
-    await waitFor(() => expect(document.querySelector("[data-phone-line]")).toBeNull())
+    await waitFor(() => expect(banner()).toBeNull())
   })
 
-  test("coming back to the front tries a line that waits at once", async () => {
+  test("coming back to the front tries at once and gives even the sixth try time to finish quietly", async () => {
     const { fake, daemon, links } = await mounted(true)
     await waitFor(() => expect(gardenShown()).toBe(true))
     daemon.answering(false)
-    act(() => void fake.lines.drop())
-    await waitFor(() => expect(document.querySelector("[data-phone-line]")).not.toBeNull())
+    await drop(fake)
+    for (let attempt = 1; attempt <= 4; attempt += 1) await missRetry(fake, attempt)
+    expect(banner()).not.toBeNull()
     daemon.answering(true)
+    daemon.quiet("proof")
     act(() => links.front())
-    await waitFor(() => expect(document.querySelector("[data-phone-line]")).toBeNull())
+    await waitFor(() => expect(daemon.held()).toBe(1))
+    act(() => fake.clock.advance(4_999))
+    expect(banner()).toBeNull()
+    act(() => fake.clock.advance(1))
+    expect(within(banner()!).getByRole("status").textContent).toBe("Try 6.")
+    act(() => daemon.quiet(null))
+    await waitFor(() => expect(banner()).toBeNull())
+  })
+
+  test("a version mismatch on reconnect still says what to update immediately", async () => {
+    const { fake, daemon } = await mounted(true)
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    daemon.wire("aaaaaaaaaaaaa")
+    await drop(fake)
+    act(() => fake.clock.advance(rungOf(1)))
+    await waitFor(() => expect(within(banner()!).getByRole("heading").textContent).toBe("This phone and the computer speak different versions"))
   })
 
   test("a pairing link that arrives never replaces the kept pairing by itself: it names the relay, the garden stays, and keeping the pairing puts it away", async () => {
