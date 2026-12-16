@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit, done, getTendy, refused, TOOL_DEADLINE_MS, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import review, { behindWords, CHANGES_NEED_FINDINGS, EMPTY_SUMMARY, FINDING_WORDS, KEPT_NOTHING, NO_ASSIGNMENT, notTheNewestWords, otherRepositoryWords, otherReviewWords, receivingWords, roleWords, startingWords } from "./index"
+import review, { behindWords, CHANGES_NEED_FINDINGS, EMPTY_SUMMARY, FINDING_WORDS, NO_ASSIGNMENT, notTheNewestWords, otherRepositoryWords, otherReviewWords, receivingWords, roleWords, startingWords } from "./index"
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -335,15 +335,12 @@ describe("review.post is the Reviewer's one way out", () => {
     })
   }
 
-  test("a receipt whose review was not kept holds off a post until it is lost, and then then receives it once more, once", async () => {
+  test("a transient failure saving a receipt retries only the local write", async () => {
     const { g, offered, as } = await onChange("seam.receive")
     g.breakOnce({ keep: "review" }, 1)
-    const lost = await posted(as, offered.commit, "approve", [])
-    const held = await posted(as, offered.commit, "approve", [])
-    g.clock.advance(LOST_MS)
-    const taken = await posted(as, offered.commit, "approve", [])
+    const first = await posted(as, offered.commit, "approve", [])
     const again = await posted(as, offered.commit, "approve", [])
-    expect([why(lost), why(held), taken, again, received.length]).toEqual([KEPT_NOTHING, receivingWords(offered.commit, 1), done("received", 1), done("received", 1), 2] as never)
+    expect([first, again, received.length]).toEqual([done("received", 1), done("received", 1), 1] as never)
   })
 
   test("a refusal from then reaches the Reviewer and keeps nothing, and the next post is received", async () => {

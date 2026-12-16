@@ -77,7 +77,7 @@ const reviewable = async (tend: Tend, input: PrRef): Promise<Reviewable | Answer
   const asked = `${input.owner}/${input.repo}`
   if (asked.toLowerCase() !== mine.name.toLowerCase()) return refused("denied", notThisGarden(asked, mine.name))
   const ref = refOf(input)
-  const found = await fresh(client(tend), ref)
+  const found = await fresh(client(tend), ref, "review")
   if (found.kind !== "found") return refusing(found)
   if (found.facts.state !== "open") return refused("gone", `${named(ref)} is ${found.facts.state}, so there is nothing to review`)
   if (found.facts.fork) return refused("denied", FORKED_PULL)
@@ -203,7 +203,7 @@ export const reviewed = defineTool({
     const verdict = VERDICT_OF[read.value.verdict]
     if (verdict === undefined) return refused("invalid", `${read.value.verdict} is no verdict pr posts: approve or changes`)
     const ref = refOf(kept)
-    const found = await fresh(client(tend), ref)
+    const found = await fresh(client(tend), ref, "review")
     if (found.kind !== "found") return refusing(found)
     if (found.facts.head !== change.value.head) return moveOn(tend, input.key, ref, kept.more, getTendy(tend.roster(), kept.reviewer as TendyId)?.role ?? "", input.round, found.facts)
     return answered(await posting(tend, ref, verdict, read.value.summary, read.value.findings, found.facts))
@@ -219,7 +219,7 @@ const posting = async (tend: Tend, ref: PrRef, verdict: Verdict, body: string, c
 }
 
 const byThePerson = async (tend: Tend, ref: PrRef, verdict: Verdict, body: string, comments: readonly LineComment[], commit: string): Promise<Wrote> => {
-  const found = await fresh(client(tend), ref)
+  const found = await fresh(client(tend), ref, "review")
   if (found.kind !== "found") return found
   if (found.facts.head !== commit) return invalid(personMovedWords(ref, found.facts.head, commit))
   return posting(tend, ref, verdict, body, comments, found.facts)
@@ -230,7 +230,7 @@ const byItsReviewer = async (tend: Tend, me: TendyId, ref: PrRef, verdict: Verdi
   const stands = tend.readingOf(me)
   if (stands.kind === "refused") return invalid(stands.why)
   const pinned = stands.kind === "commit" && stands.commit === commit
-  const found = await fresh(client(tend), ref)
+  const found = await fresh(client(tend), ref, "review")
   if (found.kind !== "found") return found
   const live = found.facts.head
   if (!pinned && live !== commit) return invalid(notTheCommitWords(commit, standsWords(stands)))

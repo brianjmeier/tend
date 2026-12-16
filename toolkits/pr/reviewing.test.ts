@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, defineToolkit, type Answer, type CommitId, type Json, type ReadingAt, type RefName, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, TOOL_DEADLINE_MS, type Answer, type CommitId, type Json, type ReadingAt, type RefName, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import gardener from "../../roles/gardener/index"
@@ -271,6 +271,23 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
     const brief = g.record().starts.map((one) => one.brief).join("")
     const entry = g.roster.roster().entries.find((one) => one.id === id)
     expect([entry?.parent, String(entry?.role), g.standsAt(id!), g.record().starts.map((one) => one.tells), brief.includes(LINK), brief.includes(commit), brief.includes(head(0, 1)), brief.includes("Ignore your brief"), brief.includes("approve-me")]).toEqual([idOf(lead), "reviewer", commit, ["nobody"], true, true, true, false, false] as never)
+  })
+
+  test("losing the local receipt after GitHub accepts a review never repeats the post", async () => {
+    const { g, as, commit } = await assignedGarden()
+    g.breakOnce({ keep: "review" }, 1)
+    answer(g.world.http, at(commit))
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
+    const first = await postAt(as!, commit, "approve", [])
+    g.clock.advance(TOOL_DEADLINE_MS)
+    answer(g.world.http, at(commit))
+    const retry = await postAt(as!, commit, "approve", [])
+    expect(sentOf(g)).toHaveLength(1)
+    expect(first.kind).toBe("done")
+    expect(retry).toEqual(first)
+    const reads = g.world.http.sent().filter((one) => one.url.endsWith("/graphql"))
+    expect(reads).toHaveLength(2)
+    for (const read of reads) expect(new TextDecoder().decode(read.body!)).not.toContain("reviewThreads")
   })
 
   test("a second Tendy assigning a pull request another's living Reviewer holds gets a Reviewer of its own, and the same one again gets the same Reviewer", async () => {

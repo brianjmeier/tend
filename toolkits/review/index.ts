@@ -346,8 +346,12 @@ const post = async (tend: Tend, input: { readonly head: string; readonly verdict
     await settled(tend, kept.key, (now) => (mine(now, receiving) ? { ...now, receiving: null } : now))
     return answer
   }
-  const written = await settled(tend, kept.key, (now) => ({ ...now, receiving: mine(now, receiving) ? null : now.receiving, rounds: now.rounds.map((one) => (sameRound(one, newest.head, newest.round) && one.review === null ? { ...one, review, answered: answer.done as unknown as Json } : one)) }))
-  if (!written) return refused("unreachable", KEPT_NOTHING)
+  const save = () => settled(tend, kept.key, (now) => ({
+    ...now,
+    receiving: mine(now, receiving) ? null : now.receiving,
+    rounds: now.rounds.map((one) => (sameRound(one, newest.head, newest.round) && one.review === null ? { ...one, review, answered: answer.done as unknown as Json } : one)),
+  }))
+  if (!(await save()) && !(await save())) return refused("unreachable", KEPT_NOTHING)
   return leave(tend, me, kept.key, newest, review, answer)
 }
 
