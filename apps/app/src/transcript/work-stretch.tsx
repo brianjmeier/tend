@@ -42,9 +42,9 @@ const counted = (count: number): string => `${count} ${count === 1 ? "step" : "s
 
 const failed = (step: Step): boolean => step.kind === "row" && step.row.row.kind === "tool" && (step.row.row.outcome.kind === "failed" || step.row.row.outcome.kind === "blocked")
 
-export type DonePart = { readonly words: string; readonly failed: boolean }
+type DonePart = { readonly words: string; readonly failed: boolean }
 
-export const doneParts = (steps: readonly Step[], nameOf: NameOf): readonly DonePart[] => {
+const doneParts = (steps: readonly Step[], nameOf: NameOf): readonly DonePart[] => {
   const shown = steps.map(shownOf)
   const work = shown.filter((one) => one.kind === "tool" && sentMailOf(one.tool, one.input) === null).length
   const fails = steps.filter(failed).length
@@ -58,7 +58,7 @@ export const doneParts = (steps: readonly Step[], nameOf: NameOf): readonly Done
 
 type Head = { readonly icon: IconName; readonly verb: string; readonly gist: string; readonly mono: boolean }
 
-export const latestHead = (step: Step, nameOf: NameOf): Head => {
+const latestHead = (step: Step, nameOf: NameOf): Head => {
   const shown = shownOf(step)
   if (shown.kind === "thinking") return { icon: "dots", verb: "Thinking", gist: gistOf(shown.words), mono: false }
   const mail = sentMailOf(shown.tool, shown.input)
