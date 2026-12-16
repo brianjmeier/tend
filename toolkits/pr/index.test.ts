@@ -7,7 +7,7 @@ import { answer, detail, detailOf, flush, head, kindOf, listPage, ok, pull, sign
 import { decoded } from "../../packages/protocol/test-support/decoded"
 import { missingPull, missingRepository } from "./fixtures"
 import pr from "./index"
-import { LOG_LINES, LOGS_WITHIN_MS, PAGE_BYTES, READ_STALL_MS } from "./reads"
+import { LOG_LINES, LOGS_WITHIN_MS, PAGE_BYTES, piecesOf, READ_STALL_MS } from "./reads"
 
 const REST = "https://api.github.com/repos/o/r"
 
@@ -191,6 +191,14 @@ const FILES = `${REST}/pulls/1/files?per_page=100&page=1`
 const changed = (path: string, patch: string | null): Json => ({ filename: path, status: "modified", additions: 1, deletions: 0, patch })
 
 describe("pr.diff", () => {
+  test("long generated lines and many short lines page without dropping Unicode or exceeding the byte budget", () => {
+    const patch = "+" + "🌱".repeat(PAGE_BYTES) + "\n" + "+x\n".repeat(PAGE_BYTES)
+    const pieces = piecesOf(patch, PAGE_BYTES)
+    expect(pieces.join("")).toBe(patch)
+    expect(pieces.every((piece) => new TextEncoder().encode(piece).length <= PAGE_BYTES)).toBe(true)
+    expect(piecesOf("a\nbbb\n", 5)).toEqual(["a\n", "bbb\n"])
+  })
+
   test("answers each file's patch on one page when it fits", async () => {
     const g = planted("t0ken")
     g.world.http.respond("GET", FILES, ok([changed("src/kettle.ts", "@@ -1 +1 @@\n-cold\n+hot\n"), changed("logo.png", null)]))

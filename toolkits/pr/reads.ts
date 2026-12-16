@@ -193,25 +193,38 @@ const filesRead = async (github: Client, ref: PrRef, page: number, so: readonly 
   return filesRead(github, ref, page + 1, files)
 }
 
-const splitLong = (line: string, limit: number): readonly string[] =>
-  Array.from(line).reduce<string[]>((pieces, char) => {
-    const last = pieces.at(-1)
-    if (last !== undefined && bytesOf(last + char) <= limit) pieces[pieces.length - 1] = last + char
-    else pieces.push(char)
-    return pieces
-  }, [])
-
 export const piecesOf = (body: string, limit: number): readonly string[] => {
-  const pieces = body
-    .split(/(?<=\n)/)
-    .flatMap((line) => (bytesOf(line) > limit ? splitLong(line, limit) : [line]))
-    .reduce<string[]>((joined, line) => {
-      const last = joined.at(-1)
-      if (last !== undefined && bytesOf(last + line) <= limit) joined[joined.length - 1] = last + line
-      else joined.push(line)
-      return joined
-    }, [])
-  return pieces.length === 0 ? [""] : pieces
+  if (bytesOf(body) <= limit) return [body]
+  const pieces: string[] = []
+  let size = 0
+  let start = 0
+  let end = 0
+  const flush = () => {
+    if (end > start) pieces.push(body.slice(start, end))
+    start = end
+    size = 0
+  }
+  const buffer = new Uint8Array(limit)
+  for (const line of body.split(/(?<=\n)/)) {
+    const bytes = bytesOf(line)
+    if (size + bytes > limit) flush()
+    if (bytes <= limit) {
+      end += line.length
+      size += bytes
+      continue
+    }
+    let rest = line
+    while (rest.length > 0) {
+      const { read, written } = encoder.encodeInto(rest, buffer)
+      const length = read || (rest.codePointAt(0)! > 0xffff ? 2 : 1)
+      end += length
+      size = written || bytesOf(rest.slice(0, length))
+      rest = rest.slice(length)
+      if (rest.length > 0) flush()
+    }
+  }
+  flush()
+  return pieces
 }
 
 const NO_PATCH = "GitHub sends no patch for this file: it is binary, renamed without changes, or too large to show."
