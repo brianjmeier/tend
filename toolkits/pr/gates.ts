@@ -13,8 +13,8 @@ const gate = (name: GateName, passes: boolean, why: string): Gate => ({ gate: na
 
 const readWhole = (facts: PrFacts): Gate => {
   if (facts.tend === null) return gate("readWhole", false, "GitHub did not say which login the sign-in of the machine this runs on is, so no approval or dismissal can be told apart from Tend's own")
-  if (!facts.whole) return gate("readWhole", false, "GitHub cut its list of reviews or dismissals short, so the review state is unknown")
-  return gate("readWhole", true, "every review and dismissal was read")
+  if (!facts.whole) return gate("readWhole", false, "GitHub cut its list of reviews, dismissals or review requests short, so the review state is unknown")
+  return gate("readWhole", true, "every review, dismissal and review request was read")
 }
 
 const BOT_LOGIN = /\[bot\]$/i

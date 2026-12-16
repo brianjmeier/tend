@@ -496,6 +496,13 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     expect(allSent(g).at(-1)).toEqual({ method: "PUT", url: MERGE, body: { merge_method: "squash", sha: head(1, 1) } })
   })
 
+  test("a merge GitHub shows only part of the review requests for is refused, its words naming the review requests among what was cut short", async () => {
+    const { g } = planted()
+    shows(g, { reviewRequests: { pageInfo: { hasNextPage: true }, nodes: [] } })
+    const merged = await call(g.press(g.home), "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
+    expect([kindOf(merged), why(merged).includes("GitHub cut its list of reviews, dismissals or review requests short"), allSent(g).some((sent) => sent.method === "PUT")]).toEqual(["denied", true, false])
+  })
+
   const tendedAndMet = async (): Promise<{ readonly g: Garden; readonly fixer: Tend }> => {
     const { g } = planted()
     const fixer = g.wear("fixer")
@@ -1136,6 +1143,20 @@ describe("two keeps racing (fix round)", () => {
   })
 })
 
+const plantedOffering = (offers: Toolkit): Garden => {
+  const lead = defineRole({ id: "lead", tools: [...CALLS, `${offers.id}.raise`], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+  const g = garden({ toolkits: [github, planting, offers], roles: [role("fixer"), lead] })
+  signedIn(g.world.processes, "t0ken")
+  return g
+}
+
+const tookUnder = async (g: Garden, by: Tend): Promise<TendyId> => {
+  const started = await by.start({ role: "fixer", parent: actsFor(by.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+  const fixer = (started.kind === "done" ? started.done.started : "") as TendyId
+  await call(g.tendOf(fixer), "pr.take", ONE)
+  return fixer
+}
+
 describe("an option another toolkit offered on its ask acts in pr as the Tendy it was offered by, never as the person", () => {
   const picker = defineToolkit({
     id: "picker",
@@ -1176,18 +1197,7 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
     results: [],
     ended: async () => {},
   })
-  const lead = defineRole({ id: "lead", tools: [...CALLS, "picker.raise"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
-  const plantedPicking = (): Garden => {
-    const g = garden({ toolkits: [github, planting, picker], roles: [role("fixer"), lead] })
-    signedIn(g.world.processes, "t0ken")
-    return g
-  }
-  const tookUnder = async (g: Garden, by: Tend): Promise<TendyId> => {
-    const started = await by.start({ role: "fixer", parent: actsFor(by.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
-    const fixer = (started.kind === "done" ? started.done.started : "") as TendyId
-    await call(g.tendOf(fixer), "pr.take", ONE)
-    return fixer
-  }
+  const plantedPicking = (): Garden => plantedOffering(picker)
   const picked = async (g: Garden, by: Tend, tool: string): Promise<readonly string[]> => {
     await call(by, "picker.raise", { call: tool })
     const answered = await g.answer(g.record().asks.at(-1)!.id, "Do it")
@@ -1276,18 +1286,7 @@ describe("the person's Merge this ADR pick on review-loop's ask lets Tend merge 
       results: [],
       ended: async () => {},
     })
-  const plantedBy = (id: string): Garden => {
-    const lead = defineRole({ id: "lead", tools: [...CALLS, `${id}.raise`], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
-    const g = garden({ toolkits: [github, planting, offering(id)], roles: [role("fixer"), lead] })
-    signedIn(g.world.processes, "t0ken")
-    return g
-  }
-  const tookUnder = async (g: Garden, by: Tend): Promise<TendyId> => {
-    const started = await by.start({ role: "fixer", parent: actsFor(by.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
-    const fixer = (started.kind === "done" ? started.done.started : "") as TendyId
-    await call(g.tendOf(fixer), "pr.take", ONE)
-    return fixer
-  }
+  const plantedBy = (id: string): Garden => plantedOffering(offering(id))
   const picked = async (g: Garden, by: Tend, id: string, adr: boolean): Promise<readonly string[]> => {
     const raised = await call(by, `${id}.raise`, { adr })
     if (raised.kind === "refused") return ["raise refused", why(raised)]

@@ -5,7 +5,7 @@ import { actingOf, UNDRAWN_WORDS } from "./acting"
 
 import { byHeadWords, byTenderWords, byPersonWords, leftByYouWords, pickedUpWords, toldTenderWords, untendedLeftWords } from "./left"
 import { fresh, repositoryIn, type PrRef, type Refused } from "./reads"
-import { changeAt, decodeRecord, keyOf, RECORD_PREFIX, type Fixers, type Tending, type PrRecord } from "./record"
+import { changeAt, decodeRecord, keyOf, readRecord, RECORD_PREFIX, type Fixers, type Tending, type PrRecord } from "./record"
 import { blank, denied, invalid, named, wrote, type Wrote } from "./send"
 
 export type Tended = PrRef & { readonly link: string }
@@ -243,10 +243,10 @@ const tellTender = async (tend: Tend, me: TendyId, tender: TendyId, ref: PrRef, 
 
 const mayWords = (act: string): string => `only its tender or the person's own press ${act} it`
 
-const recordedTender = async (tend: Tend, ref: PrRef): Promise<TendyId | null> =>
-  (await known(tend)).filter((one) => sameRef(one.tending.pull, ref)).map((one) => tenderOf(tend, one.tending)).find((one) => one !== null) ?? null
-
-const keptGarden = async (tend: Tend, ref: PrRef): Promise<string | null> => (await known(tend)).find((one) => sameRef(one.tending.pull, ref))?.tending.garden ?? null
+const keptTending = async (tend: Tend, ref: PrRef): Promise<Tending | null> => {
+  const kept = await readRecord(tend, ref)
+  return kept.kind === "kept" ? kept.record.tending : null
+}
 
 const tendsInGarden = (tend: Tend, tender: TendyId, garden: TendyId): boolean => {
   const entry = getTendy(tend.roster(), tender)
@@ -258,11 +258,13 @@ export const actRefusal = async (tend: Tend, ref: PrRef, act: string, consented 
   if (acting.kind === "person") return null
   if (acting.kind === "undrawn") return denied(UNDRAWN_WORDS)
   const me = acting.kind === "tendy" ? acting.tendy : null
-  const tender = await recordedTender(tend, ref)
+  const tending = await keptTending(tend, ref)
+  const tender = tenderOf(tend, tending)
+  const garden = tending?.garden ?? null
   if (me !== null && tender === me) return null
   if (me !== null && tender !== null && tend.madeBy.kind === "listener" && getTendy(tend.roster(), tender)?.parent === me) return null
-  if (consented && me !== null && tender !== null && tend.madeBy.kind === "offered" && (await keptGarden(tend, ref)) === me && tendsInGarden(tend, tender, me)) return null
-  if (me !== null && tender === null && tend.madeBy.kind === "offered" && (await keptGarden(tend, ref)) === me) return null
+  if (consented && me !== null && tender !== null && tend.madeBy.kind === "offered" && garden === me && tendsInGarden(tend, tender, me)) return null
+  if (me !== null && tender === null && tend.madeBy.kind === "offered" && garden === me) return null
   if (tender === null) return denied(`nobody tends ${named(ref)}, and ${mayWords(act)}: take it first with pr.take`)
   const name = nameOf(tend, tender)
   return denied(`${name} tends ${named(ref)}, and ${mayWords(act)}: write to ${name} with messages.mail`)
