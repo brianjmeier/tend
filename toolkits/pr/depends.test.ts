@@ -5,7 +5,7 @@ import { memoryStore, type MemoryStore, type Seed } from "tend/testing"
 import type { Setting } from "./blocks"
 import { arrowsIn, commitWaits, waitsIn } from "./depends"
 import { blocksEdited } from "./landing"
-import { unedgeIn } from "./train"
+import { drawnAt, edgeIn, offIn, unedgeIn } from "./train"
 import { EMPTY, keyOf, NOT_BLOCKED } from "./record"
 
 const memory = (seed: Seed): { readonly tend: { readonly store: MemoryStore }; readonly values: MemoryStore["values"] } => {
@@ -150,6 +150,32 @@ describe("a train kept with after arrows, by 0.0.7 or the version before this on
   })
 })
 
+describe("taking A off the train and drawing A→B, committed in either order", () => {
+  const FERN_SPEAKS = { speaksFor: (by: string) => by === "tendy:t-fern", names: (hand: string) => hand }
+  const members = [R1, R2].map((pull) => ({ pull, by: "tendy:t-fern", at: 5, merges: { kind: "waitsForPerson" } }))
+  const draw = { from: R1, to: R2, kind: "after" as const, steps: [], by: "tendy:t-fern", at: 15 }
+  const seeded = () => memory({ [keyOf(R1)]: EMPTY as unknown as Json, [keyOf(R2)]: EMPTY as unknown as Json, "train:g": { members, edges: [] } as unknown as Json })
+  const stateOf = (values: ReadonlyMap<string, Json>): Json => [
+    ((values.get("train:g") as { readonly members: readonly { readonly pull: { readonly number: number } }[] } | undefined)?.members ?? []).map((one) => one.pull.number),
+    ((values.get(keyOf(R2)) as { readonly blocked: { readonly blocks: readonly { readonly reasons: readonly { readonly kind: string }[] }[] } | null }).blocked?.blocks ?? []).flatMap((one) => one.reasons.map((reason) => reason.kind)),
+  ]
+
+  test("A taken off first: the arrow is refused inside its commit, and B keeps no train reason", async () => {
+    const { tend, values } = seeded()
+    const off = await commitWaits(tend, R1, (repo) => offIn(repo, "train:g", R1, FERN_SPEAKS))
+    const drawn = await commitWaits(tend, R2, (repo) => edgeIn(repo, "train:g", draw))
+    expect([off.kind, drawn.kind === "refused" ? drawn.why : drawn.kind, stateOf(values)]).toEqual(["committed", "o/r#1 is not on this garden's train: add it with pr.trainAdd first", [[2], []]])
+  })
+
+  test("the arrow drawn first: taking A off removes the train reason it set on B with it", async () => {
+    const { tend, values } = seeded()
+    const drawn = await commitWaits(tend, R2, (repo) => edgeIn(repo, "train:g", draw))
+    const between = stateOf(values)
+    const off = await commitWaits(tend, R1, (repo) => offIn(repo, "train:g", R1, FERN_SPEAKS))
+    expect([drawn.kind, between, off.kind, stateOf(values)]).toEqual(["committed", [[1, 2], ["train"]], "committed", [[2], []]])
+  })
+})
+
 describe("what one commit reads at scale", () => {
   const PULLS = 2_000
   const OTHER = 1_000
@@ -172,7 +198,13 @@ describe("what one commit reads at scale", () => {
     expect([added.kind, store.reads(), store.commits()]).toEqual(["committed", { gets: PULLS + TRAINS, scans: 1 }, 1])
   })
 
-  test("drawing the train's arrows for a board reads the train and each of its 40 members once, and scans nothing", async () => {
+  test("drawing a train's arrows for the board and pr.train reads the train and each of its 40 members once, and scans nothing", async () => {
+    const store = scaled()
+    const drawn = await drawnAt(store, "train:g0")
+    expect([drawn.kind, store.reads()]).toEqual(["drawn", { gets: 41, scans: 0 }])
+  })
+
+  test("drawing a train's arrows inside a commit reads each of its 40 members once, and scans nothing", async () => {
     const store = scaled()
     const committed = await commitWaits({ store }, pull("r", 1), (repo) => {
       const before = store.reads()
