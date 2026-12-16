@@ -52,6 +52,28 @@ describe("a review is posted only while one is still due", () => {
     expect(g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body)).toEqual([waitLetter("it conflicts with `main`"), CLEAR_LETTER])
   })
 
+  test("an assigned review resumes after unknown mergeability clears even if the original request is gone", async () => {
+    const { g, as, look, reviewer, starts } = await reviewerOn()
+    shownAtWith(g, 1, { mergeable: "UNKNOWN" })
+    const delayed = await leave(g, as, 1, "approve", "Fine.")
+    expect(refusal(delayed)).toContain("does not yet know")
+    const current = shownWith(opened(7, 1, KIM), { reviewDecision: "CHANGES_REQUESTED", reviewRequests: { nodes: [] } })
+    await look([shownWith(current, { mergeable: "UNKNOWN" })])
+    await look([shownWith(current, failing(["unit"]))])
+    await look([shownWith(current, { isDraft: true })])
+    await look([shownWith(current, { isCrossRepository: true })])
+    await look([{ ...current, version: 2 }])
+    g.choose(AUTO_REVIEW, false)
+    await look([current])
+    expect(lettersTo(g, reviewer)).toEqual([])
+    g.choose(AUTO_REVIEW, true)
+    await look([current])
+    await look([current])
+    expect(lettersTo(g, reviewer)).toEqual([CLEAR_LETTER])
+    expect(starts()).toHaveLength(1)
+    expect(reviewsSent(g)).toEqual([])
+  })
+
   test("with Auto Review turned off, a Reviewer it started is refused its post in words, and posts once it is on again", async () => {
     const { g, as } = await reviewerOn()
     g.choose(AUTO_REVIEW, false)
