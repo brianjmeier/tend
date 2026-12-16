@@ -175,7 +175,9 @@ const itemsThen = (reader: Reader, part: string, items: readonly unknown[]): rea
 // Before stalls had a word, a Tendy that owed its result after a reminder read as idle.
 const IDLE_THEN = { kind: "idle" }
 
-const stalledThen = (item: unknown): unknown => (isRecord(item) && isRecord(item.state) && item.state.kind === "missed" ? { ...item, state: IDLE_THEN } : item)
+const stateThen = (state: unknown): unknown => (isRecord(state) && state.kind === "missed" ? IDLE_THEN : state)
+
+const stalledThen = (item: unknown): unknown => (isRecord(item) && isRecord(item.state) ? { ...item, state: stateThen(item.state) } : item)
 
 const stallsThen = (now: Lists): Lists => Object.fromEntries(Object.entries(now).map(([part, items]) => [part, part === "tendies" ? items.map(stalledThen) : items]))
 
@@ -224,11 +226,16 @@ const streamThen =
 
 const healthFor = (mark: string) => wholeThen((text) => ({ ...readAs(health, "the daemon's health", text), wire: mark }))
 
+const STATE_PATH = "/v1/rpc/tendies.state"
+
+const stateAnswerThen = wholeThen((text) => stateThen(JSON.parse(text)))
+
 const transcriptsThen = (reader: Reader, mark: string): Readonly<Record<string, (served: Served) => Served>> => ({
   [HEALTH_PATH]: healthFor(mark),
   "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(reader, readAs(transcriptPage, "a page of a transcript", text))),
   "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(reader, readAs(above, "the rows above a fork", text))),
   "/v1/live": streamThen(() => liveLineThen(reader)),
+  [STATE_PATH]: stateAnswerThen,
 })
 
 const priorWire = (reader: Reader, mark: string): PhoneWire => wireOf({ ...transcriptsThen(reader, mark), "/v1/data/stream": streamThen(dataLinesThen((now) => dataThen(reader, now))) })
@@ -263,4 +270,4 @@ export const preSkipWire = (mark: string): PhoneWire => wireOf({ ...transcriptsT
 
 export const preSwitchWire = (mark: string): PhoneWire => wireOf({ ...transcriptsThen("before-switches", mark), "/v1/rpc/tendies.hosting": wholeThen((text) => hostingThen(readAs(tendyHosting, "a Tendy's hosting", text))), "/v1/data/stream": streamThen(dataLinesThen(stallsThen)) })
 
-export const preStallWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(stallsThen)) })
+export const preStallWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(stallsThen)), [STATE_PATH]: stateAnswerThen })

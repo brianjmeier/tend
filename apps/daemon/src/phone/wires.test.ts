@@ -108,6 +108,15 @@ test("the phone before stalls had a word reads exactly today's data and answers,
   expect(await linesRead(wires.asked.served("/v1/data/stream", linesOf([ndjson(lines)])))).toEqual(lines)
 })
 
+test("every prior phone that asks for a Tendy's state reads a Tendy stalled on its result as idle, and any other state as it is", () => {
+  const missed = { kind: "missed", owedTo: "Juniper" }
+  const working = { kind: "working", verb: "reading" }
+  const wires = phoneWires(WIRE_MARK)
+  const read = (wire: { served(path: string, served: Served): Served }, state: unknown) => bodyOf(wire.served("/v1/rpc/tendies.state", whole(200, state)))
+  const priors = [wires.unasked, ...PRIOR_MARKS.map(wires.prior)]
+  expect([priors.map((wire) => read(wire, missed)), priors.map((wire) => read(wire, working)), read(wires.asked, missed)]).toEqual([priors.map(() => ({ kind: "idle" })), priors.map(() => working), missed])
+})
+
 test("the phone before the picker and OpenUI presses reads the same data as the phone before stalls", async () => {
   expect(wireMarkOf(previous)).toBe(BEFORE_PICKER)
   const wires = phoneWires(WIRE_MARK)
