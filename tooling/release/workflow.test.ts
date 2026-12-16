@@ -245,3 +245,32 @@ test("signed upgrades run on fresh native runners and exercise real SSH without 
     expect(result.stderr.toString()).toContain("GitHub-hosted")
   }
 })
+
+test("Mac notarization signs only from its isolated temporary keychain on a disposable hosted runner", async () => {
+  const script = await Bun.file(resolve(import.meta.dir, "notarize.sh")).text()
+  const at = (text: string) => {
+    expect(script).toContain(text)
+    return script.indexOf(text)
+  }
+  const guard = at('[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 1')
+  expect(guard).toBeLessThan(at("mktemp"))
+  const created = at('security create-keychain -p "$password" "$keychain"')
+  const timeout = at('security set-keychain-settings -lut 7200 "$keychain"')
+  const imported = at('security import "$tmp/identity.p12" -k "$keychain"')
+  const search = at('security list-keychains -d user -s "$keychain"')
+  const identity = at('security find-identity -v -p codesigning "$keychain"')
+  expect(created).toBeLessThan(timeout)
+  expect(timeout).toBeLessThan(imported)
+  expect(imported).toBeLessThan(search)
+  expect(search).toBeLessThan(identity)
+  expect(identity).toBeLessThan(at('"${sign[@]}"'))
+  expect(at('--keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY"')).toBeGreaterThan(0)
+  expect(at("-T /usr/bin/codesign")).toBeGreaterThan(0)
+  expect(at("set-key-partition-list -S apple-tool:,apple:,codesign:")).toBeGreaterThan(0)
+  expect(script).not.toMatch(/\s-A(\s|$)/)
+  expect(script).not.toMatch(/default-keychain|login\.keychain/)
+  const failure = script.slice(identity, script.indexOf("\nfi\n", identity))
+  expect(failure).toContain(">&2")
+  expect(failure).toContain("exit 1")
+  expect(failure).not.toMatch(/(echo|printf)[^\n]*\$\{?(identities|APPLE_|password)/)
+})
