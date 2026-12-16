@@ -3,7 +3,7 @@ import { amountOf, contextFact } from "../facts"
 import { fieldsOf, isFields, numberOf, parsed, textOf, type Fields } from "../fields"
 import { itemRef, usageIn, type ItemKind, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
-export const UNNAMED = "unnamed"
+const UNNAMED = "unnamed"
 
 export const declinedWords = (who: string): string => `Tend's gate declined ${who}'s ask for it`
 
@@ -19,7 +19,7 @@ export const contentText = (content: unknown): string => {
 
 const WORDS: Readonly<Record<string, "message" | "thinking">> = { agent_message_chunk: "message", agent_thought_chunk: "thinking" }
 
-export const wordsRef = (messageId: string | null, kind: "message" | "thinking"): ItemRef => itemRef(`${messageId ?? UNNAMED}.${kind}`)
+const wordsRef = (messageId: string | null, kind: "message" | "thinking"): ItemRef => itemRef(`${messageId ?? UNNAMED}.${kind}`)
 
 const chunk = (update: Fields, kind: "message" | "thinking"): readonly ProgramEvent[] => {
   const content = fieldsOf(update.content)

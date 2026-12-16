@@ -18,10 +18,10 @@ export type Spellings<S> = {
 
 export type Unshown = { readonly kind: "unshown"; readonly rpc: unknown; readonly method: string }
 
-export const unshownTitle = (who: string, method: string): string =>
+const unshownTitle = (who: string, method: string): string =>
   `${who} raised "${method}", which Tend cannot show. Dismiss it here; ${who} hears that you declined.`
 
-export const declinedUnshown = (method: string): string => `The person declined ${method}, which Tend could not show them.`
+const declinedUnshown = (method: string): string => `The person declined ${method}, which Tend could not show them.`
 
 export const unshownRaised = (who: string, id: unknown, method: string): Raised<Unshown> => ({
   asked: nothingToPick(askedId(String(id)), unshownTitle(who, method)),

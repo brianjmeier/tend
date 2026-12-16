@@ -6,7 +6,6 @@ import { givenWords, itemRef, providerReason, readCall, WindowName, type ItemKin
 import { callInput, readingFor, tendToolOf, type Reading } from "./hook"
 import { WHO } from "./models"
 
-export type { Follow } from "../acp/translate"
 
 export const DECLINED = declinedWords(WHO)
 
