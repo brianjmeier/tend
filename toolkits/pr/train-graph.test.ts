@@ -104,6 +104,15 @@ describe("the train is drawn (PULL-10)", () => {
     ])
   })
 
+  test("a node's line counts every wait before naming them, so the count stays when the names are cut", () => {
+    const line = (record: PrRecord): Json => (drawTrain({ members: [member(1)], edges: [] }, [seen(1, "Add the tray API", "Fern", {}, record)], NAMES) as { readonly nodes: readonly (readonly Json[])[] }).nodes[0]![2]!
+    expect([line(after(9)), line(blockedBy({ kind: "check", check: "deploy" }, { kind: "pr", pr: 9 })), line(after(9, 10, 11, 12, 13))]).toEqual([
+      "Fern tends · waits for #9",
+      "Fern tends · 2 waits: check: deploy, #9",
+      "Fern tends · 5 waits: #9, #10, #11,…",
+    ])
+  })
+
   test("a train at the most a graph draws, 40 pull requests and 80 edges, with long titles and long names, reads as a graph with no reason given", () => {
     const numbers = Array.from({ length: 40 }, (_, at) => at + 1)
     const edges = numbers.flatMap((n) => [n + 1, n + 2, n + 3].filter((to) => to <= 40).map((to) => edge(n, to, "after"))).slice(0, 80)

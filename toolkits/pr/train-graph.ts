@@ -99,7 +99,8 @@ const lineOf = (seen: readonly Seen[], one: Seen, names: Names): string => {
   const tends = `${clipped(one.tender ?? "nobody", MOST_WORDS - 1)} tends`
   const blocks = blockedBy(seen, one).map((set) => byWords(set.block, names))
   const room = MOST_WORDS - wordsOf(tends).length - 1
-  return blocks.length === 0 || room < 3 ? tends : `${tends} · ${clipped(`waits for ${blocks.join(", ")}`, room)}`
+  const lead = blocks.length === 1 ? "waits for" : `${blocks.length} waits:`
+  return blocks.length === 0 || room < 3 ? tends : `${tends} · ${clipped(`${lead} ${blocks.join(", ")}`, room)}`
 }
 
 export const drawTrain = (train: Train, seen: readonly Seen[], names: Names): Json => ({
