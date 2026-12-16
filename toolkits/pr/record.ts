@@ -123,7 +123,9 @@ const proofKind = words<ProofKind>(["preview", "testRecord"])
 
 const handReason = struct<Exclude<Reason, TrainReason>>({ kind: words<Exclude<ReasonKind, "train">>(["hand", "earlier"]), by: text, at: whole })
 
-const trainReason = struct<TrainReason>({ kind: words(["train"]), by: text, at: whole, steps: list(struct<Step>({ call: text, input: json })) })
+export const steps: Decoder<readonly Step[]> = list(struct<Step>({ call: text, input: json }))
+
+const trainReason = struct<TrainReason>({ kind: words(["train"]), by: text, at: whole, steps })
 
 const reasonOf: Decoder<Reason> = {
   decode: (value, where, refuse) => (isRecord(value) && value.kind === "train" ? trainReason.decode({ steps: [], ...value }, where, refuse) : handReason.decode(value, where, refuse)),
