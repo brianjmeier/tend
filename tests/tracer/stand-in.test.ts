@@ -78,6 +78,7 @@ describe("Claude Code's adapter, the stand-in and the helper together", () => {
       expect(closed?.kind === "item-closed" && closed.outcome.kind).toBe("blocked")
       expect(JSON.stringify(seen)).toContain("could not be reached")
       expect(await exists(`${plan.cwd}/made`)).toBe(false)
+      expect(await world.files.list(plan.cwd)).toEqual([])
     } finally {
       end.abort()
     }
