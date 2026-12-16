@@ -14,7 +14,7 @@ test("each offer names every call it makes, so one dropped from a list is seen",
   expect(OFFERS).toEqual({
     startTendies: ["tendies.start", "tendies.picks", "models.recents", "models.recent"],
     tendTendies: ["tendies.rename", "tendies.end", "tendies.forget", "tendies.takeRole", "tendies.move", "tendies.order", "tendies.snooze", "tendies.answerMove", "tendies.startOver", "tendies.bringBack"],
-    pickPrograms: ["tendies.picks", "models.recents", "models.recent", "tendies.pin", "tendies.unpin"],
+    pickPrograms: ["tendies.picks", "models.askAgain", "models.recents", "models.recent", "tendies.pin", "tendies.unpin"],
     readHosting: ["tendies.hosting"],
     stopTurns: ["tendies.stop"],
     continueTurns: ["tendies.continue"],
@@ -81,9 +81,9 @@ test("a client that may make every call is offered everything", () => {
   expect(offers.filter((offer) => !offeredBy(EVERY_CALL)[offer])).toEqual([])
 })
 
-test("through the phone's door nothing beyond reading, sending, answering asks and commenting on pages is offered, save the kit, which calls nothing", () => {
+test("a paired phone offers the program picker and hosting information without opening settings or administrative actions", () => {
   const offered = offeredBy((name) => PHONE_CALLS.has(name))
-  expect(offers.filter((offer) => offered[offer])).toEqual(["commentPages", "readKit"])
+  expect(offers.filter((offer) => offered[offer])).toEqual(["pickPrograms", "readHosting", "commentPages", "readKit"])
 })
 
 test("an offer is made only when every call it needs may be made", () => {

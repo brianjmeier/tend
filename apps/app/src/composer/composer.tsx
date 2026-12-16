@@ -8,7 +8,7 @@ import { ProgramMark } from "../kit/program-mark"
 import { Tip } from "../kit/tip"
 import { PaletteRow } from "../kit/palette"
 import { COMPOSER_BOX, COMPACT_PRESS, FOCUS_RING, NAV_GLYPH } from "../kit/primitives"
-import { printedFor, printedForBox, type Platform } from "../shell/keys"
+import { printedFor, printedForBox, TEND_ACTION, type Platform } from "../shell/keys"
 import { UsageLimitMark } from "../kit/usage-limit"
 import type { SharedDraft, SharedFile } from "../phone/share"
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
@@ -236,8 +236,6 @@ function BoxFiles({ files, onRemove, cards, onPutBack, locked }: { readonly lock
 }
 
 const ATTACH = "Attach a file"
-
-const TEND = "Tend: go to what waits on you"
 
 
 const SEND = "Send"
@@ -539,7 +537,7 @@ export function Composer(props: PropsWithChildren<ComposerProps>) {
           {shared === null ? props.children : null}
           {shared !== null || routing === null ? null : routing.drops(<RoutePress route={route} />)}
           <span className="flex-1" />
-          {shared === null ? <GlyphPress glyph="inbox" words={TEND} keys={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} /> : null}
+          {shared === null ? <GlyphPress glyph="inbox" words={TEND_ACTION} keys={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} /> : null}
           {shared === null && garden.move !== null ? <GlyphPress glyph="swap" words={`Move ${garden.name} to another garden`} keys={null} look="quiet" current={false} disabled={false} onPress={garden.move} /> : null}
           {shared !== null || garden.start === null ? null : <GlyphPress glyph="sprout" words={NEW_TENDY} keys={printedFor("start", "⌘")} look="quiet" current={false} disabled={false} onPress={garden.start} />}
           {shared === null && onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} keys={garden.escStops ? printedFor("out", "none") : null} look="quiet" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}

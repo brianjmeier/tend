@@ -2,7 +2,7 @@ import { decodeWith } from "../../../../packages/protocol/src/decode"
 import { pushChoice } from "../../../../packages/protocol/src/notifications"
 import { HEALTH_PATH } from "../../../../packages/protocol/src/health"
 import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
-import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
+import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, PHONE_CALLS_BEFORE_PICKER, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay"
 import { daemonSeal, readSealed, type Seal, type Welcomed } from "../../../../packages/protocol/src/seal"
 import { isWireHealthPath, wireHealthPath, WIRE_MARK } from "../../../../packages/protocol/src/wire"
@@ -30,11 +30,11 @@ type Prove = Extract<LineAsk, { readonly kind: "prove" }>
 
 type Filling = { readonly asked: Request; readonly pieces: Uint8Array[]; have: number }
 
-type HealthAsked = "plain" | "its wire" | PriorMark
+type HealthAsked = "plain" | "current" | "unknown" | PriorMark
 
 type WireAsked = "nothing" | HealthAsked
 
-type Who = { readonly kind: "stranger"; readonly asked: WireAsked } | { readonly kind: "device"; readonly device: Device; readonly wire: PhoneWire }
+type Who = { readonly kind: "stranger"; readonly asked: WireAsked } | { readonly kind: "device"; readonly device: Device; readonly wire: PhoneWire; readonly current: boolean }
 
 export type DoorDevices = Pick<Devices, "pair" | "known" | "holds" | "seen" | "subscribe"> & {
   opened(id: string, end: () => void): () => void
@@ -70,15 +70,16 @@ type Answered = { readonly served: Served; readonly then: { readonly code: ToldC
 
 const staying = (served: Served): Answered => ({ served, then: null })
 
-export const phoneWay = (method: string, path: string): { readonly kind: "health"; readonly asked: HealthAsked } | { readonly kind: "app" } | { readonly kind: "refused"; readonly served: Served } => {
+export const phoneWay = (method: string, path: string, current = false): { readonly kind: "health"; readonly asked: HealthAsked } | { readonly kind: "app" } | { readonly kind: "refused"; readonly served: Served } => {
   if (method === "GET" && path === HEALTH_PATH) return { kind: "health", asked: "plain" }
   const prior = PRIOR_MARKS.find((mark) => path === wireHealthPath(mark))
   if (method === "GET" && prior !== undefined) return { kind: "health", asked: prior }
-  if (method === "GET" && isWireHealthPath(path)) return { kind: "health", asked: "its wire" }
+  if (method === "GET" && isWireHealthPath(path)) return { kind: "health", asked: path === wireHealthPath(WIRE_MARK) ? "current" : "unknown" }
   if (PHONE_STREAMS.some(([one, at]) => one === method && at === path)) return { kind: "app" }
   if (method === "POST" && path.startsWith(RPC)) {
     const name = path.slice(RPC.length)
-    return (PHONE_CALLS as ReadonlySet<string>).has(name) ? { kind: "app" } : { kind: "refused", served: refusalServed(403, "unauthorized", mayNotCall(name)) }
+    const calls: ReadonlySet<string> = current ? PHONE_CALLS : PHONE_CALLS_BEFORE_PICKER
+    return calls.has(name) ? { kind: "app" } : { kind: "refused", served: refusalServed(403, "unauthorized", mayNotCall(name)) }
   }
   return { kind: "refused", served: refusalServed(404, "unknown", `nothing a phone may call is served at ${method} ${path}`) }
 }
@@ -175,7 +176,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   }
 
   const wayOf = (asked: Request): Way => {
-    const way = phoneWay(asked.method, asked.path)
+    const way = phoneWay(asked.method, asked.path, who.kind === "device" && who.current)
     if (way.kind === "health") return { kind: "open", path: HEALTH_PATH, asApp: false, wire: healthWire(way.asked) }
     if (who.kind === "stranger") return { kind: "refused", served: refusalServed(401, "unauthorized", PHONE_UNPAIRED) }
     if (!devices.holds(who.device.id)) return { kind: "refused", served: refusalServed(401, "unauthorized", PHONE_REVOKED) }
@@ -295,8 +296,11 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   }
 
   const admit = async (device: Device): Promise<void> => {
-    if (gone) return
-    who = { kind: "device", device, wire: who.kind === "device" ? who.wire : wireOf(who.asked) }
+    if (gone || who.kind === "device") return
+    const wire = wireOf(who.asked)
+    // A current client asks only plain health when that already returns the current mark.
+    const current = who.asked === "current" || (who.asked === "plain" && wire === wires.asked)
+    who = { kind: "device", device, wire, current }
     if (proving !== null) clock.clearTimeout(proving)
     proving = null
     letGo = devices.opened(device.id, () => finish(REFUSED_CODE, TOLD.revoked))

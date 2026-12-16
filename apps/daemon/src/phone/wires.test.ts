@@ -6,7 +6,8 @@ import currentAnswers from "../../../../packages/protocol/fixtures/procedure-ans
 import currentLive from "../../../../packages/protocol/fixtures/live-line.json"
 import currentData from "../../../../packages/protocol/fixtures/data.json"
 import currentAnswered from "../../../../packages/protocol/fixtures/answered.json"
-import { appliedTo, BuildId, dataLine, decodeWith, KEPT_NAMES, PHONE_CALLS, refined, waitingCall, type Decoder, type Health, type LiveLine, type Lists, type Parts, type Row, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { appliedTo, BuildId, dataLine, decodeWith, KEPT_NAMES, refined, waitingCall, type Decoder, type Health, type LiveLine, type Lists, type Parts, type Row, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { PHONE_CALLS_BEFORE_PICKER } from "../../../../packages/protocol/src/phone"
 import { THIS_WIRE, WIRE_MARK, WIRE_SHAPES, wireMarkOf, type WireParts } from "../../../../packages/protocol/src/wire"
 import type { Served } from "../../../../packages/world/src/index"
 import priorLive from "./test-support/wire-0-1-76/live-line.json"
@@ -16,7 +17,7 @@ import priorKept from "./test-support/wire-0-1-76/kept-names.json"
 import priorPage from "./test-support/wire-0-1-76/transcript-page.json"
 import priorRow from "./test-support/wire-0-1-76/transcript-row.json"
 import { MARK_0_1_76, PROVEN_ON, WIRE_0_1_76 } from "./wire-0-1-76"
-import { BEFORE_MEDIA, BEFORE_PUSH, BEFORE_SKIPS, phoneWires, PRIOR_MARKS } from "./wires"
+import { BEFORE_MEDIA, BEFORE_PICKER, BEFORE_PUSH, BEFORE_SKIPS, phoneWires, PRIOR_MARKS } from "./wires"
 
 const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "application/json"]]
 
@@ -54,11 +55,21 @@ const beforeSkips = { ...WIRE_SHAPES, answered: unskipped }
 
 const earlierShapes = { ...beforeSkips, thread: currentThreads.filter((one) => one.about.kind !== "board"), "transcript-row": currentRows.filter((one) => one.about?.kind !== "shared") }
 
+const previousCalls: ReadonlySet<string> = PHONE_CALLS_BEFORE_PICKER
+const previous = { ...THIS_WIRE, calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => previousCalls.has(name))) }
+
+test("the phone before the picker and OpenUI presses reads exactly the same data and answers", () => {
+  expect(wireMarkOf(previous)).toBe(BEFORE_PICKER)
+  const wire = phoneWires(WIRE_MARK).prior(BEFORE_PICKER)
+  const stream = linesOf([ndjson(currentData)])
+  expect(wire.served("/v1/data/stream", stream)).toBe(stream)
+})
+
 test("0.1.76's mark is worked out from 0.1.76's own fixtures on today's wire, so the one mark it names is the one that phone carries", () => {
   const answered = answersOf(priorAnswers)
   const prior: WireParts = {
     ...THIS_WIRE,
-    calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => Object.hasOwn(answered, name)).map(([name, call]) => [name, { input: call.input, answer: answered[name] }])),
+    calls: Object.fromEntries(Object.entries(previous.calls).filter(([name]) => Object.hasOwn(answered, name)).map(([name, call]) => [name, { input: call.input, answer: answered[name] }])),
     shapes: { ...earlierShapes, data: priorData, "live-line": priorLive, "transcript-page": priorPage, "transcript-row": priorRow },
   }
   expect([wireMarkOf(prior), MARK_0_1_76]).toEqual(["36q4hnmhriyto", "36q4hnmhriyto"])
@@ -66,7 +77,7 @@ test("0.1.76's mark is worked out from 0.1.76's own fixtures on today's wire, so
 
 const MEDIA_CALLS = ["shares.begin", "shares.append", "shares.complete", "shares.media"]
 
-const withoutCalls = (added: readonly string[]): string => wireMarkOf({ ...THIS_WIRE, shapes: earlierShapes, calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => !added.includes(name))) })
+const withoutCalls = (added: readonly string[]): string => wireMarkOf({ ...THIS_WIRE, shapes: earlierShapes, calls: Object.fromEntries(Object.entries(previous.calls).filter(([name]) => !added.includes(name))) })
 
 const BEFORE_SNOOZES = ["cstacmnl6vuky", "5safrvgzu66na", "xpzxd3suzlxtm"] as const
 
@@ -76,11 +87,11 @@ test("each prior phone mark is derived from the data and calls that build read",
   expect(generations.map((added) => wireMarkOf({
     ...THIS_WIRE,
     shapes: { ...earlierShapes, data: priorData },
-    calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).filter(([name]) => !added.includes(name))),
+    calls: Object.fromEntries(Object.entries(previous.calls).filter(([name]) => !added.includes(name))),
   }))).toEqual([...BEFORE_SNOOZES])
   expect(withoutCalls([])).toBe("t44dgbbybswtk")
-  expect(wireMarkOf({ ...THIS_WIRE, shapes: beforeSkips })).toBe(BEFORE_SKIPS)
-  expect(PRIOR_MARKS).toEqual([...BEFORE_SNOOZES, "n6jqaehej3aug", "enliaz2yywdp6", "t44dgbbybswtk", "s2nkxhvxy2ckw"])
+  expect(wireMarkOf({ ...previous, shapes: beforeSkips })).toBe(BEFORE_SKIPS)
+  expect(PRIOR_MARKS).toEqual([...BEFORE_SNOOZES, "n6jqaehej3aug", "enliaz2yywdp6", "t44dgbbybswtk", "s2nkxhvxy2ckw", "kirhyd4acn2pa"])
 })
 
 test("a phone on a prior wire is told its own mark in health only on the wire the 0.1.76 answers are proven on", () => {
@@ -93,7 +104,7 @@ test("a phone on a prior wire is told its own mark in health only on the wire th
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "kirhyd4acn2pa", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "qa5v5jqls4bee", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {
@@ -105,7 +116,7 @@ test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on thi
 test("every call a phone makes is answered on 0.1.76's wire as 0.1.76 answered it", () => {
   const now = answersOf(currentAnswers)
   const then = answersOf(priorAnswers)
-  const names = [...PHONE_CALLS].filter((name) => Object.hasOwn(then, name)).sort()
+  const names = Object.keys(previous.calls).filter((name) => Object.hasOwn(then, name)).sort()
   expect(names.map((name) => [name, bodyOf(WIRE_0_1_76.served(`/v1/rpc/${name}`, whole(200, now[name])))])).toEqual(names.map((name) => [name, then[name]]))
 })
 
@@ -369,7 +380,7 @@ test("earlier phones read board comments and shared mail throughout data, live, 
   const now = said(thread.about, { kind: "shared", files: [] })
   const old = said(oldAbout, { kind: "nothing" })
   const wires = phoneWires(WIRE_MARK)
-  for (const wire of [wires.unasked, ...PRIOR_MARKS.filter((mark) => mark !== BEFORE_SKIPS).map(wires.prior)]) {
+  for (const wire of [wires.unasked, ...PRIOR_MARKS.filter((mark) => mark !== BEFORE_SKIPS && mark !== BEFORE_PICKER).map(wires.prior)]) {
     const lines = await linesRead(wire.served("/v1/data/stream", linesOf([ndjson([data, change])])))
     expect(lines).toEqual([
       { ...data, data: { threads: [{ ...thread, about: oldAbout }], descriptions: [{ ...description, text: oldText, kit: 6 }] } },

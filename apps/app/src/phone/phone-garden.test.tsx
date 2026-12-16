@@ -7,7 +7,7 @@ import { answered, failed, fakeClient, type FakeClient, type Script } from "../.
 import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import { KIT_VERSION } from "../../../../packages/kit/src/index"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
-import { AskId, GARDENER, PAGE_CONTRACT, PageId, PROCEDURES, RegionId, TendyId, type PageBody, type PhonePage, type ProcedureName } from "../../../../packages/protocol/src/index"
+import { AskId, GARDENER, LadderName, ModelId, PAGE_CONTRACT, PageId, PROCEDURES, ProgramName, RegionId, TendyId, type PageBody, type PhonePage, type ProcedureName, type TendyHosting } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -20,6 +20,7 @@ import type { Screens } from "../screen/screen"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { boxHeightPx, PHONE_LIGHT } from "../../test-support/drawn-style"
 import { frame, openMenu } from "../../test-support/dom"
+import { UNSAID } from "../../test-support/picker"
 import { pickingNothing } from "../../test-support/files"
 import { heldScreens } from "../../test-support/screens"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
@@ -43,8 +44,18 @@ const doorRefuses: Script = Object.fromEntries((Object.keys(PROCEDURES) as Proce
 
 const crossedOf = (body: PageBody, revision: number): PhonePage => (body.kind === "scripted" ? { kind: "notCrossed", revision } : { kind: "crossed", revision, body })
 
+const PROGRAM = ProgramName.spelled("claude-code")
+const HOSTING: TendyHosting = {
+  displayName: "Moss", alive: true, role: GARDENER, worktree: false, pinned: null, ladders: [], facts: [], limit: null,
+  runsOn: null, programs: [{ name: PROGRAM, kind: "claude-code", shown: "Claude Code" }],
+  can: { steer: true, compact: false }, commands: [], widgets: [], continues: false,
+}
+
 const PHONE_SCRIPT: Script = {
   ...doorRefuses,
+  "tendies.hosting": () => answered(HOSTING),
+  "tendies.picks": () => answered({ entries: [], ladders: [], maps: [], banned: [] }),
+  "models.recents": () => answered([]),
   "boards.phonePage": (input) => {
     const held = fixtureBodies().find((one) => one.tendy === input.tendy && one.page === input.page)
     return held === undefined ? failed(404, "unknown", `no page ${input.page}`) : answered(crossedOf(held.body, held.revision))
@@ -102,6 +113,69 @@ const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`
 const settled = () => act(async () => frame())
 
 describe("the garden through the phone's door", () => {
+  test("Tend in the phone bar reaches the next waiting card with the keyboard and conversation closed", async () => {
+    mountedOnPhone(templated(fixture()))
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+    const bar = document.querySelector<HTMLElement>("[data-shell-top]")!
+    const next = within(bar).getByRole("button", { name: "Tend: go to what waits on you" })
+    const need = document.querySelector<HTMLElement>("[data-shell-body] [data-need]")!
+    expect(need).not.toBeNull()
+    fireEvent.click(next)
+    await settled()
+    expect(document.activeElement).toBe(need)
+    expect(document.querySelector("[data-bubble]")).toBeNull()
+  })
+
+  test("the paired phone changes the program and model and can return to the garden default without opening settings", async () => {
+    let hosting = HOSTING
+    const model = { ...UNSAID, id: ModelId.spelled("orchid"), name: "Orchid", preferred: true, efforts: [], defaultEffort: null }
+    const client = mountedAs({ ...ON_A_PHONE, script: {
+      ...PHONE_SCRIPT,
+      "tendies.hosting": () => answered(hosting),
+      "tendies.picks": () => answered({ entries: [{ ...HOSTING.programs[0]!, on: true, accounts: [], models: { listed: { models: [model], at: "2026-11-18T09:00:00.000Z" }, failed: null } }], ladders: [LadderName.spelled("default"), LadderName.spelled("other")], maps: [], banned: [] }),
+      "models.recent": () => answered({ kept: "orchid" }),
+      "tendies.pin": ({ on }) => {
+        if (on.kind === "route") hosting = { ...hosting, pinned: on, runsOn: on.route }
+        return answered({ kind: "done", done: { pinned: true } })
+      },
+      "tendies.unpin": () => {
+        hosting = HOSTING
+        return answered({ kind: "done", done: { unpinned: true } })
+      },
+    } })
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+    const talk = await opened(MOSS, "Moss")
+    const picker = async () => {
+      fireEvent.click(within(talk).getByRole("button", { name: /^Choose the program and model/ }))
+      return within(await body().findByRole("dialog", { name: "What Moss runs on" }))
+    }
+    const open = await picker()
+    expect(open.queryByRole("button", { name: "Open the garden's settings" })).toBeNull()
+    fireEvent.click(await open.findByRole("option", { name: "Claude Code" }))
+    fireEvent.click(open.getByRole("option", { name: "Orchid" }))
+    await settled()
+    expect(talk.querySelector("[data-route-model]")?.textContent).toBe("orchid")
+    const again = await picker()
+    fireEvent.click(await again.findByRole("option", { name: "Fallbacks" }))
+    fireEvent.click(again.getByRole("option", { name: "The garden's fallbacks" }))
+    await settled()
+    expect(client.calls.filter((one) => one.name === "tendies.unpin").map((one) => one.input)).toEqual([{ tendy: MOSS }])
+    expect(outsideOf(client)).toEqual([])
+  })
+
+  test("a custom OpenUI card sends its own action from the phone to the garden that drew it", async () => {
+    const text = 'root = Stack("stack", [Conversation("Talk", [weather])])\nweather = Card([Title("Weather"), Text("Cloudy"), Press("Update forecast", "retry", @Do("Update the forecast."))])'
+    const client = mountedAs({ ...ON_A_PHONE, data: { ...fixture(), descriptions: [{ tendy: MOSS, text, kit: KIT_VERSION }] }, script: { ...PHONE_SCRIPT, "gardens.press": () => answered({ kind: "done", done: { sent: true } }) } })
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+    fireEvent.click(gardenLine(MOSS)!)
+    const refresh = await body().findByRole("button", { name: "Update forecast" })
+    expect(refresh.closest("[data-kit-card]")?.textContent).toContain("Cloudy")
+    fireEvent.click(refresh)
+    await settled()
+    expect(client.calls.filter((one) => one.name === "gardens.press").map((one) => one.input)).toEqual([{ tendy: MOSS, word: "Update forecast", what: "Update the forecast.", done: { kind: "pressed" } }])
+    expect(outsideOf(client)).toEqual([])
+  })
+
   test("the phone may not rename, so a garden's head offers no Rename there, and R opens nothing", async () => {
     mountedAs({ ...ON_A_PHONE, data: templated(fixture()), opening: openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }) })
     const head = await waitFor(() => document.querySelector<HTMLElement>("[data-shell-body] header")!)
@@ -156,7 +230,7 @@ describe("the garden through the phone's door", () => {
     })
 
     const talk = await opened(MOSS, "Moss")
-    expect([within(talk).queryByRole("button", { name: "Attach a file" }), talk.querySelector("[data-route-press]"), within(talk).queryByRole("button", { name: /^Stop/ }), within(talk).getByRole("button", { name: "Send" }).tagName]).toEqual([null, null, null, "BUTTON"])
+    expect([within(talk).queryByRole("button", { name: "Attach a file" }), talk.querySelector("[data-route-press]")?.tagName, within(talk).queryByRole("button", { name: /^Stop/ }), within(talk).getByRole("button", { name: "Send" }).tagName]).toEqual([null, "BUTTON", null, "BUTTON"])
     const box = within(talk).getByRole("textbox", { name: "Message" })
     fireEvent.change(box, { target: { value: "carry on with the limits" } })
     await act(async () => {
@@ -400,13 +474,13 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     expect([focused?.getAttribute("data-card"), focused?.closest(".outline-accent") !== null, within(document.querySelector<HTMLElement>("[data-bubble]")!).queryByRole("button", { name: "Make it bigger" }) !== null]).toEqual(["canvas", true, true])
   })
 
-  test("a Builder's bubble on the phone offers Tend and Send in its row, each a glyph, and no New Tendy", async () => {
+  test("a Builder's bubble offers the route picker, Tend and Send together, and no New Tendy", async () => {
     mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await opened(MOSS, "Moss")
     await settled()
     const presses = [...document.querySelectorAll<HTMLElement>("[data-bubble] [data-composer] div:has(> textarea) + div button")].map((one) => `${one.querySelector("svg")?.dataset.glyph} ${one.getAttribute("aria-label")}`)
-    expect(presses).toEqual(["inbox Tend: go to what waits on you", "up Send"])
+    expect(presses).toEqual(["program Choose the program and model.", "inbox Tend: go to what waits on you", "up Send"])
   })
 
   test("a Tendy archived while its tab is open says it has ended, and asks for no archive and offers no Restore", async () => {
@@ -419,17 +493,18 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     expect([[...new Set(outsideOf(client))], presses().filter((name) => ["Restore", "Open the Archive"].includes(name)), body().queryByText("Moss has ended.") !== null]).toEqual([[], [], true])
   })
 
-  test("/compact, /model and /fork are not suggested, and typed anyway go to the Tendy as words", async () => {
+  test("the phone suggests model and effort, while unsupported compact and fork remain ordinary words", async () => {
     const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     const talk = await opened(MOSS, "Moss")
     const rows = await suggested(talk)
     await typed(talk, "/compact")
-    await typed(talk, "/model")
     await typed(talk, "/fork")
+    await typed(talk, "/model")
+    expect(await body().findByRole("dialog", { name: "What Moss runs on" })).toBeDefined()
     await settled()
     const said = client.calls.flatMap((call) => (call.name === "tendies.say" ? [(call.input as { readonly words: string }).words] : []))
-    expect([rows.filter((row) => ["compact", "model", "effort", "fork"].some((name) => row.startsWith(`/${name}`))), [...new Set(outsideOf(client))], said]).toEqual([[], [], ["/compact", "/model", "/fork"]])
+    expect([rows.filter((row) => ["compact", "model", "effort", "fork"].some((name) => row.startsWith(`/${name}`))), [...new Set(outsideOf(client))], said]).toEqual([["/modelChoose the model", "/effortSet the thinking level"], [], ["/compact", "/fork"]])
   })
 
   test("R on an open Tendy opens no rename and says it is done on the computer", async () => {

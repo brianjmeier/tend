@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { generateKeyPairSync } from "node:crypto"
+import inputs from "../../../../packages/protocol/fixtures/procedure-inputs.json"
 import { openTicket, pushKey } from "../../../../packages/protocol/src/notifications"
 import { AskId, BuildId, TendyId, type DaemonHealth, type Row } from "../../../../packages/protocol/src/index"
 import { base64UrlOf } from "../../../../packages/protocol/src/keys"
@@ -8,7 +9,9 @@ import { proveMessage } from "../../../../packages/protocol/src/phone"
 import { phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { welcomed } from "../../../../packages/protocol/test-support/handshake"
 import { wireHealthPath, WIRE_MARK } from "../../../../packages/protocol/src/wire"
+import { done } from "../../../../packages/tend/src/answers"
 import { MARK_0_1_76 } from "./wire-0-1-76"
+import { PRIOR_MARKS } from "./wires"
 import { fixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -50,6 +53,18 @@ const frontDoor = (health: DaemonHealth, calls: string[]): Serve =>
       }),
       procedure("tendies.list", "app", async (_input, as) => {
         calls.push(`tendies.list as ${as.kind}`)
+        return []
+      }),
+      procedure("tendies.unpin", "app", async ({ tendy }, as) => {
+        calls.push(`unpin ${tendy} as ${as.kind}`)
+        return done("unpinned", tendy)
+      }),
+      procedure("gardens.press", "app", async ({ tendy }, as) => {
+        calls.push(`press ${tendy} as ${as.kind}`)
+        return done("pressed", tendy)
+      }),
+      procedure("models.recents", "app", async (_input, as) => {
+        calls.push(`recents as ${as.kind}`)
         return []
       }),
       procedure("tendies.transcript", "app", async () => ({ rows: [TOOL_ROW], older: null, newer: null })),
@@ -177,6 +192,59 @@ test("a phone that asks for this wire before it proves, or asks no health at all
   const { client: silent } = await paired(side)
   expect([await toolRowOf(asking), await toolRowOf(silent), await healthOf(silent, "/v1/health")]).toEqual([NOW_ROW, NOW_ROW, [200, WIRE_MARK]])
   side.owner.stop()
+})
+
+const cardPress = { tendy: "t-1", word: "Show", what: "Show the forecast", done: { kind: "pressed" } }
+
+test("the current phone can pick a route and press a card after its plain then versioned health exchange", async () => {
+  const side = await answering(HEALTH)
+  try {
+    const fingerprint = await side.fingerprint()
+    const device = await side.device()
+    for (const first of [true, false]) {
+      const client = await side.phone(fingerprint)
+      expect(await healthOf(client, "/v1/health")).toEqual([200, MARK_0_1_76])
+      expect(await healthOf(client, wireHealthPath(WIRE_MARK))).toEqual([200, WIRE_MARK])
+      expect(await healthOf(client, "/v1/health")).toEqual([200, WIRE_MARK])
+      const verdict = first ? await client.pair(await side.code(), device, "phone", fingerprint) : await client.prove(device, fingerprint)
+      expect(verdict.kind).toBe("admitted")
+      await healthOf(client, wireHealthPath(PRIOR_MARKS[0]))
+      expect((await client.request("POST", "/v1/rpc/models.recents", {})).status).toBe(200)
+      expect((await client.request("POST", "/v1/rpc/tendies.unpin", { tendy: "t-1" })).status).toBe(200)
+      expect((await client.request("POST", "/v1/rpc/gardens.press", cardPress)).status).toBe(200)
+      expect(side.calls.splice(0)).toEqual(["recents as app", "unpin t-1 as app", "press t-1 as app"])
+      client.close()
+    }
+  } finally {
+    side.owner.stop()
+  }
+})
+
+test("older, silent and unknown phone connections cannot acquire the new calls after proving", async () => {
+  const side = await answering(HEALTH)
+  try {
+    const fingerprint = await side.fingerprint()
+    const { client: initial, device } = await paired(side)
+    initial.close()
+    for (const mark of [null, "plain", MARK_0_1_76, ...PRIOR_MARKS, "aaaaaaaaaaaaa"]) {
+      const client = await side.phone(fingerprint)
+      if (mark !== null) {
+        await healthOf(client, "/v1/health")
+        if (mark !== "plain") await healthOf(client, wireHealthPath(mark))
+      }
+      expect((await client.prove(device, fingerprint)).kind).toBe("admitted")
+      await healthOf(client, wireHealthPath(WIRE_MARK))
+      for (const name of ["tendies.unpin", "gardens.press", "models.recents", "tendies.hosting", "tendies.picks", "tendies.pin", "models.recent", "models.askAgain"] as const) {
+        const response = await client.request("POST", `/v1/rpc/${name}`, inputs[name])
+        expect(response.status, `${mark} ${name}`).toBe(403)
+      }
+      expect((await client.request("POST", "/v1/rpc/tendies.list", {})).status).toBe(200)
+      expect(side.calls.splice(0)).toEqual(["tendies.list as app"])
+      client.close()
+    }
+  } finally {
+    side.owner.stop()
+  }
 })
 
 test("a phone that has not paired is refused every procedure of the app's in words, and none runs; one that sends a body has its line closed", async () => {

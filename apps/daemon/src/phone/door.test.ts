@@ -7,7 +7,7 @@ import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import type { Serve } from "../../../../packages/world/src/index"
 import type { Device } from "./devices"
 import { DOOR_REQUESTS } from "../../../../packages/protocol/src/phone"
-import { BROKEN_CODE, DONE_CODE, NOT_REMOVED, REFUSED_CODE, sealedDoor, type DoorDevices } from "./door"
+import { BROKEN_CODE, DONE_CODE, NOT_REMOVED, REFUSED_CODE, phoneWay, sealedDoor, type DoorDevices } from "./door"
 import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone"
 import { TOLD } from "./told"
 import { relayLink } from "./link"
@@ -16,6 +16,16 @@ import { sealedClient, type SealedClient } from "./test-support/phone"
 import { turn } from "./test-support/waits"
 
 const RELAY = "http://relay.test"
+
+test("a paired phone on the current wire can operate OpenUI cards and change a Tendy's program without access to machine settings", () => {
+  const way = (name: string) => phoneWay("POST", `/v1/rpc/${name}`, true).kind
+  for (const name of ["gardens.press", "tendies.hosting", "tendies.picks", "tendies.pin", "tendies.unpin", "models.recents", "models.recent", "models.askAgain"]) {
+    expect(way(name)).toBe("app")
+  }
+  for (const name of ["settings.write", "settings.secret", "accounts.list", "tendies.start", "boards.press", "boards.lock", "terminals.open"]) {
+    expect(way(name)).toBe("refused")
+  }
+})
 
 test("a device that stops being held is refused its next call in words, even while its line stays open", async () => {
   const fake = fakeWorld(FAKE_START)

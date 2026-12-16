@@ -6,7 +6,7 @@ import type { GridLine, Piece } from "./press"
 export const OFFERS = {
   startTendies: ["tendies.start", "tendies.picks", "models.recents", "models.recent"],
   tendTendies: ["tendies.rename", "tendies.end", "tendies.forget", "tendies.takeRole", "tendies.move", "tendies.order", "tendies.snooze", "tendies.answerMove", "tendies.startOver", "tendies.bringBack"],
-  pickPrograms: ["tendies.picks", "models.recents", "models.recent", "tendies.pin", "tendies.unpin"],
+  pickPrograms: ["tendies.picks", "models.askAgain", "models.recents", "models.recent", "tendies.pin", "tendies.unpin"],
   readHosting: ["tendies.hosting"],
   stopTurns: ["tendies.stop"],
   continueTurns: ["tendies.continue"],

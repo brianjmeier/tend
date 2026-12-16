@@ -11,9 +11,10 @@ import { cx } from "../../../kit/icons"
 import { usePhoneApp } from "../../../kit/offered"
 import { focusablesIn, trapTabKey } from "../../../kit/use-overlay-focus"
 import { useTimers } from "../../../kit/timers"
-import { printedFor } from "../../../shell/keys"
+import { printedFor, TEND_ACTION } from "../../../shell/keys"
 import { DRAGS, ROOM_DOWN, ROOM_START_IN_SIDE } from "../../../window-room"
 import { useFrame, type FrameScreen, type Side } from "../../frame-state"
+import { footOf, useLive } from "../../live"
 import { drawn, Nothing } from "../drawing"
 import { PressButton, PressShapeContext } from "../press/press"
 import { useShellRoom } from "../shell/shell"
@@ -140,6 +141,13 @@ const goes = (event: MouseEvent<HTMLElement>): boolean => {
   return target.closest("[data-side-hide], [data-update-slot], [data-update-trigger]") === null && target.closest('button, a, [role="treeitem"]') !== null
 }
 
+function TendPress() {
+  const live = useLive()
+  const tendy = footOf(live)
+  if (tendy === null) return null
+  return <GlyphPress glyph="inbox" words={TEND_ACTION} keys={printedFor("next", "none")} look="square" current={false} disabled={false} onPress={() => void live.act({ kind: "next", tendy })} />
+}
+
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const { side: shown, screen, turnSide, restSide } = useFrame()
   const { unfold, narrow } = useShellRoom()
@@ -201,6 +209,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
       <GlyphPress glyph="tree" words={props.name} keys={null} look="square" current={false} disabled={false} onPress={() => turnSide("press")} />
       <div className="min-w-0 flex-1 text-accent-text">{held(props.children.filter(isMark))}</div>
       {held(props.children.filter(isSteps))}
+      <TendPress />
       <PressShapeContext.Provider value="glyph">{held(props.children.filter(isJump))}</PressShapeContext.Provider>
     </div>
   ) : (
@@ -252,6 +261,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
       >
         <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between pr-2", peek === "in" ? "gap-0" : "gap-2", HEAD_DOWN[screen], ROOM_START_IN_SIDE)}>
           <div className="min-w-0 text-accent-text">{held(props.children.filter(isMark))}</div>
+          {mobile ? <span className="ml-auto"><TendPress /></span> : null}
           <div data-side-hide="" className={cx("flex flex-none items-center", peek === "in" ? "gap-1" : "gap-3")}>
             {mobile ? <GlyphPress glyph="x" words={HIDE} keys={null} look="square" current={false} disabled={false} onPress={() => turnSide("press")} /> : null}
             {!mobile && screen === "window" ? <GlyphPress glyph="tree" words={peek === "in" ? PIN : COLLAPSE} keys={SIDEBAR_KEY} look="square" current={false} disabled={false} onPress={collapse} /> : null}
