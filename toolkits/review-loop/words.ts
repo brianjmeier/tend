@@ -86,6 +86,31 @@ export const builderEndedTrouble = (url: string, number: number, head: string, a
   field: { kind: "choice" },
 })
 
+export const adrAskKey = (owner: string, repo: string, number: number, head: string): string => `adr-merge-${owner}/${repo}#${number}-${head}`
+
+export const ADR_DRAFT = "it is an ADR still in draft: only you mark it ready, and once nothing else holds it Tend asks you before it merges it"
+
+export const ADR_READY_WHY = "it is ready now, so the ask that stands is whether Tend merges it"
+
+export const adrMergeTrouble = (url: string, owner: string, repo: string, number: number, head: string, now: number): Trouble => ({
+  key: adrAskKey(owner, repo, number, head),
+  holdsUp: `${url}, an ADR that merges only on your word`,
+  context: `${url} is an ADR. It passed the loop's review at ${shortOf(head)}, and nothing else holds it: it is approved, ready, green, mergeable and unblocked. Tend merges an ADR only if you say so here.`,
+  questions: [
+    {
+      question: `Should Tend merge the ADR ${url}?`,
+      options: [
+        { label: "Merge it", consequence: `Tend merges it at ${shortOf(head)} by squash, or joins the merge queue there. If it moved or anything holds it by then, nothing merges.`, lean: false, whole: null, call: { tool: "review-loop.mergeAdr", input: { owner, repo, number, head } } },
+        LEAVE_IT,
+      ],
+      several: false,
+    },
+  ],
+  wait: { kind: "blocks" },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})
+
 export const MOVED_SINCE_ASKED = "the work moved since the person was asked, so nothing was done"
 
 export const HANDED_IN_AGAIN_WHY = "its work was handed in again since, so nothing waits on the Reviewer that ended"
@@ -174,6 +199,8 @@ export const TAKE_SAYS = "Puts work already in progress in the loop: tendy is a 
 export const REVIEW_AGAIN_SAYS = "Runs when the person picks Hand it in again on the ask a Reviewer gone raised: a new Reviewer under your garden reads the work tendy handed in at head, round round. The same again answers the same Reviewer, and work that moved since is refused. It runs on the person's word only, never yours."
 
 export const MERGE_SAYS = "Runs when the person picks Merge it on the ask a Builder that ended raised: the approved pull request number of your garden is merged by squash at head through pr.merge, once nothing holds it. Merged already it answers so, and one that moved since, or that someone tends now, is refused. It runs on the person's word only, never yours."
+
+export const MERGE_ADR_SAYS = "Runs only when the person picks Merge it on the ask the loop raised about an ADR: the ADR owner/repo#number of your garden, approved in the loop at head, is merged by squash at that head, or joins its merge queue, through pr.merge with the person's consent. Refused unless that ask stands at that head, it is still an ADR, nothing else holds it, it is on no train and its tender is the one the loop holds or nobody. Neither you nor any other ask can call it, and nobody's word that the person agreed counts."
 
 export const FLOW_NAME = "Who builds what"
 
