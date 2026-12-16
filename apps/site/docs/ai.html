@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>For AI &#183; Tend docs</title>
+<link rel="icon" href="../tendy/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
+<link rel="stylesheet" href="docs.css">
+<script src="../theme-toggle.js"></script>
+</head>
+<body data-page="ai">
+<header class="site-head"><div class="wrap">
+  <a class="brand" href="index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span><span class="section">Docs</span></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="../index.html"><span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span></a>
+    <a href="https://github.com/brianjmeier/tend">GitHub</a>
+  </nav>
+</div></header>
+<div class="docs">
+<nav class="sidebar" aria-label="Pages"></nav>
+<main class="page">
+<h1>For AI</h1>
+<p class="lede">The skills Tend gives its agents, then every docs page in reading order. Tend is in alpha: words, tools and the SDK change between builds.</p>
+<h2 id="skills">Skills</h2>
+<p>Each skill comes from a shipped role or toolkit. The roles under a skill use it by default. Adding a toolkit can give an agent more skills. A skill describes how to work with tools the agent already has.</p>
+<div class="ways" data-skills>
+<!-- skills -->
+</div>
+<p>The same skills, as text: the <a href="../llms.txt">agent index</a> (<code>llms.txt</code>) and the <a href="../library.json">library as JSON</a>.</p>
+
+<h2 id="pages">Pages in order</h2>
+<p>Each page in one line. Read them top to bottom.</p>
+<ol class="plain-list">
+  <li><a href="install.html">Install and first run</a>: what Tend needs, how Home starts, and how each agent program signs in.</li>
+  <li><a href="words.html">The words</a>: every Tend word, exactly as a Tendy reads it from <code>garden.about</code>.</li>
+  <li><a href="board.html">The board, asks and the T key</a>: how a person follows Tendies on boards, answers asks, comments, and moves with keys.</li>
+  <li><a href="gardens.html">Home and gardens</a>: Home is the root garden, and its Gardener starts a Tendy for each piece of work.</li>
+  <li><a href="phone.html">Phone and relay</a>: how a phone reaches Tend on a computer through a sealed relay the person runs.</li>
+  <li><a href="machines.html">Machines and the devbox</a>: how a Tendy runs on another machine that Tend links over ssh.</li>
+  <li><a href="safety.html">Safety and secrets</a>: how a reviewer checks each call, what a refused call means, and how secrets stay behind handles.</li>
+  <li><a href="fallbacks.html">Fallbacks: accounts and models</a>: what happens when an account or model is spent, and who chooses the next one.</li>
+  <li><a href="settings.html">Settings: ask a Tendy</a>: how a Tendy reads and proposes settings, and which changes wait for the person.</li>
+  <li><a href="memory.html">Memory</a>: how gardens keep what they learn, and the four memory tools.</li>
+  <li><a href="roles.html">Roles</a>: the shipped roles, the skills each one gets, and where each one works.</li>
+  <li><a href="toolkits.html">Toolkits, tools and listeners</a>: what a toolkit supplies, and the toolkits Tend ships.</li>
+  <li><a href="flows.html">Flows</a>: how work moves between Tendies in code, with the review loop as the example.</li>
+  <li><a href="own-toolkit.html">Your own toolkit</a>: writing a toolkit with the SDK, in three steps.</li>
+  <li><a href="own-role.html">Your own role</a>: writing a role that picks tools, adds skills and names its board.</li>
+  <li><a href="board-parts.html">Board parts and your own screens</a>: describing a board from the kit in OpenUI Lang.</li>
+  <li><a href="plugins.html">Toolkit installs and updates</a>: installing, updating and keeping local edits to a plugin.</li>
+  <li><a href="sdk.html">The SDK</a>: what <code>tend</code> exports. The alpha has no compatibility promise between builds.</li>
+  <li><a href="contributing.html">Contributing</a>: the checks to run before changing Tend itself.</li>
+</ol>
+</main>
+</div>
+<footer><div class="wrap">
+  <span class="wordmark"><span class="sr-only">Tend</span><span aria-hidden="true"><i class="sprout-t"></i>end</span></span>
+  <span>MIT licence &#183; <a href="https://github.com/brianjmeier/tend">GitHub</a></span>
+  <span>&#169; 2026</span>
+</div></footer>
+<script src="../landed.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>
