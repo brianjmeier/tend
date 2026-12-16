@@ -92,7 +92,7 @@ import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { ArchiveSearchKept, keptSearch } from "./shell/archive-search"
 import { GardenDraft } from "./shell/garden-draft"
 import { PEEK, SpawnComposer, type Draft, type ReadPicks, type Unstarted } from "./spawn/spawn"
-import { ArrivingTendy, type StartedFrom } from "./descriptions/arriving"
+import { ArrivingTendy, type Arriving } from "./descriptions/arriving"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
 import { TerminalPanel, type TerminalOutside } from "./terminal/panel"
 import { couldNotOpen, fileMachineOf, noHostFor, opensFromTheDesktop, type FileOpened, type Outside } from "./transcript/markdown"
@@ -324,8 +324,7 @@ function Shell(props: ShellProps) {
   const startInFlight = useRef(false)
   const startingBrief = useRef<HTMLParagraphElement | null>(null)
   const startingPeek = useRef<HTMLImageElement | null>(null)
-  const [arrivingTendy, setArrivingTendy] = useState<{ readonly tendy: TendyId; readonly from: StartedFrom | null } | null>(null)
-  const arriving = useMemo(() => arrivingTendy === null ? null : { ...arrivingTendy, landed: () => setArrivingTendy(null) }, [arrivingTendy])
+  const [arriving, setArriving] = useState<Arriving | null>(null)
   const hideDraft = (): void => setStarting((held) => held === null || !held.visible ? held : { ...held, visible: false })
   const parents = data.tendies.filter((one) => isListed(one) && !isBackyard(data, one.id))
   const openDraft = (requested: TendyId): void => {
@@ -858,7 +857,7 @@ function Shell(props: ShellProps) {
     await turned
     const card = startingBrief.current?.getBoundingClientRect() ?? null
     const peek = startingPeek.current?.getBoundingClientRect() ?? null
-    setArrivingTendy({ tendy, from: card === null || peek === null ? null : { card, peek } })
+    setArriving({ tendy, from: card === null || peek === null ? null : { card, peek }, landed: () => setArriving(null) })
     tabs.openStarted(tendy, name ?? NEW_TENDY)
     const where = nameIn(data, parent.id)
     offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy })

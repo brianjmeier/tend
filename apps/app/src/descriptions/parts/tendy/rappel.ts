@@ -1,4 +1,5 @@
-export type Point = { readonly x: number; readonly y: number }
+import { clamp } from "../../../kit/measure"
+import type { Point } from "../../../kit/pointer-drag"
 
 export type Drop = { readonly knot: Point; readonly landed: Point; readonly above: number; readonly way: 1 | -1 }
 
@@ -11,8 +12,7 @@ const SLACK = 50
 const FRAME_MS = 1000 / 60
 const TILT_PULL = 0.28
 
-const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value))
-const degrees = (radians: number): number => (radians * 180) / Math.PI
+export const degrees = (radians: number): number => (radians * 180) / Math.PI
 const outCubic = (k: number): number => 1 - (1 - k) ** 3
 
 const paidOut = (k: number): number => outCubic(k) * 0.85 + k * 0.15 - 0.025 * Math.sin(k * Math.PI * 6) * (1 - k)

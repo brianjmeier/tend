@@ -37,6 +37,7 @@ import { bubblesFolded } from "./descriptions/ports"
 import { fakeStored } from "../src/stored/fake"
 import type { Builds, UpdateSnapshot, UpdatesPort } from "../src/updates/updates"
 import { BUILDS_EVERY_MS } from "../src/updates/update-settings"
+import type { Turn } from "../src/settings/face-turn"
 
 export const body = () => within(document.body)
 export const outSeen = async () => {
@@ -111,6 +112,7 @@ export const paletteKept = (kept: KeptRuns, now: () => number): Script => ({
     return answered({ recorded: run.row })
   },
 })
+export const TURNS_AT_ONCE: Turn = (change) => Promise.resolve(change())
 export const NOWHERE_OUTSIDE: Outside = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }
 export const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => mountedWith(scene, opening, kept, null, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
 export const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, updates: UpdatesPort | null, platform: Platform, reach: GardenReach, outside: Outside) => {
@@ -132,7 +134,7 @@ export const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptR
       opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={outside}
-      leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
+      leaves={{ random: () => 0, still: () => false }} turn={TURNS_AT_ONCE}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
       scroll={scroll} visibility={fakeVisibility()}

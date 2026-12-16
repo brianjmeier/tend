@@ -28,7 +28,7 @@ import { memoryNotes } from "../test-support/starts"
 import { bubblesFolded } from "../test-support/descriptions/ports"
 import { fakeStored } from "./stored/fake"
 import type { UpdateSnapshot, UpdatesPort } from "./updates/updates"
-import { DUSK_OTTER, HOME_PROPOSAL, JUNIPER, MOSS, NOWHERE_OUTSIDE, NO_TRANSCRIPT, OWN_ASKS, REED, SPROUT, WREN, ageOn, askIn, body, callsTo, canvas, clicked, describedAs, gardenLine, headed, heardOn, homeProposing, lostLine, manualEvery, menuOf, mounted, mountedIn, mountedOn, mountedWide, mountedWith, narrowIn, outSeen, proposals, selected, sideTree, sprout, startPress, startedWhenActive, strip, talk, talkedTo, tendPress, waited, type KeptRuns } from "../test-support/garden-app-harness"
+import { DUSK_OTTER, HOME_PROPOSAL, JUNIPER, MOSS, NOWHERE_OUTSIDE, NO_TRANSCRIPT, OWN_ASKS, REED, SPROUT, WREN, ageOn, askIn, body, callsTo, canvas, clicked, describedAs, gardenLine, headed, heardOn, homeProposing, lostLine, manualEvery, menuOf, mounted, mountedIn, mountedOn, mountedWide, mountedWith, narrowIn, outSeen, proposals, selected, sideTree, sprout, startPress, startedWhenActive, strip, talk, talkedTo, tendPress, waited, type KeptRuns, TURNS_AT_ONCE } from "../test-support/garden-app-harness"
 
 afterEach(cleanup)
 
@@ -56,7 +56,7 @@ describe("the Settings tab", () => {
         opening={openingOf([{ kind: "settings" }], { kind: "settings" })}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-        leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
+        leaves={{ random: () => 0, still: () => false }} turn={TURNS_AT_ONCE}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()} visibility={fakeVisibility()}
@@ -233,7 +233,7 @@ describe("the Archive tab", () => {
         opening={openingOf([{ kind: "archive" }], { kind: "archive" })}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-        leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
+        leaves={{ random: () => 0, still: () => false }} turn={TURNS_AT_ONCE}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()} visibility={fakeVisibility()}
@@ -2017,7 +2017,7 @@ describe("a question from a Tendy you are not looking at", () => {
         opening={opening}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-        leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
+        leaves={{ random: () => 0, still: () => false }} turn={TURNS_AT_ONCE}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()} visibility={fakeVisibility()}
@@ -2196,7 +2196,7 @@ describe("an ended Tendy's conversation", () => {
         opening={openingOf([{ kind: "archive" }], { kind: "archive" })}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-        leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
+        leaves={{ random: () => 0, still: () => false }} turn={TURNS_AT_ONCE}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()} visibility={fakeVisibility()}

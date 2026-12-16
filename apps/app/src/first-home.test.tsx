@@ -10,7 +10,7 @@ import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../test-support/appearance"
 import { bubblesFolded } from "../test-support/descriptions/ports"
 import { pickingNothing } from "../test-support/files"
-import { JUNIPER, NO_TRANSCRIPT, NOWHERE_OUTSIDE, manualEvery } from "../test-support/garden-app-harness"
+import { JUNIPER, NO_TRANSCRIPT, NOWHERE_OUTSIDE, manualEvery, TURNS_AT_ONCE } from "../test-support/garden-app-harness"
 import { DESK_SCREENS, heldScreens } from "../test-support/screens"
 import { fakeScroll } from "../test-support/scroll"
 import { meetTendy } from "../test-support/meet"
@@ -55,7 +55,7 @@ const start = (script: Script, stream = [bare] as readonly ReturnType<typeof fix
     <StrictMode>
       <FirstWindow.Provider value={mode === "board" ? "board" : "main"}>
         <GardenApp client={client} clock={clock} every={manualEvery().every} opening={opening} practice={practice}
-          viewer={{ timeZone: "UTC", locale: "en-US" }} outside={NOWHERE_OUTSIDE} leaves={{ random: () => 0, still: () => true }} turn={(change) => Promise.resolve(change())}
+          viewer={{ timeZone: "UTC", locale: "en-US" }} outside={NOWHERE_OUTSIDE} leaves={{ random: () => 0, still: () => true }} turn={TURNS_AT_ONCE}
           appearance={RESTING_APPEARANCE} ids={seqIds()} scroll={fakeScroll()} visibility={fakeVisibility()} files={pickingNothing}
           reveal={revealInBrowser} alerts={NO_ALERTS} updates={null} overlay={null} screens={screens} reach={reach}
           platform="other" stashes={bubblesFolded} stored={fakeStored()} starts={memoryNotes().notes} />

@@ -1,6 +1,7 @@
 import { heard, seen } from "../../test-support/logo"
 import { frame, openMenu, tipSaid } from "../../test-support/dom"
 import { WINDOW_REACH } from "../kit/offered"
+import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -81,7 +82,7 @@ const mountedOn = (data: Data, stored: string | null, windowRefusal: string | nu
       opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-      leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
+      leaves={{ random: () => 0, still: () => false }} turn={TURNS_AT_ONCE}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
       scroll={scroll} visibility={fakeVisibility()}

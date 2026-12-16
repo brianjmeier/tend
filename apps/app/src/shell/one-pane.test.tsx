@@ -1,4 +1,5 @@
 import { frame, openMenu } from "../../test-support/dom"
+import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness"
 
 import { renderOnTheMac } from "../../test-support/reach"
 import { answered, failed, fakeClient } from "../../../../packages/client/src/fake"
@@ -232,7 +233,7 @@ describe("the app's edges on a touch screen", () => {
         opening={HOME_OPENING}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-        leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
+        leaves={{ random: () => 0, still: () => false }} turn={TURNS_AT_ONCE}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()}
