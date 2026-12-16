@@ -115,6 +115,18 @@ describe("a pass", () => {
     expect(items.every((item) => caughtUp(item, "2026-01-05T09:08:59.000Z"))).toBe(true)
   })
 
+  test("an unknown merge result is checked again even if GitHub repeats the list entry", async () => {
+    const g = planted("t0ken")
+    const tend = g.wear("lander")
+    answer(g.world.http, listPage([[1, 1]]))
+    answer(g.world.http, detailOf({ ...pull(1, 1), mergeable: "UNKNOWN" }, { login: "robin" }))
+    expect(itemsOf(await pulls(tend))[0]).toMatchObject({ item: "read", facts: { mergeable: "UNKNOWN" } })
+    g.clock.advance(5 * MINUTE)
+    answer(g.world.http, listPage([[1, 1]]))
+    answer(g.world.http, detail(1, 1))
+    expect(itemsOf(await pulls(tend))[0]).toMatchObject({ item: "read", facts: { mergeable: "MERGEABLE" } })
+  })
+
   test("a pull request whose list fields changed is read again alone", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")

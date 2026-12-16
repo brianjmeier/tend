@@ -257,7 +257,7 @@ const itemOf = async (tend: Tend, github: Client, query: Query, kept: Map<string
   const key = `${keyPrefix(query)}${number}`
   const listedAs = JSON.stringify(node)
   const last = kept.get(key) ?? null
-  if (last !== null && last.listed === listedAs && now - last.at < DETAIL_MAX_AGE_MS) return { item: "read", facts: last.facts, readAt: stamp(now) }
+  if (last !== null && last.facts.mergeable !== "UNKNOWN" && last.listed === listedAs && now - last.at < DETAIL_MAX_AGE_MS) return { item: "read", facts: last.facts, readAt: stamp(now) }
   const read = await detailWithin(tend, github, query, number, by)
   if (read.kind === "read") {
     if (read.value === null) return null
