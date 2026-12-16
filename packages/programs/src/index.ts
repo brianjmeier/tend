@@ -546,8 +546,10 @@ export type Handover = { readonly kind: "conversation" } | { readonly kind: "wri
 
 export const CONVERSATION_HANDED: Handover = { kind: "conversation" }
 
+export type SwitchAt = "afterToolCall" | "afterTurn"
+
 export type TurnEvents = {
   subscribe(signal: AbortSignal): AsyncIterable<TendyTurnEvent>
-  switch(tendy: TendyId, to: Route, handover: Handover): Promise<Refusal | null>
+  switch(tendy: TendyId, to: Route, handover: Handover, at: SwitchAt): Promise<Refusal | null>
   stop(tendy: TendyId, by: Hand): Promise<Refusal | null>
 }

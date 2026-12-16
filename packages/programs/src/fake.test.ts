@@ -537,7 +537,7 @@ describe("the fake turn events", () => {
     const second = hear(turns.subscribe(ends.signal), 1)
     const other: Route = { ...route("provider-a:large"), credential: { kind: "home", name: CredentialName.spelled("personal") } }
 
-    expect(await turns.switch(TENDY, other, CONVERSATION_HANDED)).toBeNull()
+    expect(await turns.switch(TENDY, other, CONVERSATION_HANDED, "afterToolCall")).toBeNull()
 
     expect(await first).toEqual([{ tendy: TENDY, event: { kind: "switched", route: other } }])
     expect(await second).toEqual(await first)
@@ -549,7 +549,7 @@ describe("the fake turn events", () => {
     const heard = hear(turns.subscribe(new AbortController().signal), 3)
     turns.send(TENDY, { kind: "started" })
 
-    const switched = turns.switch(TENDY, route("provider-b:small"), CONVERSATION_HANDED)
+    const switched = turns.switch(TENDY, route("provider-b:small"), CONVERSATION_HANDED, "afterToolCall")
     expect(await settled(switched)).toBe(false)
     turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: route("provider-a:large"), begun: { kind: "person" }, after: "nothing" })
 

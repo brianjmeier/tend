@@ -177,7 +177,7 @@ export const routing = (options: RoutingOptions): Routing => {
         if (waiting.get(tendy) !== move) return DROPPED
         waiting.delete(tendy)
         moving.add(tendy)
-        return turns.switch(tendy, to, handover)
+        return turns.switch(tendy, to, handover, why.kind === "pinned" ? "afterToolCall" : "afterTurn")
       })
       .then((refusal) =>
         inOrder(async () => {
