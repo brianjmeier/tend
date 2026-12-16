@@ -10,6 +10,7 @@ import pr from "../pr/index"
 import { PULL_HEAD_QUERY } from "../github/facts"
 import { allSent, graphqlOk } from "../pr/fixtures"
 import { FORKED_PULL } from "../pr/reviewing"
+import { graphOf } from "../../packages/kit/src/parts/graph/graph"
 import review from "../review/index"
 import reviewLoop, { ADR_DRAFT, adrAskKey, BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_EVERY_MS, FLOW_NAME, FLOW_SAYS, githubNoReason, landedLetter, leftOutName, LOOK_MS, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, roundsKey, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords, waitLoopWords } from "./index"
 
@@ -825,6 +826,11 @@ const commented = (loop: ReturnType<typeof loopGarden>, times: number): void => 
 
 const mutated = (loop: ReturnType<typeof loopGarden>): void => answer(loop.g.world.http, graphqlOk({ done: { pullRequest: { isDraft: false } } }))
 
+const drawable = (read: Json): readonly string[] => {
+  const graph = graphOf((read as { readonly nodes: Json }).nodes, (read as { readonly edges: Json }).edges)
+  return graph.kind === "wrong" ? graph.reasons : []
+}
+
 const heldOnGitHub = (at: string): { readonly [field: string]: Json } => ({
   reviewDecision: "CHANGES_REQUESTED",
   reviews: startOf([
@@ -927,11 +933,11 @@ describe("the flow lands what it approved, from the head's look", () => {
       await loop.look()
     }
     const stands = loop.standOf(await loop.flow(), "shelf")
-    const whileHeld = [landsAsked(loop), merges(loop), stands?.[0], ["kim", "lee", "adr"].map((one) => String(stands?.[1]).includes(one))]
+    const whileHeld = [landsAsked(loop), merges(loop), stands?.[0], stands?.[1], drawable(await loop.flow())]
     Array.from({ length: 2 }).forEach(() => loop.shows(built, { ...LANDABLE, isDraft: true, more: adr }))
     await loop.look()
     const asked = landsAsked(loop)
-    expect([whileHeld, asked.length, asked[0]?.includes("kim"), merges(loop), loop.stepOf(await loop.flow(), "shelf")]).toEqual([[[], [], "in review", [true, true, true]], 1, false, [], "waits on you"] as never)
+    expect([whileHeld, asked.length, asked[0]?.includes("kim"), merges(loop), loop.stepOf(await loop.flow(), "shelf")]).toEqual([[[], [], "in review", "Changes @kim · waiting @lee · ADR", []], 1, false, [], "waits on you"] as never)
   })
 
   test("an ask raised about landing that a change request on GitHub overtakes is closed, and one whose pull request closes is closed too", async () => {
@@ -1902,6 +1908,7 @@ describe("review-loop.take puts work already in progress in", () => {
     }
     const told = toHead().filter((one) => one.includes("kim"))
     const held = loop.standOf(await loop.flow(), "o/r#1")
+    expect([held?.[1], drawable(await loop.flow())]).toEqual(["Changes @kim", []] as never)
     answer(g.world.http, clear)
     answer(g.world.http, clear)
     g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: offered.commit }))
@@ -1910,6 +1917,38 @@ describe("review-loop.take puts work already in progress in", () => {
     expect([told.length, told[0]?.includes(LINK), held?.[0], String(held?.[1]).includes("kim"), merges(loop), landsAsked(loop), cleared?.[0], String(cleared?.[1]).includes("kim"), FLOW_SAYS.includes("not on GitHub")]).toEqual([1, true, "stalled", true, [], [], "approved", false, true] as never)
     const letter = String(told[0])
     expect([letter.includes("pr.owes"), letter.includes("pr.view"), /do not ask again/i.test(letter), /approved/i.test(letter.replace(/^- .*$/gm, "")), /approved/i.test(String(held?.[1])), /[;]/.test(letter.replace(/^- .*$/gm, "")), /:\n/.test(letter)]).toEqual([true, true, false, false, false, false, false])
+  })
+
+  test("a taken pull request the loop approved, idle Fixer, waiting only on an ordinary GitHub approval: the flow shows the wait without waking the head, and a change request on the same head tells the head once", async () => {
+    const loop = loopGarden()
+    const { g, lead, look, reviewers, toHead, entry } = loop
+    const fixer = await plantedFixer(loop, "Kettle")
+    doneOf(await g.tendOf(fixer).call("seam.take", { owner: "o", repo: "r", number: 1 }))
+    const offered = g.offer(REMOTE)
+    const shownAs = (more: { readonly [field: string]: Json }) => detailOf({ ...pull(1, 1), id: "PR1", headRefOid: offered.commit, baseRefOid: BASE, isDraft: false, commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] }, ...more }, { login: TEND })
+    const unapproved = shownAs({ reviews: startOf([]) })
+    const changed = shownAs({ reviewDecision: "CHANGES_REQUESTED", reviews: startOf([{ id: "R7", author: { __typename: "User", login: "kim" }, authorAssociation: "MEMBER", state: "CHANGES_REQUESTED", body: "Rename the lid.", commit: { oid: offered.commit } }]) })
+    answer(g.world.http, unapproved)
+    answer(g.world.http, unapproved)
+    doneOf(await lead.call("review-loop.take", { tendy: fixer, owner: "o", repo: "r", number: 1 }))
+    answer(g.world.http, unapproved)
+    g.world.http.respond("POST", `${PULLS}/1/reviews`, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
+    doneOf(await g.tendOf(reviewers()[0]!).call("review.post", { head: offered.commit, verdict: "approve", summary: "Ran the kettle tests.", findings: [] }))
+    g.roster.put({ ...entry(fixer)!, owing: "nothing", state: { kind: "idle" } })
+    const before = toHead().length
+    for (const _ of [1, 2]) {
+      answer(g.world.http, unapproved)
+      answer(g.world.http, unapproved)
+      await look()
+    }
+    const waiting = [toHead().length - before, loop.standOf(await loop.flow(), "o/r#1")?.slice(0, 2), drawable(await loop.flow())]
+    for (const _ of [1, 2]) {
+      answer(g.world.http, changed)
+      answer(g.world.http, changed)
+      await look()
+    }
+    const told = toHead().slice(before)
+    expect([waiting, told.length, told[0]?.includes("@kim requested changes"), loop.standOf(await loop.flow(), "o/r#1")?.slice(0, 2), drawable(await loop.flow()), merges(loop), landsAsked(loop)]).toEqual([[0, ["in review", "Needs GitHub approval"], []], 1, true, ["stalled", "Changes @kim · needs GitHub approval"], [], [], []] as never)
   })
 
   test("a take whose Reviewer cannot start yet because the pull request moved during assignment stays in, tells the head once, and is assigned at the head it moved to on the next look", async () => {
@@ -2272,6 +2311,7 @@ describe("the flow on the head's board", () => {
     g.swap({ kind: "role", role: role("reviewer", ["review.post", "pr.view", "pr.logs"], "reading", "board.garden", []) })
     shows(built)
     await look()
+    expect(drawable(await flow())).toEqual([])
     expect([stuck?.[0], String(stuck?.[1]).includes("no Reviewer"), stuck?.[2], mailed.length, mailed[0]?.includes(LINK), mailed[0]?.includes("review.post"), reviewers().length, standOf(await flow(), "shelf")?.[0], loop.stepOf(await flow(), "desk")]).toEqual(["stalled", true, LINK, 1, true, true, 1, "in review", "assigned"] as never)
   })
 
@@ -2332,7 +2372,7 @@ describe("the flow on the head's board", () => {
     const working = standOf(await flow(), "shelf")
     g.roster.put({ ...entry(built)!, owing: "nothing", state: { kind: "idle" } })
     const idle = standOf(await flow(), "shelf")
-    expect([working?.[0], idle?.[0], String(idle?.[1]).includes("shelf"), idle?.[2]]).toEqual(["changes asked", "stalled", true, LINK] as never)
+    expect([working?.[0], idle?.[0], String(idle?.[1]).includes("shelf"), idle?.[2], drawable(await flow())]).toEqual(["changes asked", "stalled", true, LINK, []] as never)
   })
 
   test("a Builder that leaves stopped reads stopped with its why as the line, and one that ends with no result reads stopped", async () => {

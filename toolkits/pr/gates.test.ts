@@ -168,6 +168,13 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
     expect(whyOf(facts, "approved")).toBe("a review is still asked of @kim and @lee: it waits until @kim and @lee review the head or a person withdraws the request; no one but its author and Tend has approved it")
   })
 
+  test("names who holds it by login beside the words: each change request that stands and each person a review is still asked of", () => {
+    const facts = handFacts({ decision: "CHANGES_REQUESTED", reviews: [reviewed("R1", ana, "APPROVED", HEAD), reviewed("R2", kim, "CHANGES_REQUESTED", OLD_HEAD), reviewed("R3", kim, "CHANGES_REQUESTED", HEAD)], requestedReviewers: ["lee", "merge-bot[bot]", TEND] })
+    expect(gates(facts, DEFAULT_RULINGS).reviewers).toEqual({ changes: ["kim"], waiting: ["lee"] })
+    expect(gates(handFacts({}), DEFAULT_RULINGS).reviewers).toEqual({ changes: [], waiting: [] })
+    expect(gates(handFacts({ decision: "CHANGES_REQUESTED" }), DEFAULT_RULINGS).reviewers).toEqual({ changes: [], waiting: [] })
+  })
+
   test("a review asked of a bot, of Tend's own login or of the author holds nothing here", () => {
     expect(shut(handFacts({ requestedReviewers: ["merge-bot[bot]", TEND.toUpperCase(), "robin"] }))).toEqual([])
   })

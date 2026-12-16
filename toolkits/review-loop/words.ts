@@ -222,16 +222,30 @@ export const waitsOnLine = (keys: readonly string[]): string => `waits on ${keys
 
 export const REVIEWER_ENDED_LINE = "its Reviewer ended before its review"
 
-export const noReviewerLine = (why: string): string => `no Reviewer: ${why}`
+export const noReviewerLine = (why: string): string => `no Reviewer · ${why}`
 
 export const noReviewerLetter = (name: string, url: string, head: string, why: string): string =>
   `No Reviewer starts for ${name}'s hand-in at ${shortOf(head)} on ${url}: ${why}. The loop tries again at each look and tells you again only if the cause changes. Clear the cause; nothing lands unreviewed meanwhile.`
 
 export const UNLOOPED_LINE = "handed in outside this loop: check it, then review-loop.take it if still open"
 
-export const idleLine = (name: string): string => `${name} is idle with changes asked`
+export const idleLine = (name: string): string => `${name} idle · changes asked`
 
-export const githubHeldLine = (round: number, whys: readonly string[]): string => [`round ${round}, passed its Reviewer here, not on GitHub`, ...whys].join("; ")
+export type HeldOn = { readonly changes: readonly string[]; readonly waiting: readonly string[]; readonly unknown: boolean; readonly unapproved: boolean; readonly adr: boolean }
+
+const logins = (named: readonly string[]): string => named.map((login) => `@${login}`).join(", ")
+
+export const githubHeldLine = (held: HeldOn): string => {
+  const parts = [
+    ...(held.changes.length > 0 ? [`changes ${logins(held.changes)}`] : []),
+    ...(held.waiting.length > 0 ? [`waiting ${logins(held.waiting)}`] : []),
+    ...(held.unknown ? ["review state unknown"] : []),
+    ...(held.unapproved ? ["needs GitHub approval"] : []),
+    ...(held.adr ? ["ADR"] : []),
+  ]
+  const line = parts.length > 0 ? parts.join(" · ") : "held on GitHub"
+  return `${line.charAt(0).toUpperCase()}${line.slice(1)}`
+}
 
 export const githubHeldLetter = (name: string, url: string, head: string, whys: readonly string[]): string =>
   [

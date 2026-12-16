@@ -7,7 +7,9 @@ export type GateName = "readWhole" | "approved" | "changesAnswered" | "ciGreen" 
 
 export type Gate = { readonly gate: GateName; readonly passes: boolean; readonly why: string }
 
-export type GateReport = { readonly lands: boolean; readonly gates: readonly Gate[] }
+export type Reviewers = { readonly changes: readonly string[]; readonly waiting: readonly string[] }
+
+export type GateReport = { readonly lands: boolean; readonly gates: readonly Gate[]; readonly reviewers: Reviewers }
 
 const gate = (name: GateName, passes: boolean, why: string): Gate => ({ gate: name, passes, why })
 
@@ -102,8 +104,15 @@ const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
 
 export const gates = (facts: PrFacts, rulings: Rulings): GateReport => {
   const all = [readWhole(facts), approved(facts, rulings), changesAnswered(facts), ciGreen(facts), noConflict(facts), ready(facts), unstacked(facts, rulings), notAdr(facts, rulings)]
-  return { lands: all.every((one) => one.passes), gates: all }
+  return { lands: all.every((one) => one.passes), gates: all, reviewers: reviewersOf(facts) }
 }
+
+const reviewersOf = (facts: PrFacts): Reviewers => ({
+  changes: standingChangeRequests(facts)
+    .map((review) => review.by.login)
+    .filter((login, at, logins) => logins.findIndex((other) => sameLogin(other, login)) === at),
+  waiting: askedOfPeople(facts),
+})
 
 export type Landing = { readonly kind: "lands" } | { readonly kind: "decision"; readonly why: string }
 
