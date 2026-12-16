@@ -46,7 +46,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
-      id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
+      id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 100) { pageInfo { hasNextPage } nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login } ... on Team { slug organization { login } } } } }
@@ -489,6 +489,18 @@ const askedName = (asked: Reviewer | null): string | null => {
   return asked.slug === null || org === null ? null : `${org}/${asked.slug}`
 }
 
+const labelPage = shape<{ readonly nodes: RawPull["labels"]; readonly pageInfo: Requests["pageInfo"] }>({
+  nodes: list(shape<{ readonly name: string }>({ name: text })),
+  pageInfo: absentOr(shape({ hasNextPage: flag }), null),
+})
+
+const allLabels: Decoder<RawPull["labels"]> = {
+  decode: (value, where, refuse) => {
+    const page = labelPage.decode(value, where, refuse)
+    return page.pageInfo?.hasNextPage ? refuse("GitHub returned only part of the labels. Tend cannot verify whether this is an ADR.") : page.nodes
+  },
+}
+
 const requests = shape<Requests>({
   nodes: list(shape<Asked>({ requestedReviewer: absentOr(reviewer, null) })),
   pageInfo: absentOr(shape({ hasNextPage: flag }), null),
@@ -504,7 +516,7 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> => shape<RawPull>
   author,
   authorAssociation: association,
   isCrossRepository: absentOr(flag, false),
-  labels: absentOr(nodes(shape<{ readonly name: string }>({ name: text })), []),
+  labels: absentOr(allLabels, []),
   mergedAt: absentOr(text, null),
   mergedBy: absentOr(shape<{ readonly login: string }>({ login: text }), null),
   closedAt: absentOr(text, null),

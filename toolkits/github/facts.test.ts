@@ -417,6 +417,17 @@ describe("requested reviewers", () => {
     }
   })
 
+  test("a partial label page cannot hide the ADR label from a merge or ready decision", async () => {
+    for (const history of ["all", "review"] as const) {
+      const g = planted("t0ken")
+      const labels = { nodes: [{ name: "docs" }], pageInfo: { hasNextPage: true } }
+      answer(g.world.http, detailOf({ ...asked(false), labels }, { login: TEND }))
+      const result = await readPull(client(g.wear("lander")), QUERY, 1, history)
+      expect(result.kind).toBe("fault")
+    }
+    for (const query of [DETAIL_QUERY, REVIEW_QUERY]) expect(query).toContain("labels(first: 100) { pageInfo { hasNextPage } nodes { name } }")
+  })
+
   const mixed: Pull = {
     ...withLists(startOf([]), startOf([])),
     reviewRequests: {
