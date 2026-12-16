@@ -370,7 +370,7 @@ describe("Claude Code's facts under the box", () => {
     expect(follow(usageStart("claude-sonnet-5", RECORDED_USAGE))).toEqual([])
     expect(follow(ended({ total_cost_usd: 0.0416628, modelUsage: MODEL_USAGE }))).toEqual([
       { kind: "usage", inputTokens: 2, outputTokens: 6 },
-      { kind: "facts", facts: [{ id: "model", label: "model", value: "claude-sonnet-5", gauge: null }, { id: "context", label: "context", value: "29.1k / 1m (3%)", gauge: { used: 29_097, size: 1_000_000, percent: 3 } }, { id: "cost", label: "cost", value: "$0.04", gauge: null }] },
+      { kind: "facts", facts: [{ id: "model", label: "model", value: "claude-sonnet-5", gauge: null }, { id: "context", label: "context", value: "29.1k / 1M (3%)", gauge: { used: 29_097, size: 1_000_000, percent: 3 } }, { id: "cost", label: "cost", value: "$0.04", gauge: null }] },
       { kind: "turn-ended" },
     ])
   })

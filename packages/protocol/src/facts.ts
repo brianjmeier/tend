@@ -14,6 +14,12 @@ export const MODEL_FACT = "model"
 
 export const ranModelOf = (facts: readonly Fact[]): string | null => facts.find((one) => one.id === MODEL_FACT)?.value ?? null
 
+export const tokensOf = (count: number): string => {
+  if (count < 1000) return String(count)
+  const [size, unit] = count < 1_000_000 ? [count / 1000, "k"] : [count / 1_000_000, "M"]
+  return `${size >= 100 ? Math.round(size) : Number(size.toFixed(1))}${unit}`
+}
+
 export type LimitShown =
   | { readonly kind: "spent"; readonly account: string; readonly limit: string; readonly frees: At | null; readonly reason: string | null; readonly then: LimitThen }
   | { readonly kind: "warning"; readonly window: string; readonly utilization: number; readonly resets: At | null }

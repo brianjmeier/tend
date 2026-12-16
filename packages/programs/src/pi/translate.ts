@@ -1,5 +1,5 @@
-import type { Fact, Json } from "../../../protocol/src/index"
-import { costFact, gaugeOf, saidFact, tokensOf, wholePercent } from "../facts"
+import { tokensOf, type Fact, type Json } from "../../../protocol/src/index"
+import { costFact, gaugeOf, saidFact, wholePercent } from "../facts"
 import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { LAST_REPLY_KEY, pacedBy } from "./pace"
 import { codeCalls, itemOf, itemRef, shownCall, usageIn, type CallTable, type ItemKind, type ItemOutcome, type ItemRef, type MadeCall, type ModelRefusal, type ProgramEvent } from "../index"

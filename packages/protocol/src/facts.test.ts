@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { fact, limitKindWords, limitShown, warningWords } from "./facts"
+import { fact, limitKindWords, limitShown, tokensOf, warningWords } from "./facts"
 
 describe("a program's facts and the limit a Tendy is served with", () => {
   test("a fact is an id, a label and a value, each required", () => {
@@ -10,8 +10,12 @@ describe("a program's facts and the limit a Tendy is served with", () => {
   })
 
   test("a fact that fills a share carries the whole percent, and what is used of what size when the program says them", () => {
-    const context = (gauge: unknown) => decodeWith(fact, { id: "context", label: "context", value: "41.2k / 1m (4%)", gauge }).kind
+    const context = (gauge: unknown) => decodeWith(fact, { id: "context", label: "context", value: "41.2k / 1M (4%)", gauge }).kind
     expect([context({ used: 41200, size: 1000000, percent: 4 }), context({ used: null, size: null, percent: 30 }), context({ used: 41200, size: 1000000 }), context({ used: 1.5, size: null, percent: 4 })]).toEqual(["decoded", "decoded", "refused", "refused"])
+  })
+
+  test("a count of tokens reads whole below a thousand, in tenths of k or M below a hundred, and whole k or M from there", () => {
+    expect([tokensOf(950), tokensOf(29_097), tokensOf(150_400), tokensOf(1_000_000), tokensOf(1_540_000)]).toEqual(["950", "29.1k", "150k", "1M", "1.5M"])
   })
 
   test("the kind of a limit is the provider's own when it said one, else its window's, else the window's name as a limit", () => {
