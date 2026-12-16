@@ -1,4 +1,4 @@
-import { decodeWith, defineTool, doneAll, getTendy, isRecord, list, nullable, refused, struct, tendyAbove, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId, type WorkState } from "tend"
+import { atRest, decodeWith, defineTool, doneAll, getTendy, isRecord, list, nullable, refused, struct, tendyAbove, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId, type WorkState } from "tend"
 
 import { client } from "../github/client"
 import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
@@ -286,7 +286,7 @@ const owedNow = (tend: Tend, tended: Tended, head: string, findings: readonly st
 const failedWhy = (state: WorkState, turns: number): string | null => {
   if (state.kind === "held") return "its reader's model refused it or reached a limit"
   if (state.kind === "stoppedByDaemon") return "its reader was stopped"
-  return state.kind === "idle" && turns > 0 ? "its reader ended its turn without judging it" : null
+  return atRest(state) && turns > 0 ? "its reader ended its turn without judging it" : null
 }
 
 const toldOrOwed = async (tend: Tend, tended: Tended, key: string, reader: TendyId, asked: Asked, kept: Reading): Promise<Answer> => {

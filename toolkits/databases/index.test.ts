@@ -1141,6 +1141,15 @@ describe("taken back when unused", () => {
     expect(mailsTo(g, tendy).length).toBe(1)
   })
 
+  test("a Tendy that stalled owing its result is at rest, so counters still for the limit stop its database", async () => {
+    const { g, tend, tendy } = await idleReady()
+    g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
+    const entry = g.roster.roster().entries.find((one) => one.id === tendy)!
+    g.roster.put({ ...entry, state: { kind: "missed", owedTo: "Yarrow" } })
+    await look(g, IDLE_LIMIT + IDLE_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("stopped")
+  })
+
   test("counters that moved, open connections, a working Tendy or a failed read keep it", async () => {
     const kept = async (arrange: (g: Planted, tendy: TendyId) => void): Promise<Json> => {
       const { g, tend, tendy } = await idleReady()

@@ -1,4 +1,4 @@
-import { asItsTendy, defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, tendyAbove, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Hand, type ItsTendyWords, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
+import { asItsTendy, atRest, defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, tendyAbove, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Hand, type ItsTendyWords, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { aheadOf, asJson, asked, claimedToLeave, dueToLeave, durationWords, failedLetter, freeBlock, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, released, roomLine, roomOf, sameBuild, unremoved, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
@@ -544,11 +544,16 @@ const sameReady = (held: Lease | null, seen: Lease): held is Lease => held !== n
 
 const watch = (tend: Tend, seen: Lease): Promise<Outcome> => withProject<Outcome>(tend, projectOf(seen.tendy), SETTLED, () => watchReady(tend, seen))
 
+const restsNow = (tend: Tend, tendy: string): boolean => {
+  const entry = entryOf(tend, tendy)
+  return entry !== null && atRest(entry.state)
+}
+
 const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   if (seen.state.kind !== "ready" || !sameReady((await leasesIn(tend))[seen.tendy] ?? null, seen)) return SETTLED
   const driver = driverOf(tend)
   const counted = seen.state.counted
-  const atRest = entryOf(tend, seen.tendy)?.state.kind === "idle"
+  const resting = restsNow(tend, seen.tendy)
   const read = await activity(driver, projectOf(seen.tendy), seen.state.connect)
   const live = await serving(driver, projectOf(seen.tendy), seen.state.connect)
   if (live.kind === "unknown") return SETTLED
@@ -563,13 +568,13 @@ const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   }
   const now = tend.world.clock.now()
   const touched = typeof read !== "string" && (read.connections > 0 || (counted !== null && read.transactions !== counted))
-  const used = typeof read === "string" || touched || !atRest
+  const used = typeof read === "string" || touched || !resting
   const nowCounted = typeof read === "string" ? counted : read.transactions
   const usedAt = used ? now : seen.usedAt
   const touchedAt = touched ? now : seen.touchedAt
   if (!seen.kept && now - usedAt >= settingOf(tend, IDLE, whole)) {
     const current = (await leasesIn(tend))[seen.tendy] ?? null
-    if (!sameReady(current, seen) || current.kept || current.usedAt !== seen.usedAt || entryOf(tend, seen.tendy)?.state.kind !== "idle") return SETTLED
+    if (!sameReady(current, seen) || current.kept || current.usedAt !== seen.usedAt || !restsNow(tend, seen.tendy)) return SETTLED
     await stopKeeping(driver, seen.workdir)
     await change(tend, (leases) => {
       const held = leases[seen.tendy] ?? null

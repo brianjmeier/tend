@@ -1,4 +1,4 @@
-import { actsFor, decodeWith, defineToolkit, done, getTendy, json, list, nullable, parseCommitId, parseRefName, real, refused, resultRefusal, struct, text, TOOL_DEADLINE_MS, union, valueOf, whole, words, type Answer, type CommitId, type Json, type ReadingAt, type RefName, type Tend, type TendyId } from "tend"
+import { actsFor, atRest, decodeWith, defineToolkit, done, getTendy, json, list, nullable, parseCommitId, parseRefName, real, refused, resultRefusal, struct, text, TOOL_DEADLINE_MS, union, valueOf, whole, words, type Answer, type CommitId, type Json, type ReadingAt, type RefName, type Tend, type TendyId } from "tend"
 
 export type Finding = { readonly path: string; readonly line: number; readonly body: string }
 
@@ -225,7 +225,8 @@ const start = async (tend: Tend, kept: Kept, earlier: readonly Finding[]): Promi
 
 const again = async (tend: Tend, reviewer: TendyId, kept: Kept, was: Kept, earlier: readonly Finding[]): Promise<Answer> => {
   const round = kept.rounds.at(-1)!
-  const idle = getTendy(tend.roster(), reviewer)?.state.kind === "idle"
+  const entry = getTendy(tend.roster(), reviewer)
+  const idle = entry !== null && atRest(entry.state)
   const asking = tend.caller.kind === "tendy" && tend.caller.who.tendy === reviewer
   const mailed = await tend.assign(reviewer, againWords(kept, round.round, earlier, idle || asking))
   if (mailed.kind === "refused") {
