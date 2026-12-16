@@ -471,6 +471,8 @@ test("at the far edge of a table the first movement past the threshold owns the 
   }
   turn(108, 100)
   expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
+  turn(92, 100)
+  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
   turn(100, 108)
   expect(cameraOf(view)).toEqual({ x: 84, y: 84, scale: 1 })
 })
