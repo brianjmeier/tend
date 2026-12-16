@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Json, Store } from "tend"
+import { memoryStore } from "tend/testing"
 
 import { change, decodeRecord, EMPTY, keyOf, readRecord } from "./record"
 
@@ -8,36 +9,8 @@ const ONE = { owner: "Acme", repo: "Kettle", number: 7 }
 const KEY = "pr:acme/kettle#7"
 
 const storeHolding = (kept: Json | null): { readonly store: Store; readonly now: () => Json | null } => {
-  const values = new Map<string, Json>(kept === null ? [] : [[KEY, kept]])
-  const written = { kind: "written" } as const
-  return {
-    now: () => values.get(KEY) ?? null,
-    store: {
-      get: async (key) => values.get(key) ?? null,
-      put: async (key, value) => {
-        values.set(key, value)
-        return written
-      },
-      remove: async (key) => {
-        values.delete(key)
-        return written
-      },
-      keys: async () => [...values.keys()],
-      transact: async (change) => {
-        for (const [key, next] of change({ get: (key) => values.get(key) ?? null, keys: () => [...values.keys()] })) {
-          if (next === null) values.delete(key)
-          else values.set(key, next)
-        }
-        return written
-      },
-      update: async (key, move) => {
-        const next = move(values.get(key) ?? null)
-        if (next === null) values.delete(key)
-        else values.set(key, next)
-        return written
-      },
-    },
-  }
+  const store = memoryStore(kept === null ? {} : { [KEY]: kept }, () => false)
+  return { store, now: () => store.values.get(KEY) ?? null }
 }
 
 describe("the record pr keeps per pull request", () => {

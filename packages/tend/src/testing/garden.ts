@@ -183,6 +183,7 @@ import { placer } from "../place"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
+import { memoryStore } from "./store"
 
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody; readonly made: Maker }
@@ -324,44 +325,9 @@ export const withBoards = (toolkits: readonly Toolkit[]): readonly Toolkit[] => 
 
 const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })
 
-const CLOSED: Written = { kind: "closed" }
-
 const BROKE: Answer = refused("unreachable", "the fake garden broke this once, as it was told to")
 
-const memStore = (broken: () => boolean): Store => {
-  const values = new Map<string, Json>()
-  const written: Written = { kind: "written" }
-  return {
-    get: async (key) => values.get(key) ?? null,
-    put: async (key, value) => {
-      if (broken()) return CLOSED
-      values.set(key, value)
-      return written
-    },
-    remove: async (key) => {
-      if (broken()) return CLOSED
-      values.delete(key)
-      return written
-    },
-    keys: async () => [...values.keys()].sort(),
-    update: async (key, change) => {
-      if (broken()) return CLOSED
-      const next = change(values.get(key) ?? null)
-      if (next === null) values.delete(key)
-      else values.set(key, next)
-      return written
-    },
-    transact: async (change) => {
-      if (broken()) return CLOSED
-      const writes = change({ get: (key) => values.get(key) ?? null, keys: () => [...values.keys()].sort() })
-      for (const [key, next] of writes) {
-        if (next === null) values.delete(key)
-        else values.set(key, next)
-      }
-      return written
-    },
-  }
-}
+const memStore = (broken: () => boolean): Store => memoryStore({}, broken)
 
 const emptyRecord = (): Kept => ({
   asks: [],

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import type { Json, Store, Written } from "tend"
+import type { Json } from "tend"
+import { memoryStore, type MemoryStore, type Seed } from "tend/testing"
 
 import type { Setting } from "./blocks"
 import { commitWaits, waitsIn } from "./depends"
@@ -7,31 +8,9 @@ import { blocksEdited } from "./landing"
 import { unedgeIn } from "./train"
 import { EMPTY, keyOf, NOT_BLOCKED } from "./record"
 
-const memory = (seed: { readonly [key: string]: Json }): { readonly tend: { readonly store: Store }; readonly values: Map<string, Json>; readonly commits: () => number } => {
-  const values = new Map<string, Json>(Object.entries(seed))
-  const written: Written = { kind: "written" }
-  let commits = 0
-  const store: Store = {
-    get: async (key) => values.get(key) ?? null,
-    put: async (key, value) => (values.set(key, value), written),
-    remove: async (key) => (values.delete(key), written),
-    keys: async () => [...values.keys()].sort(),
-    update: async (key, change) => {
-      const next = change(values.get(key) ?? null)
-      if (next === null) values.delete(key)
-      else values.set(key, next)
-      return written
-    },
-    transact: async (change) => {
-      for (const [key, next] of change({ get: (key) => values.get(key) ?? null, keys: () => [...values.keys()].sort() })) {
-        if (next === null) values.delete(key)
-        else values.set(key, next)
-      }
-      commits += 1
-      return written
-    },
-  }
-  return { tend: { store }, values, commits: () => commits }
+const memory = (seed: Seed): { readonly tend: { readonly store: MemoryStore }; readonly values: MemoryStore["values"] } => {
+  const store = memoryStore(seed, () => false)
+  return { tend: { store }, values: store.values }
 }
 
 const R1 = { owner: "o", repo: "r", number: 1 }
@@ -89,7 +68,7 @@ describe("waits kept by older versions beside this one's", () => {
 describe("a 0.0.7 wait a train arrow also draws", () => {
   const edge = { from: R1, to: R2, kind: "after", steps: [], by: "tendy:t-fern", at: 15 }
   const seeded = () => memory({ [keyOf(R2)]: waitingOn(1, {}), "train:g": { members: [], edges: [edge] } as unknown as Json })
-  const reasonsOf = (values: Map<string, Json>): Json => ((values.get(keyOf(R2)) as { readonly blocked: { readonly blocks: readonly { readonly reasons: Json }[] } } | undefined)?.blocked.blocks.map((one) => one.reasons) ?? []) as Json
+  const reasonsOf = (values: ReadonlyMap<string, Json>): Json => ((values.get(keyOf(R2)) as { readonly blocked: { readonly blocks: readonly { readonly reasons: Json }[] } } | undefined)?.blocked.blocks.map((one) => one.reasons) ?? []) as Json
 
   test("its author's pr.unblock lifts only the earlier reason: the arrow still holds it, and the answer says so", async () => {
     const { tend, values } = seeded()
