@@ -82,9 +82,19 @@ const boardCodec: Decoder<GardenBoard> = { decode: decodeGardenBoard }
 
 type Held = { readonly kind: "none" } | { readonly kind: "kept"; readonly board: GardenBoard } | { readonly kind: "unread" }
 
+const decodedBoards = new WeakMap<object, Held>()
+
 const heldAt = (doc: Doc, tendy: TendyId): Held => {
   const part = doc.part(boardKey(tendy))
   if (part === null) return { kind: "none" }
+  if (typeof part === "object") {
+    const kept = decodedBoards.get(part)
+    if (kept !== undefined) return kept
+    const read = decodeWith(boardCodec, part)
+    const result: Held = read.kind === "decoded" ? { kind: "kept", board: read.value } : { kind: "unread" }
+    decodedBoards.set(part, result)
+    return result
+  }
   const read = decodeWith(boardCodec, part)
   return read.kind === "decoded" ? { kind: "kept", board: read.value } : { kind: "unread" }
 }

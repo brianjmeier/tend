@@ -1,4 +1,4 @@
-import { DummyDriver, Kysely, SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler, sql, type Compilable } from "kysely"
+import { DummyDriver, Kysely, SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler, sql } from "kysely"
 
 import { DatabaseError, type Database } from "../../../../packages/world/src/index"
 
@@ -20,7 +20,24 @@ const built = new Kysely<Schema>({
   },
 })
 
-const rowsOf = <Row>(database: Database, query: Compilable<Row>): readonly Row[] => database.rows(query.compile()) as unknown as readonly Row[]
+const VERSION_QUERY = sql`pragma user_version`.compile(built)
+const WAL_QUERY = sql`pragma journal_mode = wal`.compile(built)
+const SYNC_QUERY = sql`pragma synchronous = full`.compile(built)
+const FULLFSYNC_QUERY = sql`pragma fullfsync = 1`.compile(built)
+const JOURNAL_LIMIT_QUERY = sql`pragma journal_size_limit = ${sql.lit(WAL_KEPT_BYTES)}`.compile(built)
+const CREATE_PART_QUERY = built.schema.createTable("part").addColumn("key", "text", (column) => column.primaryKey()).addColumn("value", "text", (column) => column.notNull()).compile()
+const CREATE_DOCUMENT_QUERY = built.schema.createTable("document").addColumn("revision", "integer", (column) => column.notNull()).addColumn("build", "text").compile()
+const INSERT_DOCUMENT_QUERY = built.insertInto("document").values({ revision: 0, build: null }).compile()
+const SET_VERSION_QUERY = sql`pragma user_version = ${sql.lit(VERSION)}`.compile(built)
+const SELECT_DOCUMENT_QUERY = built.selectFrom("document").select(["revision", "build"]).compile()
+const SELECT_PARTS_QUERY = built.selectFrom("part").select(["key", "value"]).orderBy("key").compile()
+const UPSERT_PART_SQL = built
+  .insertInto("part")
+  .values({ key: "", value: "" })
+  .onConflict((conflict) => conflict.column("key").doUpdateSet({ value: (row) => row.ref("excluded.value") }))
+  .compile().sql
+const DELETE_PART_SQL = built.deleteFrom("part").where("key", "=", "").compile().sql
+const UPDATE_DOCUMENT_SQL = built.updateTable("document").set({ revision: 0, build: null }).compile().sql
 
 type StoredPart = { readonly key: string; readonly value: string }
 
@@ -36,28 +53,22 @@ type Landing = {
 }
 
 const versionOf = (database: Database): number => {
-  const [row] = database.rows(sql`pragma user_version`.compile(built)) as unknown as readonly { readonly user_version: number }[]
+  const [row] = database.rows(VERSION_QUERY) as unknown as readonly { readonly user_version: number }[]
   return row?.user_version ?? 0
 }
 
 const made = (database: Database): void =>
   database.atomically(() => {
-    database.run(built.schema.createTable("part").addColumn("key", "text", (column) => column.primaryKey()).addColumn("value", "text", (column) => column.notNull()).compile())
-    database.run(
-      built.schema
-        .createTable("document")
-        .addColumn("revision", "integer", (column) => column.notNull())
-        .addColumn("build", "text")
-        .compile(),
-    )
-    database.run(built.insertInto("document").values({ revision: 0, build: null }).compile())
-    database.run(sql`pragma user_version = ${sql.lit(VERSION)}`.compile(built))
+    database.run(CREATE_PART_QUERY)
+    database.run(CREATE_DOCUMENT_QUERY)
+    database.run(INSERT_DOCUMENT_QUERY)
+    database.run(SET_VERSION_QUERY)
   })
 
 const storedIn = (database: Database): Stored => {
-  const [document] = rowsOf(database, built.selectFrom("document").select(["revision", "build"]))
+  const [document] = database.rows(SELECT_DOCUMENT_QUERY) as unknown as readonly { readonly revision: number; readonly build: string | null }[]
   if (document === undefined) throw new DatabaseError("unreadable", "the state database", "it has no document row")
-  return { revision: document.revision, build: document.build, parts: rowsOf(database, built.selectFrom("part").select(["key", "value"]).orderBy("key")) }
+  return { revision: document.revision, build: document.build, parts: database.rows(SELECT_PARTS_QUERY) as unknown as readonly StoredPart[] }
 }
 
 export const inspected = (database: Database): Readied => {
@@ -68,25 +79,17 @@ export const inspected = (database: Database): Readied => {
 }
 
 export const readied = (database: Database): Readied => {
-  database.run(sql`pragma journal_mode = wal`.compile(built))
-  database.run(sql`pragma synchronous = full`.compile(built))
-  database.run(sql`pragma fullfsync = 1`.compile(built))
-  database.run(sql`pragma journal_size_limit = ${sql.lit(WAL_KEPT_BYTES)}`.compile(built))
+  database.run(WAL_QUERY)
+  database.run(SYNC_QUERY)
+  database.run(FULLFSYNC_QUERY)
+  database.run(JOURNAL_LIMIT_QUERY)
   if (versionOf(database) === 0) made(database)
   return inspected(database)
 }
 
 export const land = (database: Database, landing: Landing): void =>
   database.atomically(() => {
-    for (const [key, value] of landing.upserts) {
-      database.run(
-        built
-          .insertInto("part")
-          .values({ key, value })
-          .onConflict((conflict) => conflict.column("key").doUpdateSet({ value: (row) => row.ref("excluded.value") }))
-          .compile(),
-      )
-    }
-    for (const key of landing.deletes) database.run(built.deleteFrom("part").where("key", "=", key).compile())
-    database.run(built.updateTable("document").set({ revision: landing.revision, build: landing.build }).compile())
+    for (const [key, value] of landing.upserts) database.run({ sql: UPSERT_PART_SQL, parameters: [key, value] })
+    for (const key of landing.deletes) database.run({ sql: DELETE_PART_SQL, parameters: [key] })
+    database.run({ sql: UPDATE_DOCUMENT_SQL, parameters: [landing.revision, landing.build] })
   })

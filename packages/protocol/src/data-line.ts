@@ -1,4 +1,4 @@
-import { decodeWith, dict, list, struct, text, union, whole, type Decoder } from "./decode"
+import { decodeAt, dict, list, struct, text, union, whole, type Decoder } from "./decode"
 
 export type Lists = { readonly [part: string]: readonly unknown[] }
 
@@ -23,27 +23,63 @@ export const dataLine: Decoder<DataLine> = union<DataLine>({
 
 export type Texts = { readonly [part: string]: readonly string[] }
 
-export const textsOf = (document: Lists): Texts => Object.fromEntries(Object.entries(document).map(([part, items]) => [part, items.map((item) => JSON.stringify(item))]))
+const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
+  if (key === "__proto__") Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true })
+  else target[key] = value
+}
+
+const itemsTextOf = (items: readonly unknown[]): readonly string[] => {
+  const len = items.length
+  const out = new Array<string>(len)
+  for (let i = 0; i < len; i += 1) {
+    out[i] = JSON.stringify(items[i])
+  }
+  return out
+}
+
+export const textsOf = (document: Lists): Texts => {
+  const out: Record<string, readonly string[]> = {}
+  for (const part in document) {
+    if (Object.hasOwn(document, part)) setOwn(out, part, itemsTextOf(document[part]!))
+  }
+  return out
+}
 
 const wholeText = (now: Texts, sequence: number): string => {
-  const parts = Object.entries(now).map(([part, items]) => `${JSON.stringify(part)}:[${items.join(",")}]`)
+  const parts: string[] = []
+  for (const part in now) {
+    if (Object.hasOwn(now, part)) parts.push(`${JSON.stringify(part)}:[${now[part]!.join(",")}]`)
+  }
   return `{"kind":"whole","sequence":${sequence},"data":{${parts.join(",")}}}`
 }
 
 const NOTHING: readonly string[] = []
 
 const partText = (part: string, was: readonly string[], items: readonly string[]): string | null => {
-  const changed = items.flatMap((item, at) => (was[at] === item ? [] : [`{"at":${at},"item":${item}}`]))
-  if (changed.length === 0 && was.length === items.length) return null
-  return `{"part":${JSON.stringify(part)},"length":${items.length},"items":[${changed.join(",")}]}`
+  if (was === items) return null
+  const len = items.length
+  let changed: string[] | null = null
+  for (let at = 0; at < len; at += 1) {
+    const item = items[at]!
+    if (was[at] !== item) {
+      if (changed === null) changed = []
+      changed.push(`{"at":${at},"item":${item}}`)
+    }
+  }
+  if (changed === null && was.length === len) return null
+  return `{"part":${JSON.stringify(part)},"length":${len},"items":[${changed === null ? "" : changed.join(",")}]}`
 }
 
 export const lineBetween = (sent: Texts | null, now: Texts, sequence: number): string => {
   if (sent === null) return wholeText(now, sequence)
-  const parts = Object.entries(now).flatMap(([part, items]) => {
-    const said = partText(part, sent[part] ?? NOTHING, items)
-    return said === null ? [] : [said]
-  })
+  const parts: string[] = []
+  for (const part in now) {
+    if (Object.hasOwn(now, part)) {
+      const was = Object.hasOwn(sent, part) ? sent[part]! : NOTHING
+      const said = partText(part, was, now[part]!)
+      if (said !== null) parts.push(said)
+    }
+  }
   return `{"kind":"changed","sequence":${sequence},"parts":[${parts.join(",")}]}`
 }
 
@@ -67,7 +103,7 @@ const refuse = (cause: RefusalCause, why: string): never => {
 }
 
 const decodedItem = <T>(decoder: Decoder<T>, part: string, at: number, item: unknown): T => {
-  const read = decodeWith({ decode: (value, _where, inner) => decoder.decode(value, `${part}[${at}]`, inner) }, item)
+  const read = decodeAt(decoder, item, `${part}[${at}]`)
   return read.kind === "decoded" ? read.value : refuse("malformed", `item ${at} of ${part} does not decode: ${read.why}`)
 }
 
@@ -75,27 +111,62 @@ const decoderOf = <D extends Lists>(decoders: Parts<D>, part: string, where: str
   Object.hasOwn(decoders, part) ? (decoders[part] as Decoder<unknown>) : refuse("unknown-part", `${where} names a part, ${part}, that the document does not have`)
 
 const wholeOf = <D extends Lists>(data: Readonly<Record<string, readonly unknown[]>>, decoders: Parts<D>): D => {
-  Object.keys(data).forEach((part) => decoderOf(decoders, part, "the whole line"))
-  const missing = Object.keys(decoders).find((part) => !Object.hasOwn(data, part))
-  if (missing !== undefined) refuse("malformed", `the whole line is missing the part ${missing}`)
-  return Object.fromEntries(Object.keys(decoders).map((part) => [part, data[part]!.map((item, at) => decodedItem(decoderOf(decoders, part, "the whole line"), part, at, item))])) as unknown as D
+  for (const part in data) {
+    if (Object.hasOwn(data, part)) decoderOf(decoders, part, "the whole line")
+  }
+  const out: Record<string, readonly unknown[]> = {}
+  for (const part in decoders) {
+    if (Object.hasOwn(decoders, part)) {
+      if (!Object.hasOwn(data, part)) refuse("malformed", `the whole line is missing the part ${part}`)
+      const items = data[part]!
+      const decoder = decoders[part] as Decoder<unknown>
+      const decoded = new Array<unknown>(items.length)
+      for (let at = 0; at < items.length; at += 1) {
+        decoded[at] = decodedItem(decoder, part, at, items[at])
+      }
+      setOwn(out, part, decoded)
+    }
+  }
+  return out as unknown as D
 }
 
 const changedPart = (held: readonly unknown[], change: PartChange, decoder: Decoder<unknown>): readonly unknown[] => {
-  const { part, length } = change
-  const named = new Map<number, unknown>()
-  change.items.forEach(({ at }) => {
+  const { part, length, items } = change
+  for (let i = 0; i < items.length; i += 1) {
+    const at = items[i]!.at
     if (at >= length) refuse("malformed", `item ${at} of ${part} is past its length, ${length}`)
-  })
-  change.items.forEach(({ at, item }) => named.set(at, decodedItem(decoder, part, at, item)))
-  const gap = Array.from({ length }, (_, at) => at).find((at) => at >= held.length && !named.has(at))
-  if (gap !== undefined) refuse("malformed", `item ${gap} of ${part} is neither held nor sent, so ${part} would have a gap`)
-  return Array.from({ length }, (_, at) => (named.has(at) ? named.get(at) : held[at]))
+  }
+  const next = new Array<unknown>(length)
+  const copied = Math.min(length, held.length)
+  for (let at = 0; at < copied; at += 1) {
+    next[at] = held[at]
+  }
+  const grown = length > held.length ? new Uint8Array(length - held.length) : null
+  for (let i = 0; i < items.length; i += 1) {
+    const entry = items[i]!
+    next[entry.at] = decodedItem(decoder, part, entry.at, entry.item)
+    if (grown !== null && entry.at >= held.length) grown[entry.at - held.length] = 1
+  }
+  if (grown !== null) {
+    for (let i = 0; i < grown.length; i += 1) {
+      if (grown[i] === 0) refuse("malformed", `item ${held.length + i} of ${part} is neither held nor sent, so ${part} would have a gap`)
+    }
+  }
+  return next
 }
 
 const changedOf = <D extends Lists>(held: D, parts: readonly PartChange[], decoders: Parts<D>): D => {
-  const changed = new Map(parts.map((change) => [change.part, changedPart(held[change.part] ?? [], change, decoderOf(decoders, change.part, "a changed line"))]))
-  return Object.fromEntries(Object.keys(held).map((part) => [part, changed.get(part) ?? held[part]])) as D
+  const out: Record<string, readonly unknown[]> = {}
+  for (const part in held) {
+    if (Object.hasOwn(held, part)) setOwn(out, part, held[part]!)
+  }
+  for (let i = 0; i < parts.length; i += 1) {
+    const change = parts[i]!
+    const decoder = decoderOf(decoders, change.part, "a changed line")
+    const before = Object.hasOwn(held, change.part) ? held[change.part]! : []
+    setOwn(out, change.part, changedPart(before, change, decoder))
+  }
+  return out as D
 }
 
 export const appliedTo = <D extends Lists>(held: D | null, line: DataLine, decoders: Parts<D>): Applied<D> => {

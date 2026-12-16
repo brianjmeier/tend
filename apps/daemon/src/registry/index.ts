@@ -274,7 +274,16 @@ const carryRefusal = (toolkits: ReadonlyMap<string, Toolkit>, missing: Missing, 
 
 const toolkitsIn = (toolkits: ReadonlyMap<string, Toolkit>) => ({ toolkit: (id: ToolkitId): Toolkit | null => toolkits.get(id) ?? null })
 
+const catalogues = new WeakMap<readonly Toolkit[], Catalogue>()
+
 export const loadedCatalogue = (toolkits: Iterable<Toolkit>): Catalogue => {
+  if (Array.isArray(toolkits)) {
+    const kept = catalogues.get(toolkits)
+    if (kept !== undefined) return kept
+    const built = { sources: loadedSources(toolkits), components: componentCatalogue(toolkits) }
+    catalogues.set(toolkits, built)
+    return built
+  }
   const all = [...toolkits]
   return { sources: loadedSources(all), components: componentCatalogue(all) }
 }
@@ -385,12 +394,13 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     if (!roles.has(GARDENER)) throw new Refused(noGardener(layouts))
     const tool = (call: CallName): Tool | null => toolOfCall(toolkitsIn(toolkits), call)
     const infos = roleInfos(roles, toolkits, new Set([...found].filter(([, one]) => one.yours).map(([id]) => id)))
-    const supervising = [...toolkits.values()].filter((toolkit) => toolkit.supervises !== null).sort((a, b) => a.id.localeCompare(b.id))
+    const sortedToolkits = [...toolkits.values()].sort((a, b) => a.id.localeCompare(b.id))
+    const supervising = sortedToolkits.filter((toolkit) => toolkit.supervises !== null)
     const registry: Registry = {
       role: (id) => roles.get(id) ?? null,
       roles: () => infos,
       toolkit: (id) => toolkits.get(id) ?? null,
-      toolkits: () => [...toolkits.values()].sort((a, b) => a.id.localeCompare(b.id)),
+      toolkits: () => sortedToolkits,
       tool,
       listing: (id) => listedOf(roleHeld(registry, id)),
       supervising: () => supervising,

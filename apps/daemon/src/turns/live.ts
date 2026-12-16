@@ -6,6 +6,7 @@ export const LIVE_KEPT = 512
 export type LiveHub = {
   told(tendy: TendyId, changes: readonly LiveChange[]): void
   reset(tendy: TendyId): void
+  forget(tendy: TendyId): void
   next(tendy: TendyId, since: Since | null, page: () => Promise<TranscriptPage>, signal: AbortSignal): Promise<readonly LiveLine[]>
   lines(tendy: TendyId, since: Since | null, page: () => Promise<TranscriptPage>, signal: AbortSignal): AsyncIterable<LiveLine>
 }
@@ -101,6 +102,16 @@ export const liveHub = (ids: Ids): LiveHub => {
     wakeAll(line)
   }
 
+  const forget = (tendy: TendyId): void => {
+    const line = lines.get(tendy)
+    if (line === undefined) return
+    lines.delete(tendy)
+    line.open.clear()
+    line.queued = []
+    line.kept = []
+    wakeAll(line)
+  }
+
   const next = async (tendy: TendyId, since: Since | null, page: () => Promise<TranscriptPage>, signal: AbortSignal): Promise<readonly LiveLine[]> => {
     const line = of(tendy)
     if (signal.aborted) return []
@@ -117,6 +128,7 @@ export const liveHub = (ids: Ids): LiveHub => {
   return {
     told,
     reset,
+    forget,
     next,
     lines: (tendy, since, page, signal) => followed((at, asked) => next(tendy, at, page, asked), since, signal),
   }

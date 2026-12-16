@@ -22,6 +22,9 @@ export const sqliteDatabase = (path: string, sqlite: Sqlite, landing: Landing): 
       throw named(path, error)
     }
   }
+  const runAtomically = sqlite.transaction((work: () => void) => {
+    work()
+  })
   return {
     rows: (statement) => guarded(() => sqlite.query(statement.sql).all(...bindings(statement)) as SqlRow[]),
     run: (statement) =>
@@ -31,7 +34,7 @@ export const sqliteDatabase = (path: string, sqlite: Sqlite, landing: Landing): 
       }),
     atomically: (work) =>
       guarded(() => {
-        sqlite.transaction(work)()
+        runAtomically(work)
         landing.landed(sqlite)
       }),
     copyTo: (to) => guarded(() => landing.copy(sqlite, to)),

@@ -17,7 +17,20 @@ const finishingCodec = struct<Finishing>({
 
 export const finishingKey = (tendy: TendyId): PartKey => partKey(["finishing", tendy])
 
-export const finishingIn = (doc: Doc, tendy: TendyId): Finishing | "none" => decodedOr<Finishing | "none">(finishingCodec, doc.part(finishingKey(tendy)), "none")
+const decodedFinishing = new WeakMap<object, Finishing | "none">()
+
+export const finishingIn = (doc: Doc, tendy: TendyId): Finishing | "none" => {
+  const part = doc.part(finishingKey(tendy))
+  if (part === null) return "none"
+  if (typeof part === "object") {
+    const kept = decodedFinishing.get(part)
+    if (kept !== undefined) return kept
+    const read = decodedOr<Finishing | "none">(finishingCodec, part, "none")
+    decodedFinishing.set(part, read)
+    return read
+  }
+  return decodedOr<Finishing | "none">(finishingCodec, part, "none")
+}
 
 export const firstRound = (starter: TendyId | null): Finishing => ({ starter, round: { n: 1, state: "open" }, told: { kind: "none" } })
 

@@ -1,7 +1,7 @@
 import { lineBetween, textsOf, type Lists, type Texts } from "../../../../packages/protocol/src/index"
 import type { Pulse } from "./pulse"
 
-type Latest = { readonly sequence: number; readonly texts: Texts; readonly lines: Map<Texts | null, Uint8Array> }
+type Latest = { readonly sequence: number; readonly texts: Texts; whole: Uint8Array | null; readonly diffs: WeakMap<Texts, Uint8Array> }
 
 const encoder = new TextEncoder()
 
@@ -9,15 +9,19 @@ export const dataLines = (pulse: Pulse, data: () => Lists): ((signal: AbortSigna
   let latest: Latest | null = null
 
   const latestAt = (sequence: number): Latest => {
-    if (latest === null || latest.sequence < sequence) latest = { sequence, texts: textsOf(data()), lines: new Map() }
+    if (latest === null || latest.sequence < sequence) latest = { sequence, texts: textsOf(data()), whole: null, diffs: new WeakMap() }
     return latest
   }
 
   const lineFrom = (now: Latest, sent: Texts | null): Uint8Array => {
-    const kept = now.lines.get(sent)
+    if (sent === null) {
+      if (now.whole === null) now.whole = encoder.encode(`${lineBetween(null, now.texts, now.sequence)}\n`)
+      return now.whole
+    }
+    const kept = now.diffs.get(sent)
     if (kept !== undefined) return kept
     const line = encoder.encode(`${lineBetween(sent, now.texts, now.sequence)}\n`)
-    now.lines.set(sent, line)
+    now.diffs.set(sent, line)
     return line
   }
 

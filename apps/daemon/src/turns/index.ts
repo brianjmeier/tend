@@ -1473,6 +1473,7 @@ type Listener = (told: TendyTurnEvent) => void
 
 const subscribed = (listeners: Set<Listener>, signal: AbortSignal): AsyncIterable<TendyTurnEvent> => {
   const queue: TendyTurnEvent[] = []
+  let head = 0
   const wakes: (() => void)[] = []
   const wake = (): void => {
     for (const woken of wakes.splice(0)) woken()
@@ -1481,16 +1482,35 @@ const subscribed = (listeners: Set<Listener>, signal: AbortSignal): AsyncIterabl
     queue.push(heard)
     wake()
   }
-  if (!signal.aborted) listeners.add(listener)
-  signal.addEventListener("abort", () => {
+  const onAbort = (): void => {
     listeners.delete(listener)
     wake()
-  }, { once: true })
+  }
+  if (!signal.aborted) {
+    listeners.add(listener)
+    signal.addEventListener("abort", onAbort, { once: true })
+  }
   return (async function* () {
-    while (!signal.aborted || queue.length > 0) {
-      const heard = queue.shift()
-      if (heard === undefined) await new Promise<void>((resolve) => { wakes.push(resolve) })
-      else yield heard
+    try {
+      while (!signal.aborted || head < queue.length) {
+        if (head < queue.length) {
+          const heard = queue[head]!
+          head += 1
+          if (head === queue.length) {
+            queue.length = 0
+            head = 0
+          } else if (head >= 64 && head * 2 >= queue.length) {
+            queue.splice(0, head)
+            head = 0
+          }
+          yield heard
+        } else {
+          await new Promise<void>((resolve) => { wakes.push(resolve) })
+        }
+      }
+    } finally {
+      listeners.delete(listener)
+      signal.removeEventListener("abort", onAbort)
     }
   })()
 }
@@ -1750,7 +1770,7 @@ export const conversations = (
       spoken.delete(tendy)
       edges.delete(tendy)
       await world.files.remove(`${under}/${tendy}`)
-      hub.reset(tendy)
+      hub.forget(tendy)
     },
     events: {
       subscribe: (signal) => subscribed(listeners, signal),

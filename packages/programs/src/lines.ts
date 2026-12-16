@@ -1,5 +1,7 @@
 import type { Input } from "../../world/src/index"
 
+const encoder = new TextEncoder()
+
 export async function* lines(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const decoder = new TextDecoder()
   const reader = stream.getReader()
@@ -8,12 +10,15 @@ export async function* lines(stream: ReadableStream<Uint8Array>): AsyncGenerator
     let read = await reader.read()
     while (read.done !== true) {
       held += decoder.decode(read.value, { stream: true })
-      let end = held.indexOf("\n")
+      let start = 0
+      let end = held.indexOf("\n", start)
       while (end >= 0) {
-        yield held.slice(0, end).replace(/\r$/, "")
-        held = held.slice(end + 1)
-        end = held.indexOf("\n")
+        const lineEnd = end > start && held.charCodeAt(end - 1) === 13 ? end - 1 : end
+        yield held.slice(start, lineEnd)
+        start = end + 1
+        end = held.indexOf("\n", start)
       }
+      if (start > 0) held = held.slice(start)
       read = await reader.read()
     }
   } finally {
@@ -23,7 +28,7 @@ export async function* lines(stream: ReadableStream<Uint8Array>): AsyncGenerator
   if (held !== "") yield held
 }
 
-export const lineBytes = (line: string): Uint8Array => new TextEncoder().encode(`${line}\n`)
+export const lineBytes = (line: string): Uint8Array => encoder.encode(`${line}\n`)
 
 export const lineWriter = (input: Input): ((line: string) => Promise<boolean>) => {
   let written: Promise<boolean> = Promise.resolve(true)

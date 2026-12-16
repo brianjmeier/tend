@@ -7,18 +7,29 @@ const follow = async (what: string, body: ReadableStream<Uint8Array>, signal: Ab
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let held = ""
-  while (true) {
-    const chunk = await reader.read()
-    if (chunk.done) {
-      if (signal.aborted) return
-      throw new Error(`the daemon ended ${what}`)
+  try {
+    while (true) {
+      const chunk = await reader.read()
+      if (chunk.done) {
+        if (signal.aborted) return
+        throw new Error(`the daemon ended ${what}`)
+      }
+      const text = held + decoder.decode(chunk.value, { stream: true })
+      let start = 0
+      let end = text.indexOf("\n", start)
+      while (end >= 0) {
+        const segment = text.slice(start, end)
+        if (segment.trim().length > 0) {
+          const line = read(segment)
+          if (line.kind === "broken") throw line.error
+        }
+        start = end + 1
+        end = text.indexOf("\n", start)
+      }
+      held = start === 0 ? text : text.slice(start)
     }
-    const lines = (held + decoder.decode(chunk.value, { stream: true })).split("\n")
-    held = lines.pop()!
-    for (const text of lines.filter((line) => line.trim().length > 0)) {
-      const line = read(text)
-      if (line.kind === "broken") throw line.error
-    }
+  } finally {
+    reader.releaseLock()
   }
 }
 
