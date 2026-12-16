@@ -353,11 +353,39 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
     ])
   })
 
+  test("a receipt kept just before the daemon stopped, with its call's claim still written, is left by the Builder handing in again after a restart, not refused as still being received for five minutes", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    g.breakOnce("leaveResult", 0)
+    g.breakOnce({ keep: "build" }, 2)
+    const first = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    g.restart()
+    await g.advance(30_000)
+    await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([kindOf(first), doneOf(again), received.length, owingOf(g, builder)]).toEqual(["unreachable", { received: 1 }, 1, "nothing"])
+  })
+
+  test("a store write that fails once the round is released never turns later hand-ins into replays: findings by letter and the same head again reach the receiver as round 2", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    g.breakOnce({ keep: "build" }, 2)
+    const first = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    await lead.call("seam.give", { to: idOf(builder), words: "Check the whistle once more." })
+    await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([doneOf(first), kindOf(again), received.map((one) => (one.input as { readonly round: number }).round), owingOf(g, builder)]).toEqual([{ received: 1 }, "done", [1, 2], "nothing"])
+  })
+
   test("a receipt kept by a version before receipts were marked released reads as released: the same hand-in answers what it answered and receives nothing again", async () => {
     const older = { ...build, tools: { ...build.tools, older: { says: "Keeps work as an older version did.", input: { key: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly key: string }) => {
-      const { released: _released, ...was } = (await tend.store.get(`work/${input.key}`)) as { readonly [field: string]: Json }
+      const { release: _release, ...was } = (await tend.store.get(`work/${input.key}`)) as { readonly [field: string]: Json }
       await tend.store.put(`work/${input.key}`, was as Json)
-      return done("kept", Object.keys(was).includes("released"))
+      return done("kept", Object.keys(was).includes("release"))
     } } } } as typeof build
     const g = planted([github, pr, older, SEAM], ["build.older"])
     const lead = g.wear("lead")
