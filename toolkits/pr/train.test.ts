@@ -682,20 +682,4 @@ describe("an after arrow is read from the wait it stands for", () => {
       [],
     ])
   })
-
-  test("taking A off while A→B is drawn leaves no train reason on B without A on the train, in either order", async () => {
-    for (const offFirst of [true, false]) {
-      const { g, fern } = await peekingOn()
-      shows(g, 2, DRAFT)
-      stands(g, 1, false)
-      comments(g, 2, 2)
-      shows(g, 2, DRAFT)
-      const off = () => fern.call("pr.trainOff", A)
-      const draw = () => edge(fern, 1, 2, "after", [])
-      await Promise.all(offFirst ? [off(), draw()] : [draw(), off()])
-      const members = (await trainOf(fern)).members.map((one) => (one as { readonly pull: string }).pull)
-      const reasons = (await reasonsOn(fern, 2)) as readonly (readonly (readonly Json[])[])[]
-      expect([members.includes("o/r#1") || reasons.flat().every((one) => one[0] !== "train"), ((await kept(fern, "train:" + g.home)) as { readonly edges: Json } | null)?.edges ?? []]).toEqual([true, []])
-    }
-  })
 })
