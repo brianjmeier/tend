@@ -1,5 +1,5 @@
 import type { OpenItem, Row, TranscriptRow } from "../../../../packages/protocol/src/index"
-import { worksIn } from "./rows"
+import { blank, worksIn } from "./rows"
 
 export type Step = { readonly kind: "row"; readonly row: Row; readonly took: number | null } | { readonly kind: "open"; readonly open: OpenItem }
 
@@ -7,13 +7,11 @@ export type Stretch = { readonly key: string; readonly rows: readonly Row[]; rea
 
 export type Drawn = { readonly kind: "row"; readonly row: Row } | { readonly kind: "stretch"; readonly stretch: Stretch } | { readonly kind: "said"; readonly open: Extract<OpenItem, { readonly kind: "message" }> }
 
-const blank = (words: string): boolean => words.trim() === ""
-
 const shows = (row: TranscriptRow): boolean => row.kind !== "thinking" || !blank(row.words)
 
 const opensShowing = (open: OpenItem): boolean => open.kind === "tool" || !blank(open.words)
 
-const timeOf = (one: Row): number => Date.parse(one.at)
+export const timeOf = (one: Row): number => Date.parse(one.at)
 
 type Building = { rows: Row[]; steps: Step[]; from: number | null; open: OpenItem[] }
 

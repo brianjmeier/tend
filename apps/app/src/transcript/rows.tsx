@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { aboutKept, decodeWith, fileEdits, GIVE_CALL, isFyi, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, MAIL_CALL, NO_EDITS, onWords, receiptIn, roleNameOf, TendyId, type Called, type SentMail, type CardNaming, type KeptProgram, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type LetterFrom, type MailAbout, type CommentAbout, type On, type OpenItem, type ThreadAbout, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { durationWords } from "../../../../packages/view/src/age"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FileChip } from "../kit/file-chip"
 import { GivenFileCard } from "../files/downloads"
@@ -12,7 +13,7 @@ import { Markdown, ProseLinks, useWords } from "./markdown"
 import { PlacesContext } from "./places"
 import { TendyChip } from "./tendy-refs"
 import { DONE_FOLD, ProgramCode, RUNNING_FOLD, ToolOutput } from "./tool-output-view"
-import { FoldedHeading, FoldedTurn, msWords, toolBody, ToolHeading, tookWords, Trace, type Given, type TraceWord } from "./trace"
+import { FoldedHeading, FoldedTurn, toolBody, ToolHeading, tookWords, Trace, type Given, type TraceWord } from "./trace"
 import { Moved } from "./moved"
 import { FYI_WAITS_FOR, STEER_NOW, SteeringCaption, UserTurn, WaitingCaption, type Caption } from "./turns"
 import { DETAIL_BYTES, useWholes, wholeOf } from "./wholes"
@@ -33,7 +34,7 @@ const PLAIN_MARKS: readonly (readonly [RegExp, string])[] = [
 
 const plainOf = (line: string): string => PLAIN_MARKS.reduce((text, [mark, kept]) => text.replace(mark, kept), line).trim()
 
-const gistOf = (body: string): string => plainOf(body.split("\n").find((line) => line.trim() !== "")?.trim() ?? "")
+export const gistOf = (body: string): string => plainOf(body.split("\n").find((line) => line.trim() !== "")?.trim() ?? "")
 
 function Party({ from, nameOf }: { readonly from: LetterFrom; readonly nameOf: NameOf }) {
   const { tendies } = useWords()
@@ -385,13 +386,9 @@ const useRest = <T,>(shown: T, cut: Cut, kept: Kept, readWhole: (text: string) =
   }
 }
 
-const blank = (words: string): boolean => words.trim() === ""
+export const blank = (words: string): boolean => words.trim() === ""
 
-export const drawsNothing = (row: TranscriptRow): boolean => row.kind === "thinking" && blank(row.words)
-
-export const firstLineOf = (words: string): string => gistOf(words)
-
-const tookWord = (took: number | null): TraceWord | null => (took === null ? null : [{ words: msWords(took), tone: "faint" }])
+const tookWord = (took: number | null): TraceWord | null => (took === null ? null : [{ words: durationWords(took), tone: "faint" }])
 
 export function Thinking({ words, cut, kept, took }: { readonly words: string; readonly cut: Cut; readonly kept: Kept; readonly took: number | null }) {
   const [open, setOpen] = useState(false)
@@ -435,10 +432,7 @@ const wordOf = (state: ToolState, edits: Edits, took: string | null): TraceWord 
   return [{ words: took === null ? state.outcome.kind : `${state.outcome.kind} after ${took}`, tone }]
 }
 
-const tookOf = (called: Called, took: number | null): string | null => {
-  if (called.kind === "code") return tookWords(called.took) ?? (took === null ? null : msWords(took))
-  return took === null ? null : msWords(took)
-}
+const tookOf = (called: Called, took: number | null): string | null => (called.kind === "code" ? tookWords(called.took) : null) ?? (took === null ? null : durationWords(took))
 
 function Label({ children }: { readonly children: string }) {
   return <p className="m-0 mt-1 text-meta text-faint">{children}</p>
@@ -614,7 +608,7 @@ function Mailed({ tool, called, input, state, took, nameOf, trace }: { readonly 
   )
 }
 
-export function MailedTo({ to, nameOf }: { readonly to: string; readonly nameOf: NameOf }) {
+function MailedTo({ to, nameOf }: { readonly to: string; readonly nameOf: NameOf }) {
   const read = decodeWith(TendyId, to)
   return read.kind === "decoded" ? <Party from={{ kind: "tendy", tendy: read.value }} nameOf={nameOf} /> : <span className="font-mono text-fact text-ink">{to}</span>
 }
@@ -622,7 +616,7 @@ export function MailedTo({ to, nameOf }: { readonly to: string; readonly nameOf:
 function MessageTo({ mail, state, took, nameOf }: { readonly mail: SentMail; readonly state: ToolState; readonly took: number | null; readonly nameOf: NameOf }) {
   const [open, setOpen] = useState(false)
   const why = whyOf(state)
-  const word = why === null && state.kind === "ended" ? tookWord(took) : wordOf(state, NO_EDITS, took === null ? null : msWords(took))
+  const word = why === null && state.kind === "ended" ? tookWord(took) : wordOf(state, NO_EDITS, took === null ? null : durationWords(took))
   const party = <MailedTo to={mail.to} nameOf={nameOf} />
   const body = (
     <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-folded-body="">

@@ -20,7 +20,7 @@ import { NO_TENDY_REFS } from "./tendy-refs"
 import { NO_BACK, TranscriptView, type Paging } from "./transcript"
 import { VisibilityContext } from "./visibility"
 import { WholesContext, type Wholes } from "./wholes"
-import { RESTING, spanWords, type Working } from "./work-stretch"
+import { RESTING, type Working } from "./work-stretch"
 
 afterEach(cleanup)
 
@@ -130,12 +130,6 @@ describe("a stretch of work", () => {
   test("runs from the row before it to its last row, each step taking the time since the row before it", () => {
     const [, drawn] = stretchesOf(timed([[0, asked], [4, thinking("Find the jam")], [6.5, command("ls")], [78, mail]]), [], [])
     expect(drawn?.kind === "stretch" ? [drawn.stretch.from, drawn.stretch.to, drawn.stretch.steps.map((step) => (step.kind === "row" ? step.took : null))] : null).toEqual([START, START + 78_000, [4000, 2500, 71_500]])
-  })
-})
-
-describe("the words for a stretch's time", () => {
-  test("are seconds, then minutes and seconds, then hours and minutes, never less than a second", () => {
-    expect([spanWords(200), spanWords(42_000), spanWords(72_000), spanWords(3_725_000)]).toEqual(["1s", "42s", "1m 12s", "1h 2m"])
   })
 })
 

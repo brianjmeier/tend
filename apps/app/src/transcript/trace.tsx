@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode, type SyntheticEvent } from "react"
 
 import { isRecord, TEND_SERVER, type Called, type InnerCall, type ProgramKind, type ServedTool, type ToolInput, type Took } from "../../../../packages/protocol/src/index"
+import { durationWords } from "../../../../packages/view/src/age"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 
@@ -114,17 +115,7 @@ const innerWords = (calls: readonly InnerCall[]): string => {
   return calls.length > LISTED ? `${listed} +${calls.length - LISTED}` : listed
 }
 
-const SECOND = 1000
-
-const MINUTE = 60 * SECOND
-
-export const msWords = (ms: number): string => {
-  if (ms < SECOND) return `${Math.max(0, Math.round(ms))} ms`
-  if (ms < MINUTE) return `${(ms / SECOND).toFixed(1).replace(/\.0$/, "")} s`
-  return `${Math.floor(ms / MINUTE)}m ${Math.floor((ms % MINUTE) / SECOND)}s`
-}
-
-export const tookWords = (took: Took): string | null => (took.kind === "running" ? null : msWords(took.ms))
+export const tookWords = (took: Took): string | null => (took.kind === "running" ? null : durationWords(took.ms))
 
 const CODEMODE = "Codemode"
 
