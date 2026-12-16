@@ -2882,6 +2882,14 @@ describe("the flow on the head's board", () => {
     expect([first, await both()]).toEqual([["building", "building"], ["stalled", "building"]] as never)
   })
 
+  test("a Builder stalled on its result still reads stalled after a restart cut its conversation, as the round it missed is kept", async () => {
+    const { g, start, entry, flow, stepOf } = loopGarden()
+    const built = await start("shelf", "Build the shelf.")
+    g.endTurn(built)
+    g.roster.put({ ...entry(built)!, owing: "missed", state: { kind: "stoppedByDaemon", revival: { kind: "untried" } } })
+    expect(stepOf(await flow(), "shelf")).toBe("stalled" as never)
+  })
+
   test("a hand-in whose Reviewer is refused reads stalled with the cause and its pull request, tells the head once, keeps retrying, and reads in review once a Reviewer starts", async () => {
     const loop = loopGarden()
     const { g, start, shows, look, flow, standOf, reviewers, toHead } = loop

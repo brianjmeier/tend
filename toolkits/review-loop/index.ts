@@ -1109,7 +1109,9 @@ type Beside = { readonly tendy: TendyId; readonly words: string; readonly reache
 
 type Change = { readonly garden: TendyId; readonly ticket: string | null; readonly title: string; readonly stands: Stands; readonly address: string; readonly leaves: number; readonly movedAt: number; readonly beside: readonly Beside[]; readonly waitsOn: readonly string[] }
 
-const stalls = (owing: RosterEntry | null): boolean => owing?.state.kind === "missed"
+const HOLDING: readonly RosterEntry["state"]["kind"][] = ["waitingOnYou", "held", "moving"]
+
+const stalls = (owing: RosterEntry | null): boolean => owing !== null && owing.owing === "missed" && !HOLDING.includes(owing.state.kind)
 
 const owed = (owing: RosterEntry | null, step: Step, line: string): Stands => ({ step: stalls(owing) ? "stalled" : step, line })
 
