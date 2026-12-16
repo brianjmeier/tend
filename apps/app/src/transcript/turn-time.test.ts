@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { TendyId, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { ProgramName, TendyId, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { turnTimesOf, atWords } from "./turn-time"
 
 const row = (n: number, at: string, transcriptRow: TranscriptRow): Row => ({ n, at, row: transcriptRow })
@@ -34,6 +34,19 @@ describe("a turn opened by thinking", () => {
       row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [], pointed: [], how: { kind: "typed" } }),
       row(2, "2026-10-08T09:00:02Z", { kind: "thinking", words: "hm", cut: { kind: "whole" } }),
       row(3, "2026-10-08T09:00:05Z", { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }),
+      row(4, "2026-10-08T09:00:20Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
+    ])
+    expect([...times.keys()]).toEqual([1, 2])
+  })
+})
+
+describe("a turn opened by a move to another program", () => {
+  test("is stamped on the move, and the work after it is the same turn", () => {
+    const on = { program: ProgramName.spelled("pi"), credential: null, model: null, modelShown: null, effort: null }
+    const times = turnTimesOf([
+      row(1, "2026-10-08T09:00:00Z", { kind: "person", words: "hi", id: null, files: [], pointed: [], how: { kind: "typed" } }),
+      row(2, "2026-10-08T09:00:01Z", { kind: "switched", from: on, to: on, why: "pinned", frees: null, said: null, handed: null, caveats: [] }),
+      row(3, "2026-10-08T09:00:02Z", { kind: "thinking", words: "hm", cut: { kind: "whole" } }),
       row(4, "2026-10-08T09:00:20Z", { kind: "agent", words: "ok", ended: { kind: "whole" } }),
     ])
     expect([...times.keys()]).toEqual([1, 2])
