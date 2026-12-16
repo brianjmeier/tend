@@ -466,7 +466,7 @@
   --color-board-green: var(--color-green);
   --color-board-amber: var(--color-amber);
   --color-board-brick: #a64743;
-  --color-board-muted: #4a5e54;
+  --color-board-muted: #40544b;
   --color-board-selection: #0a87b8;
   --color-board-presence: #b0388e;
   --color-selection: color-mix(in srgb, var(--color-accent) 18%, transparent);
@@ -481,7 +481,8 @@
   --color-chrome-raised: #dde7e1;
   --color-chrome-high: #d0e4d8;
   --color-chrome-ink: #12271f;
-  --color-chrome-muted: #4a5e54;
+  --color-chrome-muted: #40544b;
+  --color-chrome-faint: #53665c;
   --color-chrome-focus: #14694d;
   --color-chrome-field: #eef3f0;
   --color-chrome-edge: #d5dfd8;
@@ -735,7 +736,7 @@
   --color-board-accent: #c6a9de;
   --color-board-accent-wash: rgb(198 169 222 / 14%);
   --color-board-brick: #eaa9a5;
-  --color-board-muted: #b6c7bd;
+  --color-board-muted: #bcccc2;
   --color-board-selection: #3fc4e6;
   --color-board-presence: #e57fc8;
   --color-scrim: rgb(0 0 0 / 55%);
@@ -749,7 +750,8 @@
   --color-chrome-raised: #16211c;
   --color-chrome-high: #213129;
   --color-chrome-ink: #edf6ef;
-  --color-chrome-muted: #a4b7ad;
+  --color-chrome-muted: #bcccc2;
+  --color-chrome-faint: #9eb2a8;
   --color-chrome-focus: #87dfb9;
   --color-chrome-field: #16211c;
   --color-chrome-edge: transparent;
@@ -757,7 +759,7 @@
   --color-chrome-chip-ink: currentColor;
   --color-toast: #edf6ef;
   --color-toast-ink: #101915;
-  --color-toast-muted: #4a5e54;
+  --color-toast-muted: #40544b;
   --color-toast-raised: #d5dfd8;
   --color-toast-high: #b6c9bd;
   --color-toast-focus: #14694d;
@@ -836,6 +838,7 @@
   --spacing-side-in: 14px;
   --color-chrome: var(--color-paper);
   --color-chrome-muted: var(--color-muted);
+  --color-chrome-faint: var(--color-faint);
   --color-chrome-ink: var(--color-ink);
   --color-chrome-field: var(--color-turn);
   --color-chrome-edge: var(--color-line);
@@ -928,7 +931,7 @@
   [data-ground="chrome"] {
     --color-ink: var(--color-chrome-ink);
     --color-muted: var(--color-chrome-muted);
-    --color-faint: var(--color-chrome-muted);
+    --color-faint: var(--color-chrome-faint);
     --color-line: var(--color-chrome-high);
     --color-hover: var(--color-chrome-raised);
     --color-card: var(--color-chrome-field);
