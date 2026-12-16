@@ -279,6 +279,7 @@ const howAttached = (ref: PrRef, files: readonly string[], to: "comment" | "body
 export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], to: "comment" | "body", caption: string | null, body: string | null): Promise<Wrote> => {
   if (files.length === 0) return invalid("pr.attach needs at least one file")
   if (files.length > MOST_FILES) return invalid(`pr.attach uploads at most ${MOST_FILES} files at once, not ${files.length}. Nothing was uploaded.`)
+  if (to === "body" && body !== null && blank(body)) return invalid("pr.attach was given a blank body for the description, which would erase it. Leave body out to add the files to the end of the description, or give its new text. Nothing was uploaded.")
   const outside = files.filter((file) => OUTSIDE.test(file))
   if (outside.length > 0) return invalid(`pr.attach takes paths inside your checkout, relative to it; ${outside.join(", ")} is not one`)
   const unknown = files.filter((file) => kindOf(file) === null)
