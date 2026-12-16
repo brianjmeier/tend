@@ -10,6 +10,7 @@ export const seatWith = (given: Pick<CanvasSeat, "layer" | "room" | "scale">): C
   barOf: () => null,
   besideOf: () => null,
   composerOf: () => null,
+  zoomDrawing: () => {},
   bring: () => {},
   bringAbove: () => {},
   bringBeside: () => {},

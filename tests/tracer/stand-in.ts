@@ -240,7 +240,8 @@ const main = async (): Promise<void> => {
     return
   }
   const conversation = flags.resume !== null && !flags.fork ? flags.resume : crypto.randomUUID()
-  appendFileSync("conversations", `${conversation}\n`)
+  const record = process.env.TEND_TRACER_RECORD === "1"
+  if (record) appendFileSync("conversations", `${conversation}\n`)
   const server = await connect(flags.mcpConfig)
   let items = 0
   const mint = (prefix: string): string => {
@@ -527,7 +528,7 @@ const main = async (): Promise<void> => {
 
   const turn = async (frame: Fields): Promise<void> => {
     const text = textOf(frame)
-    appendFileSync("prompts-seen", `${JSON.stringify(frame.message)}\n`)
+    if (record) appendFileSync("prompts-seen", `${JSON.stringify(frame.message)}\n`)
     if (ASKED_COMPACTION.test(text.trim())) return compacted()
     say(tagged({ type: "user", message: fieldsOf(frame.message), parent_tool_use_id: null, isReplay: true }))
     if (COMPACT.test(text.trim())) {

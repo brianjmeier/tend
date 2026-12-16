@@ -7,6 +7,8 @@ import { cx } from "../../kit/icons"
 import { Guard, IN_PLACE } from "../could-not-draw"
 import { usePresses } from "../presses"
 import { useCanvasSeat } from "../selection"
+import { usePhoneApp } from "../../kit/offered"
+import { onPhone } from "./tendy/sizes"
 
 const NOTHING_HERE = "Nothing here."
 
@@ -168,7 +170,11 @@ export type SizedBy = "its room" | "what it holds"
 
 export const READING_WIDE_IN_ITS_ROOM = "[contain-intrinsic-inline-size:var(--container-reading)]"
 
-export const useSizedBy = (): SizedBy => (useCanvasSeat() === null ? "its room" : "what it holds")
+export const useSizedBy = (): SizedBy => {
+  const seat = useCanvasSeat()
+  const mobile = usePhoneApp()
+  return seat === null || mobile || onPhone(seat.room) ? "its room" : "what it holds"
+}
 
 export function Named({ name, level, children, className }: { readonly name: string; readonly level: "h3" | "h4"; readonly children: ReactNode; readonly className: string }) {
   const id = useId()

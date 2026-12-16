@@ -11,6 +11,7 @@ import { drawnWith, portsFor, SEEN_SEATS, UNSCRIPTED, windowFactsOn } from "../.
 import { recordedPresses, MOSS_GARDEN } from "../../../../test-support/descriptions/seen-live"
 import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 import { fakeScroll } from "../../../../test-support/scroll"
+import { ZOOM_MAX } from "./camera"
 
 afterEach(cleanup)
 
@@ -148,4 +149,52 @@ test("with a note taller than the view the camera settles: after two frames noth
   const seen = []
   for (const width of [390, 1120, 1440]) for (const talk of ["closed", "open"] as const) seen.push(await settles(width, talk))
   expect(seen).toEqual([390, 1120, 1440].flatMap((width) => [[width, "closed", 1, []], [width, "open", 1, []]]))
+})
+
+test("a diagram laying its nodes out again keeps the board fitted to the column", () => {
+  const board = 'root = Stack("stack", [Conversation("Talk", [Diagram("Path", "flow", [Node("start", "Start", [], "", "same"), Pin("start", "1", "Start here.", "good")])])])'
+  const { view, scroll } = drawnOf(390, 700, fixture(), board)
+  expect(view.container.querySelector("[data-diagram-node]")).not.toBeNull()
+  expect(view.container.querySelector("[data-diagram-pins]")).not.toBeNull()
+  scroll.wide = 400
+  scroll.boxOf = (element) => element.hasAttribute("data-diagram-node")
+    ? { x: scroll.wide / 4, y: 80, width: 80, height: 44 }
+    : { x: 0, y: 0, width: 0, height: 0 }
+  act(() => scroll.resize())
+  scroll.wide = 1000
+  act(() => scroll.resize())
+  expect(view.container.querySelector("[data-diagram-pins]")).toBeNull()
+  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
+})
+
+const drawingAt = (width: number) => {
+  const board = 'root = Stack("stack", [Conversation("Talk", [Diagram("Path", "flow", [Node("start", "Start", [], "", "same")])])])'
+  const { view, scroll } = drawnOf(390, 700, fixture(), board)
+  const placed = scroll.placeOf
+  scroll.placeOf = (element) => {
+    if (element.hasAttribute("data-diagram-room")) return { width: 300, height: 0 }
+    if (element.querySelector(":scope > * > [data-diagram-node]")) return { width, height: 80 }
+    return placed(element)
+  }
+  act(() => scroll.resize())
+  const scale = Number(view.container.querySelector<HTMLElement>("[data-diagram-room]")!.dataset.scale)
+  return { view, scale }
+}
+
+test("a dense drawing opens fitted, can be read at full size, and returns to the board", () => {
+  const { view, scale } = drawingAt(600)
+  expect(cameraOf(view).scale).toBe(1)
+  fireEvent.click(view.getByRole("button", { name: "View full size" }))
+  expect(cameraOf(view).scale * scale).toBeCloseTo(1)
+  fireEvent.click(view.getByRole("button", { name: "Fit to board" }))
+  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
+})
+
+test("a drawing wider than the zoom limit can still return to the board", () => {
+  const { view, scale } = drawingAt(4_000)
+  expect(1 / scale).toBeGreaterThan(ZOOM_MAX)
+  fireEvent.click(view.getByRole("button", { name: "Enlarge drawing" }))
+  expect(cameraOf(view).scale).toBe(ZOOM_MAX)
+  fireEvent.click(view.getByRole("button", { name: "Fit to board" }))
+  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
 })

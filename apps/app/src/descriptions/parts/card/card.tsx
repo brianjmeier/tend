@@ -28,7 +28,7 @@ export function CardFace({ stop, children }: { readonly stop: boolean; readonly 
 
 export function CardTitle({ words, byline }: { readonly words: string; readonly byline: string | null }) {
   return (
-    <div data-card-title="" className="-mx-3.5 -mt-3.5 flex min-w-0 items-baseline gap-2 self-stretch border-b border-line px-3.5 py-2">
+    <div data-card-title="" className="-mx-3.5 -mt-3.5 flex min-w-0 max-w-none! items-baseline gap-2 self-stretch border-b border-line px-3.5 py-2">
       <h2 className="m-0 min-w-0 flex-1 break-words text-ui font-semibold text-ink">{words}</h2>
       {byline === null ? null : <p data-byline="" className="m-0 flex-none text-fact font-medium text-board-accent">{byline}</p>}
     </div>

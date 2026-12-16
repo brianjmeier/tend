@@ -82,7 +82,7 @@ describe("composable visual kit parts render cleanly", () => {
   })
 })
 
-test("on a canvas, a Diagram lays out for the room beside the conversation, never for its own room", () => {
+test("on a wide canvas, a Diagram lays out for the room beside the conversation, never for its own room", () => {
   const laidIn = (roomWidth: number) => {
     const view = drawnOnCanvas(Diagram.sample.text, { width: 1400, height: 800 }, (element) => (element.hasAttribute("data-diagram-room") ? { width: roomWidth, height: 0 } : { width: 360, height: 80 }))
     const room = view.container.querySelector("[data-diagram-room]")!
@@ -93,40 +93,43 @@ test("on a canvas, a Diagram lays out for the room beside the conversation, neve
   expect(laidIn(300)).toEqual(laidIn(1200))
 })
 
-const NARROW = { width: 200, height: 900 }
+const PHONE = { width: 390, height: 700 }
+const WIDE = { width: 1400, height: 800 }
 
-const diagramRoomOf = (onCanvas: boolean) => {
-  const scroll = fakeScroll()
-  scroll.placeOf = (element) => (element.hasAttribute("data-diagram-room") ? { width: NARROW.width, height: 0 } : null)
-  const view = onCanvas
-    ? drawnOnCanvas(Diagram.sample.text, NARROW, scroll.placeOf)
-    : render(<Surface text={Diagram.sample.text} ports={{ ...pressingPorts(() => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }} />)
+test("a diagram on a phone fits the inside of its card, even below the reading scale of a scrolling page", () => {
+  const text = Diagram.sample.text.replace("[arch]", "[Card([arch])]")
+  const inside = 268
+  const view = drawnOnCanvas(text, PHONE, (element) => element.hasAttribute("data-diagram-room") ? { width: inside, height: 0 } : { width: 420, height: 96 })
   const room = view.container.querySelector<HTMLElement>("[data-diagram-room]")!
-  const drawn = [Number(room.getAttribute("data-scale")) < 1, room.classList.contains("overflow-x-auto"), room.classList.contains("w-max")]
-  cleanup()
-  return drawn
-}
-
-test("in a narrow column a Diagram shrinks to fit and scrolls what still cannot, and on a canvas it is drawn at its own size so its card grows to hold it", () => {
-  expect([diagramRoomOf(false), diagramRoomOf(true)]).toEqual([
-    [true, true, false],
-    [false, false, true],
-  ])
+  const footprint = room.firstElementChild as HTMLElement
+  const drawing = footprint.firstElementChild as HTMLElement
+  const scale = Number(room.dataset.scale)
+  expect(room.dataset.direction).toBe("down")
+  expect(scale).toBeGreaterThan(0)
+  expect(scale).toBeLessThan(0.75)
+  expect(parseFloat(footprint.style.width)).toBeCloseTo(inside)
+  expect(parseFloat(footprint.style.height)).toBeCloseTo(parseFloat(drawing.style.height) * scale)
+  expect(drawing.style.transform).toBe(`scale(${scale})`)
+  expect(room.closest("[data-kit-card]")?.classList.contains("has-[[data-wide]]:w-full")).toBe(true)
 })
 
-const sizeContainedIn = (text: string, onCanvas: boolean): boolean => {
-  const view = onCanvas ? drawnOnCanvas(text, NARROW, () => null) : render(<Surface text={text} ports={pressingPorts(() => {})} />)
-  const holder = view.container.querySelector<HTMLElement>("[data-compare], [data-split], [data-branches]")!
-  const contained = [...holder.classList].some((name) => name.startsWith("@container"))
-  cleanup()
-  return contained
-}
+test("a narrow page still lets a diagram scroll at a readable size", () => {
+  const scroll = fakeScroll()
+  scroll.placeOf = (element) => element.hasAttribute("data-diagram-room") ? { width: 100, height: 0 } : null
+  const view = render(<Surface text={Diagram.sample.text} ports={{ ...pressingPorts(() => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }} />)
+  const room = view.container.querySelector<HTMLElement>("[data-diagram-room]")!
+  expect([room.dataset.scale, room.classList.contains("overflow-x-auto")]).toEqual(["0.75", true])
+})
 
-test("a Compare, Split or Branches is sized by its room in a column and by what it holds on a canvas, so a wide diagram inside widens its card", () => {
-  const holders = [Compare.sample.text, Split.sample.text, Branches.sample.text]
-  expect(holders.map((text) => [sizeContainedIn(text, false), sizeContainedIn(text, true)])).toEqual([
-    [true, false],
-    [true, false],
-    [true, false],
-  ])
+test("Compare, Split and Branches respond to their container on narrow boards and retain their intrinsic width on wide boards", () => {
+  const containedIn = (text: string, pane: typeof PHONE) => {
+    const view = drawnOnCanvas(text, pane, () => null)
+    const holder = view.container.querySelector<HTMLElement>("[data-compare], [data-split], [data-branches]")!
+    const contained = [...holder.classList].some((name) => name.startsWith("@container"))
+    cleanup()
+    return contained
+  }
+  for (const part of [Compare, Split, Branches]) {
+    expect([containedIn(part.sample.text, PHONE), containedIn(part.sample.text, WIDE)]).toEqual([true, false])
+  }
 })

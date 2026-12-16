@@ -450,9 +450,9 @@ test("on touch the head is the garden's identity: the trail out on its own row w
   }).toEqual({
     trail: [true, true, ["touch:col-start-1", "touch:flex", "touch:min-w-0", "touch:items-center", "touch:empty:hidden"]],
     sprite: ["role-2", ["hidden", "touch:block", "touch:row-span-2", "touch:keyboard:hidden"]],
-    name: ["touch:text-garden-title", "touch:leading-tight", "keyboard:text-pane-title"],
+    name: ["touch:leading-tight", "keyboard:text-pane-title"],
     more: ["touch:col-start-2", "touch:row-start-1", "touch:self-center"],
-    strip: ["touch:grid", "touch:grid-cols-[minmax(0,1fr)_auto]", "touch:items-center", "touch:gap-x-2", "touch:gap-y-2"],
+    strip: ["touch:grid", "touch:grid-cols-[minmax(0,1fr)_auto]", "touch:items-center"],
   })
 })
 
@@ -462,8 +462,9 @@ test("at Home on touch the trail is empty and folds away, so More sits beside Ho
   expect([strip.querySelector("[data-head-trail]")!.childElementCount, strip.querySelector("[data-head-identity] [data-sprite]")?.getAttribute("data-sprite")]).toEqual([0, "home"])
 })
 
-test("the phone identity uses its 26 px title even after the desktop page heading changed", () => {
+test("the phone identity uses the compact page heading and leaves room for the role and machine", () => {
   const { view } = drawnLive(GARDEN_HEAD, fixture())
   const name = within(stripIn(view.container)).getByRole("heading", { level: 1 })
-  expect(computedStyleOf(name, PHONE_LIGHT).get("font-size")).toBe("26px")
+  expect(parseFloat(computedStyleOf(name, PHONE_LIGHT).get("font-size")!)).toBeLessThanOrEqual(21)
+  expect(computedStyleOf(name, { ...PHONE_LIGHT, containerWidth: 768 }).get("font-size")).toBe("26px")
 })

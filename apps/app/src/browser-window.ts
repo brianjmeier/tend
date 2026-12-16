@@ -3,10 +3,11 @@ import type { Visibility } from "./transcript/visibility"
 
 const isPlaced = (element: Element | null): element is HTMLElement => element !== null && "offsetParent" in element
 
-const offsetIn = (element: Element | null, within: HTMLElement): { readonly x: number; readonly y: number } => {
-  if (!isPlaced(element) || element === within) return { x: 0, y: 0 }
+const offsetIn = (element: Element | null, within: HTMLElement): { readonly x: number; readonly y: number; readonly scale: number } => {
+  if (!isPlaced(element) || element === within) return { x: 0, y: 0, scale: 1 }
   const above = offsetIn(element.offsetParent, within)
-  return { x: above.x + element.offsetLeft, y: above.y + element.offsetTop }
+  const local = element.dataset?.drawingScale
+  return { x: above.x + element.offsetLeft * above.scale, y: above.y + element.offsetTop * above.scale, scale: local === undefined ? above.scale : above.scale * Number(local) }
 }
 
 const entries = (log: HTMLElement): readonly HTMLElement[] => [...log.querySelectorAll<HTMLElement>("[data-entry-key]")]
@@ -167,7 +168,10 @@ export const browserScroll: Scroll = {
   },
   place: (element) => ({ width: element.offsetWidth, height: element.offsetHeight }),
   pointed: (document, at) => document.elementFromPoint(at.x, at.y),
-  box: (element, within) => ({ ...offsetIn(element, within), width: element.offsetWidth, height: element.offsetHeight }),
+  box: (element, within) => {
+    const { x, y, scale } = offsetIn(element, within)
+    return { x, y, width: element.offsetWidth * scale, height: element.offsetHeight * scale }
+  },
   roomAbove: (element) => {
     const scroller = scrollerOf(element)
     return scroller === null ? null : element.getBoundingClientRect().top - scroller.getBoundingClientRect().top

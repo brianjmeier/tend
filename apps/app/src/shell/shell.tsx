@@ -128,7 +128,7 @@ function Panel({ shownTab, held, drawnOf, presses, ended }: PanelProps) {
   if (drawn !== null && placement === "garden")
     return (
       <div role="tabpanel" aria-label={label} tabIndex={-1} data-described="" className="relative flex min-h-0 flex-1 flex-col outline-none">
-        <div className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto phone:pt-3 phone:has-[[data-phone-talk]]:pt-0", GARDEN_BODY)}>{drawn}</div>
+        <div className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto phone:pt-2 phone:has-[[data-phone-talk]]:pt-0", GARDEN_BODY)}>{drawn}</div>
       </div>
     )
   if (drawn !== null && placement !== "garden")

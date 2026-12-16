@@ -95,3 +95,17 @@ test("the garden tree moves its own scroll pane just far enough to show the sele
     pane.remove()
   }
 })
+
+test("a node's box on the board includes the drawing's local scale, while layout measures the full node", () => {
+  const board = document.createElement("div")
+  const drawing = document.createElement("div")
+  const node = document.createElement("div")
+  board.append(drawing)
+  drawing.append(node)
+  drawing.dataset.drawingScale = "0.5"
+  Object.defineProperties(drawing, { offsetParent: { value: board }, offsetLeft: { value: 10 }, offsetTop: { value: 30 } })
+  Object.defineProperties(node, { offsetParent: { value: drawing }, offsetLeft: { value: 160 }, offsetTop: { value: 200 }, offsetWidth: { value: 120 }, offsetHeight: { value: 40 } })
+  expect(browserScroll.place(node)).toEqual({ width: 120, height: 40 })
+  expect(browserScroll.box(node, board)).toEqual({ x: 90, y: 130, width: 60, height: 20 })
+  expect(browserScroll.box(node, drawing)).toEqual({ x: 160, y: 200, width: 120, height: 40 })
+})

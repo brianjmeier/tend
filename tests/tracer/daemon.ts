@@ -23,6 +23,7 @@ printf '%s' "$TEND_TENDY_TOKEN" > token.writing
 mv token.writing token
 printf '%s' "$$" > pid
 printf '%s\\n' "$@" > args
+export TEND_TRACER_RECORD=1
 exec "${process.execPath}" "${STAND_IN}" "$@"
 `
 
