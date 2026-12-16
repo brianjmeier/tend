@@ -116,7 +116,7 @@ const settingsGroup = (query: string, settings: readonly PaletteSetting[]): Grou
   return { label: "Settings", rows, limit: ROWS_PER_SECTION, matchOf: (row) => found(findables.get(row.id)!) }
 }
 
-export const MOVE_GARDEN = "Move garden…"
+const MOVE_GARDEN = "Move garden…"
 
 const groupsOf = (query: string, { data, home, onScreen, archived, offered, arrange, moves, settings }: PaletteWorld): Groups => {
   const isNamed = exactIdentity(query)

@@ -993,7 +993,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                     chosen={chosenOf(hosting)}
                     now={runsNowOf(runsOn, route, heldWords(hosting, now, viewer.timeZone))}
                     ladders="each"
-                    ladder={{ kind: "steps", steps: read?.steps ?? [], when: (at) => atWords(at, now, viewer), kindOf: programShown.kind }}
+                    ladder={{ steps: read?.steps ?? [], when: (at) => atWords(at, now, viewer) }}
                     opens={opens}
                     host={pickerHostOf(client.call)}
                     onModel={null}

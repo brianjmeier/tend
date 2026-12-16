@@ -44,9 +44,9 @@ export type PickerHost = { readonly recents: Recents; readonly askAgain: AskAgai
 
 export type TitleRow = "drawn" | "said by its press"
 
-export type Ladder = { readonly kind: "none" } | { readonly kind: "steps"; readonly steps: readonly LadderStep[]; readonly when: (at: At) => string; readonly kindOf: (program: ProgramName) => string | null }
+export type Ladder = { readonly steps: readonly LadderStep[]; readonly when: (at: At) => string }
 
-export const NO_LADDER: Ladder = { kind: "none" }
+export const NO_LADDER: Ladder = { steps: [], when: (at) => at }
 
 export type RoutePickerProps = {
   readonly title: string
@@ -464,10 +464,10 @@ const marksOf = (steps: readonly LadderStep[]): readonly RungMark[] => {
   })
 }
 
-const rungsOf = (ladder: Ladder, editable: boolean): readonly LadderItem[] => {
-  if (ladder.kind === "none" || ladder.steps.length === 0) return []
+const rungsOf = (ladder: Ladder, entries: readonly PickEntry[], editable: boolean): readonly LadderItem[] => {
+  if (ladder.steps.length === 0) return []
   const marks = marksOf(ladder.steps)
-  const steps = ladder.steps.map((step, at): LadderItem => ({ kind: "step", key: `rung-${at}`, step, programKind: ladder.kindOf(step.program), place: at + 1, mark: marks[at]!, back: step.frees === null ? null : ladder.when(step.frees) }))
+  const steps = ladder.steps.map((step, at): LadderItem => ({ kind: "step", key: `rung-${at}`, step, programKind: kindIn(entries, step.program), place: at + 1, mark: marks[at]!, back: step.frees === null ? null : ladder.when(step.frees) }))
   return [...steps, { kind: "another", key: "another" }, ...(editable ? [{ kind: "edit", key: "edit" } as const] : [])]
 }
 
@@ -553,7 +553,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, ladder, o
   const [asking, setAsking] = useState<ReadonlySet<ProgramName>>(new Set())
   const picks = withAnswers(given, answers)
   const pickable = picks.kind === "read" ? picks.pickable : null
-  const rungs = rungsOf(ladder, onSettings !== null)
+  const rungs = rungsOf(ladder, entriesOf(picks), onSettings !== null)
   const rail = pickable === null ? [] : railOf(pickable, ladders, chosen, rungs.length > 0)
   const truth = truthOf(pickedOf(chosen), now)
   const [start] = useState(() => startOf(rail, truth, opens, rungs))
