@@ -31,6 +31,7 @@ const SEAM = defineToolkit({
   tools: {
     ask: { says: "Calls a tool.", input: { call: "string", input: { type: "schema", schema: {} } }, onlyReads: false, call: async (tend, input) => tend.call(input.call, input.input as Json) },
     take: { says: "Takes a pull request.", input: { owner: "string", repo: "string", number: "number" }, onlyReads: false, call: async (tend, input) => tend.call("pr.take", input as unknown as Json) },
+    receive: { says: "Receives a result.", input: { key: "string", round: "number", result: { type: "schema", schema: {} } }, onlyReads: false, call: async (_tend, input) => done("received", input.round) },
   },
   listens: [],
   base: false,
@@ -303,6 +304,58 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       reviewer,
       [],
     ] as never)
+  })
+
+  const opened = (loop: ReturnType<typeof loopGarden>): number => loop.g.world.http.sent().filter((one) => one.method === "POST" && one.url === PULLS).length
+
+  const sameHandIn = async (loop: ReturnType<typeof loopGarden>, built: TendyId): Promise<Answer> => {
+    const at = loop.heads.get(built)!
+    answer(loop.g.world.http, ok({ data: { repository: { defaultBranchRef: { name: "main" }, branch: { target: { oid: at } }, pullRequests: { nodes: [{ number: 1, url: LINK, isCrossRepository: false }] } } } }))
+    return loop.g.tendOf(built).call("build.handIn", { branch: built, head: at, summary: "Build the shelf" })
+  }
+
+  test("a hand-in whose receipt build cannot keep stays with its Builder: the look starts no Reviewer and the board still shows the Builder owing it; the same hand-in after a restart reaches one pull request and one Reviewer", async () => {
+    const loop = loopGarden()
+    const { g, entry, start, look, flow, stepOf, reviewers } = loop
+    const built = await start("shelf", "Build the shelf.")
+    const before = stepOf(await flow(), "shelf")
+    g.breakOnce({ keep: "build" }, 1)
+    const lost = await loop.handIn(built, "Build the shelf")
+    await look()
+    const meanwhile = [refusedAs(lost)[0], reviewers().length, stepOf(await flow(), "shelf"), entry(built)?.owing]
+    g.restart()
+    const again = await sameHandIn(loop, built)
+    loop.found(built)
+    loop.shows(built)
+    await look()
+    expect([meanwhile, doneOf(again), opened(loop), reviewers().length, stepOf(await flow(), "shelf"), entry(built)?.owing]).toEqual([["unreachable", 0, before, "open"], { number: 1, url: LINK, opened: false }, 1, 1, "in review", "nothing"] as never)
+  })
+
+  test("a hand-in whose receipt is kept but whose Builder is not released goes to one Reviewer; the same hand-in after a restart releases the Builder and starts no second Reviewer", async () => {
+    const loop = loopGarden()
+    const { g, entry, start, look, flow, stepOf, reviewers } = loop
+    const built = await start("shelf", "Build the shelf.")
+    g.breakOnce("leaveResult", 0)
+    const unreleased = await loop.handIn(built, "Build the shelf")
+    loop.found(built)
+    loop.shows(built)
+    await look()
+    const meanwhile = [refusedAs(unreleased)[0], reviewers().length, stepOf(await flow(), "shelf"), entry(built)?.owing, entry(built)?.result ?? null]
+    g.restart()
+    const again = await loop.g.tendOf(built).call("build.handIn", { branch: built, head: loop.heads.get(built)!, summary: "Build the shelf" })
+    loop.shows(built)
+    await look()
+    expect([meanwhile, doneOf(again), opened(loop), reviewers().length, stepOf(await flow(), "shelf"), entry(built)?.owing]).toEqual([["unreachable", 1, "in review", "open", null], { number: 1, url: LINK, opened: true }, 1, 1, "in review", "nothing"] as never)
+  })
+
+  test("a Builder assigned through build alone whose result goes to a receiver of its own is not drawn stalled outside this loop, and nothing is read from GitHub for it", async () => {
+    const loop = loopGarden()
+    const { g, lead, flow, standOf } = loop
+    const builder = String(doneOf(await lead.call("seam.ask", { call: "build.assign", input: { key: "shelf", role: "builder", work: { kind: "brief", brief: "Build the shelf." }, then: "seam.receive" } })).started) as TendyId
+    g.worktree(builder, REMOTE)
+    const handed = await g.tendOf(builder).call("build.handIn", { branch: builder, head: g.commitIn(builder), summary: "Build the shelf" })
+    const sent = g.world.http.sent().length
+    expect([doneOf(handed), standOf(await flow(), "shelf"), g.world.http.sent().length]).toEqual([{ received: 1 }, null, sent] as never)
   })
 
   const handedInAgain = async () => {
