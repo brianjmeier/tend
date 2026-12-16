@@ -15,6 +15,7 @@ import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Forks, type Route, type RouteShown, type Stop } from "./composer"
 import type { Mentionable } from "./mentions"
 import { NO_PRINT_LINE, type PrintLine } from "./print-line"
+import type { RingShown } from "../kit/usage-ring"
 
 afterEach(cleanup)
 
@@ -425,29 +426,34 @@ describe("files in the box", () => {
 })
 
 describe("the line under the box", () => {
-  const lineOf = (printLine: PrintLine): HTMLElement => composing(false, NO_ROUTE, NOT_STOPPING, NO_FILES, printLine).view.container.querySelector("[data-print-line]") as HTMLElement
+  const lineOf = (printLine: PrintLine) => {
+    const { view } = composing(false, NO_ROUTE, NOT_STOPPING, NO_FILES, printLine)
+    return { view, line: view.container.querySelector("[data-print-line]") as HTMLElement }
+  }
+  const context: RingShown = { kind: "context", share: 0.04, tone: "calm", says: "Moss has used 4% of what it can keep in mind.", detail: "8.1k of 200k tokens" }
+  const usage: RingShown = { kind: "usage", share: 0.82, tone: "near", says: "Claude Code's weekly allowance is 82% used, so it's getting low.", detail: "team-seat" }
 
   test("prints the program's facts in the faint mono voice, and is empty when there are none", () => {
-    const line = lineOf({ facts: ["context 12k / 200k (6%) · cost $0.04"], mark: null })
-    expect([line.textContent, line.className.includes("font-mono"), line.className.includes("text-faint")]).toEqual(["context 12k / 200k (6%) · cost $0.04", true, true])
+    const { line } = lineOf({ facts: ["$0.04", "125 tok/s"], rings: [] })
+    expect([[...line.querySelectorAll("[data-fact]")].map((one) => one.textContent), line.className.includes("font-mono"), line.className.includes("text-faint")]).toEqual([["$0.04", "125 tok/s"], true, true])
     cleanup()
-    expect(lineOf(NO_PRINT_LINE).textContent).toBe("")
+    expect(lineOf(NO_PRINT_LINE).line.textContent).toBe("")
   })
 
-  test("an exhausted limit is the amber chip titled with the whole sentence, with the reason and what Tend did on the line below it", () => {
-    const line = lineOf({ facts: ["context 12k / 200k (6%)"], mark: { kind: "spent", words: "work · five-hour window · free again at 11:20", below: "out of extra usage · moved to codex", title: "work hit its five-hour window (out of extra usage); moved to codex." } })
-    const chip = line.querySelector("[data-usage-limit='exhausted']") as HTMLElement
-    expect([chip.textContent, chip.getAttribute("title"), chip.className.includes("amber"), line.querySelector("[data-usage-limit-reason]")?.textContent]).toEqual([
-      "work · five-hour window · free again at 11:20",
-      "work hit its five-hour window (out of extra usage); moved to codex.",
-      true,
-      "out of extra usage · moved to codex",
+  test("context and usage are two rings, each one focusable and named by its whole sentence, drawn in the colour of its tone", () => {
+    const { line } = lineOf({ facts: [], rings: [context, usage] })
+    const rings = [...line.querySelectorAll<HTMLElement>("[data-ring]")]
+    expect(rings.map((ring) => [ring.dataset["ring"], ring.tabIndex, ring.getAttribute("aria-label"), ring.classList.contains("text-amber")])).toEqual([
+      ["context", 0, "Moss has used 4% of what it can keep in mind. 8.1k of 200k tokens.", false],
+      ["usage", 0, "Claude Code's weekly allowance is 82% used, so it's getting low. team-seat.", true],
     ])
   })
 
-  test("a warning is a plain word on the line, with no chip", () => {
-    const line = lineOf({ facts: [], mark: { kind: "warning", words: "seven-day limit 82% used" } })
-    expect([line.querySelector("[data-usage-limit='warning']")?.textContent, line.querySelector("[data-usage-limit='exhausted']")]).toEqual(["seven-day limit 82% used", null])
+  test("a ring's tooltip says the sentence, with the numbers on a second line", async () => {
+    const { view, line } = lineOf({ facts: [], rings: [context] })
+    fireEvent.focus(line.querySelector("[data-ring]")!)
+    const tip = await view.findByRole("tooltip")
+    expect([tip.querySelector("[data-tip-detail]")?.textContent, tip.textContent]).toEqual(["8.1k of 200k tokens", "Moss has used 4% of what it can keep in mind.8.1k of 200k tokens"])
   })
 })
 

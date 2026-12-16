@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { COMPACTING, isImage, OWN_SIGN_IN, ranModelOf, untilWords, heldLimitWords, isLongMessage, longMessageFile, pointedLine, SayId, type Pointed, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
+import { accountNamed, COMPACTING, isImage, OWN_SIGN_IN, ranModelOf, untilWords, heldLimitWords, isLongMessage, longMessageFile, pointedLine, SayId, type Pointed, type Answer, type AskId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { MoveGarden } from "../spawn/move"
@@ -133,9 +133,13 @@ const messagePicked = (bytes: Uint8Array, name: string, mimeType: string): Picke
 
 const runsOnOf = (hosting: Hosting): RunsOn | null => lastRead(hosting)?.runsOn ?? null
 
-const printedOf = (hosting: Hosting, now: number, zone: string, state: WorkState): PrintLine => {
+const printedOf = (hosting: Hosting, name: string, now: number, clock: ViewerClock): PrintLine => {
   const read = lastRead(hosting)
-  return read === null ? NO_PRINT_LINE : printLineOf(read.facts, read.limit, stampOf(now), zone, state.kind === "held" ? "held" : "free")
+  if (read === null) return NO_PRINT_LINE
+  const on = read.runsOn
+  const program = on === null ? "The program" : (read.programs.find((one) => one.name === on.program)?.shown ?? on.program)
+  const account = on === null || on.credential === null ? null : accountNamed(on.credential)
+  return printLineOf(read.facts, read.limit, { name, program, account, fallbacks: read.steps.length > 1 }, now, clock)
 }
 
 export const waitingWords = (until: Until, now: number, zone: string, machine: string): string => {
@@ -1008,7 +1012,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               onAttach={offers.attachFiles ? () => void files.pick().then(attach) : null}
               onFiles={offers.attachFiles ? attach : null}
               onRemove={remove}
-              printLine={printedOf(hosting, now, viewer.timeZone, tendy.state)}
+              printLine={printedOf(hosting, tendy.name, now, viewer)}
               forks={forks}
               garden={{ move: movable === null ? null : () => setMoving((was) => !was), name: tendy.name, tend: () => void onAct({ kind: "next", tendy: tendy.id }), start: offers.startTendies ? () => void onAct({ kind: "spawn", parent: tendy.id }) : null, escStops: escapeStops }}
             >

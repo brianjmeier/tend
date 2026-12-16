@@ -15,15 +15,17 @@ export type TipSide = "top" | "right"
 
 type Given = Omit<HTMLAttributes<HTMLElement>, "children">
 
-export function Tip({ text, keys, children, ...given }: { readonly text: string; readonly keys: string | null; readonly children: ReactElement } & Given) {
+type Said = { readonly text: string; readonly detail?: string; readonly keys: string | null }
+
+export function Tip({ text, detail, keys, children, ...given }: Said & { readonly children: ReactElement } & Given) {
   return (
-    <TipAt text={text} keys={keys} side="top" {...given}>
+    <TipAt text={text} detail={detail} keys={keys} side="top" {...given}>
       {children}
     </TipAt>
   )
 }
 
-export function TipAt({ text, keys, side, children, ...given }: { readonly text: string; readonly keys: string | null; readonly side: TipSide; readonly children: ReactElement } & Given) {
+export function TipAt({ text, detail, keys, side, children, ...given }: Said & { readonly side: TipSide; readonly children: ReactElement } & Given) {
   const timers = useTimers()
   const [open, setOpen] = useState(false)
   const armed = useRef<unknown>(null)
@@ -63,7 +65,12 @@ export function TipAt({ text, keys, side, children, ...given }: { readonly text:
       <Tooltip.Portal>
         <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className="z-[var(--z-menu)]">
           <Tooltip.Popup role="tooltip" className="max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-chip bg-ink px-2 py-1 text-fact text-paper shadow-pop [overflow-wrap:anywhere]">
-            {text}
+            {detail === undefined ? text : (
+              <>
+                <span className="block">{text}</span>
+                <span data-tip-detail="" className="mt-[2px] block font-mono opacity-65">{detail}</span>
+              </>
+            )}
             {keys === null ? null : (
               <span data-tip-keys="" className="ml-1.5 inline-flex align-middle">
                 <Kbd>{keys}</Kbd>
