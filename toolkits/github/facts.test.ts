@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { decodeWith, type Json } from "tend"
 
-import { answer, compareUrl, compared, detail, detailOf, handFacts, head, itemsOf, listPage, ok, older, pageBefore, person, planted, pull, pulls, startOf, status, TEND, threadOf, type Answered, type Pull } from "./fixtures"
-import { DETAIL_QUERY, dismissalOf, dismissedByPerson, keptFacts, THREAD_WORDS_AT_MOST, type PrFacts } from "./facts"
+import { client } from "./client"
+import { answer, compareUrl, compared, detail, detailOf, handFacts, head, itemsOf, listPage, ok, older, pageBefore, person, planted, pull, pulls, QUERY, startOf, status, TEND, threadOf, type Answered, type Pull } from "./fixtures"
+import { DETAIL_QUERY, dismissalOf, dismissedByPerson, keptFacts, REVIEW_QUERY, THREAD_WORDS_AT_MOST, type PrFacts } from "./facts"
+import { pull as readPull } from "./pulls"
 
 
 const read = async (answers: readonly Answered[], runs: readonly Json[]): Promise<{ readonly facts: PrFacts; readonly sent: readonly { readonly url: string; readonly body: Json }[] }> => {
@@ -389,6 +391,42 @@ describe("reviews and dismissals", () => {
     const { facts } = await read([detailOf(withLists(startOf(ids.map((id) => review(id, "lee", "DISMISSED"))), startOf(dismissals)), { login: TEND })], [])
     expect(ids.map((id) => dismissedByPerson(facts, id))).toEqual([true, false, false, false, false])
     expect(dismissalOf(facts, "R1")?.was).toBe("CHANGES_REQUESTED")
+  })
+})
+
+describe("requested reviewers", () => {
+  const asked = (more: boolean | null): Pull => ({
+    ...withLists(startOf([]), startOf([])),
+    reviewRequests: { ...(more === null ? {} : { pageInfo: { hasNextPage: more } }), nodes: [{ requestedReviewer: { login: "lee" } }] },
+  })
+
+  const reviewRead = async (shown: Pull): Promise<{ readonly facts: PrFacts | null; readonly queries: readonly string[] }> => {
+    const g = planted("t0ken")
+    const tend = g.wear("lander")
+    answer(g.world.http, detailOf(shown, { login: TEND }))
+    const read = await readPull(client(tend), QUERY, 1, "review")
+    if (read.kind !== "read") throw new Error(`the pull request was not read: ${JSON.stringify(read)}`)
+    const decoder = new TextDecoder()
+    const queries = g.world.http.sent().map((request) => String((JSON.parse(decoder.decode(request.body)) as { query?: string }).query))
+    return { facts: read.value, queries }
+  }
+
+  test("are asked for a page of 100 with whether GitHub has more, in both the full detail and the review status", () => {
+    for (const query of [DETAIL_QUERY, REVIEW_QUERY]) expect(query).toContain("reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login } } } }")
+  })
+
+  test("a list GitHub cut short leaves the full detail unknown, still naming those it sent; a list said whole or without a page end keeps it known", async () => {
+    const cut = await read([detailOf(asked(true), { login: TEND })], [])
+    expect([cut.facts.whole, cut.facts.requestedReviewers]).toEqual([false, ["lee"]])
+    expect((await read([detailOf(asked(false), { login: TEND })], [])).facts.whole).toBe(true)
+    expect((await read([detailOf(asked(null), { login: TEND })], [])).facts.whole).toBe(true)
+  })
+
+  test("a list GitHub cut short leaves the review status unknown, read in one request", async () => {
+    const cut = await reviewRead(asked(true))
+    expect([cut.facts?.whole, cut.facts?.requestedReviewers, cut.queries]).toEqual([false, ["lee"], [REVIEW_QUERY]])
+    expect((await reviewRead(asked(false))).facts?.whole).toBe(true)
+    expect((await reviewRead(asked(null))).facts?.whole).toBe(true)
   })
 })
 

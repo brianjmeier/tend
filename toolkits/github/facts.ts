@@ -49,7 +49,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
-      reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
+      reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
       ${discussion ? `comments(last: 100) { nodes { id author { __typename login } body createdAt } }
@@ -369,7 +369,7 @@ export type RawPull = {
   readonly mergeQueueEntry: { readonly position: number } | null
   readonly autoMergeRequest: Json
   readonly commits: HeadCommit
-  readonly reviewRequests: readonly { readonly requestedReviewer: { readonly login: string | null } | null }[]
+  readonly reviewRequests: Requests
   readonly reviews: Paged<Review>
   readonly timelineItems: Paged<Dismissal | null> | null
   readonly comments: readonly Comment[]
@@ -468,6 +468,15 @@ const headFields = {
 
 export const rawHead = shape<RawHead>(headFields)
 
+type Asked = { readonly requestedReviewer: { readonly login: string | null } | null }
+
+type Requests = { readonly nodes: readonly Asked[]; readonly pageInfo: { readonly hasNextPage: boolean } | null }
+
+const requests = shape<Requests>({
+  nodes: list(shape<Asked>({ requestedReviewer: absentOr(shape({ login: absentOr(text, null) }), null) })),
+  pageInfo: absentOr(shape({ hasNextPage: flag }), null),
+})
+
 export const rawPull = (discussion: boolean): Decoder<RawPull> => shape<RawPull>({
   ...headFields,
   id: absentOr(text, ""),
@@ -484,7 +493,7 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> => shape<RawPull>
   closedAt: absentOr(text, null),
   reviewDecision: absentOr(words<Decision>(DECISIONS), null),
   autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
-  reviewRequests: nodes(shape<{ readonly requestedReviewer: { readonly login: string | null } | null }>({ requestedReviewer: absentOr(shape({ login: absentOr(text, null) }), null) })),
+  reviewRequests: requests,
   reviews: paged(review),
   timelineItems: absentOr(paged(dismissal), null),
   comments: discussion ? nodes(comment) : { decode: () => [] },
@@ -663,14 +672,14 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     passedChecks: passed,
     failedChecks: failed,
     checks,
-    requestedReviewers: raw.reviewRequests.flatMap((asked) => {
+    requestedReviewers: raw.reviewRequests.nodes.flatMap((asked) => {
       const login = asked.requestedReviewer?.login ?? null
       return login === null ? [] : [login]
     }),
     reviews: raw.reviews.nodes,
     dismissals,
     tend,
-    whole: tend !== null && isWhole(raw.reviews) && raw.timelineItems !== null && isWhole(raw.timelineItems),
+    whole: tend !== null && isWhole(raw.reviews) && raw.timelineItems !== null && isWhole(raw.timelineItems) && raw.reviewRequests.pageInfo?.hasNextPage !== true,
     comments: raw.comments,
     threads: raw.reviewThreads,
   }
