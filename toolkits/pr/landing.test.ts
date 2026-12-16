@@ -1242,8 +1242,8 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
   })
 })
 
-describe("the person's Merge this ADR pick on review-loop's ask lets Tend merge an ADR through pr.merge, waiving nothing else", () => {
-  const MERGE_ADR = "Merge this ADR"
+describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR through pr.merge, waiving nothing else", () => {
+  const MERGE_ADR = "Merge it"
   const ADR: Pull = { labels: { nodes: [{ name: "adr" }] } }
   const NOT_ADR = "it has the adr label: an ADR lands only with the person's consent"
   const offering = (id: string) =>

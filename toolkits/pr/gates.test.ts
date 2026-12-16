@@ -122,7 +122,7 @@ describe("whether a pull request may land", () => {
   test("the ADR gate holds a pull request with the ADR label until the person consents", () => {
     const facts = handFacts({ labels: ["adr"] })
     expect(shut(facts)).toEqual(["notAdr"])
-    expect(whyOf(facts, "notAdr")).toBe("it has the adr label: an ADR lands only with the person's consent, their own merge or their pick of Merge this ADR on its review-loop ask, on which Tend merges it")
+    expect(whyOf(facts, "notAdr")).toBe("it has the adr label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its review-loop ask so Tend merges it")
   })
 })
 
@@ -131,8 +131,9 @@ describe("pr.merge says which holds no one's word lifts", () => {
     const says = pr.tools.merge.says
     expect(says).toContain("a change request GitHub still shows or a review still asked of a named person holds it, the person's press included")
     expect(says).toContain(
-      "An ADR lands only with the person's consent: their own press, or adr true from the Merge this ADR option the person picked on review-loop's ask, after which Tend merges it. That consent waives nothing else; adr from anyone else, and anyone's word that the person agreed, counts for nothing.",
+      "An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on review-loop's ask. That consent waives nothing else. Nobody else can set adr, and nobody's word that the person agreed counts.",
     )
+    expect(says).not.toContain("Merge this ADR")
     expect(pr.tools.merge.input).toHaveProperty("adr", { type: "boolean", optional: true })
   })
 })

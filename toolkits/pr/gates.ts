@@ -29,8 +29,7 @@ const stillAsked = (logins: readonly string[]): string => {
   return `a review is still asked of ${named}: it waits until ${named} ${logins.length === 1 ? "reviews" : "review"} the head or a person withdraws the request`
 }
 
-const approved = (facts: PrFacts, rulings: Rulings): Gate => {
-  const asked = askedOfPeople(facts)
+const approved = (facts: PrFacts, rulings: Rulings, asked: readonly string[]): Gate => {
   const approval = approvalOf(facts, rulings)
   if (asked.length === 0) return approval
   return gate("approved", false, approval.passes ? stillAsked(asked) : `${stillAsked(asked)}; ${approval.why}`)
@@ -65,8 +64,7 @@ const uncountedDismissal = (facts: PrFacts, review: Review): string => {
 
 const UNREAD_CHANGES = "GitHub still says changes are requested, though no change request Tend can read explains it: it stands until the reviewer who asked approves on GitHub or a person dismisses that review"
 
-const changesAnswered = (facts: PrFacts): Gate => {
-  const standing = standingChangeRequests(facts)
+const changesAnswered = (facts: PrFacts, standing: readonly Review[]): Gate => {
   if (standing.length === 0 && facts.decision === "CHANGES_REQUESTED") return gate("changesAnswered", false, UNREAD_CHANGES)
   if (standing.length === 0) return gate("changesAnswered", true, "no change request stands")
   const open = [...new Set(standing.filter((review) => review.state === "CHANGES_REQUESTED").map((review) => mention(review.by)))]
@@ -99,20 +97,16 @@ const unstacked = (facts: PrFacts, rulings: Rulings): Gate => {
 
 const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
   if (rulings.adrLabel === "" || !facts.labels.includes(rulings.adrLabel)) return gate("notAdr", true, "it is not an ADR")
-  return gate("notAdr", false, `it has the ${rulings.adrLabel} label: an ADR lands only with the person's consent, their own merge or their pick of Merge this ADR on its review-loop ask, on which Tend merges it`)
+  return gate("notAdr", false, `it has the ${rulings.adrLabel} label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its review-loop ask so Tend merges it`)
 }
 
 export const gates = (facts: PrFacts, rulings: Rulings): GateReport => {
-  const all = [readWhole(facts), approved(facts, rulings), changesAnswered(facts), ciGreen(facts), noConflict(facts), ready(facts), unstacked(facts, rulings), notAdr(facts, rulings)]
-  return { lands: all.every((one) => one.passes), gates: all, reviewers: reviewersOf(facts) }
+  const asked = askedOfPeople(facts)
+  const standing = standingChangeRequests(facts)
+  const all = [readWhole(facts), approved(facts, rulings, asked), changesAnswered(facts, standing), ciGreen(facts), noConflict(facts), ready(facts), unstacked(facts, rulings), notAdr(facts, rulings)]
+  const changes = standing.map((review) => review.by.login).filter((login, at, logins) => logins.findIndex((other) => sameLogin(other, login)) === at)
+  return { lands: all.every((one) => one.passes), gates: all, reviewers: { changes, waiting: asked } }
 }
-
-const reviewersOf = (facts: PrFacts): Reviewers => ({
-  changes: standingChangeRequests(facts)
-    .map((review) => review.by.login)
-    .filter((login, at, logins) => logins.findIndex((other) => sameLogin(other, login)) === at),
-  waiting: askedOfPeople(facts),
-})
 
 export type Landing = { readonly kind: "lands" } | { readonly kind: "decision"; readonly why: string }
 

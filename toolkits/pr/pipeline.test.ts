@@ -103,9 +103,9 @@ describe("what the bar is", () => {
     expect(atBar(facts, EMPTY)).toBe(true)
   })
 
-  test("an ADR waits on nothing but the person's consent: their own merge, or their pick of Merge this ADR, on which Tend merges it", () => {
+  test("an ADR waits on nothing but the person's consent, their own merge or their pick of Merge it so Tend merges it", () => {
     expect(waitsOf(handFacts({ labels: ["adr"] }), EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null, NAMES).map((one) => [one.who, one.short, one.then])).toEqual([
-      ["person", "ADR: the person's", "The person merges it, or picks Merge this ADR on its review-loop ask and Tend merges it."],
+      ["person", "ADR: the person's", "The person merges it, or picks Merge it on its review-loop ask and Tend merges it."],
     ])
   })
 
