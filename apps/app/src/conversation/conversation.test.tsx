@@ -1199,7 +1199,7 @@ describe("the conversation region", () => {
   })
 
   test("the route press opens on the Tendy's fallback ladder, and choosing a step pins that route through tendies.pin", async () => {
-    const stepOf = (model: string, state: "now" | "free"): TendyHosting["steps"][number] => ({ program: ProgramName.spelled("claude-code"), kind: "claude-code", credential: { kind: "own" }, model: ModelId.spelled(model), modelShown: model === "opus-x" ? "Opus X" : "Haiku X", effort: null, state, frees: null })
+    const stepOf = (model: string, state: "now" | "free"): TendyHosting["steps"][number] => ({ program: ProgramName.spelled("claude-code"), credential: { kind: "own" }, model: ModelId.spelled(model), modelShown: model === "opus-x" ? "Opus X" : "Haiku X", effort: null, state, frees: null })
     const laddered: TendyHosting = { ...HOSTING, steps: [stepOf("opus-x", "now"), stepOf("haiku-x", "free")] }
     const { client } = talking({ ...pinning({ current: laddered }) }, MOSS, fixture(), [])
     fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
