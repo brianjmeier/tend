@@ -1,4 +1,4 @@
-import { noNoteWords, tidiedStanding, type Answer, type Described, type PressDone, type SetValue } from "../../protocol/src/index"
+import { noNoteWords, tidiedStanding, type Answer, type Described, type NoteCited, type NoteFact, type PressDone, type SetValue } from "../../protocol/src/index"
 import { doneAll, refused } from "./answers"
 
 export type Describing =
@@ -144,8 +144,13 @@ export type DrawnAsks = { readonly kind: "drawn"; readonly asks: readonly DrawnA
 
 export type BoundAsk = { readonly statement: string; readonly ask: string; readonly about: readonly string[] }
 
+export type DeclaredFacts = { readonly kind: "facts"; readonly facts: readonly NoteFact[]; readonly cited: readonly NoteCited[] } | { readonly kind: "refused"; readonly reasons: readonly string[] }
+
+export const NO_FACTS: DeclaredFacts = { kind: "facts", facts: [], cited: [] }
+
 export type Describer = {
   readonly merged: (kept: string, statements: string) => Merged
+  readonly factsIn: (text: string) => DeclaredFacts
   readonly pressesIn: (text: string) => readonly Pressable[]
   readonly tendiesIn: (text: string) => readonly string[]
   readonly prepareNote: (statement: string, helpers: string, title: string, statements: string) => PreparedNote
@@ -180,6 +185,12 @@ const tendiesChecked = (merged: Merged, describer: Describer, tendies: TendiesKe
   return reasons.length === 0 ? merged : { kind: "refused", reasons }
 }
 
+const factsChecked = (merged: Merged, describer: Describer): Merged => {
+  if (merged.kind === "refused") return merged
+  const declared = describer.factsIn(merged.text)
+  return declared.kind === "refused" ? { kind: "refused", reasons: declared.reasons } : merged
+}
+
 export const describedAnswer = (merged: Merged): Answer =>
   merged.kind === "described"
     ? doneAll({ statements: [...merged.statements], dropped: [...merged.dropped], ...(merged.remaining ? { remaining: [...merged.remaining] } : {}) })
@@ -190,7 +201,7 @@ export type DescribedBy = { readonly answer: Answer; readonly described: Describ
 export const describedBy = (describer: Describer, kept: string, describing: Describing, tendies: TendiesKept): DescribedBy => {
   const statements = statementsFor(kept, describing, describer)
   if (statements.kind === "refused") return { answer: statements.answer, described: null }
-  const merged = tendiesChecked(describer.merged(kept, statements.statements), describer, tendies)
+  const merged = factsChecked(tendiesChecked(describer.merged(kept, statements.statements), describer, tendies), describer)
   return { answer: describedAnswer(merged), described: merged.kind === "described" ? describedFrom(merged) : null }
 }
 

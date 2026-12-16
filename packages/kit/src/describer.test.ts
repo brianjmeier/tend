@@ -40,3 +40,43 @@ describe("KIT_DESCRIBER.prepareNote and tendiesIn", () => {
     if (chrome.kind === "refused") expect(chrome.reasons.join("\n")).toContain("is not a note part")
   })
 })
+
+describe("KIT_DESCRIBER.factsIn", () => {
+  const plan = KIT_DESCRIBER.prepareNote(
+    "plan",
+    "plan__",
+    "Plan",
+    [
+      'root = Stack("stack", [release, decision, summary])',
+      'release = Fact("release", "Release", "shop.change", "change=41&repo=kiln", "state")',
+      'decision = Fact("decision", "Decision", "garden.ask", "ask=ask-7", "state")',
+      'summary = Cited("summary", ["release", "decision"], "Waiting for your decision.")',
+    ].join("\n"),
+  )
+
+  const described = (...more: readonly string[]): string => {
+    if (plan.kind !== "prepared") throw new Error(plan.reasons.join("; "))
+    return ['root = Stack("stack", [plan, other])', plan.card, plan.helpers, ...more].join("\n")
+  }
+
+  test("each Fact and Cited of a note, under the note that holds them, with what its source is given", () => {
+    expect(KIT_DESCRIBER.factsIn(described('other = Fact("count", "Count", "shop.jobs", "", "counts.started")'))).toEqual({
+      kind: "facts",
+      facts: [
+        { id: "release", note: "plan", label: "Release", source: { kind: "source", binding: { name: "shop.change", params: { change: "41", repo: "kiln" } }, field: "state" } },
+        { id: "decision", note: "plan", label: "Decision", source: { kind: "ask", ask: "ask-7" } },
+        { id: "count", note: null, label: "Count", source: { kind: "source", binding: { name: "shop.jobs", params: {} }, field: "counts.started" } },
+      ],
+      cited: [{ id: "summary", note: "plan", facts: ["release", "decision"] }],
+    })
+  })
+
+  test("refuses two Facts with one id, a Cited naming a Fact the board does not hold, and a parameter given twice", () => {
+    const twice = KIT_DESCRIBER.factsIn(described('other = Fact("release", "Again", "shop.change", "change=42", "state")'))
+    expect(twice).toEqual({ kind: "refused", reasons: ['two Facts have the id "release": give each Fact on your board its own id'] })
+    const stray = KIT_DESCRIBER.factsIn(described('other = Cited("later", ["shipped"], "Shipped.")'))
+    expect(stray).toEqual({ kind: "refused", reasons: ['Cited "later" names the Fact "shipped", and no Fact on your board has that id'] })
+    const given = KIT_DESCRIBER.factsIn(described('other = Fact("count", "Count", "shop.jobs", "a=1&a=2", "n")'))
+    expect(given).toEqual({ kind: "refused", reasons: ['the Fact "count" gives a twice: give each parameter once, as name=value pairs joined by &'] })
+  })
+})

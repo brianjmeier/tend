@@ -177,7 +177,7 @@ import { ANSWER_UNDER_WAY, raisingOf, type CodeRaising, type Trouble } from "../
 import { sameOffered, type Offered, type OfferedCall } from "../offer"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { describedBy, keptText, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
+import { describedBy, keptText, NO_FACTS, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
 import { pageBodyRefusal } from "../../../protocol/src/page-check"
 import { drawnStaysWords, eraser, nothingDrawnWords } from "../erase"
 import { placer } from "../place"
@@ -385,7 +385,7 @@ const AUTOMATIONS = SettingId.spelled("automations")
 
 export const KEEPS_NO_DESCRIPTION = "this fake garden carries no kit to check a description with, so it keeps none: the daemon checks and keeps a garden's description"
 
-const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), pressesIn: () => [], tendiesIn: () => [], prepareNote: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), drawnAsksIn: () => ({ kind: "drawn", asks: [] }), askedIn: () => [], boundIn: (statements) => statements, valueChars: 0, kit: 0 }
+const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), factsIn: () => NO_FACTS, pressesIn: () => [], tendiesIn: () => [], prepareNote: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), drawnAsksIn: () => ({ kind: "drawn", asks: [] }), askedIn: () => [], boundIn: (statements) => statements, valueChars: 0, kit: 0 }
 
 export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, NO_KIT)
 

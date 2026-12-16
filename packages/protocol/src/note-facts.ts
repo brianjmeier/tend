@@ -111,3 +111,5 @@ export const factWords = (facts: NoteFacts): readonly string[] => [
 ]
 
 export const noteFactsOf = (facts: NoteFacts, note: string): NoteFacts => ({ facts: facts.facts.filter((one) => one.note === note), cited: facts.cited.filter((one) => one.note === note) })
+
+export const ASK_FACT = "garden.ask"

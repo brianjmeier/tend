@@ -4,6 +4,7 @@ import { askedIn, boundIn, drawnAsksIn } from "./drawn-asks"
 import { KIT_LANGUAGE, NOTE_PARTS } from "./kit"
 import { namespaceStatements, placedDeepIn, placedIn, statementsIn } from "./language"
 import { DESCRIPTION_CHARS, merged } from "./merge"
+import { factsIn } from "./facts"
 import { tendiesOf } from "./parts/graph/graph"
 import { partsIn, pressesIn } from "./presses"
 import { problemWords } from "./said"
@@ -69,4 +70,4 @@ const prepareNote = (statement: string, helpers: string, title: string, statemen
   return prepared(refusalsIn(preview, placedIn(KIT_LANGUAGE.parse(preview).root)), card, namespaced.statements)
 }
 
-export const KIT_DESCRIBER: Describer = { merged, pressesIn, tendiesIn, prepareNote, drawnAsksIn, askedIn, boundIn, valueChars: DESCRIPTION_CHARS, kit: KIT_VERSION }
+export const KIT_DESCRIBER: Describer = { merged, factsIn, pressesIn, tendiesIn, prepareNote, drawnAsksIn, askedIn, boundIn, valueChars: DESCRIPTION_CHARS, kit: KIT_VERSION }

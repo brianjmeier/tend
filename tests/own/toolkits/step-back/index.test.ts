@@ -28,6 +28,7 @@ const BY_LINE: Parameters<typeof gardenDescribedBy>[1] = {
   },
   pressesIn: () => [],
   tendiesIn: () => [],
+  factsIn: () => ({ kind: "facts", facts: [], cited: [] }),
   prepareNote: (statement, _helpers, title, statements) => ({ kind: "prepared", card: `${statement} = Card([Title(${JSON.stringify(title)}), ${statements}])`, helpers: "" }),
   drawnAsksIn: () => ({ kind: "drawn", asks: [] }),
   askedIn: () => [],

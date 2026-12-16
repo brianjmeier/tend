@@ -895,6 +895,17 @@ describe("board.note", () => {
     expect([kindOf(digit), digit.kind === "refused" && digit.refusal.why, text()]).toEqual(["invalid", 'the name "482-reads" is not a note\'s name: name a note with small letters and digits, its words joined by - and the first begun with a letter, as plan or pr-482-reads', before] as never)
   })
 
+  test("refuses a note whose Fact takes an id another note's Fact has, or whose Cited names no Fact, and the board keeps what it showed", async () => {
+    const { noter, text } = noting()
+    const first = await noter.call("board.note", { ...PLAN, statements: 'Fact("release", "Release", "shop.change", "change=41", "state")' })
+    const before = text()
+    const twice = await noter.call("board.note", { ...PLAN, name: "other", statements: 'Fact("release", "Again", "shop.change", "change=42", "state")' })
+    const stray = await noter.call("board.note", { ...PLAN, name: "other", statements: 'Cited("summary", ["shipped"], "Shipped.")' })
+    expect([first.kind, kindOf(twice), kindOf(stray), text()]).toEqual(["done", "invalid", "invalid", before] as never)
+    expect(twice.kind === "refused" && twice.refusal.why).toContain('two Facts have the id "release"')
+    expect(stray.kind === "refused" && stray.refusal.why).toContain('Cited "summary" names the Fact "shipped"')
+  })
+
   const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", "", ""], ["page", "Event page", "", "", "", ""]], [["rule", "page", "used by"]])'
 
   test("draws single-line and multi-statement composed notes, auto-namespaces helpers, and unnote cleans up every helper", async () => {
