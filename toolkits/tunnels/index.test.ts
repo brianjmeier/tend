@@ -102,6 +102,20 @@ describe("tunnels.tunnel", () => {
     expect(why(answer)).toContain("http://localhost:3000")
     expect(processes.ran().map((one) => one.args)).toEqual([["3000"], ["ls"], ["stop", "3000"]])
     expect(g.world.http.sent().length).toBeGreaterThan(1)
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""))
+    expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([{ port: 3000, pid: 4242, url: "http://localhost:3000", by: null }])
+  })
+
+  test("a local address whose connection is dropped before any answer, as when nothing serves the remote port, is refused and stopped", async () => {
+    const { g, builder, processes } = withRemote()
+    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""))
+    processes.scriptArgs("tunnel", ["stop"], ends(0, "", ""))
+    for (const _ of Array.from({ length: 40 })) g.world.http.respond("GET", "http://localhost:3000/", { kind: "broken", why: "ECONNRESET" })
+    const answer = await waitedOut(g, builder.call("tunnels.tunnel", { port: 3000 }))
+    expect(kindOf(answer)).toBe("unreachable")
+    expect(why(answer)).toContain("ECONNRESET")
+    expect(processes.ran().map((one) => one.args)).toEqual([["3000"], ["ls"], ["stop", "3000"]])
   })
 
   test("a tunnel that answers only after a few tries, with any status, answers its local address", async () => {
