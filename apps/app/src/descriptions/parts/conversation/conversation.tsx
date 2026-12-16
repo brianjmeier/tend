@@ -108,11 +108,23 @@ const CHIP_BOX: Readonly<Record<Edge, (open: Box, size: Size, beside: boolean) =
   left: (open, size, beside) => ({ x: open.x + EDGE_PX, y: open.y + open.height / 2 - backOf(size.height, beside), ...size }),
 }
 
-const chipStyle = (edge: Edge, open: Box, pane: Size, size: Size, beside: boolean, covers: readonly Box[]): CSSProperties => {
-  const slid = slidClear(CHIP_BOX[edge](open, size, beside), edge, covers, open, BAR_GAP_PX)
-  if (slid !== null) return { left: slid.x, top: slid.y }
+type Pair = "alone" | "lead" | "beside"
+
+const across = (edge: Edge): boolean => edge === "up" || edge === "down"
+
+const pairBox = (edge: Edge, open: Box, size: Size): Box => {
+  const first = CHIP_BOX[edge](open, size, true)
+  return across(edge) ? { ...first, width: size.width * 2 + BESIDE_PX } : { ...first, height: size.height * 2 + BESIDE_PX }
+}
+
+const chipStyle = (edge: Edge, open: Box, pane: Size, size: Size, pair: Pair, covers: readonly Box[]): CSSProperties => {
+  const slid = slidClear(pair === "alone" ? CHIP_BOX[edge](open, size, false) : pairBox(edge, open, size), edge, covers, open, BAR_GAP_PX)
+  if (slid !== null) {
+    const shift = pair === "lead" ? (across(edge) ? size.width : size.height) + BESIDE_PX : 0
+    return across(edge) ? { left: slid.x + shift, top: slid.y } : { left: slid.x, top: slid.y + shift }
+  }
   const placed = PLACED[edge](open, pane)
-  return beside ? { ...placed, transform: BESIDE[edge] } : placed
+  return pair === "beside" ? { ...placed, transform: BESIDE[edge] } : placed
 }
 
 const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> = {
@@ -173,13 +185,13 @@ const targetIn = (world: HTMLElement, view: Brought, measured: Measured, scroll:
   return box === null ? null : { ...card, box }
 }
 
-type Aimed = { readonly pointer: Pointer; readonly words: string; readonly look: string; readonly beside: boolean }
+type Aimed = { readonly pointer: Pointer; readonly words: string; readonly look: string; readonly pair: Pair }
 
 function Chip({ aimed, open, pane, covers, onGo }: { readonly aimed: Aimed; readonly open: Box; readonly pane: Size; readonly covers: readonly Box[]; readonly onGo: (box: Box) => void }) {
   const scroll = useScroll()
   const [chip, setChip] = useState<HTMLButtonElement | null>(null)
   const size = useSizeOf(chip, scroll.size)
-  const { pointer, words, look, beside } = aimed
+  const { pointer, words, look, pair } = aimed
   return (
     <Tip detail={null} keys={null} text={words}>
       <button
@@ -188,7 +200,7 @@ function Chip({ aimed, open, pane, covers, onGo }: { readonly aimed: Aimed; read
         data-compass={pointer.edge}
         aria-label={words}
         className={cx("absolute z-[1] flex cursor-pointer items-center gap-1 rounded-press border border-line bg-paper px-1.5 py-1 text-meta shadow-card touch:min-h-11 touch:min-w-11 touch:justify-center touch:rounded-full", look, FOCUS_RING)}
-        style={chipStyle(pointer.edge, open, pane, size, beside, covers)}
+        style={chipStyle(pointer.edge, open, pane, size, pair, covers)}
         onClick={() => onGo(pointer.nearest.box)}
       >
         <Icon name={pointer.edge} size={14} />
@@ -200,8 +212,8 @@ function Chip({ aimed, open, pane, covers, onGo }: { readonly aimed: Aimed; read
 
 function Compass({ changed, asked, askerOf, open, pane, covers, onGo }: { readonly changed: readonly Pointer[]; readonly asked: readonly Pointer[]; readonly askerOf: (ask: string) => string; readonly open: Box; readonly pane: Size; readonly covers: readonly Box[]; readonly onGo: (box: Box) => void }) {
   const aimed: readonly Aimed[] = [
-    ...asked.map((pointer) => ({ pointer, words: askWords(pointer, askerOf(pointer.nearest.region)), look: "text-waits", beside: changed.some((one) => one.edge === pointer.edge) })),
-    ...changed.map((pointer) => ({ pointer, words: compassWords(pointer), look: "text-accent", beside: false })),
+    ...asked.map((pointer): Aimed => ({ pointer, words: askWords(pointer, askerOf(pointer.nearest.region)), look: "text-waits", pair: changed.some((one) => one.edge === pointer.edge) ? "beside" : "alone" })),
+    ...changed.map((pointer): Aimed => ({ pointer, words: compassWords(pointer), look: "text-accent", pair: asked.some((one) => one.edge === pointer.edge) ? "lead" : "alone" })),
   ]
   return aimed.map((one) => <Chip key={`${one.look} ${one.pointer.edge}`} aimed={one} open={open} pane={pane} covers={covers} onGo={onGo} />)
 }
