@@ -1,22 +1,41 @@
 import { dismissalOf, dismissedByPerson, sameLogin, type PrFacts, type Review } from "../github/facts"
 import { approvedByPerson, approvedFromOutside, mention } from "./hands"
+import { together } from "./reviewers"
 import type { Rulings } from "./rulings"
 
 export type GateName = "readWhole" | "approved" | "changesAnswered" | "ciGreen" | "noConflict" | "ready" | "unstacked" | "notAdr"
 
 export type Gate = { readonly gate: GateName; readonly passes: boolean; readonly why: string }
 
-export type GateReport = { readonly lands: boolean; readonly gates: readonly Gate[] }
+export type Reviewers = { readonly changes: readonly string[]; readonly waiting: readonly string[] }
+
+export type GateReport = { readonly lands: boolean; readonly gates: readonly Gate[]; readonly reviewers: Reviewers }
 
 const gate = (name: GateName, passes: boolean, why: string): Gate => ({ gate: name, passes, why })
 
 const readWhole = (facts: PrFacts): Gate => {
   if (facts.tend === null) return gate("readWhole", false, "GitHub did not say which login the sign-in of the machine this runs on is, so no approval or dismissal can be told apart from Tend's own")
-  if (!facts.whole) return gate("readWhole", false, "GitHub cut its list of reviews or dismissals short, so the review state is unknown")
-  return gate("readWhole", true, "every review and dismissal was read")
+  if (!facts.whole) return gate("readWhole", false, "GitHub cut its list of reviews, dismissals or review requests short, so the review state is unknown")
+  return gate("readWhole", true, "every review, dismissal and review request was read")
 }
 
-const approved = (facts: PrFacts, rulings: Rulings): Gate => {
+const BOT_LOGIN = /\[bot\]$/i
+
+const askedOfPeople = (facts: PrFacts): readonly string[] =>
+  facts.requestedReviewers.filter((login) => !BOT_LOGIN.test(login) && !sameLogin(login, facts.author.login) && (facts.tend === null || !sameLogin(login, facts.tend)))
+
+const stillAsked = (logins: readonly string[]): string => {
+  const named = together(logins.map((login) => `@${login}`))
+  return `a review is still asked of ${named}: it waits until ${named} ${logins.length === 1 ? "reviews" : "review"} the head or a person withdraws the request`
+}
+
+const approved = (facts: PrFacts, rulings: Rulings, asked: readonly string[]): Gate => {
+  const approval = approvalOf(facts, rulings)
+  if (asked.length === 0) return approval
+  return gate("approved", false, approval.passes ? stillAsked(asked) : `${stillAsked(asked)}; ${approval.why}`)
+}
+
+const approvalOf = (facts: PrFacts, rulings: Rulings): Gate => {
   if (!rulings.landNeedsApproval) return gate("approved", true, "the rulings land a pull request without an approval")
   const atHead = approvedByPerson(facts).filter((review) => review.head === facts.head)
   if (atHead.length > 0) return gate("approved", true, `${atHead.map((review) => mention(review.by)).join(", ")} approved the head`)
@@ -43,8 +62,10 @@ const uncountedDismissal = (facts: PrFacts, review: Review): string => {
   return `${asked}'s change request was dismissed as ${mention(by)}, the login Tend works as here, so Tend cannot tell that dismissal from its own and never counts it: Tend may not clear a change request for itself. A dismissed review cannot be dismissed again, so it stands until ${asked} approves`
 }
 
-const changesAnswered = (facts: PrFacts): Gate => {
-  const standing = standingChangeRequests(facts)
+const UNREAD_CHANGES = "GitHub still says changes are requested, though no change request Tend can read explains it: it stands until the reviewer who asked approves on GitHub or a person dismisses that review"
+
+const changesAnswered = (facts: PrFacts, standing: readonly Review[]): Gate => {
+  if (standing.length === 0 && facts.decision === "CHANGES_REQUESTED") return gate("changesAnswered", false, UNREAD_CHANGES)
   if (standing.length === 0) return gate("changesAnswered", true, "no change request stands")
   const open = [...new Set(standing.filter((review) => review.state === "CHANGES_REQUESTED").map((review) => mention(review.by)))]
   const dismissed = [...new Set(standing.filter((review) => review.state === "DISMISSED").map((review) => uncountedDismissal(facts, review)))]
@@ -76,12 +97,15 @@ const unstacked = (facts: PrFacts, rulings: Rulings): Gate => {
 
 const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
   if (rulings.adrLabel === "" || !facts.labels.includes(rulings.adrLabel)) return gate("notAdr", true, "it is not an ADR")
-  return gate("notAdr", false, `it has the ${rulings.adrLabel} label: an ADR lands only on a person's merge`)
+  return gate("notAdr", false, `it has the ${rulings.adrLabel} label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its review-loop ask so Tend merges it`)
 }
 
 export const gates = (facts: PrFacts, rulings: Rulings): GateReport => {
-  const all = [readWhole(facts), approved(facts, rulings), changesAnswered(facts), ciGreen(facts), noConflict(facts), ready(facts), unstacked(facts, rulings), notAdr(facts, rulings)]
-  return { lands: all.every((one) => one.passes), gates: all }
+  const asked = askedOfPeople(facts)
+  const standing = standingChangeRequests(facts)
+  const all = [readWhole(facts), approved(facts, rulings, asked), changesAnswered(facts, standing), ciGreen(facts), noConflict(facts), ready(facts), unstacked(facts, rulings), notAdr(facts, rulings)]
+  const changes = standing.map((review) => review.by.login).filter((login, at, logins) => logins.findIndex((other) => sameLogin(other, login)) === at)
+  return { lands: all.every((one) => one.passes), gates: all, reviewers: { changes, waiting: asked } }
 }
 
 export type Landing = { readonly kind: "lands" } | { readonly kind: "decision"; readonly why: string }

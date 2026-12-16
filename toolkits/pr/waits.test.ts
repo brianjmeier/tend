@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { bot, handFacts as handed, HEAD, OLD_HEAD, person, reviewed } from "../github/fixtures"
+import { bot, handFacts as handed, HEAD, OLD_HEAD, person, reviewed, TEND } from "../github/fixtures"
 import type { PrFacts } from "../github/facts"
-import { NONE, type Asked } from "./asking"
+import { dueOf, NONE, type Asked } from "./asking"
 import { botLookAt, type Asks } from "./nudge"
 import type { Names } from "./blocks"
 import { EMPTY, NOT_BLOCKED, type Block, type PrRecord } from "./record"
@@ -57,7 +57,7 @@ describe("what a pull request waits on, at its head", () => {
   })
 
   test("a person whose review is at an older head is requested again by Tend, then awaited once requested", () => {
-    const before = handFacts({ reviews: [reviewed("R1", person("ana"), "CHANGES_REQUESTED", OLD_HEAD), reviewed("R2", bot(RABBIT), "APPROVED", HEAD)] })
+    const before = handFacts({ author: person(TEND), reviews: [reviewed("R1", person("ana"), "CHANGES_REQUESTED", OLD_HEAD), reviewed("R2", bot(RABBIT), "APPROVED", HEAD)] })
     expect(waitsOf(before, EMPTY, DEFAULT_RULINGS, looking(before, null), NOW, AFTER, NAMES)[0]).toMatchObject({ who: "tend", short: "Tend re-requests ana" })
     const after = handFacts({ requestedReviewers: ["ana"], reviews: before.reviews })
     expect(waitsOf(after, EMPTY, DEFAULT_RULINGS, looking(after, null), NOW, AFTER, NAMES)[0]).toMatchObject({ who: "reviewer", short: "ana re-requested" })
@@ -137,6 +137,33 @@ describe("what a pull request waits on, at its head", () => {
     const facts = handFacts({})
     const lost: Asks = { head: HEAD, slots: [{ at: NOW - 60 * 60_000, sent: true, uncertain: null }, { at: NOW - 40 * 60_000, sent: true, uncertain: null }, { at: NOW - 20 * 60_000, sent: false, uncertain: null }] }
     expect(shorts(facts, looking(facts, lost))[0]).toBe("coderabbitai stuck: yours")
+  })
+
+  test("a reviewer Tend asked once, whose request was taken off with no newer review, is not said to be asked: it is the person's to ask", () => {
+    const facts = handFacts({ author: person(TEND), reviews: [reviewed("R1", person("ana"), "CHANGES_REQUESTED", OLD_HEAD), reviewed("R2", bot(RABBIT), "APPROVED", HEAD)] })
+    const [first] = waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, null, { asked: [{ login: "ana", reviews: ["R1"] }], refused: [] }), NOW, AFTER, NAMES)
+    expect(first).toMatchObject({ who: "you", short: "ana: ask yourself", line: "ana reviewed an older head, not aaaaaaa. Tend asked ana once, the request was taken off and ana has not reviewed since, so Tend does not ask again." })
+  })
+
+  test("on a pull request Tend's login did not open, Tend never asks a reviewer again, and says so", () => {
+    const facts = handFacts({ reviews: [reviewed("R1", person("ana"), "CHANGES_REQUESTED", OLD_HEAD), reviewed("R2", bot(RABBIT), "APPROVED", HEAD)] })
+    const [first] = waitsOf(facts, EMPTY, DEFAULT_RULINGS, looking(facts, null), NOW, AFTER, NAMES)
+    expect(first).toMatchObject({ who: "you", short: "ana: ask yourself", line: "ana reviewed an older head, not aaaaaaa. Tend asks again only on pull requests its own login opened." })
+  })
+
+  test("whom Tend asks again: a newer review after its old request makes one due once more; a pending request, a mere comment, a refusal or a bot never do", () => {
+    const MID = "d".repeat(40)
+    const once = { asked: [{ login: "ana", reviews: ["R1"] }], refused: [] }
+    const old = reviewed("R1", person("ana"), "CHANGES_REQUESTED", OLD_HEAD)
+    const facts = (changes: Partial<PrFacts>): PrFacts => handFacts({ author: person(TEND), ...changes })
+    expect(dueOf(facts({ reviews: [old] }), NONE)).toEqual(["ana"])
+    expect(dueOf(facts({ reviews: [old] }), once)).toEqual([])
+    expect(dueOf(facts({ reviews: [old, reviewed("R3", person("ana"), "COMMENTED", MID)] }), once)).toEqual(["ana"])
+    expect(dueOf(facts({ reviews: [old, reviewed("R3", person("ana"), "COMMENTED", MID)], requestedReviewers: ["ANA"] }), once)).toEqual([])
+    expect(dueOf(facts({ reviews: [old], comments: [{ id: "C1", by: person("ana"), body: "still wrong", at: "2026-01-04T08:30:00Z" }] }), once)).toEqual([])
+    expect(dueOf(facts({ reviews: [old, reviewed("R3", person("ana"), "COMMENTED", HEAD)] }), NONE)).toEqual([])
+    expect(dueOf(facts({ reviews: [old] }), { asked: [], refused: ["ana"] })).toEqual([])
+    expect(dueOf(facts({ reviews: [reviewed("R4", bot(RABBIT), "CHANGES_REQUESTED", OLD_HEAD)] }), NONE)).toEqual([])
   })
 
   test("a reviewer GitHub refused to request again is the person's to ask", () => {

@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test"
 
 import { bot, handFacts, HEAD, OLD_HEAD, person, reviewed, TEND } from "../github/fixtures"
 import type { Author, Dismissal, PrFacts } from "../github/facts"
-import { gates, type GateName } from "./gates"
+import { draftBlocks, gates, landBlocks, landingOf, type GateName } from "./gates"
+import pr from "./index"
 import { DEFAULT_RULINGS } from "./rulings"
 
 const shut = (facts: PrFacts): readonly GateName[] => gates(facts, DEFAULT_RULINGS).gates.filter((one) => !one.passes).map((one) => one.gate)
@@ -118,9 +119,73 @@ describe("whether a pull request may land", () => {
     expect(shut(handFacts({ defaultBranch: null }))).toEqual(["unstacked"])
   })
 
-  test("the ADR gate holds a pull request with the ADR label for a person's merge", () => {
+  test("the ADR gate holds a pull request with the ADR label until the person consents", () => {
     const facts = handFacts({ labels: ["adr"] })
     expect(shut(facts)).toEqual(["notAdr"])
-    expect(whyOf(facts, "notAdr")).toBe("it has the adr label: an ADR lands only on a person's merge")
+    expect(whyOf(facts, "notAdr")).toBe("it has the adr label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its review-loop ask so Tend merges it")
+  })
+})
+
+describe("pr.merge says which holds no one's word lifts", () => {
+  test("a change request GitHub still shows and a review still asked hold it, and the person's consent waives only the ADR gate", () => {
+    const says = pr.tools.merge.says
+    expect(says).toContain("a change request GitHub still shows or a review still asked of a named person holds it, the person's press included")
+    expect(says).toContain(
+      "An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on review-loop's ask. That consent waives nothing else. Nobody else can set adr, and nobody's word that the person agreed counts.",
+    )
+    expect(says).not.toContain("Merge this ADR")
+    expect(pr.tools.merge.input).toHaveProperty("adr", { type: "boolean", optional: true })
+  })
+})
+
+describe("holds GitHub shows that no reading of the reviews may lift", () => {
+  const lenient = { ...DEFAULT_RULINGS, landNeedsApproval: false }
+
+  const shutUnder = (facts: PrFacts, rulings: typeof DEFAULT_RULINGS): readonly GateName[] => gates(facts, rulings).gates.filter((one) => !one.passes).map((one) => one.gate)
+
+  test("GitHub's changes-requested decision holds the land even when no review Tend can read explains it, and an approval does not lift it", () => {
+    const facts = handFacts({ decision: "CHANGES_REQUESTED" })
+    expect(shut(facts)).toEqual(["changesAnswered"])
+    expect(whyOf(facts, "changesAnswered")).toBe("GitHub still says changes are requested, though no change request Tend can read explains it: it stands until the reviewer who asked approves on GitHub or a person dismisses that review")
+    expect(shutUnder(facts, lenient)).toEqual(["changesAnswered"])
+    expect(landingOf(facts, DEFAULT_RULINGS)).toEqual({ kind: "decision", why: whyOf(facts, "changesAnswered") })
+  })
+
+  test("a change request Tend can read keeps its own words when GitHub's decision agrees", () => {
+    const facts = handFacts({ decision: "CHANGES_REQUESTED", reviews: [reviewed("R1", ana, "APPROVED", HEAD), reviewed("R2", kim, "CHANGES_REQUESTED", OLD_HEAD)] })
+    expect(whyOf(facts, "changesAnswered")).toBe("@kim requested changes: it stands until they approve or a person dismisses it")
+  })
+
+  test("a review still asked of a named person holds the land, whatever approval came before and even when the rulings need none", () => {
+    const facts = handFacts({ requestedReviewers: ["kim"] })
+    expect(shut(facts)).toEqual(["approved"])
+    expect(whyOf(facts, "approved")).toBe("a review is still asked of @kim: it waits until @kim reviews the head or a person withdraws the request")
+    expect(shutUnder(facts, lenient)).toEqual(["approved"])
+    expect(landingOf(facts, DEFAULT_RULINGS)).toBeNull()
+  })
+
+  test("an asked review and a missing approval are both said, naming who acts", () => {
+    const facts = handFacts({ reviews: [], requestedReviewers: ["kim", "lee"] })
+    expect(whyOf(facts, "approved")).toBe("a review is still asked of @kim and @lee: it waits until @kim and @lee review the head or a person withdraws the request; no one but its author and Tend has approved it")
+  })
+
+  test("names who holds it by login beside the words: each change request that stands and each person a review is still asked of", () => {
+    const facts = handFacts({ decision: "CHANGES_REQUESTED", reviews: [reviewed("R1", ana, "APPROVED", HEAD), reviewed("R2", kim, "CHANGES_REQUESTED", OLD_HEAD), reviewed("R3", kim, "CHANGES_REQUESTED", HEAD)], requestedReviewers: ["lee", "merge-bot[bot]", TEND] })
+    expect(gates(facts, DEFAULT_RULINGS).reviewers).toEqual({ changes: ["kim"], waiting: ["lee"] })
+    expect(gates(handFacts({}), DEFAULT_RULINGS).reviewers).toEqual({ changes: [], waiting: [] })
+    expect(gates(handFacts({ decision: "CHANGES_REQUESTED" }), DEFAULT_RULINGS).reviewers).toEqual({ changes: [], waiting: [] })
+  })
+
+  test("a review asked of a bot, of Tend's own login or of the author holds nothing here", () => {
+    expect(shut(handFacts({ requestedReviewers: ["merge-bot[bot]", TEND.toUpperCase(), "robin"] }))).toEqual([])
+  })
+
+  test("the person's press waives only the ADR gate: GitHub's decision and an asked review still hold", () => {
+    const facts = handFacts({ labels: ["adr"], decision: "CHANGES_REQUESTED", requestedReviewers: ["kim"] })
+    expect(landBlocks(facts, DEFAULT_RULINGS, true).map((one) => one.gate)).toEqual(["approved", "changesAnswered"])
+    expect(landBlocks(facts, DEFAULT_RULINGS, false).map((one) => one.gate)).toEqual(["approved", "changesAnswered", "notAdr"])
+    expect(landBlocks(handFacts({ labels: ["adr"] }), DEFAULT_RULINGS, true)).toEqual([])
+    expect(draftBlocks(handFacts({ labels: ["adr"], draft: true }), DEFAULT_RULINGS, true)).toEqual([])
+    expect(draftBlocks(handFacts({ labels: ["adr"], draft: true }), DEFAULT_RULINGS, false).map((one) => one.gate)).toEqual(["notAdr"])
   })
 })

@@ -46,10 +46,10 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
-      id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
+      id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 100) { pageInfo { hasNextPage } nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
-      reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
+      reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
       ${discussion ? `comments(last: 100) { nodes { id author { __typename login } body createdAt } }
@@ -369,7 +369,7 @@ export type RawPull = {
   readonly mergeQueueEntry: { readonly position: number } | null
   readonly autoMergeRequest: Json
   readonly commits: HeadCommit
-  readonly reviewRequests: readonly { readonly requestedReviewer: { readonly login: string | null } | null }[]
+  readonly reviewRequests: Requests
   readonly reviews: Paged<Review>
   readonly timelineItems: Paged<Dismissal | null> | null
   readonly comments: readonly Comment[]
@@ -468,6 +468,44 @@ const headFields = {
 
 export const rawHead = shape<RawHead>(headFields)
 
+type Org = { readonly login: string | null }
+
+type Reviewer = { readonly login: string | null; readonly slug: string | null; readonly organization: Org | null }
+
+type Asked = { readonly requestedReviewer: Reviewer | null }
+
+type Requests = { readonly nodes: readonly Asked[]; readonly pageInfo: { readonly hasNextPage: boolean } | null }
+
+const reviewer = shape<Reviewer>({
+  login: absentOr(text, null),
+  slug: absentOr(text, null),
+  organization: absentOr(shape<Org>({ login: absentOr(text, null) }), null),
+})
+
+const askedName = (asked: Reviewer | null): string | null => {
+  if (asked === null) return null
+  if (asked.login !== null) return asked.login
+  const org = asked.organization?.login ?? null
+  return asked.slug === null || org === null ? null : `${org}/${asked.slug}`
+}
+
+const labelPage = shape<{ readonly nodes: RawPull["labels"]; readonly pageInfo: Requests["pageInfo"] }>({
+  nodes: list(shape<{ readonly name: string }>({ name: text })),
+  pageInfo: absentOr(shape({ hasNextPage: flag }), null),
+})
+
+const allLabels: Decoder<RawPull["labels"]> = {
+  decode: (value, where, refuse) => {
+    const page = labelPage.decode(value, where, refuse)
+    return page.pageInfo?.hasNextPage ? refuse("GitHub returned only part of the labels. Tend cannot verify whether this is an ADR.") : page.nodes
+  },
+}
+
+const requests = shape<Requests>({
+  nodes: list(shape<Asked>({ requestedReviewer: absentOr(reviewer, null) })),
+  pageInfo: absentOr(shape({ hasNextPage: flag }), null),
+})
+
 export const rawPull = (discussion: boolean): Decoder<RawPull> => shape<RawPull>({
   ...headFields,
   id: absentOr(text, ""),
@@ -478,13 +516,13 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> => shape<RawPull>
   author,
   authorAssociation: association,
   isCrossRepository: absentOr(flag, false),
-  labels: absentOr(nodes(shape<{ readonly name: string }>({ name: text })), []),
+  labels: absentOr(allLabels, []),
   mergedAt: absentOr(text, null),
   mergedBy: absentOr(shape<{ readonly login: string }>({ login: text }), null),
   closedAt: absentOr(text, null),
   reviewDecision: absentOr(words<Decision>(DECISIONS), null),
   autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
-  reviewRequests: nodes(shape<{ readonly requestedReviewer: { readonly login: string | null } | null }>({ requestedReviewer: absentOr(shape({ login: absentOr(text, null) }), null) })),
+  reviewRequests: requests,
   reviews: paged(review),
   timelineItems: absentOr(paged(dismissal), null),
   comments: discussion ? nodes(comment) : { decode: () => [] },
@@ -663,14 +701,14 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     passedChecks: passed,
     failedChecks: failed,
     checks,
-    requestedReviewers: raw.reviewRequests.flatMap((asked) => {
-      const login = asked.requestedReviewer?.login ?? null
-      return login === null ? [] : [login]
+    requestedReviewers: raw.reviewRequests.nodes.flatMap((asked) => {
+      const name = askedName(asked.requestedReviewer)
+      return name === null ? [] : [name]
     }),
     reviews: raw.reviews.nodes,
     dismissals,
     tend,
-    whole: tend !== null && isWhole(raw.reviews) && raw.timelineItems !== null && isWhole(raw.timelineItems),
+    whole: tend !== null && isWhole(raw.reviews) && raw.timelineItems !== null && isWhole(raw.timelineItems) && raw.reviewRequests.pageInfo?.hasNextPage !== true,
     comments: raw.comments,
     threads: raw.reviewThreads,
   }

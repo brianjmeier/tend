@@ -18,7 +18,7 @@ const LABELS: { readonly [K in Declared]: string } = {
   followUpsOnceApproved: "Once someone other than the author approves, review comments, comments and threads become follow-ups",
   landNeedsApproval: "A pull request lands only with an approval at its head",
   stackedStayDrafts: "A pull request stacked on another stays a draft until its base is the default branch",
-  adrLabel: "The label that marks an ADR, which only a person lands",
+  adrLabel: "The label that marks an ADR, which lands only with the person's consent",
   readFirst: "Comments and threads wait for a reader's verdict before the Fixer is told of them",
 }
 

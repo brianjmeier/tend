@@ -496,6 +496,13 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     expect(allSent(g).at(-1)).toEqual({ method: "PUT", url: MERGE, body: { merge_method: "squash", sha: head(1, 1) } })
   })
 
+  test("a merge GitHub shows only part of the review requests for is refused, its words naming the review requests among what was cut short", async () => {
+    const { g } = planted()
+    shows(g, { reviewRequests: { pageInfo: { hasNextPage: true }, nodes: [] } })
+    const merged = await call(g.press(g.home), "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
+    expect([kindOf(merged), why(merged).includes("GitHub cut its list of reviews, dismissals or review requests short"), allSent(g).some((sent) => sent.method === "PUT")]).toEqual(["denied", true, false])
+  })
+
   const tendedAndMet = async (): Promise<{ readonly g: Garden; readonly fixer: Tend }> => {
     const { g } = planted()
     const fixer = g.wear("fixer")
@@ -1136,6 +1143,20 @@ describe("two keeps racing (fix round)", () => {
   })
 })
 
+const plantedOffering = (offers: Toolkit): Garden => {
+  const lead = defineRole({ id: "lead", tools: [...CALLS, `${offers.id}.raise`], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+  const g = garden({ toolkits: [github, planting, offers], roles: [role("fixer"), lead] })
+  signedIn(g.world.processes, "t0ken")
+  return g
+}
+
+const tookUnder = async (g: Garden, by: Tend): Promise<TendyId> => {
+  const started = await by.start({ role: "fixer", parent: actsFor(by.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+  const fixer = (started.kind === "done" ? started.done.started : "") as TendyId
+  await call(g.tendOf(fixer), "pr.take", ONE)
+  return fixer
+}
+
 describe("an option another toolkit offered on its ask acts in pr as the Tendy it was offered by, never as the person", () => {
   const picker = defineToolkit({
     id: "picker",
@@ -1176,18 +1197,7 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
     results: [],
     ended: async () => {},
   })
-  const lead = defineRole({ id: "lead", tools: [...CALLS, "picker.raise"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
-  const plantedPicking = (): Garden => {
-    const g = garden({ toolkits: [github, planting, picker], roles: [role("fixer"), lead] })
-    signedIn(g.world.processes, "t0ken")
-    return g
-  }
-  const tookUnder = async (g: Garden, by: Tend): Promise<TendyId> => {
-    const started = await by.start({ role: "fixer", parent: actsFor(by.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
-    const fixer = (started.kind === "done" ? started.done.started : "") as TendyId
-    await call(g.tendOf(fixer), "pr.take", ONE)
-    return fixer
-  }
+  const plantedPicking = (): Garden => plantedOffering(picker)
   const picked = async (g: Garden, by: Tend, tool: string): Promise<readonly string[]> => {
     await call(by, "picker.raise", { call: tool })
     const answered = await g.answer(g.record().asks.at(-1)!.id, "Do it")
@@ -1229,5 +1239,167 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
       refusedAs(null, "closes"),
       [],
     ] as never)
+  })
+})
+
+describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR through pr.merge, waiving nothing else", () => {
+  const MERGE_ADR = "Merge it"
+  const ADR: Pull = { labels: { nodes: [{ name: "adr" }] } }
+  const NOT_ADR = "it has the adr label: an ADR lands only with the person's consent"
+  const offering = (id: string, bindTender = true) =>
+    defineToolkit({
+      id,
+      name: "Offering",
+      needs: "Needs nothing beside it.",
+      settings: [],
+      secrets: [],
+      words: {},
+      tools: {
+        raise: {
+          says: "Raises an ask whose one option merges the pull request.",
+          input: { adr: "boolean" },
+          onlyReads: false,
+          call: async (tend: Tend, input: { readonly adr: boolean }) =>
+            tend.trouble({
+              key: `adr-${String(input.adr)}`,
+              holdsUp: null,
+              context: "Merge it?",
+              questions: [{ question: "Merge it?", options: [{ label: MERGE_ADR, consequence: "Tend merges it.", lean: true, whole: null, call: { tool: `${id}.act`, input: { adr: input.adr } } }], several: false }],
+              wait: { kind: "nothing" },
+              answerBy: stampOf(tend.world.clock.now() + 60_000),
+              field: { kind: "choice" },
+            }),
+        },
+        act: {
+          says: "Calls pr.merge as its ask offered.",
+          input: { adr: "boolean" },
+          onlyReads: false,
+          call: async (tend: Tend, input: { readonly adr: boolean }) => {
+            const tender = input.adr && bindTender ? doneOf(await tend.call("pr.tender", ONE)).tender : undefined
+            return tend.call("pr.merge", { ...ONE, how: "squash", head: head(1, 1), ...(input.adr ? { adr: true } : {}), ...(tender === undefined ? {} : { expectedTender: tender }) })
+          },
+        },
+      },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    })
+  const plantedBy = (id: string): Garden => plantedOffering(offering(id))
+  const picked = async (g: Garden, by: Tend, id: string, adr: boolean): Promise<readonly string[]> => {
+    const raised = await call(by, `${id}.raise`, { adr })
+    if (raised.kind === "refused") return ["raise refused", why(raised)]
+    const answered = await g.answer(g.record().asks.at(-1)!.id, MERGE_ADR)
+    return answered.kind === "refused" ? [kindOf(answered), why(answered)] : [answered.kind]
+  }
+  const merges = (g: Garden): readonly Json[] => allSent(g).filter((sent) => sent.method === "PUT").map((sent) => sent.body)
+  const nameIn = (g: Garden, tendy: TendyId): string => g.roster.roster().entries.find((one) => one.id === tendy)!.name
+  const tenderWords = (name: string): string => `${name} tends o/r#1, and only its tender or the person's own press merges it: write to ${name} with messages.mail`
+  const adrShown = (g: Garden, ...changes: readonly Pull[]): void => {
+    shows(g, ADR, ...changes)
+    g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }))
+  }
+
+  test("picked on review-loop's own option with adr, it merges the ADR its garden's live tender tends, at that head", async () => {
+    const g = plantedBy("review-loop")
+    const lead = g.wear("lead")
+    await tookUnder(g, lead)
+    adrShown(g)
+    expect([await picked(g, lead, "review-loop", true), merges(g)]).toEqual([["done"], [{ merge_method: "squash", sha: head(1, 1) }]] as never)
+  })
+
+  test("picked after its tender ended, on a pull request still kept in that garden, it merges the ADR", async () => {
+    const g = plantedBy("review-loop")
+    const lead = g.wear("lead")
+    await g.leave(await tookUnder(g, lead), { kind: "person" })
+    adrShown(g)
+    expect([await picked(g, lead, "review-loop", true), merges(g)]).toEqual([["done"], [{ merge_method: "squash", sha: head(1, 1) }]] as never)
+  })
+
+  test("the review-loop offer must explicitly expect no tender when the Fixer ended", async () => {
+    const g = plantedOffering(offering("review-loop", false))
+    const lead = g.wear("lead")
+    await g.leave(await tookUnder(g, lead), { kind: "person" })
+    adrShown(g)
+    expect([(await picked(g, lead, "review-loop", true))[0], merges(g)]).toEqual(["denied", []] as never)
+  })
+
+  test("review-loop's ordinary option, without adr, neither merges for its garden's tender nor lands an ADR", async () => {
+    const tended = plantedBy("review-loop")
+    const lead = tended.wear("lead")
+    const fixer = await tookUnder(tended, lead)
+    adrShown(tended)
+    const kept = plantedBy("review-loop")
+    const keeper = kept.wear("lead")
+    await kept.leave(await tookUnder(kept, keeper), { kind: "person" })
+    adrShown(kept)
+    const ordinary = await picked(tended, lead, "review-loop", false)
+    const unconsented = await picked(kept, keeper, "review-loop", false)
+    expect([ordinary, merges(tended), unconsented[0], unconsented[1]?.includes(NOT_ADR), merges(kept)]).toEqual([["denied", tenderWords(nameIn(tended, fixer))], [], "denied", true, []] as never)
+  })
+
+  test("adr from another toolkit's option, or from a Tendy itself, grants no merge and lifts no ADR gate", async () => {
+    const foreign = plantedBy("picker")
+    const lead = foreign.wear("lead")
+    const fixer = await tookUnder(foreign, lead)
+    adrShown(foreign)
+    const offered = await picked(foreign, lead, "picker", true)
+    const byTender = await call(foreign.tendOf(fixer), "pr.merge", { ...ONE, how: "squash", head: head(1, 1), adr: true })
+    expect([offered, kindOf(byTender), why(byTender).includes(NOT_ADR), merges(foreign)]).toEqual([["denied", tenderWords(nameIn(foreign, fixer))], "denied", true, []] as never)
+  })
+
+  test("picked in one garden, it neither merges nor lands an ADR tended or kept in another", async () => {
+    const tended = plantedBy("review-loop")
+    const fixer = await tookUnder(tended, tended.wear("lead"))
+    const mine = tended.wear("lead")
+    adrShown(tended)
+    const kept = plantedBy("review-loop")
+    await kept.leave(await tookUnder(kept, kept.wear("lead")), { kind: "person" })
+    const theirs = kept.wear("lead")
+    adrShown(kept)
+    expect([await picked(tended, mine, "review-loop", true), merges(tended), await picked(kept, theirs, "review-loop", true), merges(kept)]).toEqual([
+      ["denied", tenderWords(nameIn(tended, fixer))],
+      [],
+      ["denied", "nobody tends o/r#1, and only its tender or the person's own press merges it: take it first with pr.take"],
+      [],
+    ] as never)
+  })
+
+  test("the person's pick lifts only the ADR gate: a change request GitHub shows, a review asked of a person, another head, red CI or a block still hold it", async () => {
+    const held = async (shown: readonly Pull[], before: (g: Garden, fixer: TendyId) => Promise<unknown> = async () => null): Promise<readonly Json[]> => {
+      const g = plantedBy("review-loop")
+      const lead = g.wear("lead")
+      const fixer = await tookUnder(g, lead)
+      adrShown(g, ...shown)
+      await before(g, fixer)
+      adrShown(g, ...shown)
+      const answer = await picked(g, lead, "review-loop", true)
+      return [answer[0] ?? null, merges(g).length, (answer[1] ?? "").includes(NOT_ADR)]
+    }
+    const moved: Pull = { headRefOid: head(1, 2), reviews: startOf([{ id: "R1", author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(1, 2) } }]) }
+    expect([
+      await held([{ reviewDecision: "CHANGES_REQUESTED" }]),
+      await held([{ reviewRequests: { nodes: [{ requestedReviewer: { login: "kim" } }] } }]),
+      await held([moved]),
+      await held([{ commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] } }]),
+      await held([], (g, fixer) => blockAs(g.tendOf(fixer), "preview")),
+    ]).toEqual([
+      ["denied", 0, false],
+      ["denied", 0, false],
+      ["invalid", 0, false],
+      ["denied", 0, false],
+      ["denied", 0, false],
+    ] as never)
+  })
+
+  test("the person's own press still lands an ADR, with or without adr", async () => {
+    const g = plantedBy("review-loop")
+    await tookUnder(g, g.wear("lead"))
+    adrShown(g)
+    expect(doneOf(await call(g.press(g.home), "pr.merge", { ...ONE, how: "squash", head: head(1, 1), adr: true }))).toEqual({ merged: 1, head: head(1, 1), how: "squash" })
   })
 })

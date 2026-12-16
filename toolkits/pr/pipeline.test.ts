@@ -103,8 +103,10 @@ describe("what the bar is", () => {
     expect(atBar(facts, EMPTY)).toBe(true)
   })
 
-  test("an ADR waits on nothing but the person, who approves and merges it", () => {
-    expect(waitsOf(handFacts({ labels: ["adr"] }), EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null, NAMES).map((one) => [one.who, one.short])).toEqual([["person", "ADR: the person's"]])
+  test("an ADR waits on nothing but the person's consent, their own merge or their pick of Merge it so Tend merges it", () => {
+    expect(waitsOf(handFacts({ labels: ["adr"] }), EMPTY, DEFAULT_RULINGS, { bot: null, asked: ASKED_NONE }, 0, null, NAMES).map((one) => [one.who, one.short, one.then])).toEqual([
+      ["person", "ADR: the person's", "The person merges it, or picks Merge it on its review-loop ask and Tend merges it."],
+    ])
   })
 
   test("each alone keeps it below: CI not green, no approval at the head, a check, a preview, an action for the person, and not being open", () => {

@@ -27,6 +27,12 @@ const SEAM = defineToolkit({
   tools: {
     go: { says: "Assigns work through build.", input: { key: "string", role: "string", work: { type: "schema", schema: {} }, then: { type: "schema", schema: {} } }, onlyReads: false, call: async (tend, input) => tend.call("build.assign", input as unknown as Json) },
     give: { says: "Gives a Tendy more work by letter.", input: { to: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.assign(input.to as TendyId, input.words) },
+    external: {
+      says: "Returns a custom address.",
+      input: { key: "string", round: "number", result: { type: "schema", schema: {} } },
+      onlyReads: false,
+      call: async () => done("url", "https://example.test/notes"),
+    },
     receive: {
       says: "Receives a result.",
       input: { key: "string", round: "number", result: { type: "schema", schema: {} } },
@@ -382,5 +388,50 @@ describe("build.handedIn reads a Builder's last result, typed", () => {
     const second = builderOf(g, await assigned(g, lead, "kettle", { kind: "brief", brief: "Teach the kettle to whistle." }, "seam.receive"))
     const read = async (of: Tend): Promise<Json> => doneOf(await lead.call("build.handedIn", { of: idOf(of) })).result!
     expect([idOf(second) !== idOf(first), await read(first), await read(second)]).toEqual([true, { kind: "stopped", round: 1, why: "No speaker." }, null])
+  })
+
+  test("a default hand-in answers its own pull request's address beside the result; a named then, a garden without pull requests and a stop answer none", async () => {
+    const pullOf = async (g: Garden, of: Tend): Promise<Json | undefined> => doneOf(await g.wear("lead").call("build.handedIn", { of: idOf(of) })).pull
+    const g = planted(ALL)
+    const builder = g.wear("builder")
+    const { branch, head } = working(g, builder)
+    scriptHandIn(g, branch, head, 7)
+    await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const custom = builderOf(g, await assigned(g, g.wear("lead"), "kettle", BRIEF, "seam.receive"))
+    const worked = working(g, custom)
+    await custom.call("build.handIn", { branch: worked.branch, head: worked.head, summary: "Sing." })
+    const stopper = g.wear("builder")
+    await stopper.call("build.stop", { why: "No speaker." })
+    const bare = planted([build, SEAM])
+    const plain = bare.wear("builder")
+    const kept = working(bare, plain)
+    await plain.call("build.handIn", { branch: kept.branch, head: kept.head, summary: "Sing." })
+    expect([await pullOf(g, builder), await pullOf(g, custom), await pullOf(g, stopper), await pullOf(bare, plain)]).toEqual(["https://github.com/o/r/pull/7", null, null, null])
+  })
+
+  test("switching the next round to the default receiver does not expose the previous custom URL", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.external"))
+    const { branch, head } = working(g, builder)
+    expect(doneOf(await builder.call("build.handIn", { branch, head, summary: "Sing." })).url).toBe("https://example.test/notes")
+    doneOf(await assigned(g, lead, "kettle", { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "Tune it." }] }, null))
+    expect(doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).pull).toBeNull()
+  })
+
+  test("a Builder whose key went to a new Builder does not answer the new one's pull request", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const first = builderOf(g, await assigned(g, lead, "kettle", BRIEF, null))
+    const one = working(g, first)
+    scriptHandIn(g, one.branch, one.head, 7)
+    await first.call("build.handIn", { branch: one.branch, head: one.head, summary: "Sing." })
+    await g.leave(idOf(first), { kind: "person" })
+    const second = builderOf(g, await assigned(g, lead, "kettle", { kind: "brief", brief: "Teach the kettle to whistle." }, null))
+    const two = working(g, second)
+    scriptHandIn(g, two.branch, two.head, 8)
+    await second.call("build.handIn", { branch: two.branch, head: two.head, summary: "Whistle." })
+    const pullOf = async (of: Tend): Promise<Json | undefined> => doneOf(await lead.call("build.handedIn", { of: idOf(of) })).pull
+    expect([await pullOf(first), await pullOf(second)]).toEqual([null, "https://github.com/o/r/pull/8"])
   })
 })

@@ -44,7 +44,7 @@ export const landedLetter = (url: string): string => `${url} landed.`
 export const landsByYouTrouble = (url: string, number: number, head: string, reasons: readonly string[], now: number): Trouble => ({
   key: `lands-by-you-${number}-${head}`,
   holdsUp: `${url}, which lands only once you act`,
-  context: [`${url} is approved at ${shortOf(head)}, and Tend does not merge it while one of these stands, as only you can clear it:`, ...reasons.map((one) => `- ${one}`)].join("\n"),
+  context: [`${url} passed the loop's review at ${shortOf(head)}, and Tend does not merge it while one of these stands, as only you can clear it:`, ...reasons.map((one) => `- ${one}`)].join("\n"),
   questions: [
     {
       question: `Who clears what holds ${url}?`,
@@ -59,8 +59,8 @@ export const landsByYouTrouble = (url: string, number: number, head: string, rea
 
 const contextOf = (url: string, head: string, approvedAt: string, reasons: readonly string[]): string => {
   if (head !== approvedAt) return `${url} moved to ${shortOf(head)} after it was approved at ${shortOf(approvedAt)}, and its Builder ended, so nobody reviews or merges it. Review it and merge it yourself at ${url}, or leave it.`
-  if (reasons.length === 0) return `${url} is approved at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend merges it only on your word.`
-  return [`${url} is approved at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`, ...reasons.map((one) => `- ${one}`), `Clear them and merge it yourself at ${url}, or leave it.`].join("\n")
+  if (reasons.length === 0) return `${url} passed the loop's review at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend merges it only on your word.`
+  return [`${url} passed the loop's review at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`, ...reasons.map((one) => `- ${one}`), `Clear them and merge it yourself at ${url}, or leave it.`].join("\n")
 }
 
 export const builderEndedKey = (number: number, head: string): string => `builder-ended-${number}-${head}`
@@ -78,6 +78,33 @@ export const builderEndedTrouble = (url: string, number: number, head: string, a
         head === approvedAt && reasons.length === 0
           ? [{ label: "Merge it", consequence: `Tend merges it at ${shortOf(head)} by squash, or joins the merge queue there, and the board reads it landed once GitHub has merged it.`, lean: true, whole: null, call: { tool: "review-loop.merge", input: { number, head } } }, LEAVE_IT]
           : [{ ...LEAVE_IT, lean: true }],
+      several: false,
+    },
+  ],
+  wait: { kind: "blocks" },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})
+
+export const adrAskKey = (owner: string, repo: string, number: number, head: string): string => `adr-merge-${owner}/${repo}#${number}-${head}`
+
+export const ADR_DRAFT = "it is an ADR still in draft: only you mark it ready, and once nothing else holds it Tend asks you before it merges it"
+
+export const ADR_READY_WHY = "it is ready now, so the ask that stands is whether Tend merges it"
+
+export const ADR_HELD_WHY = "something holds it now, so Tend merges nothing and asks again once nothing does"
+
+export const adrMergeTrouble = (url: string, owner: string, repo: string, number: number, head: string, now: number): Trouble => ({
+  key: adrAskKey(owner, repo, number, head),
+  holdsUp: `${url}, an ADR that merges only on your word`,
+  context: `${url} is an ADR. It passed the loop's review at ${shortOf(head)}, and nothing else holds it: it is approved, ready, green, mergeable and unblocked. Tend merges an ADR only if you say so here.`,
+  questions: [
+    {
+      question: `Should Tend merge the ADR ${url}?`,
+      options: [
+        { label: "Merge it", consequence: `Tend merges it at ${shortOf(head)} by squash, or joins the merge queue there. If it moved or anything holds it by then, nothing merges.`, lean: false, whole: null, call: { tool: "review-loop.mergeAdr", input: { owner, repo, number, head } } },
+        LEAVE_IT,
+      ],
       several: false,
     },
   ],
@@ -111,6 +138,10 @@ export const notMergedLetter = (url: string, head: string, why: string): string 
 export const githubNoReason = (why: string): string => `GitHub did not merge it: ${why}`
 
 export const DEQUEUED = "it left the merge queue at this head"
+
+export const CI_WAITING = "waiting for CI"
+
+export const CI_FAILING = "CI failing"
 
 export type Unlanded = "closed" | "ended" | "stopped" | "held" | "dropped"
 
@@ -175,13 +206,15 @@ export const REVIEW_AGAIN_SAYS = "Runs when the person picks Hand it in again on
 
 export const MERGE_SAYS = "Runs when the person picks Merge it on the ask a Builder that ended raised: the approved pull request number of your garden is merged by squash at head through pr.merge, once nothing holds it. Merged already it answers so, and one that moved since, or that someone tends now, is refused. It runs on the person's word only, never yours."
 
+export const MERGE_ADR_SAYS = "Runs only when the person picks Merge it on the ask the loop raised about an ADR: the ADR owner/repo#number of your garden, approved in the loop at head, is merged by squash at that head, or joins its merge queue, through pr.merge with the person's consent. Refused unless that ask stands at that head, it is still an ADR, nothing else holds it, it is on no train and its tender is the one the loop holds or nobody. Neither you nor any other ask can call it, and nobody's word that the person agreed counts."
+
 export const FLOW_NAME = "Who builds what"
 
 export const FLOW_PROPOSED = `${FLOW_NAME}: each Builder, its Reviewer and where it stands`
 
 export const NOTHING_STARTED = "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket."
 
-export const FLOW_SAYS = "Each change the loop holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. The person reads the same graph, so do not tell them what it shows."
+export const FLOW_SAYS = "Each change the loop holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside the loop reads stalled at its address, as the loop neither reviews it nor knows if it is still open: check it, and put it in with review-loop.take if it still needs review. Approved in the loop is not approved on GitHub: a line that says not on GitHub names the reviewers who still hold it and who clears that, and Tend neither merges nor asks the person to land it meanwhile. The person reads the same graph, so do not tell them what it shows."
 
 export const leftOutName = (count: number): string => `${FLOW_NAME}, ${count} left out`
 
@@ -194,6 +227,42 @@ export const roundLine = (round: number, verdict: string): string => {
 export const waitsOnLine = (keys: readonly string[]): string => `waits on ${keys.join(", ")}`
 
 export const REVIEWER_ENDED_LINE = "its Reviewer ended before its review"
+
+export const noReviewerLine = (why: string): string => `no Reviewer · ${why}`
+
+export const noReviewerLetter = (name: string, url: string, head: string, why: string): string =>
+  `No Reviewer starts for ${name}'s hand-in at ${shortOf(head)} on ${url}: ${why}. The loop tries again at each look and tells you again only if the cause changes. Clear the cause; nothing lands unreviewed meanwhile.`
+
+export const UNLOOPED_LINE = "handed in outside this loop: check it, then review-loop.take it if still open"
+
+export const idleLine = (name: string): string => `${name} idle · changes asked`
+
+export type HeldOn = { readonly changes: readonly string[]; readonly waiting: readonly string[]; readonly unknown: boolean; readonly unapproved: boolean; readonly adr: boolean }
+
+const logins = (named: readonly string[]): string => named.map((login) => `@${login}`).join(", ")
+
+export const githubHeldLine = (held: HeldOn): string => {
+  const parts = [
+    ...(held.changes.length > 0 ? [`changes ${logins(held.changes)}`] : []),
+    ...(held.waiting.length > 0 ? [`waiting ${logins(held.waiting)}`] : []),
+    ...(held.unknown ? ["review state unknown"] : []),
+    ...(held.unapproved ? ["needs GitHub approval"] : []),
+    ...(held.adr ? ["ADR"] : []),
+  ]
+  const line = parts.length > 0 ? parts.join(" · ") : "held on GitHub"
+  return `${line.charAt(0).toUpperCase()}${line.slice(1)}`
+}
+
+export const githubHeldLetter = (name: string, url: string, head: string, whys: readonly string[]): string =>
+  [
+    `${name} is idle on ${url} at ${shortOf(head)}. Its Reviewer here passed it, but GitHub still holds it for these causes.`,
+    ...whys.map((one) => `- ${one}`),
+    `Have ${name} read pr.owes and the waits in pr.view, which say who each cause waits on and whether Tend asks again by itself. Where Tend does not, as when a request was taken off or refused or the pull request is not from Tend's login, ask the person named yourself. Give ${name} each change still owed as one concrete step. You are told this once a head.`,
+  ].join("\n")
+
+export const GITHUB_HOLDS_WHY = "GitHub holds it now on a review named on the flow, so landing is not asked of you yet"
+
+export const pullEndedWhy = (state: string): string => `its pull request ${state}, so nothing is left to clear`
 
 export const CLOSED_LINE = "its pull request closed unmerged"
 
