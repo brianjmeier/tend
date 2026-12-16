@@ -1550,6 +1550,18 @@ describe("the flow lands what it approved, from the head's look", () => {
     expect([raised, picked.kind, merges(loop)]).toEqual([[1, 0], "done", [{ merge_method: "squash", sha: at }]] as never)
   })
 
+  test("a draft ADR whose Fixer ended is asked about as a draft; readied by the person at the same head, that ask closes and the ADR's ask is raised once", async () => {
+    const { loop, built } = await endedFixer()
+    const draft = adrOf({ ...LANDABLE, isDraft: true })
+    await lookedAs(loop, built, draft, 2)
+    await lookedAs(loop, built, draft, 1)
+    const at = loop.heads.get(built)!
+    const drafted = [loop.asked(builderEndedKey(1, at)).map((one) => one.questions[0]!.options.map((option) => option.label)), adrAsked(loop, at).length]
+    await lookedAs(loop, built, ADR_READY, 2)
+    await lookedAs(loop, built, ADR_READY, 1)
+    expect([drafted, openOf(loop), adrAsked(loop, at).length, loop.readies(), merges(loop)]).toEqual([[[["Leave it"]], 0], [adrAskKey("o", "r", 1, at)], 1, 0, []] as never)
+  })
+
   test("an ADR left by the person at a head, whose Fixer ends after, is not asked about again at that head", async () => {
     const loop = loopGarden()
     const built = await fixerOf(loop)
