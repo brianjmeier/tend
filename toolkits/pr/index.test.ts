@@ -210,6 +210,7 @@ describe("pr.diff", () => {
     const pieces = piecesOf(patch, PAGE_BYTES)
     expect(pieces.join("")).toBe(patch)
     expect(pieces.every((piece) => new TextEncoder().encode(piece).length <= PAGE_BYTES)).toBe(true)
+    expect(piecesOf("🌱x", 2)).toEqual(["🌱", "x"])
     expect(piecesOf("a\nbbb\n", 5)).toEqual(["a\n", "bbb\n"])
   })
 

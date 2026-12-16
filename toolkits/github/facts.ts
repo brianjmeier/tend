@@ -37,6 +37,8 @@ query($owner: String!, $name: String!, $number: Int!) {
   }
 }`
 
+const REVIEW_NODES = "pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } }"
+
 const detailQuery = (discussion: boolean) => `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
@@ -48,7 +50,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
-      reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
+      reviews(last: 100) { ${REVIEW_NODES} }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
       ${discussion ? `comments(last: 100) { nodes { id author { __typename login } body createdAt } }
       reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { totalCount nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } } } }` : ""}
@@ -58,8 +60,6 @@ query($owner: String!, $name: String!, $number: Int!) {
 
 export const DETAIL_QUERY = detailQuery(true)
 export const REVIEW_QUERY = detailQuery(false)
-
-const REVIEW_NODES = "pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } }"
 
 export const REVIEWS_BY = `
 query($owner: String!, $name: String!, $number: Int!, $login: String!, $app: String!) {
@@ -77,7 +77,7 @@ query($owner: String!, $name: String!, $number: Int!, $before: String!) {
   rateLimit { cost remaining resetAt }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      reviews(last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
+      reviews(last: 100, before: $before) { ${REVIEW_NODES} }
     }
   }
 }`

@@ -3,7 +3,7 @@ import { decodedOr, decodeWith, defineToolkit, own, words, doneAll, done, flag, 
 import { authors, authorsBoard, authorsKey, isListed, NO_AUTHORS, sameLogin, withSeen, type Authors } from "./authors"
 import { boardOf, type Posted, type Standing } from "./board"
 import { draft as draftShape, dueOf, findingId, heldPosting, JUDGMENTS, nextOf, type Draft, type Judgment, type Posting, type Reader } from "./checking"
-import { linesOf, splitReview, VERDICTS, wordsWith, type Patch, type Split, type Typed, type Verdict } from "./findings"
+import { linesOf, pathOf, splitReview, VERDICTS, wordsWith, type Patch, type Split, type Typed, type Verdict } from "./findings"
 import { claimOf, eligibleOf, guard, guardianOf, hereOf, isSameRepository, refusedOf, repositoryIn, seen, takenOf, waitedOn, type At, type Guard, type Head, type Known, type Pick, type Repository, type Seen, type Waiting } from "./guardians"
 import { CLEARED, draftCard, heldCard, hold, isHeld, REASONS, reviewBoard, type HeldDraft, type HeldStanding, type Hold, type Settled } from "./hold"
 import { asksOf, facts, intakeOf, isBot, roundAt, shape, type Facts, type Intake } from "./intake"
@@ -350,7 +350,7 @@ const reviewerAt = (tendy: string, at: At, assigned: number, asks: readonly stri
 const nextAssigned = (was: Kept): number => (was.review?.assigned ?? 0) + 1
 
 const assignReviewer = (tend: Tend, more: string, record: Pull, reviewer: string | null, assigned: number, expectedHead: string): Promise<Answer> =>
-  tend.call("pr.assignReview", { owner: record.owner, repo: record.repo, number: record.number, role: REVIEWER_ROLE, round: assigned, reviewer, more, expectedHead, then: THEN })
+  tend.call("pr.assignReview", { ...refOf(record), role: REVIEWER_ROLE, round: assigned, reviewer, more, expectedHead, then: THEN })
 
 type UnitRound = { readonly round: number; readonly review: Json }
 
@@ -1029,7 +1029,7 @@ const draftChanged = async (tend: Tend, key: string, change: (was: Draft) => Dra
 }
 
 const patchesFrom = async (tend: Tend, pull: Pull, findings: readonly Typed[]): Promise<Got<readonly Patch[]>> => {
-  const paths = [...new Set(findings.map((one) => one.path.replace(/^\.\//, "")))]
+  const paths = findings.map(pathOf)
   const answer = await tend.call("pr.diff", { ...refOf(pull), page: 1, paths })
   if (answer.kind !== "done") return answer
   const read = decodeWith(diffPage, answer.done)
@@ -1201,8 +1201,8 @@ const checkedThen = async (tend: Tend, key: string): Promise<Outcome> => {
   if (due.kind === "wait") return SETTLED
   const found = await mineOf(tend)
   if (!isMine(found)) return SETTLED
-  if (due.kind === "hold") return outcomeOf(await heldDraft(tend, found, key, due.why))
   if (found.key !== recordOfDraft(key) || !isAt(found.review, draft.head, draft.round)) return draftDropped(tend, mine)
+  if (due.kind === "hold") return outcomeOf(await heldDraft(tend, found, key, due.why))
   const started = await readerFor(tend, found.me, draft)
   if (started.kind === "held") return outcomeOf(await heldDraft(tend, found, key, started.why))
   const reading = await draftChanged(tend, key, (was) => (was.checking.kind === "starting" && was.reviewer === draft.reviewer && isAt(was, draft.head, draft.round) ? { ...was, checking: { kind: "reading", reader: started.reader, since: tend.world.clock.now() } } : null))

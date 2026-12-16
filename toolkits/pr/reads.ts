@@ -196,34 +196,16 @@ const filesRead = async (github: Client, ref: PrRef, page: number, so: readonly 
 export const piecesOf = (body: string, limit: number): readonly string[] => {
   if (bytesOf(body) <= limit) return [body]
   const pieces: string[] = []
-  let size = 0
-  let start = 0
-  let end = 0
-  const flush = () => {
-    if (end > start) pieces.push(body.slice(start, end))
-    start = end
-    size = 0
-  }
   const buffer = new Uint8Array(limit)
-  for (const line of body.split(/(?<=\n)/)) {
-    const bytes = bytesOf(line)
-    if (size + bytes > limit) flush()
-    if (bytes <= limit) {
-      end += line.length
-      size += bytes
-      continue
-    }
-    let rest = line
-    while (rest.length > 0) {
-      const { read, written } = encoder.encodeInto(rest, buffer)
-      const length = read || (rest.codePointAt(0)! > 0xffff ? 2 : 1)
-      end += length
-      size = written || bytesOf(rest.slice(0, length))
-      rest = rest.slice(length)
-      if (rest.length > 0) flush()
-    }
+  let rest = body
+  while (rest.length > 0) {
+    const { read } = encoder.encodeInto(rest, buffer)
+    const fits = read || (rest.codePointAt(0)! > 0xffff ? 2 : 1)
+    const line = rest.slice(0, fits).lastIndexOf("\n") + 1
+    const end = fits === rest.length || line === 0 ? fits : line
+    pieces.push(rest.slice(0, end))
+    rest = rest.slice(end)
   }
-  flush()
   return pieces
 }
 

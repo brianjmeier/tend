@@ -292,27 +292,29 @@ describe("review.post is the Reviewer's one way out", () => {
     ] as never)
   })
 
-  test("two posts at once while then still receives the first run then once, and the second is refused in words saying it is being received", async () => {
-    const { offered, as } = await onChange("seam.receive")
+  const pendingApproval = (as: Tend, head: string) => {
     const gate = Promise.withResolvers<void>()
     held.gate = gate.promise
-    const first = posted(as, offered.commit, "approve", [])
+    return { first: posted(as, head, "approve", []), release: gate.resolve }
+  }
+
+  test("two posts at once while then still receives the first run then once, and the second is refused in words saying it is being received", async () => {
+    const { offered, as } = await onChange("seam.receive")
+    const { first, release } = pendingApproval(as, offered.commit)
     const second = await posted(as, offered.commit, "changes", [FINDING])
-    gate.resolve()
+    release()
     expect([await first, why(second), received.length]).toEqual([done("received", 1), receivingWords(offered.commit, 1), 1] as never)
   })
 
   test("a cancelled receipt can be retried at the tool deadline without finishing the round twice", async () => {
     const { g, offered, as } = await onChange("seam.receive")
-    const gate = Promise.withResolvers<void>()
-    held.gate = gate.promise
-    const first = posted(as, offered.commit, "approve", [])
+    const { first, release } = pendingApproval(as, offered.commit)
     expect(why(await posted(as, offered.commit, "approve", []))).toBe(receivingWords(offered.commit, 1))
     g.clock.advance(TOOL_DEADLINE_MS)
     expect(why(await first)).toContain("cancelled")
     held.gate = null
     const retry = await posted(as, offered.commit, "changes", [FINDING])
-    gate.resolve()
+    release()
     expect(retry).toEqual(done("received", 1))
     expect(why(await posted(as, offered.commit, "approve", []))).toBe(otherReviewWords(offered.commit, 1))
   })
@@ -320,14 +322,12 @@ describe("review.post is the Reviewer's one way out", () => {
   for (const change of ["new head", "new round at the same head"] as const) {
     test(`a delayed post for the previous assignment cannot finish a ${change}`, async () => {
       const { g, lead, offered, reviewer, as } = await onChange("seam.receive")
-      const gate = Promise.withResolvers<void>()
-      held.gate = gate.promise
-      const first = posted(as, offered.commit, "approve", [])
+      const { first, release } = pendingApproval(as, offered.commit)
       expect(why(await posted(as, offered.commit, "approve", []))).toBe(receivingWords(offered.commit, 1))
       const next = change === "new head" ? g.offer(REMOTE) : offered
       const round = change === "new head" ? 1 : 2
       await assigned(lead, next, round, "seam.receive")
-      gate.resolve()
+      release()
       expect(await first).toEqual(done("received", 1))
       expect(getTendy(lead.roster(), reviewer)?.owing).toBe("open")
       expect(await posted(as, next.commit, "approve", [])).toEqual(done("received", round))
