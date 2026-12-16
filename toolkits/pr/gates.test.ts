@@ -124,6 +124,12 @@ describe("whether a pull request may land", () => {
     expect(shut(facts)).toEqual(["notAdr"])
     expect(whyOf(facts, "notAdr")).toBe("it has the adr label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its review-loop ask so Tend merges it")
   })
+
+  test("capitalization cannot bypass consent for the configured ADR label, and an empty setting turns it off", () => {
+    const facts = handFacts({ labels: ["ADR", "Decision"] })
+    const lands = (adrLabel: string) => gates(facts, { ...DEFAULT_RULINGS, adrLabel }).lands
+    expect([lands("adr"), lands("dEcIsIoN"), lands("decide"), lands("")]).toEqual([false, false, true, true])
+  })
 })
 
 describe("pr.merge says which holds no one's word lifts", () => {
