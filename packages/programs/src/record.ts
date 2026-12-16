@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-import { ProgramName, TOOL_KINDS, type At, type CommandKind, type Fact, type FileEdit, type Json, type WidgetPlacement } from "../../protocol/src/index"
+import { ProgramName, TOOL_KINDS, type At, type CommandKind, type Fact, type FileEdit, type Gauge, type Json, type WidgetPlacement } from "../../protocol/src/index"
 import type { Files } from "../../world/src/index"
 import { isFields, type Fields } from "./fields"
 import {
@@ -128,9 +128,18 @@ const decodeRefusal = (value: unknown): ModelRefusal | null => {
 
 const BARE_EVENTS = ["turn-started", "compacting", "compaction-failed", "turn-ended"] as const
 
+const isCountOrNull = (value: unknown): value is number | null => value === null || isCount(value)
+
+const decodeGauge = (value: unknown): Gauge | null | undefined => {
+  if (value === null) return null
+  const fields = exactly(value, ["used", "size", "percent"])
+  return fields === null || !isCountOrNull(fields.used) || !isCountOrNull(fields.size) || !isCount(fields.percent) ? undefined : { used: fields.used, size: fields.size, percent: fields.percent }
+}
+
 const decodeFact = (value: unknown): Fact | null => {
-  const fields = exactly(value, ["id", "label", "value"])
-  return fields === null || !isText(fields.id) || !isText(fields.label) || !isText(fields.value) ? null : { id: fields.id, label: fields.label, value: fields.value }
+  const fields = exactly(value, ["id", "label", "value", "gauge"])
+  const gauge = fields === null ? undefined : decodeGauge(fields.gauge)
+  return fields === null || gauge === undefined || !isText(fields.id) || !isText(fields.label) || !isText(fields.value) ? null : { id: fields.id, label: fields.label, value: fields.value, gauge }
 }
 
 const decodeFacts = (value: unknown): readonly Fact[] | null => {
@@ -189,10 +198,10 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
     return facts === null ? null : { kind: "facts", facts }
   }
   if (value.kind === "limit-warning") {
-    const fields = exactly(value, ["kind", "window", "utilization"])
+    const fields = exactly(value, ["kind", "window", "utilization", "resets"])
     const window = fields === null || !isText(fields.window) ? null : WindowName.parse(fields.window)
-    if (fields === null || window === null || window.kind === "refused" || typeof fields.utilization !== "number" || !Number.isFinite(fields.utilization)) return null
-    return { kind: "limit-warning", window: window.id, utilization: fields.utilization }
+    if (fields === null || window === null || window.kind === "refused" || typeof fields.utilization !== "number" || !Number.isFinite(fields.utilization) || !isTextOrNull(fields.resets)) return null
+    return { kind: "limit-warning", window: window.id, utilization: fields.utilization, resets: fields.resets }
   }
   if (value.kind === "context-reset") {
     const fields = exactly(value, ["kind", "summary"])

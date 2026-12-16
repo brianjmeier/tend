@@ -11,7 +11,7 @@ import { welcomed } from "../../../../packages/protocol/test-support/handshake"
 import { wireHealthPath, WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { done } from "../../../../packages/tend/src/answers"
 import { MARK_0_1_76 } from "./wire-0-1-76"
-import { PRIOR_MARKS } from "./wires"
+import { BEFORE_SWITCHES, PRIOR_MARKS } from "./wires"
 import { fixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -196,16 +196,16 @@ test("a phone that asks for this wire before it proves, or asks no health at all
 
 const cardPress = { tendy: "t-1", word: "Show", what: "Show the forecast", done: { kind: "pressed" } }
 
-test("the current phone can pick a route and press a card after its plain then versioned health exchange", async () => {
+test("the current phone, and one from before the ladder, can pick a route and press a card after its plain then versioned health exchange", async () => {
   const side = await answering(HEALTH)
   try {
     const fingerprint = await side.fingerprint()
     const device = await side.device()
-    for (const first of [true, false]) {
+    for (const [first, mark] of [[true, WIRE_MARK], [false, WIRE_MARK], [false, BEFORE_SWITCHES]] as const) {
       const client = await side.phone(fingerprint)
       expect(await healthOf(client, "/v1/health")).toEqual([200, MARK_0_1_76])
-      expect(await healthOf(client, wireHealthPath(WIRE_MARK))).toEqual([200, WIRE_MARK])
-      expect(await healthOf(client, "/v1/health")).toEqual([200, WIRE_MARK])
+      expect(await healthOf(client, wireHealthPath(mark))).toEqual([200, mark])
+      expect(await healthOf(client, "/v1/health")).toEqual([200, mark])
       const verdict = first ? await client.pair(await side.code(), device, "phone", fingerprint) : await client.prove(device, fingerprint)
       expect(verdict.kind).toBe("admitted")
       await healthOf(client, wireHealthPath(PRIOR_MARKS[0]))
@@ -226,7 +226,7 @@ test("older, silent and unknown phone connections cannot acquire the new calls a
     const fingerprint = await side.fingerprint()
     const { client: initial, device } = await paired(side)
     initial.close()
-    for (const mark of [null, "plain", MARK_0_1_76, ...PRIOR_MARKS, "aaaaaaaaaaaaa"]) {
+    for (const mark of [null, "plain", MARK_0_1_76, ...PRIOR_MARKS.filter((one) => one !== BEFORE_SWITCHES), "aaaaaaaaaaaaa"]) {
       const client = await side.phone(fingerprint)
       if (mark !== null) {
         await healthOf(client, "/v1/health")

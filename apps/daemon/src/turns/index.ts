@@ -147,7 +147,7 @@ export type Pages = {
   whole(row: number, part: WholePart, from: number): Promise<WholeRead>
 }
 
-export type Warning = { readonly window: string; readonly utilization: number }
+export type Warning = { readonly window: string; readonly utilization: number; readonly resets: At | null }
 
 export type Conversations = {
   facts(tendy: TendyId, on: Route | null): readonly Fact[]
@@ -273,7 +273,7 @@ const edgeOf = (edge: TurnEdge): TurnRow => ({ kind: "turn", edge })
 
 const OPENED = edgeOf("opened")
 
-export const ranOn = (route: Route): RunsOn => ({ program: route.program, credential: route.credential, model: route.model, effort: route.effort })
+export const ranOn = (route: Route, names: RouteNames): RunsOn => ({ program: route.program, credential: route.credential, model: route.model, modelShown: route.model === null ? null : names.model(route.program, route.model), effort: route.effort })
 
 const owedRows = async (kept: Transcript, why: HandOffWhy, names: RouteNames): Promise<readonly TurnRow[] | null> => {
   if (sinceStartOver(await kept.rows()).length === 0) return null
@@ -1042,7 +1042,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       touched()
     }
     if (event.kind === "limit-warning") {
-      owner.warning = { window: event.window, utilization: event.utilization, fresh: true }
+      owner.warning = { window: event.window, utilization: event.utilization, resets: event.resets, fresh: true }
       touched()
     }
     if (event.kind === "resumable") tell(tendy, { kind: "resumable", token: event.token })
@@ -1352,7 +1352,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     },
     carry: () => job(dispatch),
     note: (words, detail) => job(() => write([{ kind: "note", words, detail }])),
-    switched: (from, to, caveats) => job(() => write([{ kind: "switched", from: ranOn(from), to: ranOn(to), caveats }])),
+    switched: (from, to, caveats) => job(() => write([{ kind: "switched", from: ranOn(from, names()), to: ranOn(to, names()), caveats }])),
     handOffTurn: async (words) => {
       const asked = Promise.withResolvers<Written>()
       const begun = await job(async (): Promise<Written | null> => {
@@ -1609,7 +1609,7 @@ export const conversations = (
     widgets: (tendy) => owners.get(tendy)?.widgets ?? [],
     warning: (tendy) => {
       const warned = owners.get(tendy)?.warning ?? null
-      return warned === null ? null : { window: warned.window, utilization: warned.utilization }
+      return warned === null ? null : { window: warned.window, utilization: warned.utilization, resets: warned.resets }
     },
     answer: (tendy, id, answer) => of(tendy)?.answer(id, answer) ?? Promise.resolve(noLongerAsked(tendy, id)),
     open: (tendy, running, can, limits, on) => {

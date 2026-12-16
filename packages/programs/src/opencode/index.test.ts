@@ -656,7 +656,7 @@ describe("words delivered to a running OpenCode", () => {
       { kind: "text-delta", item: message, text: "You said: " },
       { kind: "item-opened", item: message, what: { kind: "message" } },
       { kind: "text-delta", item: message, text: "hello there" },
-      { kind: "facts", facts: [{ id: "context", label: "context", value: "120 / 128k (0%)" }] },
+      { kind: "facts", facts: [{ id: "context", label: "context", value: "120 / 128k (0%)", gauge: { used: 120, size: 128_000, percent: 0 } }] },
       { kind: "item-closed", item: message, outcome: { kind: "done" } },
       { kind: "usage", inputTokens: 120, outputTokens: 12 },
       { kind: "turn-ended" },

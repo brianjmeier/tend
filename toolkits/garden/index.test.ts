@@ -148,7 +148,7 @@ describe("garden.about", () => {
     const builder = g.wear("builder")
     const entry = g.roster.roster().entries.find((one) => one.id === tendyOf(builder))!
     const told = async (credential: unknown): Promise<string> => {
-      g.roster.put({ ...entry, runsOn: { program: "pi" as never, credential: credential as never, model: "wick-2", effort: "high" } })
+      g.roster.put({ ...entry, runsOn: { program: "pi" as never, credential: credential as never, model: "wick-2", modelShown: "wick-2", effort: "high" } })
       return aboutOf(await builder.call("garden.about", { word: "you" })).split("\n").find((line) => line.startsWith("You run on ") && !line.startsWith("You run on the machine"))!
     }
     expect([await told({ kind: "home", name: "seat one" }), await told({ kind: "tag", name: "team" }), await told({ kind: "own" }), await told(null)]).toEqual([

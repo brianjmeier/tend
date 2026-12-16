@@ -295,6 +295,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     knownBy: () => () => [],
     repositoriesHeld: async () => ({ kind: "held", held: [] }),
     keptPrograms: () => [{ name: program.name, kind: program.kind, shown: shownNamesOf(fakeAdapters(() => program), [fakeEntry(program, machine)])(program.name) }],
+    names: () => routeNamesOf((one) => one, () => null),
     fenced: () => null,
     proposed: () => {},
     pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),

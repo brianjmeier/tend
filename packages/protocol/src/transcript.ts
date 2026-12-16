@@ -5,6 +5,7 @@ import { AskId, ProgramName, RegionId, SayId, TendyId } from "./ids"
 import { fileFacts, type FileFacts } from "./files"
 import { mailAbout, type MailAbout } from "./comments"
 import { pressed, type Pressed } from "./view"
+import { shortModel } from "./model-names"
 
 export type Rest = { readonly kind: "kept"; readonly bytes: number } | { readonly kind: "lost"; readonly why: string }
 
@@ -14,11 +15,15 @@ export type Cut = { readonly kind: "whole" } | { readonly kind: "cut"; readonly 
 
 export const cut = union<Cut>({ whole: {}, cut: { bytes: whole, lines: whole, rest } })
 
-export type RunsOn = { readonly program: ProgramName; readonly credential: PickedCredential | null; readonly model: string | null; readonly effort: string | null }
+export type RunsOn = { readonly program: ProgramName; readonly credential: PickedCredential | null; readonly model: string | null; readonly modelShown: string | null; readonly effort: string | null }
 
 const BEFORE_CREDENTIAL: Pick<RunsOn, "credential"> = { credential: null }
 
-export const runsOn = filledSince(BEFORE_CREDENTIAL, struct<RunsOn>({ program: ProgramName, credential: nullable(pickedCredential), model: nullable(text), effort: nullable(text) }))
+const shownWhenUnsaid = (codec: Decoder<RunsOn>): Decoder<RunsOn> => ({
+  decode: (value, where, refuse) => codec.decode(isRecord(value) && !Object.hasOwn(value, "modelShown") ? { ...value, modelShown: typeof value.model === "string" ? shortModel(value.model) : null } : value, where, refuse),
+})
+
+export const runsOn = shownWhenUnsaid(filledSince(BEFORE_CREDENTIAL, struct<RunsOn>({ program: ProgramName, credential: nullable(pickedCredential), model: nullable(text), modelShown: nullable(text), effort: nullable(text) })))
 
 export type Summary = { readonly kind: "said"; readonly words: string; readonly cut: Cut } | { readonly kind: "unsaid" }
 

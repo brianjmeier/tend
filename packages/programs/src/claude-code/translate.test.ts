@@ -370,7 +370,7 @@ describe("Claude Code's facts under the box", () => {
     expect(follow(usageStart("claude-sonnet-5", RECORDED_USAGE))).toEqual([])
     expect(follow(ended({ total_cost_usd: 0.0416628, modelUsage: MODEL_USAGE }))).toEqual([
       { kind: "usage", inputTokens: 2, outputTokens: 6 },
-      { kind: "facts", facts: [{ id: "model", label: "model", value: "claude-sonnet-5" }, { id: "context", label: "context", value: "29.1k / 1m (3%)" }, { id: "cost", label: "cost", value: "$0.04" }] },
+      { kind: "facts", facts: [{ id: "model", label: "model", value: "claude-sonnet-5", gauge: null }, { id: "context", label: "context", value: "29.1k / 1m (3%)", gauge: { used: 29_097, size: 1_000_000, percent: 3 } }, { id: "cost", label: "cost", value: "$0.04", gauge: null }] },
       { kind: "turn-ended" },
     ])
   })
@@ -380,14 +380,14 @@ describe("Claude Code's facts under the box", () => {
     follow(usageStart("claude-opus-9", RECORDED_USAGE))
     follow(streamed({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { input_tokens: 4, cache_creation_input_tokens: 308, cache_read_input_tokens: 58277, output_tokens: 146 } }))
     expect(follow(ended({ total_cost_usd: 12.4, modelUsage: MODEL_USAGE })).filter((event) => event.kind === "facts")).toEqual([
-      { kind: "facts", facts: [{ id: "model", label: "model", value: "claude-opus-9" }, { id: "context", label: "context", value: "58.6k" }, { id: "cost", label: "cost", value: "$12" }] },
+      { kind: "facts", facts: [{ id: "model", label: "model", value: "claude-opus-9", gauge: null }, { id: "context", label: "context", value: "58.6k", gauge: null }, { id: "cost", label: "cost", value: "$12", gauge: null }] },
     ])
   })
 
   test("the model the last message ran on is a fact of its own, by the one short-name rule", () => {
     const follow = following(NO_SIGNS)
     follow(usageStart("claude-opus-9-20261101", RECORDED_USAGE))
-    expect(follow(ended({ total_cost_usd: 0.04, modelUsage: MODEL_USAGE })).flatMap((event) => (event.kind === "facts" ? event.facts.filter((fact) => fact.id === "model") : []))).toEqual([{ id: "model", label: "model", value: "claude-opus-9" }])
+    expect(follow(ended({ total_cost_usd: 0.04, modelUsage: MODEL_USAGE })).flatMap((event) => (event.kind === "facts" ? event.facts.filter((fact) => fact.id === "model") : []))).toEqual([{ id: "model", label: "model", value: "claude-opus-9", gauge: null }])
   })
 
   test("a turn that names no usage and no cost says no facts, and a sub-agent's usage is not the context", () => {
@@ -399,7 +399,7 @@ describe("Claude Code's facts under the box", () => {
 
 describe("Claude Code's usage limits", () => {
   test("the recorded allowed_warning is a limit not yet reached, with its window and its share used; an allowed limit or one naming no share says nothing", () => {
-    expect(following(NO_SIGNS)(WARNING)).toEqual([{ kind: "limit-warning", window: WindowName.spelled("seven_day"), utilization: 0.42 }])
+    expect(following(NO_SIGNS)(WARNING)).toEqual([{ kind: "limit-warning", window: WindowName.spelled("seven_day"), utilization: 0.42, resets: "2026-09-23T03:00:00.000Z" }])
     expect(following(NO_SIGNS)(line({ type: "rate_limit_event", rate_limit_info: { status: "allowed", resetsAt: 1790132400, rateLimitType: "seven_day" } }))).toEqual([])
     expect(following(NO_SIGNS)(line({ type: "rate_limit_event", rate_limit_info: {} }))).toEqual([])
     expect(following(NO_SIGNS)(line({ type: "rate_limit_event", rate_limit_info: { status: "allowed_warning", rateLimitType: "seven_day" } }))).toEqual([])

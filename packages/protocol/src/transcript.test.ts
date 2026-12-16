@@ -107,7 +107,7 @@ describe("a cut text", () => {
 
 describe("a start over, a switch and a compaction", () => {
   test("are rows of their own: a start over says nothing more, a switch names the route it left and the route it took and its caveats, a compaction its summary or that none was said", () => {
-    const route = (program: string, model: string | null, effort: string | null) => ({ program, credential: null, model, effort })
+    const route = (program: string, model: string | null, effort: string | null) => ({ program, credential: null, model, modelShown: model, effort })
     const rows: readonly TranscriptRow[] = [
       { kind: "startedOver" },
       { kind: "switched", from: route("pi", "deepseek-v4", "low") as never, to: route("claude-code", null, null) as never, caveats: ["pi is spent.", "claude-code gets the history with the next message."] },

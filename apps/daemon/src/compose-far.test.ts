@@ -66,7 +66,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     const home = await homeOf(pair.home)
     const far = await startOn(pair.home, home, "devbox", "yolo")
     await listedOn(pair.home, far)
-    const facts = [{ id: "context", label: "context", value: "3k / 200k (2%)" }, { id: "cost", label: "cost", value: "$0.06" }]
+    const facts = [{ id: "context", label: "context", value: "3k / 200k (2%)", gauge: null }, { id: "cost", label: "cost", value: "$0.06", gauge: null }]
     pair.far().program.play([{ kind: "tell", event: { kind: "facts", facts } }, { kind: "say", text: "counted on devbox" }])
     await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "count", id: sayOf("count"), goes: "now", files: [], pointed: [] })
     await until(() => rowsOf(pair.home, far), (seen) => seen.some((row) => row.kind === "agent"))

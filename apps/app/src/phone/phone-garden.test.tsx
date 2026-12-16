@@ -48,7 +48,7 @@ const crossedOf = (body: PageBody, revision: number): PhonePage => (body.kind ==
 
 const PROGRAM = ProgramName.spelled("claude-code")
 const HOSTING: TendyHosting = {
-  displayName: "Moss", alive: true, role: GARDENER, worktree: false, pinned: null, ladders: [], facts: [], limit: null,
+  displayName: "Moss", alive: true, role: GARDENER, worktree: false, pinned: null, ladders: [], steps: [], facts: [], limit: null,
   runsOn: null, programs: [{ name: PROGRAM, kind: "claude-code", shown: "Claude Code" }],
   can: { steer: true, compact: false }, commands: [], widgets: [], continues: false,
 }
@@ -180,7 +180,7 @@ describe("the garden through the phone's door", () => {
       "tendies.picks": () => answered({ entries: [{ ...HOSTING.programs[0]!, on: true, accounts: [], models: { listed: { models: [model], at: "2026-11-18T09:00:00.000Z" }, failed: null } }], ladders: [LadderName.spelled("default"), LadderName.spelled("other")], maps: [], banned: [] }),
       "models.recent": () => answered({ kept: "orchid" }),
       "tendies.pin": ({ on }) => {
-        if (on.kind === "route") hosting = { ...hosting, pinned: on, runsOn: on.route }
+        if (on.kind === "route") hosting = { ...hosting, pinned: on, runsOn: { ...on.route, modelShown: on.route.model === null ? null : model.name } }
         return answered({ kind: "done", done: { pinned: true } })
       },
       "tendies.unpin": () => {

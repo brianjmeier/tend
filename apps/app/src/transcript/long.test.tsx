@@ -127,8 +127,8 @@ describe("a switch of what a Tendy runs on", () => {
   test("is drawn as the old route to the new one, with each caveat on its own line", () => {
     const shown = drawnRow(3, {
       kind: "switched",
-      from: { program: ProgramName.spelled("pi"), credential: null, model: "deepseek-v4", effort: "medium" },
-      to: { program: ProgramName.spelled("claude-code"), credential: null, model: null, effort: null },
+      from: { program: ProgramName.spelled("pi"), credential: null, model: "deepseek-v4", modelShown: "deepseek-v4", effort: "medium" },
+      to: { program: ProgramName.spelled("claude-code"), credential: null, model: null, modelShown: null, effort: null },
       caveats: ["Tend moved this conversation from pi to claude-code because pi stopped answering.", "Files it had open are not reopened."],
     })
     const note = shown.container.querySelector("[data-note='switch']")!

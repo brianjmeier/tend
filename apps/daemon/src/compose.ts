@@ -463,10 +463,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
   }, scope: runtime.scope("programs"), report, key: () => unguessable(world) })
   const picked = recents(writer)
-  const routeNames = (tendy: TendyId): RouteNames => {
-    const garden = standing(tendy)
-    return routeNamesOf(shownNamesOf(adapters, programsIn(garden)), (program) => keptCatalogs.kept(garden, program))
-  }
+  const gardenNames = (garden: TendyId): RouteNames => routeNamesOf(shownNamesOf(adapters, programsIn(garden)), (program) => keptCatalogs.kept(garden, program))
+  const routeNames = (tendy: TendyId): RouteNames => gardenNames(standing(tendy))
   const exportsFolder = `${under}/board-exports`
   const handed = attached(world, `${under}/conversations`)
   const given = gives({ world, under: `${under}/conversations`, writer })
@@ -557,6 +555,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const shown = shownNamesOf(adapters, entries)
       return entries.map((entry) => ({ name: entry.name, kind: entry.kind, shown: shown(entry.name) }))
     },
+    names: gardenNames,
     fenced: () => updating.fence(),
     proposed: (tendy) => proposals.later(tendy),
     pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),

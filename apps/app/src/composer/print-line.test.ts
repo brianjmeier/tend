@@ -9,11 +9,11 @@ const NOW = "2026-11-19T10:00:00.000Z"
 const ZONE = "UTC"
 
 const PI_FACTS = [
-  { id: "context", label: "context", value: "41.2k / 1m (4%)" },
-  { id: "cost", label: "cost", value: "$0.12" },
-  { id: "cache", label: "cache", value: "40%" },
-  { id: "outputRate", label: "Pace", value: "48 tok/s" },
-  { id: "lsp", label: "lsp", value: "2 servers" },
+  { id: "context", label: "context", value: "41.2k / 1m (4%)", gauge: null },
+  { id: "cost", label: "cost", value: "$0.12", gauge: null },
+  { id: "cache", label: "cache", value: "40%", gauge: null },
+  { id: "outputRate", label: "Pace", value: "48 tok/s", gauge: null },
+  { id: "lsp", label: "lsp", value: "2 servers", gauge: null },
 ]
 
 const spent = (then: Extract<LimitShown, { kind: "spent" }>["then"], frees: string | null, reason: string | null): LimitShown => ({ kind: "spent", account: "work", limit: "five-hour window", frees, reason, then })
@@ -24,12 +24,12 @@ describe("the facts print every one of the program's chips as given", () => {
   })
 
   test("Claude Code's two facts print as one", () => {
-    expect(printLineOf([{ id: "context", label: "context", value: "12k / 200k (6%)" }, { id: "cost", label: "cost", value: "$0.04" }], null, NOW, ZONE, "free").facts).toEqual(["context 12k / 200k (6%) · cost $0.04"])
+    expect(printLineOf([{ id: "context", label: "context", value: "12k / 200k (6%)", gauge: null }, { id: "cost", label: "cost", value: "$0.04", gauge: null }], null, NOW, ZONE, "free").facts).toEqual(["context 12k / 200k (6%) · cost $0.04"])
   })
 
   test("the model a program ran on is not printed here: the route press names it", () => {
-    const model = { id: "model", label: "model", value: "claude-opus-9" }
-    expect([printLineOf([model, { id: "cost", label: "cost", value: "$0.04" }], null, NOW, ZONE, "free").facts, printLineOf([model], null, NOW, ZONE, "free")]).toEqual([["cost $0.04"], NO_PRINT_LINE])
+    const model = { id: "model", label: "model", value: "claude-opus-9", gauge: null }
+    expect([printLineOf([model, { id: "cost", label: "cost", value: "$0.04", gauge: null }], null, NOW, ZONE, "free").facts, printLineOf([model], null, NOW, ZONE, "free")]).toEqual([["cost $0.04"], NO_PRINT_LINE])
   })
 
   test("nothing said and no limit is an empty line", () => {
@@ -70,6 +70,6 @@ describe("the usage limit on the line", () => {
   })
 
   test("a warning reads its window and its share used, quietly, with no line below", () => {
-    expect(printLineOf([...PI_FACTS], { kind: "warning", window: "seven_day", utilization: 0.82 }, NOW, ZONE, "free").mark).toEqual({ kind: "warning", words: "seven-day limit 82% used" })
+    expect(printLineOf([...PI_FACTS], { kind: "warning", window: "seven_day", utilization: 0.82, resets: null }, NOW, ZONE, "free").mark).toEqual({ kind: "warning", words: "seven-day limit 82% used" })
   })
 })

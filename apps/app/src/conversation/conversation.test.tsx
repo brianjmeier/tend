@@ -53,10 +53,11 @@ const HOSTING: TendyHosting = {
   role: RoleId.spelled("builder"),
   pinned: null,
   ladders: [LadderName.spelled("us-only"), LadderName.spelled("default")],
+  steps: [],
   worktree: false,
   facts: [],
   limit: null,
-  runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
+  runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", modelShown: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
   programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code" }],
   can: { steer: false, compact: true },
   commands: [],
@@ -979,13 +980,13 @@ describe("the conversation region", () => {
   })
 
   test("the line under the box prints the facts and the usage limit the Tendy's hosting carries, read again each time the data moves, with the reset on the viewer's clock", async () => {
-    const facts = [{ id: "context", label: "context", value: "12k / 200k (6%)" }, { id: "cost", label: "cost", value: "$0.04" }]
+    const facts = [{ id: "context", label: "context", value: "12k / 200k (6%)", gauge: null }, { id: "cost", label: "cost", value: "$0.04", gauge: null }]
     const hosted: { current: TendyHosting } = { current: { ...HOSTING, facts, limit: { kind: "spent", account: "work", limit: "five-hour window", frees: "2026-11-11T13:20:00.000Z", reason: null, then: { kind: "moved", to: "codex" } } } }
     const { show } = talking({ "tendies.hosting": () => answered(hosted.current) }, MOSS, fixture(), [])
     await box()
     const line = (): string => document.querySelector("[data-print-line]")!.textContent ?? ""
     await waitFor(() => expect(line()).toBe("context 12k / 200k (6%) · cost $0.04work · five-hour window · free again at 13:20moved to codex"))
-    hosted.current = { ...HOSTING, facts: [], limit: { kind: "warning", window: "seven_day", utilization: 0.82 } }
+    hosted.current = { ...HOSTING, facts: [], limit: { kind: "warning", window: "seven_day", utilization: 0.82, resets: null } }
     show({ ...fixture() })
     await waitFor(() => expect(line()).toBe("seven-day limit 82% used"))
     hosted.current = HOSTING
@@ -998,13 +999,13 @@ describe("the conversation region", () => {
     const { client, show } = talking({ "tendies.hosting": () => answered(hosted.current) }, REED, fixture(), [])
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." })).toBeDefined()
     expect(client.calls.filter((call) => call.name === "tendies.hosting").map((call) => call.input)).toContainEqual({ tendy: REED })
-    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", modelShown: "moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
     show(fixture())
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()
-    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:null, effort: null } }
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:null, modelShown: null, effort: null } }
     show(fixture())
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · the program's own choice." })).toBeDefined()
-    hosted.current = { ...hosted.current, facts: [{ id: "model", label: "model", value: "claude-opus-9" }, { id: "cost", label: "cost", value: "$0.04" }] }
+    hosted.current = { ...hosted.current, facts: [{ id: "model", label: "model", value: "claude-opus-9", gauge: null }, { id: "cost", label: "cost", value: "$0.04", gauge: null }] }
     show(fixture())
     expect((await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (the program's own choice)." })).querySelector("[data-route-model]")?.textContent).toBe("claude-opus-9")
     hosted.current = { ...HOSTING, runsOn: null }
@@ -1017,7 +1018,7 @@ describe("the conversation region", () => {
     const { show } = talking({ "tendies.hosting": () => answered(hosted.current) }, REED, fixture(), [])
     const drawn = (press: HTMLElement): readonly (string | null)[] => [press.querySelector("[data-route-model]")?.textContent ?? null, press.querySelector("[data-route-effort]")?.textContent ?? null]
     expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." }))).toEqual(["Claude Opus 5", "high"])
-    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", modelShown: "moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
     show(fixture())
     expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." }))).toEqual(["Kimi K3", null])
   })
@@ -1063,9 +1064,9 @@ describe("the conversation region", () => {
     await waitFor(() => expect(answers.length).toBe(1))
     show(fixture())
     await waitFor(() => expect(answers.length).toBe(2))
-    await act(async () => answers[1]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }))
+    await act(async () => answers[1]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", modelShown: "moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }))
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()
-    await act(async () => answers[0]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:null, effort: null } }))
+    await act(async () => answers[0]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:null, modelShown: null, effort: null } }))
     expect(body().getByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()
   })
 
@@ -1080,7 +1081,7 @@ describe("the conversation region", () => {
     "tendies.hosting": () => answered(hosted.current),
     "tendies.picks": () => answered(PICKS),
     "tendies.pin": ({ on }) => {
-      hosted.current = { ...hosted.current, pinned: on, runsOn: on.kind === "route" ? { program: on.route.program, credential: on.route.credential, model: on.route.model, effort: on.route.effort } : hosted.current.runsOn }
+      hosted.current = { ...hosted.current, pinned: on, runsOn: on.kind === "route" ? { program: on.route.program, credential: on.route.credential, model: on.route.model, modelShown: on.route.model, effort: on.route.effort } : hosted.current.runsOn }
       return answered({ kind: "done", done: { pinned: on.kind === "ladder" ? on.ladder : on.route.program } })
     },
     "tendies.unpin": () => {
@@ -1189,7 +1190,7 @@ describe("the conversation region", () => {
   })
 
   test("following its fallbacks, the picker checks the model and the level the Tendy runs on now", async () => {
-    const onOpus: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model: "opus-x", effort: "high" } }
+    const onOpus: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model: "opus-x", modelShown: "opus-x", effort: "high" } }
     talking({ ...pinning({ current: onOpus }) }, MOSS, fixture(), [])
     fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
     const dialog = await body().findByRole("dialog", { name: /runs on$/ })
@@ -1435,7 +1436,7 @@ describe("the conversation region", () => {
 
 describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalCommand and chat-session.ts reload)", () => {
   const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
-  const ON_OPUS: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"opus-x", effort: "high" } }
+  const ON_OPUS: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"opus-x", modelShown: "opus-x", effort: "high" } }
   const PICKS: Pickable = {
     entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [OPUS, { ...OPUS, id: ModelId.spelled("plain-x"), name: "Plain X", efforts: [] }], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
     ladders: [], maps: [], banned: [],
@@ -1498,7 +1499,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
     expect(dialog.getAllByRole("option", { selected: true }).map((one) => one.textContent)).toEqual(["high"])
     expect(within(dialog.getByRole("listbox", { name: "Effort of Opus X" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["the model's own", "low", "high"])
     cleanup()
-    const plain = talking({ ...hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"plain-x", effort: null } }), "tendies.picks": () => answered(PICKS) }, REED, fixture(), [])
+    const plain = talking({ ...hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"plain-x", modelShown: "plain-x", effort: null } }), "tendies.picks": () => answered(PICKS) }, REED, fixture(), [])
     await waitFor(() => expect(body().getByRole("button", { name: "Choose the program and model. Runs on Claude Code · plain-x." })).toBeDefined())
     const field = await sentAs("/effort")
     await waitFor(() => expect(plain.notices).toEqual([{ words: "The program has not described its effort yet.", tone: "error" }]))
@@ -1570,7 +1571,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
     await waitFor(() => expect(callsOf(client.calls, "tendies.hosting")).toBeGreaterThan(0))
     await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisWaits for the turn to endTake back"))
     cleanup()
-    const steers = talking(hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), credential: null, model:null, effort: null }, programs: [{ name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi" }], can: { steer: true, compact: true } }), REED, fixture(), [], queued)
+    const steers = talking(hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), credential: null, model:null, modelShown: null, effort: null }, programs: [{ name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi" }], can: { steer: true, compact: true } }), REED, fixture(), [], queued)
     await waitFor(() => expect(callsOf(steers.client.calls, "tendies.hosting")).toBeGreaterThan(0))
     await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisWaits for the turn to endSteer nowTake back"))
   })
@@ -1822,7 +1823,7 @@ describe("the skills line at the foot of the / menu (from SessionSurface.tsx's g
       { name: "skill:gardening", description: null, kind: "tendSkill" },
       { name: "skill:tidy", description: null, kind: "ownSkill" },
     ]
-    talking(hostingScript({ ...HOSTING, runsOn: { program: PI, credential: null, model: null, effort: null }, commands }), REED, fixture(), [])
+    talking(hostingScript({ ...HOSTING, runsOn: { program: PI, credential: null, model: null, modelShown: null, effort: null }, commands }), REED, fixture(), [])
     await typed("/")
     await waitFor(() => expect(foot()).toBe("Guidance this process registered from Tend: gardening; pi's own skills: tidy — registration only, not proof a model read or followed it."))
     cleanup()
@@ -1933,7 +1934,7 @@ describe("the conversation draws each program's mark from the kinds its hosting 
     { name: ProgramName.spelled("old-claude"), kind: "claude-code", shown: "Claude Code" },
     { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" },
   ]
-  const on = (program: string) => ({ program: ProgramName.spelled(program), credential: null, model: null, effort: null })
+  const on = (program: string) => ({ program: ProgramName.spelled(program), credential: null, model: null, modelShown: null, effort: null })
   const ON_PI: TendyHosting = { ...HOSTING, runsOn: on("work-pi"), programs: KEPT }
   const BACK_ON_CLAUDE: TendyHosting = { ...HOSTING, runsOn: on("old-claude"), programs: KEPT }
   const switchMarks = async (): Promise<readonly string[]> => {

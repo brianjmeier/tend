@@ -68,9 +68,9 @@ describe("the tracer: Claude Code's stand-in says its usage and compacts", () =>
 
   test("tendies.hosting carries the model the program ran on, the context with its cached tokens against that model's window, and the cost, read again the same", () => {
     const facts = [
-      { id: "model", label: "model", value: "claude-stand-in" },
-      { id: "context", label: "context", value: "12k / 200k (6%)" },
-      { id: "cost", label: "cost", value: "$0.04" },
+      { id: "model", label: "model", value: "claude-stand-in", gauge: null },
+      { id: "context", label: "context", value: "12k / 200k (6%)", gauge: { used: 12_000, size: 200_000, percent: 6 } },
+      { id: "cost", label: "cost", value: "$0.04", gauge: null },
     ]
     expect([seen.counted.facts, seen.reread.facts, seen.counted.limit]).toEqual([facts, facts, null])
   })

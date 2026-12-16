@@ -841,6 +841,12 @@
     "ladders": [
       "second"
     ],
+    "steps": [
+      { "program": "pi", "kind": "pi", "credential": { "kind": "tag", "name": "team" }, "model": "sonnet", "modelShown": "Sonnet", "effort": "high", "state": "now", "frees": null },
+      { "program": "pi", "kind": "pi", "credential": { "kind": "home", "name": "work" }, "model": "sonnet", "modelShown": "Sonnet", "effort": "high", "state": "spent", "frees": "2026-10-30T11:20:00.000Z" },
+      { "program": "claude-code", "kind": "claude-code", "credential": { "kind": "own" }, "model": null, "modelShown": null, "effort": null, "state": "free", "frees": null },
+      { "program": "codex", "kind": "codex", "credential": { "kind": "own" }, "model": null, "modelShown": null, "effort": null, "state": "elsewhere", "frees": null }
+    ],
     "worktree": true,
     "runsOn": {
       "program": "pi",
@@ -849,6 +855,7 @@
         "name": "team"
       },
       "model": "sonnet",
+      "modelShown": "Sonnet",
       "effort": "high"
     },
     "programs": [
@@ -862,12 +869,14 @@
       {
         "id": "context",
         "label": "context",
-        "value": "41.2k / 1m (4%)"
+        "value": "41.2k / 1m (4%)",
+        "gauge": { "used": 41200, "size": 1000000, "percent": 4 }
       },
       {
         "id": "cost",
         "label": "cost",
-        "value": "$0.12"
+        "value": "$0.12",
+        "gauge": null
       }
     ],
     "limit": {

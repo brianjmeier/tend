@@ -710,7 +710,7 @@ describe("Pi's facts", () => {
     expect(first).toEqual({ type: STATS_COMMAND, id: "tend-stats-1" })
     await said(bench, { id: first.id, type: "response", command: STATS_COMMAND, success: true, data: { cost: 0.01, contextUsage: { tokens: 210, contextWindow: 100000, percent: 1 } } })
     await until(bench, "resumable")
-    expect(await nextEvent(bench)).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }] })
+    expect(await nextEvent(bench)).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)", gauge: { used: 210, size: 100_000, percent: 1 } }, { id: "cost", label: "cost", value: "$0.01", gauge: null }] })
     const { command } = await delivered(bench, prompt("go"), null)
     expect(command.id).toBe("tend-1")
     await said(bench, { type: "agent_settled", aborted: false })

@@ -68,7 +68,7 @@ describe("a hand-off is the Tendy's rows as text inside one envelope", () => {
   })
 
   test("a switch is carried as its caveats, a compaction as its summary when one was said, and neither when nothing was", () => {
-    const route = { program: PI, credential: null, model: null, effort: null }
+    const route = { program: PI, credential: null, model: null, modelShown: null, effort: null }
     const rows: readonly TurnRow[] = [
       { kind: "switched", from: route, to: route, caveats: ["Tend moved this conversation.", "It was spent."] },
       { kind: "compacted", summary: { kind: "said", words: "jam on the shelf", cut: { kind: "whole" } } },
