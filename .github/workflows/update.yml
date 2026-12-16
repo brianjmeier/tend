@@ -279,7 +279,7 @@ jobs:
             cargo-android-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-
       - run: |
           df -h "$RUNNER_TEMP"
-          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
+          bash tooling/release/transient.sh sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
           export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
@@ -357,7 +357,7 @@ jobs:
           done
           bun install --frozen-lockfile --ignore-scripts
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
+          bash tooling/release/transient.sh sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
           bash tooling/release/android-upgrade.sh rehearse-apks "$RUNNER_TEMP/old/android-old.apk" "$RUNNER_TEMP/new/android-new.apk"
 
   ios-build:
@@ -708,7 +708,7 @@ jobs:
         run: |
           [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
           echo "$DIGEST  .cache/tend/phone/android/unsigned.apk" | shasum -a 256 -c -
-      - run: sdkmanager "build-tools;35.0.0"
+      - run: bash tooling/release/transient.sh sdkmanager "build-tools;35.0.0"
       - name: Sign the bootstrap APK for the emulator only
         if: needs.plan.outputs.published == 'false'
         env:
@@ -725,7 +725,7 @@ jobs:
           PUBLISHED: ${{ needs.plan.outputs.published }}
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
+          bash tooling/release/transient.sh sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
           (cd "$RUNNER_TEMP/phone-android" && shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256")
           bash tooling/release/android-upgrade.sh signed
 

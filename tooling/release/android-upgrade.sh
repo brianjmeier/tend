@@ -97,7 +97,7 @@ elif [[ "$1" == rehearse ]]; then
   build_apk "$BASE_DIR" "$OLD_NUMBER" old
   build_apk "$PWD" "$BUILD_NUMBER" new
   if [[ "$hosted" == true ]]; then
-    sdkmanager emulator "system-images;android-35;google_apis;x86_64"
+    bash tooling/release/transient.sh sdkmanager emulator "system-images;android-35;google_apis;x86_64"
   fi
 else
   exit 2

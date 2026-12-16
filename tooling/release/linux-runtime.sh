@@ -83,7 +83,9 @@ ENTRYPOINT ["/bin/run"]
 EOF
   mounts+=(--volume /nix/store:/nix/store:ro)
 else
-  dockerfile | docker build --pull --platform "$platform" --tag "$tag" -
+  context=$(mktemp -d "${RUNNER_TEMP:?}/tend-linux-image.XXXXXXXX")
+  dockerfile > "$context/Dockerfile"
+  bash "$here/transient.sh" docker build --pull --platform "$platform" --tag "$tag" "$context"
 fi
 docker run --rm --pull never --platform "$platform" --user "$(id -u):$(id -g)" \
   --read-only --tmpfs /tmp:exec,mode=1777 --shm-size 512m \
