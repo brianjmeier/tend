@@ -405,6 +405,9 @@ const GITHUB_HOLDS = new Set(["readWhole", "approved", "changesAnswered"])
 
 const adrIn = (gates: readonly Gate[]): boolean => gates.some((one) => one.gate === "notAdr" && !one.passes)
 
+// Closing an obsolete offer clears adr. Answering Leave it clears only the ask.
+const leftAt = (loop: Loop, pull: Pull, at: string): boolean => loop.adr?.head === at && loop.adr.offered && !asksAdr(loop.asking, pull)
+
 const adrClear = (gates: readonly Gate[], blocked: readonly Blocking[], draft: boolean): boolean => adrIn(gates) && !draft && blocked.length === 0 && gates.every((one) => one.passes || one.gate === "notAdr")
 
 const adrDraft = (gates: readonly Gate[], draft: boolean): boolean => draft && adrIn(gates) && gates.every((one) => one.passes || one.gate !== "unstacked")
@@ -498,7 +501,8 @@ const landing = async (tend: Tend, head: TendyId, key: string, was: Loop, pull: 
   if (gates.kind !== "value") return gates
   if (blocked.kind !== "value") return blocked
   if (reviewers.kind !== "value") return reviewers
-  if (at.value !== facts.head) return LOOKED
+  if (at.value !== facts.head || leftAt(loop, pull, facts.head)) return LOOKED
+  if (asksAdr(loop.asking, pull) && !adrIn(gates.value)) return adrWithdrawn(tend, key, loop, pull)
   const taken = loop.assigned.kind === "taken"
   const backToDraft = facts.draft && loop.readiedAt === facts.head
   if (!taken && facts.draft && !backToDraft && leavesDraft(gates.value, blocked.value)) {
@@ -559,7 +563,7 @@ const reasonsAt = async (tend: Tend, loop: Loop, pull: Pull, facts: Facts, appro
 }
 
 const adrAfter = (loop: Loop, pull: Pull, at: string, stands: AdrStands): Adr | null => {
-  if (loop.adr?.head === at && loop.adr.offered && !asksAdr(loop.asking, pull)) return loop.adr
+  if (leftAt(loop, pull, at)) return loop.adr
   return stands === "none" ? null : { head: at, offered: false }
 }
 
@@ -737,10 +741,10 @@ const ticketsOf = async (tend: Tend, head: TendyId): Promise<ReadonlyMap<string,
 
 const approvedAtOf = (loop: Loop, pull: Pull): string | null => (loop.verdict === "approve" && loop.assigned.kind !== "taken" && pull.state === "open" ? (loop.handedIn?.head ?? null) : null)
 
-const tendedNow = async (tend: Tend, key: string, loop: Loop, tender: string): Promise<Answer> => {
-  if (loop.asking === null || loop.handedBackAt === null) return LOOKED
-  const closed = await askClosed(tend, loop.asking, tendedNowWhy(nameOf(tend, tender)))
-  return closed.kind === "refused" ? closed : written(tend, key, { ...loop, asking: null, handedBackAt: null })
+const tendedNow = async (tend: Tend, key: string, loop: Loop, pull: Pull, tender: string): Promise<Answer> => {
+  if (!asksAboutLanding(loop.asking, pull)) return LOOKED
+  const closed = await landingAskClosed(tend, loop, pull, tendedNowWhy(nameOf(tend, tender)))
+  return closed.kind === "loop" ? written(tend, key, { ...closed.loop, handedBackAt: null }) : closed
 }
 
 const settled = async (tend: Tend, key: string): Promise<Answer> => {
@@ -759,7 +763,8 @@ const settled = async (tend: Tend, key: string): Promise<Answer> => {
   if (approvedAt === null) return LOOKED
   const tender = valueOf(await tend.call("pr.tender", refOf(pull)), "tender", nullable(text))
   if (tender.kind !== "value") return tender
-  if (tender.value !== null) return tendedNow(tend, key, loop, tender.value)
+  if (tender.value !== null) return tendedNow(tend, key, loop, pull, tender.value)
+  if (leftAt(loop, pull, facts.head)) return LOOKED
   return loop.handedBackAt === facts.head && !adrPending(loop, pull, facts) ? LOOKED : handingBack(tend, key, loop, approvedAt, pull, facts)
 }
 
@@ -1081,7 +1086,7 @@ const standsOf = (roster: Roster, loop: Loop, result: Result | null, verdict: Ve
   if (handed !== null && loop.warned === handed) return { step: asking, line: REVIEWER_ENDED_LINE }
   if (loop.asking !== null && (loop.askedAt === handed || loop.handedBackAt !== null || (loop.adr?.head === handed && loop.adr.offered))) return { step: "waits on you", line: round }
   if (tendy === null && loop.handedBackAt !== null && loop.handedBackAt !== handed) return { step: "stopped", line: MOVED_LINE }
-  if (result?.kind === "handedIn" && result.head !== handed) return { step: "handed in", line: roundLine(result.round, "") }
+  if (result?.kind === "handedIn" && (handed === null || result.round > loop.round)) return { step: "handed in", line: roundLine(result.round, "") }
   if (handed !== null && loop.reviewer === null && loop.stuck?.head === handed) return { step: "stalled", line: noReviewerLine(clipped(loop.stuck.why, LINE_WORDS - 3)) }
   if (handed === null) return owed(tendy, tendy?.turns === 0 && loop.assigned.kind !== "taken" ? "assigned" : "building", "")
   if (verdict === "approve" && loop.held?.head === handed) return { step: heldActs(loop.held) && tendy !== null && tendy.owing === "nothing" && tendy.state.kind === "idle" ? "stalled" : "in review", line: githubHeldLine(loop.held) }

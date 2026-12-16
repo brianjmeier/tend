@@ -566,6 +566,8 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     await look()
     const handInLetters = g.record().mails.filter((one) => one.to === built && one.body.includes("build.handIn"))
     expect([entry(built)?.role, posted, handInLetters, await reviewedRound(built), readies()]).toEqual(["fixer", ["done", 1], [], 1, 0] as never)
+    g.roster.put({ ...entry(built)!, owing: "nothing", state: { kind: "idle" } })
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("stalled")
   })
 
   test("approved at the third round, a head pushed after counts no round: its Reviewer reads it, no ask is raised, and approved again it leaves draft once", async () => {
@@ -1488,6 +1490,38 @@ describe("the flow lands what it approved, from the head's look", () => {
     await lookedAs(loop, built, ADR_READY, 2)
     const next = loop.heads.get(built)!
     expect([declined, adrAsked(loop, next).length, openOf(loop), merges(loop)]).toEqual([[1, [], []], 1, [adrAskKey("o", "r", 1, next)], []] as never)
+  })
+
+  test("removing the ADR label cannot turn Leave it into an automatic merge or enqueue at the same head", async () => {
+    for (const queue of [false, true]) {
+      const loop = loopGarden()
+      const built = await fixerOf(loop)
+      await lookedAs(loop, built, ADR_READY, 2)
+      const at = loop.heads.get(built)!
+      doneOf(await loop.g.answer(adrAsked(loop, at)[0]!.id, "Leave it"))
+      const unlabeled = { ...LANDABLE, more: { isMergeQueueEnabled: queue } }
+      Array.from({ length: 3 }).forEach(() => loop.shows(built, unlabeled))
+      loop.g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: at }))
+      await loop.look()
+      expect([merges(loop), openOf(loop), allSent(loop.g).some(one => one.url === GRAPHQL && JSON.stringify(one.body).includes("enqueuePullRequest"))]).toEqual([[], [], false] as never)
+    }
+  })
+
+  test("a new tender withdraws a live ADR offer and a later vacancy can raise it again", async () => {
+    const loop = loopGarden()
+    const built = await fixerOf(loop)
+    const at = loop.heads.get(built)!
+    await lookedAs(loop, built, ADR_READY, 2)
+    expect(openOf(loop)).toEqual([adrAskKey("o", "r", 1, at)])
+    await loop.g.leave(built, { kind: "person" })
+    const started = await loop.lead.start({ role: "fixer", parent: actsFor(loop.lead.caller), name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const next = String(doneOf(started).started) as TendyId
+    doneOf(await loop.g.tendOf(next).call("seam.take", { owner: "o", repo: "r", number: 1 }))
+    await lookedAs(loop, built, ADR_READY, 1)
+    expect(openOf(loop)).toEqual([])
+    await loop.g.leave(next, { kind: "person" })
+    await lookedAs(loop, built, ADR_READY, 2)
+    expect([openOf(loop), adrAsked(loop, at).length, merges(loop)]).toEqual([[adrAskKey("o", "r", 1, at)], 2, []] as never)
   })
 
   test("Merge it on an ADR's ask at a head it moved from merges nothing, and the look that sees the new head closes that ask", async () => {
