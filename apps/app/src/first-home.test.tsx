@@ -55,7 +55,7 @@ const start = (script: Script, stream = [bare] as readonly ReturnType<typeof fix
     <StrictMode>
       <FirstWindow.Provider value={mode === "board" ? "board" : "main"}>
         <GardenApp client={client} clock={clock} every={manualEvery().every} opening={opening} practice={practice}
-          viewer={{ timeZone: "UTC", locale: "en-US" }} outside={NOWHERE_OUTSIDE} leaves={{ random: () => 0, still: () => true }}
+          viewer={{ timeZone: "UTC", locale: "en-US" }} outside={NOWHERE_OUTSIDE} leaves={{ random: () => 0, still: () => true }} turn={(change) => Promise.resolve(change())}
           appearance={RESTING_APPEARANCE} ids={seqIds()} scroll={fakeScroll()} visibility={fakeVisibility()} files={pickingNothing}
           reveal={revealInBrowser} alerts={NO_ALERTS} updates={null} overlay={null} screens={screens} reach={reach}
           platform="other" stashes={bubblesFolded} stored={fakeStored()} starts={memoryNotes().notes} />

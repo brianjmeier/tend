@@ -28,6 +28,7 @@ export function SceneApp({ scene, client, ports, arrivals }: { readonly arrivals
       {...ports}
       {...held}
       client={client}
+      turn={(change) => Promise.resolve(change())}
       opening={scene.opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       reveal={revealInBrowser}

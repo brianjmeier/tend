@@ -218,6 +218,7 @@ const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, s
       viewer={viewer}
       outside={bindings.outside}
       leaves={leaves}
+      turn={faceTurn}
       appearance={appearance}
       ids={ids}
       scroll={scroll}

@@ -356,7 +356,7 @@ const drawnOn = (scene: Scene, named: Named, face: Face, stashed: Map<string, st
       opening: openingInto(scene.into),
       viewer: { timeZone: "UTC", locale: "en-US" },
       outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) },
-      leaves: { random: () => 0, still: () => true },
+      leaves: { random: () => 0, still: () => true }, turn: (change: () => void) => Promise.resolve(change()),
       appearance: { chosen: () => face, face: () => face, choose: async () => null, watch: () => () => {} },
       ids: seqIds(),
       scroll: browserScroll,
