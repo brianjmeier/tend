@@ -44,7 +44,7 @@ export type Reader = { readonly kind: "gone" } | { readonly kind: "living"; read
 
 export type Posting = { readonly summary: string; readonly comments: readonly Typed[] }
 
-export type Due = { readonly kind: "post"; readonly posting: Posting } | { readonly kind: "dropped"; readonly reasons: readonly { readonly finding: string; readonly why: string }[] } | { readonly kind: "hold"; readonly why: string } | { readonly kind: "wait" }
+export type Due = { readonly kind: "start" } | { readonly kind: "post"; readonly posting: Posting } | { readonly kind: "dropped"; readonly reasons: readonly { readonly finding: string; readonly why: string }[] } | { readonly kind: "hold"; readonly why: string } | { readonly kind: "wait" }
 
 export const nextOf = (draft: Draft): number | null => {
   const at = draft.findings.findIndex((one) => one.judged === null)
@@ -74,7 +74,8 @@ export const dueOf = (draft: Draft, reader: Reader, now: number): Due => {
   if (nextOf(draft) === null) return judgedDue(draft)
   const failed = draft.checking.kind === "reading" ? failedWhy(reader) : null
   if (failed !== null) return { kind: "hold", why: failed }
-  return now - draft.checking.since > CHECKED_WITHIN_MS ? { kind: "hold", why: notJudgedWithin(CHECKED_WITHIN_MS / 60_000) } : { kind: "wait" }
+  if (now - draft.checking.since > CHECKED_WITHIN_MS) return { kind: "hold", why: notJudgedWithin(CHECKED_WITHIN_MS / 60_000) }
+  return draft.checking.kind === "starting" ? { kind: "start" } : { kind: "wait" }
 }
 
 // A held draft posts what its check did not drop: what was kept, and what was never judged, for the person to read first.

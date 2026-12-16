@@ -232,7 +232,12 @@ export const leave = (g: Garden, as: Tend, version: number, verdict: Verdict, wo
 export const drafting = async (g: Garden, as: Tend, verdict: Verdict, words: string): Promise<Answer> => {
   shownAt(g, 1, "OPEN")
   filesAt(g)
-  return leave(g, as, 1, verdict, words)
+  const answer = await leave(g, as, 1, verdict, words)
+  if (answer.kind === "done") {
+    await g.advance(CHECKED_MS)
+    await g.acted()
+  }
+  return answer
 }
 
 export const judgeAll = async (g: Garden, verdicts: readonly string[]): Promise<readonly Answer[]> => {

@@ -9,7 +9,7 @@ import { commented } from "../../../../toolkits/garden/voice"
 import draftChecker from "../../roles/draft-checker"
 import { CHECKED_MS, CHECKER_ROLE, waitsWords } from "./index"
 import { CHECKED_WITHIN_MS } from "./checking"
-import { leave, COMMENTS, drafting, FILES, KETTLE_FILES, headOf, idOf, judgeAll, KIM, lastReader, LINK, LOOKED, opened, oursAt, readerStarts, refusal, reviewerOn, REVIEWS, reviewsSent, checkedPosts, shownAt, shownAtWith } from "./fixtures"
+import { leave, COMMENTS, drafting, FILES, filesAt, KETTLE_FILES, headOf, idOf, judgeAll, KIM, lastReader, LINK, LOOKED, opened, oursAt, readerStarts, refusal, reviewerOn, REVIEWS, reviewsSent, checkedPosts, shownAt, shownAtWith } from "./fixtures"
 import { CHECK_A_FINDING } from "../../roles/draft-checker"
 import {
   allDroppedLetter,
@@ -79,6 +79,10 @@ describe("code refuses a finding off the changed lines, in the review.post that 
     expect(g.world.http.sent().filter((one) => one.url.includes("/files?")).map((one) => one.url)).toEqual([FILES, second])
     expect(getTendy(g.roster.roster(), reviewer)?.owing).toBe("nothing")
     expect(reviewsSent(g)).toEqual([])
+    expect(readerStarts(g)).toHaveLength(0)
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    expect(readerStarts(g)).toHaveLength(1)
     expect((await judgeAll(g, ["needs-change", "needs-change"])).map((one) => one.kind)).toEqual(["done", "done"])
   })
 
@@ -93,6 +97,24 @@ describe("code refuses a finding off the changed lines, in the review.post that 
 })
 
 describe("a review with findings is kept, and a checker its Reviewer starts checks each before it posts", () => {
+  test("the listener resumes a saved draft after losing the checker id and reuses the same checker", async () => {
+    const { g, as } = await ready()
+    shownAt(g, 1, "OPEN")
+    filesAt(g)
+    const asked = await leave(g, as, 1, "changes", `Fix it.\n${FINDING}`)
+    expect(asked.kind).toBe("done")
+    g.breakOnce({ keep: "reviewers" }, 0)
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    expect(readerStarts(g)).toHaveLength(1)
+    expect((await g.tendOf(lastReader(g)).call("reviewers.unread", {})).kind).toBe("refused")
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    expect(readerStarts(g)).toHaveLength(1)
+    expect((await judgeAll(g, ["needs-change"]))[0]?.kind).toBe("done")
+    expect(reviewsSent(g)).toEqual([])
+  })
+
   test("the Reviewer is told each finding is checked first; one checker starts inside its garden, telling nobody, and nothing posts yet", async () => {
     const { g, as, head: lead, reviewer } = await ready()
     const asked = await drafting(g, as, "changes", `abc1234\n${FINDING}`)

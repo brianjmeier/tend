@@ -174,8 +174,6 @@ export const CHECKED_FIRST = "Your review is kept, and each finding is checked a
 
 export const BEING_CHECKED = "your review of this head is being checked already, so nothing more was kept: it posts once each finding is checked"
 
-export const draftHeldWords = (why: string): string => `Your review is kept for the person and not posted: ${why}. Nothing more is needed from you now.`
-
 export const checkerBrief = (link: string): string => `Check each finding of a review of ${link} before it posts. Read them one at a time with \`reviewers.unread\`, and judge each with \`reviewers.judge\`.`
 
 export const NOTHING_TO_CHECK = "no review's findings are yours to check"

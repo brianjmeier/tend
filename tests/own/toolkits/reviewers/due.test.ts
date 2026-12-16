@@ -137,6 +137,8 @@ describe("a review is posted only while one is still due", () => {
     shownAtWith(g, 1, { reviewRequests: { nodes: [] } })
     filesAt(g)
     const asked = await leave(g, as, 1, "changes", "abc1234\nsrc/kettle.ts:1 boils dry.")
+    await g.advance(CHECKED_MS)
+    await g.acted()
     await judgeAll(g, ["needs-change"])
     shownAtWith(g, 1, { reviewRequests: { nodes: [] } })
     shownAtWith(g, 1, { reviewRequests: { nodes: [] } })
