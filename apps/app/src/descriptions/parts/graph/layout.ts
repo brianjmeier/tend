@@ -1029,6 +1029,8 @@ export const shapeDiagram = (input: DiagramShapeInput): ShapedDiagram => {
   return { input, shapes }
 }
 
+export const READABLE_SCALE = 0.75
+
 const finished = (input: DiagramShapeInput, room: number, { direction, components }: Shaped): LaidDiagram => {
   const packed = packComponents(components, room > 0 ? room : DEFAULT_ROOM)
   const edges = routeAllEdges(input, packed.nodes, packed.groups, direction)
@@ -1055,7 +1057,7 @@ const finished = (input: DiagramShapeInput, room: number, { direction, component
     width: withPins.width,
     height: withPins.height,
     direction,
-    scale: Math.max(0.75, metrics.scale),
+    scale: Math.max(READABLE_SCALE, metrics.scale),
     nodes,
     groups,
     edges: shiftedEdges,

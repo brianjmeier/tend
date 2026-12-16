@@ -5,7 +5,7 @@ import { useCanvasSeat } from "../../selection"
 import { zoomed } from "../conversation/camera"
 import { useSizedBy } from "../drawing"
 import { PressButton } from "../press/press"
-import type { Size } from "./layout"
+import { READABLE_SCALE, type Size } from "./layout"
 
 export const useDrawingRoom = () => {
   const seat = useCanvasSeat()
@@ -44,7 +44,7 @@ export function DrawingRoom({ room, marks, look, drawing, scale, children }: {
 }) {
   const shown = scaleOf(room, drawing, scale)
   const content = (
-    <div ref={room.measure} {...marks} data-scale={shown} className={WIDTH[room.kind]}>
+    <div ref={room.measure} {...marks} data-drawing-room="" data-scale={shown} className={WIDTH[room.kind]}>
       <div className={room.kind === "compact" ? "relative mx-auto overflow-clip" : "relative"} style={{ width: drawing.width * shown, height: drawing.height * shown }}>
         <div data-drawing-scale={shown < 1 ? shown : undefined} className="absolute left-0 top-0 origin-top-left" style={{ width: drawing.width, height: drawing.height, transform: `scale(${shown})` }}>
           {children}
@@ -53,7 +53,7 @@ export function DrawingRoom({ room, marks, look, drawing, scale, children }: {
     </div>
   )
   const framed = look === "" ? content : <div className={look}>{content}</div>
-  if (room.kind !== "compact" || shown >= 0.75) return framed
+  if (room.kind !== "compact" || shown >= READABLE_SCALE) return framed
   const target = zoomed(1 / shown)
   const enlarged = room.scale >= 0.99 * target
   const label = target < 1 / shown ? "Enlarge drawing" : "View full size"

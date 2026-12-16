@@ -580,7 +580,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     if (element === null || content === null) return
     const onCards = cardsOn(content)
     const cards = onCards.map((card) => ({ region: card.region, box: scroll.box(card.element, content) }))
-    const flowing = cards.filter((_card, index) => onCards[index]!.element.closest("[data-placed], [data-diagram-room], [data-graph-room]") === null)
+    const flowing = cards.filter((_card, index) => onCards[index]!.element.closest("[data-placed], [data-drawing-room]") === null)
     const asks = [...content.querySelectorAll<HTMLElement>("[data-ask]")].flatMap((ask) => {
       const card = ask.closest<HTMLElement>("[data-card]")
       return ask.dataset.ask === undefined || card === null ? [] : [{ region: ask.dataset.ask, box: scroll.box(card, content) }]
