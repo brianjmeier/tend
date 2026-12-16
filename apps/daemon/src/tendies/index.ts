@@ -245,6 +245,7 @@ export type Tendies = {
   resume(tendy: TendyId, by: Hand): Promise<Answer>
   carryOn(tendy: TendyId, by: Hand): Promise<Answer>
   state(tendy: TendyId): WorkState
+  executing(tendy: TendyId): boolean
   roster(): Roster
   placedOf(tendy: TendyId): Placement
   lines(): readonly TendyLine[]
@@ -762,10 +763,15 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const isLive = (read: Live | Refused): read is Live => read.kind === "live"
 
+  const roundOf = (tendy: TendyId): number | null => {
+    const part = finishingIn(writer.doc(), tendy)
+    return part === "none" ? null : part.round.n
+  }
+
   const partAtStart = (placed: Live, start: TendyStart, by: Hand): readonly (readonly [PartKey, Json])[] => {
-    if (start.tells === "starter" && by.kind === "tendy") return [finishingPart(placed.id, firstRound(by.tendy))]
+    if (start.tells === "starter" && by.kind === "tendy") return [finishingPart(placed.id, firstRound(by.tendy, roundOf(by.tendy)))]
     const parent = placed.parent === null ? null : live(placed.parent)
-    return options.owes(placed.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null) ? [finishingPart(placed.id, firstRound(null))] : []
+    return options.owes(placed.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null) ? [finishingPart(placed.id, firstRound(null, null))] : []
   }
 
   const startingHeld = (entry: Live): Worn => {
@@ -899,6 +905,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return one !== null && one.kind === "live" && unfinished(id) ? [one.name] : []
     })
     return started.length === 0 ? null : { kind: "waits", forStep: andJoined(started) }
+  }
+
+  const executing = (tendy: TendyId): boolean => {
+    const open = conversations.of(tendy)
+    return turnState(tendy).kind !== "idle" || open?.background() === "running" || open?.pace().kind === "waits"
   }
 
   const state = (tendy: TendyId): WorkState => {
@@ -2971,6 +2982,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     resume,
     carryOn,
     state,
+    executing,
     roster: rosterNow,
     placedOf: (tendy) => {
       const kept = find(tendy)

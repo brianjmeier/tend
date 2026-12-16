@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import type { Finishing } from "./finishing"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { attached } from "../attached/index"
 import { resolve } from "node:path"
@@ -712,11 +713,24 @@ describe("the roster", () => {
     const byPerson = await startBy(PERSON, "starter")
     const kept = [telling, silent, byPerson].map((tendy) => b.roster.finishing(tendy))
     await b.roster.end(telling, PERSON, "the shelf is built")
-    expect([kept, b.roster.finishing(telling)]).toEqual([[{ starter: lead, round: { n: 1, state: "open" }, told: { kind: "none" } }, "none", "none"], "none"])
+    const leadRound = b.roster.finishing(lead)
+    expect([kept, b.roster.finishing(telling)]).toEqual([[{ starter: lead, starterRound: leadRound === "none" ? null : leadRound.round.n, round: { n: 1, state: "open" }, told: { kind: "none" } }, "none", "none"], "none"])
     await b.stop()
   })
 
-  test("a Tendy whose turn ended reads waits, not idle, while its program's background work runs or a Tendy it started is still at work, and idle once neither is", async () => {
+  test("a Tendy started to tell its starter keeps the starter's round it was started in, and a record kept before that reads it as unknown", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const lead = await builderUnder(b, b.roster.root()!)
+    await b.roster.keepFinishing(lead, { starter: null, starterRound: null, round: { n: 3, state: "open" }, told: { kind: "none" } })
+    const child = startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: lead, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "starter" }, { kind: "tendy", tendy: lead }, null))
+    const kept = b.roster.finishing(child)
+    await b.roster.keepFinishing(child, { starter: lead, round: { n: 1, state: "open" }, told: { kind: "none" } } as unknown as Finishing)
+    const keptBefore = b.roster.finishing(child)
+    await b.stop()
+    expect([kept, keptBefore].map((one) => (one === "none" ? one : [one.starter, one.starterRound]))).toEqual([[lead, 3], [lead, null]])
+  })
+
+  test("a Tendy whose turn ended reads waits, not idle, while its program's background work runs or a Tendy it started is still at work, and idle once neither is; it runs only while its own background work does", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     b.fake.processes.script("/bun", { kind: "runs" })
     const lead = await unbriefedUnder(b, b.roster.root()!)
@@ -725,6 +739,7 @@ describe("the roster", () => {
     await tell("run the tests")
     while (b.roster.state(lead).kind !== "waits") await settle()
     const background = [b.roster.state(lead), b.roster.lines().find((one) => one.id === lead)!.state]
+    const runsInBackground = b.roster.executing(lead)
     b.program.play([{ kind: "tell", event: { kind: "background", work: "none" } }, { kind: "say", text: "the tests passed" }])
     await tell("are the tests done?")
     await rested(b, lead)
@@ -734,11 +749,13 @@ describe("the roster", () => {
     await b.roster.say({ tendy: child, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [], pointed: [] }, [])
     await working(b.roster, child)
     const startedOne = b.roster.state(lead)
+    const runsWhileChildWorks = b.roster.executing(lead)
     b.fake.processes.scriptArgs("/bun", [], ENDS)
     await rested(b, child)
     const after = b.roster.state(lead)
     await b.stop()
     expect([...background, startedOne, after]).toEqual([{ kind: "waits", forStep: BACKGROUND_WORK }, { kind: "waits", forStep: BACKGROUND_WORK }, { kind: "waits", forStep: childName }, { kind: "idle" }])
+    expect([runsInBackground, runsWhileChildWorks, b.roster.executing(lead)]).toEqual([true, false, false])
   })
 
   test("holds the Gardener in Home from the start, with Home's board, and no one else", async () => {
@@ -1172,7 +1189,7 @@ describe("what a Tendy holds is kept with it", () => {
     const b = await bench(fakeWorld(FAKE_START), carrying)
     const builder = await builderUnder(b, b.roster.root()!)
     const atStart = owing(b, builder)
-    await b.roster.keepFinishing(builder, { starter: null, round: { n: 1, state: "missed" }, told: { kind: "none" } })
+    await b.roster.keepFinishing(builder, { starter: null, starterRound: null, round: { n: 1, state: "missed" }, told: { kind: "none" } })
     const missed = owing(b, builder)
     await b.stop()
     expect([unowed, atStart, missed]).toEqual(["nothing", "open", "missed"])
