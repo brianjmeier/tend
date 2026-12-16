@@ -113,3 +113,24 @@ export const factWords = (facts: NoteFacts): readonly string[] => [
 export const noteFactsOf = (facts: NoteFacts, note: string): NoteFacts => ({ facts: facts.facts.filter((one) => one.note === note), cited: facts.cited.filter((one) => one.note === note) })
 
 export const ASK_FACT = "garden.ask"
+
+export type AskStanding = "open" | "answered" | "handed" | "withdrawn" | "closed" | "ended" | "dismissed" | "settled" | "cleared"
+
+const ASK_WORDS: Readonly<Record<AskStanding, string>> = {
+  open: "waits on the person",
+  answered: "answered",
+  handed: "answered",
+  withdrawn: "withdrawn",
+  closed: "closed",
+  ended: "ended with its Tendy",
+  dismissed: "dismissed",
+  settled: "settled",
+  cleared: "cleared",
+}
+
+export const askFactWords = (standing: AskStanding): string => ASK_WORDS[standing]
+
+export const resolvedNoteFacts = (facts: readonly NoteFact[], cited: readonly NoteCited[], authored: Authored, observe: (fact: NoteFact) => Observed): NoteFacts => ({
+  facts: facts.map((fact) => ({ id: fact.id, note: fact.note, label: fact.label, observed: observe(fact) })),
+  cited: cited.map((one) => ({ id: one.id, note: one.note, facts: one.facts, cited: citedOf(one, facts, authored, observe) })),
+})
