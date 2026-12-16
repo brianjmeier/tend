@@ -2,7 +2,7 @@ import { Drawer } from "@base-ui/react/drawer"
 import { Popover } from "@base-ui/react/popover"
 import { Fragment, useEffect, useId, useRef, useState, type ComponentPropsWithRef, type KeyboardEvent, type ReactNode } from "react"
 
-import { accountNamed, bannedPick, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsOnWords, type Effort, type KeptModels, type LadderName, type MapCard, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type PicksOf, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
+import { accountNamed, bannedPick, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsOnWords, type At, type Effort, type KeptModels, type LadderName, type LadderStep, type MapCard, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type PicksOf, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "./icons"
 import { kindIn, ProgramMark, shownIn } from "./program-mark"
 import { SheetHandle } from "./modal-layer"
@@ -44,6 +44,10 @@ export type PickerHost = { readonly recents: Recents; readonly askAgain: AskAgai
 
 export type TitleRow = "drawn" | "said by its press"
 
+export type Ladder = { readonly kind: "none" } | { readonly kind: "steps"; readonly steps: readonly LadderStep[]; readonly when: (at: At) => string }
+
+export const NO_LADDER: Ladder = { kind: "none" }
+
 export type RoutePickerProps = {
   readonly title: string
   readonly titleRow: TitleRow
@@ -53,6 +57,7 @@ export type RoutePickerProps = {
   readonly chosen: RouteChoice | null
   readonly now: RunsNow
   readonly ladders: LaddersOffered
+  readonly ladder: Ladder
   readonly opens: PickerOpens
   readonly host: PickerHost
   readonly onModel: ((picked: Picked) => void) | null
@@ -211,9 +216,9 @@ const followsOf = (pickable: Pickable, ladders: LaddersOffered): readonly Follow
   return [{ kind: "garden" }, ...pickable.ladders.map((ladder): Follow => ({ kind: "ladder", ladder }))]
 }
 
-const railOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice | null): readonly RailItem[] => {
+const railOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice | null, laddered: boolean): readonly RailItem[] => {
   const was = pickedOf(chosen)
-  const follows: readonly RailItem[] = followsOf(pickable, ladders).length === 0 ? [] : [{ key: FOLLOWS, label: FALLBACKS, mark: { kind: "glyph", icon: "sprout" }, chosen: chosen !== null && chosen.kind !== "picked", look: { kind: "follow" } }]
+  const follows: readonly RailItem[] = followsOf(pickable, ladders).length === 0 && !laddered ? [] : [{ key: FOLLOWS, label: FALLBACKS, mark: { kind: "glyph", icon: "sprout" }, chosen: chosen !== null && chosen.kind !== "picked", look: { kind: "follow" } }]
   const programs = pickable.entries
     .filter((entry) => entry.on)
     .map((entry): RailItem => ({ key: lookKey({ kind: "program", program: entry.name }), label: entry.shown, mark: { kind: "program", of: entry.kind }, chosen: was !== null && was.program === entry.name, look: { kind: "program", program: entry.name } }))
@@ -317,7 +322,9 @@ const startLook = (rail: readonly RailItem[], truth: Truth | null): Look | null 
 
 type Start = { readonly look: string | null; readonly row: string | null; readonly level: string | null; readonly column: Column }
 
-const startOf = (rail: readonly RailItem[], truth: Truth | null, opens: PickerOpens): Start => {
+const startOf = (rail: readonly RailItem[], truth: Truth | null, opens: PickerOpens, rungs: readonly LadderItem[]): Start => {
+  const running = rungs.find((one) => one.kind === "step" && one.mark === "now")
+  if (opens.kind === "route" && running !== undefined) return { look: FOLLOWS, row: running.key, level: null, column: "list" }
   if (opens.kind === "effort") {
     const path: Path = { program: opens.program, credential: truth !== null && truth.path.program === opens.program ? truth.path.credential : OWN_SIGN_IN }
     return { look: lookKey({ kind: "program", program: opens.program }), row: rowKey(path, opens.model), level: levelKey(opens.effort), column: "levels" }
@@ -437,6 +444,69 @@ function CardChain({ row, pickable }: { readonly row: FollowRow; readonly pickab
   )
 }
 
+type RungMark = "now" | "spent" | "next" | "later" | "elsewhere"
+
+type LadderItem =
+  | { readonly kind: "step"; readonly key: string; readonly step: LadderStep; readonly place: number; readonly mark: RungMark; readonly back: string | null }
+  | { readonly kind: "another"; readonly key: string }
+  | { readonly kind: "edit"; readonly key: string }
+
+const ANOTHER = "Another model or effort…"
+
+const EDIT_FALLBACKS = "Edit these fallbacks"
+
+const marksOf = (steps: readonly LadderStep[]): readonly RungMark[] => {
+  const here = steps.findIndex((step) => step.state === "now")
+  const next = steps.findIndex((step, at) => at > here && step.state === "free")
+  return steps.map((step, at) => {
+    if (step.state === "now" || step.state === "spent" || step.state === "elsewhere") return step.state
+    return at === next ? "next" : "later"
+  })
+}
+
+const rungsOf = (ladder: Ladder, editable: boolean): readonly LadderItem[] => {
+  if (ladder.kind === "none" || ladder.steps.length === 0) return []
+  const marks = marksOf(ladder.steps)
+  const steps = ladder.steps.map((step, at): LadderItem => ({ kind: "step", key: `rung-${at}`, step, place: at + 1, mark: marks[at]!, back: step.frees === null ? null : ladder.when(step.frees) }))
+  return [...steps, { kind: "another", key: "another" }, ...(editable ? [{ kind: "edit", key: "edit" } as const] : [])]
+}
+
+const pressable = (item: LadderItem): boolean => item.kind !== "step" || (item.mark !== "spent" && item.mark !== "elsewhere")
+
+const stepModel = (step: LadderStep): string => (step.model === null ? PROGRAMS_OWN_CHOICE : (step.modelShown ?? step.model))
+
+const stepWords = (step: LadderStep, shown: string): string => [shown, stepModel(step), ...(step.effort === null ? [] : [step.effort]), standsOnWords(step.credential)].join(" · ")
+
+const rungWords = (item: Extract<LadderItem, { readonly kind: "step" }>, shown: string): string => {
+  const words = stepWords(item.step, shown)
+  if (item.mark === "now") return `${words}. Runs now.`
+  if (item.mark === "spent") return `${words}. Spent${item.back === null ? "" : `; free again at ${item.back}`}.`
+  if (item.mark === "elsewhere") return `${words}. Runs on another machine.`
+  return `Switch to ${words}`
+}
+
+const RUNG: Readonly<Record<RungMark, string>> = {
+  now: "bg-accent text-accent-foreground",
+  spent: "border border-line-strong bg-surface text-faint",
+  next: "border border-accent/60 bg-surface text-accent-text",
+  later: "border border-line-strong bg-surface text-faint",
+  elsewhere: "border border-line-strong bg-surface text-faint",
+}
+
+function RungSaid({ mark, back }: { readonly mark: RungMark; readonly back: string | null }) {
+  if (mark === "now") {
+    return (
+      <span className="flex items-center gap-1 text-accent-text">
+        runs now
+        <Icon name="check" size={12} />
+      </span>
+    )
+  }
+  if (mark === "spent") return <span className="text-faint">spent{back === null ? "" : " · back "}{back === null ? null : <span className="font-mono text-fact">{back}</span>}</span>
+  if (mark === "next") return <span className="text-faint">if this one is spent</span>
+  return mark === "elsewhere" ? <span className="text-faint">on another machine</span> : null
+}
+
 const RETURNED_BY_THE_DROPDOWN = (): boolean => false
 
 export function PickerPress({ kind, icon, children, ...given }: { readonly kind: PressKind; readonly icon: IconName; readonly children: ReactNode } & Omit<ComponentPropsWithRef<"button">, "children" | "className">) {
@@ -478,14 +548,15 @@ const onARowsEdge = (list: HTMLElement, ticked: HTMLElement): void => {
   if (ticked.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom) list.scrollTop = was
 }
 
-function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, onClose, settled, sheet }: Omit<RoutePickerProps, "from" | "open" | "onOpenChange"> & { readonly onClose: () => void; readonly settled: boolean; readonly sheet: boolean }) {
+function Picker({ title, titleRow, picks: given, chosen, now, ladders, ladder, opens, host, onModel, onChoose, onSettings, onClose, settled, sheet }: Omit<RoutePickerProps, "from" | "open" | "onOpenChange"> & { readonly onClose: () => void; readonly settled: boolean; readonly sheet: boolean }) {
   const [answers, setAnswers] = useState<ReadonlyMap<ProgramName, Answered>>(new Map())
   const [asking, setAsking] = useState<ReadonlySet<ProgramName>>(new Set())
   const picks = withAnswers(given, answers)
   const pickable = picks.kind === "read" ? picks.pickable : null
-  const rail = pickable === null ? [] : railOf(pickable, ladders, chosen)
+  const rungs = rungsOf(ladder, onSettings !== null)
+  const rail = pickable === null ? [] : railOf(pickable, ladders, chosen, rungs.length > 0)
   const truth = truthOf(pickedOf(chosen), now)
-  const [start] = useState(() => startOf(rail, truth, opens))
+  const [start] = useState(() => startOf(rail, truth, opens, rungs))
   const [begun, setBegun] = useState(pickable !== null)
   const [lookAt, setLook] = useState<string | null>(start.look)
   const [rowAt, setRow] = useState<string | null>(start.row)
@@ -493,7 +564,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
   const [column, setColumn] = useState<Column>(start.column)
   const [query, setQuery] = useState("")
   if (!begun && pickable !== null) {
-    const late = startOf(rail, truth, opens)
+    const late = startOf(rail, truth, opens, rungs)
     setBegun(true)
     setLook(late.look)
     setRow(late.row)
@@ -518,15 +589,20 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
   const entry = pickable !== null && look !== null && look.kind === "program" ? (pickable.entries.find((one) => one.name === look.program) ?? null) : null
   const sections = sectionsOf(pickable, entry, { query, recent, truth, banned: pickable === null ? [] : pickable.banned })
   const rows = sections.flatMap((section) => section.rows)
-  const follows = following && pickable !== null ? followRowsOf(pickable, ladders, chosen, now) : []
+  const laddered = following && rungs.length > 0
+  const allFollows = following && pickable !== null ? followRowsOf(pickable, ladders, chosen, now) : []
+  const follows = laddered && pickable !== null && pickable.ladders.length < 2 && pickedOf(chosen) === null ? [] : allFollows
   const followable = follows.filter(isFollowable)
   const followRow = followable.find((one) => one.key === rowAt) ?? followable.find((one) => one.chosen) ?? null
+  const reachable: readonly { readonly key: string }[] = laddered ? [...rungs.filter(pressable), ...followable] : followable
+  const rungAt = laddered ? (rungs.find((one) => one.key === rowAt && pressable(one)) ?? null) : null
+  const followAt = laddered ? (followable.find((one) => one.key === rowAt) ?? null) : followRow
   const row = rows.find((one) => one.key === rowAt) ?? rows.find((one) => one.chosen) ?? (searching ? (rows[0] ?? null) : null)
   const levels = levelsOf(row, truth)
   const levelled = rows.some((one) => one.offer !== null && one.offer.efforts.length > 0)
   const shownColumn = levels.length === 0 && column === "levels" ? "list" : column
   const active = searching && shownColumn === "rail" ? "list" : shownColumn
-  const listed = following ? (followRow?.key ?? null) : (row?.key ?? null)
+  const listed = following ? (rungAt?.key ?? followAt?.key ?? null) : (row?.key ?? null)
   const underKey = underOf(active, item, listed, levels[at(levels, levelAt)] ?? null)
   const optionId = (key: string): string => `${ids}-${active}-${key}`
   const underId = underKey === null ? null : optionId(underKey)
@@ -593,6 +669,26 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
     if (row === null || row.offer === null) return
     choose({ kind: "picked", picked: { ...row.path, model: row.offer.id, effort: level.effort } })
   }
+  const anotherModel = (): void => {
+    settle()
+    const program = truth?.path.program ?? null
+    const into = rail.find((one) => one.look.kind === "program" && one.look.program === program) ?? rail.find((one) => one.look.kind === "program") ?? null
+    if (into === null) return
+    setLook(into.key)
+    setRow(truth === null || into.look.kind !== "program" || truth.path.program !== into.look.program ? null : rowKey(truth.path, truth.model))
+    setColumn(truth === null ? "rail" : "list")
+  }
+  const pressRung = (item: LadderItem): void => {
+    if (item.kind === "another") return anotherModel()
+    if (item.kind === "edit") return onSettings?.()
+    if (!pressable(item)) return
+    if (item.mark === "now") return onClose()
+    choose({ kind: "picked", picked: { program: item.step.program, credential: item.step.credential, model: item.step.model, effort: item.step.effort } })
+  }
+  const pointRung = (item: LadderItem, event: PointedAt): void =>
+    pointed(event, () => {
+      if (pressable(item)) showRow(item.key)
+    })
   const pressFollow = (next: FollowRow): void => {
     if (next.follow === null) return
     if (next.chosen) return onClose()
@@ -632,12 +728,13 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
     settle()
   }
   const intoList = (): void => {
-    setRow(following ? (followRow?.key ?? followable[0]?.key ?? null) : (row?.key ?? rows[0]?.key ?? null))
+    setRow(following ? (rungAt?.key ?? followAt?.key ?? reachable[0]?.key ?? null) : (row?.key ?? rows[0]?.key ?? null))
     setColumn("list")
   }
   const enter = (): void => {
     if (active === "levels") return pressLevel(levels[at(levels, levelAt)]!)
-    if (active === "list" && following && followRow !== null) return pressFollow(followRow)
+    if (active === "list" && rungAt !== null) return pressRung(rungAt)
+    if (active === "list" && following && followAt !== null) return pressFollow(followAt)
     if (active === "list" && row !== null) return pressRow(row)
     if (look !== null) intoList()
   }
@@ -656,7 +753,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
       return next === undefined ? undefined : lookInto(next)
     }
     if (active === "list") {
-      const next = following ? stepped(followable, followRow?.key ?? null, key) : stepped(rows, row?.key ?? null, key)
+      const next = following ? stepped(reachable, rungAt?.key ?? followAt?.key ?? null, key) : stepped(rows, row?.key ?? null, key)
       if (next !== null) setRow(next)
       return setColumn("list")
     }
@@ -686,7 +783,76 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
   }
   const held = heldOf(now)
   const listName = following ? FALLBACKS : listNameOf(searching, entry)
-  const drawsList = following ? follows.length > 0 : listName !== "" && !(searching && rows.length === 0)
+  const drawsList = following ? follows.length > 0 || laddered : listName !== "" && !(searching && rows.length === 0)
+  const shownOf = (program: ProgramName): string => (pickable === null ? String(program) : shownIn(pickable.entries, program))
+  const ladderName = pickable === null ? null : followedMap(pickable.ladders, chosen)
+  const drawRung = (item: LadderItem) => {
+    const cursor = cursorOn("list", item.key)
+    if (item.kind !== "step") {
+      const words = item.kind === "another" ? ANOTHER : EDIT_FALLBACKS
+      return (
+        <div
+          key={item.key}
+          role="option"
+          id={optionId(item.key)}
+          aria-label={words}
+          aria-selected={active === "list" && item.key === underKey}
+          data-ladder-action={item.kind}
+          className={cx(OPTION, "min-h-8 px-[10px] py-1 text-ui", fill(cursor))}
+          onMouseEnter={(event) => pointRung(item, event)}
+          onMouseMove={(event) => pointRung(item, event)}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => pressRung(item)}
+        >
+          <span className="flex text-faint">
+            <Icon name={item.kind === "another" ? "search" : "settings"} size={13} />
+          </span>
+          <span className="min-w-0 flex-1">{words}</span>
+        </div>
+      )
+    }
+    const shown = shownOf(item.step.program)
+    const words = rungWords(item, shown)
+    const quiet = item.mark === "spent" || item.mark === "elsewhere"
+    const last = !rungs.some((one, at) => one.kind === "step" && at > rungs.indexOf(item))
+    return (
+      <div
+        key={item.key}
+        role="option"
+        id={optionId(item.key)}
+        aria-label={words}
+        aria-selected={active === "list" && item.key === underKey}
+        aria-disabled={quiet ? true : undefined}
+        data-chosen={item.mark === "now" ? "" : undefined}
+        data-rung={item.mark}
+        className={cx(OPTION, "relative min-h-12 items-start gap-3 px-[10px] py-[7px]", quiet && "cursor-default", fill(cursor))}
+        onMouseEnter={(event) => pointRung(item, event)}
+        onMouseMove={(event) => pointRung(item, event)}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => pressRung(item)}
+      >
+        <span className="relative flex w-4 flex-none justify-center self-stretch">
+          {last ? null : <span aria-hidden="true" className="absolute left-1/2 top-[22px] -bottom-[16px] w-px -translate-x-1/2 bg-line-strong" />}
+          <span aria-hidden="true" className={cx("relative mt-[2px] flex size-4 items-center justify-center rounded-full font-mono text-[9px] leading-none", RUNG[item.mark])}>
+            {item.mark === "spent" ? <Icon name="clock" size={9} /> : item.place}
+          </span>
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className={cx("flex min-w-0 items-center gap-[6px] text-ui", quiet ? "text-muted" : "text-ink")}>
+            <span title={shown} className={cx("flex flex-none", quiet ? "text-faint" : "text-ink")}>
+              <ProgramMark kind={item.step.kind} size={12} />
+            </span>
+            <span className={cx("min-w-0 truncate", quiet ? "" : "font-medium")}>{stepModel(item.step)}</span>
+            {item.step.effort === null ? null : <span className="whitespace-nowrap text-meta text-faint">{item.step.effort}</span>}
+          </span>
+          <span className="font-mono text-fact text-faint">{standsOnWords(item.step.credential)}</span>
+        </span>
+        <span className="flex flex-none items-center gap-1 pt-[2px] text-meta">
+          <RungSaid mark={item.mark} back={item.back} />
+        </span>
+      </div>
+    )
+  }
   const cursorOn = (where: Column, key: string): boolean => active === where && key === underKey
   const drawRow = (one: ListRow) => (
     <div
@@ -831,7 +997,19 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
               {searching && rows.length === 0 ? <NoteLine note={{ words: NO_MATCH, tone: "plain" }} /> : null}
               {drawsList ? (
                 <div role="listbox" aria-label={listName} aria-activedescendant={active === "list" && underId !== null ? underId : undefined} className={cx("flex flex-col", following && "gap-[2px]")}>
-                  {following ? follows.map(drawFollow) : sections.map((section, place) => {
+                  {laddered ? (
+                    <>
+                      <div className="flex items-baseline justify-between px-[10px] pb-1 pt-1.5">
+                        <span className="text-eyebrow uppercase text-faint">{ladderName === null ? FALLBACKS : `${ladderName} fallbacks`}</span>
+                        <span className="text-meta text-faint">tried in order</span>
+                      </div>
+                      {rungs.filter((one) => one.kind === "step").map(drawRung)}
+                      <div aria-hidden="true" className="mx-[6px] my-1 h-px bg-line" />
+                      {rungs.filter((one) => one.kind !== "step").map(drawRung)}
+                      {follows.length === 0 ? null : <div aria-hidden="true" className="mx-[6px] my-1 h-px bg-line" />}
+                      {follows.map(drawFollow)}
+                    </>
+                  ) : following ? follows.map(drawFollow) : sections.map((section, place) => {
                     const drawn = section.rows.map(drawRow)
                     if (section.program === null && section.account === null) return <Fragment key={section.key}>{drawn}</Fragment>
                     return (

@@ -10,7 +10,7 @@ import { Press, pressClass, TYPED } from "../kit/primitives"
 import { kindIn, listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
 import type { Notice } from "../kit/refusal"
 import { fromOpener, fromPress, type DropdownFrom } from "../kit/dropdown"
-import { BANNED_FOR_TENDIES, entriesOf, NOT_STARTED, OPENS_ON_ROUTE, PickerPress, RoutePicker, type PickerHost, type Picks } from "../kit/route-picker"
+import { BANNED_FOR_TENDIES, entriesOf, NO_LADDER, NOT_STARTED, OPENS_ON_ROUTE, PickerPress, RoutePicker, type PickerHost, type Picks } from "../kit/route-picker"
 import { Segmented } from "../kit/segmented"
 import { SourceChip, type Mark } from "../kit/source-mark"
 import {
@@ -255,6 +255,7 @@ function ModelPicker({ title, from, open, onOpenChange, seen, picker, onModel, o
       picks={seen.picks}
       chosen={null}
       ladders="none"
+      ladder={NO_LADDER}
       opens={OPENS_ON_ROUTE}
       host={picker}
       now={NOT_STARTED}

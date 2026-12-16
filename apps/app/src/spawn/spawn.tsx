@@ -9,7 +9,7 @@ import type { DraftPlace } from "../shell/garden-draft"
 import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal"
 import { COMPOSER_BOX, FOCUS_RING, LABELLED_PRESS, Press, pressClass } from "../kit/primitives"
 import { fromPress } from "../kit/dropdown"
-import { ChosenRoute, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
+import { ChosenRoute, NO_LADDER, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
 import { kindIn } from "../kit/program-mark"
 import { FolderPicker, type FoldersOn } from "../kit/folder-picker"
 import { useRoutePicks, type ReadPicks } from "./use-route-picks"
@@ -235,6 +235,7 @@ export function SpawnComposer({
                         picks={picks}
                         chosen={choice}
                         ladders="garden"
+                        ladder={NO_LADDER}
                         opens={OPENS_ON_ROUTE}
                         host={host}
                         now={NOT_STARTED}

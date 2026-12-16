@@ -9,7 +9,7 @@ import { pageToldRefusal } from "./page-contract"
 import { filter, boardFilter } from "./filters"
 import { cardPlace, decodeEdit, type CardPlace } from "./garden-board"
 import type { BoardEdit } from "./garden-template"
-import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId, ToolkitId } from "./ids"
+import { AskId, CheckId, Effort, LadderName, ModelId, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId, ToolkitId } from "./ids"
 import { gardenPress } from "./described"
 import { WHY_AT_MOST, type After } from "./garden-tree"
 import { SNOOZE_SAYS, snoozing } from "./snooze"
@@ -112,9 +112,9 @@ export type StepState = (typeof STEP_STATES)[number]
 export type LadderStep = {
   readonly program: ProgramName
   readonly credential: PickedCredential
-  readonly model: string | null
+  readonly model: ModelId | null
   readonly modelShown: string | null
-  readonly effort: string | null
+  readonly effort: Effort | null
   readonly state: StepState
   readonly frees: At | null
 }
@@ -122,9 +122,9 @@ export type LadderStep = {
 export const ladderStep = struct<LadderStep>({
   program: ProgramName,
   credential: pickedCredential,
-  model: nullable(text),
+  model: nullable(ModelId),
   modelShown: nullable(text),
-  effort: nullable(text),
+  effort: nullable(Effort),
   state: words(STEP_STATES),
   frees: nullable(at),
 })

@@ -70,7 +70,7 @@ import { usePlaces } from "../comments/aim"
 import { useCardsBeside } from "../transcript/cards"
 import { ANSWER_FIRST, noted, notesIntoDraft, HeldNotes, withoutNote } from "./notes"
 import { FYI_WAITS_FOR, type Caption } from "../transcript/turns"
-import type { ViewerClock } from "../transcript/turn-time"
+import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { lastRead, useHosting, type Hosting } from "./hosting"
 import { useReach } from "../kit/offered"
 import { commandOffered, type Offered } from "../../../../packages/view/src/offered"
@@ -992,6 +992,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                     chosen={chosenOf(hosting)}
                     now={runsNowOf(runsOn, route, heldWords(hosting, now, viewer.timeZone))}
                     ladders="each"
+                    ladder={{ kind: "steps", steps: read?.steps ?? [], when: (at) => instantWords(Date.parse(at), now, viewer) }}
                     opens={opens}
                     host={pickerHostOf(client.call)}
                     onModel={null}
