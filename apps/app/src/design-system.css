@@ -407,8 +407,8 @@
   --color-surface: #ffffff;
   --color-card: #ffffff;
   --color-ink: #12271f;
-  --color-muted: #4a5e54;
-  --color-faint: #506359;
+  --color-muted: #40544b;
+  --color-faint: #5a6d63;
   --color-scan-paper: #ffffff;
   --color-scan-ink: #000000;
   --color-turn: #edf3ef;
@@ -681,8 +681,8 @@
   --color-surface: #1b2822;
   --color-card: #1b2822;
   --color-ink: #edf6ef;
-  --color-muted: #b6c7bd;
-  --color-faint: #a4b7ad;
+  --color-muted: #bcccc2;
+  --color-faint: #9eb2a8;
   --color-turn: #25372e;
   --color-line: #304139;
   --color-line-strong: #485f52;
