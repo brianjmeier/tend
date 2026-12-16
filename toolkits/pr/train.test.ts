@@ -531,6 +531,31 @@ describe("one wait between two pull requests can have several reasons", () => {
     expect([await blocksOf(g, fern, B), (await trainOf(fern)).edges.length]).toEqual([["#1"], 1])
   })
 
+  const blockedAndDrawn = async (blockFirst: boolean): Promise<{ readonly g: Garden; readonly fern: Tend }> => {
+    const { g, fern } = await twoOn()
+    if (blockFirst) doneOf(await blockB(g, fern))
+    doneOf(await after(g, fern, 1, 2))
+    if (!blockFirst) doneOf(await blockB(g, fern))
+    return { g, fern }
+  }
+
+  test("Fern's own pr.block and Fern's own arrow on the same wait are two reasons, in either order: taking the arrow off leaves the block, and lifting the block leaves the arrow", async () => {
+    for (const blockFirst of [true, false]) {
+      const unedging = await blockedAndDrawn(blockFirst)
+      doneOf(await unedge(unedging.g, unedging.fern, 1, 2))
+      const unblocking = await blockedAndDrawn(blockFirst)
+      stands(unblocking.g, 1, false)
+      doneOf(await unblockB(unblocking.g, unblocking.fern))
+      expect([
+        [await blocksOf(unedging.g, unedging.fern, B), (await trainOf(unedging.fern)).edges.length],
+        [await blocksOf(unblocking.g, unblocking.fern, B), (await trainOf(unblocking.fern)).edges.length],
+      ]).toEqual([
+        [["#1"], 0],
+        [["#1"], 1],
+      ])
+    }
+  })
+
   test("a wait the train alone drew goes with its edge", async () => {
     const { g, fern } = await twoOn()
     doneOf(await after(g, fern, 1, 2))
