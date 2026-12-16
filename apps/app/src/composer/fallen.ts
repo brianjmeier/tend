@@ -9,7 +9,7 @@ const whenOf = (at: At | null, now: number, clock: ViewerClock): string | null =
 const waitingOf = (steps: readonly LadderStep[], now: number, clock: ViewerClock, shown: Shown): Waiting | null => {
   const here = steps.findIndex((step) => step.state === "now")
   const spent = here <= 0 ? null : (steps.slice(0, here).find((step) => step.state === "spent") ?? null)
-  return spent === null ? null : { kind: spent.kind, program: shown.name(spent.program), back: whenOf(spent.frees, now, clock) }
+  return spent === null ? null : { kind: shown.kind(spent.program), program: shown.name(spent.program), back: whenOf(spent.frees, now, clock) }
 }
 
 type Frees = { readonly program: ProgramName; readonly at: At }

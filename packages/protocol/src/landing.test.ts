@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
 import { ModelId, ProgramName } from "./ids"
-import { landing, modelChoiceWords, PROGRAMS_OWN_CHOICE, untilWords, USAGE_LIMIT_DETAIL, usageLimitNote, usageLimitWords, type Landing } from "./landing"
+import { landing, modelChoiceWords, PROGRAMS_OWN_CHOICE, untilWords, USAGE_LIMIT_DETAIL, usageLimitNote, type Landing, type UsageLimitNote } from "./landing"
 
 const choice = (program: string, model: string | null) => ({ program: ProgramName.spelled(program), model: model === null ? null : ModelId.spelled(model) })
 const NOW = "2026-10-28T13:00:00Z"
@@ -46,11 +46,9 @@ describe("where a model choice landed", () => {
 })
 
 describe("a usage limit's note", () => {
-  test("A usage limit's note names the account, the provider's reason and what Tend did, on the person's clock", () => {
+  test("A usage limit's note names the account, the provider's reason and what Tend did", () => {
     expect(USAGE_LIMIT_DETAIL).toBe("usageLimit")
-    const held = decodeWith(usageLimitNote, { account: "work", limit: "five-hour usage limit", reason: "You've hit your limit", then: { kind: "held", until: { kind: "at", at: "2026-10-28T14:10:00Z" } } })
-    if (held.kind === "refused") throw new Error(held.why)
-    expect(usageLimitWords(held.value, NOW, LA)).toBe("work hit its five-hour usage limit (You've hit your limit); held, free again at 07:10.")
-    expect(usageLimitWords({ account: "work", limit: "spend limit", reason: null, then: { kind: "moved", to: "pi on second" } }, NOW, LA)).toBe("work hit its spend limit; moved to pi on second.")
+    const note: UsageLimitNote = { account: "work", limit: "five-hour usage limit", reason: "You've hit your limit", then: { kind: "held", until: { kind: "at", at: "2026-10-28T14:10:00Z" } } }
+    expect(decodeWith(usageLimitNote, note)).toEqual({ kind: "decoded", value: note })
   })
 })

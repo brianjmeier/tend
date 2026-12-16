@@ -60,10 +60,3 @@ export type UsageLimitNote = { readonly account: string; readonly limit: string;
 export const usageLimitNote = struct<UsageLimitNote>({ account: text, limit: text, reason: nullable(text), then: limitThen })
 
 export const USAGE_LIMIT_DETAIL = "usageLimit"
-
-export const limitThenWords = (then: LimitThen, now: At, zone: string): string => (then.kind === "moved" ? `moved to ${then.to}` : `held, ${untilWords(then.until, now, zone)}`)
-
-export const usageLimitWords = (note: UsageLimitNote, now: At, zone: string): string => {
-  const reason = note.reason === null ? "" : ` (${note.reason})`
-  return `${note.account} hit its ${note.limit}${reason}; ${limitThenWords(note.then, now, zone)}.`
-}

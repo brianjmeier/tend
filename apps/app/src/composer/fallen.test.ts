@@ -7,7 +7,7 @@ const NOW = Date.parse("2026-12-16T12:00:00.000Z")
 const CLOCK = { timeZone: "UTC", locale: "en-GB" }
 const SHOWN: Shown = { name: (program) => ({ "claude-code": "Claude Code", pi: "Pi", opencode: "OpenCode" })[String(program)] ?? String(program), kind: (program) => String(program) }
 
-const step = (program: string, state: LadderStep["state"], frees: string | null): LadderStep => ({ program: ProgramName.spelled(program), kind: program, credential: { kind: "own" }, model: null, modelShown: null, effort: null, state, frees })
+const step = (program: string, state: LadderStep["state"], frees: string | null): LadderStep => ({ program: ProgramName.spelled(program), credential: { kind: "own" }, model: null, modelShown: null, effort: null, state, frees })
 
 const held = (frees: string | null): LimitShown => ({ kind: "spent", account: "deepseek-shared", limit: "five_hour", frees, reason: null, then: { kind: "held", until: { kind: "checking" } } })
 

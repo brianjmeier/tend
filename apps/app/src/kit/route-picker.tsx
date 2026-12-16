@@ -44,7 +44,7 @@ export type PickerHost = { readonly recents: Recents; readonly askAgain: AskAgai
 
 export type TitleRow = "drawn" | "said by its press"
 
-export type Ladder = { readonly kind: "none" } | { readonly kind: "steps"; readonly steps: readonly LadderStep[]; readonly when: (at: At) => string }
+export type Ladder = { readonly kind: "none" } | { readonly kind: "steps"; readonly steps: readonly LadderStep[]; readonly when: (at: At) => string; readonly kindOf: (program: ProgramName) => string | null }
 
 export const NO_LADDER: Ladder = { kind: "none" }
 
@@ -447,7 +447,7 @@ function CardChain({ row, pickable }: { readonly row: FollowRow; readonly pickab
 type RungMark = "now" | "spent" | "next" | "later" | "elsewhere"
 
 type LadderItem =
-  | { readonly kind: "step"; readonly key: string; readonly step: LadderStep; readonly place: number; readonly mark: RungMark; readonly back: string | null }
+  | { readonly kind: "step"; readonly key: string; readonly step: LadderStep; readonly programKind: string | null; readonly place: number; readonly mark: RungMark; readonly back: string | null }
   | { readonly kind: "another"; readonly key: string }
   | { readonly kind: "edit"; readonly key: string }
 
@@ -467,7 +467,7 @@ const marksOf = (steps: readonly LadderStep[]): readonly RungMark[] => {
 const rungsOf = (ladder: Ladder, editable: boolean): readonly LadderItem[] => {
   if (ladder.kind === "none" || ladder.steps.length === 0) return []
   const marks = marksOf(ladder.steps)
-  const steps = ladder.steps.map((step, at): LadderItem => ({ kind: "step", key: `rung-${at}`, step, place: at + 1, mark: marks[at]!, back: step.frees === null ? null : ladder.when(step.frees) }))
+  const steps = ladder.steps.map((step, at): LadderItem => ({ kind: "step", key: `rung-${at}`, step, programKind: ladder.kindOf(step.program), place: at + 1, mark: marks[at]!, back: step.frees === null ? null : ladder.when(step.frees) }))
   return [...steps, { kind: "another", key: "another" }, ...(editable ? [{ kind: "edit", key: "edit" } as const] : [])]
 }
 
@@ -840,7 +840,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, ladder, o
         <span className="flex min-w-0 flex-1 flex-col">
           <span className={cx("flex min-w-0 items-center gap-[6px] text-ui", quiet ? "text-muted" : "text-ink")}>
             <span title={shown} className={cx("flex flex-none", quiet ? "text-faint" : "text-ink")}>
-              <ProgramMark kind={item.step.kind} size={12} />
+              <ProgramMark kind={item.programKind} size={12} />
             </span>
             <span className={cx("min-w-0 truncate", quiet ? "" : "font-medium")}>{stepModel(item.step)}</span>
             {item.step.effort === null ? null : <span className="whitespace-nowrap text-meta text-faint">{item.step.effort}</span>}

@@ -55,5 +55,3 @@ const thenWords = (then: LimitThen, now: At, zone: string): string => {
 }
 
 export const heldLimitWords = (limit: SpentLimit, now: At, zone: string): string => `${limit.account} reached its ${LIMIT_WORDS[limitOf(limit.limit)]}${thenWords(limit.then, now, zone)}.`
-
-export const warningWords =(window: string, utilization: number): string => `${windowWords(window)} limit ${Math.round(utilization * 100)}% used`
