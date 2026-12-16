@@ -58,7 +58,7 @@ const checksAllow = (facts: PrFacts, now: number, afterMs: number | null): boole
   return afterMs !== null && facts.headAt !== null && now - Date.parse(facts.headAt) >= afterMs
 }
 
-const writtenAsTend = (facts: PrFacts): boolean => facts.tend !== null && sameReviewer(facts.tend, facts.author.login)
+export const writtenAsTend = (facts: PrFacts): boolean => facts.tend !== null && sameReviewer(facts.tend, facts.author.login)
 
 export const requestsNow = (facts: PrFacts, now: number, afterMs: number | null): boolean => writtenAsTend(facts) && facts.state === "open" && !facts.draft && checksAllow(facts, now, afterMs)
 

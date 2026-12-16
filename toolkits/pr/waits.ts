@@ -1,7 +1,7 @@
 import type { Tend } from "tend"
 
 import type { PrFacts } from "../github/facts"
-import { among, askedFor, dueOf, requestsNow, staleOf, type Asked } from "./asking"
+import { among, askedFor, dueOf, requestsNow, staleOf, writtenAsTend, type Asked } from "./asking"
 import { blockedShort, byWords, endsWords, openAt, type Names } from "./blocks"
 import { gates, type GateName } from "./gates"
 import { namesOf, short } from "./landing"
@@ -56,9 +56,12 @@ const personWaits = (facts: PrFacts, asked: Asked, now: number, afterMs: number 
   const due = dueOf(facts, asked)
   const canAsk = requestsNow(facts, now, afterMs)
   const stale = staleOf(facts)
+  const yours = (login: string, why: string): Wait => wait("you", "waits", `${login}: ask yourself`, `${login} reviewed an older head, not ${at}${why}`, `Ask ${login} for a review yourself.`)
   const older = stale.flatMap((login): readonly Wait[] => {
+    if (among(due, login) && !writtenAsTend(facts)) return [yours(login, ". Tend asks again only on pull requests its own login opened.")]
     if (among(due, login)) return [wait("tend", "plain", `Tend re-requests ${login}`, `${login} reviewed an older head, not ${at}.`, canAsk ? "Tend asks again on its next look." : "Tend asks again once the checks allow it.")]
-    if (among(asked.refused, login) && !among(facts.requestedReviewers, login)) return [wait("you", "waits", `${login}: ask yourself`, `${login} reviewed an older head, not ${at}, and GitHub refused Tend's request.`, `Ask ${login} for a review yourself.`)]
+    if (among(asked.refused, login) && !among(facts.requestedReviewers, login)) return [yours(login, ", and GitHub refused Tend's request.")]
+    if (!among(facts.requestedReviewers, login)) return [yours(login, `. Tend asked ${login} once, the request was taken off and ${login} has not reviewed since, so Tend does not ask again.`)]
     return [wait("reviewer", "plain", `${login} re-requested`, `${login} reviewed an older head and is asked again to review ${at}.`, null)]
   })
   const requested = facts.requestedReviewers
