@@ -1,9 +1,8 @@
-import { askFactWords, decodeWith, dict, nullable, observedOf, readingOf, resolvedNoteFacts, sourceKey, text, type AskStanding, type Authored, type Described, type Json, type NoteFact, type NoteFacts, type Observed, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
+import { askFactWords, type AskHeld, decodeWith, dict, nullable, observedOf, readingOf, resolvedNoteFacts, sourceKey, text, type Authored, type Described, type Json, type NoteFact, type NoteFacts, type Observed, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
 import { keptText, NO_FACTS, type DeclaredFacts, type Describer, type Describing } from "../../../../packages/tend/src/describe"
+import type { Shown } from "../boards/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-
-export type AskHeld = { readonly from: TendyId; readonly state: AskStanding }
 
 export type NotesOptions = {
   readonly describer: Describer
@@ -92,3 +91,9 @@ export const notes = ({ describer, writer, described, readings, ask, published }
     },
   }
 }
+
+export const withNoteSources = (shown: readonly Shown[], noted: Pick<Notes, "sources">): readonly Shown[] =>
+  shown.map(({ garden, sources }) => {
+    const all = [...sources, ...noted.sources(garden)]
+    return { garden, sources: all.filter((binding, at) => all.findIndex((other) => sourceKey(other) === sourceKey(binding)) === at) }
+  })

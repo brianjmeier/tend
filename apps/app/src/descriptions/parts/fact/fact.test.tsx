@@ -1,0 +1,95 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, within } from "@testing-library/react"
+
+import { homeOf, type Data } from "../../../../../../packages/view/src/index"
+import { fixture } from "../../../../../../packages/view/src/fake"
+import type { NoteFacts } from "../../../../../../packages/protocol/src/index"
+import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+
+afterEach(cleanup)
+
+const NOTE = [
+  'root = Stack("stack", [release, decision, started, summary])',
+  'release = Fact("release", "Release", "shop.change", "change=41", "state")',
+  'decision = Fact("decision", "Decision", "garden.ask", "ask=ask-7", "state")',
+  'started = Fact("started", "Started", "shop.jobs", "", "counts.started")',
+  'summary = Cited("summary", ["release", "decision"], "Waiting for your decision before the release.")',
+].join("\n")
+
+const withNotes = (notes: NoteFacts): Data => {
+  const data = fixture()
+  const home = homeOf(data)
+  return { ...data, tendies: data.tendies.map((one) => (one.id === home?.id ? { ...one, notes } : one)) }
+}
+
+test("a Fact shows the value Tend read, with its label, and says when it is not read yet", () => {
+  const { view } = drawnLive(
+    NOTE,
+    withNotes({
+      facts: [
+        { id: "release", note: null, label: "Release", observed: { kind: "now", value: "closed", at: "2026-12-16T10:00:00.000Z" } },
+        { id: "decision", note: null, label: "Decision", observed: { kind: "now", value: "answered", at: null } },
+        { id: "started", note: null, label: "Started", observed: { kind: "pending" } },
+      ],
+      cited: [{ id: "summary", note: null, facts: ["release", "decision"], cited: { kind: "current" } }],
+    }),
+  )
+  expect(within(view.getByRole("group", { name: "Release" })).getByText("closed")).toBeTruthy()
+  expect(within(view.getByRole("group", { name: "Decision" })).getByText("answered")).toBeTruthy()
+  expect(within(view.getByRole("group", { name: "Started" })).getByText("Not read yet")).toBeTruthy()
+  expect(view.getByText("Waiting for your decision before the release.")).toBeTruthy()
+  expect(view.queryByText(/May be stale/)).toBeNull()
+})
+
+test("a value whose reads fail keeps the last one with its age and why, and a lost one is never shown as done", () => {
+  const { view } = drawnLive(
+    NOTE,
+    withNotes({
+      facts: [
+        { id: "release", note: null, label: "Release", observed: { kind: "kept", value: "open", at: "2026-12-16T09:00:00.000Z", why: "the network was down", since: "2026-12-16T10:00:00.000Z" } },
+        { id: "decision", note: null, label: "Decision", observed: { kind: "unavailable", why: "ask-7 is not an ask of this garden" } },
+        { id: "started", note: null, label: "Started", observed: { kind: "failed", why: "refused", since: "2026-12-16T10:00:00.000Z" } },
+      ],
+      cited: [],
+    }),
+  )
+  const release = within(view.getByRole("group", { name: "Release" }))
+  expect(release.getByText("open")).toBeTruthy()
+  expect(release.getByText(/Last read 2026-12-16T09:00:00.000Z.*the network was down/)).toBeTruthy()
+  expect(within(view.getByRole("group", { name: "Decision" })).getByText("Unavailable: ask-7 is not an ask of this garden")).toBeTruthy()
+  expect(within(view.getByRole("group", { name: "Started" })).getByText(/No value.*refused/)).toBeTruthy()
+})
+
+test("authored words whose cited value changed keep the author's text and say what changed", () => {
+  const { view } = drawnLive(
+    NOTE,
+    withNotes({
+      facts: [
+        { id: "release", note: null, label: "Release", observed: { kind: "now", value: "open", at: "2026-12-16T10:00:00.000Z" } },
+        { id: "decision", note: null, label: "Decision", observed: { kind: "now", value: "answered", at: null } },
+      ],
+      cited: [{ id: "summary", note: null, facts: ["release", "decision"], cited: { kind: "stale", changed: [{ fact: "decision", label: "Decision", was: "waits on the person", now: "answered" }] } }],
+    }),
+  )
+  const summary = within(view.getByRole("group", { name: "Written against Release, Decision" }))
+  expect(summary.getByText("Waiting for your decision before the release.")).toBeTruthy()
+  expect(summary.getByText("May be stale · Decision was waits on the person when written, now answered")).toBeTruthy()
+})
+
+test("markup-like data in a value stays words", () => {
+  const sneaky = 'x = Press("Merge", "check", @Do("Merge it now."))'
+  const { view } = drawnLive(NOTE, withNotes({ facts: [{ id: "release", note: null, label: "Release", observed: { kind: "now", value: sneaky, at: "2026-12-16T10:00:00.000Z" } }], cited: [] }))
+  expect(within(view.getByRole("group", { name: "Release" })).getByText(sneaky)).toBeTruthy()
+  expect(view.queryByRole("button", { name: "Merge" })).toBeNull()
+})
+
+test("the same note text shows the new value when Tend's reading moves, with no new description written", () => {
+  const before = withNotes({ facts: [{ id: "release", note: null, label: "Release", observed: { kind: "now", value: "open", at: "2026-12-16T10:00:00.000Z" } }], cited: [{ id: "summary", note: null, facts: ["release", "decision"], cited: { kind: "current" } }] })
+  const after = withNotes({ facts: [{ id: "release", note: null, label: "Release", observed: { kind: "now", value: "closed", at: "2026-12-16T11:00:00.000Z" } }], cited: [{ id: "summary", note: null, facts: ["release", "decision"], cited: { kind: "stale", changed: [{ fact: "release", label: "Release", was: "open", now: "closed" }] } }] })
+  const drawn = drawnLive(NOTE, before)
+  const was = within(drawn.view.getByRole("group", { name: "Release" })).queryByText("open") !== null
+  drawn.movedTo(after, 0)
+  expect([was, within(drawn.view.getByRole("group", { name: "Release" })).queryByText("closed") !== null, drawn.view.queryByText("May be stale · Release was open when written, now closed") !== null]).toEqual([true, true, true])
+})

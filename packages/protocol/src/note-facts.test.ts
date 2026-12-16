@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith, type Json } from "./decode"
-import { authoredOf, citedOf, factWords, noteFacts, observedOf, type NoteFact, type Observed } from "./note-facts"
+import { authoredOf, citedOf, factWords, noteFacts, observedOf, type NoteFact, type NoteFacts, type Observed } from "./note-facts"
 
 import type { SourceRead } from "./readings"
 
@@ -76,8 +76,9 @@ describe("authored words that cite facts", () => {
 
 describe("what Tend keeps on a garden's notes", () => {
   test("facts and cited words travel and decode, and a daemon from before note facts sends none", () => {
-    const shown = { facts: [{ id: "release", note: "plan", label: "Release", observed: now("closed") }], cited: [{ id: "summary", note: "plan", facts: ["release"], cited: { kind: "stale", changed: [{ fact: "release", label: "Release", was: "open", now: "closed" }] } }] }
+    const shown: NoteFacts = { facts: [{ id: "release", note: "plan", label: "Release", observed: now("closed") }], cited: [{ id: "summary", note: "plan", facts: ["release"], cited: { kind: "stale", changed: [{ fact: "release", label: "Release", was: "open", now: "closed" }] } }] }
     expect(decodeWith(noteFacts, shown)).toEqual({ kind: "decoded", value: shown })
+    expect(decodeWith(noteFacts, {})).toEqual({ kind: "decoded", value: { facts: [], cited: [] } })
   })
 
   test("a Tendy reads each fact with its age, and each passage that may be stale with why", () => {

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { DATABASES, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { addRegion, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type ViewAsked, type WaitingCall } from "../../../packages/protocol/src/index"
+import { addRegion, NO_NOTE_FACTS, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type ViewAsked, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, CATALOGUE, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -80,6 +80,7 @@ export const sprout: Tendy = {
   holds: HOLDS_NOTHING,
   readings: [],
   knownBy: [],
+  notes: NO_NOTE_FACTS,
 }
 export const HOME_PROPOSAL = "p-home-1"
 export const homeProposing = (): Data => {

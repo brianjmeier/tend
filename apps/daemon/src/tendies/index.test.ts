@@ -5,7 +5,7 @@ import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
-import { NO_STANDING, TEND_HAND, AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
+import { NO_STANDING, NO_NOTE_FACTS, TEND_HAND, AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type Delivered, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, foldered, type FakeRepo } from "../../../../packages/repo/src/fake"
@@ -347,6 +347,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     world: fake.world,
     machine: setup.machine,
     repositoriesHeld: async () => ({ kind: "held", held: [String(REMOTE)] }),
+    notes: () => NO_NOTE_FACTS,
     writer,
     own,
     registry: () => setup.registry,

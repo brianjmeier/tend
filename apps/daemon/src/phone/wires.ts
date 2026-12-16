@@ -1,5 +1,5 @@
 import type { Served } from "../../../../packages/world/src/index"
-import { MARK_0_1_77, preBoardWire, preSkipWire, preSnoozeWire, preStallWire, preSwitchWire, PROVEN_ON, WIRE_0_1_76 } from "./wire-0-1-76"
+import { MARK_0_1_77, preBoardWire, preNotesWire, preSkipWire, preSnoozeWire, preStallWire, preSwitchWire, PROVEN_ON, WIRE_0_1_76 } from "./wire-0-1-76"
 
 export type PhoneWire = { served(path: string, served: Served): Served }
 
@@ -17,17 +17,20 @@ export const BEFORE_SWITCHES = "qa5v5jqls4bee"
 
 export const BEFORE_STALLS = "ktgluz45dh4p4"
 
+export const BEFORE_NOTES = "m67cherbcrvye"
+
 const BEFORE_SNOOZES = [MARK_0_1_77, "5safrvgzu66na", "xpzxd3suzlxtm"] as const
 
-export const PRIOR_MARKS = [...BEFORE_SNOOZES, BEFORE_PUSH, BEFORE_MEDIA, BEFORE_BOARD, BEFORE_SKIPS, BEFORE_PICKER, BEFORE_SWITCHES, BEFORE_STALLS] as const
+export const PRIOR_MARKS = [...BEFORE_SNOOZES, BEFORE_PUSH, BEFORE_MEDIA, BEFORE_BOARD, BEFORE_SKIPS, BEFORE_PICKER, BEFORE_SWITCHES, BEFORE_STALLS, BEFORE_NOTES] as const
 
 export type PriorMark = (typeof PRIOR_MARKS)[number]
 
 export const isPriorMark = (mark: string): mark is PriorMark => (PRIOR_MARKS as readonly string[]).includes(mark)
 
-export const PICKING_MARKS: readonly string[] = [BEFORE_SWITCHES, BEFORE_STALLS]
+export const PICKING_MARKS: readonly string[] = [BEFORE_SWITCHES, BEFORE_STALLS, BEFORE_NOTES]
 
 const priorOn = (mark: PriorMark): PhoneWire => {
+  if (mark === BEFORE_NOTES) return preNotesWire(mark)
   if (mark === BEFORE_STALLS) return preStallWire(mark)
   if (mark === BEFORE_SWITCHES || mark === BEFORE_PICKER) return preSwitchWire(mark)
   if (mark === BEFORE_SKIPS) return preSkipWire(mark)

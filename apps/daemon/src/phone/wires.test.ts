@@ -18,7 +18,7 @@ import priorKept from "./test-support/wire-0-1-76/kept-names.json"
 import priorPage from "./test-support/wire-0-1-76/transcript-page.json"
 import priorRow from "./test-support/wire-0-1-76/transcript-row.json"
 import { MARK_0_1_76, PROVEN_ON, WIRE_0_1_76 } from "./wire-0-1-76"
-import { BEFORE_MEDIA, BEFORE_PICKER, BEFORE_PUSH, BEFORE_SKIPS, BEFORE_STALLS, BEFORE_SWITCHES, phoneWires, PRIOR_MARKS } from "./wires"
+import { BEFORE_MEDIA, BEFORE_NOTES, BEFORE_PICKER, BEFORE_PUSH, BEFORE_SKIPS, BEFORE_STALLS, BEFORE_SWITCHES, phoneWires, PRIOR_MARKS } from "./wires"
 
 const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "application/json"]]
 
@@ -59,7 +59,14 @@ const unserved = <T>(value: T): T =>
     return then
   }) as T
 
-const beforeStalls: WireParts = { ...THIS_WIRE, shapes: { ...THIS_WIRE.shapes, "work-state": currentWorkStates.filter((one) => one.kind !== "missed") } }
+const unnoted = <T extends object>(tendy: T): Omit<T, "notes"> => {
+  const { notes: _notes, ...then } = tendy as T & { readonly notes?: unknown }
+  return then
+}
+
+const beforeNotes: WireParts = { ...THIS_WIRE, shapes: { ...THIS_WIRE.shapes, data: currentData.map((one) => ({ ...one, tendies: one.tendies.map(unnoted) })) } }
+
+const beforeStalls: WireParts = { ...beforeNotes, shapes: { ...beforeNotes.shapes, "work-state": currentWorkStates.filter((one) => one.kind !== "missed") } }
 
 const BEFORE_SERVED = unserved(beforeStalls)
 
@@ -101,12 +108,28 @@ const missedTendy = (id: string) => ({ ...currentData[0]!.tendies[0]!, id, state
 
 const idleTendy = (id: string) => ({ ...currentData[0]!.tendies[0]!, id, state: { kind: "idle" } })
 
+const NOTED = { facts: [{ id: "release", note: "plan", label: "Release", observed: { kind: "now", value: "closed", at: null } }], cited: [] }
+
+const notedTendy = (id: string) => ({ ...missedTendy(id), notes: NOTED })
+
+const priorsBeforeStalls = (marks: readonly string[]): readonly string[] => marks.filter((mark) => mark !== BEFORE_NOTES)
+
+test("the phone before notes held live facts reads today's data and answers, a Tendy's line without its notes", async () => {
+  expect([wireMarkOf(beforeNotes), BEFORE_NOTES]).toEqual(["m67cherbcrvye", "m67cherbcrvye"])
+  const lines = [{ kind: "whole", sequence: 1, data: { tendies: [notedTendy("t-1")] } }]
+  const wires = phoneWires(WIRE_MARK)
+  expect(await linesRead(wires.prior(BEFORE_NOTES).served("/v1/data/stream", linesOf([ndjson(lines)])))).toEqual([{ kind: "whole", sequence: 1, data: { tendies: [unnoted(notedTendy("t-1"))] } }])
+  expect(await linesRead(wires.asked.served("/v1/data/stream", linesOf([ndjson(lines)])))).toEqual(lines)
+  const state = { kind: "missed", owedTo: "Juniper" }
+  expect(bodyOf(wires.prior(BEFORE_NOTES).served("/v1/rpc/tendies.state", whole(200, state)))).toEqual(state)
+})
+
 test("the phone before stalls had a word reads exactly today's data and answers, but a Tendy stalled on its result as idle, as it read it then", async () => {
   expect([wireMarkOf(beforeStalls), BEFORE_STALLS]).toEqual(["ktgluz45dh4p4", "ktgluz45dh4p4"])
   const lines = [{ kind: "whole", sequence: 1, data: { tendies: [missedTendy("t-1"), idleTendy("t-2")] } }, { kind: "changed", sequence: 2, parts: [{ part: "tendies", length: 2, items: [{ at: 1, item: missedTendy("t-2") }] }] }]
-  const then = [{ kind: "whole", sequence: 1, data: { tendies: [idleTendy("t-1"), idleTendy("t-2")] } }, { kind: "changed", sequence: 2, parts: [] }]
+  const then = [{ kind: "whole", sequence: 1, data: { tendies: [unnoted(idleTendy("t-1")), unnoted(idleTendy("t-2"))] } }, { kind: "changed", sequence: 2, parts: [] }]
   const wires = phoneWires(WIRE_MARK)
-  for (const wire of [wires.unasked, ...PRIOR_MARKS.map(wires.prior)]) expect(await linesRead(wire.served("/v1/data/stream", linesOf([ndjson(lines)])))).toEqual(then)
+  for (const wire of [wires.unasked, ...priorsBeforeStalls(PRIOR_MARKS).map((mark) => wires.prior(mark as never))]) expect(await linesRead(wire.served("/v1/data/stream", linesOf([ndjson(lines)])))).toEqual(then)
   expect(await linesRead(wires.asked.served("/v1/data/stream", linesOf([ndjson(lines)])))).toEqual(lines)
 })
 
@@ -115,7 +138,7 @@ test("every prior phone that asks for a Tendy's state reads a Tendy stalled on i
   const working = { kind: "working", verb: "reading" }
   const wires = phoneWires(WIRE_MARK)
   const read = (wire: { served(path: string, served: Served): Served }, state: unknown) => bodyOf(wire.served("/v1/rpc/tendies.state", whole(200, state)))
-  const priors = [wires.unasked, ...PRIOR_MARKS.map(wires.prior)]
+  const priors = [wires.unasked, ...priorsBeforeStalls(PRIOR_MARKS).map((mark) => wires.prior(mark as never))]
   expect([priors.map((wire) => read(wire, missed)), priors.map((wire) => read(wire, working)), read(wires.asked, missed)]).toEqual([priors.map(() => ({ kind: "idle" })), priors.map(() => working), missed])
 })
 
@@ -153,7 +176,7 @@ test("each prior phone mark is derived from the data and calls that build read",
   expect(withoutCalls([])).toBe("t44dgbbybswtk")
   expect(wireMarkOf({ ...previous, shapes: beforeSkips })).toBe(BEFORE_SKIPS)
   expect(wireMarkOf(beforeSwitchesWire)).toBe(BEFORE_SWITCHES)
-  expect(PRIOR_MARKS).toEqual([...BEFORE_SNOOZES, "n6jqaehej3aug", "enliaz2yywdp6", "t44dgbbybswtk", "s2nkxhvxy2ckw", "kirhyd4acn2pa", "qa5v5jqls4bee", "ktgluz45dh4p4"])
+  expect(PRIOR_MARKS).toEqual([...BEFORE_SNOOZES, "n6jqaehej3aug", "enliaz2yywdp6", "t44dgbbybswtk", "s2nkxhvxy2ckw", "kirhyd4acn2pa", "qa5v5jqls4bee", "ktgluz45dh4p4", "m67cherbcrvye"])
 })
 
 test("a phone on a prior wire is told its own mark in health only on the wire the 0.1.76 answers are proven on", () => {
@@ -166,7 +189,7 @@ test("a phone on a prior wire is told its own mark in health only on the wire th
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "m67cherbcrvye", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "wsrdwdiqkgui2", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {
@@ -391,7 +414,7 @@ test("0.1.77 and the early push and media builds keep tool details and waiting s
     expect(await linesRead(wire.served("/v1/live", linesOf([ndjson([live])])))).toEqual([unserved({ ...live, page: expected })])
   }
   const current = wires.prior(BEFORE_PUSH)
-  expect(await linesRead(current.served("/v1/data/stream", linesOf([ndjson([wholeLine, change])])))).toEqual([wholeLine, change])
+  expect(await linesRead(current.served("/v1/data/stream", linesOf([ndjson([wholeLine, change])])))).toEqual([{ kind: "whole", sequence: 1, data: { ...currentData[0]!, tendies: currentData[0]!.tendies.map(unnoted), waiting } }, change])
   expect(bodyOf(current.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual(unserved(page))
 })
 
@@ -442,7 +465,7 @@ test("earlier phones read board comments and shared mail throughout data, live, 
   const now = said(thread.about, { kind: "shared", files: [] })
   const old = said(oldAbout, { kind: "nothing" })
   const wires = phoneWires(WIRE_MARK)
-  for (const wire of [wires.unasked, ...PRIOR_MARKS.filter((mark) => mark !== BEFORE_SKIPS && mark !== BEFORE_PICKER && mark !== BEFORE_SWITCHES && mark !== BEFORE_STALLS).map(wires.prior)]) {
+  for (const wire of [wires.unasked, ...PRIOR_MARKS.filter((mark) => mark !== BEFORE_SKIPS && mark !== BEFORE_PICKER && mark !== BEFORE_SWITCHES && mark !== BEFORE_STALLS && mark !== BEFORE_NOTES).map(wires.prior)]) {
     const lines = await linesRead(wire.served("/v1/data/stream", linesOf([ndjson([data, change])])))
     expect(lines).toEqual([
       { ...data, data: { threads: [{ ...thread, about: oldAbout }], descriptions: [{ ...description, text: oldText, kit: 6 }] } },
@@ -480,7 +503,7 @@ test("a phone from before the switch row was one structured row reads each switc
   const above = { kind: "read", starter: "t-1", name: "Fern", at: now.at, rows: [now], older: null }
   const live = [{ kind: "stand", epoch: "e-1", n: 0, page, open: [], queued: [] }, { kind: "change", n: 1, change: { kind: "row", row: now } }]
   const wires = phoneWires(WIRE_MARK)
-  for (const wire of [wires.unasked, ...PRIOR_MARKS.filter((mark) => mark !== BEFORE_STALLS).map(wires.prior)]) {
+  for (const wire of [wires.unasked, ...PRIOR_MARKS.filter((mark) => mark !== BEFORE_STALLS && mark !== BEFORE_NOTES).map(wires.prior)]) {
     expect(bodyOf(wire.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual({ ...page, rows: [then] })
     expect(bodyOf(wire.served("/v1/rpc/tendies.above", whole(200, above)))).toEqual({ ...above, rows: [then] })
     expect(await linesRead(wire.served("/v1/live", linesOf([ndjson(live)])))).toEqual([{ ...live[0], page: { ...page, rows: [then] } }, { ...live[1], change: { kind: "row", row: then } }])
@@ -512,7 +535,7 @@ test("a phone from before calls named their server reads a served call as it did
     { kind: "change", n: 2, change: { kind: "grew", item: "i-1", grown: { kind: "called", called } } },
   ]
   const wires = phoneWires(WIRE_MARK)
-  for (const wire of PRIOR_MARKS.filter((mark) => mark !== BEFORE_STALLS).map((mark) => wires.prior(mark))) {
+  for (const wire of PRIOR_MARKS.filter((mark) => mark !== BEFORE_STALLS && mark !== BEFORE_NOTES).map((mark) => wires.prior(mark))) {
     expect(bodyOf(wire.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual({ ...page, rows: [then] })
     expect(await linesRead(wire.served("/v1/live", linesOf([ndjson(live)])))).toEqual([
       { ...live[0], page: { ...page, rows: [then] }, open: [{ ...open, called: calledThen }] },

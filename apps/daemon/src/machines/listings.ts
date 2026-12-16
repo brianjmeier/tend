@@ -1,4 +1,4 @@
-import { beforeStalls, isRecord, gardenSnooze, type GardenBackyard, type GardenSnooze, type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { beforeStalls, NO_NOTE_FACTS, noteFacts, isRecord, gardenSnooze, type GardenBackyard, type GardenSnooze, type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { HAND_FLOOR_MS } from "../../../../packages/pipe/src/index"
 import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
@@ -108,9 +108,9 @@ const lineFields = {
   activeAt: at,
 }
 
-const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text) })
+const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text), notes: noteFacts })
 
-const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null, standing: NO_STANDING, knownBy: [] } as const
+const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null, standing: NO_STANDING, knownBy: [], notes: NO_NOTE_FACTS } as const
 
 const NOTHING_OFFERED: FarOffered = { roles: [], toolkits: [], boards: [] }
 

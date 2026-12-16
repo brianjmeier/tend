@@ -32,6 +32,7 @@ import { DrawnPlot } from "./parts/plot/plot"
 import { DrawnPress } from "./parts/press/press"
 import { DrawnReadField } from "./parts/readfield/readfield"
 import { DrawnReading } from "./parts/reading/reading"
+import { DrawnCited, DrawnFact } from "./parts/fact/fact"
 import { DrawnRecord } from "./parts/record/record"
 import { DrawnSays } from "./parts/says/says"
 import { DrawnSection } from "./parts/section/section"
@@ -138,6 +139,8 @@ const DRAWINGS = {
   Empty: DrawnEmpty,
   Record: DrawnRecord,
   Reading: DrawnReading,
+  Fact: DrawnFact,
+  Cited: DrawnCited,
   Tabs: DrawnTabs,
   Tab: DrawnTab,
   Tip: DrawnTip,

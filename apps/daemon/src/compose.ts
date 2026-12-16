@@ -1,4 +1,4 @@
-import { TEND_HAND, PERSON_ZONE, zoneOr, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn, TEND_SERVER } from "../../../packages/protocol/src/index"
+import { TEND_HAND, coreSourceOf, PERSON_ZONE, zoneOr, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn, TEND_SERVER } from "../../../packages/protocol/src/index"
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { NO_SIGNS } from "../../../packages/programs/src/spent"
@@ -33,6 +33,7 @@ import { isStartPhase, reportedGroupsOf, reportOf, stepsOf, type Steps } from ".
 import { draws, drawnIn, forgotten } from "./draws/index"
 import { KIT_DESCRIBER, refusedIn } from "../../../packages/kit/src/index"
 import { descriptions } from "./descriptions/index"
+import { notes, withNoteSources } from "./notes/index"
 import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
 import { reachedAgain, type Link, type ListedAt, type Served } from "./link/index"
@@ -521,7 +522,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     noSignIn: (route) => accountsHere.noSignIn(accountOf(route)),
   })
   await steps.next("the Tendies")
-  const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words, key) => letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: { known: (tendy, ask) => asks.known(tendy, ask), draw: (tendy, drawn, shown, title) => asks.draw(tendy, drawn, shown, title) } })
+  const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words, key) => letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: { known: (tendy, ask) => asks.known(tendy, ask), draw: (tendy, drawn, shown, title) => asks.draw(tendy, drawn, shown, title) }, written: (doc, tendy, after, describing) => noting.written(doc, tendy, after, describing) })
+  const noting = notes({ describer: KIT_DESCRIBER, writer, described: (tendy) => describing.read(tendy), readings: readingsFor, ask: (id) => (asking === null ? null : asking.standing(id)), published: (name) => coreSourceOf(name) === null && Object.hasOwn(loadedCatalogue(registry().toolkits()).sources, name) })
   const opening = await openTendies({
     world,
     machine,
@@ -571,6 +573,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     owes: (role, under) => resultsHeld(registry(), held.starting(role, under)).length > 0,
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
+    notes: (garden) => noting.facts(garden),
     knownBy: knownByNow,
     repositoriesHeld: () => heldHere(),
     keptPrograms: (garden) => {
@@ -916,7 +919,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     hand: toolkit => running.toolkitHand(garden, toolkit),
     report,
   })
-  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
+  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => withNoteSources(boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())), noting) })
   schedule = looking
   ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => looking.boardsChanged(), signal))
   loaded.code.watch(() => looking.reload(), loading.signal)

@@ -1,5 +1,6 @@
 import { filledSince, isRecord, list, nullable, struct, text, union, type Decoder, type Json } from "./decode"
 import type { SourceBinding } from "./garden-template"
+import type { TendyId } from "./ids"
 import type { SourceRead } from "./readings"
 
 export type FactSource = { readonly kind: "source"; readonly binding: SourceBinding; readonly field: string } | { readonly kind: "ask"; readonly ask: string }
@@ -15,9 +16,9 @@ export type Observed =
   | { readonly kind: "failed"; readonly why: string; readonly since: string | null }
   | { readonly kind: "unavailable"; readonly why: string }
 
-export type Changed = { readonly fact: string; readonly label: string; readonly was: string; readonly now: string }
+export type FactChanged = { readonly fact: string; readonly label: string; readonly was: string; readonly now: string }
 
-export type Cited = { readonly kind: "current" } | { readonly kind: "stale"; readonly changed: readonly Changed[] } | { readonly kind: "unverified"; readonly unread: readonly string[] }
+export type Cited = { readonly kind: "current" } | { readonly kind: "stale"; readonly changed: readonly FactChanged[] } | { readonly kind: "unverified"; readonly unread: readonly string[] }
 
 export type Authored = Readonly<Record<string, string | null>>
 
@@ -56,7 +57,7 @@ export const authoredOf = (facts: readonly NoteFact[], observe: (fact: NoteFact)
 export const citedOf = (words: NoteCited, facts: readonly NoteFact[], authored: Authored, observe: (fact: NoteFact) => Observed): Cited => {
   const cited = words.facts.flatMap((id) => facts.find((fact) => fact.id === id) ?? [])
   const unread = cited.filter((fact) => (authored[fact.id] ?? null) === null || valueOf(observe(fact)) === null)
-  const changed = cited.flatMap((fact): readonly Changed[] => {
+  const changed = cited.flatMap((fact): readonly FactChanged[] => {
     const was = authored[fact.id] ?? null
     const now = valueOf(observe(fact))
     return was === null || now === null || was === now ? [] : [{ fact: fact.id, label: fact.label, was, now }]
@@ -73,7 +74,7 @@ const observed = union<Observed>({
   unavailable: { why: text },
 })
 
-const changed = struct<Changed>({ fact: text, label: text, was: text, now: text })
+const changed = struct<FactChanged>({ fact: text, label: text, was: text, now: text })
 
 const cited = union<Cited>({ current: {}, stale: { changed: list(changed) }, unverified: { unread: list(text) } })
 
@@ -94,7 +95,7 @@ export const observedWords = (one: Observed): string => {
   return `${last}; reads failing${one.since === null ? "" : ` since ${one.since}`}: ${one.why}`
 }
 
-const changedWords = (one: Changed): string => `${one.label} was ${one.was} when written, now ${one.now}`
+const changedWords = (one: FactChanged): string => `${one.label} was ${one.was} when written, now ${one.now}`
 
 export const citedWords = (one: Cited): string | null => {
   if (one.kind === "current") return null
@@ -127,6 +128,8 @@ const ASK_WORDS: Readonly<Record<AskStanding, string>> = {
   settled: "settled",
   cleared: "cleared",
 }
+
+export type AskHeld = { readonly from: TendyId; readonly state: AskStanding }
 
 export const askFactWords = (standing: AskStanding): string => ASK_WORDS[standing]
 

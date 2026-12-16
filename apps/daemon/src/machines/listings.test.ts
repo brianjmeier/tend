@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { AskId, HOLDS_NOTHING, PageId, ProgramName, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, at, decodeGardenBoard, decodeWith, list, listed, listedComponent, nullable, pressesIn, reading, regionTrouble, standing, struct, tendyHolds, tendyResult, text, whole, workState, type Ask, type Decoder, type GardenBoard, type GardenDescription, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { AskId, NO_NOTE_FACTS, noteFacts, HOLDS_NOTHING, PageId, ProgramName, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, at, decodeGardenBoard, decodeWith, list, listed, listedComponent, nullable, pressesIn, reading, regionTrouble, standing, struct, tendyHolds, tendyResult, text, whole, workState, type Ask, type Decoder, type GardenBoard, type GardenDescription, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
@@ -50,6 +50,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   holds: HOLDS_NOTHING,
   readings: [],
   knownBy: [],
+  notes: NO_NOTE_FACTS,
 })
 
 const ENDED_AT = new Date(FAKE_START + 60_000).toISOString()
@@ -314,7 +315,7 @@ describe("Home keeps the last listing of each linked machine", () => {
   })
 
   test("a line this daemon sends for a Tendy that runs on a program is read by a daemon on main, which reads exactly its own fields", () => {
-    const onMain = struct<Tendy & { readonly turns: number; readonly result: TendyResult | null }>({ id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), machine: text, helping: nullable(ToolkitId), state: workState, turns: whole, result: nullable(tendyResult), line: text, standing, startedAt: at, activeAt: at, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text) })
+    const onMain = struct<Tendy & { readonly turns: number; readonly result: TendyResult | null }>({ id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), machine: text, helping: nullable(ToolkitId), state: workState, turns: whole, result: nullable(tendyResult), line: text, standing, startedAt: at, activeAt: at, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text), notes: noteFacts })
     const shown = Object.fromEntries(Object.entries(tendy("t-a")).filter(([key]) => !["turns", "result"].includes(key))) as unknown as Tendy
     const entry: RosterEntry = { id: shown.id, name: shown.name, role: shown.role, parent: shown.parent, machine: devbox, worktree: null, state: shown.state, helping: null, turns: 3, result: null, runsOn: { program: ProgramName.spelled("stand-in"), credential: null, model: "a-model", modelShown: "a-model", effort: "high" }, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null }
     expect(decodeWith(onMain, JSON.parse(JSON.stringify(farLine(shown, entry))))).toEqual({ kind: "decoded", value: { ...shown, turns: 3, result: null } })

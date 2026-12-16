@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { TendyId, type Described, type Reading, type SourceBinding, type SourceRead } from "../../../../packages/protocol/src/index"
+import { TendyId, type AskHeld, type Described, type Reading, type SourceBinding, type SourceRead } from "../../../../packages/protocol/src/index"
 import { KIT_DESCRIBER } from "../../../../packages/kit/src/index"
 import { describedBy, type Describing } from "../../../../packages/tend/src/describe"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { openWriter, type Writer } from "../state/index"
-import { notes, type AskHeld, type Notes } from "./index"
+import { notes, type Notes } from "./index"
 
 const DIR = "/home/someone/tend/state"
 const FERN = TendyId.spelled("t-fern")
@@ -120,7 +120,9 @@ describe("a note's live facts", () => {
 })
 
 describe("authored words on a note", () => {
-  const releaseIs = (on: Bench, state: string): void => on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), read({ state }))
+  const releaseIs = (on: Bench, state: string): void => {
+    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), read({ state }))
+  }
 
   test("stay current while what they cite stays, and are marked when a cited value changes, not when an uncited one does", async () => {
     const on = await bench()

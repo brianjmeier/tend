@@ -35,6 +35,7 @@ const opened = async (): Promise<{ readonly describing: Descriptions; readonly w
   const describing = descriptions({
     describer: KIT_DESCRIBER,
     unread: refusedIn,
+    written: () => new Map(),
     writer: answer.writer,
     place: placeOf,
     touched: () => {},

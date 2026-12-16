@@ -29,6 +29,7 @@ import { movesKept, movesOn } from "../../tendies/moves"
 import { machinesHeld } from "../../../../../packages/tend/src/machines"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { KIT_DESCRIBER, refusedIn } from "../../../../../packages/kit/src/index"
+import { notes as noteFactsOn } from "../../notes/index"
 import { descriptions } from "../../descriptions/index"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
@@ -260,7 +261,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words, key) => send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: {
     known: (tendy, ask) => asked().known(tendy, ask),
     draw: (tendy, drawn, shown, title) => asked().draw(tendy, drawn, shown, title),
-  } })
+  }, written: (doc, tendy, after, describing) => noting.written(doc, tendy, after, describing) })
+  const noting = noteFactsOn({ describer: KIT_DESCRIBER, writer, described: (tendy) => describing.read(tendy), readings: () => [], ask: (id) => (asking === null ? null : asking.standing(id)), published: () => false })
   const tending = await openTendies({
     world,
     machine,
@@ -292,6 +294,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     holding: held,
     owes: (role, under) => resultsHeld(registry, held.starting(role, under)).length > 0,
     readings: () => [],
+    notes: (garden) => noting.facts(garden),
     knownBy: () => () => [],
     repositoriesHeld: async () => ({ kind: "held", held: [] }),
     keptPrograms: () => [{ name: program.name, kind: program.kind, shown: shownNamesOf(fakeAdapters(() => program), [fakeEntry(program, machine)])(program.name) }],

@@ -8,6 +8,7 @@ import {
   closest,
   DIALING_MACHINE,
   placeWordsOf,
+  type NoteFacts,
   type Reading,
   boardShownOf,
   type BoardShown,
@@ -170,6 +171,7 @@ export type TendiesOptions = {
   readonly holding: Pick<Holding, "starting" | "holds">
   readonly owes: (role: RoleId, under: RosterEntry | null) => boolean
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
+  readonly notes: (garden: TendyId) => NoteFacts
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
   readonly names: (garden: TendyId) => RouteNames
   readonly fenced: () => string | null
@@ -2724,7 +2726,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const tendyOf = (knownBy: KnownByOf, names: (garden: TendyId) => RouteNames, code: Registry, doc: Doc, catalogue: ReturnType<typeof loadedCatalogue>) => (entry: Live): Tendy => {
     const currentState = state(entry.id)
     const shown = { id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: currentState }
-    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: activeOf(currentState, entry), ...boardShown(entry, code, doc, catalogue), holds: options.holds(rosterEntryWith(entry, doc, currentState, names)), knownBy: knownBy(entry.id) }
+    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: activeOf(currentState, entry), ...boardShown(entry, code, doc, catalogue), holds: options.holds(rosterEntryWith(entry, doc, currentState, names)), knownBy: knownBy(entry.id), notes: options.notes(entry.id) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {

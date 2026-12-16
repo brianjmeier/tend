@@ -144,7 +144,11 @@
             }
           }
         ],
-        "knownBy": []
+        "knownBy": [],
+        "notes": {
+          "facts": [],
+          "cited": []
+        }
       },
       {
         "id": "t-moss",
@@ -220,7 +224,11 @@
           }
         },
         "readings": [],
-        "knownBy": []
+        "knownBy": [],
+        "notes": {
+          "facts": [],
+          "cited": []
+        }
       },
       {
         "id": "t-tidal-wren",
@@ -286,7 +294,11 @@
           }
         },
         "readings": [],
-        "knownBy": []
+        "knownBy": [],
+        "notes": {
+          "facts": [],
+          "cited": []
+        }
       },
       {
         "id": "t-quiet-heron",
@@ -351,7 +363,11 @@
           }
         },
         "readings": [],
-        "knownBy": []
+        "knownBy": [],
+        "notes": {
+          "facts": [],
+          "cited": []
+        }
       },
       {
         "id": "t-calm-moth",
@@ -417,7 +433,11 @@
           }
         },
         "readings": [],
-        "knownBy": []
+        "knownBy": [],
+        "notes": {
+          "facts": [],
+          "cited": []
+        }
       },
       {
         "id": "t-dusk-otter",
@@ -481,7 +501,11 @@
           }
         },
         "readings": [],
-        "knownBy": []
+        "knownBy": [],
+        "notes": {
+          "facts": [],
+          "cited": []
+        }
       },
       {
         "id": "t-fern",
@@ -559,7 +583,11 @@
           }
         },
         "readings": [],
-        "knownBy": []
+        "knownBy": [],
+        "notes": {
+          "facts": [],
+          "cited": []
+        }
       },
       {
         "id": "t-ember",
@@ -706,7 +734,11 @@
           }
         },
         "readings": [],
-        "knownBy": []
+        "knownBy": [],
+        "notes": {
+          "facts": [],
+          "cited": []
+        }
       },
       {
         "id": "t-reed",
@@ -792,7 +824,11 @@
           }
         },
         "readings": [],
-        "knownBy": []
+        "knownBy": [],
+        "notes": {
+          "facts": [],
+          "cited": []
+        }
       },
       {
         "id": "t-still-sedge",
@@ -857,7 +893,11 @@
           }
         },
         "readings": [],
-        "knownBy": []
+        "knownBy": [],
+        "notes": {
+          "facts": [],
+          "cited": []
+        }
       },
       {
         "id": "t-pale-rush",
@@ -921,7 +961,11 @@
           }
         },
         "readings": [],
-        "knownBy": []
+        "knownBy": [],
+        "notes": {
+          "facts": [],
+          "cited": []
+        }
       }
     ],
     "asks": [

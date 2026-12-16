@@ -18,6 +18,7 @@ export type DescriptionsOptions = {
   readonly template: (tendy: TendyId) => string | null
   readonly kept: () => readonly KeptTendy[]
   readonly asks: AsksHere
+  readonly written: (doc: Doc, tendy: TendyId, after: Described, describing: Describing) => ReadonlyMap<PartKey, Json | null>
 }
 
 export type Descriptions = {
@@ -66,7 +67,7 @@ const unreadWords = (reasons: readonly string[]): string =>
     "Rewrite the named parts with board.describe in the shape shown, or use board.erase to remove a broken note. You can still edit other notes.",
   ].join("\n")
 
-export const descriptions = ({ describer, unread, writer, place, touched, tell, template, kept, asks }: DescriptionsOptions): Descriptions => ({
+export const descriptions = ({ describer, unread, writer, place, touched, tell, template, kept, asks, written: noted }: DescriptionsOptions): Descriptions => ({
   write: async (tendy, asked) => {
     const placed = placedOf(place(tendy), tendy, "described")
     if (placed.kind === "refused") return placed.answer
@@ -84,7 +85,7 @@ export const descriptions = ({ describer, unread, writer, place, touched, tell, 
       await writer.commit((doc) => {
         const written = describedBy(describer, keptText(shownOf(doc, tendy, describer, template)), describing, tendies)
         outcome.written = written
-        return written.described === null ? new Map() : new Map([[descriptionKey(tendy), written.described]])
+        return written.described === null ? new Map() : new Map<PartKey, Json | null>([[descriptionKey(tendy), written.described], ...noted(doc, tendy, written.described, describing)])
       })
     } catch (error) {
       return refused("unreachable", `${placed.name}'s description could not be kept: ${thrownWords(error)}`)

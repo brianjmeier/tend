@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, HOLDS_NOTHING, RoleId, SettingId, TendyId, ToolkitId, type ArchivedLine, type ListedSetting } from "../../protocol/src/index"
+import { GARDENER, NO_NOTE_FACTS, HOLDS_NOTHING, RoleId, SettingId, TendyId, ToolkitId, type ArchivedLine, type ListedSetting } from "../../protocol/src/index"
 import type { Tendy } from "./index"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, PALETTE_RUNS_KEPT, withRun, type PaletteHistory, type PaletteRunRecord } from "./palette-history"
 import { DEVICE_SETTING, EVERY_SETTING, paletteView, withDeviceSettings, type DeviceSettings, type PaletteRun, type PaletteWorld } from "./palette"
@@ -33,6 +33,7 @@ const tendy = (id: string, name: string, parent: TendyId | null, role: RoleId): 
   holds: HOLDS_NOTHING,
   readings: [],
   knownBy: [],
+  notes: NO_NOTE_FACTS,
 })
 
 const home = tendy("t-juniper", "Juniper", null, GARDENER)

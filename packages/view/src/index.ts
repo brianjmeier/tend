@@ -57,6 +57,7 @@ import {
   type WaitingCall,
   type WorkState,
   type SourceBinding,
+  type NoteFacts,
   type Erased,
   type CardPlace,
 } from "../../protocol/src/index"
@@ -77,6 +78,7 @@ export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly holds: TendyHolds | null
   readonly readings: readonly Reading[] | null
   readonly knownBy: readonly string[]
+  readonly notes: NoteFacts
 }
 
 export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker; readonly at: At | null }

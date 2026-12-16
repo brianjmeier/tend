@@ -1,4 +1,7 @@
 import {
+  filledSince,
+  NO_NOTE_FACTS,
+  noteFacts,
   archivedLine,
   ask,
   answeredAsk,
@@ -113,7 +116,7 @@ export const waitsFrame = struct<WaitsFrame>({ waits: struct({ id: text, machine
 
 const gardenBoard: Decoder<GardenBoard> = { decode: decodeGardenBoard }
 
-export const tendy = struct<Tendy>({
+export const tendy = filledSince({ notes: NO_NOTE_FACTS }, struct<Tendy>({
   id: TendyId,
   name: text,
   role: RoleId,
@@ -131,7 +134,8 @@ export const tendy = struct<Tendy>({
   holds: nullable(tendyHolds),
   readings: nullable(list(reading)),
   knownBy: list(text),
-})
+  notes: noteFacts,
+}))
 
 export const drawn = drawnFromBefore(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker, at: nullable(at) }))
 

@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "m67cherbcrvye"
+export const PROVEN_ON = "wsrdwdiqkgui2"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board" | "before-switches"
 
@@ -174,7 +174,18 @@ const itemsThen = (reader: Reader, part: string, items: readonly unknown[]): rea
 
 const stalledThen = (item: unknown): unknown => (isRecord(item) && isRecord(item.state) ? { ...item, state: beforeStalls(item.state) } : item)
 
-const stallsThen = (now: Lists): Lists => Object.fromEntries(Object.entries(now).map(([part, items]) => [part, part === "tendies" ? items.map(stalledThen) : items]))
+// Before notes held live facts, a Tendy's line carried no notes.
+const unnoted = (item: unknown): unknown => {
+  if (!isRecord(item)) return item
+  const { notes: _notes, ...then } = item
+  return then
+}
+
+const tendiesThen = (now: Lists, then: (item: unknown) => unknown): Lists => Object.fromEntries(Object.entries(now).map(([part, items]) => [part, part === "tendies" ? items.map(then) : items]))
+
+const notesThen = (now: Lists): Lists => tendiesThen(now, unnoted)
+
+const stallsThen = (now: Lists): Lists => tendiesThen(now, (item) => stalledThen(unnoted(item)))
 
 const dataThen = (reader: Reader, now: Lists): Lists =>
   stallsThen(Object.fromEntries(Object.entries(now).filter(([part]) => reader === "before-board" || readThen(part)).map(([part, items]) => [part, itemsThen(reader, part, items)])))
@@ -264,5 +275,7 @@ const hostingThen = ({ steps: _steps, ...hosting }: TendyHosting): HostingThen =
 export const preSkipWire = (mark: string): PhoneWire => wireOf({ ...transcriptsThen("before-switches", mark), "/v1/data/stream": streamThen(dataLinesThen(skipsThen)) })
 
 export const preSwitchWire = (mark: string): PhoneWire => wireOf({ ...transcriptsThen("before-switches", mark), "/v1/rpc/tendies.hosting": wholeThen((text) => hostingThen(readAs(tendyHosting, "a Tendy's hosting", text))), "/v1/data/stream": streamThen(dataLinesThen(stallsThen)) })
+
+export const preNotesWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(notesThen)) })
 
 export const preStallWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(stallsThen)), [STATE_PATH]: stateAnswerThen })
