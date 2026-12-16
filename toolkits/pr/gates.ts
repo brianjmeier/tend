@@ -1,5 +1,6 @@
 import { dismissalOf, dismissedByPerson, sameLogin, type PrFacts, type Review } from "../github/facts"
 import { approvedByPerson, approvedFromOutside, mention } from "./hands"
+import { together } from "./reviewers"
 import type { Rulings } from "./rulings"
 
 export type GateName = "readWhole" | "approved" | "changesAnswered" | "ciGreen" | "noConflict" | "ready" | "unstacked" | "notAdr"
@@ -16,7 +17,24 @@ const readWhole = (facts: PrFacts): Gate => {
   return gate("readWhole", true, "every review and dismissal was read")
 }
 
+const BOT_LOGIN = /\[bot\]$/i
+
+const askedOfPeople = (facts: PrFacts): readonly string[] =>
+  facts.requestedReviewers.filter((login) => !BOT_LOGIN.test(login) && !sameLogin(login, facts.author.login) && (facts.tend === null || !sameLogin(login, facts.tend)))
+
+const stillAsked = (logins: readonly string[]): string => {
+  const named = together(logins.map((login) => `@${login}`))
+  return `a review is still asked of ${named}: it waits until ${named} ${logins.length === 1 ? "reviews" : "review"} the head or a person withdraws the request`
+}
+
 const approved = (facts: PrFacts, rulings: Rulings): Gate => {
+  const asked = askedOfPeople(facts)
+  const approval = approvalOf(facts, rulings)
+  if (asked.length === 0) return approval
+  return gate("approved", false, approval.passes ? stillAsked(asked) : `${stillAsked(asked)}; ${approval.why}`)
+}
+
+const approvalOf = (facts: PrFacts, rulings: Rulings): Gate => {
   if (!rulings.landNeedsApproval) return gate("approved", true, "the rulings land a pull request without an approval")
   const atHead = approvedByPerson(facts).filter((review) => review.head === facts.head)
   if (atHead.length > 0) return gate("approved", true, `${atHead.map((review) => mention(review.by)).join(", ")} approved the head`)
@@ -43,8 +61,11 @@ const uncountedDismissal = (facts: PrFacts, review: Review): string => {
   return `${asked}'s change request was dismissed as ${mention(by)}, the login Tend works as here, so Tend cannot tell that dismissal from its own and never counts it: Tend may not clear a change request for itself. A dismissed review cannot be dismissed again, so it stands until ${asked} approves`
 }
 
+const UNREAD_CHANGES = "GitHub still says changes are requested, though no change request Tend can read explains it: it stands until the reviewer who asked approves on GitHub or a person dismisses that review"
+
 const changesAnswered = (facts: PrFacts): Gate => {
   const standing = standingChangeRequests(facts)
+  if (standing.length === 0 && facts.decision === "CHANGES_REQUESTED") return gate("changesAnswered", false, UNREAD_CHANGES)
   if (standing.length === 0) return gate("changesAnswered", true, "no change request stands")
   const open = [...new Set(standing.filter((review) => review.state === "CHANGES_REQUESTED").map((review) => mention(review.by)))]
   const dismissed = [...new Set(standing.filter((review) => review.state === "DISMISSED").map((review) => uncountedDismissal(facts, review)))]
