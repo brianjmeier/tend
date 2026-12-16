@@ -3,7 +3,7 @@ import { loopThrough, loopWords, tendyAbove, type Json, type Store, type Stored,
 import { client } from "../github/client"
 import { sameBlock, withReason, withSet, type Names } from "./blocks"
 import { arrowsIn, arrowsOf, commitWaits, decodeTrain, loopRefusal, NO_FAR, prBlock, recordAtOf, recordOf, trainOf, trainReason, trainsUnread, same, sameRepository, TRAIN_PREFIX, unedited, type Edge, type EdgeKind, type Edited, type Member, type Merges, type RecordAt, type Repo, type Rewritten, type Step, type Train, type TrainRead, type Far } from "./depends"
-import { farWaits } from "./far"
+import { farRechecked, farWaits } from "./far"
 import { callerOf, tenderOf, linkOf, nameOf } from "./tender"
 import { actingHand, namesOf, settleMoved, startedBy, stillWaitsWords, thePerson } from "./landing"
 import { fresh, type PrRef, type Refused } from "./reads"
@@ -263,6 +263,8 @@ export const trainEdge = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKi
   const far = kind === "after" ? await farWaits(tend, to) : NO_FAR
   const committed = await commitWaits(tend, to, (repo) => edgeIn(repo, key, edge, far))
   if (committed.kind === "refused") return committed
+  const looped = kind === "after" ? await farRechecked(tend, to, dependency(edge), (repo) => unedgeIn(repo, key, from, to, speakingOf(tend))) : null
+  if (looped !== null) return looped
   const failed = await settledAll(tend, committed.moved, by, edge.at, (_pull, why) => `${arrow(edge)} is drawn and ${named(to)} waits on ${named(from)}, but ${why}`)
   return failed.length === 0 ? answer(tend) : unreachable(failed.join("; "))
 }

@@ -1,7 +1,7 @@
 import { askedOn, decodeWith, defineTool, doneAll, flag, list, refused, struct, text, union, type Answer, type AskedFar, type Json, type Tend, type WaitsFor } from "tend"
 
-import { commitWaits, prRef, unedited, waitsIn, type Far } from "./depends"
-import type { PrRef } from "./reads"
+import { commitWaits, loopRefusal, prRef, unedited, waitsIn, type Edited, type Far, type Repo } from "./depends"
+import type { PrRef, Refused } from "./reads"
 
 const WAITS_HERE = "pr.waitsHere"
 
@@ -30,6 +30,18 @@ export const farWaits = async (tend: Tend, pull: PrRef): Promise<Far> => {
   const unread = asked.find((one) => one.kind === "unread")
   if (unread !== undefined && unread.kind === "unread") return { kind: "unread", why: unread.why }
   return { kind: "read", waits: asked.flatMap((one) => (one.kind === "read" ? one.there.waits : [])) }
+}
+
+export const farRechecked = async <T>(tend: Tend, pull: PrRef, added: WaitsFor<PrRef>, undo: (repo: Repo) => Edited<T> | Refused): Promise<Refused | null> => {
+  const far = await farWaits(tend, pull)
+  const checked = await commitWaits(tend, pull, (repo): Edited<string | null> | Refused => {
+    const loop = loopRefusal(repo, added, far)
+    if (loop === null) return unedited(null)
+    const undone = undo(repo)
+    return undone.kind === "refused" ? undone : { ...undone, value: loop }
+  })
+  if (checked.kind === "refused") return checked
+  return checked.value === null ? null : { kind: "refused", refusing: "invalid", why: checked.value }
 }
 
 const waitsHere = async (tend: Tend, owner: string, repo: string): Promise<Answer> => {
