@@ -39,4 +39,9 @@ export const finishingPart = (tendy: TendyId, finishing: Finishing): readonly [P
 
 export const isOver = (round: Round): boolean => round.state === "closed" || round.state === "missed"
 
+export const roundAhead = (finishing: Finishing | "none"): number | null => (finishing === "none" ? null : isOver(finishing.round) ? finishing.round.n + 1 : finishing.round.n)
+
+export const owesFor = (child: Finishing | "none", starter: TendyId, kept: Finishing | "none"): boolean =>
+  child !== "none" && child.starter === starter && !isOver(child.round) && (child.starterRound === null || child.starterRound === roundAhead(kept))
+
 export const owingOf = (finishing: Finishing | "none"): RosterEntry["owing"] => (finishing === "none" || finishing.round.state === "closed" ? "nothing" : finishing.round.state)

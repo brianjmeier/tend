@@ -131,7 +131,7 @@ import { gardenPart, HOME_PART } from "../settings/index"
 import type { FirstHome } from "../settings/first-home"
 import { inFlight, serially, singleFlight } from "../scope/serial"
 import { readsIn, readsKey, readsPart } from "./reads"
-import { finishingIn, finishingKey, finishingPart, firstRound, owingOf, type Finishing } from "./finishing"
+import { finishingIn, finishingKey, finishingPart, firstRound, owesFor, owingOf, roundAhead, type Finishing } from "./finishing"
 
 import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
 
@@ -319,6 +319,8 @@ type Held = { readonly token: string; readonly program: ProgramName; readonly se
 export const CONTINUE_WORDS = "Continue the interrupted work."
 
 const AT_WORK: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou"]
+
+const IDLE: WorkState = { kind: "idle" }
 
 const PACED: WorkState = { kind: "waits", forStep: A_FREE_TURN }
 
@@ -763,13 +765,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const isLive = (read: Live | Refused): read is Live => read.kind === "live"
 
-  const roundOf = (tendy: TendyId): number | null => {
-    const part = finishingIn(writer.doc(), tendy)
-    return part === "none" ? null : part.round.n
-  }
-
   const partAtStart = (placed: Live, start: TendyStart, by: Hand): readonly (readonly [PartKey, Json])[] => {
-    if (start.tells === "starter" && by.kind === "tendy") return [finishingPart(placed.id, firstRound(by.tendy, roundOf(by.tendy)))]
+    if (start.tells === "starter" && by.kind === "tendy") return [finishingPart(placed.id, firstRound(by.tendy, roundAhead(finishingIn(writer.doc(), by.tendy))))]
     const parent = placed.parent === null ? null : live(placed.parent)
     return options.owes(placed.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null) ? [finishingPart(placed.id, firstRound(null, null))] : []
   }
@@ -898,25 +895,27 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return starters.of.get(tendy) ?? []
   }
 
-  const waitsOn = (tendy: TendyId): WorkState | null => {
-    if (conversations.of(tendy)?.background() === "running") return { kind: "waits", forStep: BACKGROUND_WORK }
+  const waitsOnStarted = (tendy: TendyId): WorkState | null => {
+    const doc = writer.doc()
+    const kept = finishingIn(doc, tendy)
     const started = startedBy(tendy).flatMap((id) => {
       const one = find(id)
-      return one !== null && one.kind === "live" && unfinished(id) ? [one.name] : []
+      return one !== null && one.kind === "live" && owesFor(finishingIn(doc, id), tendy, kept) && unfinished(id) ? [one.name] : []
     })
     return started.length === 0 ? null : { kind: "waits", forStep: andJoined(started) }
   }
 
-  const executing = (tendy: TendyId): boolean => {
-    const open = conversations.of(tendy)
-    return turnState(tendy).kind !== "idle" || open?.background() === "running" || open?.pace().kind === "waits"
-  }
-
-  const state = (tendy: TendyId): WorkState => {
+  const ownWork = (tendy: TendyId): WorkState | null => {
     const now = turnState(tendy)
     if (now.kind !== "idle") return now
-    return conversations.of(tendy)?.pace().kind === "waits" ? PACED : (waitsOn(tendy) ?? now)
+    const open = conversations.of(tendy)
+    if (open?.pace().kind === "waits") return PACED
+    return open?.background() === "running" ? { kind: "waits", forStep: BACKGROUND_WORK } : null
   }
+
+  const executing = (tendy: TendyId): boolean => ownWork(tendy) !== null
+
+  const state = (tendy: TendyId): WorkState => ownWork(tendy) ?? waitsOnStarted(tendy) ?? IDLE
 
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), turns: entry.turns, result: markOf(entry.result) })
 
