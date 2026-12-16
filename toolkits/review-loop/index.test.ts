@@ -1991,6 +1991,25 @@ describe("the plan says what waits on what", () => {
     expect([dropped, recovered, g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief).filter((brief) => brief.includes("jars")), standing(), asked("waits-on-closed-jars").length]).toEqual([[1, "waits on you"], [0, 1, "waiting"], ["Put the jars on the shelf."], 0, 1] as never)
   })
 
+  test("a ticket waiting before any Builder exists stays on the board across a restart, starts nothing meanwhile, and starts once when what it waits on lands", async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, shows, found, flow, stepOf } = loop
+    const shelf = await start("shelf", "Build the shelf.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+    g.restart()
+    await look()
+    const meanwhile = [stepOf(await flow(), "jars"), g.record().starts.filter((one) => String(one.role) === "builder").length]
+    doneOf(await loop.handIn(shelf, "Build the shelf"))
+    await g.leave(shelf, { kind: "person" })
+    found(shelf)
+    await look()
+    g.restart()
+    shows(shelf, { state: "MERGED" })
+    await look()
+    await look()
+    expect([meanwhile, g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief), stepOf(await flow(), "jars")]).toEqual([["waiting", 1], ["Build the shelf.", "Put the jars on the shelf."], "assigned"] as never)
+  })
+
   test("a ticket waited on whose Builder stops before a pull request raises one ask saying so, and the ticket waiting starts nothing", async () => {
     const loop = loopGarden()
     const { g, lead, start, look, asked } = loop
@@ -2705,6 +2724,27 @@ describe("the flow on the head's board", () => {
     await look()
     expect(drawable(await flow())).toEqual([])
     expect([stuck?.[0], String(stuck?.[1]).includes("no Reviewer"), stuck?.[2], mailed.length, mailed[0]?.includes(LINK), mailed[0]?.includes("review.post"), reviewers().length, standOf(await flow(), "shelf")?.[0], loop.stepOf(await flow(), "desk")]).toEqual(["stalled", true, LINK, 1, true, true, 1, "in review", "assigned"] as never)
+  })
+
+  test("a hand-in whose Reviewer is refused still reads stalled with the cause after a restart, tells the head no second time, and goes to one Reviewer once one can start", async () => {
+    const loop = loopGarden()
+    const { g, start, shows, look, flow, standOf, reviewers, toHead } = loop
+    const built = await start("shelf", "Build the shelf.")
+    g.swap({ kind: "role", role: role("reviewer", ["pr.view"], "reading", "board.garden", []) })
+    await loop.handIn(built, "Build the shelf")
+    loop.found(built)
+    shows(built)
+    await look()
+    g.restart()
+    shows(built)
+    await look()
+    const stuck = [standOf(await flow(), "shelf")?.[0], String(standOf(await flow(), "shelf")?.[1]).includes("no Reviewer"), toHead().length, reviewers().length]
+    g.swap({ kind: "role", role: role("reviewer", ["review.post", "pr.view", "pr.logs"], "reading", "board.garden", []) })
+    shows(built)
+    await look()
+    shows(built)
+    await look()
+    expect([stuck, reviewers().length, standOf(await flow(), "shelf")?.[0]]).toEqual([["stalled", true, 1, 0], 1, "in review"] as never)
   })
 
   test("a new round whose Reviewer is refused drops the last round's Reviewer, reads stalled with the cause, raises no Reviewer-ended ask, and retries until one starts", async () => {
