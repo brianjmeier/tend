@@ -1461,6 +1461,36 @@ describe("the flow lands what it approved, from the head's look", () => {
     expect([refusedAs(routed), refusedAs(unasked), picked.kind, merges(loop), step]).toEqual([["denied", PICKED_BY_THE_PERSON], ["denied", PICKED_BY_THE_PERSON], "done", [{ merge_method: "squash", sha: at }], "landed"] as never)
   })
 
+  for (const [during, queued] of [["gates", false], ["final read", false], ["final read", true]] as const) {
+    test(`a different Fixer taking the ADR during the ${during} stops the person's ${queued ? "enqueue" : "merge"}`, async () => {
+      const loop = loopGarden()
+      const built = await fixerOf(loop)
+      const at = loop.heads.get(built)!
+      const shown = adrOf({ ...LANDABLE, more: { isMergeQueueEnabled: queued } })
+      await lookedAs(loop, built, shown, 2)
+      const { g, lead } = loop
+      const started = await lead.start({ role: "fixer", parent: loop.head, name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+      const next = String(doneOf(started).started) as TendyId
+      const ref = { owner: "o", repo: "r", number: 1 }
+      const { send } = g.world.http
+      let reads = 0
+      g.world.http.send = async (request, signal) => {
+        if (request.url === GRAPHQL && ++reads === (during === "gates" ? 2 : 3)) {
+          await g.leave(built, { kind: "person" })
+          doneOf(await g.tendOf(next).call("seam.take", ref))
+        }
+        return send(request, signal)
+      }
+      Array.from({ length: PICK }).forEach(() => loop.shows(built, shown))
+      if (queued) answer(g.world.http, graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 1 } } }))
+      else g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: at }))
+      const picked = await g.answer(adrAsked(loop, at)[0]!.id, "Merge it")
+      const tender = doneOf(await lead.call("seam.ask", { call: "pr.tender", input: ref })).tender
+      const enqueued = g.world.http.sent().some((one) => one.url === GRAPHQL && new TextDecoder().decode(one.body).includes("enqueuePullRequest"))
+      expect([tender, refusedAs(picked)[0], merges(loop), enqueued]).toEqual([next, "denied", [], false] as never)
+    })
+  }
+
   test("a draft ADR is never readied by Tend: one ask says only the person marks it ready; once they do at the same head, that ask closes and the one to merge it is raised", async () => {
     const loop = loopGarden()
     const built = await fixerOf(loop)

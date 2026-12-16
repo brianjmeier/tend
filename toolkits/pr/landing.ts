@@ -3,7 +3,7 @@ import { decodeWith, flag, refusesNothing, tendyAbove, type Answer, type Json, t
 import { client, faultWords, isAnsweredNo, type Client, type Fault, type Read } from "../github/client"
 import { absentOr, keptFacts, queueEntry, shape, tends, type MergeMethod, type PrFacts } from "../github/facts"
 import { commented, NAME, ownWords } from "../garden/voice"
-import { actingOf, adrConsented, handOfActing, UNDRAWN_WORDS } from "./acting"
+import { actingOf, adrConsent, handOfActing, UNDRAWN_WORDS } from "./acting"
 import { blockedRefusal, blocksView, byWords, changedNote, judge, liftedMail, movedNote, openAt, parseBlock, pressedBlock, sameBlock, unmetOf, withBlocks, withoutLifted, withProof, type Doer, type Doers, type Judged, type Names, type Note } from "./blocks"
 import { draftBlocks, landBlocks } from "./gates"
 import { answeredWords, owedOf, WRITE_WORDS, type Done, type Owed, type Shown, type Write } from "./owed"
@@ -569,17 +569,21 @@ const enqueued = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts):
 
 export const headMovedWords = (number: number, asked: string, shown: string): string => `#${number} is at ${shown.slice(0, 7)} now, not ${asked.slice(0, 7)} as asked: read it again with pr.view, and merge the head you mean; nothing was merged`
 
-export const merge = async (tend: Tend, ref: PrRef, how: MergeHow, head: string, adr = false): Promise<Wrote> => {
-  const consented = adrConsented(tend, adr)
-  const who = await actRefusal(tend, ref, "merges", consented)
+export const merge = async (tend: Tend, ref: PrRef, how: MergeHow, head: string, adr = false, expectedTender?: Json): Promise<Wrote> => {
+  const consent = adrConsent(tend, adr, expectedTender)
+  const who = await actRefusal(tend, ref, "merges", consent)
   if (who !== null) return who
   const github = client(tend)
   const press = await pressing(tend, github, ref)
   if (press.kind === "refused") return press
   const { facts, record } = press
   if (facts.head !== head) return invalid(headMovedWords(ref.number, head, facts.head))
-  const refusal = firstOf([blocksRefusal(ref, "land yet", landBlocks(facts, press.rulings, consented || thePerson(tend)).map((one) => one.why)), blockedRefusal(ref.number, record.blocked, facts.head, namesOf(tend))])
+  const refusal = firstOf([blocksRefusal(ref, "land yet", landBlocks(facts, press.rulings, consent !== null || thePerson(tend)).map((one) => one.why)), blockedRefusal(ref.number, record.blocked, facts.head, namesOf(tend))])
   if (refusal !== null) return denied(refusal)
+  if (consent !== null) {
+    const changed = await actRefusal(tend, ref, "merges", consent)
+    if (changed !== null) return changed
+  }
   if (facts.queuePosition !== null) return wrote({ queued: ref.number, head: facts.head, position: facts.queuePosition })
   if (facts.mergeQueue) return enqueued(tend, github, ref, facts)
   const sent = await sentOnce(tend, github, (within) => within.rest("PUT", `${pullPath(ref)}/merge`, { merge_method: how, sha: facts.head }))

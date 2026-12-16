@@ -1246,7 +1246,7 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
   const MERGE_ADR = "Merge it"
   const ADR: Pull = { labels: { nodes: [{ name: "adr" }] } }
   const NOT_ADR = "it has the adr label: an ADR lands only with the person's consent"
-  const offering = (id: string) =>
+  const offering = (id: string, bindTender = true) =>
     defineToolkit({
       id,
       name: "Offering",
@@ -1274,7 +1274,10 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
           says: "Calls pr.merge as its ask offered.",
           input: { adr: "boolean" },
           onlyReads: false,
-          call: async (tend: Tend, input: { readonly adr: boolean }) => tend.call("pr.merge", { ...ONE, how: "squash", head: head(1, 1), ...(input.adr ? { adr: true } : {}) }),
+          call: async (tend: Tend, input: { readonly adr: boolean }) => {
+            const tender = input.adr && bindTender ? doneOf(await tend.call("pr.tender", ONE)).tender : undefined
+            return tend.call("pr.merge", { ...ONE, how: "squash", head: head(1, 1), ...(input.adr ? { adr: true } : {}), ...(tender === undefined ? {} : { expectedTender: tender }) })
+          },
         },
       },
       listens: [],
@@ -1315,6 +1318,14 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
     await g.leave(await tookUnder(g, lead), { kind: "person" })
     adrShown(g)
     expect([await picked(g, lead, "review-loop", true), merges(g)]).toEqual([["done"], [{ merge_method: "squash", sha: head(1, 1) }]] as never)
+  })
+
+  test("the review-loop offer must explicitly expect no tender when the Fixer ended", async () => {
+    const g = plantedOffering(offering("review-loop", false))
+    const lead = g.wear("lead")
+    await g.leave(await tookUnder(g, lead), { kind: "person" })
+    adrShown(g)
+    expect([(await picked(g, lead, "review-loop", true))[0], merges(g)]).toEqual(["denied", []] as never)
   })
 
   test("review-loop's ordinary option, without adr, neither merges for its garden's tender nor lands an ADR", async () => {

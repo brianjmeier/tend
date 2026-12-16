@@ -23,9 +23,12 @@ export const actingOf = (tend: Tend): Acting => {
 
 const REVIEW_LOOP = "review-loop"
 
-export const adrConsented = (tend: Tend, adr: boolean): boolean => {
+export type AdrConsent = { readonly expectedTender: string | null }
+
+export const adrConsent = (tend: Tend, adr: boolean, expectedTender: unknown): AdrConsent | null => {
   const made = tend.madeBy
-  return adr === true && tend.caller.kind === "person" && made.kind === "offered" && String(made.toolkit) === REVIEW_LOOP
+  if (adr !== true || tend.caller.kind !== "person" || made.kind !== "offered" || String(made.toolkit) !== REVIEW_LOOP) return null
+  return expectedTender === null || typeof expectedTender === "string" ? { expectedTender } : null
 }
 
 export const handOfActing = (acting: Acting): string | null => {

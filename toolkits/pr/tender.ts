@@ -1,7 +1,7 @@
 import { getTendy, parseBranch, standsIn, struct, tendyAbove, whole, type Answer, type Json, type Branch, type Ending, type Tend, type TendyId, type WorktreeLeaving } from "tend"
 
 import { client } from "../github/client"
-import { actingOf, UNDRAWN_WORDS } from "./acting"
+import { actingOf, UNDRAWN_WORDS, type AdrConsent } from "./acting"
 
 import { byHeadWords, byTenderWords, byPersonWords, leftByYouWords, pickedUpWords, toldTenderWords, untendedLeftWords } from "./left"
 import { fresh, repositoryIn, type PrRef, type Refused } from "./reads"
@@ -253,7 +253,7 @@ const tendsInGarden = (tend: Tend, tender: TendyId, garden: TendyId): boolean =>
   return entry !== null && standsIn(entry) === garden
 }
 
-export const actRefusal = async (tend: Tend, ref: PrRef, act: string, consented = false): Promise<Refused | null> => {
+export const actRefusal = async (tend: Tend, ref: PrRef, act: string, consent: AdrConsent | null = null): Promise<Refused | null> => {
   const acting = actingOf(tend)
   if (acting.kind === "person") return null
   if (acting.kind === "undrawn") return denied(UNDRAWN_WORDS)
@@ -261,9 +261,10 @@ export const actRefusal = async (tend: Tend, ref: PrRef, act: string, consented 
   const tending = await keptTending(tend, ref)
   const tender = tenderOf(tend, tending)
   const garden = tending?.garden ?? null
+  if (consent !== null && tender !== consent.expectedTender) return denied(`The tender of ${named(ref)} changed during the merge check. Nothing was merged.`)
   if (me !== null && tender === me) return null
   if (me !== null && tender !== null && tend.madeBy.kind === "listener" && getTendy(tend.roster(), tender)?.parent === me) return null
-  if (consented && me !== null && tender !== null && tend.madeBy.kind === "offered" && garden === me && tendsInGarden(tend, tender, me)) return null
+  if (consent !== null && me !== null && tender !== null && tend.madeBy.kind === "offered" && garden === me && tendsInGarden(tend, tender, me)) return null
   if (me !== null && tender === null && tend.madeBy.kind === "offered" && garden === me) return null
   if (tender === null) return denied(`nobody tends ${named(ref)}, and ${mayWords(act)}: take it first with pr.take`)
   const name = nameOf(tend, tender)

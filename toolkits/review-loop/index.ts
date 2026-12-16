@@ -1000,7 +1000,7 @@ const mergeAdr = async (tend: Tend, input: AdrPick): Promise<Answer> => {
   if (gates.kind !== "value") return gates
   if (blocked.kind !== "value") return blocked
   if (at.value !== input.head || viewed.facts.queuePosition !== null || !adrClear(gates.value, blocked.value, viewed.facts.draft)) return MOVED
-  return mergedAt(tend, key, loop, pull, { ...refOf(pull), how: "squash", head: input.head, adr: true })
+  return mergedAt(tend, key, loop, pull, { ...refOf(pull), how: "squash", head: input.head, adr: true, expectedTender: tender.value })
 }
 
 const take = async (tend: Tend, input: { readonly tendy: string; readonly owner: string; readonly repo: string; readonly number: number }): Promise<Answer> => {
