@@ -25,10 +25,15 @@ export type Covering = {
 
 export const SURFACE = "covers-in flex min-w-0 flex-col rounded-palette bg-card shadow-pop outline-none ring-1 ring-overlay-edge"
 
-export function WindowCover({ name, role, into, surface, onClose, children }: Covering) {
-  const cover = useCover(into, onClose)
+function CoverLayer({ name, role, into, surface, onClose, children, garden }: Covering & { readonly garden: Hiding | null }) {
+  const dismiss = () => {
+    garden?.hide()
+    onClose()
+  }
+  const cover = useCover(into, dismiss)
+  if (garden?.hidden) return null
   return (
-    <ModalLayer dismiss={onClose} {...cover} data-dimmed="window" className="fixed inset-0 z-[var(--z-dialog)] dims-in flex overflow-y-auto bg-scrim-strong p-4">
+    <ModalLayer dismiss={dismiss} {...cover} data-dimmed={garden === null ? "window" : "garden"} className={cx(garden === null ? "fixed" : "absolute", "inset-0 z-[var(--z-dialog)] dims-in flex overflow-y-auto bg-scrim-strong p-4")}>
       <ModalPanel role={role} aria-modal="true" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
         {children}
       </ModalPanel>
@@ -36,19 +41,10 @@ export function WindowCover({ name, role, into, surface, onClose, children }: Co
   )
 }
 
-export function GardenCover({ name, role, into, surface, onClose, children }: Covering) {
-  const { hidden, hide } = useHiding()
-  const dismiss = () => {
-    hide()
-    onClose()
-  }
-  const cover = useCover(into, dismiss)
-  if (hidden) return null
-  return (
-    <ModalLayer dismiss={dismiss} {...cover} data-dimmed="garden" className="absolute inset-0 z-[var(--z-dialog)] dims-in flex overflow-y-auto bg-scrim-strong p-4">
-      <ModalPanel role={role} aria-modal="true" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
-        {children}
-      </ModalPanel>
-    </ModalLayer>
-  )
+export function WindowCover(props: Covering) {
+  return <CoverLayer {...props} garden={null} />
+}
+
+export function GardenCover(props: Covering) {
+  return <CoverLayer {...props} garden={useHiding()} />
 }
