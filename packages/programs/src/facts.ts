@@ -1,12 +1,4 @@
-import { MODEL_FACT, shortModel, type Fact, type Gauge } from "../../protocol/src/index"
-
-const compactNumber = (value: number): string => (Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, ""))
-
-export const tokensOf = (count: number): string => {
-  if (count >= 1_000_000) return `${compactNumber(Math.round(count / 100_000) / 10)}m`
-  if (count >= 1000) return `${compactNumber(Math.round(count / 100) / 10)}k`
-  return String(count)
-}
+import { MODEL_FACT, shortModel, tokensOf, type Fact, type Gauge } from "../../protocol/src/index"
 
 export const wholePercent = (percent: number): number => Math.max(0, Math.min(100, Math.round(percent)))
 

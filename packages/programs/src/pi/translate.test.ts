@@ -321,7 +321,7 @@ describe("Pi's facts under the box", () => {
   })
 
   test("a context with no tokens names its window, one with neither its share alone; a cost of ten or more is whole dollars, and nothing read has no cache share", () => {
-    expect(lastFacts([stats({ contextUsage: { contextWindow: 1_000_000, percent: 4.4 }, cost: 12.4 })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "window 1m (4%)", gauge: { used: null, size: 1_000_000, percent: 4 } }, { id: "cost", label: "cost", value: "$12", gauge: null }] })
+    expect(lastFacts([stats({ contextUsage: { contextWindow: 1_000_000, percent: 4.4 }, cost: 12.4 })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "window 1M (4%)", gauge: { used: null, size: 1_000_000, percent: 4 } }, { id: "cost", label: "cost", value: "$12", gauge: null }] })
     expect(lastFacts([stats({ contextUsage: { percent: 140 } })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "100%", gauge: { used: null, size: null, percent: 100 } }] })
     expect(lastFacts([stats({ contextUsage: { tokens: 41_200 } })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "41.2k", gauge: null }] })
     expect(lastFacts([stats({}, false)])).toBeNull()
