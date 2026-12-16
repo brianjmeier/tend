@@ -78,6 +78,48 @@
   }
 }
 
+@utility sheet-viewport {
+  position: fixed;
+  inset: var(--screen-top, 0px) 0 auto;
+  height: var(--screen-height, 100dvh);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: max(min(calc(var(--screen-height, 100dvh) * 0.06), 48px), var(--safe-area-inset-top)) var(--safe-area-inset-right) 0 var(--safe-area-inset-left);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@utility bottom-sheet {
+  position: relative;
+  padding-top: 20px;
+  margin: 0;
+  margin-top: auto;
+  width: 100%;
+  max-width: none;
+  max-height: 100%;
+  min-height: 0;
+  border-radius: var(--radius-palette);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-bottom: max(var(--safe-area-inset-bottom), var(--sheet-padding, 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transition-property: translate;
+  transition-duration: var(--duration-sheet);
+  transition-timing-function: var(--ease-drawer);
+  translate: 0 var(--drawer-swipe-movement-y, 0px);
+  @starting-style {
+    translate: 0 100%;
+  }
+  &[data-ending-style] {
+    translate: 0 100%;
+  }
+  &[data-swiping] {
+    transition-duration: 0ms;
+  }
+}
+
 @utility covers-in {
   transition-property: opacity, scale;
   transition-duration: var(--duration-cover);

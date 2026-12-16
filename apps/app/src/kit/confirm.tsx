@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 
 import type { IconName } from "./icons"
 import { Icon } from "./icons"
+import { ModalForm, ModalLayer } from "./modal-layer"
 import { useCover } from "./use-overlay-focus"
 import { Press, labelledPress, type PressKind } from "./primitives"
 
@@ -30,8 +31,8 @@ export function Confirm({
 }) {
   const cover = useCover("input, button", onCancel)
   return (
-    <div {...cover} className="fixed inset-0 z-[var(--z-dialog)] dims-in grid place-items-center bg-scrim">
-      <form
+    <ModalLayer dismiss={onCancel} {...cover} className="fixed inset-0 z-[var(--z-dialog)] dims-in grid place-items-center bg-scrim">
+      <ModalForm
         role="alertdialog"
         aria-modal="true"
         aria-label={title}
@@ -53,7 +54,7 @@ export function Confirm({
             {verb}
           </button>
         </div>
-      </form>
-    </div>
+      </ModalForm>
+    </ModalLayer>
   )
 }

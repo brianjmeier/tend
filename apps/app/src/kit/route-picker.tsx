@@ -1,9 +1,11 @@
+import { Drawer } from "@base-ui/react/drawer"
 import { Popover } from "@base-ui/react/popover"
 import { Fragment, useEffect, useId, useRef, useState, type ComponentPropsWithRef, type KeyboardEvent, type ReactNode } from "react"
 
 import { accountNamed, bannedPick, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsOnWords, type Effort, type KeptModels, type LadderName, type MapCard, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type PicksOf, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "./icons"
 import { kindIn, ProgramMark, shownIn } from "./program-mark"
+import { SheetHandle } from "./modal-layer"
 import { Dropdown, type DropdownFrom } from "./dropdown"
 import { useOverlayFocus } from "./use-overlay-focus"
 import { labelledPress, NAV_GLYPH, UNDERLINE_FOCUS_RING, Press, type PressKind } from "./primitives"
@@ -372,11 +374,11 @@ const stepped = <T extends { readonly key: string }>(items: readonly T[], key: s
   return next === undefined || items.length === 0 ? null : items[(next + items.length) % items.length]!.key
 }
 
-const OPTION = "flex cursor-pointer items-center gap-2 rounded-tab text-ink phone:min-h-11"
+const OPTION = "flex cursor-pointer items-center gap-2 rounded-tab text-ink touch:min-h-11"
 
 const fill = (cursor: boolean): string => (cursor ? "bg-hover" : "bg-transparent")
 
-const RAIL_MARK = cx("relative flex size-10 flex-none cursor-pointer phone:min-h-11 phone:w-auto phone:gap-1 phone:px-2 items-center justify-center rounded-card text-muted hover:text-ink", RAISED_WHEN_CHECKED)
+const RAIL_MARK = cx("relative flex size-10 flex-none cursor-pointer touch:min-h-11 touch:w-auto touch:gap-1 touch:px-2 items-center justify-center rounded-card text-muted hover:text-ink", RAISED_WHEN_CHECKED)
 
 function Check() {
   return (
@@ -449,7 +451,7 @@ export function PickerPress({ kind, icon, children, ...given }: { readonly kind:
 export function RoutePicker({ from, open, onOpenChange, ...props }: RoutePickerProps) {
   return (
     <Dropdown from={from} open={open} onOpenChange={onOpenChange}>
-      {(settled) => <Picker {...props} onClose={() => onOpenChange(false)} settled={settled} />}
+      {(settled, sheet) => <Picker {...props} sheet={sheet} onClose={() => onOpenChange(false)} settled={settled} />}
     </Dropdown>
   )
 }
@@ -476,7 +478,7 @@ const onARowsEdge = (list: HTMLElement, ticked: HTMLElement): void => {
   if (ticked.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom) list.scrollTop = was
 }
 
-function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, onClose, settled }: Omit<RoutePickerProps, "from" | "open" | "onOpenChange"> & { readonly onClose: () => void; readonly settled: boolean }) {
+function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, host, onModel, onChoose, onSettings, onClose, settled, sheet }: Omit<RoutePickerProps, "from" | "open" | "onOpenChange"> & { readonly onClose: () => void; readonly settled: boolean; readonly sheet: boolean }) {
   const [answers, setAnswers] = useState<ReadonlyMap<ProgramName, Answered>>(new Map())
   const [asking, setAsking] = useState<ReadonlySet<ProgramName>>(new Set())
   const picks = withAnswers(given, answers)
@@ -582,6 +584,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
     settle()
     setRow(next.key)
     if (next.offer === null || next.offer.efforts.length === 0) return choose({ kind: "picked", picked: { ...next.path, model: next.offer?.id ?? null, effort: null } })
+    if (sheet) search.current?.blur()
     setLevel(markedLevel(next))
     setColumn("levels")
     if (onModel !== null) onModel({ ...next.path, model: next.offer.id, effort: null })
@@ -660,6 +663,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
     setLevel(stepped(levels, levels[at(levels, levelAt)]?.key ?? null, key))
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (sheet && event.target instanceof Element && event.target.closest("button") !== null) return
     const typing = event.target instanceof HTMLInputElement
     settle()
     movedBy.current = "keys"
@@ -742,12 +746,31 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
       {one.chosen ? <Check /> : null}
     </div>
   )
+  const Popup = sheet ? Drawer.Popup : Popover.Popup
+  const Body = sheet ? Drawer.Content : "div"
   return (
-    <Popover.Popup ref={root} aria-label={title} tabIndex={-1} initialFocus={false} finalFocus={false} className="pops-in flex h-[min(440px,var(--available-height))] w-[600px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop outline-none phone:h-[min(640px,var(--available-height))] phone:shadow-[0_0_0_100vmax_var(--color-scrim)]" onKeyDown={onKeyDown} data-route-picker="">
-      {titleRow === "drawn" ? <div className="flex h-9 flex-none items-center border-b border-line px-3 text-meta font-semibold text-muted">{title}</div> : null}
-      <div className="flex min-h-0 flex-1 phone:flex-col">
+    <Popup
+      ref={root}
+      aria-label={title}
+      aria-modal={sheet || undefined}
+      tabIndex={-1}
+      initialFocus={false}
+      finalFocus={false}
+      className={cx("flex flex-col bg-surface shadow-pop outline-none", sheet ? "bottom-sheet h-[min(520px,100%)] overflow-hidden tablet:max-w-[640px]" : "pops-in h-[min(440px,var(--available-height))] w-[600px] max-w-[calc(100vw-16px)] overflow-hidden rounded-palette")}
+      onKeyDown={onKeyDown}
+      data-route-picker=""
+    >
+      {sheet ? (
+        <div className="flex min-h-12 flex-none items-center gap-3 border-b border-line pl-4 pr-2">
+          <SheetHandle />
+          <Drawer.Title className="m-0 min-w-0 flex-1 text-pane-title font-semibold text-ink wrap-anywhere line-clamp-2">{title}</Drawer.Title>
+          <GlyphPress glyph="x" words="Close" keys="Esc" look="square" current={false} disabled={false} onPress={onClose} />
+        </div>
+      ) : null}
+      {!sheet && titleRow === "drawn" ? <div className="flex h-9 flex-none items-center border-b border-line px-3 text-meta font-semibold text-muted">{title}</div> : null}
+      <Body className="flex min-h-0 flex-1 touch:flex-col touch:overflow-y-auto touch:overscroll-contain keyboard:has-[input:focus]:[&_[data-levels]]:hidden">
         {searching || rail.length === 0 ? null : (
-          <div role="listbox" aria-label="Programs" aria-activedescendant={active === "rail" && underId !== null ? underId : undefined} className="flex w-[52px] flex-none flex-col items-center gap-1 overflow-y-auto border-r border-line bg-turn p-[6px] phone:w-auto phone:flex-row phone:overflow-x-auto phone:border-b phone:border-r-0">
+          <div role="listbox" aria-label="Programs" aria-activedescendant={active === "rail" && underId !== null ? underId : undefined} className="flex w-[52px] flex-none flex-col items-center gap-1 overflow-y-auto border-r border-line bg-turn p-[6px] touch:w-auto touch:flex-row touch:overflow-x-auto touch:border-b touch:border-r-0">
             {rail.map((one) => (
               <div
                 key={one.key}
@@ -763,15 +786,15 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
                 onClick={() => lookInto(one)}
               >
                 {one.mark.kind === "program" ? <ProgramMark kind={one.mark.of} size={16} /> : <Icon name={one.mark.icon} size={16} />}
-                <span className="hidden whitespace-nowrap text-meta font-medium phone:inline">{one.label}</span>
+                <span className="hidden whitespace-nowrap text-meta font-medium touch:inline">{one.label}</span>
                 {one.chosen ? <span aria-hidden="true" className="absolute bottom-[3px] left-1/2 size-[5px] -translate-x-1/2 rounded-full bg-ink" /> : null}
               </div>
             ))}
           </div>
         )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col touch:min-h-[100px]">
           {onAny ? (
-            <label className={cx("flex h-10 flex-none cursor-text phone:h-11 items-center gap-2 border-b border-line px-3 text-muted", UNDERLINE_FOCUS_RING)}>
+            <label className={cx("flex h-10 flex-none cursor-text touch:h-11 items-center gap-2 border-b border-line px-3 text-muted", UNDERLINE_FOCUS_RING)}>
               <Icon name="search" size={14} />
               <input
                 ref={search}
@@ -782,7 +805,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
                 autoCapitalize="off"
                 autoComplete="off"
                 spellCheck={false}
-                className="min-w-0 flex-1 self-stretch appearance-none border-0 bg-transparent p-0 font-sans text-ui text-ink outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:appearance-none"
+                className="min-w-0 flex-1 self-stretch appearance-none border-0 bg-transparent p-0 font-sans text-ui text-ink outline-none placeholder:text-faint touch:text-touch [&::-webkit-search-cancel-button]:appearance-none"
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value)
@@ -832,8 +855,8 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
           </div>
         </div>
         {following || !levelled ? null : (
-          <div ref={levelsBox} data-levels="" className="flex w-[168px] flex-none flex-col border-l border-line phone:w-auto phone:border-l-0 phone:border-t">
-            <div className="flex-none px-3 pt-2">
+          <div ref={levelsBox} data-levels="" className="flex w-[168px] flex-none flex-col border-l border-line touch:w-auto touch:border-l-0 touch:border-t touch:landscape:flex-row touch:landscape:items-center">
+            <div className="flex-none px-3 pt-2 touch:landscape:max-w-48 touch:landscape:pt-0">
               <div className="text-eyebrow uppercase text-faint">Effort</div>
               {row === null || row.offer === null ? null : <div className="break-words text-meta text-muted">{row.offer.name}</div>}
             </div>
@@ -842,7 +865,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
                 {levelsNote(row)}
               </p>
             ) : (
-              <div role="listbox" aria-label={`Effort of ${row.offer.name}`} aria-activedescendant={active === "levels" && underId !== null ? underId : undefined} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-[6px] phone:flex-row phone:overflow-x-auto phone:gap-1">
+              <div role="listbox" aria-label={`Effort of ${row.offer.name}`} aria-activedescendant={active === "levels" && underId !== null ? underId : undefined} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-[6px] touch:flex-row touch:overflow-x-auto touch:gap-1 touch:px-3">
                 {levels.map((one) => (
                   <div
                     key={one.key}
@@ -851,13 +874,13 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
                     aria-label={one.label}
                     aria-selected={active === "levels" && one.key === underKey}
                     data-chosen={one.chosen ? "" : undefined}
-                    className={cx(OPTION, "min-h-8 px-3 py-1 phone:min-w-11 phone:flex-none phone:justify-center phone:px-2", fill(cursorOn("levels", one.key)))}
+                    className={cx(OPTION, "min-h-8 px-3 py-1 touch:min-w-11 touch:flex-none touch:justify-center touch:px-2", fill(cursorOn("levels", one.key)))}
                     onMouseEnter={(event) => pointLevel(one, event)}
                     onMouseMove={(event) => pointLevel(one, event)}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => pressLevel(one)}
                   >
-                    <span className="min-w-0 flex-1 whitespace-normal break-words text-ui text-ink phone:flex-none phone:whitespace-nowrap phone:text-meta">{one.label}</span>
+                    <span className="min-w-0 flex-1 whitespace-normal break-words text-ui text-ink touch:flex-none touch:whitespace-nowrap touch:text-meta">{one.label}</span>
                     {one.chosen ? <Check /> : null}
                   </div>
                 ))}
@@ -865,13 +888,13 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
             )}
           </div>
         )}
-      </div>
+      </Body>
       {held === null && (onAny || onSettings === null) ? null : (
         <div className="flex flex-none items-center gap-2 border-t border-line px-3 py-2">
           {held === null ? <div className="flex-1" /> : <p data-runs-now="" className="m-0 min-w-0 flex-1 break-words text-meta text-red">{held}</p>}
           {onAny ? null : <SettingsPress onSettings={onSettings} />}
         </div>
       )}
-    </Popover.Popup>
+    </Popup>
   )
 }

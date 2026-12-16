@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react"
 
+import { ModalLayer } from "./modal-layer"
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import type { GardenChoice } from "../../../../packages/view/src/index"
 import { labelParts, searchScorer } from "../../../../packages/view/src/search-match"
@@ -64,13 +65,14 @@ export function GardenPicker({ title, choices, current, onPick, onCancel }: { re
     } as const
   })
   return (
-    <div
+    <ModalLayer
+      dismiss={onCancel}
       className="fixed inset-0 z-[var(--z-dialog)] dims-in bg-scrim"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onCancel()
       }}
     >
-      <div className="absolute left-1/2 top-[120px] -translate-x-1/2 touch:top-[max(var(--safe-area-inset-top),20px)]">
+      <div className="absolute left-1/2 top-[120px] -translate-x-1/2 touch:contents">
         <Palette
           title={title}
           placeholder={FIND}
@@ -95,6 +97,6 @@ export function GardenPicker({ title, choices, current, onPick, onCancel }: { re
           }
         />
       </div>
-    </div>
+    </ModalLayer>
   )
 }

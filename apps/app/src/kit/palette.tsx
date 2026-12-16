@@ -2,6 +2,7 @@ import { Fragment, useId, useRef, type KeyboardEvent, type MouseEvent, type Reac
 
 import type { LabelPart } from "../../../../packages/view/src/search-match"
 import { cx, Icon, type IconName } from "./icons"
+import { ModalPanel } from "./modal-layer"
 import { useOverlayFocus } from "./use-overlay-focus"
 import { UNDERLINE_FOCUS_RING, Kbd } from "./primitives"
 import { glyphPressClass } from "./glyph-press"
@@ -92,15 +93,15 @@ export function Palette({
   const trap = useOverlayFocus(root, "input", returnsFocus)
   const activeId = filled.flatMap((section) => section.rows).find((row) => row.selected)?.id
   return (
-    <div
+    <ModalPanel
       ref={root}
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="flex max-h-[calc(100dvh-140px)] w-[620px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop touch:max-h-[calc(var(--screen-height,100dvh)-40px)]"
+      className="flex max-h-[calc(100dvh-140px)] w-[620px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop"
       onKeyDown={trap}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2 text-meta font-semibold text-muted">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2 text-meta font-semibold text-muted touch:py-1 touch:text-pane-title touch:text-ink">
         <span>{title}</span>
         {onClose === undefined ? null : (
           <button type="button" aria-label="Close" className={cx(glyphPressClass("square"), "hidden touch:inline-flex")} onClick={onClose}>
@@ -130,7 +131,7 @@ export function Palette({
           onKeyDownCapture={onKeyDown}
         />
       </div>
-      <div role="listbox" id={listId} aria-label={title} className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto p-[6px]">
+      <div role="listbox" id={listId} aria-label={title} className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto overscroll-contain p-[6px]">
         {filled.length === 0 ? (
           <div className="px-3 py-2 text-row-title text-muted">No matches</div>
         ) : (
@@ -147,6 +148,6 @@ export function Palette({
         )}
       </div>
       <div className="flex h-[34px] flex-none items-center gap-[14px] border-t border-line px-[14px] text-meta text-faint touch:hidden">{foot}</div>
-    </div>
+    </ModalPanel>
   )
 }

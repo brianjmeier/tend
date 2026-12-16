@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
+import { ModalLayer, ModalPanel } from "./modal-layer"
 import type { Call, Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { folderPathOf, type FolderListing, type FoldersAsked, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderAnswer, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
@@ -122,14 +123,15 @@ export function FolderPicker({ title, value, takes, place, onTake, onClose }: Pi
   }
   const optionId = (row: FolderRow): string => `${ids}-${row.key}`
   return (
-    <div
+    <ModalLayer
+      dismiss={onClose}
       className="fixed inset-0 z-[var(--z-dialog)] flex items-start justify-center bg-scrim pt-[120px]"
       onClick={(event) => {
         event.stopPropagation()
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div ref={root} role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[min(520px,calc(100dvh-140px))] w-[440px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop" onKeyDown={onKeyDown} data-folder-picker="">
+      <ModalPanel ref={root} role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[min(520px,calc(100dvh-140px))] w-[440px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop" onKeyDown={onKeyDown} data-folder-picker="">
         <div className="flex h-9 flex-none items-center gap-2 border-b border-line pl-3 pr-1 text-meta font-semibold text-muted">
           <span className="min-w-0 flex-1 truncate">{title}</span>
           <GlyphPress glyph="x" words="Close" keys={null} look="square" current={false} disabled={false} onPress={onClose} />
@@ -191,8 +193,8 @@ export function FolderPicker({ title, value, takes, place, onTake, onClose }: Pi
             </span>
           </div>
         )}
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalLayer>
   )
 }
 

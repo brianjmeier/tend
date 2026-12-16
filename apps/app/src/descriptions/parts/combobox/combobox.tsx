@@ -3,6 +3,8 @@ import { useId, useState, type KeyboardEvent } from "react"
 import { compareMatches, labelParts, searchScorer, type LabelPart, type SearchMatch } from "../../../../../../packages/view/src/search-match"
 import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { Combobox } from "../../../../../../packages/kit/src/parts/combobox/combobox"
+import { GlyphPress } from "../../../kit/glyph-press"
+import { useSheetDismiss } from "../../../kit/modal-layer"
 import { cx, Icon } from "../../../kit/icons"
 import { UNDERLINE_FOCUS_RING, Kbd } from "../../../kit/primitives"
 import { drawn, type Acting, type PropsOf } from "../drawing"
@@ -73,6 +75,12 @@ function Row({ id, row, parts, selected, onHover }: { readonly id: string; reado
   )
 }
 
+function Dismiss() {
+  const dismiss = useSheetDismiss()
+  if (dismiss === null) return <span aria-hidden="true"><Kbd>Esc</Kbd></span>
+  return <GlyphPress glyph="x" words="Close" keys="Esc" look="square" current={false} disabled={false} onPress={dismiss} />
+}
+
 export function ComboboxFace({ name, close, presses }: Pick<PropsOf<typeof Combobox>, "name"> & { readonly close: Acting; readonly presses: readonly HeldPress[] }) {
   const [query, setQuery] = useState("")
   const rows = JSON.stringify(presses.map(({ press }) => [press.word, press.sentence]))
@@ -129,9 +137,7 @@ export function ComboboxFace({ name, close, presses }: Pick<PropsOf<typeof Combo
             </span>
           ) : null}
         </div>
-        <span aria-hidden="true">
-          <Kbd>Esc</Kbd>
-        </span>
+        <Dismiss />
       </div>
       <div role="listbox" id={list} aria-label={name} className="min-h-0 flex-1 overflow-y-auto p-[6px]">
         {shown.length === 0 ? (
