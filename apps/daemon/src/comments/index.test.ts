@@ -66,6 +66,7 @@ const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, regions: Map
     report: (what) => {
       reports.push(what)
     },
+    seen: () => [],
   })
   return {
     fake,

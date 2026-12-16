@@ -158,3 +158,26 @@ describe("on the daemon, a note's facts stay current with no turn of its Tendy",
     expect(shop.reads).toEqual([])
   })
 })
+
+describe("on the daemon, a comment on a note whose facts move before the Tendy reads it", () => {
+  test("keeps the person's words on the note they chose, carries what the note showed then, and the Tendy reads what is true now, through a restart, raising nothing", async () => {
+    const { shop, b, tend, me } = await planted()
+    const ask = await askOf(tend)
+    await tend.call("board.note", { name: "plan", title: "Plan", statements: planOf(ask) })
+    await b.advance(MINUTE)
+    await b.answer(ask, "Start them")
+    await b.advance(MINUTE)
+    const sent = await b.comment({ kind: "comments", to: me, comments: [{ about: { kind: "part", name: "plan", on: { kind: "page" } }, body: "Can we move forward?" }] }, "comment-1")
+    shop.states.set("41", "closed")
+    await b.advance(MINUTE)
+    await b.restart()
+    await b.advance(MINUTE)
+    const letter = (await b.letters(me)).find((one) => one.includes("Can we move forward?")) ?? ""
+    const described = await (await b.tendOf(me)).call("board.description", {})
+    const live = described.kind === "done" ? ((described.done as { readonly live?: readonly string[] }).live ?? []) : []
+    expect(sent.kind).toBe("done")
+    expect([letter.includes("On plan: Can we move forward?"), letter.includes("- plan/decision, Decision: answered"), letter.includes("- plan/release, Release: open, read"), letter.includes("board.description reads what they show now")]).toEqual([true, true, true, true])
+    expect([live.some((line) => line.startsWith("plan/release, Release: closed")), live.some((line) => line.startsWith("plan/summary may be stale"))]).toEqual([true, true])
+    expect(b.asks().filter((one) => one.from === me)).toEqual([])
+  })
+})

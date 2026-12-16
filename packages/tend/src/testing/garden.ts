@@ -111,6 +111,8 @@ import {
   type WordsFound,
   type WordDetail,
   askFactWords,
+  factWords,
+  noteFactsOf,
   NO_NOTE_FACTS,
   resolvedNoteFacts,
   type NoteFact,
@@ -1355,7 +1357,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     describe: describeOn,
     exportBoard: async () => refused("unreachable", "The test garden has no board renderer."),
     described: (tendy) => gardenShows(tendy),
-    noteFacts: (tendy) => noteFactsOf(tendy),
+    noteFacts: (tendy) => noteFactsOn(tendy),
     erase: (tendy, card) => erasedBy(tendy, card, { kind: "tendy", tendy }),
     place: placedOn,
     propose: async (_tend, by, edit) => {
@@ -1555,7 +1557,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (wrong !== null) return refused("invalid", wrong)
     const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, from: by, about: one.about, body: one.body, at: at(), replies: [], resolved: null }))
     kept.threads.push(...minted)
-    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), by, nameOf) })
+    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), by, nameOf, (about) => (about.kind === "part" ? factWords(noteFactsOf(noteFactsOn(letter.to), about.name)) : [])) })
     const answer = done("sent", minted.length)
     sends.set(sent, answer)
     return answer
@@ -1607,7 +1609,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return template === null ? NOT_DESCRIBED : { kind: "described", text: template, kit: describer.kit }
   }
 
-  const noteFactsOf = (tendy: TendyId): NoteFacts => {
+  const noteFactsOn = (tendy: TendyId): NoteFacts => {
     const declared = describer.factsIn(keptText(gardenShows(tendy)))
     if (declared.kind === "refused") return NO_NOTE_FACTS
     const observe = (fact: NoteFact): Observed => {
