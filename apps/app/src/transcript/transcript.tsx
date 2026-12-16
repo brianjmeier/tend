@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import type { Hand, MailAbout, OpenItem, Row } from "../../../../packages/protocol/src/index"
@@ -10,16 +10,16 @@ import { Loader } from "../kit/loader"
 import { Press } from "../kit/primitives"
 import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
-import { CallGroup } from "./call-group"
-import { drawnOf } from "./calls"
+import { stretchesOf, type Drawn, type Stretch } from "./calls"
 import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type LetterWaits, type ProgramOf, type NameOf } from "./rows"
+import { RESTING, WorkStretch, type Working } from "./work-stretch"
 import { Quoting } from "./quote"
 import { useScroll, type Anchor } from "./scroll"
 import { useFollowedWhenShown } from "./visibility"
 import { AT_THE_END, readingAt, revealedTo, useKeptReading } from "./reading"
 import type { Place } from "../shell/tabs"
 import type { Caption } from "./turns"
-import { turnTimesOf, atWords, type ViewerClock } from "./turn-time"
+import { SeenContext, turnTimesOf, atWords, type ViewerClock } from "./turn-time"
 import { TurnTime } from "./turns"
 import { earlierWords, NOTHING_REVEALED, revealedMore, shownOf, WINDOW, type Reveal } from "./window"
 
@@ -60,29 +60,50 @@ const editOf = (back: Back, one: Row): (() => void) | null => {
 
 type Keys = "entries" | "above"
 
-function Rows({ rows, keys, gaps, loading, onGap, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly keys: Keys; readonly gaps: readonly number[]; readonly loading: boolean; readonly onGap: (after: number) => void; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
+const NO_OPEN: readonly OpenItem[] = []
+
+const NO_ROWS: readonly Row[] = []
+
+const rowsIn = (drawn: Drawn): readonly Row[] => (drawn.kind === "row" ? [drawn.row] : drawn.kind === "stretch" ? drawn.stretch.rows : [])
+
+const keyOf = (drawn: Drawn): string => (drawn.kind === "row" ? String(drawn.row.n) : drawn.kind === "stretch" ? drawn.stretch.key : drawn.open.item)
+
+const lastAt = (rows: readonly Row[]): number | null => {
+  const last = rows.at(-1)
+  return last === undefined ? null : Date.parse(last.at)
+}
+
+const stillWorking = (rows: readonly Row[]): Stretch => ({ key: "working", rows: [], steps: [], from: lastAt(rows), to: null })
+
+function Rows({ rows, open, working, keys, gaps, loading, onGap, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly open: readonly OpenItem[]; readonly working: Working; readonly keys: Keys; readonly gaps: readonly number[]; readonly loading: boolean; readonly onGap: (after: number) => void; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
   const times = turnTimesOf(rows)
   const aboveOf = new Map(rows.map((one, index) => [one.n, rows[index - 1]]))
+  const drawn = stretchesOf(rows, gaps, open)
+  const tail = drawn.at(-1)
+  const runs = working.kind === "working" && tail?.kind === "stretch" ? tail : null
   return (
     <>
-      {drawnOf(rows, gaps).map((drawn) => {
-        const one = drawn.kind === "row" ? drawn.row : drawn.first
-        const last = drawn.kind === "row" ? drawn.row : drawn.last
-        const at = times.get(one.n)
-        const before = aboveOf.get(one.n)
+      {drawn.map((one) => {
+        const inside = rowsIn(one)
+        const first = inside[0]
+        const last = inside.at(-1)
+        const at = first === undefined ? undefined : times.get(first.n)
+        const before = first === undefined ? undefined : aboveOf.get(first.n)
         return (
-          <div key={one.n}>
-            <div data-entry-key={keys === "entries" ? one.n : undefined} data-entry-last={keys === "entries" ? last.n : undefined} data-above-entry={keys === "above" ? one.n : undefined} data-turn={one.row.kind === "agent" ? "agent" : undefined}>
-              {at === undefined ? null : <TurnTime at={at} words={atWords(at, now, viewer)} side={one.row.kind === "person" || one.row.kind === "answer" ? "end" : "start"} />}
-              <Guard name="This row" given={drawn.kind === "row" ? [one.row] : drawn.calls.map((call) => call.row)} failing={IN_PLACE}>
-                {drawn.kind === "row" ? (
-                  <Entry n={one.n} row={one.row} above={before !== undefined && before.n === one.n - 1 ? before.row : null} nameOf={nameOf} programOf={programOf} edit={editOf(back, one)} />
+          <div key={keyOf(one)}>
+            <div data-entry-key={keys === "entries" ? first?.n : undefined} data-entry-last={keys === "entries" ? last?.n : undefined} data-above-entry={keys === "above" ? first?.n : undefined} data-turn={first?.row.kind === "agent" ? "agent" : undefined} data-open-item={one.kind === "said" ? "message" : undefined}>
+              {at === undefined || first === undefined ? null : <TurnTime at={at} words={atWords(at, now, viewer)} side={first.row.kind === "person" || first.row.kind === "answer" ? "end" : "start"} />}
+              <Guard name="This row" given={one.kind === "said" ? [one.open] : inside.map((row) => row.row)} failing={IN_PLACE}>
+                {one.kind === "row" ? (
+                  <Entry n={one.row.n} row={one.row.row} above={before !== undefined && before.n === one.row.n - 1 ? before.row : null} nameOf={nameOf} programOf={programOf} edit={editOf(back, one.row)} took={null} />
+                ) : one.kind === "stretch" ? (
+                  <WorkStretch stretch={one.stretch} working={one === runs ? working : RESTING} nameOf={nameOf} programOf={programOf} />
                 ) : (
-                  <CallGroup calls={drawn.calls} nameOf={nameOf} programOf={programOf} />
+                  <Writing open={one.open} nameOf={nameOf} />
                 )}
               </Guard>
             </div>
-            {gaps.includes(last.n) ? (
+            {last !== undefined && gaps.includes(last.n) ? (
               <DividerPress icon="chevron_d" expanded={null} onPress={() => onGap(last.n)}>
                 {loading ? "Loading…" : "Load messages in this gap"}
               </DividerPress>
@@ -90,6 +111,7 @@ function Rows({ rows, keys, gaps, loading, onGap, nameOf, programOf, now, viewer
           </div>
         )
       })}
+      {working.kind === "working" && runs === null ? <WorkStretch key="working" stretch={stillWorking(rows)} working={working} nameOf={nameOf} programOf={programOf} /> : null}
     </>
   )
 }
@@ -132,7 +154,7 @@ function Above({ above, moves, nameOf, programOf, now, viewer }: { readonly abov
         return (
           <section key={part.starter} aria-label={`${part.name}'s conversation`} className="mb-3 border-b border-line pb-1" data-above={part.starter}>
             <div className="opacity-70" data-above-rows="">
-              <Rows rows={part.rows} keys="above" gaps={NO_GAPS} loading={false} onGap={noGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={NO_BACK} />
+              <Rows rows={part.rows} open={NO_OPEN} working={RESTING} keys="above" gaps={NO_GAPS} loading={false} onGap={noGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={NO_BACK} />
             </div>
             <p className="mt-2 mb-0 flex items-center gap-x-1 whitespace-nowrap text-meta text-muted" data-above-line="">
               {forker === null ? <span>Forked from</span> : <StarterPress above={above} part={forker} />}
@@ -147,7 +169,7 @@ function Above({ above, moves, nameOf, programOf, now, viewer }: { readonly abov
   )
 }
 
-function Windowed({ rows, reveal, following, paging, above, moves, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly reveal: Reveal; readonly following: boolean; readonly paging: Paging; readonly above: AboveDrawn; readonly moves: Moves; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
+function Windowed({ rows, open, working, reveal, following, paging, above, moves, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly open: readonly OpenItem[]; readonly working: Working; readonly reveal: Reveal; readonly following: boolean; readonly paging: Paging; readonly above: AboveDrawn; readonly moves: Moves; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
   const window = shownOf(rows, reveal, following)
   const history = paging.history
   const more = (count: number) => moves.reveal((held) => revealedMore(held, window.boundary, count))
@@ -184,7 +206,7 @@ function Windowed({ rows, reveal, following, paging, above, moves, nameOf, progr
         </DividerPress>
       ) : null}
       {window.start === 0 && !history.earlier ? <Above above={above} moves={moves} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} /> : null}
-      <Rows rows={window.shown} keys="entries" gaps={history.gaps} loading={history.loading} onGap={loadGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} />
+      <Rows rows={window.shown} open={window.below ? NO_OPEN : open} working={window.below ? RESTING : working} keys="entries" gaps={history.gaps} loading={history.loading} onGap={loadGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} />
       {window.below ? (
         <>
           <DividerPress
@@ -200,6 +222,7 @@ function Windowed({ rows, reveal, following, paging, above, moves, nameOf, progr
           <DividerPress icon="down" expanded={null} onPress={moves.latest}>
             Jump to latest
           </DividerPress>
+          <Rows rows={NO_ROWS} open={open} working={working} keys="entries" gaps={NO_GAPS} loading={false} onGap={noGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} />
         </>
       ) : null}
     </>
@@ -233,6 +256,7 @@ export function TranscriptView({
   label,
   transcript,
   open,
+  working,
   interrupted,
   mine,
   nameOf,
@@ -247,6 +271,7 @@ export function TranscriptView({
   readonly label: string
   readonly transcript: Transcript
   readonly open: readonly OpenItem[]
+  readonly working: Working
   readonly interrupted: boolean
   readonly mine: readonly Mine[]
   readonly nameOf: NameOf
@@ -259,6 +284,7 @@ export function TranscriptView({
   readonly kept: Place
 }) {
   const scroll = useScroll()
+  const seen = useMemo(() => ({ now, viewer }), [now, viewer])
   const keeping = useKeptReading(kept)
   const scroller = useRef<HTMLDivElement | null>(null)
   const column = useRef<HTMLDivElement | null>(null)
@@ -357,13 +383,17 @@ export function TranscriptView({
     >
       <div ref={column} className="mx-auto w-full max-w-[800px]" data-column="">
         <DetailContext.Provider value={setDetailed}>
-          {transcript.kind === "read" ? <Windowed rows={transcript.rows} reveal={reveal} following={following} paging={paging} above={above} moves={moves} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} /> : failedOf(transcript)}
+          <SeenContext.Provider value={seen}>
+            {transcript.kind === "read" ? (
+              <Windowed rows={transcript.rows} open={open} working={working} reveal={reveal} following={following} paging={paging} above={above} moves={moves} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} />
+            ) : (
+              <>
+                {failedOf(transcript)}
+                <Rows rows={NO_ROWS} open={open} working={working} keys="entries" gaps={NO_GAPS} loading={false} onGap={noGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} />
+              </>
+            )}
+          </SeenContext.Provider>
           {detailed === null || scroller.current === null ? null : createPortal(<ConversationDetail detailed={detailed} onClose={() => setDetailed(null)} />, scroller.current.ownerDocument.body)}
-          {open.map((item) => (
-            <div key={item.item} data-open-item={item.kind}>
-              <Writing open={item} nameOf={nameOf} />
-            </div>
-          ))}
           {interrupted ? (
             <p className="my-3 text-meta" role="status">
               {INTERRUPTED}

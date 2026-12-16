@@ -1,3 +1,5 @@
+import { createContext, useContext } from "react"
+
 import type { Row, TranscriptRow } from "../../../../packages/protocol/src/index"
 
 export type ViewerClock = { readonly timeZone: string; readonly locale: string }
@@ -38,4 +40,14 @@ export const instantWords = (instant: number, now: number, clock: ViewerClock): 
   const time = formatOf(locale, timeZone, "time").format(instant)
   if (dayOf(instant, timeZone) === dayOf(now, timeZone)) return time
   return `${formatOf(locale, timeZone, "date").format(instant)} ${time}`
+}
+
+export type Seen = { readonly now: number; readonly viewer: ViewerClock }
+
+export const SeenContext = createContext<Seen | null>(null)
+
+export const useSeen = (): Seen => {
+  const seen = useContext(SeenContext)
+  if (seen === null) throw new Error("The transcript hands its viewer's clock in above its rows.")
+  return seen
 }

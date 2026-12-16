@@ -123,8 +123,8 @@ const noting = (first: Data, seeded: Held) => {
 const body = () => within(document.body)
 
 const opened = async (): Promise<void> => {
-  const trace = await waitFor(() => body().getByRole("button", { name: /Edit src\/a\.ts/ }))
-  fireEvent.click(trace)
+  fireEvent.click(await waitFor(() => body().getAllByRole("button", { name: /^Tended/ })[0]!))
+  fireEvent.click(body().getByRole("button", { name: /Edit src\/a\.ts/ }))
 }
 
 const note = async (line: string, words: string): Promise<void> => {
@@ -287,6 +287,7 @@ describe("quoting the chat", () => {
   test("a quote stays in its own conversation when switching away and back", async () => {
     const { switchTo } = noting(fixture(), NOTHING_HELD)
     await said()
+    fireEvent.click(body().getAllByRole("button", { name: /^Tended/ }).at(-1)!)
     fireEvent.click(body().getByRole("button", { name: /Thinking/ }))
     selectIn(log(), "The shelf is full.")
     fireEvent.keyDown(log(), { key: "m" })

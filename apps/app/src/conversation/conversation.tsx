@@ -62,6 +62,7 @@ import { useTendyRefs } from "../transcript/tendy-refs"
 import type { Carried, LetterWaits, ProgramOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/transcript"
+import { RESTING } from "../transcript/work-stretch"
 import { Guard, IN_PLACE } from "../descriptions/could-not-draw"
 import { useSelection } from "../descriptions/selection"
 import { WholesContext } from "../transcript/wholes"
@@ -886,7 +887,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               <PlacesContext.Provider value={places}>
                 {drawsTranscript === "hidden" ? null : (
                   <Guard name="The transcript" given={[transcript, rows, going]} failing={IN_PLACE}>
-                    <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameIn(data)} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} above={above} back={back} kept={readingAt} />
+                    <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} working={working && !compacting ? { kind: "working", leaves } : RESTING} interrupted={interrupted} mine={mine} nameOf={nameIn(data)} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} above={above} back={back} kept={readingAt} />
                   </Guard>
                 )}
               </PlacesContext.Provider>
@@ -929,7 +930,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               </Guard>
             ) : null}
             {unheld.length > 0 ? <SaysWaiting count={unheld.length} machine={unheld[0]!.machine} /> : null}
-            {working || queued.length > 0 ? (
+            {compacting || (!working && queued.length > 0) ? (
               <div className="pt-2 @container">
                 <TailLoader word={compacting ? COMPACTING : "working"} still={compacting} leaves={leaves} />
               </div>

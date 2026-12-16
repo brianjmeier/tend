@@ -436,15 +436,15 @@ describe("the conversation region", () => {
     expect(document.querySelector("[data-composer-column]")!.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)]")
   })
 
-  test("draws the newest page's person, tool, mail, agent and note rows in order, above the composer", async () => {
+  test("draws the newest page's person, each stretch of work, mail, agent and note rows in order, above the composer", async () => {
     const { client } = talking({}, REED, fixture(), ROWS)
     const log = await body().findByRole("log", { name: "Transcript with Thistle" })
     await waitFor(() => expect(log.querySelectorAll("[data-entry-key]").length).toBe(6))
     expect([...log.querySelectorAll("[data-entry-key]")].map((row) => row.textContent)).toEqual([
       "11:30 AMput jam on the shelf",
-      "11:30 AMshelf.putdone",
+      "11:30 AMTended for 1s1 step",
       "11:30 AMMessage fromFernthe shelf is full",
-      "11:30 AMshelf.dropblockedthe gate refused it",
+      "11:30 AMTended for 1s1 step · 1 failed",
       "Jam is on the shelf.",
       "Stopped.",
     ])
@@ -1399,6 +1399,7 @@ describe("the conversation region", () => {
       client.tell({ kind: "change", n: 7, change: { kind: "grew", item: "m", grown: { kind: "words", text: "Jam is" } } })
     })
     await waitFor(() => expect(log.querySelector("[data-open-item='message']")?.textContent).toBe("Jam is"))
+    fireEvent.click(log.querySelector("[data-work-stretch] [aria-expanded]")!)
     expect(log.querySelector("[data-open-item='tool']")!.textContent).toContain("jam.txt")
     fireEvent.click(log.querySelector("[data-open-item='thinking'] [aria-expanded]")!)
     expect(log.querySelector("[data-open-item='thinking']")!.textContent).toBe("ThinkingReading the ask")
