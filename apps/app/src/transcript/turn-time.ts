@@ -4,7 +4,7 @@ import type { Row, TranscriptRow } from "../../../../packages/protocol/src/index
 
 export type ViewerClock = { readonly timeZone: string; readonly locale: string }
 
-const agentSide = (kind: TranscriptRow["kind"] | null): boolean => kind === "agent" || kind === "tool" || kind === "thinking"
+const agentSide = (kind: TranscriptRow["kind"] | null): boolean => kind === "agent" || kind === "tool" || kind === "thinking" || kind === "switched"
 
 const opensAfter = (kind: TranscriptRow["kind"], previous: TranscriptRow["kind"] | null): boolean =>
   kind === "person" || kind === "answer" || kind === "mail" || (agentSide(kind) && !agentSide(previous))
