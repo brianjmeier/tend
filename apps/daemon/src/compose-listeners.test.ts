@@ -1073,7 +1073,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     when: `async (tend) => {
       const peers = await tend.call("garden.peers", {})
       const peer = peers.kind === "done" ? peers.done.peers.find((one) => one.id === "${peer}") : undefined
-      if (peer === undefined || peer.state.kind !== "idle") return null
+      if (peer === undefined || (peer.state.kind !== "idle" && peer.state.kind !== "missed")) return null
       const handled = await tend.store.get("handled")
       if (peer.result !== null && (handled === null || peer.result.at > handled)) return { kind: "result", at: peer.result.at }
       if (peer.result === null && (await tend.store.get("chased")) === null) return { kind: "chase" }
@@ -1420,7 +1420,7 @@ export default defineToolkit({
     const token = tendyToken(daemon, 0)
     const peer = await peerBeside(daemon, token)
     await settled(async () => daemon.program.deliveries().filter((one) => one.text.includes(idleTwiceWords("Review the shelf"))), (told) => told.length === 1, "the Builder was not told the peer went idle twice")
-    const rested = await settled(() => linesOf(daemon), (lines) => [peer, builder].every((one) => lines.find((line) => line.id === one)?.state.kind === "idle"), "the peer and the Builder did not rest once the Builder was told")
+    const rested = await settled(() => linesOf(daemon), (lines) => lines.find((line) => line.id === peer)?.state.kind === "missed" && lines.find((line) => line.id === builder)?.state.kind === "idle", "the peer did not read stalled and the Builder rest once the Builder was told")
     daemon.program.play([{ kind: "call", tool: "garden_leaveResult" }, { kind: "say", text: "Left one." }])
     await tool(daemon, token, "tendy.listen", watching(peer, LOOK_EVERY_MS))
     await lookedOnce(clock, sources, LOOK_EVERY_MS)
@@ -1471,7 +1471,7 @@ export default defineToolkit({
     const reports = [...pair.reports]
     await pair.stop()
     const whole = { id: listed?.result?.id ?? "", outcome: "approved", words: "Built on devbox.", at: listed?.result?.at ?? "" }
-    const listedFar = doneWith(decoded(answerCodec, peers.body), "peers", list(struct<Peer>({ id: TendyId, name: text, role: text, parent: nullable(TendyId), state: json, result: json }))).find((one) => one.id === far)
+    const listedFar = doneWith(decoded(answerCodec, peers.body), "peers", list(struct<Peer>({ id: TendyId, name: text, role: text, parent: nullable(TendyId), state: json, status: text, result: json }))).find((one) => one.id === far)
     expect(kindOfBody(left.body)).toBe("done")
     expect([read.body, listed?.result?.outcome, near === far, reports]).toEqual([{ kind: "done", done: { result: whole } }, "approved", false, []])
     expect([listed?.result?.id === doneWith(decoded(answerCodec, left.body), "left", struct({ id: text, outcome: text, at: text })).id, listedFar?.result]).toEqual([true, whole])
@@ -1728,7 +1728,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
       await stepped(daemon.clock, () => lettersTo(daemon, builder, "build.handIn or build.stop"), (letters) => letters.length > 0, 2 * LOOP_LOOK_MS / STEP_MS)
       await daemon.clock.rest()
       expect((await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter((one) => one.from === builder)).toEqual([])
-      expect((await linesOf(daemon)).find((one) => one.id === builder)?.state.kind).toBe("idle")
+      expect((await linesOf(daemon)).find((one) => one.id === builder)?.state.kind).toBe("missed")
       expect((await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, commit))).kind).toBe("done")
     } finally {
       await daemon.stop()
@@ -1742,7 +1742,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const reminder = idleReminder(["review.post" as CallName], null)
     await stepped(daemon.clock, async () => delivered(daemon, reminder), (seen) => seen.length > 0, 2 * LOOP_LOOK_MS / STEP_MS)
     await daemon.clock.rest()
-    expect((await linesOf(daemon)).find((one) => one.id === reviewer.id)?.state.kind).toBe("idle")
+    expect((await linesOf(daemon)).find((one) => one.id === reviewer.id)?.state.kind).toBe("missed")
     const reminded = delivered(daemon, reminder).length
     const checkout = daemon.program.launches().filter((plan) => plan.skills.some((one) => held(one, AS_REVIEWER))).at(-1)!.cwd
     const stoodFirst = daemon.repo.reading(checkout)?.commit

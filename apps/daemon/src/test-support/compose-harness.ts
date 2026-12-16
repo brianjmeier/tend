@@ -618,7 +618,7 @@ export const startUnder = async (daemon: Daemon, role: string, parent: TendyId):
 }
 export const settingsIn = (body: Json): readonly ListedSetting[] => decoded(list(listedSetting), body)
 export const listedOf = (body: Json): readonly (readonly [string, Json, boolean])[] => settingsIn(body).map((one) => [one.setting.id, one.setting.value, one.chosen] as const)
-export type Peer = { readonly id: TendyId; readonly name: string; readonly role: string; readonly parent: TendyId | null; readonly state: Json; readonly result: Json }
+export type Peer = { readonly id: TendyId; readonly name: string; readonly role: string; readonly parent: TendyId | null; readonly state: Json; readonly status: string; readonly result: Json }
 export const refusedWhy = (body: Json): string => {
   const read = decoded(answerCodec, body)
   if (read.kind !== "refused") throw new Error(`the call was not refused: ${JSON.stringify(read)}`)
