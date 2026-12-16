@@ -319,10 +319,25 @@ export const readCall = (name: string, path: string): ItemKind => {
 
 const SERVED = /^mcp__(.+?)__(.+)$/
 
-export const servedTitle = (tool: string): string => {
+const TEND_SERVER = /^tend(?:_[0-9a-f]*)?$/
+
+const TEND_SPACE = /^tend(?:_[0-9a-f]*)?\.(.+)$/
+
+export const TEND_SERVED = "Tend"
+
+export type Served = { readonly server: string; readonly tool: string }
+
+export const servedOf = (tool: string): Served | null => {
+  const spaced = TEND_SPACE.exec(tool)?.[1]
+  if (spaced !== undefined) return { server: TEND_SERVED, tool: spaced }
   const [, server, name] = SERVED.exec(tool) ?? []
-  if (server === undefined || name === undefined || server === "codemode" || server.startsWith("tend_")) return tool
-  return `${server} · ${name}`
+  if (server === undefined || name === undefined) return null
+  return { server: TEND_SERVER.test(server) ? TEND_SERVED : server, tool: name }
+}
+
+export const servedTitle = (tool: string): string => {
+  const served = servedOf(tool)
+  return served === null ? tool : `${served.server} · ${served.tool}`
 }
 
 export const shownCall = (table: CallTable, tool: string, input: Json): ItemKind => {
@@ -332,7 +347,7 @@ export const shownCall = (table: CallTable, tool: string, input: Json): ItemKind
     const gist = typeof named === "string" ? named : ""
     return reading.does === "read" ? readCall(tool, gist) : { kind: "call", does: reading.does, name: tool, title: tool, gist }
   }
-  if (SERVED.test(tool)) return { kind: "call", does: "mcp", name: tool, title: servedTitle(tool), gist: givenWords(input) }
+  if (servedOf(tool) !== null) return { kind: "call", does: "mcp", name: tool, title: servedTitle(tool), gist: givenWords(input) }
   return { kind: "call", does: "other", name: tool, title: tool, gist: givenWords(input) }
 }
 
@@ -406,7 +421,7 @@ const literalsIn = (object: string | null): Json => {
 }
 
 export const callsInCode = (code: string): readonly MadeCall[] =>
-  [...code.matchAll(CODE_CALL)].map((found) => ({ tool: servedTitle(found[2] ?? found[3] ?? found[5] ?? ""), given: literalsIn(objectAfter(code, found.index + found[0].length)) }))
+  [...code.matchAll(CODE_CALL)].map((found) => ({ tool: found[2] ?? found[3] ?? found[5] ?? "", given: literalsIn(objectAfter(code, found.index + found[0].length)) }))
 
 export const codeCalls = (item: ItemRef, what: ItemKind, input: unknown): readonly ProgramEvent[] => {
   const code = what.kind === "call" && what.does === "codemode" ? textOf(fieldsOf(input).code) : null
