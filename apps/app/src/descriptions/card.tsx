@@ -19,7 +19,7 @@ import { SelectionPress } from "../transcript/quote"
 import { BoardCommentsContext } from "../comments/context"
 import { useWords } from "../transcript/markdown"
 import { useLive } from "./live"
-import { CARD_WORDS_SELECT, cardKeyOf, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat, type Selected } from "./selection"
+import { CARD_WORDS_SELECT, cardKeyOf, onCardWords, SELECTED_RING, selectsWords, useCanvasCamera, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat, type Selected } from "./selection"
 
 export type How = "pointer" | "keyboard" | "press"
 
@@ -267,6 +267,7 @@ function Move({ shape, card, seat, placing, onRefused }: { readonly shape: CardS
 }
 
 function Bar({ shape, commentWords, card, seat, commentable, commenting, words, instead, size, placing, onOwn, onComment }: { readonly shape: CardShape; readonly commentWords: string; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly commenting: boolean; readonly words: string | null; readonly instead: StandIn | null; readonly size: Size; readonly placing: Placing | null; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
+  useCanvasCamera()
   const arranges = useOffered().arrangeBoards
   const [refused, setRefused] = useState<string | null>(null)
   const scroll = useScroll()

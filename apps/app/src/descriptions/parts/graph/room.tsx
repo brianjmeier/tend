@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 
 import { useScroll, useSizeOf } from "../../../transcript/scroll"
-import { useCanvasSeat } from "../../selection"
+import { useCanvasScale, useCanvasSeat } from "../../selection"
 import { zoomed } from "../conversation/camera"
 import { useSizedBy } from "../drawing"
 import { PressButton } from "../press/press"
@@ -17,7 +17,7 @@ export const useDrawingRoom = () => {
   const zoom = (scale: number | "fit") => {
     if (element !== null) seat.zoomDrawing(element, scale)
   }
-  return { kind: "compact", zoom, scale: seat.scale, size: { width: width > 0 ? width : seat.room.width, height: seat.room.height }, measure } as const
+  return { kind: "compact", zoom, size: { width: width > 0 ? width : seat.room.width, height: seat.room.height }, measure } as const
 }
 
 type Room = ReturnType<typeof useDrawingRoom>
@@ -32,6 +32,20 @@ const scaleOf = (room: Room, drawing: Size, scale: number): number => {
   if (room.kind === "page") return scale
   if (room.kind === "wide" || room.size.width <= 0 || drawing.width <= room.size.width) return 1
   return room.size.width / drawing.width
+}
+
+function EnlargeDrawingPress({ shown, zoom }: { readonly shown: number; readonly zoom: (scale: number | "fit") => void }) {
+  const seat = useCanvasSeat()
+  useCanvasScale()
+  const scale = seat?.scale ?? 1
+  const target = zoomed(1 / shown)
+  const enlarged = scale >= 0.99 * target
+  const label = target < 1 / shown ? "Enlarge drawing" : "View full size"
+  return (
+    <div className="flex justify-center">
+      <PressButton look="plain" glyph={enlarged ? "fit" : "grow"} word={enlarged ? "Fit to board" : label} onPress={() => zoom(enlarged ? "fit" : target)} />
+    </div>
+  )
 }
 
 export function DrawingRoom({ room, marks, look, drawing, scale, children }: {
@@ -54,15 +68,10 @@ export function DrawingRoom({ room, marks, look, drawing, scale, children }: {
   )
   const framed = look === "" ? content : <div className={look}>{content}</div>
   if (room.kind !== "compact" || shown >= READABLE_SCALE) return framed
-  const target = zoomed(1 / shown)
-  const enlarged = room.scale >= 0.99 * target
-  const label = target < 1 / shown ? "Enlarge drawing" : "View full size"
   return (
     <>
       {framed}
-      <div className="flex justify-center">
-        <PressButton look="plain" glyph={enlarged ? "fit" : "grow"} word={enlarged ? "Fit to board" : label} onPress={() => room.zoom(enlarged ? "fit" : target)} />
-      </div>
+      <EnlargeDrawingPress shown={shown} zoom={room.zoom} />
     </>
   )
 }

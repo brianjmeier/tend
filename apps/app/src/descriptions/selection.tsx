@@ -144,3 +144,13 @@ export type CanvasSeat = {
 export const CanvasSeatContext = createContext<CanvasSeat | null>(null)
 
 export const useCanvasSeat = (): CanvasSeat | null => useContext(CanvasSeatContext)
+
+export const CanvasScaleContext = createContext<number>(1)
+
+export const useCanvasScale = (): number => useContext(CanvasScaleContext)
+
+export const CanvasCameraContext = createContext<unknown>(null)
+
+export const useCanvasCamera = (): void => {
+  useContext(CanvasCameraContext)
+}

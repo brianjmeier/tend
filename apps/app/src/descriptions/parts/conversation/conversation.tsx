@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react"
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react"
 import { CARDS, HeardHolds, heldOn, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
 
@@ -27,7 +27,7 @@ import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { CanvasSeatContext, cardKeyOf, RING_OUT_PX, useSelection, type CanvasSeat } from "../../selection"
+import { CanvasCameraContext, CanvasScaleContext, CanvasSeatContext, cardKeyOf, RING_OUT_PX, useSelection, type CanvasSeat } from "../../selection"
 import { GroundComments } from "../../../comments/ground"
 import { CommentsHere } from "../comments/comments"
 import { DOCK_WIDTH, type Layout } from "../../../comments/panel"
@@ -249,19 +249,20 @@ function Compass({ changed, asked, askerOf, open, pane, covers, onGo }: { readon
   return aimed.map((one) => <Chip key={`${one.look} ${one.pointer.edge}`} aimed={one} open={open} pane={pane} covers={covers} onGo={onGo} />)
 }
 
-function Bare({ held, placed }: { readonly held: ReactNode; readonly placed: HTMLElement | null }) {
+const Bare = memo(function Bare({ held, placedRef }: { readonly held: ReactNode; readonly placedRef: { readonly current: HTMLDivElement | null } }) {
   const drawnOn = useRef<HTMLDivElement | null>(null)
   const [bare, setBare] = useState(false)
   useLayoutEffect(() => {
     const element = drawnOn.current
     if (element === null) return
+    const placed = placedRef.current
     const read = (): void => setBare(element.childElementCount === 0 && (placed === null || placed.childElementCount === 0))
     read()
     const watching = new MutationObserver(read)
     watching.observe(element, { childList: true })
     if (placed !== null) watching.observe(placed, { childList: true })
     return () => watching.disconnect()
-  }, [placed])
+  }, [placedRef])
   return (
     <>
       <div ref={drawnOn} className="contents">
@@ -270,7 +271,7 @@ function Bare({ held, placed }: { readonly held: ReactNode; readonly placed: HTM
       {bare ? <EmptyPlace title={NOTHING_DRAWN} says={null} /> : null}
     </>
   )
-}
+})
 
 const ZOOM_GLYPH = { in: "plus", out: "minus" } as const
 
@@ -282,27 +283,56 @@ const ZOOM_STEP_MIN_PX = 360
 
 export const zoomWords = (way: ZoomWay, step: ZoomStep): string => (step.kind === "to" ? `Zoom ${way} to ${step.percent} %` : `Zoom ${way} no further: ${step.percent} % is the ${ZOOM_END[way]} size a press reaches`)
 
-function ZoomPress({ way, camera, onView }: { readonly way: ZoomWay; readonly camera: Camera; readonly onView: (view: BoardView) => void }) {
-  const step = zoomStepOf(camera, way)
-  const words = zoomWords(way, step)
+const ZoomPress = memo(
+  function ZoomPress({ way, step, onView }: { readonly way: ZoomWay; readonly step: ZoomStep; readonly onView: (view: BoardView) => void }) {
+    const words = zoomWords(way, step)
+    return (
+      <Tip detail={null} keys={null} text={words}>
+        <button
+          type="button"
+          aria-label={words}
+          aria-disabled={step.kind === "end"}
+          className={glyphPressClass("row")}
+          onClick={() => {
+            if (step.kind === "to") onView({ kind: "zoom", percent: step.percent })
+          }}
+        >
+          <span className={cx(step.kind === "end" && "opacity-40")}>
+            <Icon name={ZOOM_GLYPH[way]} size={14} />
+          </span>
+        </button>
+      </Tip>
+    )
+  },
+  (prev, next) => prev.way === next.way && prev.onView === next.onView && prev.step.kind === next.step.kind && prev.step.percent === next.step.percent,
+)
+
+const FitPress = memo(function FitPress({ compact, onView }: { readonly compact: boolean; readonly onView: (view: BoardView) => void }) {
   return (
-    <Tip detail={null} keys={null} text={words}>
-      <button
-        type="button"
-        aria-label={words}
-        aria-disabled={step.kind === "end"}
-        className={glyphPressClass("row")}
-        onClick={() => {
-          if (step.kind === "to") onView({ kind: "zoom", percent: step.percent })
-        }}
-      >
-        <span className={cx(step.kind === "end" && "opacity-40")}>
-          <Icon name={ZOOM_GLYPH[way]} size={14} />
-        </span>
+    <Tip detail={null} keys={null} text={FIT_WORDS}>
+      {compact ? (
+        <button type="button" aria-label={FIT_WORDS} className={glyphPressClass("row")} onClick={() => onView({ kind: "fit" })}>
+          <Icon name="fit" size={14} />
+        </button>
+      ) : (
+        <button type="button" aria-label={FIT_WORDS} className={pressClass("ghost")} onClick={() => onView({ kind: "fit" })}>
+          <Icon name="fit" size={14} />
+          Fit
+        </button>
+      )}
+    </Tip>
+  )
+})
+
+const ResetZoomPress = memo(function ResetZoomPress({ percent, onView }: { readonly percent: number; readonly onView: (view: BoardView) => void }) {
+  return (
+    <Tip detail={null} keys={null} text="Back to 100 %">
+      <button type="button" aria-label="Back to 100 %" className={cx(pressClass("ghost"), "flex-none tabular-nums")} onClick={() => onView({ kind: "zoom", percent: 100 })}>
+        {`${percent} %`}
       </button>
     </Tip>
   )
-}
+})
 
 export const COMMENT_MODE_WORDS = "Comment mode (N)"
 
@@ -340,35 +370,30 @@ function TouchZoom({ camera, onView, mode, width }: ZoomActions & { readonly mod
   )
 }
 
-function Zoom({ camera, onView, pane, mode, compact }: ZoomActions & { readonly pane: Size; readonly mode: ReactNode; readonly compact: boolean }) {
-  const mobile = usePhoneApp()
-  if (mobile || compact) return <TouchZoom camera={camera} onView={onView} mode={mode} width={pane.width} />
-  const showSteps = pane.width === 0 || pane.width >= ZOOM_STEP_MIN_PX
-  return (
-    <div data-zoom="" className="absolute bottom-3 left-canvas-in z-[1] flex max-w-[max(144px,calc(100%-106px))] items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-1 shadow-card">
-      {showSteps ? <ZoomPress way="out" camera={camera} onView={onView} /> : null}
-      <Tip detail={null} keys={null} text="Back to 100 %">
-        <button type="button" aria-label="Back to 100 %" className={cx(pressClass("ghost"), "flex-none tabular-nums")} onClick={() => onView({ kind: "zoom", percent: 100 })}>
-          {`${percentOf(camera)} %`}
-        </button>
-      </Tip>
-      {showSteps ? <ZoomPress way="in" camera={camera} onView={onView} /> : null}
-      <Tip detail={null} keys={null} text={FIT_WORDS}>
-        {pane.width < ZOOM_WORDED_PX ? (
-          <button type="button" aria-label={FIT_WORDS} className={glyphPressClass("row")} onClick={() => onView({ kind: "fit" })}>
-            <Icon name="fit" size={14} />
-          </button>
-        ) : (
-          <button type="button" aria-label={FIT_WORDS} className={pressClass("ghost")} onClick={() => onView({ kind: "fit" })}>
-            <Icon name="fit" size={14} />
-            Fit
-          </button>
-        )}
-      </Tip>
-      {mode}
-    </div>
-  )
-}
+const Zoom = memo(
+  function Zoom({ camera, onView, pane, mode, compact }: ZoomActions & { readonly pane: Size; readonly mode: ReactNode; readonly compact: boolean }) {
+    const mobile = usePhoneApp()
+    if (mobile || compact) return <TouchZoom camera={camera} onView={onView} mode={mode} width={pane.width} />
+    const showSteps = pane.width === 0 || pane.width >= ZOOM_STEP_MIN_PX
+    const percent = percentOf(camera)
+    return (
+      <div data-zoom="" className="absolute bottom-3 left-canvas-in z-[1] flex max-w-[max(144px,calc(100%-106px))] items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-1 shadow-card">
+        {showSteps ? <ZoomPress way="out" step={zoomStepOf(camera, "out")} onView={onView} /> : null}
+        <ResetZoomPress percent={percent} onView={onView} />
+        {showSteps ? <ZoomPress way="in" step={zoomStepOf(camera, "in")} onView={onView} /> : null}
+        <FitPress compact={pane.width < ZOOM_WORDED_PX} onView={onView} />
+        {mode}
+      </div>
+    )
+  },
+  (prev, next) =>
+    percentOf(prev.camera) === percentOf(next.camera) &&
+    prev.onView === next.onView &&
+    prev.pane.width === next.pane.width &&
+    prev.pane.height === next.pane.height &&
+    prev.mode === next.mode &&
+    prev.compact === next.compact,
+)
 
 type BoardParts = { readonly tendy: TendyId; readonly held: ReactNode; readonly panePart: ReactNode }
 
@@ -380,10 +405,19 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const mobile = usePhoneApp()
   const named = useDrawingNamer()
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
-  const full = useSizeOf(frame, scroll.size)
+  const [listed, setListed] = useState(false)
+  const full = useSizeOf(listed ? frame : null, scroll.size)
   const [placing, placePin] = useState<BoardPoint | null>(null)
   const ground = useRef<HTMLDivElement | null>(null)
   const world = useRef<HTMLDivElement | null>(null)
+  const layerRef = useRef<HTMLDivElement | null>(null)
+  const placedRef = useRef<HTMLDivElement | null>(null)
+  const sheetRef = useRef<HTMLDivElement | null>(null)
+  const [placedReady, setPlacedReady] = useState(false)
+  const hasPlaced = (tendyIn(live.data, tendy)?.board.places.length ?? 0) > 0
+  useLayoutEffect(() => {
+    if (hasPlaced && placedRef.current !== null && !placedReady) setPlacedReady(true)
+  }, [hasPlaced, placedReady])
   const { stashes, stored, visibility, shows } = useWindowPorts()
   const place = useMemo(() => stashes(cameraKey(tendy)), [stashes, tendy])
   const [viewed, setViewed] = useState<Viewed>(() => ({ pane: NOTHING_MEASURED, extent: NOTHING_MEASURED, kept: readCamera(place), moved: null }))
@@ -396,8 +430,14 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const visible = docked ? { ...pane, height: Math.max(0, pane.height - PHONE_DOCK_PX) } : pane
   const saved = shownBy(viewed, talk)
   const camera = docked && visible.height > 0 && extent.height > 0 && !showsAny(saved, extent, visible) ? fitOf(extent, pane, talk) : saved
-  const now = useRef({ camera, extent, pane, open: NO_BOX, held: [] as readonly Box[], talk })
-  const moveTo = (next: Camera): void => setViewed((was) => movedTo(was, bounded(next, now.current.extent, now.current.held, now.current.open)))
+  const now = useRef({ camera, extent, pane, open: NO_BOX, seen: NO_BOX, held: [] as readonly Box[], cards: [] as readonly Card[], talk })
+  const cameraOnly = useRef(false)
+  const moveTo = useCallback((next: Camera): void => {
+    const cur = now.current.camera
+    const target = bounded(next, now.current.extent, now.current.held, now.current.open)
+    if (target.x !== cur.x || target.y !== cur.y || target.scale !== cur.scale) cameraOnly.current = true
+    setViewed((was) => movedTo(was, target))
+  }, [])
   useLayoutEffect(() => {
     const element = ground.current
     const content = world.current
@@ -432,7 +472,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     watching.observe(content, { childList: true, subtree: true })
     return () => watching.disconnect()
   }, [heard])
-  const { select, commenting, comment } = useSelection()
+  const { select, selected: selectedCard, commenting, comment } = useSelection()
   const turned = useRef(commenting)
   turned.current = commenting
   const mayComment = offered.commentPages
@@ -461,7 +501,22 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const lastPlaced = useRef("")
   const latest = useRef<Measured>(NOTHING_MEASURED_YET)
   const lastStrip = useRef<number | null>(null)
+  const [asked, setAsked] = useState<HTMLElement | null>(null)
+  const [showResolved, setShowResolved] = useState(false)
+  const [stripTall, setStripTall] = useState(0)
+  const covering = coversPane(bubble.keptIn(pane), pane)
+  const phone = onPhone(pane)
+  const layoutSig = useRef<readonly unknown[]>([])
+  const nextSig: readonly unknown[] = [held, placedReady, pane, extent, covering, docked, phone, mobile, scroll, live.data, commenting, listed, asked, stripTall, selectedCard, bubble, holds]
+  if (layoutSig.current.length !== nextSig.length || nextSig.some((v, i) => v !== layoutSig.current[i])) {
+    cameraOnly.current = false
+    layoutSig.current = nextSig
+  }
   useLayoutEffect(() => {
+    if (cameraOnly.current) {
+      cameraOnly.current = false
+      return
+    }
     const element = ground.current
     const content = world.current
     if (element === null || content === null) return
@@ -479,8 +534,8 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     lastPlaced.current = placedNow
     setViewed((was) => {
       if (was.pane.width === 0 || placedNow !== placedBefore) return was
-      const shown = shownBy(was, talk)
-      const still = keptStill(before, flowing, shown, was.pane, mobile ? measured.covered : null)
+      const shown = shownBy(was, now.current.talk)
+      const still = keptStill(before, flowing, shown, was.pane, mobile ? latest.current.covered : null)
       if (still.x === shown.x && still.y === shown.y) return was
       return movedTo(was, still)
     })
@@ -493,7 +548,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
       const before = lastStrip.current
       lastStrip.current = tall
       const grew = tall - (before ?? 0)
-      if (grew > 0) setViewed((was) => (before === null && (was.moved !== null || was.kept !== null) ? was : movedTo(was, { ...shownBy(was, talk), y: shownBy(was, talk).y + grew })))
+      if (grew > 0) setViewed((was) => (before === null && (was.moved !== null || was.kept !== null) ? was : movedTo(was, { ...shownBy(was, now.current.talk), y: shownBy(was, now.current.talk).y + grew })))
     }
     const selected = content.querySelector<HTMLElement>("[data-selected]")
     const next: Measured = { cards, held: heldOn(content).map((one) => scroll.box(one, content)), asks, covered: cover === null ? NO_BOX : scroll.box(cover, element), foot, head, selected: selected === null ? null : scroll.box(selected, content) }
@@ -504,12 +559,10 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const [focused, setFocused] = useState<string | null>(null)
   const outlinedKey = JSON.stringify([...new Set([...unseen, lit, focused])].filter((region) => region !== null).sort())
   const outlined = useMemo(() => new Set<string>(JSON.parse(outlinedKey)), [outlinedKey])
-  const changed = measured.cards.filter((card) => unseen.has(card.region))
-  const covering = coversPane(bubble.keptIn(pane), pane)
+  const changed = useMemo(() => measured.cards.filter((card) => unseen.has(card.region)), [measured.cards, unseen])
   const opening = fitOf(extent, pane, talk).scale
-  const looked = shown === "shown" && !covering ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale, opening)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
+  const looked = shown === "shown" && !covering && changed.length > 0 ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale, opening)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
-  const phone = onPhone(pane)
   const openIn = (seen: Box): Box => {
     const free = clearOf(seen, measured.foot, [])
     return phone ? clearOf(free, [], measured.head) : clearOf(free, measured.head, [])
@@ -517,7 +570,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const seen = openPartOf(pane, measured.covered)
   const free = clearOf(seen, measured.foot, [])
   const open = openIn(seen)
-  now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.held, talk }
+  now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, seen, held: measured.held, cards: measured.cards, talk }
   useLayoutEffect(() => {
     const content = world.current
     if (!docked || content === null) return
@@ -553,17 +606,19 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     if (box !== null) moveTo(broughtIn(box, from, open))
     if (card?.dataset.card !== undefined) focusOn(element, card.dataset.card)
   }
+  const going = useRef({ goTo, goToAsk })
+  going.current = { goTo, goToAsk }
   const beside = useMemo<CardsBeside>(
     () => ({
       nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(boardIn(liveRef.current, offered), region, named) : null),
       light: setLit,
       go: (region) => {
         const target = world.current === null ? null : cardTarget(world.current, region, measured)
-        if (target !== null) goTo(target, camera)
+        if (target !== null) going.current.goTo(target, now.current.camera)
       },
-      goAsk: (ask) => goToAsk(ask, camera),
+      goAsk: (ask) => going.current.goToAsk(ask, now.current.camera),
     }),
-    [measured, offered, named, camera],
+    [measured, offered, named],
   )
   const wished = useSyncExternalStore(shows.watch, () => shows.wanted(tendy))
   useLayoutEffect(() => {
@@ -592,18 +647,11 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     goTo(target, from)
   }, [wished, measured, covering, pane.width])
   const { ask } = usePresses()
-  const view = (asked: BoardView): void => askView(shows, ask, { tendy, view: asked })
-  const [layer, setLayer] = useState<HTMLDivElement | null>(null)
-  const [placedLayer, setPlacedLayer] = useState<HTMLDivElement | null>(null)
+  const view = useCallback((asked: BoardView): void => askView(shows, ask, { tendy, view: asked }), [shows, ask, tendy])
   const [launcher, setLauncher] = useState<HTMLDivElement | null>(null)
   const [strip, setStrip] = useState<HTMLDivElement | null>(null)
-  const [sheet, setSheet] = useState<HTMLDivElement | null>(null)
   const commentsSeen = useMemo(() => stashes(COMMENTS_SEEN_KEY), [stashes])
   const comments = useBoardComments(commentsSeen)
-  const [asked, setAsked] = useState<HTMLElement | null>(null)
-  const [listed, setListed] = useState(false)
-  const [showResolved, setShowResolved] = useState(false)
-  const [, setStripTall] = useState(0)
   useLayoutEffect(() => {
     if (strip === null) return
     const read = (): void => setStripTall(scroll.box(strip, strip).height)
@@ -612,10 +660,11 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   }, [strip, scroll])
   const barAt = (card: HTMLElement, bar: Size, moved: Point): Box | null => {
     if (covering || world.current === null) return null
+    const current = now.current
     const box = scroll.box(card, world.current)
-    const shown = onScreen({ ...box, x: box.x + moved.x, y: box.y + moved.y }, camera)
-    if (whollyOut(shown, seen)) return null
-    const placed = barBeside(ringAround(shown, camera.scale), bar, open, measured.cards.map((one) => onScreen(one.box, camera)), BAR_GAP_PX)
+    const shown = onScreen({ ...box, x: box.x + moved.x, y: box.y + moved.y }, current.camera)
+    if (whollyOut(shown, current.seen)) return null
+    const placed = barBeside(ringAround(shown, current.camera.scale), bar, current.open, current.cards.map((one) => onScreen(one.box, current.camera)), BAR_GAP_PX)
     return { x: placed.left, y: placed.top, ...bar }
   }
   const brought = useRef<{ readonly asked: HTMLElement | null; readonly top: number }>({ asked: null, top: 0 })
@@ -644,9 +693,13 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const seatRoom = roomOf(pane, talk)
   const seat = useMemo<CanvasSeat>(
     () => ({
-      layer,
+      get layer() {
+        return layerRef.current
+      },
       room: seatRoom,
-      placed: placedLayer,
+      get placed() {
+        return placedRef.current
+      },
       placeOf: (owner, card) => {
         const kept = tendyIn(liveRef.current.data, owner)?.board.places.find((one) => samePlaced(one.card, card))
         return kept === undefined ? null : { x: kept.x, y: kept.y }
@@ -656,77 +709,87 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
         return { x: box.x, y: box.y }
       },
       strip: phone && !covering ? strip : null,
-      sheet: phone ? sheet : null,
-      scale: camera.scale,
+      get sheet() {
+        return phone ? sheetRef.current : null
+      },
+      get scale() {
+        return now.current.camera.scale
+      },
       barOf: (card, bar, moved) => {
         const placed = barAt(card, bar, moved)
         return placed === null ? null : { left: placed.x, top: placed.y }
       },
       besideOf: (drawing, at, pin, box, bar, about) => {
         if (covering || world.current === null) return null
+        const { camera: currentCamera, open: currentOpen } = now.current
         const card = drawing.closest<HTMLElement>("[data-card]") ?? drawing
-        const shown = onScreen(scroll.box(drawing, world.current), camera)
-        const seenPin = pin * camera.scale
-        const anchor = { left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }
-        if (whollyOut({ x: open.x + anchor.left, y: open.y + anchor.top - seenPin, width: seenPin, height: seenPin }, open)) return null
+        const shown = onScreen(scroll.box(drawing, world.current), currentCamera)
+        const seenPin = pin * currentCamera.scale
+        const anchor = { left: shown.x + at.left * currentCamera.scale - currentOpen.x, top: shown.y + at.top * currentCamera.scale - currentOpen.y }
+        if (whollyOut({ x: currentOpen.x + anchor.left, y: currentOpen.y + anchor.top - seenPin, width: seenPin, height: seenPin }, currentOpen)) return null
         const barred = bar === null ? null : barAt(card, bar, NOT_MOVED)
-        const kept = barred === null ? [] : [{ ...barred, x: barred.x - open.x, y: barred.y - open.y }]
-        const words = about === null ? null : { x: shown.x + about.x * camera.scale - open.x, y: shown.y + about.y * camera.scale - open.y, width: about.width * camera.scale, height: about.height * camera.scale }
-        const tallest = Math.max(0, open.height - 2 * MARGIN_PX)
-        const maxWidth = Math.max(0, open.width - 2 * MARGIN_PX)
+        const kept = barred === null ? [] : [{ ...barred, x: barred.x - currentOpen.x, y: barred.y - currentOpen.y }]
+        const words = about === null ? null : { x: shown.x + about.x * currentCamera.scale - currentOpen.x, y: shown.y + about.y * currentCamera.scale - currentOpen.y, width: about.width * currentCamera.scale, height: about.height * currentCamera.scale }
+        const tallest = Math.max(0, currentOpen.height - 2 * MARGIN_PX)
+        const maxWidth = Math.max(0, currentOpen.width - 2 * MARGIN_PX)
         const sized = { width: box.width, height: Math.min(box.height, tallest) }
-        const free = freeBeside(anchor, seenPin, sized, open, kept, words)
+        const free = freeBeside(anchor, seenPin, sized, currentOpen, kept, words)
         if (free !== null || barred === null) {
-          const placed = free ?? placeBeside(anchor, seenPin, sized, open, kept, words)
-          return { left: open.x + placed.left, top: open.y + placed.top, maxWidth, maxHeight: tallest }
+          const placed = free ?? placeBeside(anchor, seenPin, sized, currentOpen, kept, words)
+          return { left: currentOpen.x + placed.left, top: currentOpen.y + placed.top, maxWidth, maxHeight: tallest }
         }
-        const rowFoot = Math.max(0, barred.y + barred.height - open.y)
+        const rowFoot = Math.max(0, barred.y + barred.height - currentOpen.y)
         const pinFoot = Math.max(rowFoot, anchor.top)
         const bands = [
           { top: rowFoot, height: anchor.top - seenPin - rowFoot },
-          { top: pinFoot, height: open.height - pinFoot },
+          { top: pinFoot, height: currentOpen.height - pinFoot },
         ]
         const band = bands.reduce((most, one) => (one.height > most.height ? one : most))
         const lower = Math.max(0, band.height - 2 * MARGIN_PX)
-        const placed = placeBeside({ left: anchor.left, top: anchor.top - band.top }, seenPin, { width: box.width, height: Math.min(box.height, lower) }, { width: open.width, height: Math.max(0, band.height) }, [], null)
-        return { left: open.x + placed.left, top: open.y + band.top + placed.top, maxWidth, maxHeight: lower }
+        const placed = placeBeside({ left: anchor.left, top: anchor.top - band.top }, seenPin, { width: box.width, height: Math.min(box.height, lower) }, { width: currentOpen.width, height: Math.max(0, band.height) }, [], null)
+        return { left: currentOpen.x + placed.left, top: currentOpen.y + band.top + placed.top, maxWidth, maxHeight: lower }
       },
       composerOf: (card, bar, composer, beside) => {
         const barred = barAt(card, bar, NOT_MOVED)
         if (barred === null || world.current === null) return null
-        const shown = onScreen(scroll.box(card, world.current), camera)
-        const under = beside === null ? null : onScreen(scroll.box(beside, world.current), camera)
+        const { camera: currentCamera, open: currentOpen } = now.current
+        const shown = onScreen(scroll.box(card, world.current), currentCamera)
+        const under = beside === null ? null : onScreen(scroll.box(beside, world.current), currentCamera)
         const from = under === null ? shown.y : under.y + under.height
-        const maxWidth = Math.max(0, open.width - 2 * MARGIN_PX)
-        const placed = placeClear({ ...shown, x: shown.x - open.x, y: shown.y - open.y }, { ...barred, x: barred.x - open.x, y: barred.y - open.y }, { width: Math.min(composer.width, maxWidth), height: composer.height }, open, from - open.y)
-        return { left: open.x + placed.left, top: open.y + placed.top, maxWidth }
+        const maxWidth = Math.max(0, currentOpen.width - 2 * MARGIN_PX)
+        const placed = placeClear({ ...shown, x: shown.x - currentOpen.x, y: shown.y - currentOpen.y }, { ...barred, x: barred.x - currentOpen.x, y: barred.y - currentOpen.y }, { width: Math.min(composer.width, maxWidth), height: composer.height }, currentOpen, from - currentOpen.y)
+        return { left: currentOpen.x + placed.left, top: currentOpen.y + placed.top, maxWidth }
       },
       bring: (card) => {
-        if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), camera, open))
+        if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), now.current.camera, now.current.open))
       },
       roomFor: (card, bar) => {
         if (covering || world.current === null) return
+        const { camera: currentCamera, open: currentOpen, cards: currentCards } = now.current
         const box = scroll.box(card, world.current)
         const ring = { x: box.x - RING_OUT_PX, y: box.y - RING_OUT_PX, width: box.width + 2 * RING_OUT_PX, height: box.height + 2 * RING_OUT_PX }
-        const held = ring.width * camera.scale <= open.width && ring.height * camera.scale <= open.height
-        const shown = held ? broughtIn(ring, camera, open) : camera
-        const lift = liftForBar(ringAround(onScreen(box, shown), shown.scale), bar, open, measured.cards.map((one) => onScreen(one.box, shown)), BAR_GAP_PX)
-        if (shown !== camera || lift > 0) moveTo({ ...shown, y: shown.y + lift })
+        const held = ring.width * currentCamera.scale <= currentOpen.width && ring.height * currentCamera.scale <= currentOpen.height
+        const shown = held ? broughtIn(ring, currentCamera, currentOpen) : currentCamera
+        const lift = liftForBar(ringAround(onScreen(box, shown), shown.scale), bar, currentOpen, currentCards.map((one) => onScreen(one.box, shown)), BAR_GAP_PX)
+        if (shown !== currentCamera || lift > 0) moveTo({ ...shown, y: shown.y + lift })
       },
       zoomDrawing: (drawing, size) => {
-        if (size === "fit") return moveTo(fitOf(extent, pane, talk))
+        const { extent: currentExtent, pane: currentPane, open: currentOpen, talk: currentTalk } = now.current
+        if (size === "fit") return moveTo(fitOf(currentExtent, currentPane, currentTalk))
         if (world.current === null) return
         const box = scroll.box(drawing, world.current)
         const scale = zoomed(size)
-        moveTo({ x: open.x + open.width / 2 - (box.x + box.width / 2) * scale, y: open.y + EDGE_PX - box.y * scale, scale })
+        moveTo({ x: currentOpen.x + currentOpen.width / 2 - (box.x + box.width / 2) * scale, y: currentOpen.y + EDGE_PX - box.y * scale, scale })
       },
       bringBeside: (element, right) => {
         if (world.current === null) return
+        const { camera: currentCamera, open: currentOpen } = now.current
         const box = scroll.box(element, world.current)
-        moveTo(broughtIn({ ...box, width: box.width + right / camera.scale }, camera, open))
+        moveTo(broughtIn({ ...box, width: box.width + right / currentCamera.scale }, currentCamera, currentOpen))
       },
       bringAbove: (element, below) => {
-        if (world.current !== null) moveTo(broughtIn(scroll.box(element, world.current), camera, { ...open, height: Math.max(0, open.height - below) }))
+        const { camera: currentCamera, open: currentOpen } = now.current
+        if (world.current !== null) moveTo(broughtIn(scroll.box(element, world.current), currentCamera, { ...currentOpen, height: Math.max(0, currentOpen.height - below) }))
       },
       makeRoom: (needed) => makeRoomRef.current(needed),
       ask: (drawing) => {
@@ -736,7 +799,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
       land: () => ground.current?.focus({ preventScroll: true }),
       stay: () => setViewed((was) => movedTo(was, shownBy(was, now.current.talk))),
     }),
-    [layer, seatRoom.width, seatRoom.height, placedLayer, scroll, phone, covering, strip, sheet, camera.scale, camera.x, camera.y, open.x, open.y, open.width, open.height, seen.x, seen.y, seen.width, seen.height, extent.width, extent.height, pane.width, pane.height, measured.cards],
+    [seatRoom.width, seatRoom.height, placedReady, scroll, phone, covering, strip, moveTo],
   )
   const { drafting, threads } = useCommenting()
   const mine = [tendy, ...helpersOf(live.data, tendy)]
@@ -765,19 +828,48 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     if (!listing) hold(null)
   }, [listing, hold])
   const pinOf = (key: string): HTMLElement | null => world.current?.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(key)}"]`) ?? null
-  const bringPin = (key: string): void => {
-    const pin = pinOf(key)
-    if (pin !== null) seat.bring(pin)
-  }
-  const mode = !mayComment && !barred ? null : (
-    <>
-      {mayComment ? <CommentMode on={commenting} onTurn={comment} /> : null}
-      {barred ? <div ref={setLauncher} className="contents" /> : null}
-    </>
+  const bringPin = useCallback(
+    (key: string): void => {
+      const pin = pinOf(key)
+      if (pin !== null) seat.bring(pin)
+    },
+    [seat],
   )
+  const mode = useMemo(
+    () =>
+      !mayComment && !barred ? null : (
+        <>
+          {mayComment ? <CommentMode on={commenting} onTurn={comment} /> : null}
+          {barred ? <div ref={setLauncher} className="contents" /> : null}
+        </>
+      ),
+    [mayComment, barred, commenting, comment],
+  )
+  const closePin = useCallback(() => placePin(null), [])
   const dots = DOT_PX * camera.scale
   const column = columnOf(pane, talk(pane))
   const leastTall = phone ? LEAST_TALL_TOUCH : LEAST_TALL
+  const hasCompass = !covering && (changed.length > 0 || measured.asks.length > 0)
+  const commentsHereValue = useMemo(
+    () => ({
+      board: commentsShown,
+      drafts: boardDrafts,
+      threads: boardThreads,
+      entries: comments.entries,
+      launcher: barred ? launcher : null,
+      width: pane.width,
+      get sheet() {
+        return sheetRef.current
+      },
+      layout: panelLayout,
+      showResolved,
+      onShowResolved: setShowResolved,
+      onBring: bringPin,
+      onList: setListed,
+    }),
+    [commentsShown, boardDrafts, boardThreads, comments.entries, barred, launcher, pane.width, panelLayout, showResolved, bringPin],
+  )
+  const cameraView = useMemo(() => ({ camera, open, seen, cards: measured.cards }), [camera, open.x, open.y, open.width, open.height, seen.x, seen.y, seen.width, seen.height, measured.cards])
   const canvas = (
     <div
       ref={ground}
@@ -792,60 +884,53 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
       )}
       {...handlers}
     >
-      <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none">
+      <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 will-change-transform [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none">
         <HoldsContext.Provider value={holds}>
           <OutlinedContext.Provider value={outlined}>
             <CanvasSeatContext.Provider value={seat}>
-              <BoardCommentsContext.Provider value={commentsShown}>
-                <ResolvedShownContext.Provider value={showResolved}>
-                  <NumbersContext.Provider value={numbers}>
-                    <Bare held={held} placed={placedLayer} />
-                    {mayComment && boardKept.pins ? <GroundComments tendy={tendy} drafts={boardDrafts} threads={boardThreads} placing={placing} onClose={() => placePin(null)} /> : null}
-                  </NumbersContext.Provider>
-                </ResolvedShownContext.Provider>
-              </BoardCommentsContext.Provider>
+              <CanvasScaleContext.Provider value={camera.scale}>
+                <CanvasCameraContext.Provider value={cameraView}>
+                  <BoardCommentsContext.Provider value={commentsShown}>
+                    <ResolvedShownContext.Provider value={showResolved}>
+                      <NumbersContext.Provider value={numbers}>
+                        <Bare held={held} placedRef={placedRef} />
+                        {mayComment && boardKept.pins ? <GroundComments tendy={tendy} drafts={boardDrafts} threads={boardThreads} placing={placing} onClose={closePin} /> : null}
+                      </NumbersContext.Provider>
+                    </ResolvedShownContext.Provider>
+                  </BoardCommentsContext.Provider>
+                </CanvasCameraContext.Provider>
+              </CanvasScaleContext.Provider>
             </CanvasSeatContext.Provider>
           </OutlinedContext.Provider>
         </HoldsContext.Provider>
-        <div ref={setPlacedLayer} data-placed-layer="" className="absolute inset-x-0 top-0" />
+        <div ref={placedRef} data-placed-layer="" className="absolute inset-x-0 top-0" />
       </div>
-      <div ref={setLayer} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
+      <div ref={layerRef} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
       {covering || !phone ? null : (
         <div ref={setStrip} data-aim-strip="" data-canvas-send={asked === null ? undefined : ""} className="pointer-events-none absolute z-[1] flex max-w-reading flex-col gap-1 [&>*]:pointer-events-auto" style={{ left: free.x + CANVAS_IN_PX, top: free.y + EDGE_PX, width: Math.max(0, free.width - 2 * CANVAS_IN_PX) }} />
       )}
       {docked ? <div data-board-dock="" aria-hidden="true" style={{ height: PHONE_DOCK_PX }} className="absolute inset-x-0 bottom-0 z-[1] border-t border-line bg-paper" /> : null}
       {covering ? null : <Zoom camera={camera} onView={view} pane={pane} mode={mode} compact={barred && pane.width < ZOOM_WORDED_PX} />}
-      <Compass
-        changed={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)}
-        asked={covering ? [] : compassOf(measured.asks, camera, pane, measured.covered, open)}
-        askerOf={(ask) => askIn(live, ask)?.who.name ?? ""}
-        open={open}
-        pane={pane}
-        covers={[...(measured.selected === null ? [] : [ringAround(onScreen(measured.selected, camera), camera.scale)]), ...measured.cards.map((card) => onScreen(card.box, camera))]}
-        onGo={(box) => moveTo(broughtIn(box, camera, open))}
-      />
+      {hasCompass ? (
+        <Compass
+          changed={compassOf(changed, camera, pane, measured.covered, open)}
+          asked={compassOf(measured.asks, camera, pane, measured.covered, open)}
+          askerOf={(ask) => askIn(live, ask)?.who.name ?? ""}
+          open={open}
+          pane={pane}
+          covers={[...(measured.selected === null ? [] : [ringAround(onScreen(measured.selected, camera), camera.scale)]), ...measured.cards.map((card) => onScreen(card.box, camera))]}
+          onGo={(box) => moveTo(broughtIn(box, camera, open))}
+        />
+      ) : null}
       <CardsContext.Provider value={covering ? null : beside}><Corner tendy={tendy} pane={pane} bubble={bubble} /></CardsContext.Provider>
       {boxed === null ? null : <PickingBox box={boxed} />}
-      <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
+      <div ref={sheetRef} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
     </div>
   )
   return (
     <div ref={setFrame} data-comment-board="" className="grid min-w-0 flex-none grid-cols-[minmax(0,1fr)_auto] has-[[data-comment-panel=dock][data-comment-side=left]]:grid-cols-[auto_minmax(0,1fr)]">
       {canvas}
-      <CommentsHere.Provider value={{
-        board: commentsShown,
-        drafts: boardDrafts,
-        threads: boardThreads,
-        entries: comments.entries,
-        launcher: barred ? launcher : null,
-        width: pane.width,
-        sheet,
-        layout: panelLayout,
-        showResolved,
-        onShowResolved: setShowResolved,
-        onBring: bringPin,
-        onList: setListed,
-      }}>
+      <CommentsHere.Provider value={commentsHereValue}>
         {panePart}
       </CommentsHere.Provider>
     </div>

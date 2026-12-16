@@ -8,7 +8,7 @@ import { FOCUS_RING_OFF_A_MARK } from "../kit/primitives"
 import { focusablesIn } from "../kit/use-overlay-focus"
 import { Tip } from "../kit/tip"
 import { useCardSeat } from "../descriptions/card"
-import { useCanvasSeat } from "../descriptions/selection"
+import { useCanvasCamera, useCanvasScale, useCanvasSeat } from "../descriptions/selection"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { BoardCommentsContext, BoxedContext, focusKept } from "./context"
 import { Dimmed } from "./dots"
@@ -53,6 +53,7 @@ const PIN_PRESS = "group absolute z-[1] flex outline-none size-[calc(var(--pin-p
 const PIN_SEEN = "pointer-events-none flex size-[calc(var(--pin-seen)*var(--pin-grow))] items-center justify-center rounded-full rounded-bl-none bg-accent font-mono text-[length:calc(var(--text-fact)*var(--pin-grow))] text-accent-foreground shadow-card"
 
 function SpotBox({ at, pin, opener, drawing, room, onClose, children }: { readonly at: { readonly left: number; readonly top: number }; readonly pin: number; readonly opener: string; readonly drawing: HTMLElement; readonly room: Size; readonly onClose: () => void; readonly children: ReactNode }) {
+  useCanvasCamera()
   const scroll = useScroll()
   const seat = useCanvasSeat()
   const card = useCardSeat()
@@ -154,6 +155,7 @@ function ClearLayer({ marks, drawing }: { readonly marks: Marks; readonly drawin
 function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing: HTMLElement }) {
   const scroll = useScroll()
   const seat = useCanvasSeat()
+  useCanvasScale()
   const size = useSizeOf(drawing, scroll.place)
   const [first, setFirst] = useState<HTMLSpanElement | null>(null)
   const drawn = useSizeOf(first, scroll.place).width

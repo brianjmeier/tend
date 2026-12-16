@@ -14,9 +14,12 @@ const STILL: Moving = { kind: "still" }
 
 const scrollsAside = (target: EventTarget | null, toward: number, until: Element): boolean => {
   if (!(target instanceof HTMLElement) || target === until) return false
-  const scrolls = ["auto", "scroll"].includes(getComputedStyle(target).overflowX)
   const room = toward > 0 ? target.scrollLeft + target.clientWidth < target.scrollWidth : target.scrollLeft > 0
-  return (scrolls && room) || scrollsAside(target.parentElement, toward, until)
+  if (room) {
+    const overflow = getComputedStyle(target).overflowX
+    if (overflow === "auto" || overflow === "scroll") return true
+  }
+  return scrollsAside(target.parentElement, toward, until)
 }
 
 const CONTROLS = "button, a, input, textarea, select, label, summary, iframe, [contenteditable]"
@@ -64,6 +67,7 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
   const moving = useRef<Moving>(STILL)
   const { select, add, adds } = useSelection()
   const pointers = useRef(new Map<number, Point>())
+  const dragOrigin = useRef<Point | null>(null)
   const panned = useRef(false)
   const fromWords = useRef(false)
   const [boxed, setBoxed] = useState<Box | null>(null)
@@ -80,14 +84,22 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
       const deltaY = sideways ? 0 : pixels.y
       if (!zoom && Math.abs(deltaX) > Math.abs(deltaY) && scrollsAside(event.target, deltaX, element)) return
       event.preventDefault()
-      const box = element.getBoundingClientRect()
-      moveTo(wheelCamera(now.current.camera, { deltaX, deltaY, zoom, at: { x: event.clientX - box.left, y: event.clientY - box.top } }))
+      const at = zoom
+        ? (() => {
+            const box = element.getBoundingClientRect()
+            return { x: event.clientX - box.left, y: event.clientY - box.top }
+          })()
+        : { x: 0, y: 0 }
+      moveTo(wheelCamera(now.current.camera, { deltaX, deltaY, zoom, at }))
     }
     element.addEventListener("wheel", wheeled, { passive: false })
     return () => element.removeEventListener("wheel", wheeled)
   }, [])
-  const pointOf = (event: PointerEvent<HTMLDivElement>): Point => {
+  const pointOf = (event: PointerEvent<HTMLDivElement>, useCached: boolean): Point => {
+    const origin = useCached ? dragOrigin.current : null
+    if (origin !== null) return { x: event.clientX - origin.x, y: event.clientY - origin.y }
     const box = event.currentTarget.getBoundingClientRect()
+    dragOrigin.current = { x: box.left, y: box.top }
     return { x: event.clientX - box.left, y: event.clientY - box.top }
   }
   const settled = (one: "press" | "drag"): Moving => {
@@ -99,7 +111,7 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
   const pressed = (event: PointerEvent<HTMLDivElement>): void => {
     fromWords.current = selectsWords(event.pointerType) && onCardWords(event.target)
     if (event.button !== 0 || !onCanvas(event.target) || !canStartPan(event) || fromWords.current) return
-    const from = pointOf(event)
+    const from = pointOf(event, false)
     pointers.current.set(event.pointerId, from)
     if (adds(event) && !onCard(event.target)) {
       moving.current = { kind: "box", from }
@@ -114,7 +126,7 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
   }
   const moved = (event: PointerEvent<HTMLDivElement>): void => {
     if (!pointers.current.has(event.pointerId)) return
-    const at = pointOf(event)
+    const at = pointOf(event, true)
     pointers.current.set(event.pointerId, at)
     const held = moving.current
     if (held.kind === "box") return setBoxed(boxBetween(held.from, at))
@@ -139,7 +151,8 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
     if (!pointers.current.delete(event.pointerId)) return
     const held = moving.current
     if (held.kind === "box") {
-      const at = pointOf(event)
+      const at = pointOf(event, true)
+      if (pointers.current.size === 0) dragOrigin.current = null
       setBoxed(null)
       moving.current = STILL
       if (Math.hypot(at.x - held.from.x, at.y - held.from.y) < CARRY_SLOP) return
@@ -147,6 +160,7 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
       add(cardsMet(event.currentTarget, held.from, at))
       return
     }
+    if (pointers.current.size === 0) dragOrigin.current = null
     moving.current = settled("drag")
   }
   const stopFocused = (event: FocusEvent<HTMLDivElement>): void => {
@@ -158,6 +172,7 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
   const cancelled = (event: PointerEvent<HTMLDivElement>): void => {
     if (moving.current.kind !== "box") return released(event)
     pointers.current.delete(event.pointerId)
+    if (pointers.current.size === 0) dragOrigin.current = null
     moving.current = STILL
     setBoxed(null)
   }
