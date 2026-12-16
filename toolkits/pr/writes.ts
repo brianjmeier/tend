@@ -1,6 +1,6 @@
 import { extname, join, normalize } from "node:path"
 
-import { decodeWith, list, succeeded, text, type Json, type Tend } from "tend"
+import { decodeWith, succeeded, text, type Json, type Tend } from "tend"
 
 import { client, type Client, type Fault } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
@@ -243,6 +243,7 @@ export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly stri
 const OUTSIDE = /^\/|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)/
 const IMAGES = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]
 const VIDEOS = [".mp4", ".mov", ".webm"]
+const MOST_FILES = 50
 const kindOf = (file: string): "image" | "video" | null => {
   const extension = extname(file).toLowerCase()
   if (IMAGES.includes(extension)) return "image"
@@ -264,46 +265,51 @@ const canonical = async (tend: Tend, path: string): Promise<string | null> => {
   }
 }
 
-const uploads = shape<{ readonly files: readonly { readonly url: string }[] }>({ files: list(shape({ url: text })) })
-
-const urlsOf = (stdout: string): readonly string[] | null => {
-  try {
-    const read = decodeWith(uploads, JSON.parse(stdout) as Json)
-    return read.kind === "decoded" ? read.value.files.map((file) => file.url) : null
-  } catch {
-    return null
-  }
+const altOf = (caption: string | null): string | null => {
+  const single = caption === null ? "" : caption.replace(/[\r\n]+/g, " ").trim()
+  return single.length > 0 ? single : null
 }
 
-export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], to: "comment" | "body", caption: string | null): Promise<Wrote> => {
+const howAttached = (ref: PrRef, files: readonly string[], to: "comment" | "body", body: string | null): string => {
+  if (to === "comment") return `Attached ${files.join(", ")} in a comment on ${named(ref)}; a video plays inline.`
+  if (body === null) return `Appended ${files.join(", ")} inline to ${named(ref)}'s description.`
+  return `Wrote ${named(ref)}'s description with ${files.join(", ")} attached inline.`
+}
+
+export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], to: "comment" | "body", caption: string | null, body: string | null): Promise<Wrote> => {
   if (files.length === 0) return invalid("pr.attach needs at least one file")
+  if (files.length > MOST_FILES) return invalid(`pr.attach uploads at most ${MOST_FILES} files at once, not ${files.length}. Nothing was uploaded.`)
   const outside = files.filter((file) => OUTSIDE.test(file))
   if (outside.length > 0) return invalid(`pr.attach takes paths inside your checkout, relative to it; ${outside.join(", ")} is not one`)
   const unknown = files.filter((file) => kindOf(file) === null)
   if (unknown.length > 0) return invalid(`pr.attach uploads images (${IMAGES.join(", ")}) and videos (${VIDEOS.join(", ")}); ${unknown.join(", ")} is neither. Nothing was uploaded.`)
   const checkout = checkoutOf(tend)
   if (checkout === null) return invalid(`You stand in no checkout, so pr.attach has no workspace to read ${files.join(", ")} from. Call it from a Tendy's checkout.`)
-  const found = await fresh(client(tend), ref)
-  if (found.kind !== "found") return found
   const unprintable = files.filter((file) => /[\n\r\0]/.test(file))
   if (unprintable.length > 0) return invalid("pr.attach takes file names without line breaks or NUL; rename the file and attach it again. Nothing was uploaded.")
+  const hashed = files.filter((file) => file.includes("#"))
+  if (hashed.length > 0) return invalid(`pr.attach takes file names without "#", which gh reads as the start of an image's alt text; rename ${hashed.join(", ")} and attach it again. Nothing was uploaded.`)
+  const found = await fresh(client(tend), ref)
+  if (found.kind !== "found") return found
   const root = await canonical(tend, checkout)
   const real = await Promise.all(files.map((file) => canonical(tend, join(checkout, normalize(file)))))
   if (root === null || real.includes(null)) return invalid(`pr.attach could not find ${files.join(", ")} in your workspace, so nothing was uploaded.`)
   const escaped = files.filter((_, at) => !real[at]!.startsWith(`${root}/`))
   if (escaped.length > 0) return invalid(`pr.attach reads files only inside your workspace; ${escaped.join(", ")} leads outside it, through a link. Copy the file into your workspace and attach the copy.`)
-  const title = caption === null || blank(caption) ? [] : ["--title", caption]
-  const output = await tend.world.processes.run({ program: "gh", args: ["attach", "--repo", `${ref.owner}/${ref.repo}`, "--json", ...title, String(ref.number), ...(real as string[])], cwd: root, env: handedToChildren(tend.world.env), stdin: new Uint8Array() }, tend.signal)
+  const alt = files.length === 1 ? altOf(caption) : null
+  const attaching = files.flatMap((file, at) => ["--attach", kindOf(file) === "image" && alt !== null ? `${real[at]!}#${alt}` : real[at]!])
+  const words = to === "comment" ? commented(body !== null && !blank(body) ? body : altOf(caption) ?? files.join(", ")) : body
+  const command = to === "comment" ? "comment" : "edit"
+  const bodyFile = words === null ? [] : ["--body-file", "-"]
+  const output = await tend.world.processes.run(
+    { program: "gh", args: ["pr", command, String(ref.number), "--repo", `${ref.owner}/${ref.repo}`, ...bodyFile, ...attaching], cwd: root, env: handedToChildren(tend.world.env), stdin: new TextEncoder().encode(words === null ? "" : clipped(words, BODY_LIMIT)) },
+    tend.signal,
+  )
   const decoder = new TextDecoder()
   const stdout = decoder.decode(output.stdout).trim()
   if (!succeeded(output)) {
-    const words = decoder.decode(output.stderr).trim() || stdout || (output.exit.kind === "not-started" ? output.exit.why : `it exited ${JSON.stringify(output.exit)}`)
-    return { kind: "refused", refusing: "unreachable", why: `gh attach could not upload ${files.join(", ")} to ${named(ref)}, so nothing was attached: ${words}` }
+    const said = decoder.decode(output.stderr).trim() || stdout || (output.exit.kind === "not-started" ? output.exit.why : `it exited ${JSON.stringify(output.exit)}`)
+    return { kind: "refused", refusing: "unreachable", why: `gh pr ${command} --attach could not upload ${files.join(", ")} to ${named(ref)}, so nothing was attached: ${said}` }
   }
-  const urls = urlsOf(stdout)
-  if (urls === null || urls.length !== files.length || urls.includes("")) return { kind: "refused", refusing: "unreachable", why: `gh attach answered ${urls?.length ?? 0} links for ${files.length} files on ${named(ref)}; read its answer before linking: ${stdout}` }
-  const attached = files.map((file, at) => ({ file, url: urls[at]! }))
-  const markdown = attached.map(({ file, url }) => `${kindOf(file) === "image" ? "!" : ""}[${caption === null || blank(caption) ? file : caption}](${url})`).join("\n")
-  const next = to === "comment" ? "post markdown as the body of a pr.reply with outcome comment" : "put markdown in the description you write with pr.edit"
-  return wrote({ files: attached, markdown, how: `Uploaded ${files.join(", ")} to ${named(ref)}; nothing was posted. Now ${next}.` })
+  return wrote({ files: [...files], to, url: stdout, how: howAttached(ref, files, to, body) })
 }
