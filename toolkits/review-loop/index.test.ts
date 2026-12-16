@@ -2869,7 +2869,7 @@ describe("the flow on the head's board", () => {
     g.endTurn(idle)
     g.endTurn(waiting)
     const owes = (tendy: TendyId, owing: "reminded" | "missed", onYou: boolean): void =>
-      g.roster.put({ ...entry(tendy)!, owing, state: onYou ? { kind: "waitingOnYou", ask: "a-1" as never, since: stampOf(g.clock.now()) } : { kind: "idle" } })
+      g.roster.put({ ...entry(tendy)!, owing, state: onYou ? { kind: "waitingOnYou", ask: "a-1" as never, since: stampOf(g.clock.now()) } : owing === "missed" ? { kind: "missed", owedTo: "Yarrow" } : { kind: "idle" } })
     const both = async (): Promise<readonly Json[]> => {
       const read = await flow()
       return [stepOf(read, "shelf"), stepOf(read, "nets")]
