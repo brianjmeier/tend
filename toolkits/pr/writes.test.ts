@@ -615,6 +615,14 @@ describe("pr.attach", () => {
     expect(said).not.toContain("commit")
   })
 
+  test("attach refuses a blank body for the description, which would erase it, and uploads nothing", async () => {
+    const g = planted("t0ken")
+    g.world.processes.script("gh", answers(PR_URL))
+    const fixer = await inCheckout(g, ["videos/demo.mp4"])
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: "body", body: " \n" }))).toContain("erase")
+    expect(ghRan(g)).toEqual([])
+  })
+
   test("attach refuses more than 50 files before uploading any", async () => {
     const g = planted("t0ken")
     const fixer = await inCheckout(g, [])
