@@ -534,7 +534,7 @@ jobs:
   sign:
     needs: [plan, ready, mobile, package-mac, package-linux]
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
-    runs-on: macos-15
+    runs-on: macos-26
     outputs:
       artifact: ${{ steps.signed.outputs.artifact-id }}
     environment: release
