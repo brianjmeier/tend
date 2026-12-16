@@ -3,7 +3,7 @@ import { actsFor, defineRole, defineToolkit, doneAll, refused, stampOf, type Ans
 import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, handFacts, head, kindOf, ok, pull, signedIn, startOf, status, TEND, why, type Pull } from "../github/fixtures"
-import { allSent, doneOf, graphqlOk, lostAnswer, ONE, writesSent } from "./fixtures"
+import { allSent, doneOf, graphqlOk, keeping, lostAnswer, ONE, writesSent } from "./fixtures"
 import pr from "./index"
 import { headMovedWords } from "./landing"
 import github from "../github/index"
@@ -103,26 +103,11 @@ const tickets = (linear: Linear) =>
     ended: async () => {},
   })
 
-const planting = {
-  ...pr,
-  tools: {
-    ...pr.tools,
-    plant: {
-      says: "Keeps a value as pr kept it before.",
-      input: { key: "string", value: "string" },
-      onlyReads: false,
-      call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => {
-        const kept = await tend.store.put(input.key, JSON.parse(input.value) as Json)
-        return kept.kind === "written" ? doneAll({ kept: input.key }) : refused("unreachable", "not kept")
-      },
-    },
-  },
-} as typeof pr
 
 const plantedWith = (supervising: readonly Toolkit[]): { readonly g: Garden; readonly heard: Heard; readonly linear: Linear } => {
   const heard: Heard = { answers: [], input: ONE }
   const linear: Linear = { answer: NONE_CLOSED }
-  const g = garden({ toolkits: [github, planting, lander(heard), tickets(linear), ...supervising], roles: [role("fixer"), role("reviewer")] })
+  const g = garden({ toolkits: [github, keeping, lander(heard), tickets(linear), ...supervising], roles: [role("fixer"), role("reviewer")] })
   signedIn(g.world.processes, "t0ken")
   return { g, heard, linear }
 }
@@ -808,7 +793,7 @@ describe("a listener of the Tendy that started a pull request's tender merges it
   test("the listener merges at the head, while the same Tendy calling on its own is refused, as is a Tendy that neither tends it nor started its tender", async () => {
     const heard: Answer[] = []
     const lead = defineRole({ id: "lead", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["merger"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
-    const g = garden({ toolkits: [github, planting, merger(heard)], roles: [role("fixer"), lead] })
+    const g = garden({ toolkits: [github, keeping, merger(heard)], roles: [role("fixer"), lead] })
     signedIn(g.world.processes, "t0ken")
     const starter = g.wear("lead")
     const started = await starter.start({ role: "fixer", parent: actsFor(starter.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
@@ -1230,7 +1215,7 @@ describe("two keeps racing (fix round)", () => {
 
 const plantedOffering = (offers: Toolkit): Garden => {
   const lead = defineRole({ id: "lead", tools: [...CALLS, `${offers.id}.raise`], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
-  const g = garden({ toolkits: [github, planting, offers], roles: [role("fixer"), lead] })
+  const g = garden({ toolkits: [github, keeping, offers], roles: [role("fixer"), lead] })
   signedIn(g.world.processes, "t0ken")
   return g
 }

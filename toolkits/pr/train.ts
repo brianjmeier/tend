@@ -2,11 +2,11 @@ import { loopThrough, loopWords, tendyAbove, type Json, type Tend, type WaitsFor
 
 import { client } from "../github/client"
 import { sameBlock, withReason, withSet, type Names } from "./blocks"
-import { arrowsIn, arrowsOf, commitWaits, decodeTrain, loopRefusal, prBlock, recordOf, trainOf, trainReason, trainsUnread, same, sameRepository, TRAIN_PREFIX, unedited, type Edge, type EdgeKind, type Edited, type Member, type Merges, type Repo, type Rewritten, type Step, type Train, type TrainRead } from "./depends"
+import { arrowsIn, arrowsOf, commitWaits, decodeTrain, loopRefusal, prBlock, recordAtOf, recordOf, trainOf, trainReason, trainsUnread, same, sameRepository, TRAIN_PREFIX, unedited, type Edge, type EdgeKind, type Edited, type Member, type Merges, type RecordAt, type Repo, type Rewritten, type Step, type Train, type TrainRead } from "./depends"
 import { callerOf, tenderOf, linkOf, nameOf } from "./tender"
 import { actingHand, namesOf, settleMoved, startedBy, stillWaitsWords, thePerson } from "./landing"
 import { fresh, type PrRef, type Refused } from "./reads"
-import { isTrain, keyOf, NOT_BLOCKED, readRecord, type PrRecord } from "./record"
+import { isTrain, keyOf, NOT_BLOCKED, type PrRecord } from "./record"
 import { UNDRAWN_WORDS } from "./acting"
 import { denied, named, wrote, type Wrote } from "./send"
 
@@ -36,17 +36,15 @@ type Read = { readonly kind: "train"; readonly train: Train } | Refused
 
 export const readTrain = async (tend: Tend): Promise<Read> => decodeTrain(trainKey(tend), await tend.store.get(trainKey(tend)))
 
-export type Drawn = { readonly kind: "drawn"; readonly train: Train; readonly arrows: readonly Edge[] } | Refused
+export type Drawn = { readonly kind: "drawn"; readonly train: Train; readonly arrows: readonly Edge[]; readonly recordAt: RecordAt } | Refused
 
 export const drawnTrain = async (tend: Tend): Promise<Drawn> => {
   const read = await readTrain(tend)
   if (read.kind === "refused") return read
-  const records = new Map<string, PrRecord | null>()
-  for (const one of read.train.members) {
-    const kept = await readRecord(tend, one.pull)
-    records.set(keyOf(one.pull), kept.kind === "kept" ? kept.record : null)
-  }
-  return { kind: "drawn", train: read.train, arrows: arrowsOf(read.train, (pull) => records.get(keyOf(pull)) ?? null) }
+  const values = new Map<string, Json | null>()
+  for (const one of read.train.members) values.set(keyOf(one.pull), await tend.store.get(keyOf(one.pull)))
+  const recordAt = recordAtOf({ get: (key) => values.get(key) ?? null })
+  return { kind: "drawn", train: read.train, arrows: arrowsOf(read.train, recordAt), recordAt }
 }
 
 const isMember = (now: Train, ref: PrRef): boolean => now.members.some((one) => same(one.pull, ref))

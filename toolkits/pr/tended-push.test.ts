@@ -5,7 +5,7 @@ import { garden, type Garden } from "tend/testing"
 import github from "../github/index"
 import { answer, detailOf, head, kindOf, pull, signedIn, TEND, why } from "../github/fixtures"
 import push from "../push/index"
-import { doneOf } from "./fixtures"
+import { doneOf, keeping } from "./fixtures"
 import pr from "./index"
 import { EMPTY, keyOf } from "./record"
 
@@ -14,12 +14,7 @@ const LINK = "https://github.com/o/r/pull/1"
 const ONE = { owner: "o", repo: "r", number: 1 }
 const TWO = { owner: "o", repo: "r", number: 2 }
 
-const planting = { ...pr, tools: { ...pr.tools, plant: { says: "Keeps a value as pr kept it before.", input: { key: "string", value: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => {
-  const kept = await tend.store.put(input.key, JSON.parse(input.value) as Json)
-  return kept.kind === "written" ? { kind: "done", done: { kept: input.key } } : { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: "not kept" } }
-} }, peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, call: async (tend: Tend, input: { readonly key: string }) => ({ kind: "done", done: { value: await tend.store.get(input.key) } }) } } } as typeof pr
-
-const CALLS = [...Object.keys(planting.tools).map((name) => `pr.${name}`), "push.push", "push.squash"]
+const CALLS = [...Object.keys(keeping.tools).map((name) => `pr.${name}`), "push.push", "push.squash"]
 
 const fixerRole = defineRole({ id: "fixer", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "worktree" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -29,7 +24,7 @@ const plantedOf = (kit: typeof pr): Garden => {
   return g
 }
 
-const planted = (): Garden => plantedOf(planting)
+const planted = (): Garden => plantedOf(keeping)
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
@@ -284,7 +279,7 @@ const worktreeOn = async (tend: Tend): Promise<Json> => doneOf(await tend.call("
 
 describe("what pr.take says", () => {
   test("it tends any pull request, the Tendy's own included, and names no opener", () => {
-    expect([/did not open/.test(planting.tools.take.says), planting.tools.take.says.startsWith("Tend a pull request, so its debts are yours to hear")]).toEqual([false, true])
+    expect([/did not open/.test(keeping.tools.take.says), keeping.tools.take.says.startsWith("Tend a pull request, so its debts are yours to hear")]).toEqual([false, true])
   })
 })
 
@@ -375,7 +370,7 @@ describe("a take records its tending first and moves only onto an open pull requ
 })
 
 const refusingSecondWrite = (key: string): typeof pr => {
-  const take = planting.tools.take
+  const take = keeping.tools.take
   const call = async (tend: Tend, input: Parameters<typeof take.call>[1]) => {
     const writes = { count: 0 }
     const update = async (at: string, change: (now: Json | null) => Json | null): Promise<Written> => {
@@ -384,7 +379,7 @@ const refusingSecondWrite = (key: string): typeof pr => {
     }
     return take.call({ ...tend, store: { ...tend.store, update } }, input)
   }
-  return { ...planting, tools: { ...planting.tools, take: { ...take, call } } } as typeof pr
+  return { ...keeping, tools: { ...keeping.tools, take: { ...take, call } } } as typeof pr
 }
 
 const leftover = (head: Tend): Promise<Answer> =>
