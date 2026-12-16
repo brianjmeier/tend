@@ -9,7 +9,7 @@ import { allSent, call, doneOf, graphqlOk, lostAnswer, missingPull, ONE, planted
 import { BODY_LIMIT } from "./send"
 import { NO_COMMIT, NO_THREAD, ON_A_THREAD, ONLY_THE_PERSON_DISMISSES, REPLIES_WITHIN_MS } from "./writes"
 import { ONLY_THE_OPENING } from "./landing"
-import { CATCHES } from "../garden/voice"
+import { CATCHES, commented } from "../garden/voice"
 
 const GRAPHQL_URL = "https://api.github.com/graphql"
 
@@ -530,10 +530,12 @@ describe("pr.requestReview", () => {
 
 const CHECKOUT = "/work/checkout"
 
-const uploaded = (urls: readonly (readonly [string, string])[]) => ({
+const answers = (url: string) => ({
   kind: "ends",
-  output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(JSON.stringify({ repo: "o/r", target: "#1", namespace: "issue", number: 1, ref: "refs/uploads/issues/1", sha: "abc123", files: urls.map(([name, url]) => ({ name, url })), markdown: "| table |" })), stderr: new Uint8Array() },
+  output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(`${url}\n`), stderr: new Uint8Array() },
 }) as const
+
+const PR_URL = "https://github.com/o/r/pull/1"
 
 const ghFails = (words: string) => ({ kind: "ends", output: { exit: { kind: "code", code: 1 }, stdout: new Uint8Array(), stderr: new TextEncoder().encode(words) } }) as const
 
@@ -548,48 +550,82 @@ const inCheckout = async (g: Garden, files: readonly string[]) => {
   return fixer
 }
 
-const ghRan = (g: Garden) => g.world.processes.ran().filter((cmd) => cmd.program === "gh" && cmd.args[0] === "attach")
+const ghRan = (g: Garden) => g.world.processes.ran().filter((cmd) => cmd.program === "gh" && cmd.args[0] === "pr")
+
+const stdinOf = (g: Garden) => new TextDecoder().decode(ghRan(g)[0]!.stdin)
 
 describe("pr.attach", () => {
-  test("attach uploads a demo mp4 through gh attach and answers its link, posting no comment and pushing nothing", async () => {
+  test("attach with no body adds a demo mp4 to the end of the description through gh pr edit --attach, with no alt text on the video, and sends nothing else", async () => {
     const g = planted("t0ken")
-    const url = "https://github.com/o/r/blob/abc123/demo.mp4?raw=true"
-    g.world.processes.script("gh", uploaded([["demo.mp4", url]]))
+    g.world.processes.script("gh", answers(PR_URL))
     const fixer = await inCheckout(g, ["videos/demo.mp4"])
-    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: "body", caption: "MFA reset demo" }))
-    expect(ghRan(g).map((cmd) => [cmd.args, cmd.cwd])).toEqual([[["attach", "--repo", "o/r", "--json", "--title", "MFA reset demo", "1", `${CHECKOUT}/videos/demo.mp4`], CHECKOUT]])
+    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: "body", caption: "Kettle sings demo" }))
+    expect(ghRan(g).map((cmd) => [cmd.args, cmd.cwd, stdinOf(g)])).toEqual([[["pr", "edit", "1", "--repo", "o/r", "--attach", `${CHECKOUT}/videos/demo.mp4`], CHECKOUT, ""]])
     expect(ghRan(g)[0]!.env.map(([name]) => name)).not.toContain("GH_TOKEN")
-    expect([done.files, done.markdown]).toEqual([[{ file: "videos/demo.mp4", url }], `[MFA reset demo](${url})`])
-    expect(String(done.how)).toContain("pr.edit")
+    expect(done).toMatchObject({ files: ["videos/demo.mp4"], to: "body", url: PR_URL })
     expect(writesSent(g)).toEqual([])
     expect(g.world.processes.ran().filter((cmd) => cmd.program !== "gh")).toEqual([])
   })
 
-  test("attach to a comment answers markdown for a pr.reply with outcome comment, images inline and videos as links", async () => {
+  test("attach with a body writes the whole description through stdin, so gh turns ![](path) into an inline player", async () => {
     const g = planted("t0ken")
-    const png = "https://github.com/o/r/blob/abc123/after.png?raw=true"
-    const mov = "https://github.com/o/r/blob/abc123/clip.mov?raw=true"
-    g.world.processes.script("gh", uploaded([["after.png", png], ["clip.mov", mov]]))
+    g.world.processes.script("gh", answers(PR_URL))
+    const fixer = await inCheckout(g, ["videos/demo.mp4"])
+    const body = "## Demo\n\n![](videos/demo.mp4)\n\nThe kettle sings when it boils."
+    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: "body", body }))
+    expect([ghRan(g).map((cmd) => cmd.args), stdinOf(g), done.url]).toEqual([[["pr", "edit", "1", "--repo", "o/r", "--body-file", "-", "--attach", `${CHECKOUT}/videos/demo.mp4`]], body, PR_URL])
+  })
+
+  test("attach to a comment posts the body as Tendy through gh pr comment --attach, every file attached and no alt text across several", async () => {
+    const g = planted("t0ken")
+    const commentUrl = "https://github.com/o/r/pull/1#issuecomment-42"
+    g.world.processes.script("gh", answers(commentUrl))
     const fixer = await inCheckout(g, ["shots/after.png", "clip.mov"])
-    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["shots/after.png", "clip.mov"], to: "comment" }))
-    expect(ghRan(g).map((cmd) => cmd.args)).toEqual([["attach", "--repo", "o/r", "--json", "1", `${CHECKOUT}/shots/after.png`, `${CHECKOUT}/clip.mov`]])
-    expect(done.markdown).toBe(`![shots/after.png](${png})\n[clip.mov](${mov})`)
-    expect(String(done.how)).toContain("pr.reply with outcome comment")
+    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["shots/after.png", "clip.mov"], to: "comment", caption: "After", body: "The focus ring shows again." }))
+    expect([ghRan(g).map((cmd) => cmd.args), stdinOf(g)]).toEqual([
+      [["pr", "comment", "1", "--repo", "o/r", "--body-file", "-", "--attach", `${CHECKOUT}/shots/after.png`, "--attach", `${CHECKOUT}/clip.mov`]],
+      commented("The focus ring shows again."),
+    ])
+    expect(done).toMatchObject({ files: ["shots/after.png", "clip.mov"], to: "comment", url: commentUrl })
     expect(writesSent(g)).toEqual([])
   })
 
-  test("attach refuses with gh attach's own words when it fails, and never says to commit instead", async () => {
+  test("attach to a comment with no body says the caption as Tendy", async () => {
     const g = planted("t0ken")
-    g.world.processes.script("gh", ghFails('unknown command "attach" for "gh"'))
+    g.world.processes.script("gh", answers("https://github.com/o/r/pull/1#issuecomment-7"))
+    const fixer = await inCheckout(g, ["clip.webm"])
+    await call(fixer, "pr.attach", { ...ONE, files: ["clip.webm"], to: "comment", caption: "Kettle sings" })
+    expect(stdinOf(g)).toBe(commented("Kettle sings"))
+  })
+
+  test("attach gives a single image its caption as alt text on one line", async () => {
+    const g = planted("t0ken")
+    g.world.processes.script("gh", answers(PR_URL))
+    const fixer = await inCheckout(g, ["shots/after.png"])
+    await call(fixer, "pr.attach", { ...ONE, files: ["shots/after.png"], to: "body", caption: "After\nthe fix" })
+    expect(ghRan(g).map((cmd) => cmd.args)).toEqual([["pr", "edit", "1", "--repo", "o/r", "--attach", `${CHECKOUT}/shots/after.png#After the fix`]])
+  })
+
+  test("attach refuses with gh's own words when it fails, and never says to commit instead", async () => {
+    const g = planted("t0ken")
+    g.world.processes.script("gh", ghFails("unknown flag: --attach"))
     const fixer = await inCheckout(g, ["demo.mp4"])
     const said = why(await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" }))
-    expect(said).toContain('unknown command "attach" for "gh"')
+    expect(said).toContain("unknown flag: --attach")
     expect(said).not.toContain("commit")
+  })
+
+  test("attach refuses more than 50 files before uploading any", async () => {
+    const g = planted("t0ken")
+    const fixer = await inCheckout(g, [])
+    const files = Array.from({ length: 51 }, (_, at) => `shot-${at}.png`)
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files, to: "body" }))).toContain("at most 50")
+    expect(ghRan(g)).toEqual([])
   })
 
   test("attach refuses a file that leads out of the workspace through a link, and uploads nothing", async () => {
     const g = planted("t0ken")
-    g.world.processes.script("gh", uploaded([["demo.mp4", "u"]]))
+    g.world.processes.script("gh", answers(PR_URL))
     const fixer = await inCheckout(g, [])
     await g.world.files.createDirAll("/home/me/.ssh")
     await g.world.files.writeAtomic("/home/me/.ssh/id_ed25519", new Uint8Array([1]))
@@ -598,11 +634,12 @@ describe("pr.attach", () => {
     expect(ghRan(g)).toEqual([])
   })
 
-  test("attach refuses a file name with a line break, so a path cannot slip into the resolved list", async () => {
+  test("attach refuses a file name with a line break or a #, so neither a path nor alt text can slip into what gh reads", async () => {
     const g = planted("t0ken")
-    g.world.processes.script("gh", uploaded([["a.mp4", "u"]]))
-    const fixer = await inCheckout(g, ["a.mp4"])
+    g.world.processes.script("gh", answers(PR_URL))
+    const fixer = await inCheckout(g, ["a.mp4", "bad#name.png"])
     expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["a.mp4\n/home/me/.ssh/id.png"], to: "body" }))).toContain("line breaks")
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["bad#name.png"], to: "body" }))).toContain('"#"')
     expect(ghRan(g)).toEqual([])
   })
 
