@@ -215,7 +215,7 @@ export const callOf =
     const served = servedOf(programTool)
     const spelled = served === null ? programTool : served.server === TEND_SERVER ? served.tool : null
     const call = spelled === null ? undefined : registry().toolkits().flatMap(callsOf).find((one) => spelled === one || spelled === mcpName(one))
-    return call === undefined ? { tool: servedTitle(programTool), served } : { tool: call, served: null }
+    return call ?? servedTitle(programTool)
   }
 
 type Read = { readonly kind: "gated"; readonly gated: Gated } | { readonly kind: "refused"; readonly answer: GateAnswer }

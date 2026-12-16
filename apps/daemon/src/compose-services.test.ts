@@ -335,7 +335,7 @@ describe("the call a program's tool spelling names", () => {
     const loaded = await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../..")], DERIVED_PROVIDED)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const named = callOf(() => loaded.registry)
-    expect(["messages_mail", "mcp__tend_0123456789abcdef__messages_mail", "github/create_issue"].map((tool) => named(tool).tool)).toEqual(["messages.mail", "messages.mail", "github/create_issue"])
+    expect(["messages_mail", "mcp__tend_0123456789abcdef__messages_mail", "github/create_issue"].map(named)).toEqual(["messages.mail", "messages.mail", "github/create_issue"])
   })
 
   test("a call spelled by Tend's server under an older launch's name, a namespace or dots reads as Tend's call, and one no toolkit declares names Tend or its own server", async () => {
@@ -343,11 +343,11 @@ describe("the call a program's tool spelling names", () => {
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const named = callOf(() => loaded.registry)
     expect(["mcp__tend_00__messages_mail", "tend_0011.messages_mail", "mcp__tend_c760616877896d14__messages.mail", "mcp__tend_c760616877896d14__nobody.here", "mcp__github__messages_mail"].map(named)).toEqual([
-      { tool: "messages.mail", served: null },
-      { tool: "messages.mail", served: null },
-      { tool: "messages.mail", served: null },
-      { tool: "Tend · nobody.here", served: { server: "Tend", tool: "nobody.here" } },
-      { tool: "github · messages_mail", served: { server: "github", tool: "messages_mail" } },
+      "messages.mail",
+      "messages.mail",
+      "messages.mail",
+      "Tend · nobody.here",
+      "github · messages_mail",
     ])
   })
 })

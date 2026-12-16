@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test"
 
 import type { FileEdit, Json } from "../../../../packages/protocol/src/index"
 import { itemRef, type ItemOutcome, type ProgramEvent } from "../../../../packages/programs/src/index"
-import { assembler, type CallNamed, type Moved } from "./assembler"
+import { assembler, type Moved } from "./assembler"
 import { KEPT_BYTES } from "./caps"
 
-const callOf = (tool: string): CallNamed => ({ tool: tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool, served: null })
+const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool)
 
 const STILL = { monotonic: (): number => 0 }
 
@@ -154,7 +154,7 @@ describe("the assembler", () => {
 
   test("the whole of a cut output and of cut thinking travels with its row, and a row kept whole carries nothing beside it", () => {
     const long = "o\n".repeat(KEPT_BYTES)
-    const made = assembler((tool) => ({ tool, served: null }), STILL)
+    const made = assembler((tool) => tool, STILL)
     const moved = [
       { kind: "item-opened", item: itemRef("c"), what: { kind: "tool", tool: "read" } },
       { kind: "tool-output", item: itemRef("c"), output: { kind: "whole", text: long } },
@@ -318,7 +318,7 @@ describe("a program that calls tools", () => {
     expect(rowsOf(closed).map((row) => (row.kind === "tool" ? row.called : null))).toEqual([{ kind: "code", code: "", cut: { kind: "whole" }, calls: [{ tool: "shelf.put", times: 2 }, { tool: "Read", times: 1 }], took: { kind: "took", ms: 1240 }, mailed: [] }])
   })
 
-  const mailOf = (tool: string): CallNamed => (tool === "messages_mail" ? { tool: "messages.mail", served: null } : callOf(tool))
+  const mailOf = (tool: string): string => (tool === "messages_mail" ? "messages.mail" : callOf(tool))
   const CODEMODE = { kind: "call", does: "codemode", name: "mcp__codemode__run", title: "mcp__codemode__run", gist: "" } as const
   const mail = (to: string, body: string): string => `await tools.messages_mail({ to: "${to}", body: "${body}" })`
 

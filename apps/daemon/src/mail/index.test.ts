@@ -101,7 +101,7 @@ const machineOn = async (w: FakeWorld, id: MachineId, entries: readonly RosterEn
   const programs = new Map<TendyId, FakeProgram>()
   const opening = async (): Promise<{ readonly turns: Conversations; readonly life: AbortController; readonly mail: Mail }> => {
     const life = new AbortController()
-    const turns = conversations(world, "/tend/turns", attached(world, "/tend/turns").prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => ({ tool, served: null }), life.signal, () => undefined, async () => "no moves here", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
+    const turns = conversations(world, "/tend/turns", attached(world, "/tend/turns").prepare, async () => null, { forking: () => false, signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => undefined, async () => "no moves here", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
     const made = mail({
       world,
       lookup,
