@@ -14,6 +14,9 @@ const GENERATED = `${SHELL}/gen/apple`
 const APP_ICONS = `${GENERATED}/Assets.xcassets/AppIcon.appiconset`
 const SCRATCH_ICONS = `${REPO}/.cache/phone/icons`
 const APP = `${GENERATED}/build/arm64-sim/Tend.app`
+const APP_PRIVACY = `${APP}/PrivacyInfo.xcprivacy`
+const SHARE_PRIVACY = `${APP}/PlugIns/TendShare.appex/PrivacyInfo.xcprivacy`
+const PRIVACY = JSON.stringify({ NSPrivacyAccessedAPITypes: [{ NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp", NSPrivacyAccessedAPITypeReasons: ["C617.1"] }] })
 const XCODEGEN = "/usr/bin/xcodegen"
 const ASKED: BuildAsked = { repo: REPO, node: NODE, plutil: PLUTIL, codesign: CODESIGN }
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"], ["USER", "someone"], ["npm_execpath", "/Users/someone/.bun/bin/bun"], ["npm_lifecycle_event", "build:phone-sim"], ["APPLE_DEVELOPMENT_TEAM", "ABCDE12345"]] as const
@@ -43,9 +46,9 @@ type Bench = { readonly bench: FakeWorld; readonly world: PhoneWorld; readonly r
 
 type Xcodegen = "on the PATH" | "missing" | "failing"
 
-type Setup = { readonly fails: Fails; readonly plist: string; readonly project: string; readonly signedFor: string; readonly xcodegen: Xcodegen; readonly plugIns: readonly string[] }
+type Setup = { readonly fails: Fails; readonly plist: string; readonly sharePrivacy: string; readonly project: string; readonly signedFor: string; readonly xcodegen: Xcodegen; readonly plugIns: readonly string[] }
 
-const SETUP: Setup = { fails: { init: false, build: false }, plist: JSON.stringify(GOOD_INFO), project: PROJECT, signedFor: "not set", xcodegen: "on the PATH", plugIns: ["TendWidget", "TendShare"] }
+const SETUP: Setup = { fails: { init: false, build: false }, plist: JSON.stringify(GOOD_INFO), sharePrivacy: PRIVACY, project: PROJECT, signedFor: "not set", xcodegen: "on the PATH", plugIns: ["TendWidget", "TendShare"] }
 
 const benched = async (setup: Setup): Promise<Bench> => {
   const bench = fakeWorld(FAKE_START)
@@ -68,6 +71,8 @@ const benched = async (setup: Setup): Promise<Bench> => {
         generated.push({ project: await read(bench, `${GENERATED}/project.yml`), surfaces: await read(bench, `${GENERATED}/surfaces.yml`) })
         return said("Created project", 0, "")
       }
+      if (cmd.program === PLUTIL && cmd.args.at(-1) === APP_PRIVACY) return said(PRIVACY, 0, "")
+      if (cmd.program === PLUTIL && cmd.args.at(-1) === SHARE_PRIVACY) return said(setup.sharePrivacy, 0, "")
       if (cmd.program === PLUTIL) return said(setup.plist, 0, "")
       if (cmd.program === CODESIGN) return said("", 0, `Executable=${APP}/Tend\nIdentifier=dev.tend.window\nSignature=adhoc\nTeamIdentifier=${setup.signedFor}\n`)
       if (first !== CLI) return said("", 127, `${cmd.program} was not expected`)
@@ -113,6 +118,8 @@ describe("the build for the iOS simulator", () => {
       [NODE, CLI, "ios", "build", "--debug", "--target", "aarch64-sim", "--ci"],
       [PLUTIL, "-convert", "json", "-o", "-", `${APP}/Info.plist`],
       [CODESIGN, "-dv", APP],
+      [PLUTIL, "-convert", "json", "-o", "-", APP_PRIVACY],
+      [PLUTIL, "-convert", "json", "-o", "-", SHARE_PRIVACY],
     ])
     expect(ran.slice(0, 4).map((cmd) => cmd.cwd)).toEqual([SHELL, SHELL, GENERATED, SHELL])
   })
@@ -124,7 +131,11 @@ describe("the build for the iOS simulator", () => {
     expect(generated[0]!.project).toBe(`include:\n  - surfaces.yml\n${PROJECT}`)
     const spec = JSON.parse(generated[0]!.surfaces)
     const app = spec.targets.tend_iOS
-    expect(app.sources).toEqual([{ path: "../../ios/App" }, { path: "../../ios/Shared" }])
+    expect(app.sources).toEqual([
+      { path: "../../ios/App" },
+      { path: "../../ios/Shared" },
+      { path: "../../ios/PrivacyInfo.xcprivacy", buildPhase: "resources" },
+    ])
     expect(app.settings.base.SWIFT_ACTIVE_COMPILATION_CONDITIONS).toBe("$(inherited) TEND_SURFACES")
     expect(app.entitlements.properties).toEqual({ "aps-environment": "development", "com.apple.security.application-groups": ["group.dev.tend.window"] })
     expect(app.info.properties).toEqual({ TendAppGroup: "group.dev.tend.window" })
@@ -145,6 +156,13 @@ describe("the build for the iOS simulator", () => {
     const failing = await benched({ ...SETUP, xcodegen: "failing" })
     expect(refusedWith(await buildForSimulator(failing.world, ASKED))).toBe("The Xcode project with Tend's widget, share sheet and push was not made: Spec validation error: Target TendShare has an invalid dependency")
     expect(failing.ran.map((cmd) => cmd.args[2])).not.toContain("build")
+  })
+
+  test("refuses the simulator share sheet if its manifest lacks the file timestamp reason", async () => {
+    for (const sharePrivacy of ["{}", PRIVACY.replace("C617.1", "DDA9.1"), PRIVACY.replace("FileTimestamp", "DiskSpace")]) {
+      const { world } = await benched({ ...SETUP, sharePrivacy })
+      expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(`${SHARE_PRIVACY} must declare C617.1 for file timestamps in the app or app group container.`)
+    }
   })
 
   test("refuses an app built without the widget or the share sheet", async () => {

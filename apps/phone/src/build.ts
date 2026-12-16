@@ -2,7 +2,7 @@ import { BUILT_PAGE, confOf, SHELL, type Conf } from "../../pack/src/app"
 import { handedOn, nameOf, outputWords, succeeded, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { jsonOf, refused, type Refused } from "./answers"
-import { builtSurfaceRefusals, withSurfaces, type Surfaces } from "./ios-surfaces"
+import { appexOf, builtSurfaceRefusals, PRIVACY_MANIFEST, withSurfaces, type Surfaces } from "./ios-surfaces"
 
 export type PhoneWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
 
@@ -10,7 +10,7 @@ export type AppTools = { readonly plutil: string; readonly codesign: string }
 
 export type BuildAsked = AppTools & { readonly repo: string; readonly node: string | null }
 
-export type AppAt = { readonly cwd: string; readonly app: string; readonly conf: Conf; readonly env: Command["env"] }
+export type AppAt = { readonly cwd: string; readonly app: string; readonly surfaces: Surfaces; readonly conf: Conf; readonly env: Command["env"] }
 
 export type Built = { readonly kind: "built"; readonly app: string } | Refused
 
@@ -177,10 +177,8 @@ export const buildForSimulator = async (world: PhoneWorld, asked: BuildAsked): P
   await world.files.remove(app)
   const built = await run(["ios", "build", "--debug", "--target", SIMULATOR_TARGET, "--ci"])
   if (!succeeded(built)) return refused(`The app did not build for the simulator: ${outputWords(built)}`)
-  const wrong = await appRefusal(world, asked, { cwd: repo, app, conf, env }, { kind: "none" }, () => [])
-  if (wrong !== null) return wrong
-  const missing = await builtSurfaceRefusals(world.files, app, SIMULATOR_SURFACES)
-  return missing.length === 0 ? { kind: "built", app } : refused(bulleted(`${app} is not what ${conf.name} needs`, missing))
+  const wrong = await appRefusal(world, asked, { cwd: repo, app, conf, env, surfaces: SIMULATOR_SURFACES }, { kind: "none" }, () => [])
+  return wrong ?? { kind: "built", app }
 }
 
 export const bulleted = (why: string, refusals: readonly string[]): string => `${why}:\n${refusals.map((one) => `- ${one}`).join("\n")}`
@@ -189,12 +187,20 @@ const signedTeamOf = (signing: Signing): string => (signing.kind === "none" ? NO
 
 const signedForWords = (signing: Signing): string => (signing.kind === "none" ? "a simulator build is signed for none" : `this build is signed for ${signing.team}`)
 
+const declaresFileAccess = (manifest: unknown): boolean =>
+  listOf(recordOf(manifest)?.NSPrivacyAccessedAPITypes).some((entry) => {
+    const api = recordOf(entry)
+    return api?.NSPrivacyAccessedAPIType === "NSPrivacyAccessedAPICategoryFileTimestamp" && listOf(api.NSPrivacyAccessedAPITypeReasons).includes("C617.1")
+  })
+
 export const appRefusal = async (world: PhoneWorld, tools: AppTools, at: AppAt, signing: Signing, more: (info: Record<string, unknown>) => readonly string[]): Promise<Refused | null> => {
-  const { app, conf, cwd, env } = at
+  const { app, conf, cwd, env, surfaces } = at
   const run = (program: string, args: readonly string[]) => world.processes.run({ program, args, cwd, env, stdin: new Uint8Array() }, null)
-  const read = await run(tools.plutil, ["-convert", "json", "-o", "-", `${app}/Info.plist`])
-  if (!succeeded(read)) return refused(`${app}/Info.plist could not be read: ${outputWords(read)}`)
-  const plist = jsonOf<unknown>(read, `${app}/Info.plist, as plutil read it,`)
+  const readPlist = async (path: string) => {
+    const read = await run(tools.plutil, ["-convert", "json", "-o", "-", path])
+    return succeeded(read) ? jsonOf<unknown>(read, `${path}, as plutil read it,`) : refused(`${path} could not be read: ${outputWords(read)}`)
+  }
+  const plist = await readPlist(`${app}/Info.plist`)
   if (plist.kind === "refused") return plist
   const info = recordOf(plist.value)
   const refusals = info === null ? infoRefusals(plist.value, conf) : [...infoRefusals(info, conf), ...more(info)]
@@ -204,5 +210,14 @@ export const appRefusal = async (world: PhoneWorld, tools: AppTools, at: AppAt, 
   const signedFor = SIGNED_TEAM.exec(new TextDecoder().decode(signature.stderr))?.[1] ?? null
   if (signedFor === null) return refused(`codesign did not say which Apple team ${app} is signed for.`)
   if (signedFor !== signedTeamOf(signing)) return refused(`${app} is signed for the Apple team ${signedFor}, and ${signedForWords(signing)}.`)
+  const missing = await builtSurfaceRefusals(world.files, app, surfaces)
+  if (missing.length > 0) return refused(bulleted(`${app} is not what ${conf.name} needs`, missing))
+  const bundles = surfaces.kind === "on" ? [app, appexOf(app, "TendShare")] : [app]
+  for (const bundle of bundles) {
+    const path = `${bundle}/${PRIVACY_MANIFEST}`
+    const manifest = await readPlist(path)
+    if (manifest.kind === "refused") return manifest
+    if (!declaresFileAccess(manifest.value)) return refused(`${path} must declare C617.1 for file timestamps in the app or app group container.`)
+  }
   return null
 }

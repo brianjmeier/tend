@@ -23,6 +23,9 @@ const ARCHIVE = `${GENERATED}/build/tend-window_iOS.xcarchive`
 const IPA = `${REPO}/.cache/tend/phone/ios/Tend.ipa`
 const UNPACKED = `${REPO}/.cache/phone/ipa`
 const APP = `${UNPACKED}/Payload/Tend.app`
+const APP_PRIVACY = `${APP}/PrivacyInfo.xcprivacy`
+const SHARE_PRIVACY = `${APP}/PlugIns/TendShare.appex/PrivacyInfo.xcprivacy`
+const PRIVACY = JSON.stringify({ NSPrivacyAccessedAPITypes: [{ NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp", NSPrivacyAccessedAPITypeReasons: ["C617.1"] }] })
 const TEAM = "ABCDE12345"
 const PROFILE = "Tend App Store"
 const ASKED: BetaAsked = { repo: REPO, build: "42", node: NODE, xcodegen: XCODEGEN, xcodebuild: XCODEBUILD, plutil: PLUTIL, codesign: CODESIGN, unzip: UNZIP, security: SECURITY }
@@ -84,6 +87,7 @@ const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 const said = (stdout: string, code: number, stderr: string): Output => ({ exit: { kind: "code", code }, stdout: encoded(stdout), stderr: encoded(stderr) })
 
 type Setup = {
+  readonly missingManifest?: string
   readonly initTeam: string | null
   readonly exports: boolean
   readonly info: object
@@ -176,6 +180,9 @@ const benched = async (setup: Setup): Promise<Bench> => {
         return said("", 0, "")
       }
       if (cmd.program === PLUTIL && cmd.args.at(-1) === "-") return plutilOnProfile(setup, cmd.args, cmd.stdin)
+      if (cmd.program === PLUTIL && cmd.args.at(-1)?.endsWith(".xcprivacy")) {
+        return cmd.args.at(-1) === setup.missingManifest ? said("", 1, "No such file") : said(PRIVACY, 0, "")
+      }
       if (cmd.program === PLUTIL) return said(JSON.stringify(setup.info), 0, "")
       if (cmd.program === CODESIGN && first === "--verify") return setup.verifies ? said("", 0, "") : said("", 1, `${APP}: a sealed resource is missing or invalid`)
       if (cmd.program === CODESIGN) return said("", 0, `Executable=${APP}/Tend\nTeamIdentifier=${setup.signedFor}\n`)
@@ -219,6 +226,7 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
       [CODESIGN, "--verify", "--deep", "--strict", APP],
       [PLUTIL, "-convert", "json", "-o", "-", `${APP}/Info.plist`],
       [CODESIGN, "-dv", APP],
+      [PLUTIL, "-convert", "json", "-o", "-", APP_PRIVACY],
       [SECURITY, "cms", "-D", "-i", `${APP}/embedded.mobileprovision`],
       [PLUTIL, "-extract", "ExpirationDate", "raw", "-o", "-", "-"],
       [PLUTIL, "-extract", "TeamIdentifier", "json", "-o", "-", "-"],
@@ -289,6 +297,19 @@ describe("the iPhone and iPad beta build for TestFlight", () => {
       `${APP}/PlugIns/TendWidget.appex/embedded.mobileprovision`,
       `${APP}/PlugIns/TendShare.appex/embedded.mobileprovision`,
     ])
+  })
+
+  test("keeps no IPA missing the main app manifest or the enabled share extension’s own manifest", async () => {
+    for (const missingManifest of [APP_PRIVACY, SHARE_PRIVACY]) {
+      const withShare = missingManifest === SHARE_PRIVACY
+      const { bench, world } = await benched({ ...(withShare ? SURFACES : SETUP), missingManifest })
+      if (withShare) {
+        bench.env.set("APPLE_WIDGET_PROVISIONING_PROFILE", WIDGET_PROFILE)
+        bench.env.set("APPLE_SHARE_PROVISIONING_PROFILE", SHARE_PROFILE)
+      }
+      expect(refusedWith(await buildForTestFlight(world, ASKED))).toBe(`${missingManifest} could not be read: No such file`)
+      expect(await bench.files.kind(IPA)).toEqual({ kind: "missing" })
+    }
   })
 
   test("keeps no IPA whose profiles lack production push or the app group, or whose extension profile is for another app", async () => {

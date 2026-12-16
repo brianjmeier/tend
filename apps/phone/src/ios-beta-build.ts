@@ -3,7 +3,7 @@ import { outputWords, succeeded, type Clock, type Output } from "../../../packag
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { refused, type Found, type Refused } from "./answers"
 import { appRefusal, bulleted, GENERATED, listOf, NO_XCODEGEN, preparedProject, regenerated, unmet, type AppTools, type PhoneWorld } from "./build"
-import { appexOf, builtSurfaceRefusals, EXTENSIONS, extensionIdOf, surfaceIds, type Surfaces } from "./ios-surfaces"
+import { appexOf, EXTENSIONS, extensionIdOf, surfaceIds, type Surfaces } from "./ios-surfaces"
 
 export type BetaWorld = PhoneWorld & { readonly clock: Pick<Clock, "now"> }
 
@@ -224,10 +224,8 @@ export const buildForTestFlight = async (world: BetaWorld, asked: BetaAsked): Pr
   const app = `${unpacked}/Payload/${conf.name}.app`
   const sealed = await tool(asked.codesign, ["--verify", "--deep", "--strict", app], repo, new Uint8Array())
   if (!succeeded(sealed)) return refused(`${app} is not soundly signed: ${outputWords(sealed)}`)
-  const wrong = await appRefusal(world, asked, { cwd: repo, app, conf, env }, signing, releaseRefusals(build))
+  const wrong = await appRefusal(world, asked, { cwd: repo, app, conf, env, surfaces }, signing, releaseRefusals(build))
   if (wrong !== null) return wrong
-  const missing = await builtSurfaceRefusals(files, app, surfaces)
-  if (missing.length > 0) return refused(bulleted(`${app} is not what ${conf.name} needs`, missing))
   const profileIn = async (embedded: string): Promise<Found<Extract>> => {
     const decoded = await tool(asked.security, ["cms", "-D", "-i", embedded], repo, new Uint8Array())
     if (!succeeded(decoded)) return refused(`${embedded} could not be read: ${outputWords(decoded)}`)

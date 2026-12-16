@@ -14,7 +14,7 @@ const UNSIGNED: Surfaces = { kind: "on", push: "development", signing: { kind: "
 const SIGNED: Surfaces = { kind: "on", push: "production", signing: { kind: "profiles", team: "ABCDE12345", widget: "Tend Widget Store", share: "Tend Share Store" }, version: VERSION }
 
 type Target = {
-  readonly sources: readonly { readonly path: string }[]
+  readonly sources: readonly { readonly path: string; readonly buildPhase?: string }[]
   readonly settings: { readonly base: Record<string, string> }
   readonly info: { readonly properties: Record<string, unknown> }
   readonly entitlements: { readonly properties: Record<string, unknown> }
@@ -30,18 +30,33 @@ describe("the spec that joins Tend's iOS surfaces to the generated project", () 
     expect(paths.map((path) => path.slice(REPO.length + 1))).toEqual([
       "native/shell/ios/App",
       "native/shell/ios/Shared",
+      "native/shell/ios/PrivacyInfo.xcprivacy",
       "native/shell/ios/Widget",
       "native/shell/ios/Shared",
       "apps/app/src/face/assets/tendy-blue.png",
       "apps/app/src/face/assets/tendy-sage.png",
       "native/shell/ios/Share",
       "native/shell/ios/Shared",
+      "native/shell/ios/PrivacyInfo.xcprivacy",
     ])
     for (const path of paths) expect(existsSync(path)).toBe(true)
   })
 
+  test("the app and share sheet each bundle the reason for reading file metadata in their containers", () => {
+    const manifest = { path: "../../ios/PrivacyInfo.xcprivacy", buildPhase: "resources" }
+    for (const surfaces of [UNSIGNED, SIGNED]) {
+      const targets = targetsOf(surfaces)
+      expect(targets[APP]!.sources).toContainEqual(manifest)
+      expect(targets.TendShare!.sources).toContainEqual(manifest)
+      expect(targets.TendWidget!.sources).not.toContainEqual(manifest)
+    }
+    const contents = readFileSync(`${NATIVE}/PrivacyInfo.xcprivacy`, "utf8")
+    expect(contents).toContain("<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>")
+    expect(contents).toContain("<string>C617.1</string>")
+  })
+
   test("off, the app still gets the surface code, so tend_surface links, and no capability, extension or flag", () => {
-    expect(surfacesSpec(APP, ID, { kind: "off" })).toEqual({ targets: { [APP]: { sources: [{ path: "../../ios/App" }, { path: "../../ios/Shared" }], settings: { base: { SWIFT_VERSION: "5.0" } } } } })
+    expect(surfacesSpec(APP, ID, { kind: "off" })).toEqual({ targets: { [APP]: { sources: [{ path: "../../ios/App" }, { path: "../../ios/Shared" }, { path: "../../ios/PrivacyInfo.xcprivacy", buildPhase: "resources" }], settings: { base: { SWIFT_VERSION: "5.0" } } } } })
   })
 
   test("tend_surface and its boot are always compiled, whatever the flag says", () => {
