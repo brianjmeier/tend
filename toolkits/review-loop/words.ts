@@ -139,6 +139,10 @@ export const githubNoReason = (why: string): string => `GitHub did not merge it:
 
 export const DEQUEUED = "it left the merge queue at this head"
 
+export const CI_WAITING = "waiting for CI"
+
+export const CI_FAILING = "CI failing"
+
 export type Unlanded = "closed" | "ended" | "stopped" | "held" | "dropped"
 
 const NO_LANDING: { readonly [how in Unlanded]: string } = {

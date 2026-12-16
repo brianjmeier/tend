@@ -1659,6 +1659,28 @@ describe("the flow lands what it approved, from the head's look", () => {
     expect([openOf(trainedLoop), openOf(queuedLoop), adrAsked(freshLoop, freshLoop.heads.get(fresh)!).length, merges(trainedLoop), merges(queuedLoop), merges(freshLoop)]).toEqual([[], [], 0, [], [], []] as never)
   })
 
+  test("its Fixer ended, an ADR whose ask closed when GitHub queued it is asked about again once it leaves the queue unmerged at the same head", async () => {
+    const { loop, built } = await endedFixer()
+    await lookedAs(loop, built, ADR_READY, 2)
+    const asked = openOf(loop).length
+    await lookedAs(loop, built, adrOf({ ...LANDABLE, more: { mergeQueueEntry: { position: 1 } } }), 2)
+    const queued = openOf(loop).length
+    await lookedAs(loop, built, ADR_READY, 2)
+    expect([asked, queued, openOf(loop).length, merges(loop)]).toEqual([1, 0, 1, []] as never)
+  })
+
+  test("while CI is pending or failing at an approved head, the flow says so rather than a plain approval; after its ADR ask is withdrawn too", async () => {
+    const loop = loopGarden()
+    const built = await fixerOf(loop)
+    await lookedAs(loop, built, ADR_READY, 2)
+    const before = JSON.stringify(loop.standOf(await loop.flow(), "shelf"))
+    await lookedAs(loop, built, adrOf({ ...LANDABLE, ci: "PENDING" }), 1)
+    const pending = JSON.stringify(loop.standOf(await loop.flow(), "shelf"))
+    await lookedAs(loop, built, { ...LANDABLE, more: { commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] } } }, 1)
+    const failing = JSON.stringify(loop.standOf(await loop.flow(), "shelf"))
+    expect([before.includes("CI"), pending.includes("waiting for CI"), failing.includes("CI failing"), openOf(loop)]).toEqual([false, true, true, []] as never)
+  })
+
   test("Leave it on an ADR's ask holds at that head through a new CI run that then turns green", async () => {
     const loop = loopGarden()
     const built = await fixerOf(loop)
