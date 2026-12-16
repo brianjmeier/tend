@@ -1579,6 +1579,97 @@ describe("the flow lands what it approved, from the head's look", () => {
     await lookedAs(loop, built, ADR_READY, 2)
     expect([adrAsked(loop, at).length, loop.asked(builderEndedKey(1, at)).length, openOf(loop), merges(loop)]).toEqual([1, 0, [], []] as never)
   })
+
+  const labelsOf = (asks: ReturnType<typeof adrAsked>): readonly Json[] => asks.map((one) => one.questions[0]!.options.map((option) => option.label))
+
+  test("an ADR whose Fixer ended, asked about, then held by a change request at the same head: that ask closes, the one that stands offers no merge, and once it clears one ADR ask is raised again", async () => {
+    const { loop, built } = await endedFixer()
+    const at = loop.heads.get(built)!
+    const changed = adrOf({ ...LANDABLE, more: heldOnGitHub(at) })
+    await lookedAs(loop, built, ADR_READY, 2)
+    const first = openOf(loop)
+    await lookedAs(loop, built, changed, 2)
+    await lookedAs(loop, built, changed, 2)
+    const held = [openOf(loop), labelsOf(loop.asked(builderEndedKey(1, at)))]
+    await lookedAs(loop, built, ADR_READY, 2)
+    await lookedAs(loop, built, ADR_READY, 2)
+    expect([first, held, openOf(loop), adrAsked(loop, at).length, merges(loop)]).toEqual([[adrAskKey("o", "r", 1, at)], [[builderEndedKey(1, at)], [["Leave it"]]], [adrAskKey("o", "r", 1, at)], 2, []] as never)
+  })
+
+  test("an ADR whose Fixer ended while a missing approval held it: once approved at the same head one ADR ask replaces the ended one, and Merge it merges it once", async () => {
+    const { loop, built } = await endedFixer()
+    const at = loop.heads.get(built)!
+    await lookedAs(loop, built, adrOf({ ...LANDABLE, approved: false }), 2)
+    await lookedAs(loop, built, adrOf({ ...LANDABLE, approved: false }), 2)
+    const held = [openOf(loop), labelsOf(loop.asked(builderEndedKey(1, at)))]
+    await lookedAs(loop, built, ADR_READY, 2)
+    await lookedAs(loop, built, ADR_READY, 2)
+    const offered = [openOf(loop), adrAsked(loop, at).length]
+    Array.from({ length: PICK }).forEach(() => loop.shows(built, ADR_READY))
+    const picked = await loop.g.answer(adrAsked(loop, at)[0]!.id, "Merge it")
+    expect([held, offered, picked.kind, merges(loop)]).toEqual([[[builderEndedKey(1, at)], [["Leave it"]]], [[adrAskKey("o", "r", 1, at)], 1], "done", [{ merge_method: "squash", sha: at }]] as never)
+  })
+
+  test("an ADR whose Fixer ended, left by the person while held, is not asked about again when it clears at that head", async () => {
+    const { loop, built } = await endedFixer()
+    const at = loop.heads.get(built)!
+    await lookedAs(loop, built, adrOf({ ...LANDABLE, approved: false }), 2)
+    doneOf(await loop.g.answer(loop.asked(builderEndedKey(1, at))[0]!.id, "Leave it"))
+    await lookedAs(loop, built, ADR_READY, 1)
+    await lookedAs(loop, built, ADR_READY, 1)
+    expect([adrAsked(loop, at).length, loop.asked(builderEndedKey(1, at)).length, openOf(loop), merges(loop)]).toEqual([0, 1, [], []] as never)
+  })
+
+  test("an ADR's ask that a new CI run, a conflict or an unsettled merge state overtakes at the same head closes on the next look, and is raised once again when clear", async () => {
+    const overtaken = async (shown: Shown, times: number): Promise<readonly Json[]> => {
+      const loop = loopGarden()
+      const built = await fixerOf(loop)
+      const at = loop.heads.get(built)!
+      await lookedAs(loop, built, ADR_READY, 2)
+      await lookedAs(loop, built, shown, times)
+      const barred = openOf(loop)
+      await lookedAs(loop, built, ADR_READY, 2)
+      await lookedAs(loop, built, ADR_READY, 2)
+      return [barred, openOf(loop), adrAsked(loop, at).length, merges(loop).length]
+    }
+    const again = (at: readonly Json[]) => [[], at[1], 2, 0]
+    const pending = await overtaken(adrOf({ ...LANDABLE, ci: "PENDING" }), 1)
+    const conflict = await overtaken(adrOf({ ...LANDABLE, more: { mergeable: "CONFLICTING" } }), 2)
+    const unsettled = await overtaken(adrOf({ ...LANDABLE, more: { mergeable: "UNKNOWN" } }), 2)
+    expect([pending, conflict, unsettled]).toEqual([again(pending), again(conflict), again(unsettled)] as never)
+    expect(pending[1]).toHaveLength(1)
+  })
+
+  test("an ADR's ask closes once the garden's train holds it or GitHub shows it queued, and one GitHub shows queued is never asked about", async () => {
+    const trainedLoop = loopGarden()
+    const trained = await fixerOf(trainedLoop)
+    await lookedAs(trainedLoop, trained, ADR_READY, 2)
+    Array.from({ length: 2 }).forEach(() => trainedLoop.shows(trained, ADR_READY))
+    doneOf(await trainedLoop.lead.call("seam.ask", { call: "pr.trainAdd", input: { owner: "o", repo: "r", number: 1 } }))
+    await lookedAs(trainedLoop, trained, ADR_READY, 2)
+    const queued = adrOf({ ...LANDABLE, more: { mergeQueueEntry: { position: 1 } } })
+    const queuedLoop = loopGarden()
+    const inQueue = await fixerOf(queuedLoop)
+    await lookedAs(queuedLoop, inQueue, ADR_READY, 2)
+    await lookedAs(queuedLoop, inQueue, queued, 2)
+    const freshLoop = loopGarden()
+    const fresh = await fixerOf(freshLoop)
+    await lookedAs(freshLoop, fresh, queued, 2)
+    await lookedAs(freshLoop, fresh, queued, 2)
+    expect([openOf(trainedLoop), openOf(queuedLoop), adrAsked(freshLoop, freshLoop.heads.get(fresh)!).length, merges(trainedLoop), merges(queuedLoop), merges(freshLoop)]).toEqual([[], [], 0, [], [], []] as never)
+  })
+
+  test("Leave it on an ADR's ask holds at that head through a new CI run that then turns green", async () => {
+    const loop = loopGarden()
+    const built = await fixerOf(loop)
+    const at = loop.heads.get(built)!
+    await lookedAs(loop, built, ADR_READY, 2)
+    doneOf(await loop.g.answer(adrAsked(loop, at)[0]!.id, "Leave it"))
+    await lookedAs(loop, built, adrOf({ ...LANDABLE, ci: "PENDING" }), 1)
+    await lookedAs(loop, built, ADR_READY, 2)
+    await lookedAs(loop, built, ADR_READY, 2)
+    expect([adrAsked(loop, at).length, openOf(loop), merges(loop)]).toEqual([1, [], []] as never)
+  })
 })
 
 describe("the plan says what waits on what", () => {

@@ -92,6 +92,8 @@ export const ADR_DRAFT = "it is an ADR still in draft: only you mark it ready, a
 
 export const ADR_READY_WHY = "it is ready now, so the ask that stands is whether Tend merges it"
 
+export const ADR_HELD_WHY = "something holds it now, so Tend merges nothing and asks again once nothing does"
+
 export const adrMergeTrouble = (url: string, owner: string, repo: string, number: number, head: string, now: number): Trouble => ({
   key: adrAskKey(owner, repo, number, head),
   holdsUp: `${url}, an ADR that merges only on your word`,
