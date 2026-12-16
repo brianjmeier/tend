@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, isRecord, type Answer, type AskId, type Json, type Role, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, isRecord, standingOf, standingWords, type Answer, type AskId, type Json, type Role, type Seen, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 import { fakeWorld } from "../../packages/world/src/fake"
 
@@ -183,6 +183,72 @@ const loseStack = async (g: Planted, id: TendyId) => {
 }
 
 const PR_BOARD = defineToolkit({ id: "pr", name: "Pull requests", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: {}, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: { "pull-request": pr.components["pull-request"]! }, results: [], ended: async () => {} })
+
+const SLOT_FACT = { source: "slot", key: "database", generation: "1" }
+
+const slotSeen = (answer: Answer, at: number): Seen => {
+  const lease = leaseOf(answer) as { readonly kind?: string; readonly waits?: { readonly running: number; readonly most: number } | null; readonly why?: string } | null
+  if (lease?.kind === "ready") return { kind: "met", at }
+  if (lease?.kind === "failed") return { kind: "impossible", at, why: lease.why ?? "" }
+  if (lease?.kind === "building") return { kind: "pending", at, resume: { kind: "look", every: BUILD_LOOK_MS } }
+  return { kind: "unknown", at: null, why: answer.kind === "refused" ? answer.refusal.why : `the lease reads ${lease?.kind ?? "nothing"}` }
+}
+
+const slotNeed = (answer: Answer) => {
+  const waits = (leaseOf(answer) as { readonly waits?: { readonly running: number; readonly most: number } | null } | null)?.waits ?? null
+  return { fact: SLOT_FACT, waitsFor: waits === null ? "its database to be built" : `a free database · ${waits.running} of ${waits.most} running` }
+}
+
+const slotKey = (tend: Tend): string => `seen/${idOf(tend)}`
+
+const SLOT = defineToolkit({
+  id: "slot",
+  name: "Slot",
+  needs: "Needs databases.",
+  settings: [],
+  secrets: [],
+  tools: {
+    waits: {
+      says: "What your work waits for on your database.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => {
+        const kept = (await tend.store.get(slotKey(tend))) as { readonly seen: Seen; readonly waitsFor: string } | null
+        if (kept === null) return done("waits", [])
+        const now = tend.world.clock.now()
+        return done("waits", [...standingWords(standingOf([{ fact: SLOT_FACT, waitsFor: kept.waitsFor }], new Map([[JSON.stringify([SLOT_FACT.source, SLOT_FACT.key, SLOT_FACT.generation]), kept.seen]]), now, 10 * MINUTE), now)])
+      },
+    },
+  },
+  listens: [
+    {
+      id: "observe",
+      every: BUILD_LOOK_MS,
+      when: async (tend) => {
+        const held = await tend.call("databases.held", {})
+        const lease = leaseOf(held) as { readonly kind?: string } | null
+        return lease?.kind === "none" ? null : held
+      },
+      then: async (tend, held: Answer) => {
+        const kept = await tend.store.put(slotKey(tend), { seen: slotSeen(held, tend.world.clock.now()), waitsFor: slotNeed(held).waitsFor } as unknown as Json)
+        return kept.kind === "written" ? { kind: "settled" } : { kind: "failed", refusal: { kind: { kind: "unreachable" }, why: "not kept" } }
+      },
+    },
+  ],
+  words: {},
+  publishes: {},
+  base: false,
+  supervises: null,
+  skills: [],
+  components: {},
+  results: [],
+  ended: async () => {},
+})
+
+const slotLines = async (tend: Tend): Promise<Json> => {
+  const read = await tend.call("slot.waits", {})
+  return read.kind === "done" ? (read.done.waits ?? null) : null
+}
 
 const planted = (roles: readonly Role[]) => {
   const g = garden({ toolkits: [databases, board, PR_BOARD], roles })
@@ -942,6 +1008,43 @@ describe("the build", () => {
     await look(g, BUILD_LOOK_MS)
     expect(stateOf(await tends[2]!.call("databases.held", {}))).toBe("ready")
     expect(await read(g, `${workdirOf(ids[2]!)}/supabase/config.toml`)).toContain("port = 35022")
+  })
+
+  test("a wait on a free database is one more standing fact: it reads the lease as it is, frees once the slot is built, names a failed build, and changes no letter, ask or order the databases toolkit sends", async () => {
+    const run = async (watched: boolean, failing: boolean) => {
+      const g = garden({ toolkits: [databases, board, PR_BOARD, ...(watched ? [SLOT] : [])], roles: [roleWith("builder", [...CALLS, "slot.waits"])] })
+      scriptUp(g)
+      g.choose("databases.maxRunning", 2)
+      const tends = [g.wear("builder"), g.wear("builder"), g.wear("builder")]
+      const ids: TendyId[] = []
+      for (const tend of tends) ids.push(await placed(g, tend, PROJECT))
+      serve(g, ids[1]!, 35122)
+      for (const tend of tends.slice(0, 2)) {
+        notUpOnce(g, idOf(tend))
+        await tend.call("databases.lease", { needs: "db" })
+      }
+      await look(g, BUILD_LOOK_MS)
+      await tends[2]!.call("databases.lease", { needs: "db" })
+      await look(g, BUILD_LOOK_MS)
+      const waiting = watched ? await slotLines(tends[2]!) : null
+      await look(g, ASK_AFTER_MS + 2 * MINUTE)
+      await tends[0]!.call("databases.release", {})
+      notUpOnce(g, ids[2]!)
+      if (failing) g.world.processes.scriptOnce("supabase", ["start"], ends(1, "", "Applying migration 1.sql...\nERROR: the shelf table is missing\n"))
+      await look(g, BUILD_LOOK_MS)
+      await look(g, BUILD_LOOK_MS)
+      const after = watched ? await slotLines(tends[2]!) : null
+      const sent = { mails: g.record().mails.map((one) => [ids.indexOf(one.to), one.body]), asks: g.record().asks.length, state: stateOf(await tends[2]!.call("databases.held", {})) }
+      return { waiting, after, sent }
+    }
+    const [plain, watched, failed] = [await run(false, false), await run(true, false), await run(true, true)]
+    expect([plain.sent.mails.some(([to, body]) => to !== 2 && String(body).includes("is waiting for a database")), watched.sent, watched.waiting, watched.after, failed.after]).toEqual([
+      true,
+      plain.sent,
+      ["Waiting for a free database · 2 of 2 running"],
+      [],
+      ["Stalled · Applying migration 1.sql...\nERROR: the shelf table is missing"],
+    ] as never)
   })
 
   test("a port clash moves it to another block and builds there", async () => {
