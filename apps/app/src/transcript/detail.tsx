@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react"
 
+import { ModalLayer, ModalPanel } from "../kit/modal-layer"
 import type { WholePart } from "../../../../packages/protocol/src/index"
 import { Icon, type IconName } from "../kit/icons"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
@@ -43,13 +44,11 @@ export function ConversationDetail({ detailed, onClose }: { readonly detailed: D
   const read = useWholeSegment(wholes, detailed.row, detailed.part, offset)
   const next = read.kind === "read" ? read.segment.next : null
   return (
-    <div
+    <ModalLayer
+      dismiss={onClose}
       ref={root}
       tabIndex={-1}
       className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-scrim p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Full conversation content"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation()
@@ -59,7 +58,7 @@ export function ConversationDetail({ detailed, onClose }: { readonly detailed: D
         trap(event)
       }}
     >
-      <div className="flex max-h-[90vh] w-full max-w-[900px] flex-col rounded-palette bg-surface p-4 shadow-pop" data-detail="">
+      <ModalPanel role="dialog" aria-modal="true" aria-label="Full conversation content" className="flex max-h-[90vh] w-full max-w-[900px] flex-col rounded-palette bg-surface p-4 shadow-pop" data-detail="">
         <div className="mb-3 flex items-center justify-between gap-3">
           <strong className="text-pane-title text-ink">Full content</strong>
           <Step icon="x" disabled={false} onPress={onClose}>
@@ -103,7 +102,7 @@ export function ConversationDetail({ detailed, onClose }: { readonly detailed: D
             Next segment
           </Step>
         </div>
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalLayer>
   )
 }

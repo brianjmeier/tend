@@ -1,5 +1,6 @@
 import { createContext, useContext, useRef } from "react"
 
+import { ModalLayer, ModalPanel } from "../kit/modal-layer"
 import type { Download, GiveReceipt, TendyId } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
@@ -126,7 +127,8 @@ export function DownloadsDialog({ tendy, name, view, onClose }: { readonly tendy
   const records = downloadsOf(view, tendy)
   const title = `Downloads from ${name}`
   return (
-    <div
+    <ModalLayer
+      dismiss={onClose}
       ref={root}
       className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim"
       onClick={onClose}
@@ -140,7 +142,7 @@ export function DownloadsDialog({ tendy, name, view, onClose }: { readonly tendy
         trap(event)
       }}
     >
-      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[70vh] w-[min(420px,calc(100vw-32px))] overflow-auto rounded-palette bg-surface p-4 shadow-pop" onClick={(event) => event.stopPropagation()}>
+      <ModalPanel role="dialog" aria-modal="true" aria-label={title} className="max-h-[70vh] w-[min(420px,calc(100vw-32px))] overflow-auto rounded-palette bg-surface p-4 shadow-pop" onClick={(event) => event.stopPropagation()}>
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="min-w-0 truncate text-pane-title font-semibold text-ink">{title}</div>
           <Press kind="ghost" icon="x" onClick={onClose}>
@@ -156,7 +158,7 @@ export function DownloadsDialog({ tendy, name, view, onClose }: { readonly tendy
             ))}
           </div>
         )}
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalLayer>
   )
 }

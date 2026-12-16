@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
+import { ModalLayer, ModalPanel } from "../kit/modal-layer"
 import type { Call } from "../../../../packages/client/src/index"
 import type { McpProxyServerRow } from "../../../../packages/protocol/src/index"
 import { machineWords } from "../../../../packages/view/src/machines"
@@ -87,10 +88,10 @@ function Panel({ calls, close }: { readonly calls: McpProxyCalls; readonly close
     if (row) setName(row.name)
   }, [row])
   return createPortal(
-    <div {...cover} className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim p-4"
+    <ModalLayer dismiss={close} {...cover} className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim p-4"
       onKeyDown={event => { event.stopPropagation(); cover.onKeyDown(event) }}
       onPaste={event => event.stopPropagation()} onDrop={event => { event.stopPropagation(); event.preventDefault() }}>
-      <div role="dialog" aria-label={TITLE} aria-modal="true" className="flex max-h-[90dvh] w-full max-w-[430px] flex-col gap-3 overflow-y-auto rounded-card bg-surface p-5 text-ink shadow-pop" onClick={event => event.stopPropagation()}>
+      <ModalPanel role="dialog" aria-label={TITLE} aria-modal="true" className="flex max-h-[90dvh] w-full max-w-[430px] flex-col gap-3 overflow-y-auto rounded-card bg-surface p-5 text-ink shadow-pop" onClick={event => event.stopPropagation()}>
         <div className="flex items-center gap-2 text-accent-text">
           <Icon name="key" size={18} />
           <h2 className="m-0 min-w-0 flex-1 text-pane-title font-semibold text-ink">{TITLE}</h2>
@@ -108,8 +109,8 @@ function Panel({ calls, close }: { readonly calls: McpProxyCalls; readonly close
           </label>
           <Connect key={JSON.stringify([calls.machine, row.name, row.url, row.signIn])} row={row} calls={calls} read={read} />
         </>}
-      </div>
-    </div>, document.body,
+      </ModalPanel>
+    </ModalLayer>, document.body,
   )
 }
 

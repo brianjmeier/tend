@@ -1,7 +1,8 @@
 import { useId, type ReactNode } from "react"
 
 import { Confirm } from "../../../../../../packages/kit/src/parts/confirm/confirm"
-import { drawn } from "../drawing"
+import { useSheetDismiss } from "../../../kit/modal-layer"
+import { drawn, type Acting } from "../drawing"
 import { PressButton } from "../press/press"
 import { Cover } from "../../place"
 
@@ -18,13 +19,18 @@ export function ConfirmCover({ title, says, onClose, children }: { readonly titl
   )
 }
 
+function Cancel({ close }: { readonly close: Acting }) {
+  const dismiss = useSheetDismiss()
+  return <PressButton look="plain" glyph="x" tells={dismiss === null ? close : { ...close, word: "Cancel", act: dismiss }} />
+}
+
 export const DrawnConfirm = drawn(Confirm, ({ props: { question, says, glyph }, press }) => {
   const close = press("closes")
   return (
     <ConfirmCover title={question} says={says} onClose={close.act}>
       {(said) => (
         <>
-          <PressButton look="plain" glyph="x" tells={close} />
+          <Cancel close={close} />
           <PressButton look="primary" glyph={glyph} aria-describedby={said} tells={press("does")} />
         </>
       )}

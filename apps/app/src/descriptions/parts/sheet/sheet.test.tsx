@@ -66,3 +66,22 @@ test("a Sheet balances its name and heading lines so no orphan word is left alon
   const heading = within(sheet).getByRole("heading", { name: "Which ledger do invoices move to?" })
   expect([computedStyleOf(name, PHONE_LIGHT).get("text-wrap"), computedStyleOf(heading, PHONE_LIGHT).get("text-wrap")]).toEqual(["balance", "balance"])
 })
+
+test("all modal OpenUI covers share the bottom edge on touch and keep their desktop placement", () => {
+  const cases = [
+    [SHEET, "dialog"],
+    ['root = Stack("stack", [Overlay("Details", @Do("close"), [Text("Ready")])])', "dialog"],
+    ['root = Stack("stack", [Confirm("Keep?", "Keep this.", "Keep", "check", @Do("yes"), @Do("no"))])', "alertdialog"],
+    ['root = Stack("stack", [Combobox("Pick", @Do("close"), [Press("Here", "check", @Do("choose"))])])', "dialog"],
+  ] as const
+  for (const [text, role] of cases) {
+    const view = drawnFrom(text)
+    const panel = view.getByRole(role)
+    const frame = panel.closest("[data-dimmed]")!
+    const mobile = computedStyleOf(panel, PHONE_LIGHT)
+    expect(computedStyleOf(frame, PHONE_LIGHT).get("align-items")).toBe("flex-end")
+    expect([mobile.get("width"), mobile.get("max-height"), mobile.get("border-bottom-right-radius")]).toEqual(["100%", "100%", "0"])
+    expect(computedStyleOf(panel, DESKTOP_LIGHT).has("border-bottom-right-radius")).toBe(false)
+    cleanup()
+  }
+})

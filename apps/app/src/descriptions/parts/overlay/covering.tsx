@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react"
 
+import { ModalLayer, ModalPanel } from "../../../kit/modal-layer"
 import { cx } from "../../../kit/icons"
 import { useCover } from "../../../kit/use-overlay-focus"
 
@@ -27,26 +28,27 @@ export const SURFACE = "covers-in flex min-w-0 flex-col rounded-palette bg-card 
 export function WindowCover({ name, role, into, surface, onClose, children }: Covering) {
   const cover = useCover(into, onClose)
   return (
-    <div {...cover} data-dimmed="window" className="fixed inset-0 z-[var(--z-dialog)] dims-in flex overflow-y-auto bg-scrim-strong p-4">
-      <div role={role} aria-modal="true" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
+    <ModalLayer dismiss={onClose} {...cover} data-dimmed="window" className="fixed inset-0 z-[var(--z-dialog)] dims-in flex overflow-y-auto bg-scrim-strong p-4">
+      <ModalPanel role={role} aria-modal="true" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
         {children}
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalLayer>
   )
 }
 
 export function GardenCover({ name, role, into, surface, onClose, children }: Covering) {
   const { hidden, hide } = useHiding()
-  const cover = useCover(into, () => {
+  const dismiss = () => {
     hide()
     onClose()
-  })
+  }
+  const cover = useCover(into, dismiss)
   if (hidden) return null
   return (
-    <div {...cover} data-dimmed="garden" className="absolute inset-0 z-[var(--z-dialog)] dims-in flex overflow-y-auto bg-scrim-strong p-4">
-      <div role={role} aria-modal="true" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
+    <ModalLayer dismiss={dismiss} {...cover} data-dimmed="garden" className="absolute inset-0 z-[var(--z-dialog)] dims-in flex overflow-y-auto bg-scrim-strong p-4">
+      <ModalPanel role={role} aria-modal="true" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
         {children}
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalLayer>
   )
 }
