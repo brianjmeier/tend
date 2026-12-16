@@ -10,6 +10,8 @@ import {
   type DeliveryFault,
   type Delivered as Taken,
   type Handover,
+  type ItemKind,
+  type ItemRef,
   type Delivery as ProgramDelivery,
   type Mode,
   type ProgramEvent,
@@ -255,6 +257,10 @@ const FYI_GONE: Withdrawn = { kind: "refused", refusal: { kind: { kind: "invalid
 
 const UNREADABLE_HELD = "What this conversation held could not be read."
 
+const TOOL_ITEMS: ReadonlySet<ItemKind["kind"]> = new Set(["tool", "call", "agent"])
+
+export const CARRY_ON_AFTER_MOVE = "Tend moved this conversation to another program or model after your last tool call. Carry on where you left off."
+
 export const NEVER_READ = "Tend could not get these words to a program: it ended twice before reading them."
 
 
@@ -344,7 +350,7 @@ type Owned = {
 
 type Retiring = { readonly promise: Promise<readonly Delivery[]>; readonly resolve: (held: readonly Delivery[]) => void }
 
-type Switching = { readonly to: Route; readonly handover: Handover; readonly answer: (refusal: Refusal | null) => void; begun: boolean }
+type Switching = { readonly to: Route; readonly handover: Handover; readonly answer: (refusal: Refusal | null) => void; begun: boolean; cut: boolean }
 
 type Writing = { readonly words: string[]; readonly done: (written: Written) => void }
 
@@ -463,6 +469,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   let background: BackgroundWork = "none"
   let opening = false
   let pacedAt: number | null = null
+  const tools = new Set<ItemRef>()
 
   const afterNow = (): After => {
     if (queue.length > 0) return "queued"
@@ -599,8 +606,11 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     const live = turn
     const left = items.rest(live?.aborted === true ? { kind: "stopped" } : { kind: "whole" })
     turn = null
+    tools.clear()
+    const cutForMove = live?.aborted === true && switching?.cut === true && !gone
     const verdictOwed = live?.aborted === true && live.interrupted && !gone
     if (!verdictOwed && (live?.aborted === true || gone)) unreadBack()
+    if (cutForMove) tellToCarryOn(CARRY_ON_AFTER_MOVE)
     const unstarted = live !== null && gone && !live.seen && !live.aborted ? live.given : null
     if (unstarted !== null && !unstarted.again && fromSomeone(unstarted.delivery)) {
       queue = [unstarted.delivery, ...queue]
@@ -622,7 +632,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       await move(left)
       if (live !== null) {
         const lost: readonly TurnRow[] = unstarted?.again === true ? [{ kind: "note", words: NEVER_READ, detail: unstarted.delivery.words }] : []
-        const closed = [...(live.aborted ? [STOPPED_NOTE] : []), ...lost, ...edgeAfter(live)]
+        const closed = [...(live.aborted && !cutForMove ? [STOPPED_NOTE] : []), ...lost, ...edgeAfter(live)]
         if (closed.length > 0) await write(closed)
       }
     } finally {
@@ -701,6 +711,15 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     live.interrupted = stoppedBy?.kind === "person"
     if (live.interrupted) drain()
     else graced(live)
+  }
+
+  const cutForSwitch = (): void => {
+    const live = turn
+    if (live === null || live.aborted || live.of !== "work" || retiring !== null || switching === null || switching.begun) return
+    switching.cut = true
+    void running.stop().catch(noted)
+    live.aborted = true
+    graced(live)
   }
 
   const onSilence = (): void => {
@@ -1053,6 +1072,8 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     if (turn !== null && event.kind === "item-opened") turn.unanswered = null
     if (turn !== null) listen()
     await move(items.read(event))
+    if (event.kind === "item-opened" && TOOL_ITEMS.has(event.what.kind)) tools.add(event.item)
+    if (event.kind === "item-closed" && tools.delete(event.item)) cutForSwitch()
     if (items.resting()) await restTurn()
     await restIfStoppedAndOver()
     if (event.kind === "context-reset") await keepRows([compacted(event.summary)], [null])
@@ -1384,7 +1405,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       void job(async () => {
         if (rested) return asked.resolve({ kind: { kind: "gone" }, why: `${tendy}'s conversation is resting` })
         if (switching !== null) return asked.resolve({ kind: { kind: "invalid" }, why: `${tendy} is being moved already` })
-        switching = { to, handover, answer: asked.resolve, begun: false }
+        switching = { to, handover, answer: asked.resolve, begun: false, cut: false }
         await dispatch()
       }).catch((error: unknown) => asked.resolve({ kind: { kind: "unreachable" }, why: String(error) }))
       return asked.promise
