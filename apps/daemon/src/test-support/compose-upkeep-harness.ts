@@ -69,7 +69,7 @@ import { skillDescription } from "../../../../packages/tend/src/role"
 import { asideFolderOf, type Copy } from "../tendies/home-copy"
 import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY, homeOlderWords, homeUnreadWords, MOVE_AGAIN_MS } from "../tendies/home-move"
 import { DERIVED_PROVIDED } from "../settings/test-support/provided"
-import { ACCEPTANCE, GIT_ENV, GIT_REPOS, ROOT, SDK, UNTOLD, chosen, composedWith, daemonOf, restingLeaps, firstData, git, homeOf, lastToken, launched, linesOf, linkedPairWith, realBuild, rpc, rpcAnswer, scratch, startOn, started, tendyToken, until, type Daemon, type RepoOf, type RestingClock } from "./compose-harness"
+import { ACCEPTANCE, GIT_BIN, GIT_ENV, GIT_REPOS, ROOT, SDK, UNTOLD, cachedCode, cachedTemplate, chosen, composedWith, daemonOf, restingLeaps, firstData, git, homeOf, lastToken, launched, linesOf, linkedPairWith, realBuild, rpc, rpcAnswer, scratch, startOn, started, tendyToken, until, type Daemon, type RepoOf, type RestingClock } from "./compose-harness"
 
 export const LAMP = `import { defineToolkit, refused } from "tend"
 
@@ -176,30 +176,33 @@ export const rowsOn = async (daemon: Daemon): Promise<readonly Row[]> => {
     return read?.items ?? []
   }
 
-const upkeepCode = async (): Promise<string> => {
-    const code = await scratch()
-    await cp(ACCEPTANCE, code, { recursive: true })
-    await writeFile(`${code}/toolkits/lamp.ts`, LAMP)
-    await writeFile(`${code}/toolkits/push.ts`, await readFile(resolve(ROOT, "toolkits/push/index.ts"), "utf8"))
-    await writeFile(`${code}/toolkits/tendy.ts`, await readFile(resolve(ROOT, "toolkits/tendy/index.ts"), "utf8"))
-    await writeFile(`${code}/toolkits/review.ts`, await readFile(resolve(ROOT, "toolkits/review/index.ts"), "utf8"))
-    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
-    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "lamp.light"]`))
-    return code
-  }
+const upkeepCode = (): Promise<string> =>
+    cachedCode("upkeep-code", async (code) => {
+      await cp(ACCEPTANCE, code, { recursive: true })
+      await writeFile(`${code}/toolkits/lamp.ts`, LAMP)
+      await writeFile(`${code}/toolkits/push.ts`, await readFile(resolve(ROOT, "toolkits/push/index.ts"), "utf8"))
+      await writeFile(`${code}/toolkits/tendy.ts`, await readFile(resolve(ROOT, "toolkits/tendy/index.ts"), "utf8"))
+      await writeFile(`${code}/toolkits/review.ts`, await readFile(resolve(ROOT, "toolkits/review/index.ts"), "utf8"))
+      const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+      await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "lamp.light"]`))
+    })
 
-const upkeepYours = async (roles: readonly string[]): Promise<string> => {
-    const yours = await scratch()
-    await upkeepIn(yours)
-    await mkdir(`${yours}/roles`, { recursive: true })
-    await Promise.all(roles.map((role) => cp(resolve(ROOT, `tests/own/roles/${role}.ts`), `${yours}/roles/${role}.ts`)))
-    return yours
-  }
+const upkeepYours = (roles: readonly string[]): Promise<string> =>
+    cachedCode(`upkeep-yours:${roles.join(",")}`, async (yours) => {
+      await upkeepIn(yours)
+      await mkdir(`${yours}/roles`, { recursive: true })
+      await Promise.all(roles.map((role) => cp(resolve(ROOT, `tests/own/roles/${role}.ts`), `${yours}/roles/${role}.ts`)))
+    })
 
 export const upkeepPair = async (repoOf: RepoOf) => {
-    const [code, yours, place] = await Promise.all([upkeepCode(), upkeepYours(["upkeep"]), scratch()])
-    await upkeepIn(`${place}/${HANDED_AS}`)
-    await writeFile(`${place}/handed`, `${HANDED_AS}\n${"a".repeat(64)}\n${yours}\n`)
+    const [code, yours, place] = await Promise.all([
+      upkeepCode(),
+      upkeepYours(["upkeep"]),
+      cachedTemplate("upkeep-place", async (dir) => {
+        await upkeepIn(`${dir}/${HANDED_AS}`)
+        await writeFile(`${dir}/handed`, `${HANDED_AS}\n${"a".repeat(64)}\n${await upkeepYours(["upkeep"])}\n`)
+      }),
+    ])
     const pair = await linkedPairWith(code, (under) => realBuild(`${under}/builds`, SDK), repoOf, "yolo", "dialing", place)
     await rpc(pair.home, "settings.writeHere", pair.home.app, { id: "code.own", path: [], value: yours })
     const root = await homeOf(pair.home)
@@ -234,17 +237,20 @@ export const HUM = "backlog/shelf-lamp/issues/02-hum.md"
 export const ticketText = (id: string, title: string): string => `# ${id} — ${title}\n\nID: ${id}\nStatus: needs-triage\nCreated: 2026-01-03\n\n## What\n\nIt does.\n`
 
 export const backlogRemote = async (folder: string, paths: readonly string[]): Promise<string> => {
-    const bare = join(folder, "shed.git")
-    await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], folder)
-    const seed = join(folder, "seed")
-    await git(["init", "--quiet", "--initial-branch=main", "--", seed], folder)
-    await mkdir(join(seed, "backlog/shelf-lamp/issues"), { recursive: true })
-    if (paths.includes(FLICKER)) await writeFile(join(seed, FLICKER), ticketText("SL-01", "The lamp flickers on the shelf"))
-    if (paths.includes(HUM)) await writeFile(join(seed, HUM), ticketText("SL-02", "The lamp hums on the shelf"))
-    await git(["add", "-A"], seed)
-    await git(["commit", "--quiet", "-m", "docs(backlog): file the lamp"], seed)
-    await git(["push", "--quiet", bare, "main"], seed)
-    return `file://${bare}`
+    const template = await cachedTemplate(`backlog:${[...paths].sort().join(",")}`, async (tpl) => {
+      const bare = join(tpl, "shed.git")
+      await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], tpl)
+      const seed = join(tpl, "seed")
+      await git(["init", "--quiet", "--initial-branch=main", "--", seed], tpl)
+      await mkdir(join(seed, "backlog/shelf-lamp/issues"), { recursive: true })
+      if (paths.includes(FLICKER)) await writeFile(join(seed, FLICKER), ticketText("SL-01", "The lamp flickers on the shelf"))
+      if (paths.includes(HUM)) await writeFile(join(seed, HUM), ticketText("SL-02", "The lamp hums on the shelf"))
+      await git(["add", "-A"], seed)
+      await git(["commit", "--quiet", "-m", "docs(backlog): file the lamp"], seed)
+      await git(["push", "--quiet", bare, "main"], seed)
+    })
+    await cp(template, folder, { recursive: true })
+    return `file://${join(folder, "shed.git")}`
   }
 
 export type Handed = { readonly kind: string; readonly key: string; readonly ticket: string; readonly waits: string }
@@ -349,25 +355,32 @@ export const lampText = (lamp: Lamp, status: string, comments: string): string =
 
 export const gitOn = async (args: readonly string[], cwd: string, date: string | null): Promise<void> => {
     const env: readonly (readonly [string, string])[] = date === null ? GIT_ENV : [...GIT_ENV, ["GIT_AUTHOR_DATE", date], ["GIT_COMMITTER_DATE", date]]
-    const output = await realWorld().processes.run({ program: "git", args: ["-c", "core.hooksPath=/dev/null", ...args], cwd, env, stdin: new Uint8Array() }, null)
+    const output = await realWorld().processes.run({ program: GIT_BIN, args: ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], cwd, env, stdin: new Uint8Array() }, null)
     if (output.exit.kind !== "code" || output.exit.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${new TextDecoder().decode(output.stderr)}`)
   }
 
 export const readyRemote = async (lamps: readonly Lamp[], date: string | null) => {
+    const template = await cachedTemplate(`ready:${lamps.map((one) => one.id).join(",")}:${date ?? ""}`, async (tpl) => {
+      const bare = join(tpl, "shed.git")
+      const seed = join(tpl, "seed")
+      await gitOn(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], tpl, null)
+      await gitOn(["init", "--quiet", "--initial-branch=main", "--", seed], tpl, null)
+      await mkdir(join(seed, "backlog/shelf-lamp/issues"), { recursive: true })
+      await Promise.all(lamps.map((lamp) => writeFile(join(seed, lamp.path), lampText(lamp, "ready-for-agent", ""))))
+      await gitOn(["add", "-A"], seed, date)
+      await gitOn(["commit", "--quiet", "-m", "docs(backlog): the lamp is ready"], seed, date)
+      await gitOn(["push", "--quiet", bare, "main"], seed, date)
+    })
     const folder = await scratch()
+    await cp(template, folder, { recursive: true })
     const bare = join(folder, "shed.git")
     const seed = join(folder, "seed")
-    await gitOn(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], folder, null)
-    await gitOn(["init", "--quiet", "--initial-branch=main", "--", seed], folder, null)
-    await mkdir(join(seed, "backlog/shelf-lamp/issues"), { recursive: true })
-    await Promise.all(lamps.map((lamp) => writeFile(join(seed, lamp.path), lampText(lamp, "ready-for-agent", ""))))
     const landed = async (message: string, when: string | null): Promise<string> => {
       await gitOn(["add", "-A"], seed, when)
       await gitOn(["commit", "--quiet", "-m", message], seed, when)
       await gitOn(["push", "--quiet", bare, "main"], seed, when)
       return git(["rev-parse", "HEAD"], seed)
     }
-    await landed("docs(backlog): the lamp is ready", date)
     const changed = async (lamp: Lamp, status: string, comments: string): Promise<string> => {
       await writeFile(join(seed, lamp.path), lampText(lamp, status, comments))
       return landed(`docs(backlog): ${lamp.id} changes`, null)

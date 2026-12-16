@@ -155,45 +155,52 @@ const ran = async (root: string, version: "1" | "2"): Promise<Seen> => {
   }
 }
 
+const runs: Record<"1" | "2", { root: string; seen: Seen | null }> = {
+  "1": { root: "", seen: null },
+  "2": { root: "", seen: null },
+}
+
+beforeAll(async () => {
+  await Promise.all((["1", "2"] as const).map(async (version) => {
+    const root = await mkdtemp(`${tmpdir()}/tend-opencode-v${version}-`)
+    runs[version].root = root
+    runs[version].seen = await ran(root, version)
+  }))
+}, 60_000)
+
+afterAll(async () => {
+  await Promise.all((["1", "2"] as const).map((version) => (runs[version].root === "" ? Promise.resolve() : rm(runs[version].root, { recursive: true, force: true }))))
+})
+
 for (const version of ["1", "2"] as const) {
   describe(`the tracer: a Tendy on OpenCode ${version}.x stand-in, gated by its own permission asks`, () => {
-    let root = ""
-    let seen: Seen | null = null
-
-    beforeAll(async () => {
-      root = await mkdtemp(`${tmpdir()}/tend-opencode-v${version}-`)
-      seen = await ran(root, version)
-    }, 60_000)
-
-    afterAll(async () => {
-      await rm(root, { recursive: true, force: true })
-    })
+    const seen = (): Seen => runs[version].seen!
 
     test("the Tendy is launched as `opencode acp` in its own work folder", () => {
-      const { builder, launched } = seen!
+      const { builder, launched } = seen()
       expect(launched.map((line) => [line.split(" ")[0], line.includes(builder)])).toEqual([["acp", true]])
     })
 
     test("the thinking and the reply grow on the Tendy's line before their rows close, and a command the gate let in shows its arguments and its output as it grows, then whole, before its row", () => {
-      const steps = stepsOf(seen!.growing)
+      const steps = stepsOf(seen().growing)
       expect(lifeOf(steps, "thinking")).toEqual(["opened thinking", "grew words", "closed as thinking"])
       expect(lifeOf(steps, "message")).toEqual(["opened message", "grew words", "closed as agent"])
       expect(lifeOf(steps, "tool")).toEqual(["opened tool", "grew input", "grew called", "grew input", "grew replaced", "closed as tool"])
-      expect(outputsOf(seen!.growing)).toEqual(["replaced one", "replaced onetwo", "replaced onetwo"])
+      expect(outputsOf(seen().growing)).toEqual(["replaced one", "replaced onetwo", "replaced onetwo"])
     })
 
     test("a command the gate refuses is rejected, never runs, and closes blocked", () => {
-      expect(seen!.keptOut).toBe(false)
-      const refused = seen!.rows.findIndex((row) => row.kind === "person" && row.words === "run `touch kept-out`")
-      const [thought, tool, said] = seen!.rows.slice(refused + 1, refused + 4)
+      expect(seen().keptOut).toBe(false)
+      const refused = seen().rows.findIndex((row) => row.kind === "person" && row.words === "run `touch kept-out`")
+      const [thought, tool, said] = seen().rows.slice(refused + 1, refused + 4)
       expect(thought?.kind).toBe("thinking")
       expect(tool?.kind === "tool" ? [tool.called, tool.outcome] : tool).toEqual([{ kind: "program", does: "shell", title: "touch kept-out", gist: "touch kept-out", served: null }, { kind: "blocked", why: "Tend's gate declined OpenCode's ask for it" }])
       expect(said).toEqual({ kind: "agent", words: "I could not run `touch kept-out`: Tend's gate declined it.", ended: { kind: "whole" } })
     })
 
     test("Tend's own tool is reached through the helper during the turn and closes done", () => {
-      const put = seen!.rows.findIndex((row) => row.kind === "person" && row.words === "put jam on the shelf")
-      const after = seen!.rows.slice(put + 1)
+      const put = seen().rows.findIndex((row) => row.kind === "person" && row.words === "put jam on the shelf")
+      const after = seen().rows.slice(put + 1)
       const tool = after.find((row) => row.kind === "tool")
       expect(tool?.kind === "tool" ? [tool.tool, tool.outcome] : tool).toEqual(["shelf.put", { kind: "done" }])
       expect(after.at(-1)).toEqual({ kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } })

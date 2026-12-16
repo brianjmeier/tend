@@ -431,7 +431,7 @@ const bench = async (fake: FakeWorld, setup: Setup = OPEN): Promise<Bench> => {
   return made
 }
 
-const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 1) })
+const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
 
 type HeldState = { readonly setup: Setup; hold(): () => void }
 

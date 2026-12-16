@@ -1,27 +1,29 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
 const script = resolve(import.meta.dir, "linux-runtime.sh")
 const probe = resolve(import.meta.dir, "desktop-upgrade.py")
+let sharedBin = ""
 let root = ""
 let calls = ""
-
-const stub = (name: string, body: string) => {
-  const path = join(root, "bin", name)
-  writeFileSync(path, `#!/bin/bash\n${body}\n`)
-  chmodSync(path, 0o755)
-}
-const tool = (name: string, body: string) => stub(name, `printf '%s\\n' "$(basename "$0") $*" >> '${calls}'\n${body}`)
 
 type Machine = { readonly kernel: string; readonly arch: string; readonly uid: string }
 const runner: Machine = { kernel: "Linux", arch: "x86_64", uid: "1001" }
 
+let currentMachine: Machine = runner
+let dockerMode = "ok"
+let nixMode = "missing"
+
+const writeStub = (dir: string, name: string, body: string) => {
+  const path = join(dir, name)
+  writeFileSync(path, `#!/bin/bash\n${body}\n`)
+  chmodSync(path, 0o755)
+}
+
 const machine = (made: Machine) => {
-  stub("uname", `[[ "$1" == -m ]] && echo ${made.arch} || echo ${made.kernel}`)
-  stub("id", `[[ "$1" == -un ]] && echo runner || { [[ "$1" == -g ]] && echo 118 || echo ${made.uid}; }`)
-  tool("docker", `[[ "$1" == build ]] && if [[ " $* " == *" -f - "* ]]; then cat > '${root}/dockerfile'; else cp "\${*: -1}/Dockerfile" '${root}/dockerfile'; fi; exit 0`)
+  currentMachine = made
 }
 
 const fixture = (target: string) => {
@@ -34,8 +36,22 @@ const fixture = (target: string) => {
 const ci = { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", RUNNER_TEMP: "", TARGET: "linux-x64", CURRENT: "0.1.77", VERSION: "0.1.78" }
 
 const run = (args: readonly string[], env: Partial<typeof ci> = {}) => {
+  const binPath = nixMode === "missing" ? `${sharedBin}/base` : `${sharedBin}/with-nix:${sharedBin}/base`
   const done = Bun.spawnSync(["bash", script, ...args], {
-    env: { PATH: `${root}/bin:/usr/bin:/bin`, HOME: join(root, "home"), ...ci, RUNNER_TEMP: join(root, "temp"), ...env },
+    env: {
+      PATH: `${binPath}:/usr/bin:/bin`,
+      HOME: join(root, "home"),
+      STUB_KERNEL: currentMachine.kernel,
+      STUB_ARCH: currentMachine.arch,
+      STUB_UID: currentMachine.uid,
+      STUB_CALLS: calls,
+      STUB_DOCKERFILE: join(root, "dockerfile"),
+      STUB_DOCKER: dockerMode,
+      STUB_NIX: nixMode,
+      ...ci,
+      RUNNER_TEMP: join(root, "temp"),
+      ...env,
+    },
     stdout: "pipe",
     stderr: "pipe",
   })
@@ -44,13 +60,26 @@ const run = (args: readonly string[], env: Partial<typeof ci> = {}) => {
 
 const fixtureAt = (target: string) => join(root, "temp", target)
 
+beforeAll(() => {
+  sharedBin = mkdtempSync(join(tmpdir(), "linux-runtime-stubs-"))
+  mkdirSync(join(sharedBin, "base"))
+  mkdirSync(join(sharedBin, "with-nix"))
+  writeStub(join(sharedBin, "base"), "uname", `[[ "$1" == -m ]] && echo "$STUB_ARCH" || echo "$STUB_KERNEL"`)
+  writeStub(join(sharedBin, "base"), "id", `[[ "$1" == -un ]] && echo runner || { [[ "$1" == -g ]] && echo 118 || echo "$STUB_UID"; }`)
+  writeStub(join(sharedBin, "base"), "docker", `printf 'docker %s\\n' "$*" >> "$STUB_CALLS"\ncase "$STUB_DOCKER" in\n  fail7) exit 7 ;;\n  fail3) [[ "$1" == build ]] && exit 0; exit 3 ;;\n  *) [[ "$1" == build ]] && if [[ " $* " == *" -f - "* ]]; then cat > "$STUB_DOCKERFILE"; else cp "\${*: -1}/Dockerfile" "$STUB_DOCKERFILE"; fi; exit 0 ;;\nesac`)
+  writeStub(join(sharedBin, "with-nix"), "nix", `printf 'nix %s\\n' "$*" >> "$STUB_CALLS"\n[[ "$STUB_NIX" == fail5 ]] && exit 5\necho /nix/store/abc-tend-nix-runtime`)
+})
+
+afterAll(() => rmSync(sharedBin, { recursive: true, force: true }))
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "linux-runtime-test-"))
   calls = join(root, "calls.log")
   writeFileSync(calls, "")
-  mkdirSync(join(root, "bin"))
   mkdirSync(join(root, "home"))
-  machine(runner)
+  currentMachine = runner
+  dockerMode = "ok"
+  nixMode = "missing"
   fixture("linux-x64")
 })
 
@@ -164,11 +193,11 @@ describe("a distro runs the real probe in its own non-root container", () => {
   })
 
   test("a failed image or probe fails the lane", () => {
-    tool("docker", "exit 7")
+    dockerMode = "fail7"
     const refused = run(["ubuntu-26.04"])
     expect([refused.code, refused.ran.includes("docker run")]).toEqual([7, false])
     writeFileSync(calls, "")
-    tool("docker", `[[ "$1" == build ]] && exit 0; exit 3`)
+    dockerMode = "fail3"
     const { code, ran } = run(["ubuntu-26.04"])
     expect([code, ran.split("\n").filter(Boolean).length]).toEqual([3, 2])
   })
@@ -176,7 +205,7 @@ describe("a distro runs the real probe in its own non-root container", () => {
 
 describe("the Nix runtime has its own loader, WebKit and libraries", () => {
   test("it builds a pinned Nix root and mounts only the read-only store into the scratch image", () => {
-    tool("nix", "echo /nix/store/abc-tend-nix-runtime")
+    nixMode = "ok"
     const { code, ran } = run(["nix"])
     expect(code).toBe(0)
     expect(ran).toContain("nix build --no-write-lock-file --no-link --print-out-paths --impure --expr")
@@ -188,7 +217,7 @@ describe("the Nix runtime has its own loader, WebKit and libraries", () => {
   })
 
   test("an unavailable Nix closure blocks the check", () => {
-    tool("nix", "exit 5")
+    nixMode = "fail5"
     const result = run(["nix"])
     expect(result.code).toBe(5)
     expect(result.ran).not.toContain("docker")

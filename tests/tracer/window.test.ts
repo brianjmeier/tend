@@ -3,7 +3,7 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises"
 import { resolve } from "node:path"
 
 import { appBundleName, BUILD_FILE, packApp, PLACE, SHIPS, type AppPacked } from "../../apps/pack/src/app"
-import { hostTarget, pack, PROGRAM } from "../../apps/pack/src/index"
+import { built, hostTarget, planOf, PROGRAM } from "../../apps/pack/src/index"
 import { lines } from "../../packages/programs/src/lines"
 import { daemonPlace, installUnder } from "../../packages/world/src/install"
 import { realWorld } from "../../packages/world/src/real"
@@ -67,15 +67,21 @@ const spawned = async (cmd: readonly string[], env: Readonly<Record<string, stri
 beforeAll(async () => {
   root = await realpath(await mkdtemp("/tmp/tgw-"))
   const world = realWorld()
-  const page = await spawned([process.execPath, "run", "build:page"], { ...DAEMON_ENV, NODE_ENV: "production" })
-  if (page.exitCode !== 0) throw new Error(`the page did not build: ${page.stderr}`)
-  const [built, example] = await Promise.all([
-    pack(world, { repo: REPO, out: `${root}/out`, bun: process.execPath, dirty: true }),
-    spawned(["cargo", "build", "--locked", "--example", "door", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo`], process.env),
+  const needed = IS_MAC ? ["macos-arm64", "linux-x64"] : [HOST.folder]
+  const [example, packedDaemon] = await Promise.all([
+    spawned([process.execPath, "run", "build:page"], { ...DAEMON_ENV, NODE_ENV: "production" }).then((page) => {
+      if (page.exitCode !== 0) throw new Error(`the page did not build: ${page.stderr}`)
+      return spawned(["cargo", "build", "--locked", "--example", "door", "--manifest-path", `${REPO}/native/shell/Cargo.toml`, "--target-dir", `${REPO}/.cache/cargo`], process.env)
+    }),
+    (async () => {
+      const planned = await planOf(world, { repo: REPO, out: `${root}/out`, bun: process.execPath, dirty: true })
+      if (planned.kind === "refused") throw new Error(planned.why)
+      return built(world, { ...planned.plan, compiles: planned.plan.compiles.filter((one) => needed.includes(one.folder)) })
+    })(),
   ])
-  if (built.kind === "refused") throw new Error(built.why)
+  if (packedDaemon.kind === "refused") throw new Error(packedDaemon.why)
   if (example.exitCode !== 0) throw new Error(`the bridge's probe did not build: ${example.stderr}`)
-  packed = await packApp(world, built, { repo: REPO, target: HOST.folder, cargo: Bun.which("cargo"), codesign: "/usr/bin/codesign" })
+  packed = await packApp(world, packedDaemon, { repo: REPO, target: HOST.folder, cargo: Bun.which("cargo"), codesign: "/usr/bin/codesign" })
   if (packed.kind === "refused") throw new Error(packed.why)
   app = packed.app
 }, 600_000)

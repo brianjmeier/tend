@@ -1,26 +1,43 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { accessSync, chmodSync, constants, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
+import { accessSync, chmodSync, constants, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
 const script = resolve(import.meta.dir, "mobile-upgrade.sh")
+let shared = ""
 let root = ""
 let calls = ""
 
-const tool = (path: string, body: string) => {
+const writeStub = (path: string, body: string) => {
   mkdirSync(resolve(path, ".."), { recursive: true })
-  writeFileSync(path, `#!/bin/bash\nprintf '%s %s\\n' "$(basename "$0")" "$*" >> '${calls}'\n${body}\n`)
+  writeFileSync(path, `#!/bin/bash\n${body}\n`)
   chmodSync(path, 0o755)
 }
 
+const loggedStub = (path: string, name: string, body: string) =>
+  writeStub(path, `printf '%s %s\\n' '${name}' "$*" >> "$STUB_CALLS"\n${body}`)
+
 const run = (args: readonly string[], env: Record<string, string> = {}) => {
   const done = Bun.spawnSync(["bash", script, ...args], {
-    env: { PATH: `${root}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, OLD_NUMBER: "2", BUILD_NUMBER: "3", TMPDIR: `${root}/tmp`, ...env },
+    env: { PATH: `${shared}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, OLD_NUMBER: "2", BUILD_NUMBER: "3", TMPDIR: `${root}/tmp`, STUB_CALLS: calls, ...env },
     stdout: "pipe",
     stderr: "pipe",
   })
   return { code: done.exitCode, said: `${done.stdout.toString()}${done.stderr.toString()}`, ran: readFileSync(calls, "utf8") }
 }
+
+beforeAll(() => {
+  shared = mkdtempSync(join(tmpdir(), "mobile-upgrade-stubs-"))
+  loggedStub(join(shared, "bin/xcrun"), "xcrun", "exit 1")
+  loggedStub(join(shared, "sdk-tools/emulator/emulator"), "emulator", "exit 1")
+  loggedStub(join(shared, "sdk-tools/platform-tools/adb"), "adb", "exit 0")
+  loggedStub(join(shared, "sdk-tools/build-tools/35.0.0/aapt2"), "aapt2", 'cat "$3"')
+  loggedStub(join(shared, "sdk-tools/build-tools/35.0.0/apksigner"), "apksigner", 'printf "Signer #1 certificate SHA-256 digest: %s\\n" "$(cat "$3.cert")"')
+  writeStub(join(shared, "mobile-ios-ok"), "exit 0")
+  writeStub(join(shared, "mobile-ios-device"), "echo runtime device")
+})
+
+afterAll(() => rmSync(shared, { recursive: true, force: true }))
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "mobile-upgrade-test-"))
@@ -75,16 +92,19 @@ describe("android checks both builds and the machine before its own emulator sta
     writeFileSync(`${path}.cert`, made.cert)
     return path
   }
-  const sdkWith = (images: readonly string[]) => {
-    tool(join(sdk(), "emulator/emulator"), "exit 1")
-    tool(join(sdk(), "platform-tools/adb"), "exit 0")
-    tool(join(sdk(), "build-tools/35.0.0/aapt2"), 'cat "$3"')
-    tool(join(sdk(), "build-tools/35.0.0/apksigner"), 'printf "Signer #1 certificate SHA-256 digest: %s\\n" "$(cat "$3.cert")"')
-    for (const abi of images) {
-      mkdirSync(join(sdk(), "system-images/android-35/google_apis", abi), { recursive: true })
-      writeFileSync(join(sdk(), "system-images/android-35/google_apis", abi, "system.img"), "")
+  const sdkWith = (images: readonly string[], includeBuildTools = true) => {
+    const dir = join(shared, `sdk-${images.join("-") || "none"}-${includeBuildTools ? "bt" : "nobt"}`)
+    if (!readdirSync(shared).includes(dir.slice(shared.length + 1))) {
+      mkdirSync(dir, { recursive: true })
+      symlinkSync(join(shared, "sdk-tools/emulator"), join(dir, "emulator"))
+      symlinkSync(join(shared, "sdk-tools/platform-tools"), join(dir, "platform-tools"))
+      if (includeBuildTools) symlinkSync(join(shared, "sdk-tools/build-tools"), join(dir, "build-tools"))
+      for (const abi of images) {
+        mkdirSync(join(dir, "system-images/android-35/google_apis", abi), { recursive: true })
+        writeFileSync(join(dir, "system-images/android-35/google_apis", abi, "system.img"), "")
+      }
     }
-    return { ANDROID_HOME: sdk() }
+    return { ANDROID_HOME: dir }
   }
   const upgrade = (old: Apk, made: Apk, env: Record<string, string>) => run(["android", apk("old.apk", old), apk("new.apk", made), "0.1.77", "0.1.78"], env)
   const refusedWith = (old: Apk, made: Apk, words: string) => {
@@ -98,10 +118,9 @@ describe("android checks both builds and the machine before its own emulator sta
   })
 
   test("without build-tools 35.0.0", () => {
-    const env = sdkWith(["x86_64"])
-    rmSync(join(sdk(), "build-tools"), { recursive: true })
+    const env = sdkWith(["x86_64"], false)
     const { code, said } = upgrade(good, next, env)
-    expect([code, said]).toEqual([2, `mobile-upgrade refused: ${sdk()}/build-tools/35.0.0/aapt2 is missing: install build-tools;35.0.0\n`])
+    expect([code, said]).toEqual([2, `mobile-upgrade refused: ${env.ANDROID_HOME}/build-tools/35.0.0/aapt2 is missing: install build-tools;35.0.0\n`])
   })
 
   test("when the two builds are different apps", () => refusedWith(good, { ...next, name: "dev.other.app" }, "the new build is dev.other.app, not dev.tend.window"))
@@ -161,17 +180,13 @@ describe.if(process.platform === "darwin")("ios is refused before any simulator 
 </dict></plist>`)
     return path
   }
-  const upgrade = (old: App, made: App) => {
-    tool(join(root, "bin/xcrun"), "exit 1")
-    return run(["ios", app("old", old), app("new", made), "0.1.77", "0.1.78"])
-  }
+  const upgrade = (old: App, made: App) => run(["ios", app("old", old), app("new", made), "0.1.77", "0.1.78"])
   const refusedWith = (old: App, made: App, words: string) => {
     const { code, said, ran } = upgrade(old, made)
     expect([code, said, ran]).toEqual([2, `mobile-upgrade refused: ${words}\n`, ""])
   }
 
   test("when a build is not an app", () => {
-    tool(join(root, "bin/xcrun"), "exit 1")
     const { code, said, ran } = run(["ios", join(root, "missing.app"), app("new", next), "0.1.77", "0.1.78"])
     expect([code, said, ran]).toEqual([2, `mobile-upgrade refused: ${join(root, "missing.app")} is not an app with an Info.plist\n`, ""])
   })
@@ -190,7 +205,6 @@ describe.if(process.platform === "darwin")("ios is refused before any simulator 
   test("when a build does not run on both iPhone and iPad", () => refusedWith(good, { ...next, families: [1] }, "the new build does not run on both iPhone and iPad"))
 
   test("a helper that does not build fails the run and leaves nothing behind", () => {
-    tool(join(root, "bin/xcrun"), "exit 1")
     const done = run(["ios", app("old", good), app("new", next), "0.1.77", "0.1.78"])
     expect([done.code, done.said.includes("mobile-upgrade failed: the simulator helper did not build"), done.ran.startsWith("xcrun swiftc ")]).toEqual([1, true, true])
     expect(done.ran).not.toContain("simctl")
@@ -207,17 +221,26 @@ test("both platforms require a stable post-upgrade board and never print the pee
   expect(source).not.toContain('$(cat "$peer/link")')
 })
 
-const probe = (body: string) => {
+const probe = (body: string, dir = root) => {
   const check = Bun.spawnSync(["bash", "-x", "-c", 'source "$1" ios /old /new 0.1.77 0.1.78\n' + body, "fixture", script], {
-    env: { PATH: "/usr/bin:/bin", HOME: root, TMPDIR: root },
+    env: { PATH: "/usr/bin:/bin", HOME: dir, TMPDIR: dir },
     stdout: "pipe", stderr: "pipe",
   })
   return { code: check.exitCode, log: check.stdout.toString() + check.stderr.toString() }
 }
 
+const probeAsync = async (body: string, dir: string) => {
+  const child = Bun.spawn(["bash", "-x", "-c", 'source "$1" ios /old /new 0.1.77 0.1.78\n' + body, "fixture", script], {
+    env: { PATH: "/usr/bin:/bin", HOME: dir, TMPDIR: dir },
+    stdout: "pipe", stderr: "pipe",
+  })
+  const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+  return { code, log: out + err }
+}
+
 test("a stuck screen reader cannot outlive the deadline even when it ignores termination", () => {
   const result = probe(`
-    bounded --kill 1 bash -c 'trap "" TERM; exec sleep 3'
+    bounded --kill 0.2 bash -c 'trap "" TERM; exec sleep 3'
   `)
   expect(result.code).toBe(137)
 })
@@ -243,8 +266,7 @@ test("a UI test failure cannot echo the captured one-time pairing URL into CI", 
     udid=fixture
     mkdir -p "$scratch/tests/Build/Products"
     touch "$scratch/tests/Build/Products/fixture.xctestrun"
-    printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
-    chmod 700 "$scratch/mobile-ios"
+    ln -s "${shared}/mobile-ios-ok" "$scratch/mobile-ios"
     start_peer() { :; }
     bounded() { echo "${privateLink}" >&2; return 1; }
     pair_ios
@@ -263,16 +285,18 @@ test("iOS waits for the original fixture garden, even if another text field rema
   expect(testCase).not.toContain("field.waitForNonExistence")
 })
 
-test("after tapping the verified code a failed pairing identifies where it stopped without disclosing the link", () => {
-  for (const [signal, expected] of [["pair-refused", "refused"], ["board-timeout", "before relay health"], ["health", "before registration"], ["paired", "before the board stream"]] as const) {
-    const result = probe(`
+test("after tapping the verified code a failed pairing identifies where it stopped without disclosing the link", async () => {
+  const cases = [["pair-refused", "refused"], ["board-timeout", "before relay health"], ["health", "before registration"], ["paired", "before the board stream"]] as const
+  const results = await Promise.all(cases.map(([signal, expected], index) => {
+    const dir = join(root, `case-${index}`)
+    mkdirSync(dir, { recursive: true })
+    return probeAsync(`
       make_scratch
       family=iPhone
       udid=fixture
       mkdir -p "$scratch/tests/Build/Products" "$scratch/iPhone"
       touch "$scratch/tests/Build/Products/fixture.xctestrun"
-      printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
-      chmod 700 "$scratch/mobile-ios"
+      ln -s "${shared}/mobile-ios-ok" "$scratch/mobile-ios"
       start_peer() { printf ready >"$peer/old.${signal}"; }
       bounded() {
         echo "TEND_PAIR_STAGE offer-dismissed"
@@ -280,7 +304,9 @@ test("after tapping the verified code a failed pairing identifies where it stopp
         return 65
       }
       pair_ios
-    `)
+    `, dir).then((result) => ({ expected, result }))
+  }))
+  for (const { expected, result } of results) {
     expect(result.code).toBe(1)
     expect(result.log).toContain(expected)
     expect(result.log).not.toContain("code=private")
@@ -296,8 +322,7 @@ test("a failed original board check distinguishes a connected peer without expos
     mkdir -p "$scratch/tests/Build/Products" "$scratch/iPad"
     touch "$scratch/tests/Build/Products/fixture.xctestrun"
     printf paired >"$scratch/iPad/old.connected"
-    printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
-    chmod 700 "$scratch/mobile-ios"
+    ln -s "${shared}/mobile-ios-ok" "$scratch/mobile-ios"
     start_peer() { :; }
     bounded() { echo "${secret}" >&2; return 1; }
     pair_ios
@@ -332,8 +357,7 @@ test("a stalled XCTest process reports the watchdog and last known milestone, ne
     udid=fixture
     mkdir -p "$scratch/tests/Build/Products"
     touch "$scratch/tests/Build/Products/fixture.xctestrun"
-    printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
-    chmod 700 "$scratch/mobile-ios"
+    ln -s "${shared}/mobile-ios-ok" "$scratch/mobile-ios"
     start_peer() { mkdir "$peer"; printf ready >"$peer/old.health"; }
     bounded() {
       echo "TEND_PAIR_STAGE link-verified ${privateLink}" >&2
@@ -496,8 +520,7 @@ test("a build failure reaps boot and deletes only the simulator made for that ru
     prepare_ios() {
       make_scratch
       trap ios_cleanup EXIT
-      printf '#!/bin/bash\\necho runtime device\\n' >"$scratch/mobile-ios"
-      chmod 700 "$scratch/mobile-ios"
+      ln -s "${shared}/mobile-ios-device" "$scratch/mobile-ios"
     }
     bounded() {
       case "$4" in
@@ -535,9 +558,12 @@ test("boot failure cannot run the app or leave the scratch owner waiting forever
   expect(result.log).not.toContain("unexpected-install")
 })
 
-test("the simulator must reach its relay before the authenticated stream and board can count", () => {
-  for (const missing of ["relay-ready", "link-foreground", "offer-resumed", "code-confirmed", "pid"]) {
-    const result = probe(`
+test("the simulator must reach its relay before the authenticated stream and board can count", async () => {
+  const cases = ["relay-ready", "link-foreground", "offer-resumed", "code-confirmed", "pid"] as const
+  const results = await Promise.all(cases.map((missing, index) => {
+    const dir = join(root, `missing-${index}`)
+    mkdirSync(dir, { recursive: true })
+    return probeAsync(`
       scratch="$TMPDIR"
       family=iPad
       udid=fixture
@@ -545,8 +571,7 @@ test("the simulator must reach its relay before the authenticated stream and boa
       mkdir -p "$scratch/tests/Build/Products" "$scratch/iPad"
       touch "$scratch/tests/Build/Products/fixture.xctestrun"
       printf paired >"$scratch/iPad/old.connected"
-      printf '#!/bin/bash\\nexit 0\\n' >"$scratch/mobile-ios"
-      chmod 700 "$scratch/mobile-ios"
+      ln -s "${shared}/mobile-ios-ok" "$scratch/mobile-ios"
       start_peer() { :; }
       is_running() { [[ "${missing}" != pid ]]; }
       bounded() {
@@ -555,7 +580,9 @@ test("the simulator must reach its relay before the authenticated stream and boa
         done
       }
       pair_ios
-    `)
+    `, dir).then((result) => ({ missing, result }))
+  }))
+  for (const { missing, result } of results) {
     expect(result.code).toBe(1)
     expect(result.log).toContain(missing === "pid" ? "old app restarted" : "did not confirm " + missing)
   }

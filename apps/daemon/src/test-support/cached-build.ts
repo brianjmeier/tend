@@ -35,13 +35,23 @@ const contentHash = async (root: string, entries: readonly string[]): Promise<st
   return hasher.digest("hex")
 }
 
-export const cachedRealBuild = (sdk: Sdk): ((outdir: string) => Build) => {
+export type CachedBuild = ((outdir: string) => Build) & { readonly markImmutable: (folder: string) => void }
+
+export const cachedRealBuild = (sdk: Sdk): CachedBuild => {
   const cache = new Map<string, readonly CachedEntry[]>()
-  return (outdir) => {
+  const immutable = new Set<string>()
+  const immutableKeys = new Map<string, string>()
+  const factory = ((outdir: string): Build => {
     const inner = realBuild(outdir, sdk)
     return async (folder, entries, signal) => {
       if (entries.length === 0) return inner(folder, entries, signal)
-      const key = `${folder.kind}:${await contentHash(folder.path, entries)}`
+      const isStatic = immutable.has(folder.path)
+      const staticKey = isStatic ? `${folder.kind}:${folder.path}:${entries.join("\0")}` : null
+      let key = staticKey === null ? undefined : immutableKeys.get(staticKey)
+      if (key === undefined) {
+        key = `${folder.kind}:${await contentHash(folder.path, entries)}`
+        if (staticKey !== null) immutableKeys.set(staticKey, key)
+      }
       const hit = cache.get(key)
       if (hit !== undefined) {
         const notes = folder.kind === "yours" ? await sdk.point(folder.path) : []
@@ -67,5 +77,6 @@ export const cachedRealBuild = (sdk: Sdk): ((outdir: string) => Build) => {
       }
       return built
     }
-  }
+  }) as CachedBuild
+  return Object.assign(factory, { markImmutable: (folder: string) => { immutable.add(folder) } })
 }

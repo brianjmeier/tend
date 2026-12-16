@@ -1,6 +1,6 @@
 import { BACK_NOT_YOURS } from "../turns/index"
 import { ISOLATE_FLAG, type IsolateCommand } from "../isolate/index"
-import { existsSync } from "node:fs"
+import { existsSync, rmSync } from "node:fs"
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -125,6 +125,46 @@ export const scratch = async (): Promise<string> => {
   const folder = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   folders.push(folder)
   return folder
+}
+const sharedFolders: string[] = []
+let sharedCleanup = false
+const ensureSharedCleanup = (): void => {
+  if (sharedCleanup) return
+  sharedCleanup = true
+  process.on("exit", () => {
+    for (const folder of sharedFolders) rmSync(folder, { recursive: true, force: true })
+  })
+}
+export const processScratch = async (prefix = "tend-shared-"): Promise<string> => {
+  ensureSharedCleanup()
+  const folder = await mkdtemp(join(tmpdir(), prefix))
+  sharedFolders.push(folder)
+  return folder
+}
+const codeCache = new Map<string, Promise<string>>()
+export const cachedCode = (key: string, build: (folder: string) => Promise<void>): Promise<string> => {
+  const existing = codeCache.get(key)
+  if (existing !== undefined) return existing
+  const pending = (async () => {
+    const folder = await processScratch("tend-code-")
+    await build(folder)
+    cachedBuild.markImmutable(folder)
+    return folder
+  })()
+  codeCache.set(key, pending)
+  return pending
+}
+const templateCache = new Map<string, Promise<string>>()
+export const cachedTemplate = (key: string, build: (folder: string) => Promise<void>): Promise<string> => {
+  const existing = templateCache.get(key)
+  if (existing !== undefined) return existing
+  const pending = (async () => {
+    const folder = await processScratch("tend-tpl-")
+    await build(folder)
+    return folder
+  })()
+  templateCache.set(key, pending)
+  return pending
 }
 export const ended = (code: number): Output => ({ exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() })
 export const helperStandIn = (real: World): World => {
@@ -257,7 +297,9 @@ export const framed = (read: (line: string) => Line, line: string): { readonly s
 export const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
   let seen = await look()
   for (let tries = 0; tries < 500 && !holds(seen); tries += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    if (tries < 4) await new Promise<void>((resolve) => setImmediate(resolve))
+    else if (tries < 14) await new Promise<void>((resolve) => setTimeout(resolve, 1))
+    else await new Promise<void>((resolve) => setTimeout(resolve, 5))
     seen = await look()
   }
   return seen
@@ -267,7 +309,7 @@ export const LOOK_LATE_MS = 20_000
 export const QUIET_MS = 2 * ASK_AGAIN_MS
 export const PACE_MS = 25
 export const paced = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, PACE_MS))
-export type LeapingClock = Clock & { leap(ms: number): void; armedFor(delayMs: number): number }
+export type LeapingClock = Clock & { leap(ms: number): number; armedFor(delayMs: number): number }
 export type Leaping = { readonly at: number; readonly delayMs: number; readonly fire: () => void; handle: unknown }
 export const leapingClock = (): LeapingClock => {
   const real = realWorld().clock
@@ -304,16 +346,19 @@ export const leapingClock = (): LeapingClock => {
     leap: (ms) => {
       ahead += ms
       const due = [...armed].filter(([, timer]) => timer.at <= now()).sort(([a, x], [b, y]) => x.at - y.at || a - b)
+      let fired = 0
       for (const [id, timer] of due) {
         if (armed.has(id)) {
           drop(id, timer)
           timer.fire()
+          fired += 1
         }
       }
       for (const [id, timer] of armed) {
         real.clearTimeout(timer.handle)
         arm(id, timer)
       }
+      return fired
     },
   }
 }
@@ -323,12 +368,26 @@ export const restingLeaps = (): RestingClock => {
   const leaping = leapingClock()
   return { ...resting(leaping, leaping.leap, REST_STEP_MS), leap: leaping.leap, armedFor: leaping.armedFor }
 }
+const isResting = (clock: LeapingClock): clock is RestingClock =>
+  "rest" in clock && typeof (clock as Partial<RestingClock>).rest === "function"
+
+const settleLeap = async (clock: LeapingClock): Promise<void> => {
+  if (isResting(clock)) {
+    await clock.rest()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    return
+  }
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  await new Promise<void>((resolve) => setImmediate(resolve))
+}
+
 export const LEAP_BUDGET = 40
 export const leapedUntil = async <T>(clock: LeapingClock, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
+  if (isResting(clock)) await clock.rest()
   let seen = await look()
   for (let leaps = 0; leaps < LEAP_BUDGET && !holds(seen); leaps += 1) {
     clock.leap(LEAP_MS)
-    await paced()
+    await settleLeap(clock)
     seen = await look()
   }
   if (!holds(seen)) throw new Error(`${LEAP_BUDGET} leaps of ${LEAP_MS} ms went by waiting for ${holds}, and the last look saw ${JSON.stringify(seen)}`)
@@ -338,17 +397,21 @@ export const leaping = async <T>(clock: LeapingClock, pending: Promise<T>): Prom
   let settled = false
   void pending.then(() => { settled = true }, () => { settled = true })
   for (let leaps = 0; leaps < LEAP_BUDGET && !settled; leaps += 1) {
-    clock.leap(LEAP_MS)
-    await paced()
+    const fired = clock.leap(LEAP_MS)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    if (fired > 0 && !settled) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 2))
+    }
   }
   if (!settled) throw new Error(`${LEAP_BUDGET} leaps of ${LEAP_MS} ms went by waiting for a held call to answer, and it has not`)
   return pending
 }
 export const leapedFor = async (clock: LeapingClock, spanMs: number): Promise<void> => {
+  if (isResting(clock)) await clock.rest()
   const until = clock.now() + spanMs
   while (clock.now() < until) {
     clock.leap(Math.min(LEAP_MS, until - clock.now()))
-    await paced()
+    await settleLeap(clock)
   }
 }
 export const SETTLED_MS = 150
@@ -629,8 +692,7 @@ export default defineToolkit({
   ended: async () => {},
 })
 `
-export const realRolesCode = async (): Promise<string> => {
-  const code = await scratch()
+const writeRealRolesCode = async (code: string): Promise<void> => {
   const kept = (path: string): boolean => !path.endsWith(".test.ts")
   await cp(resolve(ROOT, "roles"), `${code}/roles`, { recursive: true, filter: kept })
   await cp(resolve(ROOT, "toolkits"), `${code}/toolkits`, { recursive: true, filter: kept })
@@ -638,14 +700,19 @@ export const realRolesCode = async (): Promise<string> => {
   await writeFile(`${code}/toolkits/ends/index.ts`, ENDS_TOOL)
   const builder = await readFile(`${code}/roles/builder/index.ts`, "utf8")
   await writeFile(`${code}/roles/builder/index.ts`, builder.replace(`"push.push",`, `"push.push",\n    "ends.end",`))
+}
+export const realRolesCode = async (): Promise<string> => {
+  const code = await scratch()
+  await writeRealRolesCode(code)
   return code
 }
+const staticRealRolesCode = (): Promise<string> => cachedCode("real-roles", writeRealRolesCode)
 export const SHELF = "file:///shelf.git"
 export const GITHUB_SHED = "https://github.com/o/shed.git"
 export type Restarting = Posted & { restart(): Promise<Restarting> }
 export type Builders = Restarting & { readonly home: TendyId; readonly builder: TendyId }
 export const buildersAtHome = async (): Promise<Builders> => buildersIn(await scratch(), NONE)
-export const buildersIn = async (under: string, can: Capabilities): Promise<Builders> => buildersOn(under, can, await realRolesCode())
+export const buildersIn = async (under: string, can: Capabilities): Promise<Builders> => buildersOn(under, can, await staticRealRolesCode())
 export const buildersOn = (under: string, can: Capabilities, code: string): Promise<Builders> => buildersWith(under, can, code, fakeSecretStore())
 export const postedOn = (under: string, home: string, clock: ManualClock, can: Capabilities, code: string, secrets: SecretStore): Promise<Restarting> =>
   postedInWorld(under, home, clock, can, code, secrets, (world) => world)
@@ -1306,7 +1373,13 @@ export const appliedUnwritten = async <T>(work: () => Promise<T>): Promise<T> =>
   }
 }
 export const unkeptOnDevbox = (reports: readonly string[]): readonly string[] => reports.filter((line) => line.includes("could not keep that it was"))
-export const reachPair = (): Promise<Severable> => reachCode().then((code) => linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing"))
+export const reachPair = (): Promise<Severable> =>
+  cachedCode("reach", async (code) => {
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/toolkits/reach.ts`, REACH_TOOL)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "reach.told", "reach.end", "reach.once", "reach.draw", "reach.page", "reach.propose", "reach.roster", "reach.name"]`))
+  }).then((code) => linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing"))
 export const startedIn = async (pair: Pair, token: string, key: string, brief: string, place: string): Promise<Answer> => await rpcAnswer(pair.far(), "tools.call", token, { call: "reach.once", input: { key, role: "builder", brief, place } })
 export const startedUnder = (pair: Pair, token: string, key: string, brief: string): Promise<Answer> => startedIn(pair, token, key, brief, "inside")
 export const KEEPER = `import { defineRole } from "tend"
@@ -1328,7 +1401,10 @@ export default defineRole({
 })
 `
 export const READER = KEEPER.replace('id: "keeper"', 'id: "reader"').replace('tools: ["push.push", "push.squash"]', "tools: []").replace('worksIn: { kind: "worktree" }', 'worksIn: { kind: "reading" }')
-export const GIT_PATH = process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
+const BASE_PATH = process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
+const GIT_EXEC_PATH = Bun.spawnSync(["git", "--exec-path"], { env: { PATH: BASE_PATH }, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim()
+export const GIT_PATH = GIT_EXEC_PATH === "" ? BASE_PATH : `${GIT_EXEC_PATH}:${BASE_PATH}`
+export const GIT_BIN = GIT_EXEC_PATH === "" ? "git" : join(GIT_EXEC_PATH, "git")
 export const GIT_ENV: readonly (readonly [string, string])[] = [
   ["PATH", GIT_PATH],
   ["GIT_CONFIG_NOSYSTEM", "1"],
@@ -1339,20 +1415,23 @@ export const GIT_ENV: readonly (readonly [string, string])[] = [
   ["GIT_COMMITTER_EMAIL", "bench@example.invalid"],
 ]
 export const git = async (args: readonly string[], cwd: string): Promise<string> => {
-  const output = await realWorld().processes.run({ program: "git", args: ["-c", "core.hooksPath=/dev/null", ...args], cwd, env: GIT_ENV, stdin: new Uint8Array() }, null)
+  const output = await realWorld().processes.run({ program: GIT_BIN, args: ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], cwd, env: GIT_ENV, stdin: new Uint8Array() }, null)
   if (output.exit.kind !== "code" || output.exit.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${new TextDecoder().decode(output.stderr)}`)
   return new TextDecoder().decode(output.stdout).trim()
 }
 export const bareRemote = async (folder: string, name: string): Promise<string> => {
-  const bare = join(folder, name)
-  await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], folder)
-  const seed = join(folder, "seed")
-  await git(["init", "--quiet", "--initial-branch=main", "--", seed], folder)
-  await writeFile(join(seed, "README"), "the shelf\n")
-  await git(["add", "README"], seed)
-  await git(["commit", "--quiet", "-m", "first"], seed)
-  await git(["push", "--quiet", bare, "main"], seed)
-  return bare
+  const template = await cachedTemplate(`bare:${name}`, async (tpl) => {
+    const bare = join(tpl, name)
+    await git(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], tpl)
+    const seed = join(tpl, "seed")
+    await git(["init", "--quiet", "--initial-branch=main", "--", seed], tpl)
+    await writeFile(join(seed, "README"), "the shelf\n")
+    await git(["add", "README"], seed)
+    await git(["commit", "--quiet", "-m", "first"], seed)
+    await git(["push", "--quiet", bare, "main"], seed)
+  })
+  await cp(template, folder, { recursive: true })
+  return join(folder, name)
 }
 export type Kept = Daemon & { readonly remote: string; readonly bare: string; readonly root: string }
 export const keeperDaemon = (orphan: TendyId | null): Promise<Kept> => keeperDaemonOver(orphan, (repo) => repo, KEEPER, "remote.git")
@@ -1379,13 +1458,14 @@ export default defineToolkit({
 `
 export const LANDER = KEEPER.replace('tools: ["push.push", "push.squash"]', 'tools: ["push.push", "push.squash", "landing.land"]')
 export const keeperDaemonOver = async (orphan: TendyId | null, over: (repo: Repo) => Repo, keeper: string, bareName: string): Promise<Kept> => {
-  const code = await scratch()
-  await cp(ACCEPTANCE, code, { recursive: true })
-  await writeFile(`${code}/toolkits/push.ts`, await readFile(resolve(import.meta.dir, "../../../../toolkits/push/index.ts"), "utf8"))
-  await writeFile(`${code}/toolkits/landing.ts`, LANDING)
-  await writeFile(`${code}/roles/keeper.ts`, keeper)
-  await writeFile(`${code}/roles/reader.ts`, READER)
-  await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
+  const code = await cachedCode(`keeper-daemon:${keeper}`, async (dir) => {
+    await cp(ACCEPTANCE, dir, { recursive: true })
+    await writeFile(`${dir}/toolkits/push.ts`, await readFile(resolve(import.meta.dir, "../../../../toolkits/push/index.ts"), "utf8"))
+    await writeFile(`${dir}/toolkits/landing.ts`, LANDING)
+    await writeFile(`${dir}/roles/keeper.ts`, keeper)
+    await writeFile(`${dir}/roles/reader.ts`, READER)
+    await cp(GARDEN_TOOL, `${dir}/toolkits/garden`, { recursive: true })
+  })
   const folder = await scratch()
   const bare = await bareRemote(folder, bareName)
   const remote = `file://${bare}`
@@ -1456,7 +1536,12 @@ export const ownReviewers = async (): Promise<string> => {
   return own
 }
 export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
-  const { daemon, call } = await homeCallerOn(await shedCode(), secrets)
+  const code = await cachedCode("shed", async (dir) => {
+    await writeRealRolesCode(dir)
+    const kept = (path: string): boolean => !path.endsWith(".test.ts") && !path.endsWith("fixtures.ts")
+    await cp(resolve(ROOT, "tests/own/toolkits/reviewers"), `${dir}/toolkits/reviewers`, { recursive: true, filter: kept })
+  })
+  const { daemon, call } = await homeCallerOn(code, secrets)
   const shed = startedBy(await call("garden.start", { role: "gardener", parent: daemon.home, name: SHED, brief: "Review the pull requests of o/shed.", machine: null, route: null, repository: null, once: null }))
   if (shed === null) throw new Error("Shed reviews was not started")
   return { daemon, call, shed }
@@ -1558,7 +1643,15 @@ export const farGardenCode = async (): Promise<string> => {
   return code
 }
 export type HomeTendy = { readonly pair: Severable; readonly home: TendyId; readonly call: (name: string, input: Json) => Promise<Answer> }
-export const homeTendyOn = async (repos: RepoOf): Promise<HomeTendy> => homeTendyOver(await farGardenCode(), repos)
+export const homeTendyOn = async (repos: RepoOf): Promise<HomeTendy> =>
+  homeTendyOver(
+    await cachedCode("far-garden", async (dir) => {
+      await cp(ACCEPTANCE, dir, { recursive: true })
+      await cp(GARDEN_TOOL, `${dir}/toolkits/garden`, { recursive: true })
+      await writeFile(`${dir}/roles/keeper.ts`, KEEPER.replace('tools: ["push.push", "push.squash"]', "tools: []"))
+    }),
+    repos,
+  )
 export const homeTendyOver = async (code: string, repos: RepoOf): Promise<HomeTendy> => {
   const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), repos, "yolo", "dialing")
   const home = await homeOf(pair.home)
@@ -1579,7 +1672,18 @@ export const keeperCode = async (): Promise<string> => {
   return code
 }
 export const GIT_REPOS: RepoOf = (world, under) => gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]], GITHUB, "the bench machine")
-export const keeperPair = async (): Promise<Severable> => linkedPairOn(await keeperCode(), (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, "yolo", "dialing")
+export const keeperPair = async (): Promise<Severable> =>
+  linkedPairOn(
+    await cachedCode("keeper", async (dir) => {
+      await cp(ACCEPTANCE, dir, { recursive: true })
+      await writeFile(`${dir}/toolkits/push.ts`, await readFile(resolve(import.meta.dir, "../../../../toolkits/push/index.ts"), "utf8"))
+      await writeFile(`${dir}/roles/keeper.ts`, KEEPER)
+    }),
+    (under) => realBuild(`${under}/builds`, SDK),
+    GIT_REPOS,
+    "yolo",
+    "dialing",
+  )
 export const startKeeper = async (pair: Pair, parent: TendyId): Promise<Answer> => await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "keeper", parent, brief: "", machine: "devbox", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
 export const startedOnceRead = (pair: Pair, parent: TendyId): Promise<Answer> => until(() => startKeeper(pair, parent), (answer) => answer.kind === "done")
 export const clonesIn = async (under: string): Promise<number> => (await readdir(`${under}/repos`).catch(() => [])).filter((name) => name.endsWith(".git")).length
@@ -1614,10 +1718,11 @@ export const askingOn = async (code: string, under: string): Promise<Asking> => 
   return yolo({ under, socket: composed.socket, app, program, stop, restart: async () => { await stop(); return askingOn(code, under) } })
 }
 export const asking = async (): Promise<Asking> => {
-  const code = await scratch()
-  await cp(ACCEPTANCE, code, { recursive: true })
-  await cp(MESSAGES, `${code}/toolkits/messages.ts`)
-  await writeFile(`${code}/roles/asker.ts`, ASKER)
+  const code = await cachedCode("asking", async (dir) => {
+    await cp(ACCEPTANCE, dir, { recursive: true })
+    await cp(MESSAGES, `${dir}/toolkits/messages.ts`)
+    await writeFile(`${dir}/roles/asker.ts`, ASKER)
+  })
   return askingOn(code, await scratch())
 }
 export let shelfAsks = 0
@@ -1791,6 +1896,7 @@ export const linkedThree = async (code: string, build: (under: string) => Build)
   }
   const stalled = new Set<string>()
   const clock = restingLeaps()
+  const linkSockets = clock.world(realWorld()).sockets
   const quietWhileStalled = (machine: string, channel: Channel): Channel => ({ outgoing: channel.outgoing, incoming: channel.incoming.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (bytes, onward) => { if (!stalled.has(machine)) onward.enqueue(bytes) } })) })
   const underOf = (machine: MachineId): string => {
     const under = unders.get(machine)
@@ -1806,11 +1912,11 @@ export const linkedThree = async (code: string, build: (under: string) => Build)
   }
   const pipe: Pipe = {
     hand: async () => ({ kind: "unreachable" }),
-    open: async (machine, lane, signal) => {
-      const opened = await socketPipe(installUnder(underOf(machine)).linkSocket, realWorld().sockets).open(machine, lane, signal)
+    open: clock.counted("the link opened", async (...[machine, lane, signal]: Parameters<Pipe["open"]>): ReturnType<Pipe["open"]> => {
+      const opened = await socketPipe(installUnder(underOf(machine)).linkSocket, linkSockets).open(machine, lane, signal)
       return opened.kind === "opened" ? { kind: "opened", channel: heldOutIn(listingHeldIn(listingHeldIn(quietWhileStalled(machine, opened.channel), holding, LISTING_ASKED), heldOn(callBacks, machine), CALL_BACK_ASKED), [[heldOn(listingsOut, machine), LISTING_ASKED]], () => false, [], []) } : opened
-    },
-    run: async (machine, script) => {
+    }),
+    run: clock.counted("far started", async (...[machine, script]: Parameters<Pipe["run"]>): ReturnType<Pipe["run"]> => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
       const credential = handedLinkCredential(said)
       if (credential !== null && handed.get(machine) !== said) {
@@ -1818,7 +1924,7 @@ export const linkedThree = async (code: string, build: (under: string) => Build)
         await farUp(machine, credential)
       }
       return { kind: "ran", output: DONE_OUTPUT }
-    },
+    }),
   }
   const told: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }
   let home = await socketOf(await composedWith(code, build, FAKE_REPO, told, homeUnder, reports, clock), homeUnder)
@@ -1999,14 +2105,15 @@ export const servedBy = (remote: FakeOAuthMcpServer, real: World["http"]): World
 })
 export type Proxying = Daemon & { readonly profile: string; readonly clock: ManualClock; readonly remote: FakeOAuthMcpServer; readonly kept: Map<string, string>; readonly reports: readonly string[] }
 export const proxyingDaemon = async (safety: Safety, clients: FakeClients): Promise<Proxying> => {
-  const code = await scratch()
-  await cp(ACCEPTANCE, code, { recursive: true })
-  await writeFile(`${code}/roles/prober.ts`, roleOf("prober", []))
-  if (safety === "reviewing") {
-    await rm(`${code}/toolkits/safety-review.ts`)
-    await rm(`${code}/roles/safety-reviewer.ts`)
-    await writeFile(`${code}/toolkits/gatekeeper.ts`, PROXY_GATEKEEPER)
-  }
+  const code = await cachedCode(`proxying:${safety}`, async (dir) => {
+    await cp(ACCEPTANCE, dir, { recursive: true })
+    await writeFile(`${dir}/roles/prober.ts`, roleOf("prober", []))
+    if (safety === "reviewing") {
+      await rm(`${dir}/toolkits/safety-review.ts`)
+      await rm(`${dir}/roles/safety-reviewer.ts`)
+      await writeFile(`${dir}/toolkits/gatekeeper.ts`, PROXY_GATEKEEPER)
+    }
+  })
   const remote = fakeOAuthMcpServer({ origin: NOTES_ORIGIN, tools: [RUN_QUERY, LIST_BOARDS], paging: { kind: "one page" }, clients })
   const secrets = keptSecrets()
   const reports: string[] = []
@@ -2088,13 +2195,13 @@ exec sleep 30`)
 export const PAGE_IN_TWO_WRITES = `#!/bin/sh
 printf 'Browser did not open? Use the url below to sign in:\\n'
 printf 'https://sign-in.example.test/oauth/auth'
-sleep 0.3
+sleep 0.05
 printf 'orize?code=true&state=abc\\nPaste code here if prompted > '
 exec sleep 30
 `
 export const LOOPBACK_FIRST = `#!/bin/sh
 printf 'Opening https://sign-in.example.test/oauth/authorize?redirect_uri=http%%3A%%2F%%2Flocalhost%%3A54545%%2Fcallback\\n'
-sleep 0.2
+sleep 0.05
 printf 'Browser did not open? Use the url below to sign in:\\n${SIGN_IN_PAGE}\\n'
 exec sleep 30
 `
@@ -2111,7 +2218,6 @@ echo "Writing $CLAUDE_CONFIG_DIR/.credentials.json"
 echo "OAuth error: Invalid code $code"
 exec sleep 30`)
 export const OFFERS_NO_PAGE = `#!/bin/sh
-sleep 0.2
 printf 'Choose a sign-in method:\\n1. A subscription account\\n'
 : > "$CLAUDE_CONFIG_DIR/printed"
 exec sleep 30
@@ -2125,15 +2231,28 @@ export const standInSignIn = (world: World, program: string): World => {
   const isProgram: World["files"]["isProgram"] = (path) => (path === "/programs/stand-in" ? Promise.resolve(true) : world.files.isProgram(path))
   return { ...world, processes: { ...world.processes, pipe }, files: { ...world.files, isProgram } }
 }
+let signInLauncherPromise: Promise<string> | null = null
+const signInLauncher = (): Promise<string> => {
+  if (signInLauncherPromise === null) {
+    signInLauncherPromise = (async () => {
+      const folder = await processScratch("tend-signin-")
+      const launcher = `${folder}/claude`
+      await writeFile(launcher, `#!/bin/sh\n. "$TEND_SIGNIN_SCRIPT"\n`)
+      await chmod(launcher, 0o755)
+      return launcher
+    })()
+  }
+  return signInLauncherPromise
+}
 export const signInPair = async (script: string) => {
   const folder = await scratch()
-  const program = `${folder}/claude`
-  await writeFile(program, script)
-  await chmod(program, 0o755)
+  const scriptPath = `${folder}/script.sh`
+  await writeFile(scriptPath, script)
+  const program = await signInLauncher()
   const people = await scratch()
   shaping.world = (world, machine) => {
     const person = `${people}/${kindOf(machine)}`
-    const vars = { ...world.env.vars(), HOME: person, CLAUDE_CONFIG_DIR: `${person}/.claude` }
+    const vars = { ...world.env.vars(), HOME: person, CLAUDE_CONFIG_DIR: `${person}/.claude`, TEND_SIGNIN_SCRIPT: scriptPath }
     return standInSignIn({ ...world, env: { vars: () => vars, var: (name: string) => vars[name as keyof typeof vars] ?? null } }, program)
   }
   try {
@@ -2367,11 +2486,12 @@ export default defineToolkit({
 `
 export const PICKER = ASKER.replace(`"messages.mail"]`, `"messages.mail", "reach.told"]`)
 export const picking = async (): Promise<Asking> => {
-  const code = await scratch()
-  await cp(ACCEPTANCE, code, { recursive: true })
-  await cp(MESSAGES, `${code}/toolkits/messages.ts`)
-  await writeFile(`${code}/toolkits/reach.ts`, REACH_TOOL)
-  await writeFile(`${code}/roles/asker.ts`, PICKER)
+  const code = await cachedCode("picking", async (dir) => {
+    await cp(ACCEPTANCE, dir, { recursive: true })
+    await cp(MESSAGES, `${dir}/toolkits/messages.ts`)
+    await writeFile(`${dir}/toolkits/reach.ts`, REACH_TOOL)
+    await writeFile(`${dir}/roles/asker.ts`, PICKER)
+  })
   return askingOn(code, await scratch())
 }
 export const FIVE = { question: "Start these five project gardens, with these words?", options: [{ label: "Yes, start all five", consequence: "the five gardens start", lean: true }, { label: "Change first", consequence: "nothing starts yet", lean: false }] }
@@ -2428,11 +2548,14 @@ export const pickRows = async (daemon: Daemon, tendy: TendyId): Promise<readonly
   (await rpcAnswer(daemon, "tendies.transcript", daemon.app, { tendy, at: null })).rows.flatMap((one) => (one.row.kind === "answer" ? one.row.picks.map((pick) => ({ words: pick.line, at: one.at, how: pick.how as Json })) : []))
 export const FIVE_WORDS = "Kitchen: cupboards, worktop and lights.\nShed: shelves and a bench.\nAttic: insulation.\nGarage: a door that closes.\nCellar: keep it dry."
 export const pageAsking = async (): Promise<Asking> => {
-  const code = await reachCode()
-  await boardBeside(code)
-  await cp(MESSAGES, `${code}/toolkits/messages.ts`)
-  const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
-  await writeFile(`${code}/roles/builder.ts`, builder.replace(`"reach.name"]`, `"reach.name", "board.page", "messages.ask"]`))
+  const code = await cachedCode("page-asking", async (dir) => {
+    await cp(ACCEPTANCE, dir, { recursive: true })
+    await writeFile(`${dir}/toolkits/reach.ts`, REACH_TOOL)
+    const builder = await readFile(`${dir}/roles/builder.ts`, "utf8")
+    await writeFile(`${dir}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "reach.told", "reach.end", "reach.once", "reach.draw", "reach.page", "reach.propose", "reach.roster", "reach.name", "board.page", "messages.ask"]`))
+    await boardBeside(dir)
+    await cp(MESSAGES, `${dir}/toolkits/messages.ts`)
+  })
   return askingOn(code, await scratch())
 }
 export const fenced = (header: string, piece: string): string => `${header}\n\`\`\`\`\n${piece}\n\`\`\`\``
