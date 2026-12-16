@@ -1,4 +1,4 @@
-import { decodeWith, defineRole, getTendy, list, struct, text, type Outcome, type Tend, type TendyId } from "tend"
+import { atRest, decodeWith, defineRole, getTendy, list, struct, text, type Outcome, type Tend, type TendyId } from "tend"
 
 const ROLE_WORDS =
   "You keep Tend's own backlog, the tickets under backlog/ in your garden's repository: each is filed, waits on the person, is ready, or is done or dropped, and the board shows which. " +
@@ -31,7 +31,7 @@ const handWhen = async (tend: Tend): Promise<Hand | null> => {
   if (tend.caller.kind !== "tendy") return null
   const keeper = tend.caller.who.tendy
   const entry = getTendy(tend.roster(), keeper)
-  if (entry === null || entry.state.kind !== "idle") return null
+  if (entry === null || !atRest(entry.state)) return null
   const answer = await tend.call("upkeep.waiting", {})
   const read = decodeWith(waiting, answer.kind === "done" ? (answer.done["waiting"] ?? null) : null)
   if (read.kind === "refused") return null
