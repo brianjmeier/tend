@@ -13,8 +13,13 @@ Open Fern’s question about pull request #41. You can decide whether to
 merge, add a changelog entry and tell Moss. The demo uses sample data in
 your browser. It needs no account and makes no changes on GitHub.
 
-This is alpha source for Apple silicon Macs and Linux. The phone client
-pairs with the daemon. Mobile builds here are for development and testing.
+> [!WARNING]
+> Tend is in early alpha. It changes every week, things break, and there
+> are no downloads yet: you build it from source. Adopt it at your own
+> risk, keep backups, and try it on work you can afford to redo.
+
+Tend runs on Apple silicon Macs and Linux. The phone client pairs with the
+daemon. Mobile builds here are for development and testing.
 
 ## First run
 
