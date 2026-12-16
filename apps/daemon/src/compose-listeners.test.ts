@@ -1388,8 +1388,12 @@ export default defineToolkit({
     const reminded = await deliveredWith(daemon, idleReminder([], parentName))
     const told = await deliveredWith(daemon, idleTwiceWords("Advisor B"))
     const toChild = await lettersTo(daemon, child, idleReminder([], parentName))
+    const line = await until(() => linesOf(daemon), (lines) => lines.find((one) => one.id === child)?.state.kind === "missed")
+    const peers = await tool(daemon, tendyToken(daemon, 0), "garden.peers", {})
+    const peer = peers.kind === "done" ? (peers.done.peers as readonly { readonly id: string; readonly state: Json; readonly status: string }[]).find((one) => one.id === child) : null
     await daemon.stop()
     expect([reminded.length, told.length, toChild.length]).toEqual([1, 1, 1])
+    expect([line.find((one) => one.id === child)?.state, peer?.state, peer?.status]).toEqual([{ kind: "missed", owedTo: parentName }, { kind: "missed", owedTo: parentName }, `Stalled · No result for ${parentName} after a reminder`])
   })
 
   test("a Tendy started beside its starter wakes that starter with its result, not the head of the garden they stand in", async () => {

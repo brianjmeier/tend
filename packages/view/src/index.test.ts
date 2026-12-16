@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { AskId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
+import { asksCalling, callsOnYouAt, faceIn } from "./calls"
 import { fixture } from "./fake"
 import { activityOf, boardOf, faceOf, offeredFirstOf, type Activity, type Face } from "./index"
 
@@ -79,5 +80,26 @@ describe("the board a subject opens", () => {
   test("a Tendy the data does not hold, and Settings, open nothing", () => {
     expect(boardOf(data, { kind: "tendy", tendy: TendyId.spelled("t-gone") })).toBeNull()
     expect(boardOf(data, { kind: "settings" })).toBeNull()
+  })
+})
+
+describe("what asks for the person's attention", () => {
+  const otter = TendyId.spelled("t-dusk-otter")
+  const as = (state: WorkState) => {
+    const data = fixture()
+    return { ...data, tendies: data.tendies.map((tendy) => (tendy.id === otter ? { ...tendy, state } : tendy)) }
+  }
+  const calledFor = (state: WorkState) => {
+    const data = as(state)
+    const tendy = data.tendies.find((one) => one.id === otter)!
+    return [callsOnYouAt(data, tendy), asksCalling(data).length, faceIn(data, tendy).dot, activityOf(data, otter)]
+  }
+
+  test("a quiet wait calls on nobody and reads resting, a stall reads stuck with its dot and still calls on nobody, and neither adds an ask to the phone", () => {
+    const asks = asksCalling(fixture()).length
+    expect([calledFor({ kind: "waits", forStep: "Fern" }), calledFor({ kind: "missed", owedTo: "Juniper" })]).toEqual([
+      [false, asks, "none", "resting"],
+      [false, asks, "stall", "stuck"],
+    ])
   })
 })
