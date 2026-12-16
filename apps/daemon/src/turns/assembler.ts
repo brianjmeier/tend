@@ -19,6 +19,7 @@ export type Assembler = {
   rest(how: Ended): readonly Moved[]
   holding(): boolean
   programIdle(): boolean
+  toolsOpen(): boolean
   prompted(): void
   resting(): boolean
 }
@@ -197,6 +198,7 @@ export const assembler = (callOf: (programTool: string) => string, clock: Pick<C
     rest,
     holding: () => agents() > 0,
     programIdle: () => over && agents() > 0,
+    toolsOpen: () => [...open.values()].some((slot) => slot.kind === "tool"),
     prompted: () => { over = false },
     resting: () => over && agents() === 0,
   }

@@ -37,6 +37,17 @@ const UNSAID = { kind: "unsaid" } as const
 const WHOLE = { kind: "whole" } as const
 
 describe("the assembler", () => {
+  test("tools stay open until the last one running side by side closes", () => {
+    const made = assembler(callOf, STILL)
+    const open = (item: string): ProgramEvent => ({ kind: "item-opened", item: itemRef(item), what: { kind: "tool", tool: "shelf_peek" } })
+    const close = (item: string): ProgramEvent => ({ kind: "item-closed", item: itemRef(item), outcome: { kind: "done" } })
+    const seen = [open("one"), open("two"), close("one"), close("two")].map((event) => {
+      made.read(event)
+      return made.toolsOpen()
+    })
+    expect([...seen, made.toolsOpen()]).toEqual([true, true, true, false, false])
+  })
+
   test("a turn's events become one done tool row and the agent's words once, each as its item closes", () => {
     const { rows, made } = rowsBy([{ kind: "turn-started" }, ...called("item-1", "mcp__tend_00__shelf_put"), ...said("item-2", "jam is on the shelf"), { kind: "turn-ended" }])
     expect(rows).toEqual([
