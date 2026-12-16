@@ -302,6 +302,21 @@ describe("review.post is the Reviewer's one way out", () => {
     expect([await first, why(second), received.length]).toEqual([done("received", 1), receivingWords(offered.commit, 1), 1] as never)
   })
 
+  test("a cancelled receipt can be retried at the tool deadline without finishing the round twice", async () => {
+    const { g, offered, as } = await onChange("seam.receive")
+    const gate = Promise.withResolvers<void>()
+    held.gate = gate.promise
+    const first = posted(as, offered.commit, "approve", [])
+    expect(why(await posted(as, offered.commit, "approve", []))).toBe(receivingWords(offered.commit, 1))
+    g.clock.advance(TOOL_DEADLINE_MS)
+    expect(why(await first)).toContain("cancelled")
+    held.gate = null
+    const retry = await posted(as, offered.commit, "changes", [FINDING])
+    gate.resolve()
+    expect(retry).toEqual(done("received", 1))
+    expect(why(await posted(as, offered.commit, "approve", []))).toBe(otherReviewWords(offered.commit, 1))
+  })
+
   for (const change of ["new head", "new round at the same head"] as const) {
     test(`a delayed post for the previous assignment cannot finish a ${change}`, async () => {
       const { g, lead, offered, reviewer, as } = await onChange("seam.receive")
