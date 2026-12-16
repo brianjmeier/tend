@@ -22,10 +22,14 @@ export const NOT_CHECKED = "Not checked yet"
 
 export const factKey = (fact: Fact): string => JSON.stringify([fact.source, fact.key, fact.generation])
 
-export const seenOnce = async (facts: readonly Fact[], look: (fact: Fact) => Promise<Seen>): Promise<ReadonlyMap<string, Seen>> => {
+const reusable = (seen: Seen | undefined, now: number, freshFor: number): seen is Exclude<Seen, { readonly kind: "unknown" }> => seen !== undefined && seen.kind !== "unknown" && now - seen.at < freshFor
+
+export const seenOnce = async (facts: readonly Fact[], kept: ReadonlyMap<string, Seen>, now: number, freshFor: number, look: (fact: Fact) => Promise<Seen>): Promise<ReadonlyMap<string, Seen>> => {
   const distinct = new Map(facts.map((fact) => [factKey(fact), fact] as const))
   const seen = await Promise.all(
     [...distinct].map(async ([key, fact]) => {
+      const before = kept.get(key)
+      if (reusable(before, now, freshFor)) return [key, before] as const
       try {
         return [key, await look(fact)] as const
       } catch (error) {
