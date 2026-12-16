@@ -18,7 +18,7 @@ afterEach(cleanup)
 const data = fixture()
 const home = homeOf(data)!
 
-const viewOf = (query: string): PaletteView => paletteView(query, { data, home, onScreen: home.id, history: NO_PALETTE_HISTORY, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true }, settings: [] })
+const viewOf = (query: string): PaletteView => paletteView(query, { data, home, onScreen: home.id, history: NO_PALETTE_HISTORY, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true }, moves: null, settings: [] })
 
 function Harness({ ran, closed }: { readonly ran: string[]; readonly closed: string[] }) {
   const [query, setQuery] = useState("")

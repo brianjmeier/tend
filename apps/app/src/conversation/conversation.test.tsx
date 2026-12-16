@@ -57,7 +57,7 @@ const HOSTING: TendyHosting = {
   worktree: false,
   facts: [],
   limit: null,
-  runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", modelShown: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
+  runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", modelShown: "Claude Opus 5", effort: "high" },
   programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code" }],
   can: { steer: false, compact: true },
   commands: [],
@@ -999,7 +999,7 @@ describe("the conversation region", () => {
     const { client, show } = talking({ "tendies.hosting": () => answered(hosted.current) }, REED, fixture(), [])
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." })).toBeDefined()
     expect(client.calls.filter((call) => call.name === "tendies.hosting").map((call) => call.input)).toContainEqual({ tendy: REED })
-    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", modelShown: "moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", modelShown: "Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
     show(fixture())
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()
     hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:null, modelShown: null, effort: null } }
@@ -1018,7 +1018,7 @@ describe("the conversation region", () => {
     const { show } = talking({ "tendies.hosting": () => answered(hosted.current) }, REED, fixture(), [])
     const drawn = (press: HTMLElement): readonly (string | null)[] => [press.querySelector("[data-route-model]")?.textContent ?? null, press.querySelector("[data-route-effort]")?.textContent ?? null]
     expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." }))).toEqual(["Claude Opus 5", "high"])
-    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", modelShown: "moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", modelShown: "Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
     show(fixture())
     expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." }))).toEqual(["Kimi K3", null])
   })
@@ -1064,7 +1064,7 @@ describe("the conversation region", () => {
     await waitFor(() => expect(answers.length).toBe(1))
     show(fixture())
     await waitFor(() => expect(answers.length).toBe(2))
-    await act(async () => answers[1]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", modelShown: "moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }))
+    await act(async () => answers[1]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model:"moonshot/Kimi K3", modelShown: "Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }))
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()
     await act(async () => answers[0]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:null, modelShown: null, effort: null } }))
     expect(body().getByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()

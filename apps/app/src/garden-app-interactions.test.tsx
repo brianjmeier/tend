@@ -23,7 +23,7 @@ import { fakeScroll } from "../test-support/scroll"
 import { HOME_RUNS } from "../test-support/home-runs"
 import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates/updates"
 import { BUILDS_EVERY_MS } from "./updates/update-settings"
-import { DUSK_OTTER, JUNIPER, MOSS, NOWHERE_OUTSIDE, NO_TRANSCRIPT, OWN_ASKS, REED, SPROUT, WREN, askIn, body, callsTo, canvas, clicked, describedAs, gardenLine, headed, lostLine, menuOf, mounted, mountedIn, mountedOn, mountedWide, mountedWith, narrowIn, outSeen, proposals, selected, sideTree, sprout, startPress, strip, talk, talkedTo, tendPress, waited } from "../test-support/garden-app-harness"
+import { DUSK_OTTER, JUNIPER, MOSS, NOWHERE_OUTSIDE, NO_TRANSCRIPT, OWN_ASKS, REED, SPROUT, WREN, askIn, body, callsTo, canvas, clicked, describedAs, gardenLine, headed, lostLine, menuOf, mounted, mountedIn, mountedOn, mountedWide, mountedWith, narrowIn, outSeen, proposals, selected, sideTree, sprout, startTendy, strip, talk, talkedTo, tend, waited } from "../test-support/garden-app-harness"
 
 afterEach(cleanup)
 
@@ -885,15 +885,14 @@ describe("the design's keys", () => {
 describe("Tend goes to the next thing that needs you", () => {
   const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
   const gardenOf = () => frameOf().querySelector("[data-shell-body]") as HTMLElement
-  const next = tendPress
   const dialog = () => body().queryByRole("dialog", { name: "Tend" })
   const PLOTS = lines('root = Stack("stack", [moss])', 'moss = Plot("t-moss", [])')
   const stepped = async (name: string) => fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name }))
 
-  test("the press at the top goes to the first line that needs you in the garden in view", async () => {
+  test("T goes to the first line that needs you in the garden in view", async () => {
     mounted({ stream: [{ ...fixture(), descriptions: [{ tendy: JUNIPER, text: PLOTS, kit: 1 }] }], script: NO_TRANSCRIPT })
     await waitFor(() => expect(gardenOf().querySelectorAll("[data-need]").length).toBeGreaterThan(0))
-    await clicked(next())
+    await tend()
     expect(document.activeElement).toBe(gardenOf().querySelector("[data-need]"))
     expect(dialog()).toBeNull()
   })
@@ -901,7 +900,7 @@ describe("Tend goes to the next thing that needs you", () => {
   test("with nothing waiting in this garden it says where the nearest one is, and Go there opens it", async () => {
     mounted({ script: NO_TRANSCRIPT })
     await stepped("Fern")
-    await clicked(next())
+    await tend()
     expect(dialog()?.textContent).toContain("Nothing in this garden needs you.")
     expect(dialog()?.textContent).toContain("The nearest other one is Linden's, in Moss.")
     await act(async () => void fireEvent.click(within(dialog()!).getByRole("button", { name: /^Go there/ })))
@@ -925,7 +924,7 @@ describe("Tend goes to the next thing that needs you", () => {
     mounted({ stream: [describedAs(fixture(), TendyId.spelled("t-quiet-heron"), OWN_ASKS)], script: NO_TRANSCRIPT })
     await stepped("Moss")
     fireEvent.click(within(sideTree()).getByRole("treeitem", { name: "Rowan" }))
-    await clicked(next())
+    await tend()
     expect(dialog()).toBeNull()
     expect(selected()).toBe("Maple")
   })
@@ -972,7 +971,7 @@ describe("Tend goes to the next thing that needs you", () => {
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
     mounted({ stream: [{ ...fixture(), asks: [], waiting: [], tendies: fixture().tendies }], script: NO_TRANSCRIPT })
     await stepped("Fern")
-    await clicked(next())
+    await tend()
     expect(dialog()?.textContent).toContain("Nothing anywhere else does either.")
     expect(within(dialog()!).queryByRole("button", { name: /^Go there/ })).toBeNull()
   })
@@ -995,7 +994,7 @@ describe("the toast's undo", () => {
       },
     })
     await waitFor(() => gardenLine(MOSS))
-    fireEvent.click(startPress())
+    startTendy()
     const dialog = body().getByRole("region", { name: "New Tendy in Home" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Builder" })))
@@ -1633,15 +1632,12 @@ describe("each pane says where it is, under its tabs", () => {
     expect(seen).toEqual(["turned", "by width", "by width", "by width"])
   })
 
-  test("a garden's bubble holds Tend with the garden's Tendy, and Tend there does what T does", async () => {
+  test("a garden's bubble holds no Tend press, and T there opens Tend for the garden", async () => {
     mountedOn(described, openingOf([FERN_TAB], FERN_TAB), { runs: [] })
     await waitFor(() => expect(selected()).toBe("Fern"))
-    const tendDialog = () => body().queryByRole("dialog", { name: "Tend" })?.textContent ?? null
-    await clicked(tendPress())
-    const pressed = tendDialog()
-    fireEvent.click(within(body().getByRole("dialog", { name: "Tend" })).getByRole("button", { name: /^Stay here/ }))
+    expect(within(talk()).queryByRole("button", { name: /^Tend/ })).toBeNull()
     await act(async () => void fireEvent.keyDown(frameOf().querySelector("[data-shell-body]")!, { key: "t" }))
-    expect([pressed?.includes("Nothing in this garden needs you."), pressed === tendDialog(), selected()]).toEqual([true, true, "Fern"])
+    expect([body().queryByRole("dialog", { name: "Tend" })?.textContent?.includes("Nothing in this garden needs you."), selected()]).toEqual([true, "Fern"])
   })
 
   test("a terminal tab has no corner of its own: S there opens its Tendy's garden with the bubble open, and what is said there goes to that Tendy", async () => {
@@ -2278,7 +2274,7 @@ describe("a Tendy on a linked machine", () => {
     const held = linked()
     mountedIn(ALDER, { stream: [{ ...held, machineRoles: held.machineRoles.map((one) => (one.machine === "local" ? { ...one, roles: [...one.roles, WEEDER] } : one)) }] })
     await waitFor(() => expect(headChip()).not.toBeNull())
-    fireEvent.click(startPress())
+    startTendy()
     const dialog = body().getByRole("region", { name: "New Tendy in Alder" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     const offered = body().getAllByRole("menuitem").map((item) => item.textContent)
@@ -2290,7 +2286,7 @@ describe("a Tendy on a linked machine", () => {
     const held = linked()
     mountedIn(ALDER, { stream: [{ ...held, machineRoles: held.machineRoles.map((one) => (one.machine === "devbox" ? { ...one, roles: [...one.roles, DIGGER] } : one)) }] })
     await waitFor(() => expect(headChip()).not.toBeNull())
-    fireEvent.click(startPress())
+    startTendy()
     const dialog = body().getByRole("region", { name: "New Tendy in Alder" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Root digger" })))
@@ -2311,7 +2307,7 @@ describe("a Tendy on a linked machine", () => {
       script: { ...NO_TRANSCRIPT, "folders.list": listed, "settings.write": () => answered({ kind: "done", done: { written: "repository" } }), "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) },
     })
     await waitFor(() => expect(headChip()).not.toBeNull())
-    fireEvent.click(startPress())
+    startTendy()
     const dialog = body().getByRole("region", { name: "New Tendy in Bracken" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Root digger" })))

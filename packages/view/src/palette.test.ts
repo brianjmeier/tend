@@ -74,6 +74,7 @@ const world = (history: PaletteHistory = NO_PALETTE_HISTORY): PaletteWorld => ({
   now: NOW,
   offered: offeredBy(EVERY_CALL),
   arrange: { split: true, window: true },
+  moves: null,
   settings: [],
 })
 
@@ -167,6 +168,13 @@ describe("the palette's rows", () => {
     expect(sectionsOf("> window", onPairing)[0]!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["Open in its own window", "Phone pairing in a window of its own", { kind: "window" }]])
     expect(drawn("> split", { ...onPairing, arrange: { split: false, window: false } })).toEqual([])
     expect(drawn("> ", { ...onPairing, arrange: { split: true, window: false } })[0]![1]).toEqual(["New Tendy", "Archive", "Health", "Split right"])
+  })
+
+  test("Move garden… moves the Tendy whose conversation is in view, and is offered only when that Tendy can move", () => {
+    const moving = { ...world(), moves: TendyId.spelled("t-retries") }
+    expect(sectionsOf("> move", moving)[0]!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([["Move garden…", "Billing retries into another garden", { kind: "move", tendy: TendyId.spelled("t-retries") }]])
+    expect(drawn("> ", moving)[0]![1]).toEqual(["New Tendy", "Archive", "Health", "Move garden…", "Split right", "Open in its own window"])
+    expect(drawn("> ", world())[0]![1]).not.toContain("Move garden…")
   })
 
   test("Health is an action that opens the health page in a tab", () => {

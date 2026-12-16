@@ -1,18 +1,22 @@
 import "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 import { fixture } from "../../../../packages/view/src/fake"
 import { answered } from "../../../../packages/client/src/fake"
 import { body, callsTo, mountedIn, MOSS, NO_TRANSCRIPT, talkedTo } from "../../test-support/garden-app-harness"
 
 afterEach(cleanup)
 
-test("the composer can request a new parent without a dialog or losing the current message", async () => {
+test("Move garden… in the palette asks for a new parent above the composer, without a dialog or losing the current message", async () => {
   const { client } = mountedIn(MOSS, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.move": () => answered({ kind: "done", done: { moved: MOSS } }) } })
   await talkedTo(MOSS)
   const message = await body().findByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
   fireEvent.change(message, { target: { value: "Keep this note" } })
-  fireEvent.click(body().getByRole("button", { name: "Move Moss to another garden" }))
+  expect(body().queryByRole("button", { name: /^Move / })).toBeNull()
+  const jump = () => body().getByRole("combobox", { name: "Jump to a garden, a Tendy or a setting" })
+  await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
+  await act(async () => void fireEvent.change(jump(), { target: { value: "> move" } }))
+  await act(async () => void fireEvent.keyDown(jump(), { key: "Enter" }))
   const move = within(body().getByRole("group", { name: "Move Moss" }))
   const target = move.getByRole("combobox", { name: "Garden" })
   expect(target.closest(".overflow-y-auto")?.parentElement?.hasAttribute("data-composer-column")).toBe(true)

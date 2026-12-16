@@ -17,8 +17,9 @@ export type PaletteRun =
   | { readonly kind: "split" }
   | { readonly kind: "window" }
   | { readonly kind: "setting"; readonly id: SettingId }
+  | { readonly kind: "move"; readonly tendy: TendyId }
 
-export type PaletteIcon = "home" | "sprout" | "archive" | "health" | "terminal" | "split_right" | "window" | "settings"
+export type PaletteIcon = "home" | "sprout" | "archive" | "health" | "terminal" | "split_right" | "window" | "settings" | "swap"
 
 export type PaletteRow = {
   readonly id: string
@@ -44,6 +45,7 @@ export type PaletteWorld = {
   readonly now: number
   readonly offered: Offered
   readonly arrange: Arrange
+  readonly moves: TendyId | null
   readonly settings: readonly PaletteSetting[]
 }
 
@@ -114,7 +116,9 @@ const settingsGroup = (query: string, settings: readonly PaletteSetting[]): Grou
   return { label: "Settings", rows, limit: ROWS_PER_SECTION, matchOf: (row) => found(findables.get(row.id)!) }
 }
 
-const groupsOf = (query: string, { data, home, onScreen, archived, offered, arrange, settings }: PaletteWorld): Groups => {
+export const MOVE_GARDEN = "Move garden…"
+
+const groupsOf = (query: string, { data, home, onScreen, archived, offered, arrange, moves, settings }: PaletteWorld): Groups => {
   const isNamed = exactIdentity(query)
   const byId = new Map(data.tendies.map((tendy) => [tendy.id, tendy]))
   const roleName = (on: RoleOn): string => roleWordsIn(data, on).name
@@ -131,6 +135,8 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
     { id: "window", icon: "window", label: "Open in its own window", sub: `${here.name} in a window of its own`, keywords: [], knownBy: [], identity: [], run: { kind: "window" } },
   ] as const satisfies readonly (Candidate & { readonly id: keyof Arrange })[]
   const arranged = arranging.filter((action) => arrange[action.id as keyof Arrange])
+  const moving = moves === null ? undefined : byId.get(moves)
+  const movingRow: readonly Candidate[] = moving === undefined ? [] : [{ id: "move", icon: "swap", label: MOVE_GARDEN, sub: `${moving.name} into another garden`, keywords: ["move", "parent", "reparent"], knownBy: [], identity: [], run: { kind: "move", tendy: moving.id } }]
   const listed: readonly Candidate[] = data.tendies
     .filter((tendy) => tendy.id !== home.id && isListed(tendy))
     .map((tendy) => ({
@@ -182,7 +188,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
   const matchOf = paletteMatcher(query)
   return {
     recent: tendies,
-    actions: [{ label: "Actions", rows: [...actions, ...arranged], limit: actions.length + arranged.length, matchOf }],
+    actions: [{ label: "Actions", rows: [...actions, ...movingRow, ...arranged], limit: actions.length + movingRow.length + arranged.length, matchOf }],
     rest: [
       { label: "Tendies", rows: tendies, limit: tendies.length, matchOf },
       { label: "Terminals", rows: keepNamed(terminals), limit: terminals.length, matchOf },

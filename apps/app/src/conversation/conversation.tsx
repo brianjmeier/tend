@@ -5,7 +5,7 @@ import { accountNamed, COMPACTING, isImage, OWN_SIGN_IN, ranModelOf, untilWords,
 import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { MoveGarden } from "../spawn/move"
-import { tendyRowOf } from "../../../../packages/view/src/fill"
+import { movableRow } from "../../../../packages/view/src/fill"
 import { isListed, type Acts, type BoxAnswer, type Data, type Tendy } from "../../../../packages/view/src/index"
 import { readsHomeCopy } from "../../../../packages/view/src/set-up"
 import { stampOf, type Ids } from "../../../../packages/world/src/index"
@@ -36,6 +36,7 @@ import { quotePrefix, replyOf, restoredDraft, savedDraft, withQuotes, type Saved
 import { isCommandLine, tendCommandsFor } from "../composer/commands"
 import { namingIn } from "../comments/naming"
 import { PrivateSignIn } from "./private-sign-in"
+import { fallenOf, movedOf, type Shown } from "../composer/fallen"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
@@ -214,7 +215,7 @@ export const effortStep = (levels: readonly Effort[], at: Effort | null, delta: 
   return levels[(from + delta + levels.length) % levels.length] ?? null
 }
 
-export type { Boxes } from "./use-box-commands"
+export type { BoxOrder, Boxes } from "./use-box-commands"
 
 const forkLabel = (words: string): string => words.replace(/\s+/g, " ").trim()
 
@@ -325,11 +326,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const wholes = useTendyWholes(client, tendy.id)
   const { offered: offers, tellsTheLine, settings } = useReach()
   const [moving, setMoving] = useState(false)
-  const movable = useMemo(() => {
-    if (tendy.parent === null || !offers.tendTendies) return null
-    const row = tendyRowOf(data, now, tendy.id)
-    return row !== null && row.moves.parents.some((one) => one.value !== row.moves.parent) ? row : null
-  }, [offers.tendTendies, tendy.id, tendy.parent, data, now])
+  const movable = useMemo(() => (offers.tendTendies ? movableRow(data, now, tendy.id) : null), [offers.tendTendies, tendy.id, data, now])
   const incoming = useContext(SharedContext)
   const shared = tendy.parent === null ? incoming : null
   const { hosting, again: hostAgain } = useHosting(client, tendy.id, data, offers.readHosting)
@@ -617,7 +614,12 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const runsOn = runsOnOf(hosting)
   const kept = keptOf(hosting)
   const programOf: ProgramOf = (program) => kept.find((one) => one.name === program) ?? null
-  const route = shownRoute(runsOn, runsOn === null ? null : programOf(runsOn.program), stepped, ranModelOf(lastRead(hosting)?.facts ?? []))
+  const read = lastRead(hosting)
+  const route = shownRoute(runsOn, runsOn === null ? null : programOf(runsOn.program), stepped, ranModelOf(read?.facts ?? []))
+  const programShown: Shown = { name: (program) => programOf(program)?.shown ?? program, kind: (program) => programOf(program)?.kind ?? null }
+  const [seenUpTo, setSeenUpTo] = useState<number | null>(null)
+  if (seenUpTo === null && transcript.kind === "read") setSeenUpTo(rows.at(-1)?.n ?? -1)
+  const fallen = fallenOf(read?.steps ?? [], read?.limit ?? null, movedOf(rows, seenUpTo, programShown), now, viewer, programShown)
 
   const lastPicks = useRef<Picks>(READING)
   const picksRead = useRef(0)
@@ -823,6 +825,11 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     onBox(command)
   }
   useBoxCommands(boxes, tendy.id, (command) => {
+    if (command.kind === "move") {
+      if (movable === null) return false
+      setMoving(true)
+      return true
+    }
     if (command.kind === "mark" || (command.kind === "abort" && !escapeStops)) return false
     boxed(command)
     return true
@@ -966,10 +973,14 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}
               working={working}
               route={routeShownOf(hosting, route)}
+              fallen={fallen}
               routing={
                 offers.pickPrograms
                   ? {
                       open: picking !== null,
+                      pick: () => {
+                        if (picking === null) openPicker()
+                      },
                       drops: (press) => (
                   <RoutePicker
                     title={`What ${tendy.name} runs on`}
@@ -1014,7 +1025,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               onRemove={remove}
               printLine={printedOf(hosting, tendy.name, now, viewer)}
               forks={forks}
-              garden={{ move: movable === null ? null : () => setMoving((was) => !was), name: tendy.name, tend: () => void onAct({ kind: "next", tendy: tendy.id }), start: offers.startTendies ? () => void onAct({ kind: "spawn", parent: tendy.id }) : null, escStops: escapeStops }}
+              garden={{ name: tendy.name, escStops: escapeStops }}
             >
               {offers.readSettings && settings.kind === "every" ? <PrivateSignIn key={JSON.stringify([tendy.id, tendy.machine])} call={client.call} machine={tendy.machine} /> : null}
             </Composer>

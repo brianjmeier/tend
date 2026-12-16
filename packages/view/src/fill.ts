@@ -330,6 +330,12 @@ export const tendyRowOf = (data: Data, now: number, tendy: TendyId): TendyRowHea
   return home === null || found === undefined ? null : lookupsOf(data, now, home).rowHeadOf(found)
 }
 
+export const movableRow = (data: Data, now: number, tendy: TendyId): TendyRowHead | null => {
+  const found = data.tendies.find((one) => one.id === tendy)
+  const row = found === undefined || found.parent === null ? null : tendyRowOf(data, now, tendy)
+  return row !== null && row.moves.parents.some((one) => one.value !== row.moves.parent) ? row : null
+}
+
 export const standingOf = (standing: Standing, now: number): string => (standing.kind === "set" ? `${standing.line} · ${whenWords(standing.at, now)}` : "")
 
 const ENDED = "The Tendy that drew it has ended."
