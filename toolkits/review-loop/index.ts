@@ -554,10 +554,7 @@ const heldBy = (gates: readonly Gate[], blocked: readonly Blocking[], loop: Loop
   ...(loop.toldAt === facts.head && loop.toldWhy !== null ? [githubNoReason(loop.toldWhy)] : []),
 ]
 
-const reasonsAt = async (tend: Tend, loop: Loop, pull: Pull, facts: Facts, approvedAt: string): Promise<Reasons | Answer> => {
-  if (facts.head !== approvedAt) return { kind: "reasons", reasons: [], adr: "none" }
-  const offered = asksAdr(loop.asking, pull)
-  if (!offered && (facts.ci !== "green" || facts.mergeable === "UNKNOWN")) return LOOKED
+const gatesAt = async (tend: Tend, pull: Pull, head: string, moved: Answer) => {
   const gated = await tend.call("pr.gates", refOf(pull))
   const at = valueOf(gated, "head", text)
   const gates = valueOf(gated, "gates", gatesCodec)
@@ -565,9 +562,19 @@ const reasonsAt = async (tend: Tend, loop: Loop, pull: Pull, facts: Facts, appro
   if (at.kind !== "value") return at
   if (gates.kind !== "value") return gates
   if (blocked.kind !== "value") return blocked
-  if (at.value !== facts.head) return LOOKED
-  if (!offered && gates.value.some((one) => one.gate === "readWhole" && !one.passes)) return LOOKED
-  return { kind: "reasons", reasons: heldBy(gates.value, blocked.value, loop, facts), adr: adrStands(gates.value, blocked.value, loop, facts) }
+  if (at.value !== head) return moved
+  return { kind: "gates", gates: gates.value, blocked: blocked.value } as const
+}
+
+const reasonsAt = async (tend: Tend, loop: Loop, pull: Pull, facts: Facts, approvedAt: string): Promise<Reasons | Answer> => {
+  if (facts.head !== approvedAt) return { kind: "reasons", reasons: [], adr: "none" }
+  const offered = asksAdr(loop.asking, pull)
+  if (!offered && (facts.ci !== "green" || facts.mergeable === "UNKNOWN")) return LOOKED
+  const checked = await gatesAt(tend, pull, facts.head, LOOKED)
+  if (checked.kind !== "gates") return checked
+  const { gates, blocked } = checked
+  if (!offered && gates.some((one) => one.gate === "readWhole" && !one.passes)) return LOOKED
+  return { kind: "reasons", reasons: heldBy(gates, blocked, loop, facts), adr: adrStands(gates, blocked, loop, facts) }
 }
 
 const adrAfter = (loop: Loop, pull: Pull, at: string, stands: AdrStands): Adr | null => {
@@ -1002,14 +1009,9 @@ const mergeAdr = async (tend: Tend, input: AdrPick): Promise<Answer> => {
   const train = valueOf(await tend.call("pr.train", {}), "members", membersCodec)
   if (train.kind !== "value") return train
   if (train.value.some((one) => one.link === pull.url)) return MOVED
-  const gated = await tend.call("pr.gates", refOf(pull))
-  const at = valueOf(gated, "head", text)
-  const gates = valueOf(gated, "gates", gatesCodec)
-  const blocked = valueOf(gated, "blocked", blockingCodec)
-  if (at.kind !== "value") return at
-  if (gates.kind !== "value") return gates
-  if (blocked.kind !== "value") return blocked
-  if (at.value !== input.head || viewed.facts.queuePosition !== null || !adrClear(gates.value, blocked.value, viewed.facts.draft)) return MOVED
+  const checked = await gatesAt(tend, pull, input.head, MOVED)
+  if (checked.kind !== "gates") return checked
+  if (viewed.facts.queuePosition !== null || !adrClear(checked.gates, checked.blocked, viewed.facts.draft)) return MOVED
   return mergedAt(tend, key, loop, pull, { ...refOf(pull), how: "squash", head: input.head, adr: true, expectedTender: tender.value })
 }
 
