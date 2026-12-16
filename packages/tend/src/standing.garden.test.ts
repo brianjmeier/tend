@@ -218,6 +218,23 @@ describe("an authored wait outside development uses the same standing", () => {
   })
 })
 
+describe("an authored wait outlives a restart", () => {
+  test("kept across a restart, it still waits on the same reply and frees its action once when the reply comes", async () => {
+    const { g, thread, mailsTo, look } = planted(true)
+    const owner = g.wear("owner")
+    await owner.call("errands.awaitReply", { action: "send the estimate", thread: "launch", sender: "maya", after: "c1", followUpInMs: 0 })
+    thread(["sam"])
+    await look()
+    g.restart()
+    const kept = await waitsOf(owner)
+    thread(["maya"])
+    await look()
+    thread(["maya"])
+    await look()
+    expect([kept, await waitsOf(owner), mailsTo(idOf(owner))]).toEqual([[{ action: "send the estimate", lines: ["Waiting for maya’s reply in #launch"] }], [], ["Nothing holds send the estimate now."]] as never)
+  })
+})
+
 describe("another Tendy's result is a fact like any other", () => {
   test("D2: a result left before the wait does not count; the next one frees the action once; a Tendy out of reach cannot be waited on", async () => {
     const { g, mailsTo, look } = planted(true)
