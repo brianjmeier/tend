@@ -3,7 +3,7 @@ import type { Json } from "tend"
 import { memoryStore, type MemoryStore, type Seed } from "tend/testing"
 
 import type { Setting } from "./blocks"
-import { arrowsIn, commitWaits, waitsIn } from "./depends"
+import { arrowsIn, commitWaits, NO_FAR, waitsIn } from "./depends"
 import { blocksEdited } from "./landing"
 import { drawnAt, edgeIn, offIn, unedgeIn } from "./train"
 import { EMPTY, keyOf, NOT_BLOCKED } from "./record"
@@ -34,14 +34,14 @@ describe("the waits a commit sees", () => {
 
   test("a record of this repository that does not read stops a new wait between pull requests, and the record is left as it was", async () => {
     const { tend, values } = memory({ [keyOf(R2)]: { garbled: true } })
-    const answer = await commitWaits(tend, R1, (repo) => blocksEdited(repo, R1, { kind: "add", block: { kind: "pr", pr: 3 } }, FERN))
+    const answer = await commitWaits(tend, R1, (repo) => blocksEdited(repo, R1, { kind: "add", block: { kind: "pr", pr: 3 } }, FERN, NO_FAR))
     expect([answer.kind, values.get(keyOf(R2)), values.has(keyOf(R1))]).toEqual(["refused", { garbled: true }, false])
   })
 
   test("a train that does not read leaves a hand-set wait free to lift, refuses lifting one a train draws, and is left as it was", async () => {
     const { tend, values } = memory({ "train:g": { edges: "garbled" }, [keyOf(R2)]: waitingOn(1, { reason: "set" }), [keyOf(R1)]: waitingOn(3, { reason: "drawn" }) })
-    const handSet = await commitWaits(tend, R2, (repo) => blocksEdited(repo, R2, { kind: "remove", block: { kind: "pr", pr: 1 } }, FERN))
-    const drawn = await commitWaits(tend, R1, (repo) => blocksEdited(repo, R1, { kind: "remove", block: { kind: "pr", pr: 3 } }, FERN))
+    const handSet = await commitWaits(tend, R2, (repo) => blocksEdited(repo, R2, { kind: "remove", block: { kind: "pr", pr: 1 } }, FERN, NO_FAR))
+    const drawn = await commitWaits(tend, R1, (repo) => blocksEdited(repo, R1, { kind: "remove", block: { kind: "pr", pr: 3 } }, FERN, NO_FAR))
     expect([handSet.kind, drawn.kind, values.get("train:g")]).toEqual(["committed", "refused", { edges: "garbled" }])
   })
 })
@@ -52,15 +52,15 @@ describe("waits kept by older versions beside this one's", () => {
 
   test("a 0.0.7 wait, one of this branch and one of this version in one repository read together: an unrelated wait is added, and a loop through the old one is still refused", async () => {
     const { tend } = memory({ [keyOf(R1)]: waitingOn(2, {}), [keyOf(R2)]: waitingOn(3, { reason: "drawn" }), [keyOf(S1)]: current(9) })
-    const unrelated = await commitWaits(tend, R3, (repo) => blocksEdited(repo, R3, { kind: "add", block: { kind: "pr", pr: 9 } }, FERN))
-    const loop = await commitWaits(tend, R3, (repo) => blocksEdited(repo, R3, { kind: "add", block: { kind: "pr", pr: 1 } }, FERN))
+    const unrelated = await commitWaits(tend, R3, (repo) => blocksEdited(repo, R3, { kind: "add", block: { kind: "pr", pr: 9 } }, FERN, NO_FAR))
+    const loop = await commitWaits(tend, R3, (repo) => blocksEdited(repo, R3, { kind: "add", block: { kind: "pr", pr: 1 } }, FERN, NO_FAR))
     expect([unrelated.kind, loop.kind === "refused" ? loop.why : loop.kind]).toEqual(["committed", "o/r#3 cannot wait for o/r#1: o/r#1 waits for o/r#2, which waits for o/r#3, so that would close a loop"])
   })
 
   test("a 0.0.7 wait is lifted by its author and stays for another Tendy, saying who set it before Tend recorded why", async () => {
     const { tend } = memory({ [keyOf(R1)]: waitingOn(2, {}) })
-    const moss = await commitWaits(tend, R1, (repo) => blocksEdited(repo, R1, { kind: "remove", block: { kind: "pr", pr: 2 } }, { ...FERN, by: "tendy:t-moss" }))
-    const fern = await commitWaits(tend, R1, (repo) => blocksEdited(repo, R1, { kind: "remove", block: { kind: "pr", pr: 2 } }, FERN))
+    const moss = await commitWaits(tend, R1, (repo) => blocksEdited(repo, R1, { kind: "remove", block: { kind: "pr", pr: 2 } }, { ...FERN, by: "tendy:t-moss" }, NO_FAR))
+    const fern = await commitWaits(tend, R1, (repo) => blocksEdited(repo, R1, { kind: "remove", block: { kind: "pr", pr: 2 } }, FERN, NO_FAR))
     expect([moss.kind === "refused" ? moss.why : moss.kind, fern.kind]).toEqual(['only the person, whoever set it or the Tendy that started its setter removes "#2"; tendy:t-fern set it before Tend recorded why: keep it, or ask the person', "committed"])
   })
 })
@@ -74,7 +74,7 @@ describe("a 0.0.7 wait a train arrow also draws", () => {
 
   test("its author's pr.unblock lifts only the earlier reason: the arrow still holds it, and the answer says so", async () => {
     const { tend, values } = seeded()
-    const fern = await commitWaits(tend, R2, (repo) => blocksEdited(repo, R2, { kind: "remove", block: { kind: "pr", pr: 1 } }, FERN))
+    const fern = await commitWaits(tend, R2, (repo) => blocksEdited(repo, R2, { kind: "remove", block: { kind: "pr", pr: 1 } }, FERN, NO_FAR))
     expect([fern.kind === "committed" ? fern.value : fern.why, reasonsOf(values), edgesOf(values)]).toEqual([
       "o/r#2 still waits for #1: tendy:t-fern drew it on the merge train",
       [[{ kind: "train", by: "tendy:t-fern", at: 15, steps: [] }]],
@@ -90,7 +90,7 @@ describe("a 0.0.7 wait a train arrow also draws", () => {
 
   test("the person's pr.unblock lifts every reason, and with them the arrow", async () => {
     const { tend, values } = seeded()
-    const person = await commitWaits(tend, R2, (repo) => blocksEdited(repo, R2, { kind: "remove", block: { kind: "pr", pr: 1 } }, { ...FERN, by: "person", person: true }))
+    const person = await commitWaits(tend, R2, (repo) => blocksEdited(repo, R2, { kind: "remove", block: { kind: "pr", pr: 1 } }, { ...FERN, by: "person", person: true }, NO_FAR))
     expect([person.kind, reasonsOf(values), edgesOf(values)]).toEqual(["committed", [], []])
   })
 })
@@ -106,7 +106,7 @@ describe("a train kept with after arrows, by 0.0.7 or the version before this on
       "train:g": { members: [member(R1), member(R2), member(R3)], edges: [arrow(R1, R2, [STEP]), arrow(R1, R3, []), { ...arrow(R2, R3, []), kind: "stacked" }] } as unknown as Json,
     })
   const reasonsOf = (values: ReadonlyMap<string, Json>, pull: typeof R1): Json => ((values.get(keyOf(pull)) as { readonly blocked: { readonly blocks: readonly { readonly reasons: Json }[] } } | undefined)?.blocked.blocks.map((one) => one.reasons) ?? []) as Json
-  const unrelated = (tend: { readonly store: MemoryStore }) => commitWaits(tend, R3, (repo) => blocksEdited(repo, R3, { kind: "add", block: { kind: "pr", pr: 9 } }, FERN))
+  const unrelated = (tend: { readonly store: MemoryStore }) => commitWaits(tend, R3, (repo) => blocksEdited(repo, R3, { kind: "add", block: { kind: "pr", pr: 9 } }, FERN, NO_FAR))
 
   test("the first commit that writes puts the arrow's reason and steps on the wait it drew, drops an arrow whose wait is gone, and keeps the stacked arrow on the train", async () => {
     const { tend, values } = kept()
@@ -133,7 +133,7 @@ describe("a train kept with after arrows, by 0.0.7 or the version before this on
 
   test("an arrow into a record that does not read stays on the train as kept, and the record is left as it was", async () => {
     const { tend, values } = memory({ [keyOf(R2)]: { garbled: true }, "train:g": { members: [member(R1), member(R2)], edges: [arrow(R1, R2, [STEP])] } as unknown as Json })
-    const elsewhere = await commitWaits(tend, S1, (repo) => blocksEdited(repo, S1, { kind: "add", block: { kind: "pr", pr: 9 } }, FERN))
+    const elsewhere = await commitWaits(tend, S1, (repo) => blocksEdited(repo, S1, { kind: "add", block: { kind: "pr", pr: 9 } }, FERN, NO_FAR))
     expect([elsewhere.kind, values.get(keyOf(R2)), (values.get("train:g") as { readonly edges: Json }).edges]).toEqual(["committed", { garbled: true }, [arrow(R1, R2, [STEP])]] as never)
   })
 
@@ -144,7 +144,7 @@ describe("a train kept with after arrows, by 0.0.7 or the version before this on
     expect([looked.kind, JSON.stringify([...values]) === before]).toEqual(["refused", true])
     await unrelated(tend)
     const once = JSON.stringify([...values])
-    await commitWaits(tend, R3, (repo) => blocksEdited(repo, R3, { kind: "remove", block: { kind: "pr", pr: 9 } }, FERN))
+    await commitWaits(tend, R3, (repo) => blocksEdited(repo, R3, { kind: "remove", block: { kind: "pr", pr: 9 } }, FERN, NO_FAR))
     await unrelated(tend)
     expect(JSON.stringify([...values])).toBe(once)
   })
@@ -163,13 +163,13 @@ describe("taking A off the train and drawing A→B, committed in either order", 
   test("A taken off first: the arrow is refused inside its commit, and B keeps no train reason", async () => {
     const { tend, values } = seeded()
     const off = await commitWaits(tend, R1, (repo) => offIn(repo, "train:g", R1, FERN_SPEAKS))
-    const drawn = await commitWaits(tend, R2, (repo) => edgeIn(repo, "train:g", draw))
+    const drawn = await commitWaits(tend, R2, (repo) => edgeIn(repo, "train:g", draw, NO_FAR))
     expect([off.kind, drawn.kind === "refused" ? drawn.why : drawn.kind, stateOf(values)]).toEqual(["committed", "o/r#1 is not on this garden's train: add it with pr.trainAdd first", [[2], []]])
   })
 
   test("the arrow drawn first: taking A off removes the train reason it set on B with it", async () => {
     const { tend, values } = seeded()
-    const drawn = await commitWaits(tend, R2, (repo) => edgeIn(repo, "train:g", draw))
+    const drawn = await commitWaits(tend, R2, (repo) => edgeIn(repo, "train:g", draw, NO_FAR))
     const between = stateOf(values)
     const off = await commitWaits(tend, R1, (repo) => offIn(repo, "train:g", R1, FERN_SPEAKS))
     expect([drawn.kind, between, off.kind, stateOf(values)]).toEqual(["committed", [[1, 2], ["train"]], "committed", [[2], []]])
@@ -194,7 +194,7 @@ describe("what one commit reads at scale", () => {
 
   test("a new wait in a repository of 2,000 kept pull requests, beside 1,000 of another and 25 trains, scans the keys once and reads each train and each record of its repository once", async () => {
     const store = scaled()
-    const added = await commitWaits({ store }, pull("r", 1), (repo) => blocksEdited(repo, pull("r", 1), { kind: "add", block: { kind: "pr", pr: 3 } }, FERN))
+    const added = await commitWaits({ store }, pull("r", 1), (repo) => blocksEdited(repo, pull("r", 1), { kind: "add", block: { kind: "pr", pr: 3 } }, FERN, NO_FAR))
     expect([added.kind, store.reads(), store.commits()]).toEqual(["committed", { gets: PULLS + TRAINS, scans: 1 }, 1])
   })
 

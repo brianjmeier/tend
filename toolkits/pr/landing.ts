@@ -5,7 +5,8 @@ import { absentOr, keptFacts, queueEntry, shape, type MergeMethod, type PrFacts 
 import { commented, NAME, ownWords } from "../garden/voice"
 import { actingOf, adrConsent, handOfActing, UNDRAWN_WORDS } from "./acting"
 import { blockedRefusal, blocksView, byWords, changedNote, drawnOnly, judge, lifted, liftedMail, movedNote, openAt, parseBlock, pressedBlock, reasonWords, sameBlock, unmetOf, withoutLifted, withProof, withReason, type Doer, type Doers, type Judged, type Names, type Note, type Setting } from "./blocks"
-import { commitWaits, loopRefusal, recordOf, unedited, type Edited, type Repo, type Rewritten } from "./depends"
+import { commitWaits, loopRefusal, NO_FAR, recordOf, unedited, type Edited, type Far, type Repo, type Rewritten } from "./depends"
+import { farWaits } from "./far"
 import { draftBlocks, landBlocks } from "./gates"
 import { answeredWords, owedOf, WRITE_WORDS, type Done, type Owed, type Shown, type Write } from "./owed"
 import { madeSinceHead } from "./owes"
@@ -517,14 +518,14 @@ const removed = (pull: PrRef, record: PrRecord, target: Block, setting: Setting)
   return blocksWritten(pull, record, result.blocked, left === undefined ? null : stillWaitsWords(pull, left, setting.names))
 }
 
-export const blocksEdited = (repo: Repo, pull: PrRef, edit: BlockEdit, setting: Setting): Edited<string | null> | Refused => {
+export const blocksEdited = (repo: Repo, pull: PrRef, edit: BlockEdit, setting: Setting, far: Far): Edited<string | null> | Refused => {
   const read = recordOf(repo, pull)
   if (read.kind === "refused") return read
   const record = read.record
   const target = edit.block
   if (edit.kind === "remove") return removed(pull, record, target, setting)
   if (target.kind === "pr") {
-    const loop = loopRefusal(repo, { waits: pull, on: { ...pull, number: target.pr } }, [])
+    const loop = loopRefusal(repo, { waits: pull, on: { ...pull, number: target.pr } }, far)
     if (loop !== null) return invalid(loop)
   }
   return blocksWritten(pull, record, withReason(record.blocked ?? NOT_BLOCKED, target, { kind: "hand", by: setting.by, at: setting.at }), null)
@@ -544,7 +545,8 @@ export const moveBlocks = async (tend: Tend, ref: PrRef, edit: BlockEdit): Promi
   const by = actingHand(tend)
   if (by === null) return denied(UNDRAWN_WORDS)
   const setting = settingOf(tend, by)
-  const committed = await commitWaits(tend, ref, (repo) => blocksEdited(repo, ref, edit, setting))
+  const far = edit.kind === "add" && edit.block.kind === "pr" ? await farWaits(tend, ref) : NO_FAR
+  const committed = await commitWaits(tend, ref, (repo) => blocksEdited(repo, ref, edit, setting, far))
   if (committed.kind === "refused") return committed
   const settled = await settleMoved(tend, committed.moved[0]!, by, setting.at)
   const answer = settled.kind === "done" && committed.value !== null ? wrote({ ...settled.done, stillWaits: committed.value }) : settled
