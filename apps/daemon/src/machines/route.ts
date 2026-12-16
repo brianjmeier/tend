@@ -26,6 +26,7 @@ export type RouteOptions = {
   readonly readAfter: (machine: MachineId, signal: AbortSignal) => Promise<boolean>
   readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null
   readonly moving: (tendy: TendyId) => string | null
+  readonly copied: (name: ProcedureName, input: unknown) => Promise<Read<unknown> | null>
   readonly life: AbortSignal
 }
 
@@ -130,6 +131,11 @@ const kept = async (name: KeptName, id: string, input: unknown, as: Caller, mach
   return { kind: "waits", id, machine }
 }
 
+export const cutOff = (reached: Link | null): boolean => {
+  const state = reached?.state().kind
+  return state === "down" || state === "signed-out"
+}
+
 const waitsAlready = (machine: MachineId, options: RouteOptions): boolean => {
   const reached = options.link(machine)
   return reached !== null && (options.waits.holds(machine) || reached.state().kind !== "connected")
@@ -163,7 +169,10 @@ const routed = (handler: Handler, options: RouteOptions): Handler => ({
     const moving = movingWhy(handler.name, input, options)
     if (moving !== null) return refusedAs(handler.name, refusal("invalid", moving))
     if (PROCEDURES[handler.name].silent === "kept") return keptOrTried(handler, input, as, options.life, options)
-    const answer = await tried(handler, targetOf(handler.name, input, options), options.ids.mint(), input, as, signal, options)
+    const target = targetOf(handler.name, input, options)
+    const copied = target.kind === "away" && cutOff(options.link(target.machine)) ? await options.copied(handler.name, input) : null
+    if (copied !== null) return copied
+    const answer = await tried(handler, target, options.ids.mint(), input, as, signal, options)
     return answer.kind === "answered" ? answer.read : refusedAs(handler.name, answer.refusal)
   },
 })

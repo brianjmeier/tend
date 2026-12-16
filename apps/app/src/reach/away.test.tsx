@@ -34,7 +34,7 @@ const calling = (pressed: Pressed[]): Client["call"] =>
 
 function Away({ machines, machine, call }: { readonly machines: readonly MachineEntry[]; readonly machine: string; readonly call: Client["call"] }) {
   const away = useMachineAway(machines, machine)
-  return away === null ? null : <MachineAwayBanner away={away} name={machine} retry={retryOf(call, machines, machine, () => {})} signIn={null} />
+  return away === null ? null : <MachineAwayBanner away={away} name={machine} retry={retryOf(call, machines, machine, () => {})} signIn={null} moveHome={null} />
 }
 
 const mounted = (clock: ManualClock, machines: readonly MachineEntry[], pressed: Pressed[]) => {
@@ -167,7 +167,7 @@ describe("a machine whose sign-in has run out offers the sign-in in its banner",
     const view = render(
       <WordsContext.Provider value={words}>
         <TimersContext.Provider value={manualClock(START)}>
-          <MachineAwayBanner away="signIn" name="devbox" retry={() => void pressed.push({ procedure: "machines.press", input: { machine: "devbox", verb: "reconnect" } })} signIn={machineSignInCalls(signing(pressed), "devbox")} />
+          <MachineAwayBanner away="signIn" name="devbox" retry={() => void pressed.push({ procedure: "machines.press", input: { machine: "devbox", verb: "reconnect" } })} signIn={machineSignInCalls(signing(pressed), "devbox")} moveHome={null} />
         </TimersContext.Provider>
       </WordsContext.Provider>,
     )
@@ -188,5 +188,23 @@ describe("a machine whose sign-in has run out offers the sign-in in its banner",
       { procedure: "machines.signIn.complete", input: { machine: "devbox", key: "k-1", code: "code-from-the-page" } },
     ])
     expect([view.queryByLabelText("Code from the sign-in page"), view.queryByRole("button", { name: "Sign in" }), said(view)]).toEqual([null, null, ["status:Signed in. Reconnecting to devbox…Retry"]])
+  })
+})
+
+describe("Home's conversation while its machine is unreachable and a copy of Home is kept here", () => {
+  const banner = (away: "reconnecting" | "unreachable", moved: string[]) =>
+    render(<MachineAwayBanner away={away} name="devbox" retry={() => moved.push("retry")} signIn={null} moveHome={() => moved.push("move")} />)
+
+  test("says the chat is Home as this machine last kept it and that sends wait, and offers Move Home here beside Retry", () => {
+    const moved: string[] = []
+    const view = banner("unreachable", moved)
+    fireEvent.click(view.getByRole("button", { name: "Move Home here" }))
+    fireEvent.click(view.getByRole("button", { name: "Retry" }))
+    expect([said(view), moved]).toEqual([["alert:devbox is unreachable. This is Home as this machine last kept it, and what you send waits for devbox.RetryMove Home here"], ["move", "retry"]])
+  })
+
+  test("while it is still reconnecting it reads calm, with no Move Home here", () => {
+    const view = banner("reconnecting", [])
+    expect([said(view), view.queryByRole("button")]).toEqual([["status:Reconnecting to devbox. This chat may be behind."], null])
   })
 })

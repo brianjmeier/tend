@@ -1,7 +1,13 @@
-import { decodeWith, isRecord, json, list, SettingId, struct, TendyId, text, whole, type Json, type MachineEntry, type Unreached } from "../../../../packages/protocol/src/index"
+import { decodeWith, isRecord, json, list, SettingId, struct, TendyId, text, whole, type Json, type MachineEntry, type InputOf, type PageId, type PageRead, type ProcedureName, type Unreached } from "../../../../packages/protocol/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
-import type { Files } from "../../../../packages/world/src/index"
+import type { Clock, Files } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
+import { drawsKey, pagesInPart } from "../draws/index"
+import type { CopiedStand } from "../machines/live"
+import { answered } from "../serve/answers"
+import type { Read } from "../serve/index"
+import { DRAFT_FILE, readDraft } from "../turns/draft"
+import { transcript, WHOLES_BYTES, type Transcript } from "../turns/transcript"
 import { HOME_PART, type SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
 import { above, actsHome, sameStamp, type Stamp } from "./home-rule"
@@ -43,13 +49,70 @@ const walkedIn = async <T,>(files: Pick<Files, "kind" | "list">, folder: string,
   return (await Promise.all((await files.list(at)).map((path) => walkedIn(files, folder, path, each)))).flat()
 }
 
+export const climbs = (path: string): boolean => path.includes("\\") || path.split("/").some((segment) => segment === "" || segment === "." || segment === "..")
+
+const cleared = async (files: Pick<Files, "kind" | "list" | "remove">, at: string): Promise<void> => {
+  const kind = await files.kind(at)
+  if (kind.kind === "folder") for (const path of await files.list(at)) await cleared(files, path)
+  if (kind.kind !== "missing") await files.remove(at)
+}
+
+export const unpacked = async (files: Pick<Files, "kind" | "list" | "remove" | "createDirAll" | "writePrivate">, folder: string, sent: readonly SentFile[]): Promise<void> => {
+  await cleared(files, folder)
+  await files.createDirAll(folder)
+  for (const file of sent) {
+    const at = `${folder}/${file.path}`
+    await files.createDirAll(at.slice(0, at.lastIndexOf("/")))
+    await files.writePrivate(at, new Uint8Array(Buffer.from(file.bytes, "base64")))
+  }
+}
+
+const homeIn = (copy: Copy): TendyId | null => {
+  const named = decodeWith(TendyId, isRecord(copy.home.record) ? copy.home.record.id : null)
+  return named.kind === "decoded" ? named.value : null
+}
+
+const unsoundWhy = (copy: Copy): string | null => {
+  if (homeIn(copy) === null) return "the copy of Home names no Home"
+  const climbing = copy.home.files.find((file) => climbs(file.path))
+  return climbing === undefined ? null : `the conversation sent with Home names ${climbing.path}, which is not a path inside its folder`
+}
+
+type CopyRead = {
+  readonly home: TendyId
+  readonly revision: string
+  readonly transcript: Pick<Transcript, "page" | "whole">
+  readonly pages: ReadonlyMap<PageId, PageRead>
+  draft(): Promise<string>
+}
+
+type CopiedName = "tendies.transcript" | "tendies.above" | "tendies.whole" | "tendies.draft" | "boards.page"
+
+const COPIED: { readonly [N in CopiedName]: (input: InputOf<N>, copy: CopyRead) => Promise<Read<unknown>> } = {
+  "tendies.transcript": async (input, copy) => answered(await copy.transcript.page(input.at)),
+  "tendies.above": async () => answered({ kind: "none" }),
+  "tendies.draft": async (_input, copy) => answered(await copy.draft()),
+  "tendies.whole": async (input, copy) => {
+    const read = await copy.transcript.whole(input.row, input.part, input.from)
+    return read.kind === "read" ? answered(read.segment) : { kind: "refused", error: "invalid", why: read.why }
+  },
+  "boards.page": async (input, copy) => {
+    const held = copy.pages.get(input.page)
+    return held === undefined ? { kind: "refused", error: "unknown", why: `the copy of Home kept here shows no page "${input.page}"` } : answered(held)
+  },
+}
+
+const copiedOf = (name: ProcedureName): ((input: { readonly tendy: TendyId }, copy: CopyRead) => Promise<Read<unknown>>) | null =>
+  Object.hasOwn(COPIED, name) ? (COPIED[name as CopiedName] as (input: { readonly tendy: TendyId }, copy: CopyRead) => Promise<Read<unknown>>) : null
+
 export type HomeCopyOptions = {
   readonly machine: string
   readonly roster: Pick<Tendies, "homeMoving" | "homeHeld" | "homes" | "root">
   readonly entries: () => readonly RosterEntry[]
   readonly writer: Writer
   readonly asks: () => Pick<Asks, "keysOf"> | null
-  readonly files: Pick<Files, "list" | "kind" | "read" | "stamp" | "writeDurable" | "flushFolder" | "createDirAll">
+  readonly files: Files
+  readonly clock: Clock
   readonly conversations: string
   readonly state: string
   readonly secrets: () => readonly SecretGiven[]
@@ -60,6 +123,8 @@ export type HomeCopy = {
   payloadOf(at: Stamp): Promise<Sent | null>
   keep(input: Json): Promise<string>
   read(): Promise<Copy | null>
+  reads(name: ProcedureName, input: unknown): Promise<Read<unknown> | null>
+  stand(tendy: TendyId): Promise<CopiedStand | null>
   unreached(others: readonly MachineEntry[]): Unreached | null
   setAside(tendy: TendyId, by: Stamp): Promise<void>
   send(peers: readonly string[], ask: (peer: string, input: Json) => Promise<Json | null>): Promise<void>
@@ -105,24 +170,32 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
 
   const kept = `${options.state}/home-copy.json`
 
-  let holds = false
+  type Known = { readonly revision: string; readonly at: Stamp; readonly home: TendyId }
+
+  let known: Known | null = null
 
   const read = async (): Promise<Copy | null> => {
     if ((await files.kind(kept)).kind !== "file") return null
     const decoded = decodeWith(copyCodec, JSON.parse(new TextDecoder().decode(await files.read(kept))) as Json)
-    holds = decoded.kind === "decoded"
-    return decoded.kind === "decoded" ? decoded.value : null
+    const copy = decoded.kind === "decoded" && unsoundWhy(decoded.value) === null ? decoded.value : null
+    const home = copy === null ? null : homeIn(copy)
+    known = copy === null || home === null ? null : { revision: copy.revision, at: copy.home.at, home }
+    return copy
   }
 
   const keep = async (input: Json): Promise<string> => {
     const decoded = decodeWith(copyCodec, input)
     if (decoded.kind === "refused") throw new Error(`the copy of Home does not read: ${decoded.why}`)
     const copy = decoded.value
-    const was = await read()
-    if (was !== null && (was.revision === copy.revision || above(was.home.at, copy.home.at))) return was.revision
+    const unsound = unsoundWhy(copy)
+    const home = homeIn(copy)
+    if (unsound !== null || home === null) throw new Error(unsound ?? "the copy of Home names no Home")
+    if (known === null) await read()
+    const was = known
+    if (was !== null && (was.revision === copy.revision || above(was.at, copy.home.at))) return was.revision
     await files.writeDurable(kept, new TextEncoder().encode(JSON.stringify(copy)))
     await files.flushFolder(options.state)
-    holds = true
+    known = { revision: copy.revision, at: copy.home.at, home }
     return copy.revision
   }
 
@@ -157,6 +230,50 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     })
   }
 
+  const unpackedUnder = `${options.state}/home-copy`
+
+  let opened: { readonly revision: string; readonly read: Promise<CopyRead | null> } | null = null
+
+  const openedOf = async (revision: string, home: TendyId): Promise<CopyRead | null> => {
+    const copy = await read()
+    if (copy === null || copy.revision !== revision) return null
+    const folder = `${unpackedUnder}/${Bun.hash(revision).toString(36)}`
+    await unpacked(files, folder, copy.home.files)
+    if ((await files.kind(unpackedUnder)).kind === "folder") for (const other of await files.list(unpackedUnder)) if (other !== folder) await cleared(files, other)
+    const board = copy.home.parts.find((part) => part.key === drawsKey(home))
+    return {
+      home,
+      revision,
+      transcript: transcript(files, options.clock, `${folder}/rows.ndjson`, WHOLES_BYTES),
+      pages: board === undefined ? new Map() : pagesInPart(board.value),
+      draft: () => readDraft(files, `${folder}/${DRAFT_FILE}`),
+    }
+  }
+
+  const reader = async (): Promise<CopyRead | null> => {
+    if (known === null) return null
+    if (opened === null || opened.revision !== known.revision) {
+      const opening = { revision: known.revision, read: openedOf(known.revision, known.home) }
+      opened = opening
+      opening.read.catch(() => {
+        if (opened === opening) opened = null
+      })
+    }
+    return opened.read
+  }
+
+  const reads = async (name: ProcedureName, input: unknown): Promise<Read<unknown> | null> => {
+    const answering = copiedOf(name)
+    if (answering === null || !isRecord(input) || input.tendy !== known?.home) return null
+    const copy = await reader()
+    return copy === null ? null : answering(input as { readonly tendy: TendyId }, copy)
+  }
+
+  const stand = async (tendy: TendyId): Promise<CopiedStand | null> => {
+    const copy = tendy === known?.home ? await reader() : null
+    return copy === null ? null : { epoch: `copy-${copy.revision}`, page: await copy.transcript.page(null) }
+  }
+
   const unreached = (others: readonly MachineEntry[]): Unreached | null => {
     const listed = options.entries()
     const home = roster.root()
@@ -164,8 +281,8 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     const entry = others.find((one) => one.machine === on)
     if (entry?.kind !== "notConnected" || entry.reach.kind === "trying") return null
     const gardens = listed.filter((one) => one.parent === home).map((one) => ({ id: one.id, name: one.name, role: one.role, stands: one.machine === machine ? ("here" as const) : ("faint" as const) }))
-    return { on, gardens, movable: holds }
+    return { on, gardens, movable: known !== null }
   }
 
-  return { keysOf, payloadOf, keep, read, unreached, send, setAside }
+  return { keysOf, payloadOf, keep, read, reads, stand, unreached, send, setAside }
 }

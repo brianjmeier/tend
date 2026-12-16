@@ -68,6 +68,11 @@ const EMPTY: Part = { revision: 0, draws: [], pages: [] }
 
 export const drawsKey = (tendy: TendyId): PartKey => partKey(["draws", tendy])
 
+export const pagesInPart = (value: Json): ReadonlyMap<PageId, PageRead> => {
+  const read = decodeWith(partCodec, value)
+  return new Map(read.kind === "decoded" ? read.value.pages.map((one) => [one.page, { revision: one.revision, body: one.body }]) : [])
+}
+
 const heldAt = (doc: Doc, tendy: TendyId): Held => {
   const part = doc.part(drawsKey(tendy))
   if (part === null) return { kind: "kept", part: EMPTY }
