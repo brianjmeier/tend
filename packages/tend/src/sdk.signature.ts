@@ -157,11 +157,13 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["resultRefusal", 38],
   ["loopThrough", 44],
   ["loopWords", 44],
-  ["factKey", 48],
-  ["reasonWords", 48],
-  ["seenOnce", 48],
-  ["standingOf", 48],
-  ["standingWords", 48],
+  ["factKey", 47],
+  ["reasonWords", 47],
+  ["seenOnce", 47],
+  ["standingOf", 47],
+  ["standingWords", 47],
+  ["atRest", 48],
+  ["workWords", 48],
 ]
 
 export const GONE: readonly (readonly [name: string, since: number, goneAt: number])[] = [
@@ -359,7 +361,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["WordRead", 27, "3198b6b6699984e6"],
   ["Words", 23, "36217a1822c6850c"],
   ["WordsDeclaration", 42, "c82fcbac569edddd"],
-  ["WorkState", 34, "e1cae1e423e87922"],
+  ["WorkState", 48, "299e453fd6bc609a"],
   ["WorksIn", 23, "32b8ab3b84955a4b"],
   ["WorksInDeclaration", 23, "32b8ab3b84955a4b"],
   ["WorktreeHere", 23, "9d6743838dca4b0c"],
