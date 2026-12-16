@@ -25,7 +25,9 @@ const TENDS_UNNAMED = "belongs to Tend's own screens, so a garden's description 
 
 const TENDS = `${TENDS_UNNAMED} and it is left out`
 
-const tendsOwn = (problem: Problem): Problem => (problem.about === "part" && TENDS_OWN.some((part) => part.name === problem.part) ? { ...problem, message: TENDS } : problem)
+const TENDS_OWN_NAMES: ReadonlySet<string> = new Set(TENDS_OWN.map((part) => part.name))
+
+const tendsOwn = (problem: Problem): Problem => (problem.about === "part" && TENDS_OWN_NAMES.has(problem.part) ? { ...problem, message: TENDS } : problem)
 
 export const refusedAtWrite = (problem: Problem): Problem => (problem.message === TENDS ? { ...problem, message: TENDS_UNNAMED } : problem)
 
@@ -34,8 +36,6 @@ const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
 const isWord = (value: unknown): boolean => typeof value === "string" || typeof value === "number" || typeof value === "boolean"
 
 const shapeOf = (part: Part): Readonly<Record<string, z.ZodType>> => part.props.shape as Readonly<Record<string, z.ZodType>>
-
-const isAction = (part: Part, key: string): boolean => actionsOf(part).includes(key)
 
 const whatSaid = (said: Said): string => (said.kind === "call" ? `calls @${said.name}` : said.says)
 
@@ -56,19 +56,56 @@ const valueAt = (value: unknown, path: readonly PropertyKey[]): unknown => path.
 
 const saidByTheParser = (value: unknown, issue: z.core.$ZodIssue): boolean => issue.code === "invalid_type" && issue.path.length === 1 && valueAt(value, issue.path) !== undefined
 
-const plainKeys = (part: Part): readonly (readonly [string, z.ZodType])[] => Object.entries(shapeOf(part)).filter(([key]) => key !== "children" && !isAction(part, key))
+type PartMeta = {
+  readonly plainKeys: readonly (readonly [string, z.ZodType])[]
+  readonly actions: readonly string[]
+  readonly actionSet: ReadonlySet<string>
+  readonly hasObjectChecks: boolean
+}
 
-const keysWrong = (part: Part, props: Readonly<Record<string, unknown>>): readonly string[] =>
-  plainKeys(part).flatMap(([key, schema]) => {
+const PART_META = new WeakMap<Part, PartMeta>()
+
+const metaOf = (part: Part): PartMeta => {
+  const cached = PART_META.get(part)
+  if (cached !== undefined) return cached
+  const actions = actionsOf(part)
+  const actionSet = new Set(actions)
+  const plainKeys = Object.entries(shapeOf(part)).filter(([key]) => key !== "children" && !actionSet.has(key))
+  const def = (part.props as unknown as { readonly def?: { readonly checks?: readonly unknown[]; readonly catchall?: unknown } }).def
+  const hasObjectChecks = (def?.checks?.length ?? 0) > 0 || def?.catchall !== undefined
+  const meta: PartMeta = { plainKeys, actions, actionSet, hasObjectChecks }
+  PART_META.set(part, meta)
+  return meta
+}
+
+const keysWrong = (part: Part, props: Readonly<Record<string, unknown>>): readonly string[] => {
+  const { plainKeys } = metaOf(part)
+  let errors: string[] | null = null
+  for (let i = 0; i < plainKeys.length; i += 1) {
+    const [key, schema] = plainKeys[i]!
     const value = props[key]
-    if (!isPlain(value)) return partsDeepIn(value, [key]).map(([at, put]) => `"${at}" holds words, so the ${put} put in it leaves this ${part.name} out`)
-    const checked = schema.safeParse(value)
-    if (checked.success) return []
-    const issues = Array.isArray(value) ? checked.error.issues.filter((issue) => !saidByTheParser(value, issue)) : checked.error.issues
-    return issues.map((issue) => `"${[key, ...issue.path.map(String)].join("/")}": ${issue.message}`)
-  })
+    if (!isPlain(value)) {
+      const deep = partsDeepIn(value, [key])
+      if (deep.length > 0) {
+        if (errors === null) errors = []
+        for (const [at, put] of deep) errors.push(`"${at}" holds words, so the ${put} put in it leaves this ${part.name} out`)
+      }
+    } else {
+      const checked = schema.safeParse(value)
+      if (!checked.success) {
+        const issues = Array.isArray(value) ? checked.error.issues.filter((issue) => !saidByTheParser(value, issue)) : checked.error.issues
+        if (issues.length > 0) {
+          if (errors === null) errors = []
+          for (const issue of issues) errors.push(`"${[key, ...issue.path.map(String)].join("/")}": ${issue.message}`)
+        }
+      }
+    }
+  }
+  return errors ?? []
+}
 
 const disagreeing = (part: Part, props: Readonly<Record<string, unknown>>): readonly string[] => {
+  if (!metaOf(part).hasObjectChecks) return []
   const checked = part.props.safeParse(props)
   return checked.success ? [] : checked.error.issues.filter((issue) => issue.path.length === 0).map((issue) => issue.message)
 }
@@ -107,24 +144,35 @@ const leaves = (problem: Problem): Found => ({ problem, spoils: false })
 
 const spoils = (problem: Problem): Found => ({ problem, spoils: true })
 
-const foundIn = (part: Part, props: Readonly<Record<string, unknown>>, at: (message: string) => Problem): readonly Found[] => {
+const foundIn = (part: Part, props: Readonly<Record<string, unknown>>, at: (message: string) => Problem, out: Found[]): void => {
   const words = wordsWrong(part, props)
-  const named = (key: string): readonly string[] => (words.length === 0 ? wordless(part, props, key) : [])
-  return [
-    ...words.map((message) => leaves(at(message))),
-    ...Object.entries(props).flatMap(([key, value]) => (isAction(part, key) ? [...actionWrong(part, key, value), ...named(key)] : valueWrong(key, value))).map((message) => spoils(at(message))),
-    ...childrenWrong(part, props).map((message) => leaves(at(message))),
-  ]
+  for (const message of words) out.push({ ...leaves(at(message)), props })
+  const { actionSet } = metaOf(part)
+  for (const key in props) {
+    const value = props[key]
+    if (actionSet.has(key)) {
+      for (const message of actionWrong(part, key, value)) out.push({ ...spoils(at(message)), props })
+      if (words.length === 0) {
+        for (const message of wordless(part, props, key)) out.push({ ...spoils(at(message)), props })
+      }
+    } else {
+      for (const message of valueWrong(key, value)) out.push({ ...spoils(at(message)), props })
+    }
+  }
+  for (const message of childrenWrong(part, props)) out.push({ ...leaves(at(message)), props })
 }
 
-const walked = (value: unknown, statement: string): readonly Found[] => {
-  if (Array.isArray(value)) return value.flatMap((each) => walked(each, statement))
+const walkInto = (value: unknown, statement: string, out: Found[]): void => {
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) walkInto(value[i], statement, out)
+    return
+  }
   const placed = placedIn(value)
-  if (placed === null) return []
+  if (placed === null) return
   const here = placed.statement ?? statement
   const part = partNamed(placed.part)
-  const own = part === undefined ? [] : foundIn(part, placed.props, (message) => ({ about: "part", statement: here, part: placed.part, message }))
-  return [...own.map((one) => ({ ...one, props: placed.props })), ...Object.values(placed.props).flatMap((each) => walked(each, here))]
+  if (part !== undefined) foundIn(part, placed.props, (message) => ({ about: "part", statement: here, part: placed.part, message }), out)
+  for (const key in placed.props) walkInto(placed.props[key], here, out)
 }
 
 const sizeOf = (root: unknown): { readonly parts: number; readonly deepest: number } => {
@@ -170,16 +218,42 @@ export type Reading = { readonly problems: readonly Problem[]; readonly drawn: b
 
 const refused = (problem: Problem): readonly Found[] => [spoils(problem)]
 
-export const faultsIn = (text: string, by: Writer): readonly Found[] => {
-  const depth = depthOf(text)
-  if (depth > DEEPEST) return refused(whole(`nests brackets ${depth} deep; a description nests them at most ${DEEPEST} deep`))
-  const parsed = LANGUAGE_OF[by].parse(text)
-  if (parsed.statements > MOST_STATEMENTS) return refused(whole(`has ${parsed.statements} statements; a description holds at most ${MOST_STATEMENTS}`))
-  const size = sizeOf(parsed.root)
-  if (size.parts > MOST_PARTS) return refused(whole(`draws more than ${MOST_PARTS} parts; a description draws at most ${MOST_PARTS}`))
-  if (size.deepest > DEEPEST_PARTS) return refused(whole(`nests parts more than ${DEEPEST_PARTS} deep; a description nests them at most ${DEEPEST_PARTS} deep`))
-  return [...rootOf(parsed), ...parsed.problems.map(tendsOwn).map(leaves), ...statementsOf(parsed), ...walked(parsed.root, "root")]
+type Checked = { readonly found: readonly Found[]; readonly root: unknown }
+
+const CHECK_CACHE_LIMIT = 32
+
+const CHECK_CACHE: Readonly<Record<Writer, Map<string, Checked>>> = {
+  garden: new Map(),
+  tend: new Map(),
 }
+
+const computeCheckedText = (text: string, by: Writer): Checked => {
+  const depth = depthOf(text)
+  if (depth > DEEPEST) return { found: refused(whole(`nests brackets ${depth} deep; a description nests them at most ${DEEPEST} deep`)), root: null }
+  const parsed = LANGUAGE_OF[by].parse(text)
+  if (parsed.statements > MOST_STATEMENTS) return { found: refused(whole(`has ${parsed.statements} statements; a description holds at most ${MOST_STATEMENTS}`)), root: parsed.root }
+  const size = sizeOf(parsed.root)
+  if (size.parts > MOST_PARTS) return { found: refused(whole(`draws more than ${MOST_PARTS} parts; a description draws at most ${MOST_PARTS}`)), root: parsed.root }
+  if (size.deepest > DEEPEST_PARTS) return { found: refused(whole(`nests parts more than ${DEEPEST_PARTS} deep; a description nests them at most ${DEEPEST_PARTS} deep`)), root: parsed.root }
+  const found: Found[] = [...rootOf(parsed), ...parsed.problems.map(tendsOwn).map(leaves), ...statementsOf(parsed)]
+  walkInto(parsed.root, "root", found)
+  return { found, root: parsed.root }
+}
+
+export const checkedText = (text: string, by: Writer): Checked => {
+  const cache = CHECK_CACHE[by]
+  const cached = cache.get(text)
+  if (cached !== undefined) return cached
+  const result = computeCheckedText(text, by)
+  if (cache.size >= CHECK_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+  cache.set(text, result)
+  return result
+}
+
+export const faultsIn = (text: string, by: Writer): readonly Found[] => checkedText(text, by).found
 
 export const distinctProblems = (found: readonly Found[]): readonly Problem[] =>
   [...new Map(found.map((one) => [JSON.stringify(one.problem), one.problem])).values()]
@@ -197,19 +271,24 @@ export type Told = { readonly word: string; readonly sentence: string }
 
 type Verdict = Readonly<Record<string, Told>> | null
 
-const VERDICTS = new WeakMap<object, ReadonlyMap<string, Verdict>>()
+const VERDICTS = new WeakMap<object, Map<string, Verdict>>()
 
 export const toldIn = (part: Part, props: Readonly<Record<string, unknown>>): Verdict => {
-  const kept = VERDICTS.get(props)
-  if (kept?.has(part.name)) return kept.get(part.name)!
+  let kept = VERDICTS.get(props)
+  if (kept !== undefined && kept.has(part.name)) return kept.get(part.name)!
   const verdict = checkedIn(part, props)
-  VERDICTS.set(props, new Map([...(kept ?? []), [part.name, verdict]]))
+  if (kept === undefined) {
+    kept = new Map()
+    VERDICTS.set(props, kept)
+  }
+  kept.set(part.name, verdict)
   return verdict
 }
 
 const checkedIn = (part: Part, props: Readonly<Record<string, unknown>>): Verdict => {
   if (wordsWrong(part, props).length > 0) return null
-  const actions = actionsOf(part)
+  const { actions } = metaOf(part)
+  if (actions.length === 0) return EMPTY_TOLD
   const told = actions.flatMap((key) => {
     const word = wordOf(part, props, key)
     const sentence = doesIn(props[key])
@@ -217,6 +296,8 @@ const checkedIn = (part: Part, props: Readonly<Record<string, unknown>>): Verdic
   })
   return told.length === actions.length ? Object.fromEntries(told) : null
 }
+
+const EMPTY_TOLD: Readonly<Record<string, Told>> = {}
 
 export const drawable = (part: Part, props: Readonly<Record<string, unknown>>): boolean => toldIn(part, props) !== null
 

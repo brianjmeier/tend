@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { memo, type ReactNode } from "react"
 
 import { Plot } from "../../../../../../packages/kit/src/parts/plot/plot"
 import { standingOf, stateWordsOf } from "../../../../../../packages/view/src/fill"
@@ -100,7 +100,9 @@ function Face({ as, children }: { readonly as: GrownAs; readonly children: React
 
 export type NeedsAs = "lines" | "boxes"
 
-export function Grows({ grown, live, ties, as, needs, column }: { readonly grown: Grown; readonly live: Live; readonly ties: ReactNode; readonly as: GrownAs; readonly needs: NeedsAs; readonly column: string | null }) {
+type GrowsProps = { readonly grown: Grown; readonly live: Live; readonly ties: ReactNode; readonly as: GrownAs; readonly needs: NeedsAs; readonly column: string | null }
+
+export const Grows = memo(function Grows({ grown, live, ties, as, needs, column }: GrowsProps) {
   const mobile = usePhoneApp()
   const shown = grown.sleep.kind === "asleep" ? [] : grown.needs
   const more = shown.length - SHOWN_NEEDS
@@ -137,7 +139,7 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
       )}
     </Face>
   )
-}
+})
 
 export const DrawnPlot = drawn(Plot, ({ props, held }) => (
   <Reading find={(live) => grownOf(live, props.tendy)} missing={NO_GARDEN}>

@@ -30,7 +30,19 @@ export const tendyRefsOf = (tendies: readonly TendyRef[], act: Acts): TendyRefs 
   return { pattern, find: (word) => byWord.get(word) ?? null, open: (tendy) => void openGarden(act, tendy) }
 }
 
-export const useTendyRefs = (tendies: readonly TendyRef[], act: Acts): TendyRefs => useMemo(() => tendyRefsOf(tendies, act), [tendies, act])
+const tendyRefsKey = (tendies: readonly TendyRef[]): string => {
+  let key = ""
+  for (let i = 0; i < tendies.length; i += 1) {
+    const one = tendies[i]!
+    key += `${one.id}\u0000${one.name}\u0001`
+  }
+  return key
+}
+
+export const useTendyRefs = (tendies: readonly TendyRef[], act: Acts): TendyRefs => {
+  const key = tendyRefsKey(tendies)
+  return useMemo(() => tendyRefsOf(tendies, act), [key, act])
+}
 
 export type ChipStands = "in words" | "as the press"
 

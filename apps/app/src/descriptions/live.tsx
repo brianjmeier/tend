@@ -64,7 +64,38 @@ export function Reading<T>({ find, missing, children }: { readonly find: (live: 
   return found === null ? <Unread missing={missing} /> : children(found, live)
 }
 
-export const tendyIn = (data: Data, id: string): Tendy | null => data.tendies.find((tendy) => tendy.id === id) ?? null
+type LiveDataCache = {
+  readonly byId: ReadonlyMap<string, Tendy>
+  readonly children: ReadonlyMap<string, readonly Tendy[]>
+  readonly needsCache: Map<string, readonly Needed[]>
+  readonly callingRowsCache: Map<number, ReadonlySet<TendyId>>
+}
+
+const LIVE_DATA_CACHE = new WeakMap<Data, LiveDataCache>()
+const EMPTY_TENDY_LIST: readonly Tendy[] = []
+
+const liveCacheOf = (data: Data): LiveDataCache => {
+  const cached = LIVE_DATA_CACHE.get(data)
+  if (cached !== undefined) return cached
+  const byId = new Map<string, Tendy>()
+  const children = new Map<string, Tendy[]>()
+  for (const one of data.tendies) {
+    byId.set(one.id, one)
+    if (one.parent !== null) {
+      let list = children.get(one.parent)
+      if (list === undefined) {
+        list = []
+        children.set(one.parent, list)
+      }
+      list.push(one)
+    }
+  }
+  const entry: LiveDataCache = { byId, children, needsCache: new Map(), callingRowsCache: new Map() }
+  LIVE_DATA_CACHE.set(data, entry)
+  return entry
+}
+
+export const tendyIn = (data: Data, id: string): Tendy | null => liveCacheOf(data).byId.get(id) ?? null
 
 export const whoIn = (data: Data, id: string): AskWho | null => {
   const tendy = tendyIn(data, id)
@@ -79,7 +110,8 @@ export const askIn = ({ data, now }: Live, id: string): AskView | null => {
   return ask === undefined || asker === null ? null : askViewOf(data, asker, ask, now)
 }
 
-export const helpersOf = (data: Data, tendy: TendyId): readonly TendyId[] => data.tendies.filter((one) => one.parent === tendy && !isListed(one)).map((one) => one.id)
+export const helpersOf = (data: Data, tendy: TendyId): readonly TendyId[] =>
+  (liveCacheOf(data).children.get(tendy) ?? EMPTY_TENDY_LIST).filter((one) => !isListed(one)).map((one) => one.id)
 
 export const ownAskIn = (live: Live, id: string): AskView | null => {
   const ask = live.data.asks.find((one) => one.id === id)
@@ -87,7 +119,14 @@ export const ownAskIn = (live: Live, id: string): AskView | null => {
   return own ? askIn(live, id) : null
 }
 
-const under = (data: Data, id: TendyId): readonly TendyId[] => [id, ...data.tendies.filter((tendy) => tendy.parent === id).flatMap((tendy) => under(data, tendy.id))]
+const underTendies = (cache: LiveDataCache, id: TendyId, out: Tendy[]): void => {
+  const self = cache.byId.get(id)
+  if (self !== undefined) out.push(self)
+  const kids = cache.children.get(id)
+  if (kids !== undefined) {
+    for (let i = 0; i < kids.length; i += 1) underTendies(cache, kids[i]!.id, out)
+  }
+}
 
 export type Needed = { readonly key: string; readonly asker: string; readonly line: string; readonly alone: string; readonly on: "you" | "link"; readonly open: Act }
 
@@ -96,12 +135,18 @@ export const neededOfAsk = (ask: AskView): Needed => ({ key: ask.key, asker: ask
 const stepIn = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "tendy", tendy } })
 
 const needsSeenFrom = (live: Live, id: TendyId, from: TendyId): readonly Needed[] => {
-  const { data } = live
-  const inside = under(data, id).flatMap((one) => tendyIn(data, one) ?? []).filter((tendy) => callsReach(data, from, tendy.id))
+  const { data, now } = live
+  const cache = liveCacheOf(data)
+  const key = `${id}\u0000${from}\u0000${now}`
+  const cached = cache.needsCache.get(key)
+  if (cached !== undefined) return cached
+  const allUnder: Tendy[] = []
+  underTendies(cache, id, allUnder)
+  const inside = allUnder.filter((tendy) => callsReach(data, from, tendy.id))
   const called = inside.flatMap((tendy) => callsOf(data, tendy).map((call) => ({ tendy, call })))
   const asked = new Set(called.flatMap(({ call }) => (call.kind === "ask" ? [call.ask.id] : [])))
-  const asks = data.asks.filter((ask) => asked.has(ask.id)).flatMap((ask) => askIn(live, ask.id) ?? [])
-  const ownFirst = [...asks.filter((ask) => ask.raisedBy === "itself"), ...asks.filter((ask) => ask.raisedBy === "tend")]
+  const asks = asked.size === 0 ? [] : data.asks.filter((ask) => asked.has(ask.id)).flatMap((ask) => askIn(live, ask.id) ?? [])
+  const ownFirst = asks.length === 0 ? [] : [...asks.filter((ask) => ask.raisedBy === "itself"), ...asks.filter((ask) => ask.raisedBy === "tend")]
   const waits = called.flatMap(({ tendy, call }): readonly Needed[] => {
     if (call.kind === "refused") {
       const words = `${waitingWords(data, call.call)} was refused on ${call.call.machine}: ${call.why}`
@@ -112,13 +157,15 @@ const needsSeenFrom = (live: Live, id: TendyId, from: TendyId): readonly Needed[
     return [{ key: `${call.kind}-${tendy.id}`, asker: tendy.id, line: `${nameIn(data, tendy.id)}: ${words}`, alone: words, on: "you", open: stepIn(tendy.id) }]
   })
   const held = new Set<string>(inside.map((tendy) => tendy.id))
-  const links = data.waiting.flatMap((call): readonly Needed[] => {
+  const links = data.waiting.length === 0 ? [] : data.waiting.flatMap((call): readonly Needed[] => {
     const tendy = isWaiting(call) ? tendyOfCall(data, call) : null
     if (tendy === null || !held.has(tendy)) return []
     const words = waitsWords(waitingWords(data, call), call.machine)
     return [{ key: call.id, asker: tendy, line: words, alone: words, on: "link", open: stepIn(tendy) }]
   })
-  return [...ownFirst.map(neededOfAsk), ...waits, ...links]
+  const result: readonly Needed[] = ownFirst.length === 0 && waits.length === 0 && links.length === 0 ? [] : [...ownFirst.map(neededOfAsk), ...waits, ...links]
+  cache.needsCache.set(key, result)
+  return result
 }
 
 export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => needsSeenFrom(live, id, live.here)
@@ -131,7 +178,14 @@ export const waitersIn = (live: Live): readonly TendyId[] => {
   return [...new Set(needsSeenFrom(live, home.id, home.id).flatMap((need) => (need.on === "you" ? [TendyId.spelled(need.asker)] : [])))]
 }
 
-export const callingRows = (live: Live): ReadonlySet<TendyId> => new Set(waitersIn(live).map((id) => listedAt(live.data, id)))
+export const callingRows = (live: Live): ReadonlySet<TendyId> => {
+  const cache = liveCacheOf(live.data)
+  const cached = cache.callingRowsCache.get(live.now)
+  if (cached !== undefined) return cached
+  const result = new Set(waitersIn(live).map((id) => listedAt(live.data, id)))
+  cache.callingRowsCache.set(live.now, result)
+  return result
+}
 
 export function GardensInWords({ children }: { readonly children: ReactNode }) {
   const live = useLive()

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
 import { decodedOr, decodeWith, droppedSince, letter, list, sameCard, shownRegions, struct, text, type CardAbout, type CommentAbout, type Letter, type TendyId, type ThreadId, type WaitingCall } from "../../../../packages/protocol/src/index"
@@ -140,79 +140,81 @@ export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Plac
     if (data !== null) setBook((was) => standing(was, data, ids.mint))
   }, [data])
   useEffect(() => writeKept(place, keptOf(book)), [place, book])
-  const deliver = (tendy: TendyId, key: string, drafts: readonly Draft[]): void => {
-    if (drafts.length === 0) return
-    const going = drafts.map((draft) => draft.id)
-    setBook((was) => ({ ...was, sends: new Map(was.sends).set(key, { kind: "going", tendy, going }) }))
-    void call("comments.send", { letter: letterOf(tendy, drafts), key }).then((called) => {
-      const outcome = outcomeOf(called)
-      setBook((was) => {
-        if (outcome.kind === "waits") return { ...was, sends: new Map(was.sends).set(key, { kind: "waits", tendy, going, machine: outcome.machine }) }
-        if (outcome.kind === "refused") return { ...was, sends: new Map(was.sends).set(key, { kind: "refused", tendy, going, why: outcome.why }) }
-        return sent(was, key)
+  return useMemo<Drafting>(() => {
+    const deliver = (tendy: TendyId, key: string, drafts: readonly Draft[]): void => {
+      if (drafts.length === 0) return
+      const going = drafts.map((draft) => draft.id)
+      setBook((was) => ({ ...was, sends: new Map(was.sends).set(key, { kind: "going", tendy, going }) }))
+      void call("comments.send", { letter: letterOf(tendy, drafts), key }).then((called) => {
+        const outcome = outcomeOf(called)
+        setBook((was) => {
+          if (outcome.kind === "waits") return { ...was, sends: new Map(was.sends).set(key, { kind: "waits", tendy, going, machine: outcome.machine }) }
+          if (outcome.kind === "refused") return { ...was, sends: new Map(was.sends).set(key, { kind: "refused", tendy, going, why: outcome.why }) }
+          return sent(was, key)
+        })
       })
-    })
-  }
-  const free = (): readonly Draft[] => {
-    const held = heldIn(latest.current)
-    return latest.current.drafts.filter((draft) => !held.has(draft.id))
-  }
-  return {
-    book,
-    replies,
-    reply: (thread, ask) => {
-      const spot = replySpot(thread)
-      const draft = latest.current.unsent.get(spot)
-      if (pending.current.has(thread) || draft === undefined || draft.words.trim() === "") return
-      pending.current.add(thread)
-      setReplies((was) => new Map(was).set(thread, { kind: "going" }))
-      void ask({ kind: "replyComment", thread, body: draft.words }).then((answer) => {
-        pending.current.delete(thread)
-        if (answer.kind === "refused") {
-          setReplies((was) => new Map(was).set(thread, { ...answer, body: draft.words }))
-          return
-        }
-        setReplies((was) => without(was, thread))
-        setBook((was) => was.unsent.get(spot) === draft ? { ...was, unsent: without(was.unsent, spot) } : was)
-      })
-    },
-    add: (tendy, about, body) => {
-      const id = ids.mint()
-      setBook((was) => ({ ...was, drafts: [...was.drafts, { id, tendy, about, body }] }))
-    },
-    reword: (id, body) => setBook((was) => ({ ...was, drafts: was.drafts.map((draft) => (draft.id === id ? { ...draft, body } : draft)) })),
-    remove: (id) =>
-      setBook((was) => {
-        const drafts = was.drafts.filter((draft) => draft.id !== id)
-        const settled = [...was.sends].filter(([, sending]) => sending.kind !== "refused" || drafts.some((draft) => sending.going.includes(draft.id)))
-        return { ...was, drafts, sends: new Map(settled) }
-      }),
-    keepUnsent: (spot, unsent) => setBook((was) => ({ ...was, unsent: unsent.words === "" ? without(was.unsent, spot) : new Map(was.unsent).set(spot, unsent) })),
-    keepAsDraft: (spot) => {
-      const typed = latest.current.unsent.get(spot)
-      if (typed === undefined || typed.words.trim() === "") return
-      const id = ids.mint()
-      setBook((was) => (was.unsent.has(spot) ? { ...was, drafts: [...was.drafts, { id, tendy: typed.tendy, about: typed.about, body: typed.words }], unsent: without(was.unsent, spot) } : was))
-    },
-    send: (tendy) => deliver(tendy, ids.mint(), free().filter((draft) => draft.tendy === tendy)),
-    sendDraft: (id) => {
-      const draft = free().find((one) => one.id === id)
-      if (draft !== undefined) deliver(draft.tendy, ids.mint(), [draft])
-    },
-    sendThese: (chosen) => {
-      const these = free().filter((draft) => chosen.includes(draft.id))
-      new Set(these.map((draft) => draft.tendy)).forEach((tendy) => deliver(tendy, ids.mint(), these.filter((draft) => draft.tendy === tendy)))
-    },
-    sendOn: (card) => {
-      const typed = [...latest.current.unsent].filter(([spot, one]) => !isReply(spot) && sameCard(one.about, card))
-      const made = typed.map(([, one]): Draft => ({ id: ids.mint(), tendy: one.tendy, about: one.about, body: one.words }))
-      const on = [...free().filter((draft) => sameCard(draft.about, card)), ...made]
-      setBook((was) => ({ ...was, drafts: [...was.drafts, ...made], unsent: new Map([...was.unsent].filter(([spot]) => !typed.some(([held]) => held === spot))) }))
-      new Set(on.map((draft) => draft.tendy)).forEach((tendy) => deliver(tendy, ids.mint(), on.filter((draft) => draft.tendy === tendy)))
-    },
-    retry: (key) => {
-      const sending = latest.current.sends.get(key)
-      if (sending !== undefined) deliver(sending.tendy, key, latest.current.drafts.filter((draft) => sending.going.includes(draft.id)))
-    },
-  }
+    }
+    const free = (): readonly Draft[] => {
+      const held = heldIn(latest.current)
+      return latest.current.drafts.filter((draft) => !held.has(draft.id))
+    }
+    return {
+      book,
+      replies,
+      reply: (thread, ask) => {
+        const spot = replySpot(thread)
+        const draft = latest.current.unsent.get(spot)
+        if (pending.current.has(thread) || draft === undefined || draft.words.trim() === "") return
+        pending.current.add(thread)
+        setReplies((was) => new Map(was).set(thread, { kind: "going" }))
+        void ask({ kind: "replyComment", thread, body: draft.words }).then((answer) => {
+          pending.current.delete(thread)
+          if (answer.kind === "refused") {
+            setReplies((was) => new Map(was).set(thread, { ...answer, body: draft.words }))
+            return
+          }
+          setReplies((was) => without(was, thread))
+          setBook((was) => (was.unsent.get(spot) === draft ? { ...was, unsent: without(was.unsent, spot) } : was))
+        })
+      },
+      add: (tendy, about, body) => {
+        const id = ids.mint()
+        setBook((was) => ({ ...was, drafts: [...was.drafts, { id, tendy, about, body }] }))
+      },
+      reword: (id, body) => setBook((was) => ({ ...was, drafts: was.drafts.map((draft) => (draft.id === id ? { ...draft, body } : draft)) })),
+      remove: (id) =>
+        setBook((was) => {
+          const drafts = was.drafts.filter((draft) => draft.id !== id)
+          const settled = [...was.sends].filter(([, sending]) => sending.kind !== "refused" || drafts.some((draft) => sending.going.includes(draft.id)))
+          return { ...was, drafts, sends: new Map(settled) }
+        }),
+      keepUnsent: (spot, unsent) => setBook((was) => ({ ...was, unsent: unsent.words === "" ? without(was.unsent, spot) : new Map(was.unsent).set(spot, unsent) })),
+      keepAsDraft: (spot) => {
+        const typed = latest.current.unsent.get(spot)
+        if (typed === undefined || typed.words.trim() === "") return
+        const id = ids.mint()
+        setBook((was) => (was.unsent.has(spot) ? { ...was, drafts: [...was.drafts, { id, tendy: typed.tendy, about: typed.about, body: typed.words }], unsent: without(was.unsent, spot) } : was))
+      },
+      send: (tendy) => deliver(tendy, ids.mint(), free().filter((draft) => draft.tendy === tendy)),
+      sendDraft: (id) => {
+        const draft = free().find((one) => one.id === id)
+        if (draft !== undefined) deliver(draft.tendy, ids.mint(), [draft])
+      },
+      sendThese: (chosen) => {
+        const these = free().filter((draft) => chosen.includes(draft.id))
+        new Set(these.map((draft) => draft.tendy)).forEach((tendy) => deliver(tendy, ids.mint(), these.filter((draft) => draft.tendy === tendy)))
+      },
+      sendOn: (card) => {
+        const typed = [...latest.current.unsent].filter(([spot, one]) => !isReply(spot) && sameCard(one.about, card))
+        const made = typed.map(([, one]): Draft => ({ id: ids.mint(), tendy: one.tendy, about: one.about, body: one.words }))
+        const on = [...free().filter((draft) => sameCard(draft.about, card)), ...made]
+        setBook((was) => ({ ...was, drafts: [...was.drafts, ...made], unsent: new Map([...was.unsent].filter(([spot]) => !typed.some(([held]) => held === spot))) }))
+        new Set(on.map((draft) => draft.tendy)).forEach((tendy) => deliver(tendy, ids.mint(), on.filter((draft) => draft.tendy === tendy)))
+      },
+      retry: (key) => {
+        const sending = latest.current.sends.get(key)
+        if (sending !== undefined) deliver(sending.tendy, key, latest.current.drafts.filter((draft) => sending.going.includes(draft.id)))
+      },
+    }
+  }, [book, replies, call, ids])
 }

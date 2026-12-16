@@ -199,7 +199,16 @@ const regionOffered = (region: BoardRegion, offered: Offered): readonly BoardReg
   return view === null ? [] : [{ ...region, view }]
 }
 
-export const boardOffered = (board: Board, offered: Offered): Board => ({ ...board, regions: board.regions.flatMap((region) => regionOffered(region, offered)) })
+const FILTERED_BOARDS = new WeakMap<Board, Board>()
+
+export const boardOffered = (board: Board, offered: Offered): Board => {
+  if (offered.pressBoards) return board
+  const cached = FILTERED_BOARDS.get(board)
+  if (cached !== undefined) return cached
+  const filtered: Board = { ...board, regions: board.regions.flatMap((region) => regionOffered(region, offered)) }
+  FILTERED_BOARDS.set(board, filtered)
+  return filtered
+}
 
 export const DONE_ON_THE_COMPUTER = "This is done on the computer."
 

@@ -43,7 +43,7 @@ const root = resolve(import.meta.dir, "../../../..")
 const built = await Bun.build({
   entrypoints: [resolve(import.meta.dir, "framing.ts")],
   outdir: resolve(root, ".cache/seal"),
-  naming: "framing.js",
+  naming: "[name].[ext]",
   format: "iife",
   target: "browser",
   define: { "process.env.NODE_ENV": '"production"', "process.env": '{"NODE_ENV":"production"}', "import.meta.url": '"https://seal.invalid/"' },

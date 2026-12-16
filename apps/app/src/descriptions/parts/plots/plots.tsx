@@ -17,6 +17,8 @@ const WORDS = { show: "Show gardens as", cards: "Cards", rows: "Rows", none: "No
 
 const GLYPHS: Readonly<Record<As, IconName>> = { cards: "grid", rows: "list" }
 
+const PLOT_OPTIONS = PLOTS_AS.map((value) => ({ value, label: WORDS[value], touchIcon: GLYPHS[value] }))
+
 export const growingIn = (live: Live, garden: string): readonly Tendy[] => live.data.tendies.filter((tendy) => tendy.parent === garden && isListed(tendy))
 
 function Planted({ name, starts, live }: { readonly name: string; readonly starts: As; readonly live: Live }) {
@@ -38,7 +40,7 @@ function Roster({ name, starts, live, grown }: { readonly name: string; readonly
             {grown.length}
           </span>
         </div>
-        {grown.length > 0 ? <Segmented label={WORDS.show} value={as} options={PLOTS_AS.map((value) => ({ value, label: WORDS[value], touchIcon: GLYPHS[value] }))} onChange={setAs} /> : null}
+        {grown.length > 0 ? <Segmented label={WORDS.show} value={as} options={PLOT_OPTIONS} onChange={setAs} /> : null}
       </div>
       {grown.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-card p-4">

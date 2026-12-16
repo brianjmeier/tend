@@ -593,3 +593,34 @@ test("Grows in offers no Backyard and no garden asleep in one, and a garden snoo
   await act(async () => openMenu(within(tree(view).getByRole("treeitem", { name: /^Maple/ })).getByRole("button", { name: /^More: / })))
   expect(view.getAllByRole("menuitem").map((one) => one.textContent).filter((one) => /^(Grows in|Move)/.test(one ?? ""))).toEqual([])
 })
+
+const growsInOfLinden = async (view: View) => {
+  const linden = tree(view).getByRole("treeitem", { name: /^Linden/ })
+  await act(async () => openMenu(within(linden).getByRole("button", { name: /^More: / })))
+  await act(async () => fireEvent.click(view.getByRole("menuitem", { name: /^Grows in/ })))
+  return within(view.getByRole("dialog", { name: "Move Linden into…" })).getAllByRole("option").map((one) => [one.textContent, one.style.paddingLeft])
+}
+
+test("a garden renamed while another row holds the tree's stop is named so in that row's Grows in", async () => {
+  const data = fixture()
+  const { view, movedTo } = drawnLive(GARDENS, data)
+  fireEvent.focus(tree(view).getByRole("treeitem", { name: /^Linden/ }))
+  movedTo({ ...data, tendies: data.tendies.map((one) => (one.id === at("t-fern") ? { ...one, name: "Bracken" } : one)) }, FIXTURE_NOW)
+  expect((await growsInOfLinden(view)).at(-1)).toEqual(["Bracken", "28px"])
+})
+
+test("a garden moved deeper while another row holds the tree's stop stands at its new depth in that row's Grows in", async () => {
+  const data = fixture()
+  const { view, movedTo } = drawnLive(GARDENS, data)
+  fireEvent.focus(tree(view).getByRole("treeitem", { name: /^Linden/ }))
+  movedTo({ ...data, tendies: data.tendies.map((one) => (one.id === at("t-fern") ? { ...one, parent: at("t-moss") } : one)) }, FIXTURE_NOW)
+  expect(await growsInOfLinden(view)).toEqual([
+    ["Home", "12px"],
+    ["Moss", "28px"],
+    ["Rowan", "44px"],
+    ["Maple", "60px"],
+    ["Willow", "44px"],
+    ["Fern", "44px"],
+    ["Thistle", "44px"],
+  ])
+})

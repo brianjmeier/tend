@@ -71,7 +71,25 @@ export default defineConfig(({ command }) => {
     publicDir: `${root}public`,
     plugins: [pageOnly(daemon), noOpenUiTelemetry, tailwindcss(), react()],
     resolve: { alias: { "@openuidev/devtools": `${root}src/descriptions/no-devtools.ts` } },
-    build: { outDir: `${repository}${BUILT_PAGE}`, emptyOutDir: true },
+    build: {
+      outDir: `${repository}${BUILT_PAGE}`,
+      emptyOutDir: true,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: "vendor-react", test: /node_modules\/(react|react-dom|scheduler|use-sync-external-store)\// },
+              { name: "vendor-base-ui", test: /node_modules\/(@base-ui|@floating-ui)\// },
+              { name: "vendor-zod", test: /node_modules\/zod\// },
+              { name: "vendor-openui", test: /node_modules\/@openuidev\// },
+              { name: "vendor-icons", test: /node_modules\/lucide-react\// },
+              { name: "vendor-graph", test: /node_modules\/(@dagrejs|d3-shape|d3-path)\// },
+              { name: "vendor-tauri", test: /node_modules\/@tauri-apps\// },
+            ],
+          },
+        },
+      },
+    },
     server: {
       host: "127.0.0.1",
       port: PORT,

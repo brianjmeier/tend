@@ -72,7 +72,7 @@ const ready = () => waitFor(() => document.querySelector(`[data-region="gardens"
 
 const showsTheKit = async () => {
   const panel = await body().findByRole("tabpanel", { name: "The kit" })
-  expect(within(panel).getByRole("heading", { level: 1, name: "The kit" })).toBeDefined()
+  expect(await within(panel).findByRole("heading", { level: 1, name: "The kit" })).toBeDefined()
   expect(within(panel).getByRole("region", { name: "Board" })).toBeDefined()
 }
 
