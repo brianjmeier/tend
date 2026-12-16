@@ -78,6 +78,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
   let farHeard = true
   let farLate = false
   let runReads = 0
+  const lookups: (string | undefined)[] = []
   let machinesRead: Json = []
   const SPENT_ERRORS = Array.from({ length: 30 }, (_, at) => ({ status: 400 + at, words: `budget ${at} exceeded` }))
   const listedOf = (id: string, label: string, control: Control, value: Json, heading: string, chosen: boolean, from: From): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label, control, value }, heading, chosen, from, above: { kind: "default" }, aboveValue: null, default: null, items: null, critical: null })
@@ -95,7 +96,10 @@ describe("a Tendy's set with a setting the question says as code or not in words
         declared: (id: SettingId) => DECLARED.find((one) => one.id === id) ?? null,
         own: (_garden: TendyId, id: SettingId) => kept.get(id) ?? null,
         read: (_garden: TendyId, id: SettingId) => { const chosen = kept.get(id); return chosen === undefined ? null : { chosen, default: [] } },
-        listed: (garden: TendyId) => (garden === HOME ? [SPENT, LIMITS] : garden === FERN ? [listedOf("agents.sound", "Sound", { kind: "toggle" }, false, "Agents", false, farHeard ? { kind: "default" } : { kind: "unheard", at: FERN })] : []),
+        listed: (garden: TendyId, find?: string) => {
+          lookups.push(find)
+          return garden === HOME ? [SPENT, LIMITS] : garden === FERN ? [listedOf("agents.sound", "Sound", { kind: "toggle" }, false, "Agents", false, farHeard ? { kind: "default" } : { kind: "unheard", at: FERN })] : []
+        },
         one: () => null,
         listedHere: () => [listedOf("code.own", "Your folder of toolkits/ and roles/", { kind: "folder" }, kept.get("code.own") ?? "", "Tend", true, { kind: "machine" })],
         refusal: () => null,
@@ -149,9 +153,11 @@ describe("a Tendy's set with a setting the question says as code or not in words
 
   test("an exact garden setting does not wait for machine and program discovery", async () => {
     const before = runReads
+    lookups.length = 0
     const read = await changingOf(new Map()).read(tendy, { garden: HOME, find: "hours.limits" })
     expect(read).toMatchObject({ kind: "done", done: { settings: [{ id: "hours.limits", now: 0 }] } })
     expect(runReads).toBe(before)
+    expect(lookups).toEqual(["hours.limits"])
   })
 
   test("a machine is found by its name and what its programs, models and accounts are called, never by the words its answer is written in", async () => {
