@@ -158,6 +158,7 @@ jobs:
 
   phone-android:
     needs: android
+    if: ${{ !cancelled() && needs.android.result == 'success' }}
     runs-on: ubuntu-24.04
     outputs:
       artifact: ${{ steps.signed.outputs.artifact-id }}
