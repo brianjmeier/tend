@@ -388,11 +388,23 @@ describe("garden.peers", () => {
     const answer = await builder.call("garden.peers", {})
     expect(answer).toEqual(
       done("peers", [
-        { id: tendyOf(builder), name: "sprout 1", role: "builder", parent: g.home, state: { kind: "idle" }, result: null },
-        { id: other, name: "sprout 2", role: "bare", parent: g.home, state: { kind: "idle" }, result: null },
-        { id: "t-below", name: "below", role: "bare", parent: tendyOf(builder), state: { kind: "idle" }, result: null },
+        { id: tendyOf(builder), name: "sprout 1", role: "builder", parent: g.home, state: { kind: "idle" }, status: "idle", result: null },
+        { id: other, name: "sprout 2", role: "bare", parent: g.home, state: { kind: "idle" }, status: "idle", result: null },
+        { id: "t-below", name: "below", role: "bare", parent: tendyOf(builder), state: { kind: "idle" }, status: "idle", result: null },
       ]),
     )
+  })
+
+  test("each peer's status is the sentence its row on the board shows, from the same state: a wait, a stall and a question", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const home = g.roster.roster().entries[0]!
+    g.roster.put({ ...home, id: "t-waits" as TendyId, name: "Fern", role: "bare" as RoleId, parent: tendyOf(builder), state: { kind: "waits", forStep: "Sorrel" } })
+    g.roster.put({ ...home, id: "t-missed" as TendyId, name: "Sorrel", role: "bare" as RoleId, parent: tendyOf(builder), state: { kind: "missed", owedTo: "sprout 1" } })
+    g.roster.put({ ...home, id: "t-asks" as TendyId, name: "Reed", role: "bare" as RoleId, parent: tendyOf(builder), state: { kind: "waitingOnYou", ask: "ask-1" as never, since: "2026-12-14T09:00:00.000Z" as never } })
+    const answer = await builder.call("garden.peers", {})
+    const listed = answer.kind === "done" ? (answer.done.peers as readonly { readonly id: string; readonly status: string }[]) : []
+    expect(["t-waits", "t-missed", "t-asks"].map((id) => listed.find((one) => one.id === id)?.status)).toEqual(["waits for Sorrel", "Stalled · No result for sprout 1 after a reminder", "needs you"])
   })
 
   test("a garden sleeping in the Backyard is listed with the garden it grew in as its parent, never the Backyard", async () => {

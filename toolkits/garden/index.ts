@@ -1,4 +1,4 @@
-import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, startableLines, tendiesNamed, tendyAbove, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, startableLines, tendiesNamed, tendyAbove, workWords, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { source } from "./source"
 import { TOPICS } from "./topics"
@@ -192,13 +192,13 @@ export default defineToolkit({
       call: async (tend, input) => tend.resultOf(input.of),
     },
     peers: {
-      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state and result, the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.",
+      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state, status and result. status is the sentence its row on the board shows, such as waits for Fern or Stalled with what it owes; result is the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.",
       input: {},
       onlyReads: true,
       call: async (tend) =>
         done(
           "peers",
-          inReach(tend.roster(), { kind: "tendy", tendy: actsFor(tend.caller) }).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: tendyAbove(entry), state: entry.state as Json, result: entry.result })),
+          inReach(tend.roster(), { kind: "tendy", tendy: actsFor(tend.caller) }).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: tendyAbove(entry), state: entry.state as Json, status: workWords(entry.state), result: entry.result })),
         ),
     },
     end: {
