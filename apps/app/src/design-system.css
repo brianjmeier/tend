@@ -40,6 +40,9 @@
   --turn-scale: 0.5;
   --ease-breeze: cubic-bezier(0.37, 0, 0.63, 1);
   --duration-lift: 320ms;
+  --duration-rise: 340ms;
+  --duration-rappel: 900ms;
+  --duration-reel: 280ms;
   --duration-wake: 1200ms;
   --delay-wake: 1000ms;
   --duration-rest: 600ms;
@@ -418,6 +421,8 @@
   --color-accent-wash: #def3e8;
   --color-accent-text: #125b43;
   --color-green: #3d7653;
+  --color-vine: #4d7a3a;
+  --color-leaf: #5f9a43;
   --color-amber: #8f641e;
   --color-red: #a64743;
   --color-red-wash: #f6e8e6;
@@ -688,6 +693,8 @@
   --color-accent-wash: #1e4132;
   --color-accent-text: #96e6c4;
   --color-green: #9fcaa5;
+  --color-vine: #7fb069;
+  --color-leaf: #9bd07a;
   --color-amber: #d9bf86;
   --color-red: #eaa9a5;
   --color-red-wash: #3a2324;
@@ -891,6 +898,9 @@
       --duration-sheet: 0ms;
       --duration-theme: 0ms;
       --duration-lift: 0ms;
+      --duration-rise: 0ms;
+      --duration-rappel: 0ms;
+      --duration-reel: 0ms;
       --press-scale: 1;
       --pop-scale: 1;
       --sheet-from: 0px;
@@ -902,6 +912,15 @@
   ::view-transition-new(root) {
     animation-duration: var(--duration-theme);
     animation-timing-function: var(--ease-out);
+  }
+  ::view-transition-group(new-brief),
+  ::view-transition-old(new-brief),
+  ::view-transition-new(new-brief),
+  ::view-transition-group(new-peek),
+  ::view-transition-old(new-peek),
+  ::view-transition-new(new-peek) {
+    animation-duration: var(--duration-rise);
+    animation-timing-function: var(--ease-drawer);
   }
   [data-comment-wash] {
     @apply rounded-press bg-selection;

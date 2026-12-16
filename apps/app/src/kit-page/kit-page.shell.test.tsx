@@ -48,7 +48,7 @@ const mountedOn = (opening: Opening) =>
       opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-      leaves={{ random: () => 0, still: () => false }}
+      leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
       scroll={fakeScroll()}

@@ -56,7 +56,7 @@ describe("the Settings tab", () => {
         opening={openingOf([{ kind: "settings" }], { kind: "settings" })}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-        leaves={{ random: () => 0, still: () => false }}
+        leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()} visibility={fakeVisibility()}
@@ -233,7 +233,7 @@ describe("the Archive tab", () => {
         opening={openingOf([{ kind: "archive" }], { kind: "archive" })}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-        leaves={{ random: () => 0, still: () => false }}
+        leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()} visibility={fakeVisibility()}
@@ -2017,7 +2017,7 @@ describe("a question from a Tendy you are not looking at", () => {
         opening={opening}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-        leaves={{ random: () => 0, still: () => false }}
+        leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()} visibility={fakeVisibility()}
@@ -2196,7 +2196,7 @@ describe("an ended Tendy's conversation", () => {
         opening={openingOf([{ kind: "archive" }], { kind: "archive" })}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-        leaves={{ random: () => 0, still: () => false }}
+        leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()} visibility={fakeVisibility()}

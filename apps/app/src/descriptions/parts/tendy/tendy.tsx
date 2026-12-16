@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { ageOf } from "../../../../../../packages/view/src/age"
@@ -24,6 +24,8 @@ import { useWindowPorts } from "../../window"
 import { useKeeping } from "../keeping"
 import { bubbleKey, bubbleStyleOf, CLOSED, coversPane, draggedTo, firstBubbleIn, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, modeOf, onPhone, readingOf, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
 import { GlyphPress } from "../../../kit/glyph-press"
+import { ArrivingTendy } from "../../arriving"
+import { Rappelling } from "./rappelling"
 
 const NOT_HERE = { words: "The garden in view is not here." }
 
@@ -119,6 +121,7 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
   latest.current = kept
   const press = useRef<HTMLButtonElement | null>(null)
   const drawnBubble = useRef<HTMLDivElement | null>(null)
+  const veil = useRef<HTMLSpanElement | null>(null)
   const wantsField = useRef(false)
   const wantsPress = useRef(false)
   const dragging = useRef<Dragging | null>(null)
@@ -151,6 +154,19 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
   const escapeStops = escStops(granted.offered.stopTurns, live.data, tendy, pressing)
   const planted = tendyIn(live.data, tendy)
   const who = whoIn(live.data, tendy)
+  const arriving = useContext(ArrivingTendy)
+  const rappels = arriving !== null && arriving.tendy === tendy
+  const [touchedDown, setTouchedDown] = useState(false)
+  const hanging = rappels && !touchedDown
+  const down = useCallback(() => setTouchedDown(true), [])
+  const landed = useCallback(() => {
+    setTouchedDown(true)
+    arriving?.landed()
+  }, [arriving])
+  const folded = rappels && !kept.open && pane.width > 0
+  useEffect(() => {
+    if (folded) landed()
+  }, [folded, landed])
   if (talk === null) return null
   if (planted === null || who === null)
     return (
@@ -216,6 +232,7 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
   const keys = kept.open ? foldKeys : printedFor("talk", "none")
   return (
     <div data-tendy-corner="" data-phone-talk={fullPhone ? "" : undefined} className="pointer-events-none absolute inset-0 z-[2]">
+      {hanging && arriving?.from !== null ? <span ref={veil} data-veil="" aria-hidden="true" className="absolute inset-0 bg-paper" /> : null}
       <div className={cx("absolute flex flex-col items-end justify-end", fullTurn && "keyboard:inset-0! keyboard:gap-0!", fullPhone && "phone:inset-0! phone:gap-0!")} style={{ top: INSET_PX, right: INSET_PX, bottom: INSET_PX, left: INSET_PX, gap: GAP_PX }}>
         {kept.open ? (
           <div
@@ -226,7 +243,7 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
             aria-label={`Talking to ${named}`}
             style={bubbleStyleOf(kept, pane)}
             className={cx(
-              "pointer-events-auto relative flex max-h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-pop select-text",
+              "pointer-events-auto relative z-[1] flex max-h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-pop select-text",
               fullPhone && "phone:w-full! phone:h-full! phone:max-h-full! phone:rounded-none phone:border-0 phone:shadow-none",
               fullTurn && "keyboard:w-full! keyboard:h-full! keyboard:max-h-full! keyboard:rounded-none keyboard:border-0 keyboard:shadow-none",
             )}
@@ -247,7 +264,10 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
         ) : null}
         {fullPhone ? null : <Tip text={words} keys={keys}>
           <button ref={press} type="button" data-tendy-press="" aria-label={words} aria-expanded={kept.open} className={cx("pointer-events-auto relative flex size-14 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent p-0 press-feedback", fullTurn && "keyboard:hidden", FOCUS_RING)} onClick={toggle}>
-            <Sprite palette={who.palette} size="garden" pose={faceIn(live.data, planted).pose} ahead={null} />
+            <span className={cx("flex", hanging && "invisible")}>
+              <Sprite palette={who.palette} size="garden" pose={faceIn(live.data, planted).pose} ahead={null} />
+            </span>
+            {rappels && kept.open && arriving !== null ? <Rappelling palette={who.palette} from={arriving.from} press={press} bubble={drawnBubble} veil={veil} onDown={down} onLanded={landed} /> : null}
             {waitsOnYou(live, tendy) ? <span data-waits-dot="" aria-hidden="true" className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-waits ring-2 ring-surface" /> : null}
           </button>
         </Tip>}

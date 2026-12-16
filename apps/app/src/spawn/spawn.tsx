@@ -20,7 +20,7 @@ export type Unstarted = { readonly draft: Draft; readonly notice: Notice | null 
 
 export type { ReadPicks } from "./use-route-picks"
 
-const PEEK = new URL("./tendy-peek.webp", import.meta.url).href
+export const PEEK = new URL("./tendy-peek.webp", import.meta.url).href
 
 const PICKER_TITLE = "What the new Tendy runs on"
 
@@ -179,10 +179,10 @@ export function SpawnComposer({
               className={cx("h-12 min-w-0 rounded-press border-0 bg-transparent px-2 text-center text-garden-title font-semibold text-ink placeholder:text-ink hover:bg-hover focus:bg-surface", FOCUS_RING)}
             />
           </label>
-          <img src={PEEK} alt="" draggable={false} className="pointer-events-none absolute right-[1%] bottom-0 z-10 w-[24%] max-w-44 translate-y-[16%] select-none" />
+          <img src={PEEK} alt="" draggable={false} className="pointer-events-none absolute right-[1%] bottom-0 z-10 w-[24%] max-w-44 translate-y-[16%] select-none [view-transition-name:new-peek]" />
         </div>
         <div data-composer="" className="min-w-0">
-          <div className={COMPOSER_BOX}>
+          <div className={cx(COMPOSER_BOX, "[view-transition-name:new-brief]")}>
             <label className="block px-4 pt-3 pb-1">
               <span className="sr-only">What it is for</span>
               <textarea autoFocus rows={3} value={brief} onInput={(event) => setBrief(event.currentTarget.value)}

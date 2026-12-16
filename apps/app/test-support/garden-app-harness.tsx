@@ -132,7 +132,7 @@ export const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptR
       opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={outside}
-      leaves={{ random: () => 0, still: () => false }}
+      leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
       scroll={scroll} visibility={fakeVisibility()}

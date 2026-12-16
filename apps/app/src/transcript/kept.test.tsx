@@ -62,7 +62,7 @@ const openedAt = (device: Device, live: readonly LiveLine[], wide: number): Open
       opening={openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS })}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
-      leaves={{ random: () => 0, still: () => false }}
+      leaves={{ random: () => 0, still: () => false }} turn={(change) => Promise.resolve(change())}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
       scroll={scroll}

@@ -91,7 +91,8 @@ import { useOrdering, type Ordering } from "./shell/ordering"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { ArchiveSearchKept, keptSearch } from "./shell/archive-search"
 import { GardenDraft } from "./shell/garden-draft"
-import { SpawnComposer, type Draft, type ReadPicks, type Unstarted } from "./spawn/spawn"
+import { PEEK, SpawnComposer, type Draft, type ReadPicks, type Unstarted } from "./spawn/spawn"
+import { ArrivingTendy, type StartedFrom } from "./descriptions/arriving"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
 import { TerminalPanel, type TerminalOutside } from "./terminal/panel"
 import { couldNotOpen, fileMachineOf, noHostFor, opensFromTheDesktop, type FileOpened, type Outside } from "./transcript/markdown"
@@ -143,6 +144,7 @@ export type GardenAppProps = {
   readonly viewer: ViewerClock
   readonly outside: Outside
   readonly leaves: Leaves
+  readonly turn: (change: () => void) => Promise<void>
   readonly appearance: Appearances
   readonly ids: Ids
   readonly scroll: Scroll
@@ -300,7 +302,7 @@ const WALKING_ON: Readonly<Record<ScreenKind, Walking>> = {
 
 
 function Shell(props: ShellProps) {
-  const { client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, ordering, layout, steps, behind, platform } = props
+  const { client, ids, clock, every, opening, viewer, outside, leaves, turn, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, ordering, layout, steps, behind, platform } = props
   const reach = useReach()
   const { offered, tellsTheLine, arrivals, opensAskedOnFocus } = reach
   const alertFocus = useMemo(() => (alerts.kind === "none" ? null : focusOpening(alerts.focus, opensAskedOnFocus)), [alerts, opensAskedOnFocus])
@@ -320,6 +322,10 @@ function Shell(props: ShellProps) {
   const [starting, setStarting] = useState<{ readonly parent: TendyId; readonly unstarted: Unstarted | null; readonly visible: boolean; readonly pending: Draft | null } | null>(null)
   const [archiveSearch] = useState(keptSearch)
   const startInFlight = useRef(false)
+  const startingBrief = useRef<HTMLParagraphElement | null>(null)
+  const startingPeek = useRef<HTMLImageElement | null>(null)
+  const [arrivingTendy, setArrivingTendy] = useState<{ readonly tendy: TendyId; readonly from: StartedFrom | null } | null>(null)
+  const arriving = useMemo(() => arrivingTendy === null ? null : { ...arrivingTendy, landed: () => setArrivingTendy(null) }, [arrivingTendy])
   const hideDraft = (): void => setStarting((held) => held === null || !held.visible ? held : { ...held, visible: false })
   const parents = data.tendies.filter((one) => isListed(one) && !isBackyard(data, one.id))
   const openDraft = (requested: TendyId): void => {
@@ -834,7 +840,7 @@ function Shell(props: ShellProps) {
   const startingId = startingIn?.id ?? null
   const readStartPicks = useCallback<ReadPicks>(async (role, machine) => (startingId === null ? { kind: "reading" } : readPicks(client.call, { kind: "start", parent: startingId, role, machine })), [client, startingId])
 
-  const started = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null): Promise<Notice | null> => {
+  const started = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null, turned: Promise<void>): Promise<Notice | null> => {
     const kept = repository === null ? null : await client.call("settings.write", { tendy: parent.id, id: REPOSITORY, path: [], value: repository })
     if (kept !== null && isWaits(kept)) return { words: `${waitsWords("The repository", kept.machine)}, so nothing was started: start it again once ${kept.machine} is linked.`, tone: "info" }
     const unkept = kept === null ? null : noticeOf(kept)
@@ -849,6 +855,10 @@ function Shell(props: ShellProps) {
     }
     const tendy = outcome.kind === "answer" ? startedBy(outcome.answer) : null
     if (tendy === null) return { words: "Tend could not confirm the new Tendy. Check the sidebar before trying again.", tone: "error" }
+    await turned
+    const card = startingBrief.current?.getBoundingClientRect() ?? null
+    const peek = startingPeek.current?.getBoundingClientRect() ?? null
+    setArrivingTendy({ tendy, from: card === null || peek === null ? null : { card, peek } })
     tabs.openStarted(tendy, name ?? NEW_TENDY)
     const where = nameIn(data, parent.id)
     offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy })
@@ -858,9 +868,9 @@ function Shell(props: ShellProps) {
   const start = (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null, draft: Draft): void => {
     if (startInFlight.current) return
     startInFlight.current = true
-    setStarting((now) => now === null ? null : { ...now, pending: draft })
+    const turned = turn(() => setStarting((now) => now === null ? null : { ...now, pending: draft }))
     void asked(
-      () => started(parent, role, name, brief, machine, route, repository),
+      () => started(parent, role, name, brief, machine, route, repository, turned),
       (notice) => notice,
       (why): Notice => ({ words: `Nothing was started: ${FAILED}: ${why}`, tone: "error" }),
     ).then((notice) => {
@@ -940,7 +950,10 @@ function Shell(props: ShellProps) {
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-paper px-5 py-6">
         <div className="mx-auto my-auto flex w-full max-w-reading flex-col gap-5">
           <p role="status" aria-label={`Starting ${draftTitle}`} className="m-0 text-center text-pane-title font-semibold wrap-anywhere">{`Starting ${draftTitle}…`}</p>
-          <p className="m-0 rounded-card border border-line bg-surface px-5 py-4 text-prose whitespace-pre-wrap wrap-anywhere">{starting.pending.brief}</p>
+          <div className="relative">
+            <img ref={startingPeek} src={PEEK} alt="" draggable={false} className="pointer-events-none absolute right-[1%] bottom-full z-10 w-[24%] max-w-44 translate-y-[16%] select-none [view-transition-name:new-peek]" />
+            <p ref={startingBrief} className="m-0 rounded-card border border-line bg-surface px-5 py-4 text-prose whitespace-pre-wrap wrap-anywhere [view-transition-name:new-brief]">{starting.pending.brief}</p>
+          </div>
         </div>
       </div>
     )
@@ -979,7 +992,7 @@ function Shell(props: ShellProps) {
     )
   }
   const gardens = (): ReactNode => (
-    <>
+    <ArrivingTendy.Provider value={draftingGarden ? null : arriving}>
       <div className={draftingGarden ? "hidden" : "contents"} hidden={draftingGarden}>
         <GardenShell
           layout={layout}
@@ -1009,7 +1022,7 @@ function Shell(props: ShellProps) {
       <div className={draftingGarden ? "flex min-h-0 min-w-0 flex-1 flex-col" : "hidden"} hidden={!draftingGarden}>
         {draftPage()}
       </div>
-    </>
+    </ArrivingTendy.Provider>
   )
 
   const face = useSyncExternalStore(appearance.watch, appearance.face)
