@@ -102,7 +102,7 @@ const linkAll = async (): Promise<void> => {
 
 const devbox = async (): Promise<MachineLink | null> => ((await running().send("machines.links", {})) as readonly MachineLink[]).find((one) => one.machine === "devbox") ?? null
 
-const linkedOn = (build: string) => (one: MachineLink | null): boolean => one?.link.kind === "connected" && one.build === build
+const linkedOn = (build: string) => (one: MachineLink | null): boolean => one?.link.kind === "connected" && one.build === build && one.start.kind === "steady"
 
 const placeOf = (build: string): ReturnType<typeof programPlace> => programPlace(farHome, build)
 
