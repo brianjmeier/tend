@@ -157,7 +157,52 @@ export type GardenAppProps = {
   readonly platform: Platform
 }
 
-type Holds = ReadonlyMap<TendyId, Held>
+type HoldStore = {
+  readonly get: (tendy: TendyId) => Held
+  readonly subscribe: (tendy: TendyId, listener: () => void) => () => void
+  readonly update: (tendy: TendyId, change: (held: Held) => Held) => void
+}
+
+const createHoldStore = (): HoldStore => {
+  const held = new Map<TendyId, Held>()
+  const listeners = new Map<TendyId, Set<() => void>>()
+  return {
+    get: (tendy) => held.get(tendy) ?? NOTHING_HELD,
+    subscribe: (tendy, listener) => {
+      let set = listeners.get(tendy)
+      if (set === undefined) {
+        set = new Set()
+        listeners.set(tendy, set)
+      }
+      set.add(listener)
+      return () => {
+        set.delete(listener)
+        if (set.size === 0) listeners.delete(tendy)
+      }
+    },
+    update: (tendy, change) => {
+      const prev = held.get(tendy) ?? NOTHING_HELD
+      const next = change(prev)
+      if (next === prev) return
+      held.set(tendy, next)
+      const set = listeners.get(tendy)
+      if (set !== undefined) set.forEach((listener) => listener())
+    },
+  }
+}
+
+function HeldTalk({
+  store,
+  tendy,
+  ...rest
+}: Omit<Parameters<typeof PointingTalk>[0], "held" | "onHeld"> & { readonly store: HoldStore }) {
+  const tendyId = tendy.id
+  const subscribe = useCallback((listener: () => void) => store.subscribe(tendyId, listener), [store, tendyId])
+  const getSnapshot = useCallback(() => store.get(tendyId), [store, tendyId])
+  const held = useSyncExternalStore(subscribe, getSnapshot)
+  const onHeld = useCallback((change: (was: Held) => Held) => store.update(tendyId, change), [store, tendyId])
+  return <PointingTalk {...rest} tendy={tendy} held={held} onHeld={onHeld} />
+}
 
 const NO_TENDIES: Data["tendies"] = []
 
@@ -260,7 +305,7 @@ type ShellProps = GardenAppProps & {
   readonly data: Data
   readonly home: Tendy
   readonly tabs: HeldTabs
-  readonly holds: Holds
+  readonly holdStore: HoldStore
   readonly holding: Holding
   readonly lost: Lost | null
   readonly archiving: Archiving
@@ -410,7 +455,7 @@ const WALKING_ON: Readonly<Record<ScreenKind, Walking>> = {
 
 
 function Shell(props: ShellProps) {
-  const { client, ids, clock, every, opening, viewer, outside, leaves, turn, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, ordering, layout, steps, behind, platform } = props
+  const { client, ids, clock, every, opening, viewer, outside, leaves, turn, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holdStore, holding, lost, archiving, ordering, layout, steps, behind, platform } = props
   const reach = useReach()
   const { offered, tellsTheLine, arrivals, opensAskedOnFocus } = reach
   const alertFocus = useMemo(() => (alerts.kind === "none" ? null : focusOpening(alerts.focus, opensAskedOnFocus)), [alerts, opensAskedOnFocus])
@@ -520,7 +565,7 @@ function Shell(props: ShellProps) {
       talk: (tendy, asked) => conversationRef.current(tendy, asked),
       drawn: drawnBeside,
     }),
-    [drawnBeside, holds],
+    [drawnBeside],
   )
   const talkingSeats = useMemo<Seats>(() => ({ ...INERT_SEATS, beside }), [beside])
   const fresh = useContext(NewHome)
@@ -978,8 +1023,9 @@ function Shell(props: ShellProps) {
     const found = data.tendies.find((each) => each.id === tendy)
     if (found === undefined) return null
     return (
-      <PointingTalk
+      <HeldTalk
         key={tendy}
+        store={holdStore}
         platform={platform}
         asked={shown.asks}
         transcript={shown.transcript}
@@ -992,8 +1038,6 @@ function Shell(props: ShellProps) {
         outside={outside}
         leaves={leaves}
         notice={setNotice}
-        held={holds.get(tendy) ?? NOTHING_HELD}
-        onHeld={holding(tendy)}
         onSettings={programsOf}
         stashAt={stashes(stashKey(tendy))}
         sendsAt={stashes(sendsKey(tendy, "window"))}
@@ -1469,7 +1513,7 @@ export function GardenApp(props: GardenAppProps) {
     [listedNamesKey, listedMachineRoles],
   )
   const tabs = useTabs(props.opening, nameOf, tendies.find((tendy) => tendy.parent === null)?.id ?? null, data !== null, screen === null ? null : screen.layout, props.reach.offered)
-  const [holds, setHolds] = useState<Holds>(new Map())
+  const [holdStore] = useState(createHoldStore)
   const draftsAt = useMemo(() => props.stashes(draftsKey("window")), [props.stashes])
   const drafting = useDrafting(props.client.call, props.ids, data, draftsAt)
   const pages = usePageBook(props.client.call, props.reach.pages, data === null ? NO_PAGES : data.pages)
@@ -1503,8 +1547,8 @@ export function GardenApp(props: GardenAppProps) {
     }
   }, [homeId, recoverSetup, props.client, props.reach.homeElsewhere, firstWindow])
   const holding: Holding = useCallback(
-    (tendy: TendyId) => (change: (held: Held) => Held) => setHolds((now) => new Map(now).set(tendy, change(now.get(tendy) ?? NOTHING_HELD))),
-    [],
+    (tendy: TendyId) => (change: (held: Held) => Held) => holdStore.update(tendy, change),
+    [holdStore],
   )
   const page = (): ReactNode => {
     if (daemon.kind === "down")
@@ -1570,7 +1614,7 @@ export function GardenApp(props: GardenAppProps) {
     return (
       <NewHome.Provider value={fresh}>
         <SetupTourPlace>
-          <Shell {...props} practice={canPractice ? props.practice : undefined} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
+          <Shell {...props} practice={canPractice ? props.practice : undefined} pages={pages} drafting={drafting} data={data} home={shown.home} tabs={tabs} holdStore={holdStore} holding={holding} lost={lost} archiving={archiving} ordering={ordering} layout={screen.layout} {...WALKING_ON[screen.kind]} />
         </SetupTourPlace>
       </NewHome.Provider>
     )

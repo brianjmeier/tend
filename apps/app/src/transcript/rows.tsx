@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { memo, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { aboutKept, decodeWith, fileEdits, GIVE_CALL, isFyi, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, MAIL_CALL, NO_EDITS, onWords, receiptIn, roleNameOf, TendyId, type Called, type SentMail, type CardNaming, type KeptProgram, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type LetterFrom, type MailAbout, type CommentAbout, type On, type OpenItem, type ThreadAbout, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { durationWords } from "../../../../packages/view/src/age"
@@ -710,7 +710,8 @@ const askedRightAbove = (above: TranscriptRow | null, question: string): boolean
 export const worksIn = (row: TranscriptRow): boolean =>
   row.kind === "thinking" || (row.kind === "tool" && givenOf(row.tool, row.outcome, row.output) === null && drewOn(row.tool, row.input, row.outcome) === null && (row.outcome.kind !== "done" || askedOf(row.tool, row.input) === null))
 
-export function Entry({ n, row, above, nameOf, programOf, edit, took }: { readonly n: number; readonly row: TranscriptRow; readonly above: TranscriptRow | null; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly edit: (() => void) | null; readonly took: number | null }) {
+export const Entry = memo(
+  function Entry({ n, row, above, nameOf, programOf, edit, took }: { readonly n: number; readonly row: TranscriptRow; readonly above: TranscriptRow | null; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly edit: (() => void) | null; readonly took: number | null }) {
   switch (row.kind) {
     case "turn":
       return null
@@ -750,4 +751,13 @@ export function Entry({ n, row, above, nameOf, programOf, edit, took }: { readon
     case "compacted":
       return <Compaction n={n} summary={row.summary} />
   }
-}
+},
+  (prev, next) =>
+    prev.n === next.n &&
+    prev.row === next.row &&
+    prev.above === next.above &&
+    prev.nameOf === next.nameOf &&
+    prev.programOf === next.programOf &&
+    prev.took === next.took &&
+    (prev.edit === null) === (next.edit === null),
+)

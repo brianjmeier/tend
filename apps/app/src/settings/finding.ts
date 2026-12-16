@@ -21,10 +21,13 @@ export const foundIn = (find: string, listed: readonly ListedSetting[]): readonl
 }
 
 export const useFoundHere = (found: Found): void => {
-  const { report } = useContext(FindingContext)
+  const { find, report } = useContext(FindingContext)
   const key = useId()
-  useLayoutEffect(() => report(key, found), [report, key, found])
-  useLayoutEffect(() => () => report(key, null), [report, key])
+  useLayoutEffect(() => {
+    if (find === "") return
+    report(key, found)
+    return () => report(key, null)
+  }, [find, report, key, found])
 }
 
 const tallied = (was: ReadonlyMap<string, Found>, key: string, found: Found | null): ReadonlyMap<string, Found> => {

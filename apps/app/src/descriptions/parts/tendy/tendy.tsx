@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { ageOf } from "../../../../../../packages/view/src/age"
@@ -59,7 +59,8 @@ export const useBubble = (tendy: TendyId): Bubble => {
     setHeld(next)
   }, [])
   const keptIn = useCallback((pane: Size): Kept => shown ?? held ?? firstBubbleIn(pane), [shown, held])
-  return { unkept: held === null, keptIn, show: setShown, keep }
+  const unkept = held === null
+  return useMemo(() => ({ unkept, keptIn, show: setShown, keep }), [unkept, keptIn, keep])
 }
 
 function BubbleTitle({ tendy, name }: { readonly tendy: Tendy; readonly name: string }) {
@@ -110,7 +111,7 @@ function BubbleTitle({ tendy, name }: { readonly tendy: Tendy; readonly name: st
   )
 }
 
-export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readonly tendy: TendyId; readonly pane: Size; readonly bubble: Bubble }) {
+export const Corner = memo(function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readonly tendy: TendyId; readonly pane: Size; readonly bubble: Bubble }) {
   const kept = keptIn(pane)
   const live = useLive()
   const { beside } = useSeats()
@@ -269,4 +270,4 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
       </div>
     </div>
   )
-}
+})

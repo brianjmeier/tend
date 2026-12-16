@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type PropsWithChildren, type RefObject, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from "react"
+import { memo, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type PropsWithChildren, type RefObject, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from "react"
 
 import { accountNamed, isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, standsOnWords, type Goes, type PickedCredential } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
@@ -120,15 +120,17 @@ const BOX_TEXT = "px-1.5 py-[5px] font-sans text-prose leading-[22px] whitespace
 
 const SLOT = "flex h-8 flex-none items-center touch:h-11"
 
-const Highlight = ({ draft, layer }: { readonly draft: string; readonly layer: RefObject<HTMLDivElement | null> }) => (
-  <div ref={layer} aria-hidden="true" data-highlight="" className={cx("pointer-events-none absolute inset-0 overflow-hidden text-ink", BOX_TEXT)}>
-    {markdownSpans(draft).map((span, at) => (
-      <span key={at} data-look={span.look} className={cx(LOOKS[span.look], ...span.emphasis.map((each) => LOOKS[each]), span.heading && span.look !== "marker" ? HEADING : "")}>
-        {span.text}
-      </span>
-    ))}{" "}
-  </div>
-)
+const Highlight = memo(function Highlight({ draft, layer }: { readonly draft: string; readonly layer: RefObject<HTMLDivElement | null> }) {
+  return (
+    <div ref={layer} aria-hidden="true" data-highlight="" className={cx("pointer-events-none absolute inset-0 overflow-hidden text-ink", BOX_TEXT)}>
+      {markdownSpans(draft).map((span, at) => (
+        <span key={at} data-look={span.look} className={cx(LOOKS[span.look], ...span.emphasis.map((each) => LOOKS[each]), span.heading && span.look !== "marker" ? HEADING : "")}>
+          {span.text}
+        </span>
+      ))}{" "}
+    </div>
+  )
+})
 
 const rangeOf = (box: HTMLTextAreaElement): Range => ({ from: box.selectionStart, to: box.selectionEnd })
 
@@ -454,7 +456,7 @@ export function Composer(props: PropsWithChildren<ComposerProps>) {
     return query === null ? null : `/${query}`
   })
   useLayoutEffect(() => {
-    setSelected(0)
+    setSelected((was) => (was === 0 ? was : 0))
     const wanted = caret.current
     const box = field.current
     caret.current = null

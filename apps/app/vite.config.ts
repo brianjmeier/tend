@@ -85,6 +85,7 @@ export default defineConfig(({ command }) => {
               { name: "vendor-icons", test: /node_modules\/lucide-react\// },
               { name: "vendor-graph", test: /node_modules\/(@dagrejs|d3-shape|d3-path)\// },
               { name: "vendor-tauri", test: /node_modules\/@tauri-apps\// },
+              { name: "settings", test: /apps\/app\/src\/settings\// },
             ],
           },
         },

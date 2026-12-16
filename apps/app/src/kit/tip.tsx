@@ -28,6 +28,7 @@ export function Tip({ text, detail, keys, children, ...given }: Said & { readonl
 export function TipAt({ text, detail, keys, side, children, ...given }: Said & { readonly side: TipSide; readonly children: ReactElement } & Given) {
   const timers = useTimers()
   const [open, setOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
   const armed = useRef<unknown>(null)
   const disarm = () => {
     if (armed.current === null) return
@@ -44,6 +45,7 @@ export function TipAt({ text, detail, keys, side, children, ...given }: Said & {
   const onOpenChange = (next: boolean, details: Tooltip.Root.ChangeEventDetails) => {
     disarm()
     if (!next) {
+      if (open) setClosing(true)
       setOpen(false)
       return
     }
@@ -60,25 +62,27 @@ export function TipAt({ text, detail, keys, side, children, ...given }: Said & {
     arm()
   }
   return (
-    <Tooltip.Root open={open} onOpenChange={onOpenChange}>
+    <Tooltip.Root open={open} onOpenChange={onOpenChange} onOpenChangeComplete={() => setClosing(false)}>
       <Tooltip.Trigger render={children} delay={0} {...mergeProps<"button">(given, { onMouseMove, onPointerDown: disarm, onClick: disarm })} />
-      <Tooltip.Portal>
-        <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className="z-[var(--z-menu)]">
-          <Tooltip.Popup role="tooltip" className="max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-chip bg-ink px-2 py-1 text-fact text-paper shadow-pop [overflow-wrap:anywhere]">
-            {detail === null ? text : (
-              <>
-                <span className="block">{text}</span>
-                <span data-tip-detail="" className="mt-[2px] block font-mono opacity-65">{detail}</span>
-              </>
-            )}
-            {keys === null ? null : (
-              <span data-tip-keys="" className="ml-1.5 inline-flex align-middle">
-                <Kbd>{keys}</Kbd>
-              </span>
-            )}
-          </Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
+      {open || closing ? (
+        <Tooltip.Portal>
+          <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className="z-[var(--z-menu)]">
+            <Tooltip.Popup role="tooltip" className="max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-chip bg-ink px-2 py-1 text-fact text-paper shadow-pop [overflow-wrap:anywhere]">
+              {detail === null ? text : (
+                <>
+                  <span className="block">{text}</span>
+                  <span data-tip-detail="" className="mt-[2px] block font-mono opacity-65">{detail}</span>
+                </>
+              )}
+              {keys === null ? null : (
+                <span data-tip-keys="" className="ml-1.5 inline-flex align-middle">
+                  <Kbd>{keys}</Kbd>
+                </span>
+              )}
+            </Tooltip.Popup>
+          </Tooltip.Positioner>
+        </Tooltip.Portal>
+      ) : null}
     </Tooltip.Root>
   )
 }

@@ -232,10 +232,12 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
       const wanted = unliftedTop + named.height / 2 - (steps.y + steps.height / 2)
       const clipTop = clippingTop(head, holder, scroll.box)
       const maxLift = Math.max(0, Math.min(unliftedTop, box.y + lifted) - clipTop)
-      head.style.setProperty("--head-lift", `${Math.max(0, Math.min(Math.round(wanted), maxLift))}px`)
-      head.setAttribute("data-beside-steps", "")
-      head.setAttribute("data-tauri-drag-region", DRAGS)
-      head.style.setProperty("--steps-room", `${Math.max(0, room)}px`)
+      const nextLift = `${Math.max(0, Math.min(Math.round(wanted), maxLift))}px`
+      const nextRoom = `${Math.max(0, room)}px`
+      if (head.style.getPropertyValue("--head-lift") !== nextLift) head.style.setProperty("--head-lift", nextLift)
+      if (!head.hasAttribute("data-beside-steps")) head.setAttribute("data-beside-steps", "")
+      if (head.getAttribute("data-tauri-drag-region") !== DRAGS) head.setAttribute("data-tauri-drag-region", DRAGS)
+      if (head.style.getPropertyValue("--steps-room") !== nextRoom) head.style.setProperty("--steps-room", nextRoom)
       marked.head = head
     }
     measure()

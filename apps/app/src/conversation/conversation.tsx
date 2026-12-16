@@ -62,7 +62,7 @@ import { useTendyRefs } from "../transcript/tendy-refs"
 import type { Carried, LetterWaits, ProgramOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/transcript"
-import { RESTING } from "../transcript/work-stretch"
+import { RESTING, type Working } from "../transcript/work-stretch"
 import { Guard, IN_PLACE } from "../descriptions/could-not-draw"
 import { useSelection } from "../descriptions/selection"
 import { WholesContext } from "../transcript/wholes"
@@ -537,7 +537,13 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     setBackRefusal(restored.why)
   }
 
-  const back: Back = offers.editSent ? { points: new Set(pointed.map((one) => one.n)), press: (row, words) => void goBack(row, words) } : NO_BACK
+  const goBackRef = useRef(goBack)
+  goBackRef.current = goBack
+  const pointedKey = pointed.map((one) => one.n).join(",")
+  const back: Back = useMemo(
+    () => (offers.editSent ? { points: new Set(pointed.map((one) => one.n)), press: (row, words) => void goBackRef.current(row, words) } : NO_BACK),
+    [offers.editSent, pointedKey],
+  )
 
   const forkRows = (points: readonly Point[]) =>
     [...points].reverse().map((one) => ({
@@ -603,11 +609,17 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
       ? { kind: "words", key: one.id, words: one.words, carried: { kind: "sent", files: one.files }, pointed: one.pointed, caption: queuedCaption(one) }
       : { kind: "letter", key: one.id, from: one.from, words: one.words, about: one.about, waits: letterWaits(one) }
 
-  const mine: readonly Mine[] = [
-    ...inLine(queued).map(queuedMine),
-    ...sends.map((one): Mine => ({ kind: "words", key: one.id, words: one.words, carried: carriedOf(one.slots), pointed: [], caption: captionOf(one) })),
-    ...(going?.waiting ?? []).map((one): Mine => ({ kind: "words", key: one.key, words: one.words, carried: carriedOf(one.slots), pointed: [], caption: { kind: "sending" } })),
-  ]
+  const mineRef = useRef({ queuedMine, captionOf })
+  mineRef.current = { queuedMine, captionOf }
+  const waitingGoing = going?.waiting
+  const mine: readonly Mine[] = useMemo(
+    () => [
+      ...inLine(queued).map((one) => mineRef.current.queuedMine(one)),
+      ...sends.map((one): Mine => ({ kind: "words", key: one.id, words: one.words, carried: carriedOf(one.slots), pointed: [], caption: mineRef.current.captionOf(one) })),
+      ...(waitingGoing ?? []).map((one): Mine => ({ kind: "words", key: one.key, words: one.words, carried: carriedOf(one.slots), pointed: [], caption: { kind: "sending" } })),
+    ],
+    [queued, sends, waitingGoing, steers, offers.editSent],
+  )
 
   const [picking, setPicking] = useState<Picks | null>(null)
   const [opens, setOpens] = useState<PickerOpens>(OPENS_ON_ROUTE)
@@ -615,7 +627,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const [stepped, setStepped] = useState<Stepped | null>(null)
   const runsOn = runsOnOf(hosting)
   const kept = keptOf(hosting)
-  const programOf: ProgramOf = (program) => kept.find((one) => one.name === program) ?? null
+  const programOf: ProgramOf = useCallback((program) => kept.find((one) => one.name === program) ?? null, [kept])
   const read = lastRead(hosting)
   const route = shownRoute(runsOn, runsOn === null ? null : programOf(runsOn.program), stepped, ranModelOf(read?.facts ?? []))
   const programShown: Shown = { name: (program) => programOf(program)?.shown ?? program, kind: (program) => programOf(program)?.kind ?? null }
@@ -860,8 +872,17 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     const outcome = outcomeOf(await client.call("machines.links", {}))
     return outcome.kind === "answer" ? outcome.answer : []
   }) : null), [client, tendy.machine, here, opensFiles])
+  const wordsContext = useMemo(() => ({ ...outside, notice, tendies: tendyRefs, machine }), [outside, notice, tendyRefs, machine])
+  const nameOf = useMemo(() => nameIn(data), [data])
+  const paging = useMemo(() => ({ history, earlier, gap, pin }), [history, earlier, gap, pin])
+  const shownTranscript = useMemo(
+    () => (transcript.kind === "read" && going !== null ? { kind: "read" as const, rows: beforeThePoint(rows, going) } : transcript),
+    [transcript, going, rows],
+  )
+  const transcriptGiven = useMemo(() => [transcript, rows, going], [transcript, rows, going])
+  const transcriptWorking: Working = useMemo(() => (working && !compacting ? { kind: "working", leaves } : RESTING), [working, compacting, leaves])
   return (
-    <WordsContext.Provider value={{ ...outside, notice, tendies: tendyRefs, machine }}>
+    <WordsContext.Provider value={wordsContext}>
       <section
         ref={surface}
         aria-label={`Conversation with ${tendy.name}`}
@@ -886,8 +907,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
             <NotesContext.Provider value={notes}>
               <PlacesContext.Provider value={places}>
                 {drawsTranscript === "hidden" ? null : (
-                  <Guard name="The transcript" given={[transcript, rows, going]} failing={IN_PLACE}>
-                    <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} working={working && !compacting ? { kind: "working", leaves } : RESTING} interrupted={interrupted} mine={mine} nameOf={nameIn(data)} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} above={above} back={back} kept={readingAt} />
+                  <Guard name="The transcript" given={transcriptGiven} failing={IN_PLACE}>
+                    <TranscriptView label={`Transcript with ${tendy.name}`} transcript={shownTranscript} open={open} working={transcriptWorking} interrupted={interrupted} mine={mine} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} paging={paging} above={above} back={back} kept={readingAt} />
                   </Guard>
                 )}
               </PlacesContext.Provider>

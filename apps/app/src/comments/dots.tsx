@@ -5,7 +5,7 @@ import type { Thread, ThreadId } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import type { Size } from "../kit/measure"
 import { Tip } from "../kit/tip"
-import { useCanvasSeat } from "../descriptions/selection"
+import { useCanvasCamera, useCanvasScale, useCanvasSeat } from "../descriptions/selection"
 import { readKept, writeKept } from "../composer/stash"
 import type { Place } from "../shell/tabs"
 import { useScroll, useSizeOf, type Box, type Scroll } from "../transcript/scroll"
@@ -148,6 +148,7 @@ const boxFrom = (scroll: Scroll, words: HTMLElement, dot: HTMLElement): Box => {
 }
 
 function DotThread({ dot, bar, title, titled, name, threads, onClose, children }: { readonly dot: HTMLElement; readonly bar: Size | null; readonly title: string | null; readonly titled: ThreadId | null; readonly name: string; readonly threads: readonly Thread[]; readonly onClose: () => void; readonly children: ReactNode }) {
+  useCanvasCamera()
   const seat = useCanvasSeat()
   const board = useContext(BoardCommentsContext)
   const scroll = useScroll()
@@ -227,6 +228,7 @@ export function Dotted({ spot, place, bar, where, marks, threads, open, onToggle
   const board = useContext(BoardCommentsContext)
   const numbers = useContext(NumbersContext)
   const seat = useCanvasSeat()
+  useCanvasScale()
   const grow = 1 / Math.min(1, seat === null ? 1 : seat.scale)
   const [dot, setDot] = useState<HTMLButtonElement | null>(null)
   const unreadOf = (mark: Mark): boolean => board !== null && threads.some((thread) => thread.id === mark.id && board.unread(thread))

@@ -2029,6 +2029,26 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: asked.id, version: asked.version, replies: [{ kind: "picked", labels: ["Per plan"], words: "" }] }])
   })
 
+  test("in comment mode, the bubble's line to an ask brings its card in without selecting it, so leaving the mode finds nothing selected; out of comment mode the same line selects it", async () => {
+    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    const { scroll } = mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    const opened = await bubbleOpened(main())
+    await waitFor(() => expect(opened.querySelector('[aria-label="Message"]')).not.toBeNull())
+    const cardSelected = () => main().querySelector('[data-ask="ask-moss"]')!.closest("[data-card]")!.hasAttribute("data-selected")
+    const commentMode = () => within(main()).getByRole("button", { name: "Comment mode (N)" })
+    const line = () => within(opened).getByRole("button", { name: asked.questions[0]!.question })
+    fireEvent.click(commentMode())
+    fireEvent.click(line())
+    await act(async () => frame())
+    fireEvent.click(commentMode())
+    await act(async () => frame())
+    const afterMode = cardSelected()
+    fireEvent.click(line())
+    await act(async () => frame())
+    expect([afterMode, cardSelected()]).toEqual([false, true])
+  })
+
   test("at a wide width what waits on the person comes first in the board column, and the open bubble is not part of that column", async () => {
     const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
     const { scroll } = mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })

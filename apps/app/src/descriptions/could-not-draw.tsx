@@ -3,7 +3,7 @@ import { Component, createContext, useContext, useEffect, useRef, useState, useS
 import { Icon } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { useTimers, type Timers } from "../kit/timers"
-import { useCanvasSeat } from "./selection"
+import { useCanvasScale, useCanvasSeat } from "./selection"
 
 const UNREADABLE = "unreadable"
 
@@ -109,6 +109,7 @@ function Failed({ name, why, troubles, failing, again }: { readonly name: string
   const [held] = useState<Held>(() => ({ again: () => latest.current() }))
   const [heard] = useState(() => troubles.said(key))
   const seat = useCanvasSeat()
+  useCanvasScale()
   const unscale = { "--unscale": String(seat === null ? 1 : 1 / seat.scale) } as CSSProperties
   useEffect(() => troubles.hold(key, held), [troubles, key, held])
   const group = useSyncExternalStore(troubles.watch, () => troubles.now(key))

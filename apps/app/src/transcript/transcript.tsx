@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import type { Hand, MailAbout, OpenItem, Row } from "../../../../packages/protocol/src/index"
@@ -68,7 +68,7 @@ const rowsIn = (drawn: Drawn): readonly Row[] => (drawn.kind === "row" ? [drawn.
 
 const keyOf = (drawn: Drawn): string => (drawn.kind === "row" ? String(drawn.row.n) : drawn.kind === "stretch" ? drawn.stretch.key : drawn.open.item)
 
-function Rows({ rows, open, working, keys, gaps, loading, onGap, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly open: readonly OpenItem[]; readonly working: Working; readonly keys: Keys; readonly gaps: readonly number[]; readonly loading: boolean; readonly onGap: (after: number) => void; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
+const Rows = memo(function Rows({ rows, open, working, keys, gaps, loading, onGap, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly open: readonly OpenItem[]; readonly working: Working; readonly keys: Keys; readonly gaps: readonly number[]; readonly loading: boolean; readonly onGap: (after: number) => void; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
   const times = useMemo(() => turnTimesOf(rows), [rows])
   const aboveOf = useMemo(() => new Map(rows.map((one, index) => [one.n, rows[index - 1]])), [rows])
   const drawn = useMemo(() => stretchesOf(rows, gaps, open, working.kind === "working"), [rows, gaps, open, working.kind])
@@ -106,7 +106,7 @@ function Rows({ rows, open, working, keys, gaps, loading, onGap, nameOf, program
       })}
     </>
   )
-}
+})
 
 const NO_GAPS: readonly number[] = []
 
@@ -120,7 +120,7 @@ function StarterPress({ above, part }: { readonly above: AboveDrawn; readonly pa
   )
 }
 
-function Above({ above, moves, nameOf, programOf, now, viewer }: { readonly above: AboveDrawn; readonly moves: Moves; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock }) {
+const Above = memo(function Above({ above, moves, nameOf, programOf, now, viewer }: { readonly above: AboveDrawn; readonly moves: Moves; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock }) {
   const shown = above.shown
   return (
     <>
@@ -159,7 +159,7 @@ function Above({ above, moves, nameOf, programOf, now, viewer }: { readonly abov
       })}
     </>
   )
-}
+})
 
 function Windowed({ rows, open, working, reveal, following, paging, above, moves, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly open: readonly OpenItem[]; readonly working: Working; readonly reveal: Reveal; readonly following: boolean; readonly paging: Paging; readonly above: AboveDrawn; readonly moves: Moves; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
   const window = shownOf(rows, reveal, following)
@@ -244,7 +244,7 @@ type Placed = { readonly top: number; readonly end: number }
 
 export const INTERRUPTED = "Live output was interrupted. Waiting for the completed message."
 
-export function TranscriptView({
+export const TranscriptView = memo(function TranscriptView({
   label,
   transcript,
   open,
@@ -403,4 +403,4 @@ export function TranscriptView({
       <Quoting log={scroller} />
     </div>
   )
-}
+})

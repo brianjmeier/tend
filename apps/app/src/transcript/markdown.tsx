@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { memo, useMemo, type ReactNode } from "react"
 
 import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
@@ -48,7 +48,10 @@ const opening = (machine: FileMachine, words: Words) => (file: FileLink) =>
 
 const useLinks = (): Links => {
   const words = useWords()
-  return { web: words.open, file: words.machine === null ? null : opening(words.machine, words), tendies: words.tendies }
+  return useMemo(
+    () => ({ web: words.open, file: words.machine === null ? null : opening(words.machine, words), tendies: words.tendies }),
+    [words],
+  )
 }
 
 function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
@@ -211,7 +214,8 @@ export function MarkdownBlockShown({ block, index, drawnIn }: { readonly block: 
   return blockOf(block, `b${index}`, useLinks(), drawnIn)
 }
 
-export function Markdown({ text, drawnIn }: { readonly text: string; readonly drawnIn: DrawnIn }) {
+export const Markdown = memo(function Markdown({ text, drawnIn }: { readonly text: string; readonly drawnIn: DrawnIn }) {
   const links = useLinks()
-  return <div className={LOOK[drawnIn]}>{parseMarkdownBlocks(text).map((block, index) => blockOf(block, `b${index}`, links, drawnIn))}</div>
-}
+  const blocks = useMemo(() => parseMarkdownBlocks(text), [text])
+  return <div className={LOOK[drawnIn]}>{blocks.map((block, index) => blockOf(block, `b${index}`, links, drawnIn))}</div>
+})
