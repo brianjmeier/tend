@@ -376,6 +376,17 @@ test("a control that stops propagation cannot strand a pan or turn the next touc
   expect(said).toEqual(["water"])
 })
 
+test("after a swipe with no click, a control that handles its own mouse press still takes the next click", () => {
+  const { view, said } = drawnOf(1000, fixture(), INTERACTIVE)
+  const button = view.getByRole("button", { name: "Water the beds" })
+  button.addEventListener("pointerdown", (event) => event.stopPropagation())
+  swipe(button, 40)
+  fireEvent.pointerDown(button, { pointerType: "mouse", pointerId: 2, button: 0 })
+  fireEvent.pointerUp(button, { pointerType: "mouse", pointerId: 2, button: 0 })
+  fireEvent.click(button, { detail: 1 })
+  expect([cameraOf(view).y, said]).toEqual([-16, ["water"]])
+})
+
 test("pinching across two buttons zooms, then one finger keeps panning without a tap", () => {
   const { view, said } = drawnOf(1000, fixture(), INTERACTIVE)
   const button = view.getByRole("button", { name: "Water the beds" })
@@ -392,6 +403,19 @@ test("pinching across two buttons zooms, then one finger keeps panning without a
   expect([cameraOf(view), said]).toEqual([{ ...before, y: before.y + 60 }, []])
 })
 
+test("cancelling one finger of a pinch leaves the other dragging until it lifts, then a new tap works", () => {
+  const { view, said } = drawnOf(1000, fixture(), INTERACTIVE)
+  const button = view.getByRole("button", { name: "Water the beds" })
+  fireEvent.pointerDown(button, finger(1, 100, 100))
+  fireEvent.pointerDown(button, finger(2, 200, 100))
+  fireEvent.pointerCancel(button, finger(1, 100, 100))
+  fireEvent.pointerMove(button, finger(2, 200, 103))
+  fireEvent.pointerUp(button, finger(2, 200, 103))
+  expect(fireEvent.click(button, { detail: 1 })).toBe(false)
+  tapped(button)
+  expect([cameraOf(view), said]).toEqual([{ x: 24, y: 27, scale: 1 }, ["water"]])
+})
+
 test("a field can start a pan until it is being edited, and touching the conversation or zoom controls never moves the board", () => {
   const { view } = drawnOf(1000, fixture(), INTERACTIVE)
   const field = view.getByRole("textbox", { name: "City" })
@@ -406,27 +430,51 @@ test("a field can start a pan until it is being edited, and touching the convers
   expect(cameraOf(view)).toEqual(editing)
 })
 
-test("a wide table keeps horizontal swipes, vertical swipes pan the board, and a fitting table can pan both ways", () => {
+const tableOnBoard = () => {
   const text = 'root = Stack("stack", [Conversation("Talk", [Table("Beds", ["Name", "Season"], [["Daisy", "Spring"]], false)])])'
   const { view } = drawnOf(1000, fixture(), text)
   const cell = view.getByText("Daisy")
   const scroller = view.getByRole("table").parentElement!
+  const size = (width: number, left: number) => {
+    Object.defineProperties(scroller, { scrollWidth: { configurable: true, value: width }, clientWidth: { value: 340 } })
+    scroller.scrollLeft = left
+    fireEvent.scroll(scroller)
+  }
+  return { view, cell, size }
+}
+
+test("a wide table keeps horizontal swipes, vertical swipes pan the board, and a fitting table can pan both ways", () => {
+  const { view, cell, size } = tableOnBoard()
   const sideways = () => {
     fireEvent.pointerDown(cell, finger(1, 140, 200))
     fireEvent.pointerMove(cell, finger(1, 80, 198))
     fireEvent.pointerCancel(cell, finger(1, 80, 198))
   }
-  let width = 700
-  Object.defineProperties(scroller, { scrollWidth: { get: () => width }, clientWidth: { value: 340 } })
-  fireEvent.scroll(scroller)
+  size(700, 0)
   sideways()
   expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
   swipe(cell, 50)
   expect(cameraOf(view)).toEqual({ x: 24, y: -26, scale: 1 })
-  width = 340
-  fireEvent.scroll(scroller)
+  size(340, 0)
   sideways()
   expect(cameraOf(view)).toEqual({ x: -36, y: -28, scale: 1 })
+})
+
+test("at the far edge of a table the first movement past the threshold owns the whole gesture", () => {
+  const { view, cell, size } = tableOnBoard()
+  size(700, 360)
+  const turn = (x: number, y: number) => {
+    fireEvent.pointerDown(cell, finger(1, 100, 100))
+    fireEvent.pointerMove(cell, finger(1, x, y))
+    fireEvent.pointerMove(cell, finger(1, 160, 160))
+    fireEvent.pointerUp(cell, finger(1, 160, 160))
+  }
+  turn(108, 100)
+  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
+  turn(92, 100)
+  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
+  turn(100, 108)
+  expect(cameraOf(view)).toEqual({ x: 84, y: 84, scale: 1 })
 })
 
 const pinchedTo = (view: View, across: number) => {

@@ -1427,6 +1427,31 @@ describe("the flow lands what it approved, from the head's look", () => {
 
   const optionsOf = (asks: ReturnType<typeof adrAsked>): readonly Json[] => asks.map((one) => one.questions[0]!.options.map((option) => [option.label, option.lean]))
 
+  const pushedBeforeGates = (loop: ReturnType<typeof loopGarden>, built: TendyId) => {
+    loop.shows(built, ADR_READY)
+    loop.heads.set(built, loop.g.commitIn(built))
+    loop.shows(built, ADR_READY)
+  }
+
+  test.each(["working", "ended"])("a push before the gates are read with the Fixer %s raises no ask for the old head", async (state) => {
+    const loop = loopGarden()
+    const built = await fixerOf(loop)
+    if (state === "ended") await loop.g.leave(built, { kind: "person" })
+    pushedBeforeGates(loop, built)
+    await loop.look()
+    expect([openOf(loop), loop.readies(), merges(loop)]).toEqual([[], 0, []] as never)
+  })
+
+  test("a push before the gates are read invalidates the person's consent to merge the old head", async () => {
+    const loop = loopGarden()
+    const built = await fixerOf(loop)
+    await lookedAs(loop, built, ADR_READY, 2)
+    const ask = adrAsked(loop, loop.heads.get(built)!)[0]!
+    pushedBeforeGates(loop, built)
+    const picked = await loop.g.answer(ask.id, "Merge it")
+    expect([refusedAs(picked), merges(loop)]).toEqual([["invalid", MOVED_SINCE_ASKED], []] as never)
+  })
+
   test("an ADR the loop approved, ready and held by nothing else, raises one ask to merge it or leave it, leaning neither way, and merges nothing by itself; the same head asks no second time", async () => {
     const loop = loopGarden()
     const built = await fixerOf(loop)
