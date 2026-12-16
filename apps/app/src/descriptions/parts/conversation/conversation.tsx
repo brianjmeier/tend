@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react"
 import { CARDS, HeardHolds, heldOn, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
 
@@ -10,10 +10,9 @@ import { samePlaced, type BoardPoint, type AskId, type TendyId } from "../../../
 import type { Board } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
-import { capture } from "../../../kit/pointer"
 import { MenuPress, type MenuItem } from "../../../kit/menu"
 import { useOffered, usePhoneApp } from "../../../kit/offered"
-import { CARRY_SLOP, FOCUS_RING, pressClass } from "../../../kit/primitives"
+import { FOCUS_RING, pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { CardsContext, type CardsBeside } from "../../../transcript/cards"
 import { useScroll, useSizeOf, type Box, type Scroll } from "../../../transcript/scroll"
@@ -28,7 +27,7 @@ import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { CanvasSeatContext, cardKeyOf, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
+import { CanvasSeatContext, cardKeyOf, RING_OUT_PX, useSelection, type CanvasSeat } from "../../selection"
 import { GroundComments } from "../../../comments/ground"
 import { CommentsHere } from "../comments/comments"
 import { DOCK_WIDTH, type Layout } from "../../../comments/panel"
@@ -41,15 +40,9 @@ import { askWords, barBeside, broughtIn, clearOf, crowdedBy, compassOf, compassW
 import type { BoardView } from "../../../../../../packages/protocol/src/index"
 import { usePresses } from "../../presses"
 import { askView } from "../../shows"
-import { bounded, CANVAS_IN_PX, reachOf, zoomed, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
+import { bounded, CANVAS_IN_PX, reachOf, zoomed, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, scaledAbout, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
+import { useBoardGestures } from "./gestures"
 import { glyphPressClass } from "../../../kit/glyph-press"
-
-const scrollsAside = (target: EventTarget | null, toward: number, until: Element): boolean => {
-  if (!(target instanceof HTMLElement) || target === until) return false
-  const scrolls = ["auto", "scroll"].includes(getComputedStyle(target).overflowX)
-  const room = toward > 0 ? target.scrollLeft + target.clientWidth < target.scrollWidth : target.scrollLeft > 0
-  return (scrolls && room) || scrollsAside(target.parentElement, toward, until)
-}
 
 const LEAST_TALL = 420
 
@@ -59,51 +52,13 @@ const DOT_PX = 18
 
 const PHONE_DOCK_PX = 88
 
-
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
 const NOT_MOVED: Point = { x: 0, y: 0 }
 
-const CONTROLS = "button, a, input, textarea, select, label, summary, iframe, [contenteditable]"
-
-const OWN_TOUCH = 'iframe, [aria-modal="true"], input[type="range"], [role="slider"], input:focus, textarea:focus, select:focus, [contenteditable]:focus-within'
-
-const canStartPan = ({ pointerType, target }: ReactPointerEvent<HTMLDivElement>): boolean =>
-  !(target instanceof Element) || target.closest(pointerType === "touch" ? OWN_TOUCH : CONTROLS) === null
-
-const scrollsAcross = (event: ReactPointerEvent<HTMLDivElement>, from: Point, at: Point): boolean => {
-  if (event.pointerType !== "touch" || Math.abs(at.x - from.x) <= Math.abs(at.y - from.y)) return false
-  return event.target instanceof Element && event.target.closest("[data-scroll-x]:is([data-more-before], [data-more-after])") !== null
-}
-
-const onGround = (target: EventTarget | null, canvas: HTMLElement): boolean => {
-  if (!(target instanceof Element) || target.closest(CONTROLS) !== null || target.closest("[data-board-dock]") !== null) return false
-  return canvas.querySelector("[data-composer-head], [data-dot-thread], [data-spot-box]") === null
-}
-
-const onCard = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-card]") !== null
-
-const boxBetween = (from: Point, to: Point): Box => ({ x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) })
-
-const cardsMet = (ground: HTMLElement, from: Point, to: Point): readonly string[] => {
-  const at = ground.getBoundingClientRect()
-  const box = boxBetween(from, to)
-  const [left, top, right, bottom] = [at.left + box.x, at.top + box.y, at.left + box.x + box.width, at.top + box.y + box.height]
-  return [...ground.querySelectorAll<HTMLElement>("[data-card-key]")].flatMap((card) => {
-    const met = card.getBoundingClientRect()
-    const touches = met.right >= left && met.left <= right && met.bottom >= top && met.top <= bottom
-    return touches && card.dataset.cardKey !== undefined ? [card.dataset.cardKey] : []
-  })
-}
-
-
 const sameSize = (one: Size, other: Size): boolean => one.width === other.width && one.height === other.height
 
 type Viewed = { readonly pane: Size; readonly extent: Size; readonly kept: Kept | null; readonly moved: Camera | null }
-
-type Moving = { readonly kind: "still" } | { readonly kind: "box"; readonly from: Point } | { readonly kind: "press" | "drag"; readonly from: Point; readonly camera: Camera } | { readonly kind: "pinch"; readonly camera: Camera; readonly a: Point; readonly b: Point }
-
-const STILL: Moving = { kind: "still" }
 
 type Measured = { readonly cards: readonly Card[]; readonly held: readonly Box[]; readonly asks: readonly Card[]; readonly covered: Box; readonly foot: readonly Box[]; readonly head: readonly Box[]; readonly selected: Box | null }
 
@@ -399,13 +354,6 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const saved = shownBy(viewed, talk)
   const camera = docked && visible.height > 0 && extent.height > 0 && !showsAny(saved, extent, visible) ? fitOf(extent, pane, talk) : saved
   const now = useRef({ camera, extent, pane, open: NO_BOX, held: [] as readonly Box[], talk })
-  const moving = useRef<Moving>(STILL)
-  const { select, add, adds, commenting, comment } = useSelection()
-  const pointers = useRef(new Map<number, Point>())
-  const panned = useRef(false)
-  const fromWords = useRef(false)
-  const [boxed, setBoxed] = useState<{ readonly from: Point; readonly to: Point } | null>(null)
-  const onCanvas = (target: EventTarget | null): boolean => target === ground.current || (target instanceof HTMLElement && target.hasAttribute("data-board-dock")) || (target instanceof Node && world.current !== null && world.current.contains(target))
   const moveTo = (next: Camera): void => setViewed((was) => movedTo(was, bounded(next, now.current.extent, now.current.held, now.current.open)))
   useLayoutEffect(() => {
     const element = ground.current
@@ -441,105 +389,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     watching.observe(content, { childList: true, subtree: true })
     return () => watching.disconnect()
   }, [heard])
-  useLayoutEffect(() => {
-    const element = ground.current
-    if (element === null) return
-    const wheeled = (event: WheelEvent): void => {
-      if (!onCanvas(event.target)) return
-      const pixels = wheelPixels(event, now.current.pane.height)
-      const zoom = event.ctrlKey || event.metaKey
-      const sideways = !zoom && event.shiftKey && pixels.x === 0
-      const deltaX = sideways ? pixels.y : pixels.x
-      const deltaY = sideways ? 0 : pixels.y
-      if (!zoom && Math.abs(deltaX) > Math.abs(deltaY) && scrollsAside(event.target, deltaX, element)) return
-      event.preventDefault()
-      const box = element.getBoundingClientRect()
-      moveTo(wheelCamera(now.current.camera, { deltaX, deltaY, zoom, at: { x: event.clientX - box.left, y: event.clientY - box.top } }))
-    }
-    element.addEventListener("wheel", wheeled, { passive: false })
-    return () => element.removeEventListener("wheel", wheeled)
-  }, [])
-  const pointOf = (event: ReactPointerEvent<HTMLDivElement>): Point => {
-    const box = event.currentTarget.getBoundingClientRect()
-    return { x: event.clientX - box.left, y: event.clientY - box.top }
-  }
-  const settled = (one: "press" | "drag"): Moving => {
-    const [a, b] = [...pointers.current.values()]
-    if (a !== undefined && b !== undefined) return { kind: "pinch", camera: now.current.camera, a, b }
-    if (a !== undefined) return { kind: one, from: a, camera: now.current.camera }
-    return STILL
-  }
-  const pressed = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (pointers.current.size === 0) panned.current = false
-    fromWords.current = selectsWords(event.pointerType) && onCardWords(event.target)
-    if (event.button !== 0 || !onCanvas(event.target) || !canStartPan(event) || fromWords.current) return
-    if (adds(event) && !onCard(event.target)) {
-      const from = pointOf(event)
-      pointers.current.set(event.pointerId, from)
-      moving.current = { kind: "box", from }
-      capture(event.currentTarget, event.pointerId)
-      setBoxed({ from, to: from })
-      return
-    }
-    pointers.current.set(event.pointerId, pointOf(event))
-    moving.current = settled("press")
-    if (moving.current.kind !== "pinch") return
-    panned.current = true
-    for (const pointer of pointers.current.keys()) capture(event.currentTarget, pointer)
-  }
-  const moved = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (!pointers.current.has(event.pointerId)) return
-    const at = pointOf(event)
-    pointers.current.set(event.pointerId, at)
-    const held = moving.current
-    if (held.kind === "box") return setBoxed({ from: held.from, to: at })
-    const [a, b] = [...pointers.current.values()]
-    if (held.kind === "pinch" && a !== undefined && b !== undefined) return moveTo(pinchCamera(held, a, b))
-    if (held.kind === "press" && Math.hypot(at.x - held.from.x, at.y - held.from.y) >= CARRY_SLOP) {
-      panned.current = true
-      if (scrollsAcross(event, held.from, at)) {
-        moving.current = STILL
-        return
-      }
-      capture(event.currentTarget, event.pointerId)
-      moving.current = { ...held, kind: "drag" }
-    }
-    const dragging = moving.current
-    if (dragging.kind === "drag") moveTo({ ...dragging.camera, x: dragging.camera.x + at.x - dragging.from.x, y: dragging.camera.y + at.y - dragging.from.y })
-  }
-  const released = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (!pointers.current.delete(event.pointerId)) return
-    const held = moving.current
-    if (held.kind === "box") {
-      const at = pointOf(event)
-      setBoxed(null)
-      moving.current = STILL
-      if (Math.hypot(at.x - held.from.x, at.y - held.from.y) < CARRY_SLOP) return
-      panned.current = true
-      add(cardsMet(event.currentTarget, held.from, at))
-      return
-    }
-    moving.current = settled("drag")
-  }
-  const stopFocused = (event: ReactFocusEvent<HTMLDivElement>): void => {
-    const stop = event.target
-    if (pointers.current.size > 0 || world.current === null || !(stop instanceof HTMLElement) || !world.current.contains(stop)) return
-    if (!stop.hasAttribute("data-stop") && !stop.matches("[data-ask] :focus-visible")) return
-    moveTo(broughtIn(scroll.box(stop, world.current), now.current.camera, now.current.open))
-  }
-  const cancelled = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (moving.current.kind !== "box") return released(event)
-    pointers.current.delete(event.pointerId)
-    moving.current = STILL
-    setBoxed(null)
-  }
-  // A short touch drag can still generate mousedown (focus) and click. Keyboard clicks have no click count.
-  const suppressAfterPan = (event: ReactMouseEvent<HTMLDivElement>): void => {
-    if (!panned.current || event.detail === 0) return
-    if (event.type === "click") panned.current = false
-    event.preventDefault()
-    event.stopPropagation()
-  }
+  const { select, commenting, comment } = useSelection()
   const turned = useRef(commenting)
   turned.current = commenting
   const mayComment = offered.commentPages
@@ -553,18 +403,6 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     window.addEventListener("keydown", keyed)
     return () => window.removeEventListener("keydown", keyed)
   }, [comment, mayComment])
-  const grounded = (event: ReactMouseEvent<HTMLDivElement>): void => {
-    if (adds(event) || !onCanvas(event.target) || (event.target instanceof Element && event.target.closest("[data-card]") !== null)) return
-    if (fromWords.current && wordsSelectedIn(event.currentTarget)) return
-    if (commenting && mayComment && onGround(event.target, event.currentTarget)) {
-      const bounds = event.currentTarget.getBoundingClientRect()
-      const x = Math.round((event.clientX - bounds.left - camera.x) / camera.scale)
-      const y = Math.round((event.clientY - bounds.top - camera.y) / camera.scale)
-      comments.board.showPins(true)
-      placePin({ kind: "board", x, y })
-    }
-    select(null)
-  }
   const board = boardIn(live, offered)
   const marks = marksIn(live.data, tendy, new Set(board === null ? [] : board.regions.map((shown) => shown.region.id)))
   const { unseen, see } = useSeenMarks(stored, tendy, marks)
@@ -848,6 +686,13 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
   const boardThreads = threads.filter((thread) => mine.includes(thread.tendy))
   const panelLayout: Layout | null = !listed || covering ? null : panelLayoutOf(full, talk)
   const showPins = comments.board.showPins
+  const { handlers, boxed } = useBoardGestures({
+    ground, world, now, moveTo,
+    pin: commenting && mayComment ? (point) => {
+      showPins(true)
+      placePin({ kind: "board", ...point })
+    } : null,
+  })
   useEffect(() => {
     if (commenting) showPins(true)
   }, [commenting, showPins])
@@ -885,22 +730,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
         commenting && "cursor-crosshair [&_[data-card]]:cursor-crosshair",
         room === null && "h-[min(calc(var(--screen-height,100dvh)-220px),880px)]",
       )}
-      onPointerDownCapture={(event) => {
-        if (event.pointerType === "touch") pressed(event)
-      }}
-      onPointerDown={(event) => {
-        if (event.pointerType !== "touch") pressed(event)
-      }}
-      onPointerMoveCapture={moved}
-      onPointerUpCapture={released}
-      onPointerCancelCapture={cancelled}
-      onLostPointerCapture={(event) => {
-        if (event.target === event.currentTarget) cancelled(event)
-      }}
-      onMouseDownCapture={suppressAfterPan}
-      onClickCapture={suppressAfterPan}
-      onClick={grounded}
-      onFocus={stopFocused}
+      {...handlers}
     >
       <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera), width: column }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none">
         <HoldsContext.Provider value={holds}>
@@ -935,7 +765,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
       <CardsContext.Provider value={covering ? null : beside}><Corner tendy={tendy} pane={pane} bubble={bubble} /></CardsContext.Provider>
-      {boxed === null ? null : <PickingBox box={boxBetween(boxed.from, boxed.to)} />}
+      {boxed === null ? null : <PickingBox box={boxed} />}
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
     </div>
   )
