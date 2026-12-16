@@ -97,7 +97,7 @@ const unstacked = (facts: PrFacts, rulings: Rulings): Gate => {
 
 const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
   if (rulings.adrLabel === "" || !facts.labels.includes(rulings.adrLabel)) return gate("notAdr", true, "it is not an ADR")
-  return gate("notAdr", false, `it has the ${rulings.adrLabel} label: an ADR lands only on a person's merge`)
+  return gate("notAdr", false, `it has the ${rulings.adrLabel} label: an ADR lands only with the person's consent, their own merge or their pick of Merge this ADR on its review-loop ask, on which Tend merges it`)
 }
 
 export const gates = (facts: PrFacts, rulings: Rulings): GateReport => {

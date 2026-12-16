@@ -47,10 +47,10 @@ export const landingTools = {
     call: async (tend, input) => answered(await keepBlocks(tend, refOf(input), { facts: input.facts ?? null, open: input.open ?? [] })),
   }),
   merge: defineTool({
-    says: "Merge a pull request at head, by squash, merge or rebase; refused when GitHub shows another head now. Only its tender (pr.tended), a listener of the Tendy that started its tender, or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head: a change request GitHub still shows or a review still asked of a named person holds it, the person's press included. Only the person's own press lands an ADR, and it waives nothing else; no one's word that the person agreed counts. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done. When GitHub answers no, the refusal is denied in GitHub's words.",
-    input: { ...PR, how: { type: "string", enum: MERGE_HOWS }, head: "string" },
+    says: "Merge a pull request at head, by squash, merge or rebase; refused when GitHub shows another head now. Only its tender (pr.tended), a listener of the Tendy that started its tender, or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head: a change request GitHub still shows or a review still asked of a named person holds it, the person's press included. An ADR lands only with the person's consent: their own press, or adr true from the Merge this ADR option the person picked on review-loop's ask, after which Tend merges it. That consent waives nothing else; adr from anyone else, and anyone's word that the person agreed, counts for nothing. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done. When GitHub answers no, the refusal is denied in GitHub's words.",
+    input: { ...PR, how: { type: "string", enum: MERGE_HOWS }, head: "string", adr: { type: "boolean", optional: true } },
     onlyReads: false,
-    call: async (tend, input) => answered(await merge(tend, refOf(input), input.how, input.head)),
+    call: async (tend, input) => answered(await merge(tend, refOf(input), input.how, input.head, input.adr === true)),
   }),
   ready: defineTool({
     says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, it is an ADR (only the person readies one), or anything blocks it at its head, the person included.",

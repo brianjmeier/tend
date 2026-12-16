@@ -21,7 +21,14 @@ export const actingOf = (tend: Tend): Acting => {
   return drawn.kind === "toolkit" && String(drawn.toolkit) === PR_TOOLKIT ? PERSON : UNDRAWN
 }
 
-export const handOfActing = (acting: Acting): string | null => {
+const REVIEW_LOOP = "review-loop"
+
+export const adrConsented = (tend: Tend, adr: boolean): boolean => {
+  const made = tend.madeBy
+  return adr === true && tend.caller.kind === "person" && made.kind === "offered" && String(made.toolkit) === REVIEW_LOOP
+}
+
+export const handOfActing =(acting: Acting): string | null => {
   if (acting.kind === "person") return "person"
   if (acting.kind === "tendy") return `tendy:${acting.tendy}`
   return acting.kind === "code" ? acting.hand : null

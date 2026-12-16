@@ -77,7 +77,7 @@ const GATE_WAIT: { readonly [G in Exclude<GateName, "ready">]: (facts: PrFacts, 
   ciGreen: (facts, why) => (facts.ci === "red" ? wait("ci", "warn", "CI red", why, "Its tender is told what failed.") : wait("ci", "plain", facts.ci === "running" ? "CI running" : "no CI yet", why, null)),
   noConflict: (facts, why) => (facts.mergeable === "CONFLICTING" ? wait("tend", "warn", `conflicts with ${facts.baseRef}`, why, "Its tender owes a rebase.") : wait("tend", "plain", "checking conflicts", why, null)),
   unstacked: (_facts, why) => wait("tend", "plain", "stacked", why, null),
-  notAdr: (_facts, why) => wait("person", "waits", "ADR: the person's", why, "The person approves and merges it."),
+  notAdr: (_facts, why) => wait("person", "waits", "ADR: the person's", why, "The person merges it, or picks Merge this ADR on its review-loop ask and Tend merges it."),
 }
 
 const gateWaits = (facts: PrFacts, rulings: Rulings, people: boolean): readonly Wait[] =>

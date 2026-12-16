@@ -70,6 +70,7 @@ describe("the rulings, as a set", () => {
       ["pr.readFirst", false, "toggle"],
     ])
     expect(SETTINGS.every((one) => one.label.length > 0)).toBe(true)
+    expect(SETTINGS.find((one) => one.id === "pr.adrLabel")?.label).toBe("The label that marks an ADR, which lands only with the person's consent")
   })
 
   test("every ruling that reaches landing or what the Fixer is told asks the person first when pressed on a board", () => {

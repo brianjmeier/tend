@@ -1,4 +1,4 @@
-import { getTendy, parseBranch, struct, tendyAbove, whole, type Answer, type Json, type Branch, type Ending, type Tend, type TendyId, type WorktreeLeaving } from "tend"
+import { getTendy, parseBranch, standsIn, struct, tendyAbove, whole, type Answer, type Json, type Branch, type Ending, type Tend, type TendyId, type WorktreeLeaving } from "tend"
 
 import { client } from "../github/client"
 import { actingOf, UNDRAWN_WORDS } from "./acting"
@@ -248,7 +248,12 @@ const recordedTender = async (tend: Tend, ref: PrRef): Promise<TendyId | null> =
 
 const keptGarden = async (tend: Tend, ref: PrRef): Promise<string | null> => (await known(tend)).find((one) => sameRef(one.tending.pull, ref))?.tending.garden ?? null
 
-export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<Refused | null> => {
+const tendsInGarden = (tend: Tend, tender: TendyId, garden: TendyId): boolean => {
+  const entry = getTendy(tend.roster(), tender)
+  return entry !== null && standsIn(entry) === garden
+}
+
+export const actRefusal = async (tend: Tend, ref: PrRef, act: string, consented = false): Promise<Refused | null> => {
   const acting = actingOf(tend)
   if (acting.kind === "person") return null
   if (acting.kind === "undrawn") return denied(UNDRAWN_WORDS)
@@ -256,6 +261,7 @@ export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<R
   const tender = await recordedTender(tend, ref)
   if (me !== null && tender === me) return null
   if (me !== null && tender !== null && tend.madeBy.kind === "listener" && getTendy(tend.roster(), tender)?.parent === me) return null
+  if (consented && me !== null && tender !== null && tend.madeBy.kind === "offered" && (await keptGarden(tend, ref)) === me && tendsInGarden(tend, tender, me)) return null
   if (me !== null && tender === null && tend.madeBy.kind === "offered" && (await keptGarden(tend, ref)) === me) return null
   if (tender === null) return denied(`nobody tends ${named(ref)}, and ${mayWords(act)}: take it first with pr.take`)
   const name = nameOf(tend, tender)
