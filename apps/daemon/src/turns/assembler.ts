@@ -1,4 +1,4 @@
-import { isRecord, MAIL_CALL, NO_EDITS, type Ended, type FileEdit, type Grown, type InnerCall, type Json, type OpenItem, type Called, type SentMail, type ServedTool, type ToolInput, type ToolOutcome, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { isRecord, MAIL_CALL, NO_EDITS, type Ended, type FileEdit, type Grown, type InnerCall, type Json, type OpenItem, type Called, type SentMail, type ToolInput, type ToolOutcome, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { servedOf, type ItemKind, type ItemOutcome, type ItemRef, type MadeCall, type ProgramEvent } from "../../../../packages/programs/src/index"
 import type { Clock } from "../../../../packages/world/src/index"
 import { kept, keptEdits, trimmed } from "./caps"
@@ -29,9 +29,7 @@ const UNFINISHED: ToolOutcome = { kind: "blocked", why: "the turn ended before i
 
 type Naming = { readonly tool: string; readonly called: Called }
 
-export type CallNamed = { readonly tool: string; readonly served: ServedTool | null }
-
-export type CallOf = (programTool: string) => CallNamed
+export type CallOf = (programTool: string) => string
 
 const RUNNING_CODE: Called = { kind: "code", code: "", cut: { kind: "whole" }, calls: [], took: { kind: "running" }, mailed: [] }
 
@@ -45,10 +43,7 @@ const counted = (calls: readonly string[]): readonly InnerCall[] =>
 const sentIn = (given: Json): SentMail | null => (isRecord(given) && typeof given.to === "string" && typeof given.body === "string" ? { to: given.to, body: given.body } : null)
 
 const calledBy = (what: Exclude<ItemKind, { readonly kind: "message" | "thinking" }>, callOf: CallOf): Naming => {
-  if (what.kind === "tool") {
-    const named = callOf(what.tool)
-    return { tool: named.tool, called: { kind: "tend", served: named.served } }
-  }
+  if (what.kind === "tool") return { tool: callOf(what.tool), called: { kind: "tend", served: null } }
   if (what.kind === "call") return { tool: what.name, called: calledFor(what) }
   if (what.kind === "agent") return { tool: what.name, called: { kind: "agent" } }
   return { tool: what.kind, called: { kind: "asked" } }
@@ -142,12 +137,12 @@ const grownBy = (slot: Slot, event: ProgramEvent): Grown | null => {
 }
 
 const mailedBy = (calls: readonly MadeCall[], coded: readonly SentMail[], callOf: CallOf): readonly SentMail[] =>
-  calls.filter((call) => callOf(call.tool).tool === MAIL_CALL).flatMap((call, at) => sentIn(call.given) ?? coded[at] ?? [])
+  calls.filter((call) => callOf(call.tool) === MAIL_CALL).flatMap((call, at) => sentIn(call.given) ?? coded[at] ?? [])
 
 const innerGrown = (slot: Slot, event: ProgramEvent, callOf: CallOf): Grown | null => {
   if (event.kind !== "inner-calls" || slot.kind !== "tool" || slot.called.kind !== "code") return null
   if (event.from === "code") slot.coded = mailedBy(event.calls, [], callOf)
-  slot.called = { ...slot.called, calls: counted(event.calls.map((call) => callOf(call.tool).tool)), mailed: mailedBy(event.calls, slot.coded, callOf) }
+  slot.called = { ...slot.called, calls: counted(event.calls.map((call) => callOf(call.tool))), mailed: mailedBy(event.calls, slot.coded, callOf) }
   return { kind: "called", called: slot.called }
 }
 

@@ -11,7 +11,7 @@ export const MARK_0_1_77 = "cstacmnl6vuky"
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
 export const PROVEN_ON = "6k7ayiq4llndq"
 
-type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board"
+type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board" | "before-switches"
 
 type SwitchedRow = Extract<TranscriptRow, { readonly kind: "switched" }>
 type RunsOnThen = Omit<RunsOn, "modelShown">
@@ -26,38 +26,34 @@ type CalledThen = Exclude<Called, { readonly kind: "tend" | "program" }> | { rea
 type ToolRow = Extract<TranscriptRow, { readonly kind: "tool" }>
 type ToolRowThen = Omit<ToolRow, "called" | "edits"> & { readonly edits: Pick<ToolRow["edits"], "files" | "cut"> }
 type ToolRowUnserved = Omit<ToolRow, "called"> & { readonly called: CalledThen }
-type AboutThen = Exclude<MailAbout, { readonly kind: "shared" }>
-type MailRow = Extract<TranscriptRow, { readonly kind: "mail" }>
-type MailRowThen = Omit<MailRow, "about"> & { readonly about: AboutThen }
-type RowThen = Omit<Row, "row"> & { readonly row: Exclude<TranscriptRow, ToolRow | MailRow | SwitchedRow> | ToolRowThen | ToolRowUnserved | MailRowThen | SwitchedThen }
+type RowThen = Omit<Row, "row"> & { readonly row: Exclude<TranscriptRow, ToolRow | SwitchedRow> | ToolRowThen | ToolRowUnserved | SwitchedThen }
 type PageThen = Omit<TranscriptPage, "rows"> & { readonly rows: readonly RowThen[] }
 type ReadAbove = Extract<Above, { readonly kind: "read" }>
 type AboveThen = Exclude<Above, ReadAbove> | (Omit<ReadAbove, "rows"> & { readonly rows: readonly RowThen[] })
 type ToolOpen = Extract<OpenItem, { readonly kind: "tool" }>
 type OpenThen = Exclude<OpenItem, ToolOpen> | Omit<ToolOpen, "called"> | (Omit<ToolOpen, "called"> & { readonly called: CalledThen })
 type GrownThen = Exclude<Grown, { readonly kind: "called" }> | { readonly kind: "called"; readonly called: CalledThen }
-type SayThen = Omit<QueuedSay, "about"> & { readonly about: AboutThen }
 type ChangeThen =
-  | Exclude<LiveChange, { readonly kind: "row" | "opened" | "grew" | "queued" }>
-  | { readonly kind: "queued"; readonly queued: readonly SayThen[] }
+  | Exclude<LiveChange, { readonly kind: "row" | "opened" | "grew" }>
   | { readonly kind: "row"; readonly row: RowThen }
   | { readonly kind: "opened"; readonly open: OpenThen }
   | { readonly kind: "grew"; readonly item: string; readonly grown: GrownThen }
 type Stand = Extract<LiveLine, { readonly kind: "stand" }>
-type LineThen = (Omit<Stand, "page" | "open" | "queued"> & { readonly page: PageThen; readonly open: readonly OpenThen[]; readonly queued: readonly SayThen[] }) | { readonly kind: "change"; readonly n: number; readonly change: ChangeThen }
+type LineThen = (Omit<Stand, "page" | "open"> & { readonly page: PageThen; readonly open: readonly OpenThen[] }) | { readonly kind: "change"; readonly n: number; readonly change: ChangeThen }
 
 // 0.1.76 follows a line only while every number comes next, and a growth that adds no words changes no item it holds.
 const NOTHING_GREW: GrownThen = { kind: "words", text: "" }
 
 // 0.1.76 knows no mail from a Tendy's own code: it read such mail as plain mail or an fyi, sent by the Tendy itself.
-const FYI_THEN: AboutThen = { kind: "fyi" }
+const FYI_THEN: MailAbout = { kind: "fyi" }
 
-const NOTHING_THEN: AboutThen = { kind: "nothing" }
+const NOTHING_THEN: MailAbout = { kind: "nothing" }
 
 const locationThen = (about: CommentAbout): CommentAbout =>
   about.kind === "board" ? { kind: "part", name: `Board at ${about.x}, ${about.y}`, on: about.on } : about
 
-const aboutThen = (reader: Reader, about: MailAbout): AboutThen => {
+const aboutThen = (reader: Reader, about: MailAbout): MailAbout => {
+  if (reader === "before-switches") return about
   if (about.kind === "shared") return NOTHING_THEN
   if (about.kind === "comments") return { ...about, threads: about.threads.map((one) => ({ ...one, about: locationThen(one.about) })) }
   if (about.kind === "reply") return { ...about, thread: { ...about.thread, about: locationThen(about.thread.about) } }
@@ -90,7 +86,7 @@ const transcriptRowThen = (reader: Reader, row: TranscriptRow): RowThen["row"] =
   return row
 }
 
-const sayThen = (reader: Reader) => (say: QueuedSay): SayThen => ({ ...say, about: aboutThen(reader, say.about) })
+const sayThen = (reader: Reader) => (say: QueuedSay): QueuedSay => ({ ...say, about: aboutThen(reader, say.about) })
 
 const rowThen = (reader: Reader, row: Row): RowThen => ({ n: row.n, at: row.at, row: transcriptRowThen(reader, row.row) })
 
@@ -222,16 +218,14 @@ const streamThen =
 
 const healthFor = (mark: string) => wholeThen((text) => ({ ...readAs(health, "the daemon's health", text), wire: mark }))
 
-const priorWire = (reader: Reader, mark: string): PhoneWire => {
-  const answers: Readonly<Record<string, (served: Served) => Served>> = {
-    [HEALTH_PATH]: healthFor(mark),
-    "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(reader, readAs(transcriptPage, "a page of a transcript", text))),
-    "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(reader, readAs(above, "the rows above a fork", text))),
-    "/v1/live": streamThen(() => liveLineThen(reader)),
-    "/v1/data/stream": streamThen(dataLinesThen((now) => dataThen(reader, now))),
-  }
-  return wireOf(answers)
-}
+const transcriptsThen = (reader: Reader, mark: string): Readonly<Record<string, (served: Served) => Served>> => ({
+  [HEALTH_PATH]: healthFor(mark),
+  "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(reader, readAs(transcriptPage, "a page of a transcript", text))),
+  "/v1/rpc/tendies.above": wholeThen((text) => aboveThen(reader, readAs(above, "the rows above a fork", text))),
+  "/v1/live": streamThen(() => liveLineThen(reader)),
+})
+
+const priorWire = (reader: Reader, mark: string): PhoneWire => wireOf({ ...transcriptsThen(reader, mark), "/v1/data/stream": streamThen(dataLinesThen((now) => dataThen(reader, now))) })
 
 const wireOf = (answers: Readonly<Record<string, (served: Served) => Served>>): PhoneWire => ({
   served: (path, served) => {
@@ -246,25 +240,6 @@ export const preSnoozeWire = (mark: string): PhoneWire => priorWire(mark === MAR
 
 export const preBoardWire = (mark: string): PhoneWire => priorWire("before-board", mark)
 
-const rowSwitchedThen = (row: Row): Row | RowThen => {
-  if (row.row.kind === "switched") return { ...row, row: switchedThen(row.row) }
-  return row.row.kind === "tool" ? { ...row, row: unservedRow(row.row) } : row
-}
-
-const pageSwitchedThen = (page: TranscriptPage) => ({ ...page, rows: page.rows.map(rowSwitchedThen) })
-
-const changeSwitchedThen = (change: LiveChange) => {
-  if (change.kind === "row") return { kind: "row", row: rowSwitchedThen(change.row) }
-  if (change.kind === "opened") return { kind: "opened", open: unservedOpen(change.open) }
-  if (change.kind === "grew") return { kind: "grew", item: change.item, grown: unservedGrown(change.grown) }
-  return change
-}
-
-const lineSwitchedThen = (line: LiveLine) => {
-  if (line.kind === "stand") return { ...line, page: pageSwitchedThen(line.page), open: line.open.map(unservedOpen) }
-  return { ...line, change: changeSwitchedThen(line.change) }
-}
-
 const limitShownThen = (limit: LimitShown): LimitShownThen => {
   if (limit.kind !== "warning") return limit
   const { resets: _resets, ...then } = limit
@@ -278,17 +253,6 @@ const hostingThen = ({ steps: _steps, ...hosting }: TendyHosting): HostingThen =
   limit: hosting.limit === null ? null : limitShownThen(hosting.limit),
 })
 
-const switchesThen = (mark: string): Readonly<Record<string, (served: Served) => Served>> => ({
-  [HEALTH_PATH]: healthFor(mark),
-  "/v1/rpc/tendies.transcript": wholeThen((text) => pageSwitchedThen(readAs(transcriptPage, "a page of a transcript", text))),
-  "/v1/rpc/tendies.above": wholeThen((text) => {
-    const said = readAs(above, "the rows above a fork", text)
-    return said.kind === "read" ? { ...said, rows: said.rows.map(rowSwitchedThen) } : said
-  }),
-  "/v1/live": streamThen(() => (text) => `${JSON.stringify(lineSwitchedThen(readAs(liveLine, "a line of changes", text)))}\n`),
-  "/v1/rpc/tendies.hosting": wholeThen((text) => hostingThen(readAs(tendyHosting, "a Tendy's hosting", text))),
-})
+export const preSkipWire = (mark: string): PhoneWire => wireOf({ ...transcriptsThen("before-switches", mark), "/v1/data/stream": streamThen(dataLinesThen(skipsThen)) })
 
-export const preSkipWire = (mark: string): PhoneWire => wireOf({ ...switchesThen(mark), "/v1/data/stream": streamThen(dataLinesThen(skipsThen)) })
-
-export const preSwitchWire = (mark: string): PhoneWire => wireOf(switchesThen(mark))
+export const preSwitchWire = (mark: string): PhoneWire => wireOf({ ...transcriptsThen("before-switches", mark), "/v1/rpc/tendies.hosting": wholeThen((text) => hostingThen(readAs(tendyHosting, "a Tendy's hosting", text))) })

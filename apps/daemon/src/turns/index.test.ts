@@ -14,7 +14,6 @@ import { readHeld, writeHeld } from "./held"
 import { BACK_CUT, BACK_NOT_YOURS, CARRY_ON_AFTER_MOVE, BACK_UNSETTLED, BACK_WORDS_WAIT, HANDED_BEFORE_RESTART, NEVER_READ, NO_LONGER_QUEUED, SAYS_KEPT, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
 import { followed } from "./live"
-import type { CallNamed } from "./assembler"
 import { KEPT_BYTES } from "./caps"
 import { rowLine, type WholeRead } from "./transcript"
 
@@ -29,7 +28,7 @@ const QUEUES: Capabilities = { ...NONE, queue: true }
 const ON_FAKE: Route = { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null }
 const CLAUDE_CODE = ADAPTERS["claude-code"].make({ world: fakeWorld(FAKE_START).world, homes: "/homes", spent: NO_SIGNS }, { kind: "claude-code", name: ProgramName.spelled("claude-code"), machine: localMachine(), executable: "/bin/claude", on: true }).can()
 
-const callOf = (tool: string): CallNamed => ({ tool: tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool, served: null })
+const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool)
 
 const ends = (code: number): Script => ({ kind: "ends", output: { exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
 
