@@ -1,42 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import type { Json, Store } from "tend"
+import { memoryStore } from "tend/testing"
 
 import { EMPTY, keyOf, readRecord } from "./record"
 import { keepVerdict, SENTENCE_AT_MOST, VERDICTS_KEPT_AT_MOST } from "./verdicts"
 
 const ONE = { owner: "o", repo: "r", number: 1 }
 
-const memory = (): { readonly store: Store } => {
-  const values = new Map<string, Json>()
-  const written = { kind: "written" } as const
-  return {
-    store: {
-      get: async (key) => values.get(key) ?? null,
-      put: async (key, value) => {
-        values.set(key, value)
-        return written
-      },
-      remove: async (key) => {
-        values.delete(key)
-        return written
-      },
-      keys: async () => [...values.keys()],
-      transact: async (change) => {
-        for (const [key, next] of change({ get: (key) => values.get(key) ?? null, keys: () => [...values.keys()] })) {
-          if (next === null) values.delete(key)
-          else values.set(key, next)
-        }
-        return written
-      },
-      update: async (key, move) => {
-        const next = move(values.get(key) ?? null)
-        if (next === null) values.delete(key)
-        else values.set(key, next)
-        return written
-      },
-    },
-  }
-}
+const memory = (): { readonly store: Store } => ({ store: memoryStore({}, () => false) })
 
 const READ = "0123456789abcdef"
 
