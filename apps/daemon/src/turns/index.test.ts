@@ -11,7 +11,7 @@ import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
 import { readHeld, writeHeld } from "./held"
-import { BACK_CUT, BACK_NOT_YOURS, BACK_UNSETTLED, BACK_WORDS_WAIT, HANDED_BEFORE_RESTART, NEVER_READ, NO_LONGER_QUEUED, SAYS_KEPT, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
+import { BACK_CUT, BACK_NOT_YOURS, CARRY_ON_AFTER_MOVE, BACK_UNSETTLED, BACK_WORDS_WAIT, HANDED_BEFORE_RESTART, NEVER_READ, NO_LONGER_QUEUED, SAYS_KEPT, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
 import { followed } from "./live"
 import { KEPT_BYTES } from "./caps"
@@ -828,41 +828,54 @@ describe("a switch moves the conversation to another route between turns", () =>
     expect(await b.rows()).toEqual([{ kind: "person", words: "hello", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "agent", words: "on two", ended: { kind: "whole" } }])
   })
 
-  test("asked during a turn, it waits for that turn to end; words waiting at that end go to the new run, never the old one", async () => {
+  test("asked during a turn, it moves once the running tool call closes: the rest of the turn and words waiting go to the new run, never the old one", async () => {
     const { b, first, asked } = await switchable()
     b.holdCalls()
-    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    b.program.play([{ kind: "call", tool: "shelf_peek" }, { kind: "say", text: "never said on the old run" }])
     await first.conversation.deliver(person("peek"))
     await settle()
     const moved = b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
     await settle()
     const during = [...asked]
+    const held = await first.conversation.deliver(person("then this"))
+    b.program.play([{ kind: "say", text: "carried on" }])
     b.program.play([{ kind: "say", text: "after the move" }])
     b.freeCalls()
-    const held = first.conversation.deliver(person("then this"))
-    expect([during, await held, await moved]).toEqual([[], { kind: "queued" }, null])
-    await settle()
-    await settle()
+    expect([during, held, await moved]).toEqual([[], { kind: "queued" }, null])
+    for (let i = 0; i < 6; i += 1) await settle()
     expect([asked, b.program.launches().length]).toEqual([[ELSEWHERE], 2])
-    expect(b.program.deliveries().map((one) => one.text)).toEqual(["peek", "then this"])
-    expect((await b.rows()).filter((row) => row.kind !== "tool")).toEqual([{ kind: "person", words: "peek", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "person", words: "then this", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "agent", words: "after the move", ended: { kind: "whole" } }])
+    expect(b.program.deliveries().map((one) => one.text)).toEqual(["peek", CARRY_ON_AFTER_MOVE, "then this"])
+    const rows = (await b.rows()).filter((row) => row.kind !== "tool")
+    expect(rows.some((row) => row.kind === "agent" && row.words === "never said on the old run")).toBe(false)
+    expect(rows.some((row) => row.kind === "note" && row.words === "Stopped.")).toBe(false)
+    expect(rows.filter((row) => row.kind === "agent").map((row) => row.kind === "agent" && row.words)).toEqual(["carried on", "after the move"])
   })
 
-  test("a change of model alone, the program and account the same, asked during a turn, also waits for that turn to end: no program switches its model in place", async () => {
+  test("a change of model alone, the program and account the same, asked during a turn, also moves once the tool call closes: no program switches its model in place", async () => {
     const { b, first, asked } = await switchable()
     const otherModel: Route = { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: ModelId.spelled("other-model"), effort: null }
     b.holdCalls()
-    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    b.program.play([{ kind: "call", tool: "shelf_peek" }, { kind: "say", text: "done" }])
     await first.conversation.deliver(person("peek"))
     await settle()
     const moved = b.kept.events.switch(BUILDER, otherModel, CONVERSATION_HANDED)
     await settle()
     const during = [...asked, ...b.program.launches().slice(1)]
-    b.program.play([{ kind: "say", text: "done" }])
     b.freeCalls()
     expect([during, await moved]).toEqual([[], null])
     await settle()
     expect([asked, b.program.launches().length]).toEqual([[otherModel], 2])
+    expect((await b.rows()).some((row) => row.kind === "agent" && row.words === "done")).toBe(false)
+  })
+
+  test("asked while the turn only talks, it waits for that turn to end when no tool call comes", async () => {
+    const { b, first, asked } = await switchable()
+    b.program.play([{ kind: "say", text: "only words" }])
+    await first.conversation.deliver(person("talk"))
+    const moved = b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
+    expect(await moved).toBeNull()
+    await settle()
+    expect([asked, b.program.deliveries().map((one) => one.text)]).toEqual([[ELSEWHERE], ["talk"]])
   })
 
   test("words said while a switch lands are held for it, and go in on the new run once it has", async () => {
