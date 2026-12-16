@@ -1,0 +1,36 @@
+name: Verify Mac signing
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    if: >-
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.actor_id == github.repository_owner_id &&
+      github.triggering_actor == github.repository_owner
+    environment: release
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Require current protected main and compile a disposable test program
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq 'select(.protected) | .commit.sha')" == "$GITHUB_SHA" ]] || exit 1
+          printf 'int main(void) { return 0; }\n' | xcrun clang -x c - -o "$RUNNER_TEMP/signing-check"
+      - name: Verify Developer ID access without uploading or distributing the sample
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          source tooling/release/mac-identity.sh
+          mac_identity
+          sign_mac "$RUNNER_TEMP/signing-check"
+          codesign --verify --strict -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$RUNNER_TEMP/signing-check"
