@@ -73,6 +73,9 @@ describe("one look per fact, however many actions need it", () => {
     const actions = [[base], [base], [base, checks]].map((facts) => facts.map((fact) => need(fact, fact.key)))
     const seen = await seenOnce(
       actions.flatMap((one) => one.map((each) => each.fact)),
+      new Map(),
+      0,
+      MINUTE,
       async (fact) => {
         looked.push(fact.key)
         return fact.source === "pulls" ? { kind: "met", at: 0 } : { kind: "pending", at: 0, resume: { kind: "look", every: MINUTE } }
@@ -82,9 +85,23 @@ describe("one look per fact, however many actions need it", () => {
   })
 
   test("a look that throws is an unknown fact with the error, never a met one", async () => {
-    const seen = await seenOnce([merged(1)], async () => {
+    const seen = await seenOnce([merged(1)], new Map(), 0, MINUTE, async () => {
       throw new Error("the API answered 502")
     })
     expect(standingWords(standingOf([need(merged(1), "#1 to merge")], seen, 0, MINUTE), 0)).toEqual(["Can’t check for #1 to merge · the API answered 502"])
+  })
+
+  test("a fresh kept observation is used as it is, while a stale one and one that could not be read are looked at again", async () => {
+    const looked: string[] = []
+    const kept = seenFrom([
+      [merged(1), { kind: "pending", at: 50 * MINUTE, resume: { kind: "look", every: MINUTE } }],
+      [merged(2), { kind: "met", at: 10 * MINUTE }],
+      [merged(3), { kind: "unknown", at: null, why: "the API answered 502" }],
+    ])
+    const seen = await seenOnce([merged(1), merged(2), merged(3)], kept, 55 * MINUTE, 10 * MINUTE, async (fact) => {
+      looked.push(fact.key)
+      return { kind: "met", at: 55 * MINUTE }
+    })
+    expect([looked, seen.get(factKey(merged(1)))?.kind]).toEqual([["o/r#2", "o/r#3"], "pending"])
   })
 })
