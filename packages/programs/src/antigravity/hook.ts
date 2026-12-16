@@ -15,7 +15,7 @@ const SEARCH = ["SearchPath", "DirectoryPath", "Path", "path"]
 
 const WEB = ["url", "Url", "query", "Query"]
 
-export const TOOL_CALLS: Readonly<Record<string, Reading>> = {
+const TOOL_CALLS: Readonly<Record<string, Reading>> = {
   run_command: { does: "shell", gated: COMMAND, shows: COMMAND },
   read_file: { does: "read", gated: FILE, shows: FILE },
   write_file: { does: "write", gated: FILE, shows: FILE },
@@ -27,7 +27,7 @@ export const TOOL_CALLS: Readonly<Record<string, Reading>> = {
   list_dir: { does: "read", gated: ["DirectoryPath", ...FILE], shows: ["DirectoryPath", ...FILE] },
 }
 
-export const KIND_CALLS: Readonly<Record<string, Reading>> = {
+const KIND_CALLS: Readonly<Record<string, Reading>> = {
   execute: { does: "shell", gated: COMMAND, shows: COMMAND },
   edit: { does: "edit", gated: FILE, shows: FILE },
   delete: { does: "edit", gated: FILE, shows: FILE },

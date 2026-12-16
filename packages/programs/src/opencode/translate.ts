@@ -6,7 +6,6 @@ import { callsInCode, codeCalls, givenWords, itemRef, readCall, type ItemKind, t
 import { CALLS, type Reading } from "./hook"
 import { WHO } from "./models"
 
-export type { Follow } from "../acp/translate"
 
 export const DECLINED = declinedWords(WHO)
 
