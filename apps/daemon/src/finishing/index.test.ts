@@ -274,6 +274,29 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     ])
   })
 
+  test("a child started or mailed again during the turn that reopens its starter's round works for that new round, so it excuses it", async () => {
+    const BY_TOP: Begun = { kind: "tendy", tendy: TOP }
+    const b = bench({
+      parts: new Map([[LEAD, started(TOP)], [CHILD, { ...started(LEAD), starterRound: 1 }], [GRAND, { ...started(LEAD), starterRound: 2 }]]),
+      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "idle" }), entry(GRAND, LEAD, null, { kind: "working", verb: "reading" })],
+    })
+    await b.leave(CHILD, DONE)
+    await b.leave(LEAD, resultOf("r-lead", "done", "The first shelf is up."))
+    await b.turn(LEAD, { kind: "started" })
+    await b.turn(CHILD, { kind: "started" }, ended(BY_STARTER, "nothing"))
+    const child = b.parts.get(CHILD)
+    await b.turn(LEAD, ended(BY_TOP, "nothing"))
+    await b.leave(GRAND, DONE)
+    await b.turn(LEAD, IDLE)
+    await b.stop()
+    expect([child?.round, child?.starterRound, b.parts.get(LEAD)?.round, b.sent.map((one) => one.key)]).toEqual([
+      { n: 2, state: "reminded" },
+      2,
+      { n: 2, state: "open" },
+      [`finishing/${CHILD}/result/r-1`, `finishing/${LEAD}/result/r-lead`, `finishing/${CHILD}/2/reminder`, `finishing/${GRAND}/result/r-1`],
+    ])
+  })
+
   test("a restart between two idle ends buys no second reminder: the second end tells the starter", async () => {
     const b = family(null)
     await b.turn(CHILD, IDLE)
@@ -298,15 +321,20 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     expect([b.tried, b.sent.map((one) => one.key)]).toEqual([[reminder, reminder, `finishing/${CHILD}/1/idle`], [reminder, `finishing/${CHILD}/1/idle`]])
   })
 
-  test("a refused reminder is reported and kept owed, so the next idle end tries the same reminder instead of telling the starter", async () => {
+  test("a refused reminder is reported and still counts as the first miss, so the next idle end tells the starter instead of trying again", async () => {
     const b = family(null)
     b.answers.set(CHILD, async () => refused("unreachable", "the conversation is closed"))
     await b.turn(CHILD, IDLE)
     const after = b.parts.get(CHILD)?.round
-    b.answers.delete(CHILD)
     await b.turn(CHILD, IDLE)
     await b.stop()
-    expect([after, b.reported.length, b.sent.map((one) => one.key)]).toEqual([{ n: 1, state: "open" }, 1, [`finishing/${CHILD}/1/reminder`]])
+    expect([after, b.reported.length, b.tried, b.sent.map((one) => one.key), b.parts.get(CHILD)?.round]).toEqual([
+      { n: 1, state: "reminded" },
+      1,
+      [`finishing/${CHILD}/1/reminder`, `finishing/${CHILD}/1/idle`],
+      [`finishing/${CHILD}/1/idle`],
+      { n: 1, state: "missed" },
+    ])
   })
 
   test("a grandchild's result mails its own starter only", async () => {

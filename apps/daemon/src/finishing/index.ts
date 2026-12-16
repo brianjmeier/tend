@@ -4,7 +4,7 @@ import { resultCallsWords } from "../../../../packages/tend/src/holding"
 import type { CallName } from "../../../../packages/tend/src/ids"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Report } from "../scope/task"
-import { isOver, type Finishing } from "../tendies/finishing"
+import { isOver, owesFor, roundAhead, type Finishing } from "../tendies/finishing"
 
 export type FinishingOptions = {
   readonly turns: Pick<TurnEvents, "subscribe">
@@ -37,7 +37,7 @@ type Ended = Extract<TurnEvent, { readonly kind: "ended" }>
 
 type Occasion = { readonly kind: "ended"; readonly ended: Ended } | { readonly kind: "settled" } | { readonly kind: "result" }
 
-type Mail = { readonly to: TendyId; readonly words: string; readonly key: string }
+type Mail = { readonly to: TendyId; readonly words: string; readonly key: string; readonly refused: "retries" | "counts" }
 
 type Judged = { readonly next: Finishing; readonly mail: Mail | null }
 
@@ -56,40 +56,32 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, re
 
   const partOf = (tendy: TendyId): Finishing | "none" => latest.get(tendy) ?? kept(tendy)
 
-  const owesThisRound = (child: Finishing | "none", tendy: TendyId, round: number): boolean =>
-    child !== "none" && child.starter === tendy && !isOver(child.round) && (child.starterRound === null || child.starterRound === round)
-
-  const waitsOnChildren = (tendy: TendyId, round: number, entries: readonly RosterEntry[]): boolean => entries.some((child) => owesThisRound(partOf(child.id), tendy, round))
+  const waitsOnChildren = (tendy: TendyId, part: Finishing, entries: readonly RosterEntry[]): boolean => entries.some((child) => owesFor(partOf(child.id), tendy, part))
 
   const resultPath = (entry: RosterEntry, part: Finishing, starter: RosterEntry | null): Judged | null => {
     const result = entry.result
     if (result === null || (part.told.kind === "result" && part.told.id === result.id)) return null
     const next: Finishing = { ...closed(part), told: { kind: "result", id: result.id } }
-    return { next, mail: starter === null ? null : { to: starter.id, words: finishedWords(entry.name, result.outcome, result.words), key: `finishing/${entry.id}/result/${result.id}` } }
+    return { next, mail: starter === null ? null : { to: starter.id, words: finishedWords(entry.name, result.outcome, result.words), key: `finishing/${entry.id}/result/${result.id}`, refused: "retries" } }
   }
 
   const idlePath = (entry: RosterEntry, part: Finishing, starter: RosterEntry | null): Judged | null => {
     if (isOver(part.round)) return null
     const calls = owes(entry)
     if (starter === null && calls.length === 0) return { next: closed(part), mail: null }
-    if (part.round.state === "open") return { next: { ...part, round: { ...part.round, state: "reminded" } }, mail: { to: entry.id, words: idleReminder(calls, starter?.name ?? null), key: keyOf(entry.id, part, "reminder") } }
-    return { next: missed(part), mail: starter === null ? null : { to: starter.id, words: idleTwiceWords(entry.name), key: keyOf(entry.id, part, "idle") } }
+    if (part.round.state === "open") return { next: { ...part, round: { ...part.round, state: "reminded" } }, mail: { to: entry.id, words: idleReminder(calls, starter?.name ?? null), key: keyOf(entry.id, part, "reminder"), refused: "counts" } }
+    return { next: missed(part), mail: starter === null ? null : { to: starter.id, words: idleTwiceWords(entry.name), key: keyOf(entry.id, part, "idle"), refused: "retries" } }
   }
 
-  const waiting = (tendy: TendyId, round: number, occasion: Occasion, entries: readonly RosterEntry[]): boolean => {
+  const waiting = (tendy: TendyId, part: Finishing, occasion: Occasion, entries: readonly RosterEntry[]): boolean => {
     if (occasion.kind === "ended" && occasion.ended.after !== "nothing") return true
-    return runs(tendy) || waitsOnChildren(tendy, round, entries)
-  }
-
-  const roundOf = (tendy: TendyId): number | null => {
-    const part = partOf(tendy)
-    return part === "none" ? null : part.round.n
+    return runs(tendy) || waitsOnChildren(tendy, part, entries)
   }
 
   const reopened = (tendy: TendyId, part: Finishing, occasion: Occasion): Finishing => {
     if (occasion.kind !== "ended" || !isOver(part.round) || !closedWhenBegun.has(tendy)) return part
     const begun = occasion.ended.begun
-    return begun.kind === "tendy" && begun.tendy === part.starter ? { ...nextRound(part), starterRound: roundOf(begun.tendy) } : part
+    return begun.kind === "tendy" && begun.tendy === part.starter ? { ...nextRound(part), starterRound: roundAhead(partOf(begun.tendy)) } : part
   }
 
   const settle = (tendy: TendyId, was: Finishing, next: Finishing, mails: readonly Mail[]): void => {
@@ -98,9 +90,10 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, re
     own(`telling how ${tendy} finished`, async () => {
       for (const mail of mails) {
         const answer = await send(mail.to, mail.words, mail.key)
-        if (answer.kind === "refused") {
+        if (answer.kind === "refused") report(`telling ${mail.to} how ${tendy} finished`, new Error(answer.refusal.why))
+        if (answer.kind === "refused" && mail.refused === "retries") {
           if (latest.get(tendy) === next) latest.delete(tendy)
-          return report(`telling ${mail.to} how ${tendy} finished`, new Error(answer.refusal.why))
+          return
         }
       }
       if (latest.get(tendy) === next) await keep(tendy, next)
@@ -110,7 +103,7 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, re
   const idleJudged = (occasion: Occasion, entry: RosterEntry, part: Finishing, starter: RosterEntry | null, entries: readonly RosterEntry[]): Judged | null => {
     if (occasion.kind === "result") return null
     if (occasion.kind === "ended" && occasion.ended.begun.kind === "person") return null
-    return waiting(entry.id, part.round.n, occasion, entries) ? null : idlePath(entry, part, starter)
+    return waiting(entry.id, part, occasion, entries) ? null : idlePath(entry, part, starter)
   }
 
   const judgeEntry = (entry: RosterEntry, occasion: Occasion, was: Finishing, starter: RosterEntry | null, entries: readonly RosterEntry[]): void => {
