@@ -1,4 +1,4 @@
-import { askedOn, defineTool, doneAll, list, refused, struct, type Answer, type Json, type Tend, type WaitsFor } from "tend"
+import { askedOn, decodeWith, defineTool, doneAll, flag, list, refused, struct, text, union, type Answer, type AskedFar, type Json, type Tend, type WaitsFor } from "tend"
 
 import { commitWaits, prRef, unedited, waitsIn, type Far } from "./depends"
 import type { PrRef } from "./reads"
@@ -11,10 +11,22 @@ type Kept = { readonly waits: readonly WaitsFor<PrRef>[] }
 
 const keptShape = struct<Kept>({ waits: list(struct<WaitsFor<PrRef>>({ waits: prRef, on: prRef })) })
 
-const linked = (tend: Tend): readonly string[] => [...new Set(tend.roster().entries.map((entry) => String(entry.machine)))].filter((machine) => machine !== String(tend.machine)).sort()
+type Linked =
+  | { readonly kind: "answers"; readonly name: string; readonly machine: string; readonly yours: boolean; readonly held: readonly string[] }
+  | { readonly kind: "silent"; readonly name: string; readonly machine: string; readonly yours: boolean; readonly why: string }
+
+const linkedShape = struct<{ readonly machines: readonly Linked[] }>({
+  machines: list(union<Linked>({ answers: { name: text, machine: text, yours: flag, held: list(text) }, silent: { name: text, machine: text, yours: flag, why: text } })),
+})
+
+const askedThere = (tend: Tend, pull: PrRef, row: Linked): Promise<AskedFar<Kept>> =>
+  row.kind === "silent" ? Promise.resolve({ kind: "unread", why: `${row.name} is not answering: ${row.why}` }) : askedOn(tend, row.machine, WAITS_HERE, { owner: pull.owner, repo: pull.repo }, "pull request waits", keptShape)
 
 export const farWaits = async (tend: Tend, pull: PrRef): Promise<Far> => {
-  const asked = await Promise.all(linked(tend).map((machine) => askedOn(tend, machine, WAITS_HERE, { owner: pull.owner, repo: pull.repo }, "pull request waits", keptShape)))
+  const answered = await tend.call("garden.machines", {})
+  const listed = answered.kind === "done" ? decodeWith(linkedShape, answered.done) : { kind: "refused" as const, why: answered.kind === "refused" ? answered.refusal.why : `it answered ${answered.kind}` }
+  if (listed.kind !== "decoded") return { kind: "unread", why: `the linked machines cannot be listed: ${listed.why}` }
+  const asked = await Promise.all(listed.value.machines.filter((row) => !row.yours).map((row) => askedThere(tend, pull, row)))
   const unread = asked.find((one) => one.kind === "unread")
   if (unread !== undefined && unread.kind === "unread") return { kind: "unread", why: unread.why }
   return { kind: "read", waits: asked.flatMap((one) => (one.kind === "read" ? one.there.waits : [])) }
