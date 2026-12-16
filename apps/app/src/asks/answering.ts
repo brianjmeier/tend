@@ -55,12 +55,16 @@ export type Answering = {
   readonly clear: () => void
 }
 
-export const useAnswering = (ask: AskView, act: Acts): Answering => {
+export type Draft = { readonly seen: AskView; readonly chosen: readonly Chosen[] }
+
+export const useAnswering = (ask: AskView, act: Acts): Answering => useDraftAnswering(ask, act, null)
+
+export const useDraftAnswering = (ask: AskView, act: Acts, start: Draft | null): Answering => {
   const latch = useRef<string | null>(null)
   const [pressed, setPressed] = useState<string | null>(null)
   const [sent, setSent] = useState<readonly AskReply[] | null>(null)
-  const [chosen, setChosen] = useState<readonly Chosen[]>(() => ask.questions.map(() => NOTHING_CHOSEN))
-  const [seen, setSeen] = useState(ask)
+  const [chosen, setChosen] = useState<readonly Chosen[]>(() => start?.chosen ?? ask.questions.map(() => NOTHING_CHOSEN))
+  const [seen, setSeen] = useState<AskView>(() => start?.seen ?? ask)
   const free = () => {
     latch.current = null
     setPressed(null)

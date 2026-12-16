@@ -3,12 +3,13 @@ import { useState } from "react"
 import { Plots, PLOTS_AS } from "../../../../../../packages/kit/src/parts/plots/plots"
 import { isListed, NEW_TENDY, type Tendy } from "../../../../../../packages/view/src/index"
 import { cx, type IconName } from "../../../kit/icons"
-import { useOffered } from "../../../kit/offered"
+import { useOffered, usePhoneApp } from "../../../kit/offered"
 import { Press } from "../../../kit/primitives"
 import { Segmented } from "../../../kit/segmented"
 import { Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
-import { grownOf, Grows } from "../plot/plot"
+import { grownOf, Grows, type Grown } from "../plot/plot"
+import { QuestionsFirst } from "./questions"
 
 type As = (typeof PLOTS_AS)[number]
 
@@ -19,9 +20,15 @@ const GLYPHS: Readonly<Record<As, IconName>> = { cards: "grid", rows: "list" }
 export const growingIn = (live: Live, garden: string): readonly Tendy[] => live.data.tendies.filter((tendy) => tendy.parent === garden && isListed(tendy))
 
 function Planted({ name, starts, live }: { readonly name: string; readonly starts: As; readonly live: Live }) {
+  const grown = growingIn(live, live.here).flatMap((tendy) => grownOf(live, tendy.id) ?? [])
+  const roster = <Roster name={name} starts={starts} live={live} grown={grown} />
+  if (!usePhoneApp()) return roster
+  return <QuestionsFirst live={live} grown={grown} roster={roster} />
+}
+
+function Roster({ name, starts, live, grown }: { readonly name: string; readonly starts: As; readonly live: Live; readonly grown: readonly Grown[] }) {
   const [as, setAs] = useState<As>(starts)
   const offered = useOffered()
-  const grown = growingIn(live, live.here).flatMap((tendy) => grownOf(live, tendy.id) ?? [])
   return (
     <section aria-label={name} className="@container/plots flex min-w-0 flex-col gap-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
