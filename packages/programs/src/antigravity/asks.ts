@@ -40,8 +40,13 @@ export const declinedUnshown = (method: string): string =>
   `The person declined ${method}, which Tend could not show them.`
 
 export const isInteractionRequest = (params: Fields): boolean => {
-  const id = textOf(fieldsOf(params.toolCall).toolCallId)
-  return id !== null && id.startsWith("interaction_")
+  const call = fieldsOf(params.toolCall)
+  if (!textOf(call.toolCallId)?.startsWith("interaction_") || !textOf(call.title)) return false
+  if (Object.keys(call).some((key) => key !== "toolCallId" && key !== "title")) return false
+  return Array.isArray(params.options) && params.options.length > 0 && params.options.every((option) =>
+    isFields(option) && Object.keys(option).every((key) => key === "name" || key === "optionId") &&
+    !!textOf(option.name) && !!textOf(option.optionId)
+  )
 }
 
 const choicesOf = (schema: Fields): readonly Choice[] | null => {

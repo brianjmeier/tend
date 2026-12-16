@@ -68,7 +68,7 @@ export const tendToolOf = (server: string, name: string | null, title: string | 
   if (name === "call_mcp_tool" && textOf(input.ServerName) === server) {
     return textOf(input.ToolName)
   }
-  if (title !== null) {
+  if (name === null && title !== null) {
     const runMatch = /^Run\s+mcp_([A-Za-z0-9_-]+)\??$/.exec(title.trim())
     if (runMatch !== null && `mcp_${runMatch[1]}`.startsWith(eagerPrefix)) {
       const tool = `mcp_${runMatch[1]}`.slice(eagerPrefix.length)
@@ -81,8 +81,12 @@ export const tendToolOf = (server: string, name: string | null, title: string | 
   return null
 }
 
-export const isOwnTendTool = (server: string, name: string | null, title: string | null, input: Fields): boolean =>
-  tendToolOf(server, name, title, input) !== null
+export const isOwnTendTool = (server: string, name: string | null, kind: string | null, input: Fields): boolean => {
+  if (name === null || (kind !== null && kind !== "other")) return false
+  if (input.ServerName !== undefined && input.ServerName !== server) return false
+  const tool = tendToolOf(server, name, null, input)
+  return tool !== null && tool.trim() !== ""
+}
 
 const mcpSubject = (tool: string, input: Json): string => {
   if (tool === "call_mcp_tool" && isRecord(input)) {

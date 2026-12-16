@@ -1,3 +1,4 @@
+import { isInteractionRequest } from "./asks"
 import { describe, expect, test } from "bun:test"
 
 import type { Json } from "../../../protocol/src/index"
@@ -60,4 +61,12 @@ describe("the hook's door for Antigravity", () => {
     expect(ownCall("read_file", { Path: "/work/readme.md" })).toEqual({ kind: "tool", call: "read", subject: "/work/readme.md" })
     expect(ownCall("other", { a: 1 })).toEqual({ kind: "tool", call: "other", subject: 'other {"a":1}' })
   })
+})
+
+test("legacy choices are distinct from typed permission requests", () => {
+  const toolCall = { toolCallId: "interaction_1", title: "Choose" }
+  const options = [{ optionId: "one", name: "First" }]
+  expect(isInteractionRequest({ toolCall, options })).toBe(true)
+  expect(isInteractionRequest({ toolCall, options: [{ ...options[0], kind: "allow_always" }] })).toBe(false)
+  expect(isInteractionRequest({ toolCall: { ...toolCall, kind: "read", rawInput: {} }, options })).toBe(false)
 })

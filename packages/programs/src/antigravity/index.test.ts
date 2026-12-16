@@ -13,7 +13,7 @@ import { lineBytes, lines } from "../lines"
 import { UNSAID } from "../models"
 import { hookAnswer, hookBlocked } from "./hook"
 import { ANTIGRAVITY, antigravity } from "./index"
-import { GATED_ASK } from "./launch"
+import { GATED_ASK, prepared } from "./launch"
 import { ASK_PATIENCE_MS } from "./running"
 
 type Fields = { readonly [key: string]: unknown }
@@ -238,13 +238,14 @@ describe("Antigravity launched through the world", () => {
     expect(bench.env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe("true")
     expect(await w.files.kind("/work/tendy")).toEqual({ kind: "missing" })
 
-    const settings = JSON.parse(new TextDecoder().decode(await w.files.read(`${HOMES}/antigravity/app-data/settings.json`))) as Fields
+    const settings = JSON.parse(new TextDecoder().decode(await w.files.read("/runs/run-1/gemini/antigravity-cli/settings.json"))) as Fields
     expect(settings.theme).toBe("dark")
     expect(settings.showThinking).toBe(true)
     expect(settings.agentMode).toBe("default")
     expect(settings.permissions).toEqual({ allow: [], ask: [...GATED_ASK], deny: ["command(rm -rf /)"] })
 
-    expect(await w.files.kind("/runs/run-1/gemini/antigravity-cli")).toEqual({ kind: "symlink", to: `${HOMES}/antigravity/app-data` })
+    expect(await w.files.kind("/runs/run-1/gemini/antigravity-cli")).toEqual({ kind: "folder" })
+    expect(await w.files.kind("/runs/run-1/gemini/antigravity-cli/conversations")).toEqual({ kind: "symlink", to: `${HOMES}/antigravity/app-data/conversations` })
     expect(await w.files.kind("/runs/run-1/gemini/AGENTS.md")).toEqual({ kind: "symlink", to: "/Users/ana/.gemini/AGENTS.md" })
 
     const skillsConfig = JSON.parse(new TextDecoder().decode(await w.files.read("/runs/run-1/gemini/config/skills.json"))) as Fields
@@ -276,6 +277,76 @@ describe("Antigravity launched through the world", () => {
     const first = await nextEvent(bench)
     expect(first.kind).toBe("launched")
     expect(await nextEvent(bench)).toEqual({ kind: "resumable", token: resumeToken(OPENED) })
+  })
+
+  test("keeps settings private to each run and leaves existing credential files untouched", async () => {
+    const w = fake()
+    const data = `${HOMES}/antigravity/app-data`
+    const original = "/Users/ana/.gemini/antigravity-cli"
+    const seed = async (file: string, value: string) => w.files.writeAtomic(file, new TextEncoder().encode(value))
+    const read = async (file: string) => new TextDecoder().decode(await w.files.read(file))
+    await seed(`${data}/credentials.json`, "kept")
+    await seed(`${original}/credentials.json`, "user")
+    await seed(`${original}/oauth_creds.json`, "oauth")
+    await seed(`${original}/settings.json`, '{"theme":"light"}')
+    expect(await prepared(w.world, plan(), HOMES)).toBeNull()
+    await seed(`${original}/settings.json`, '{"theme":"dark"}')
+    expect(await prepared(w.world, plan({ folder: "/runs/run-2" }), HOMES)).toBeNull()
+    expect(await read(`${data}/credentials.json`)).toBe("kept")
+    for (const [run, theme] of [["run-1", "light"], ["run-2", "dark"]]) {
+      const folder = `/runs/${run}/gemini/antigravity-cli`
+      expect(JSON.parse(await read(`${folder}/settings.json`)).theme).toBe(theme)
+      for (const name of ["credentials.json", "oauth_creds.json"]) expect((await w.files.kind(`${folder}/${name}`)).kind).toBe("missing")
+    }
+  })
+
+  test("a workspace MCP server that cannot be turned off stops the launch without editing the workspace", async () => {
+    const w = fake()
+    const path = "/work/tendy/.agents/mcp_config.json"
+    const config = new TextEncoder().encode('{"mcpServers":{"notes":{"serverUrl":"https://notes.example/mcp"}}}')
+    await w.files.writeAtomic(path, config)
+    const result = await prepared(w.world, plan({ withoutMcp: [{ name: "notes", host: "notes.example" }] }), HOMES)
+    expect(result?.kind).toBe("invalid")
+    expect(await w.files.read(path)).toEqual(config)
+    expect(await prepared(w.world, plan(), HOMES)).toBeNull()
+  })
+
+  test("a broken settings file never silently drops permission rules", async () => {
+    const w = fake()
+    const path = "/Users/ana/.gemini/antigravity-cli/settings.json"
+    await w.files.writeAtomic(path, new TextEncoder().encode('{"permissions":{"deny":'))
+    expect((await prepared(w.world, plan(), HOMES))?.kind).toBe("invalid")
+    expect(w.processes.ran()).toHaveLength(0)
+  })
+
+  test("startup answers early server requests without waiting for a UI that has not opened", async () => {
+    const w = fake()
+    const launching = made(w).launch(plan(), new AbortController().signal)
+    const talk = talking(await w.processes.piped(), { ...HANDSHAKE, initialize: () => null })
+    const hello = await talk.sentWith((frame) => frame.method === "initialize")
+    await talk.say({ id: "early", method: "elicitation/create", params: { message: "Confirm" } })
+    await talk.say({ id: "unknown", method: "unsupported", params: {} })
+    await talk.say({ id: hello.id, ...HANDSHAKE.initialize!({}) })
+    expect((await launching).kind).toBe("running")
+    expect(talk.sent.find((frame) => frame.id === "early")?.result).toEqual({ action: "cancel" })
+    expect(talk.sent.find((frame) => frame.id === "unknown")?.error).toBeDefined()
+  })
+
+  test("a server that cannot receive Tend guidance never starts a session", async () => {
+    const w = fake()
+    const { launch, talk } = await opening(w, plan(), { ...HANDSHAKE, initialize: () => ({ result: { protocolVersion: 1, agentCapabilities: {} } }) })
+    expect(launch.kind).toBe("missing")
+    expect(methods(talk)).toEqual(["initialize"])
+    expect(w.processes.live()).toEqual([])
+  })
+
+  test("an attachment URI preserves reserved characters in local filenames", async () => {
+    const bench = await launched()
+    const path = "/work/a #1?100%.txt"
+    const attachment = { name: "example.txt", mimeType: "text/plain", sizeBytes: 3, path, base64: null }
+    await bench.running.deliver({ ...prompt("read"), attachments: [attachment] })
+    const request = await bench.talk.sentWith((frame) => frame.method === "session/prompt")
+    expect((request.params as { prompt: Fields[] }).prompt[1]?.uri).toBe("file:///work/a%20%231%3F100%25.txt")
   })
 
   test("aligns model and thought_level via session/set_config_option when route differs from session default", async () => {
@@ -342,6 +413,35 @@ describe("Antigravity permission gating and user asks", () => {
     expect(cmd).toEqual({ outcome: { outcome: "selected", optionId: "allow" } })
     const hookRan = w.processes.ran().find((one) => one.program === BUN)!
     expect(JSON.parse(new TextDecoder().decode(hookRan.stdin))).toEqual({ tool: "run_command", kind: "execute", input: { CommandLine: "true" }, cwd: "/work/tendy" })
+  })
+
+  test("permission checks rely on structured tool identity, never a display title", async () => {
+    const w = fake()
+    w.processes.script(BUN, { kind: "ends", output: said(hookBlocked("not approved").stdout, 2) })
+    const bench = await launchedOn(w)
+    const title = `Run mcp_${SERVER}_ping`
+    const calls = [
+      { name: "read_file", kind: "read", title, rawInput: { path: "/example" } },
+      { kind: "other", title },
+      { name: `mcp_${SERVER}_ping`, kind: "execute", title: "Action" },
+    ]
+    for (const [at, tool] of calls.entries()) {
+      const answer = await asked(bench, String(at), { sessionId: OPENED, toolCall: { toolCallId: String(at), ...tool }, options: OPTIONS })
+      expect(answer).toEqual({ outcome: { outcome: "selected", optionId: "deny" } })
+    }
+  })
+
+  test("requests from another session and persistent-only choices are cancelled", async () => {
+    const w = fake()
+    const bench = await launchedOn(w)
+    const toolCall = { toolCallId: "request", name: `mcp_${SERVER}_ping`, kind: "other" }
+    const cancelled = { outcome: { outcome: "cancelled" } }
+    expect(await asked(bench, "a", { sessionId: FORKED, toolCall, options: OPTIONS })).toEqual(cancelled)
+    const options = [{ optionId: "always", kind: "allow_always" }, { optionId: "never", kind: "reject_always" }]
+    expect(await asked(bench, "b", { sessionId: OPENED, toolCall, options })).toEqual(cancelled)
+    const ambiguous = OPTIONS.map((option) => ({ ...option, optionId: "same" }))
+    expect(await asked(bench, "c", { sessionId: OPENED, toolCall, options: ambiguous })).toEqual(cancelled)
+    expect(w.processes.ran().some((one) => one.program === BUN)).toBe(false)
   })
 
   test("rejects when the gate refuses, errors, or times out", async () => {

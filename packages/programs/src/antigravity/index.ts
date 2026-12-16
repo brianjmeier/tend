@@ -6,7 +6,7 @@ import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type
 import { missing } from "../launch-refusals"
 import type { Answered, Rpc } from "../rpc"
 import { ownCall } from "./hook"
-import { admitted, hookEnv, launchArgs, launchEnv, mcpServers, prepared, sessionMeta, supportsResume, toolsAt, versionRefusal } from "./launch"
+import { admitted, hookEnv, launchArgs, launchEnv, mcpServers, prepared, sessionMeta, supportsResume, supportsSystemPromptAppend, toolsAt, versionRefusal } from "./launch"
 import { antigravityModels } from "./models"
 import { conversation } from "./running"
 import { translate } from "./translate"
@@ -68,8 +68,9 @@ const opened = async (rpc: Rpc, plan: LaunchPlan, server: string): Promise<Opene
   const tooOld = versionRefusal(version)
   if (tooOld !== null) return tooOld
   const who = version === null ? "Antigravity" : `Antigravity ${version}`
+  if (!supportsSystemPromptAppend(hello.result)) return missing(`${who} cannot receive Tend’s guidance. Update the Antigravity CLI and try again.`)
   const servers = mcpServers(plan, server)
-  const _meta = sessionMeta(hello.result, plan, server)
+  const _meta = sessionMeta(plan, server)
 
   if (plan.resume?.kind === "continue") {
     const token = plan.resume.token

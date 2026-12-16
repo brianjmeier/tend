@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url"
 import type { Json } from "../../../protocol/src/index"
 import type { Piped, World } from "../../../world/src/index"
 import { answerRefusal, book, notWaiting } from "../asking"
@@ -48,7 +49,7 @@ const optionsOf = (params: Fields): Options => {
     const id = options.find((option) => option.kind === kind)?.optionId
     return typeof id === "string" ? id : null
   }
-  return { allow: of("allow_once"), refuse: of("reject_once") ?? of("reject_always") }
+  return { allow: of("allow_once"), refuse: of("reject_once") }
 }
 
 const questionOf = (params: Fields, cwd: string): Question | null => {
@@ -79,7 +80,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   const asks = book<Spelling>()
   const over = new AbortController()
   const follow = following(asking.server)
-  let listening = false
+  let session: string | null = null
   let gone = false
   let prompting: number | null = null
   let compaction: number | null = null
@@ -103,7 +104,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
         { program: asking.hook.command, args: asking.hook.args, cwd: asking.runFolder, env: asking.env, stdin: new TextEncoder().encode(question(asked)) },
         timer.signal,
       )
-      return allowed(said)
+      return !timer.signal.aborted && allowed(said)
     } catch {
       return false
     } finally {
@@ -112,6 +113,12 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   }
 
   const permission = async (id: unknown, params: Fields): Promise<void> => {
+    const ids = Array.isArray(params.options) ? params.options.map((option) => textOf(fieldsOf(option).optionId)) : []
+    const invalidOptions = ids.length === 0 || ids.some((value) => !value?.trim()) || new Set(ids).size !== ids.length
+    if (session === null || params.sessionId !== session || over.signal.aborted || invalidOptions) {
+      await rpc.reply(id, CANCELLED)
+      return
+    }
     if (isInteractionRequest(params)) {
       const raised = interactionRaised(id, params)
       push([asks.raise(raised.asked, raised.spelling)])
@@ -121,7 +128,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     const call = fieldsOf(params.toolCall)
     const toolCallId = textOf(call.toolCallId)
     const rawInput = isFields(call.rawInput) && Object.keys(call.rawInput).length > 0 ? call.rawInput : fieldsOf(call.args)
-    if (allow !== null && isOwnTendTool(asking.server, textOf(call.name), textOf(call.title), rawInput)) {
+    if (allow !== null && isOwnTendTool(asking.server, textOf(call.name), textOf(call.kind), rawInput)) {
       await rpc.reply(id, selected(allow))
       return
     }
@@ -140,7 +147,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     over.signal.addEventListener("abort", stop, { once: true })
     const yes = await judged(asked, timer)
     over.signal.removeEventListener("abort", stop)
-    if (!pending.has(id)) return
+    if (pending.get(id) !== timer) return
     pending.delete(id)
     await rpc.reply(id, yes ? selected(allow) : decline())
   }
@@ -161,8 +168,12 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   }
 
   const answer = async (id: unknown, method: string, params: Fields): Promise<void> => {
+    const unavailable = session === null || over.signal.aborted || (params.sessionId !== undefined && params.sessionId !== session)
     if (method === PERMISSION_ASK) await permission(id, params)
-    else if (method === ELICITATION_ASK) {
+    else if (unavailable) {
+      if (method === ELICITATION_ASK) await rpc.reply(id, { action: "cancel" })
+      else await rpc.refuse(id, "No active Antigravity session for this request")
+    } else if (method === ELICITATION_ASK) {
       const raised = elicitationRaised(id, params)
       push([asks.raise(raised.asked, raised.spelling)])
     } else if (method.startsWith("fs/") || method.startsWith("terminal/")) {
@@ -207,7 +218,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     const method = frame === null || typeof frame.method !== "string" ? null : frame.method
     if (frame !== null && method === null) rpc.heard(frame)
     if (frame !== null && method !== null && Object.hasOwn(frame, "id")) void answer(frame.id, method, fieldsOf(frame.params))
-    if (!listening) {
+    if (session === null) {
       const listed = follow.heard(line).filter((event) => event.kind === "commands")
       if (listed.length > 0) early = listed.slice(-1)
       return
@@ -246,7 +257,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     const split = splitInline(delivery.attachments, FOUR_IMAGES)
     if (split.kind === "refused") return split
     const images = split.images.map((image) => ({ type: "image", data: image.base64, mimeType: image.mimeType }))
-    const links = split.others.map((file) => ({ type: "resource_link", uri: `file://${file.path}`, name: file.name, mimeType: file.mimeType, size: file.sizeBytes }))
+    const links = split.others.map((file) => ({ type: "resource_link", uri: pathToFileURL(file.path).href, name: file.name, mimeType: file.mimeType, size: file.sizeBytes }))
     const words = withSelection(delivery.text === "" && images.length + links.length > 0 ? NO_WORDS : delivery.text, delivery.pointed)
     return { kind: "blocks", blocks: [...(words === "" ? [] : [{ type: "text", text: words }]), ...images, ...links] }
   }
@@ -303,7 +314,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   })
 
   const opened = (token: ResumeToken): void => {
-    listening = true
+    session = token
     push([{ kind: "resumable", token }, ...early])
     early = []
   }

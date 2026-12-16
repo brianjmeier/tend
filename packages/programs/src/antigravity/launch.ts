@@ -3,7 +3,7 @@ import { onDaemon, type Daemon, type Vars } from "../environment"
 import { fieldsOf, isFields, type Fields } from "../fields"
 import { renderGuidance, type Hook, type LaunchPlan, type LaunchRefusal, type Takes } from "../index"
 import { invalid, missing, placesRefusal } from "../launch-refusals"
-import { userGeminiHome } from "./mcp"
+import { antigravityRemoteMcps, userGeminiHome } from "./mcp"
 
 export const ACP = "acp"
 
@@ -89,29 +89,26 @@ export const supportsResume = (initialized: Fields): boolean => {
   return isFields(sessions.resume)
 }
 
-export const sessionMeta = (initialized: Fields, plan: LaunchPlan, server: string): Fields => {
-  const append = supportsSystemPromptAppend(initialized)
-    ? { systemPrompt: { append: renderGuidance(plan.guidance, toolsAt(server)) } }
-    : {}
-  return { antigravity: { ...append, eagerMcpServers: [server] } }
-}
+export const sessionMeta = (plan: LaunchPlan, server: string): Fields => ({
+  antigravity: { systemPrompt: { append: renderGuidance(plan.guidance, toolsAt(server)) }, eagerMcpServers: [server] },
+})
 
-const readJsonObject = async (world: World, path: string): Promise<Fields> => {
+const readJsonObject = async (world: World, path: string): Promise<Fields | null> => {
   try {
     if ((await world.files.size(path)) === null) return {}
     const raw = new TextDecoder().decode(await world.files.read(path)).trim()
     if (raw === "") return {}
-    const parsed: unknown = JSON.parse(raw)
-    return isFields(parsed) ? parsed : {}
+    const parsed: unknown = Bun.JSONC.parse(raw)
+    return isFields(parsed) ? parsed : null
   } catch (error) {
-    if (error instanceof FileError || error instanceof SyntaxError) return {}
+    if (error instanceof FileError || error instanceof SyntaxError) return null
     throw error
   }
 }
 
 const written = async (world: World, path: string, text: string): Promise<LaunchRefusal | null> => {
   try {
-    await world.files.writeAtomic(path, new TextEncoder().encode(text))
+    await world.files.writePrivate(path, new TextEncoder().encode(text))
     return null
   } catch (error) {
     if (error instanceof FileError) return missing(`Antigravity's launch could not write ${path}: ${error.message}`)
@@ -119,24 +116,9 @@ const written = async (world: World, path: string, text: string): Promise<Launch
   }
 }
 
-const writtenIfChanged = async (world: World, path: string, text: string): Promise<LaunchRefusal | null> => {
-  try {
-    if ((await world.files.size(path)) !== null) {
-      const current = new TextDecoder().decode(await world.files.read(path))
-      if (current === text) return null
-    }
-  } catch (error) {
-    if (!(error instanceof FileError)) throw error
-  }
-  return written(world, path, text)
-}
-
 const linkIfPresent = async (world: World, target: string, at: string): Promise<void> => {
   const source = await world.files.kind(target)
   if (source.kind === "missing") return
-  const existing = await world.files.kind(at)
-  if (existing.kind === "symlink" && existing.to === target) return
-  if (existing.kind !== "missing") await world.files.remove(at)
   await world.files.symlink(target, at)
 }
 
@@ -184,16 +166,26 @@ const USER_LINKS: readonly (readonly string[])[] = [
   ["config", "config.json"],
 ]
 
-const APP_DATA_LINKS: readonly string[] = ["skills", "oauth_creds.json", "credentials.json"]
+const SESSION_FOLDERS = ["conversations", "brain"]
 
 export const prepared = async (world: World, plan: LaunchPlan, homes: string): Promise<LaunchRefusal | null> => {
   const gemini = geminiDir(plan)
   const data = appDataDir(homes)
+  const cli = `${gemini}/antigravity-cli`
+  if (plan.withoutMcp.length > 0) {
+    const project = await readJsonObject(world, `${plan.cwd}/.agents/mcp_config.json`)
+    if (project === null) return invalid("Check .agents/mcp_config.json. Tend could not verify the workspace MCP settings.")
+    const duplicate = antigravityRemoteMcps(project.mcpServers).find((one) => plan.withoutMcp.some((off) => off.name === one.name || off.host === one.host))
+    if (duplicate) return invalid(`Disable the workspace MCP server "${duplicate.name}" in .agents/mcp_config.json before using only Tend for ${duplicate.host}.`)
+  }
   try {
     await world.files.remove(plan.folder)
     await world.files.createDirAll(`${gemini}/config`)
-    await world.files.createDirAll(data)
-    await linkIfPresent(world, data, `${gemini}/antigravity-cli`)
+    await world.files.createDirAll(cli)
+    for (const name of SESSION_FOLDERS) {
+      await world.files.createDirAll(`${data}/${name}`)
+      await world.files.symlink(`${data}/${name}`, `${cli}/${name}`)
+    }
   } catch (error) {
     if (error instanceof FileError) return missing(`the run's folder ${plan.folder} could not be prepared: ${error.message}`)
     throw error
@@ -211,9 +203,6 @@ export const prepared = async (world: World, plan: LaunchPlan, homes: string): P
         const joined = parts.join("/")
         await linkIfPresent(world, `${userGemini}/${joined}`, `${gemini}/${joined}`)
       }
-      for (const name of APP_DATA_LINKS) {
-        await linkIfPresent(world, `${userGemini}/antigravity-cli/${name}`, `${data}/${name}`)
-      }
     }
   } catch (error) {
     if (error instanceof FileError) return missing(`Antigravity's user configuration could not be linked: ${error.message}`)
@@ -221,10 +210,14 @@ export const prepared = async (world: World, plan: LaunchPlan, homes: string): P
   }
 
   const userSettings = userGemini === null ? {} : await readJsonObject(world, `${userGemini}/antigravity-cli/settings.json`)
-  const wroteSettings = await writtenIfChanged(world, `${data}/settings.json`, `${JSON.stringify(mergedSettings(userSettings), null, 2)}\n`)
+  if (userSettings === null || (userSettings.permissions !== undefined && !isFields(userSettings.permissions))) {
+    return invalid("Check Antigravity’s settings.json. Tend could not read its permission rules.")
+  }
+  const wroteSettings = await written(world, `${cli}/settings.json`, `${JSON.stringify(mergedSettings(userSettings), null, 2)}\n`)
   if (wroteSettings !== null) return wroteSettings
 
   const userSkills = userGemini === null ? {} : await readJsonObject(world, `${userGemini}/config/skills.json`)
+  if (userSkills === null) return invalid("Check Antigravity’s config/skills.json. Tend could not read its skills.")
   const skillsConfig = mergedSkillsConfig(userSkills, plan)
   if (skillsConfig !== null) {
     const wroteSkills = await written(world, `${gemini}/config/skills.json`, `${JSON.stringify(skillsConfig, null, 2)}\n`)
@@ -232,6 +225,7 @@ export const prepared = async (world: World, plan: LaunchPlan, homes: string): P
   }
 
   const userMcp = userGemini === null ? {} : await readJsonObject(world, `${userGemini}/config/mcp_config.json`)
+  if (userMcp === null) return invalid("Check Antigravity’s config/mcp_config.json. Tend could not read its MCP settings.")
   const mcpConfig = filteredMcpConfig(userMcp, plan)
   if (mcpConfig !== null) {
     const wroteMcp = await written(world, `${gemini}/config/mcp_config.json`, `${JSON.stringify(mcpConfig, null, 2)}\n`)
