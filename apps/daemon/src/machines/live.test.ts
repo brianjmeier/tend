@@ -4,7 +4,7 @@ import { TendyId, type LiveLine, type TranscriptPage } from "../../../../package
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, manualClock, seededRandom, seqIds } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
-import { LISTS_NOTHING, link, mintLinkCredential, serveLink } from "../link/index"
+import { LISTS_NOTHING, link, mintLinkCredential, serveLink, type Link, type LinkState } from "../link/index"
 import { liveHub } from "../turns/live"
 import { FAR_LIVE, farLive, liveFollow } from "./live"
 
@@ -42,6 +42,7 @@ const bench = () => {
     local: (tendy) => (tendy === HERE ? (since, signal) => homeHub.next(tendy, since, async () => PAGE, signal) : null),
     host: (tendy) => (tendy === FAR ? { kind: "away", machine: devbox } : { kind: "here" }),
     link: (machine) => (machine === devbox ? near : null),
+    copied: async () => null,
     ids: seqIds(),
   })
   return { farHub, homeHub, follow, life, serving }
@@ -103,8 +104,103 @@ describe("a linked machine's Tendy's line, relayed by Home", () => {
 
   test("a Tendy on a machine Tend does not link is refused, saying where it runs", () => {
     const b = bench()
-    const follow = liveFollow({ local: () => null, host: () => ({ kind: "away", machine: "laptop" as MachineId }), link: () => null, ids: seqIds() })
+    const follow = liveFollow({ local: () => null, host: () => ({ kind: "away", machine: "laptop" as MachineId }), link: () => null, copied: async () => null, ids: seqIds() })
     expect(follow({ tendy: FAR, since: null }, new AbortController().signal)).toEqual({ kind: "refused", error: "machine", why: "Tend links no machine laptop, where t-far runs" })
     b.life.abort()
+  })
+})
+
+describe("Home's line while the machine it runs on is cut off", () => {
+  const cutLink = () => {
+    let now: LinkState = { kind: "down", since: FAKE_START as never, why: "no route", cause: "no route", retryAt: FAKE_START as never }
+    const heard: ((state: LinkState) => void)[] = []
+    const asked: string[] = []
+    const cut: Link = {
+      state: () => now,
+      watch: (hear, signal) => {
+        heard.push(hear)
+        signal.addEventListener("abort", () => heard.splice(heard.indexOf(hear), 1))
+      },
+      away: () => {},
+      redial: () => {},
+      request: async (_id, _by, procedure) => {
+        asked.push(procedure)
+        return { kind: "fault", fault: { reason: { kind: "unreachable" } } as never }
+      },
+      frames: async function* () {},
+    }
+    const connect = (): void => {
+      now = { kind: "connected", since: FAKE_START as never }
+      for (const hear of [...heard]) hear(now)
+    }
+    return { cut, connect, asked, heard }
+  }
+  const COPY_PAGE: TranscriptPage = { rows: [], older: null, newer: null }
+
+  test("with a copy kept here, the line stands on the copy without asking the machine, and ends once the link is connected again so the page dials the machine itself", async () => {
+    const { cut, connect, asked, heard } = cutLink()
+    const follow = liveFollow({ local: () => null, host: () => ({ kind: "away", machine: devbox }), link: () => cut, copied: async (tendy) => (tendy === FAR ? { epoch: "copy-r1", page: COPY_PAGE } : null), ids: seqIds() })
+    const asking = follow({ tendy: FAR, since: null }, new AbortController().signal)
+    if (asking.kind !== "follows") throw new Error(asking.why)
+    const { seen, ended } = collected(asking.lines)
+    await settle()
+    const open = heard.length
+    connect()
+    await ended
+    expect([seen, open, asked]).toEqual([[{ kind: "stand", epoch: "copy-r1", n: 0, page: COPY_PAGE, open: [], queued: [] }], 1, []])
+  })
+
+  test("while the link is only dialing, the line asks the machine and never stands on the copy", async () => {
+    const { cut, asked } = cutLink()
+    const dialing: Link = { ...cut, state: () => ({ kind: "dialing", since: FAKE_START as never }) }
+    const follow = liveFollow({ local: () => null, host: () => ({ kind: "away", machine: devbox }), link: () => dialing, copied: async () => ({ epoch: "copy-r1", page: COPY_PAGE }), ids: seqIds() })
+    const asking = follow({ tendy: FAR, since: null }, new AbortController().signal)
+    if (asking.kind !== "follows") throw new Error(asking.why)
+    const { seen, ended } = collected(asking.lines)
+    await ended
+    expect([seen, asked]).toEqual([[], [FAR_LIVE]])
+  })
+
+  test("leaving the page while it stands on the copy ends the line and stops watching the link", async () => {
+    const { cut, heard } = cutLink()
+    const follow = liveFollow({ local: () => null, host: () => ({ kind: "away", machine: devbox }), link: () => cut, copied: async () => ({ epoch: "copy-r1", page: COPY_PAGE }), ids: seqIds() })
+    const leaving = new AbortController()
+    const asking = follow({ tendy: FAR, since: null }, leaving.signal)
+    if (asking.kind !== "follows") throw new Error(asking.why)
+    const { ended } = collected(asking.lines)
+    await settle()
+    const watching = heard.length
+    leaving.abort()
+    await ended
+    expect([watching, heard.length]).toEqual([1, 0])
+  })
+
+  test("a link that connects while the copy is being read ends the line at once", async () => {
+    const { cut, connect } = cutLink()
+    const follow = liveFollow({
+      local: () => null,
+      host: () => ({ kind: "away", machine: devbox }),
+      link: () => cut,
+      copied: async () => {
+        connect()
+        return { epoch: "copy-r1", page: COPY_PAGE }
+      },
+      ids: seqIds(),
+    })
+    const asking = follow({ tendy: FAR, since: null }, new AbortController().signal)
+    if (asking.kind !== "follows") throw new Error(asking.why)
+    const { seen, ended } = collected(asking.lines)
+    await ended
+    expect(seen.map((line) => line.kind)).toEqual(["stand"])
+  })
+
+  test("with no copy kept here, the line asks the machine and ends at once, as any cut-off line does", async () => {
+    const { cut, asked } = cutLink()
+    const follow = liveFollow({ local: () => null, host: () => ({ kind: "away", machine: devbox }), link: () => cut, copied: async () => null, ids: seqIds() })
+    const asking = follow({ tendy: FAR, since: null }, new AbortController().signal)
+    if (asking.kind !== "follows") throw new Error(asking.why)
+    const { seen, ended } = collected(asking.lines)
+    await ended
+    expect([seen, asked]).toEqual([[], [FAR_LIVE]])
   })
 })

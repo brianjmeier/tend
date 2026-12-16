@@ -643,6 +643,25 @@ test("with the first machine cut off, devbox shows Home unreached: the garden on
     expect([reached, unreached, kindOfBody(said.body), heard.includes(words)]).toEqual(["home", { on: "local", gardens: [[there, "here"], [near, "faint"]], movable: true }, "done", true])
   })
 
+test("with the first machine cut off, devbox reads Home's conversation from its copy of Home, and words said to Home there wait for the link", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    pair.home.program.play([{ kind: "say", text: "the beans are planted" }])
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "plant the beans", id: sayOf("plant the beans"), goes: "now", files: [], pointed: [] })
+    await until(() => rowsOf(pair.home, root), (rows) => rows.some((row) => row.kind === "agent"))
+    await homeIdle(pair.home, root)
+    await cycled(pair)
+    const holds = (copy: Copy | null): boolean => copy?.home.files.some((file) => Buffer.from(file.bytes, "base64").toString().includes("the beans are planted")) ?? false
+    await until(() => keptCopyOn(pair.far()), holds)
+    await pair.cut()
+    await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data, (data) => homeKnownOf(data).kind === "unreached")
+    const read = (await rowsOf(pair.far(), root)).flatMap((row) => (row.kind === "person" || row.kind === "agent" ? [row.kind] : []))
+    const words = "water them at dusk"
+    const later = await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: root, words, id: sayOf(words), goes: "now", files: [], pointed: [] })
+    await pair.stop()
+    expect([read, later.status, JSON.stringify(later.body).includes("waits")]).toEqual([["person", "agent"], 202, true])
+  })
+
 test("a machine on an older Tend that serves no copy of Home is sent one once, not on every cycle, until its link connects again", async () => {
     const pair = await rootPair()
     const root = await homeOf(pair.home)

@@ -1,17 +1,20 @@
-import { decodeWith, liveAsk, liveLines, PERSON, type Json, type LiveAsk, type LiveLine, type Since, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, liveAsk, liveLines, PERSON, type Json, type LiveAsk, type LiveLine, type Since, type TendyId, type TranscriptPage } from "../../../../packages/protocol/src/index"
 import type { LiveFollow } from "../serve/index"
 import type { Ids, MachineId } from "../../../../packages/world/src/index"
-import type { Link } from "../link/index"
+import { reachedAgain, type Link } from "../link/index"
 import { followed, sinceAfter, type LiveNext } from "../turns/live"
 import type { Procedure } from "./far"
-import type { Host } from "./route"
+import { cutOff, type Host } from "./route"
 
 export const FAR_LIVE = "tendies.live"
+
+export type CopiedStand = { readonly epoch: string; readonly page: TranscriptPage }
 
 export type LiveOptions = {
   readonly local: (tendy: TendyId) => LiveNext | null
   readonly host: (tendy: TendyId) => Host
   readonly link: (machine: MachineId) => Link | null
+  readonly copied: (tendy: TendyId) => Promise<CopiedStand | null>
   readonly ids: Ids
 }
 
@@ -38,6 +41,13 @@ async function* relayed(reached: Link, ids: Ids, tendy: TendyId, since: Since | 
   }
 }
 
+async function* copiedOrRelayed(reached: Link, options: LiveOptions, ask: LiveAsk, signal: AbortSignal): AsyncGenerator<LiveLine> {
+  const stand = cutOff(reached) ? await options.copied(ask.tendy) : null
+  if (stand === null) return yield* relayed(reached, options.ids, ask.tendy, ask.since, signal)
+  yield { kind: "stand", epoch: stand.epoch, n: 0, page: stand.page, open: [], queued: [] }
+  if (reached.state().kind !== "connected") await reachedAgain(reached, signal)
+}
+
 export const liveFollow =
   (options: LiveOptions) =>
   (ask: LiveAsk, signal: AbortSignal): LiveFollow => {
@@ -46,7 +56,7 @@ export const liveFollow =
     if (at.kind === "away") {
       const reached = options.link(at.machine)
       if (reached === null) return { kind: "refused", error: "machine", why: `Tend links no machine ${at.machine}, where ${ask.tendy} runs` }
-      return { kind: "follows", lines: relayed(reached, options.ids, ask.tendy, ask.since, signal) }
+      return { kind: "follows", lines: copiedOrRelayed(reached, options, ask, signal) }
     }
     const next = options.local(ask.tendy)
     if (next === null) return { kind: "refused", error: "unknown", why: `no Tendy ${ask.tendy} is kept here` }

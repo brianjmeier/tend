@@ -112,28 +112,43 @@ describe("the frame round the gardens", () => {
     await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1", goes: "now", files: [], pointed: [] }]))
   })
 
-  test("with Home out of reach, Home's machine rows to try again, the garden here opens and takes words, the other is faint, and Move Home here claims Home", async () => {
+  const homeAway = (movable: boolean): Data => {
     const data = fixture()
     const home = data.tendies.find((one) => one.parent === null)!
     const gardens = data.tendies.filter((one) => one.parent === home.id).map((one) => ({ id: one.id, name: one.name, role: one.role, stands: one.id === MOSS ? ("here" as const) : ("faint" as const) }))
-    const away: Data = {
+    return {
       ...data,
+      tendies: data.tendies.map((one) => (one.parent === null ? { ...one, machine: "studio" } : one)),
       machines: [
-        { kind: "here", machine: "devbox", newHome: { kind: "runs", machine: "local" }, unreached: { on: "local", gardens, movable: true } },
-        { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:25:00.000Z", cause: "no route", alerting: true }, redials: true },
+        { kind: "here", machine: "devbox", newHome: { kind: "runs", machine: "studio" }, unreached: { on: "studio", gardens, movable } },
+        { kind: "notConnected", machine: "studio", lastConnected: null, reach: { kind: "down", since: "2026-11-01T11:25:00.000Z", cause: "no route", alerting: true }, redials: true },
       ],
     }
-    const { client } = mounted({ stream: [away], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([]), "tendies.say": () => answered({ kind: "done", done: { delivered: true } }), "tendies.claimHome": () => answered({ kind: "done", done: { claimed: "devbox" } }) } })
+  }
+
+  test("with Home out of reach and a copy of it kept here, Home stays open: its chat says it is the copy and takes words to send later, and Move Home here on it claims Home", async () => {
+    const away = homeAway(true)
+    const home = away.tendies.find((one) => one.parent === null)!
+    const { client } = mounted({ stream: [away], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([]), "tendies.say": () => answered({ kind: "waits", call: "call-1", machine: "studio" }), "tendies.claimHome": () => answered({ kind: "done", done: { claimed: "devbox" } }) } })
+    await waitFor(sideTree)
+    expect(document.querySelector("[data-home-out]")).toBeNull()
+    fireEvent.click(await within(frameOf()).findByRole("button", { name: `Say something to ${home.name}` }))
+    const talking = body().getByRole("dialog", { name: `Talking to ${home.name}` })
+    const copied = await within(talking).findByRole("alert")
+    await act(async () => void fireEvent.click(within(copied).getByRole("button", { name: "Move Home here" })))
+    const box = (await within(talking).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: "put jam on the shelf" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: home.id, words: "put jam on the shelf", id: "id-1", goes: "now", files: [], pointed: [] }]))
+    expect([copied.textContent, callsTo(client, "tendies.claimHome")]).toEqual(["studio is unreachable. This is Home as this machine last kept it, and what you send waits for studio.RetryMove Home here", [{}]])
+  })
+
+  test("with Home out of reach and no copy of it kept here, Home's machine rows to try again, the garden here opens and takes words, the other is faint, and nothing offers to move Home", async () => {
+    const { client } = mounted({ stream: [homeAway(false)], script: { ...NO_TRANSCRIPT, "machines.links": () => answered([]), "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
     const out = await outSeen()
     const screen = document.querySelector<HTMLElement>("[data-home-out]")!
     const stands = [...screen.querySelectorAll<HTMLElement>("[data-out-garden]")].map((one) => [one.dataset.outGarden, one.dataset.stands])
-    await act(async () => void fireEvent.click(body().getByRole("button", { name: "Move Home here" })))
-    expect([out, screen.dataset.moveHere, stands, callsTo(client, "tendies.claimHome")]).toEqual([
-      { out: "unreached", newHome: "waits", rows: [["local", "notConnected"]] },
-      "offered",
-      [["t-moss", "here"], ["t-fern", "faint"]],
-      [{}],
-    ])
+    expect([out, screen.dataset.moveHere, stands]).toEqual([{ out: "unreached", newHome: "waits", rows: [["studio", "notConnected"]] }, "none", [["t-moss", "here"], ["t-fern", "faint"]]])
     fireEvent.click(screen.querySelector<HTMLElement>('[data-out-garden="t-moss"]')!)
     fireEvent.click(await within(frameOf()).findByRole("button", { name: "Say something to Moss" }))
     const box = (await within(body().getByRole("dialog", { name: "Talking to Moss" })).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement

@@ -710,7 +710,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const asks = askOpening.asks
   asking = asks
   homeGate = homeWritesGate(roster, machine)
-  const copy = homeCopy({ machine, roster, entries: () => [...roster.roster().entries, ...farEntries()], writer, asks: () => asking, files: world.files, conversations: `${under}/conversations`, state, secrets: () => settings.secretsGiven() })
+  const copy = homeCopy({ machine, roster, entries: () => [...roster.roster().entries, ...farEntries()], writer, asks: () => asking, files: world.files, clock: world.clock, conversations: `${under}/conversations`, state, secrets: () => settings.secretsGiven() })
   await copy.read()
   const moves = homeMoves({ machine, roster, copy, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
   const paletteRuns = openPaletteRuns(writer, world.clock)
@@ -1443,7 +1443,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("downloads.again", "app", async (input) => (shelf === null ? noShelf() : changedRead(await shelf.again(input.id)))),
   ]
   const neverWritten = (name: KeptName, input: unknown): string | null => (name === "asks.answer" && hiddenAnswer(farListings.asks(), input as Answering) ? HIDDEN_ANSWER : null)
-  const tableRoute: RouteOptions = { machine, host: showing.host, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten, readAfter: farListings.readAfter, keptFor: keptHere, moving: (tendy) => roster.homeStill(tendy), life: unrouting.signal }
+  const tableRoute: RouteOptions = { machine, host: showing.host, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten, readAfter: farListings.readAfter, keptFor: keptHere, moving: (tendy) => roster.homeStill(tendy), copied: copy.reads, life: unrouting.signal }
   let placingHome = false
   const homeKnownFirst = (handler: Handler): Handler => {
     if (handler.name !== "tendies.startHome") return handler
@@ -1599,7 +1599,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       call: (tendy, listed, input, signal) => running.call(tendy, listed.call, targetedInput(listed, input), signal),
     },
     data: joinedData,
-    live: liveFollow({ local: liveHere, host: showing.host, link: machines.link, ids: world.ids }),
+    live: liveFollow({ local: liveHere, host: showing.host, link: machines.link, copied: copy.stand, ids: world.ids }),
     terminal: terminalFollow({ shells, host: showing.host, link: machines.link, ids: world.ids, clock: world.clock }),
     pulse: changes,
     closing: closing.signal,
