@@ -83,6 +83,44 @@ describe("a wait that closes a loop through another machine is refused like one 
     expect(refusal(closing)).toEqual(["refused", "o/r#1 cannot wait for o/r#2: o/r#2 already waits for o/r#1, so that would close a loop"])
   })
 
+  test("two machines adding the two halves of a loop at the same moment leave no loop: the one that reads last takes its wait back off and is refused with the path", async () => {
+    const g = planted("t0ken")
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    const far = onDevbox(g)
+    const near = g.wear("fixer")
+    for (const n of [1, 2]) {
+      shows(g, n, { isDraft: true })
+      stands(g, n)
+      stands(g, n)
+      comments(g, n)
+    }
+    const both = await Promise.all([near.call("pr.block", { owner: "o", repo: "r", number: 1, by: "#2" }), far.call("pr.block", { owner: "o", repo: "r", number: 2, by: "#1" })])
+    const sides = [{ tend: near, number: 1 }, { tend: far, number: 2 }]
+    const refusedSides = sides.filter((_, at) => both[at]!.kind === "refused")
+    const left = await Promise.all(refusedSides.map((side) => side.tend.call("pr.unblock", { owner: "o", repo: "r", number: side.number, by: `#${3 - side.number}` })))
+    expect([both.map((one) => one.kind).includes("refused"), both.filter((one) => one.kind === "refused").every((one) => why(one).endsWith("so that would close a loop")), left.map((one) => why(one))]).toEqual([true, true, refusedSides.map((side) => `nothing blocks #${side.number}`)])
+  })
+
+  test("a train arrow drawn here while the devbox adds the other half of the loop leaves no loop either", async () => {
+    const g = planted("t0ken")
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    const far = onDevbox(g)
+    const near = g.wear("fixer")
+    for (const n of [1, 2]) {
+      await near.call("pr.take", { owner: "o", repo: "r", number: n })
+      shows(g, n)
+      doneOf(await near.call("pr.trainAdd", { owner: "o", repo: "r", number: n }))
+    }
+    for (const n of [1, 2]) {
+      shows(g, n, { isDraft: true })
+      stands(g, n)
+      stands(g, n)
+      comments(g, n)
+    }
+    const both = await Promise.all([near.call("pr.trainEdge", { from: B, to: A, kind: "after", steps: [] }), far.call("pr.block", { owner: "o", repo: "r", number: 2, by: "#1" })])
+    expect([both.map((one) => one.kind).includes("refused"), both.filter((one) => one.kind === "refused").every((one) => why(one).endsWith("so that would close a loop"))]).toEqual([true, true])
+  })
+
   test("a train arrow that would close a loop with a wait kept on the devbox is refused with the path, and a Tendy cannot call the machine read itself", async () => {
     const g = planted("t0ken")
     g.link(DEVBOX, { kind: "answers", held: [] })
