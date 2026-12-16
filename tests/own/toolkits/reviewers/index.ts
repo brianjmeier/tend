@@ -349,8 +349,8 @@ const reviewerAt = (tendy: string, at: At, assigned: number, asks: readonly stri
 
 const nextAssigned = (was: Kept): number => (was.review?.assigned ?? 0) + 1
 
-const assignReviewer = (tend: Tend, more: string, record: Pull, reviewer: string | null, assigned: number): Promise<Answer> =>
-  tend.call("pr.assignReview", { owner: record.owner, repo: record.repo, number: record.number, role: REVIEWER_ROLE, round: assigned, reviewer, more, then: THEN })
+const assignReviewer = (tend: Tend, more: string, record: Pull, reviewer: string | null, assigned: number, expectedHead: string): Promise<Answer> =>
+  tend.call("pr.assignReview", { owner: record.owner, repo: record.repo, number: record.number, role: REVIEWER_ROLE, round: assigned, reviewer, more, expectedHead, then: THEN })
 
 type UnitRound = { readonly round: number; readonly review: Json }
 
@@ -358,8 +358,8 @@ const unitRounds = nullable(shape<{ readonly rounds: readonly UnitRound[] }>({ r
 
 type Assigning = { readonly answer: Answer; readonly assigned: number }
 
-const assignLiving = async (tend: Tend, more: string, record: Pull, assigned: number): Promise<Assigning> => {
-  const answer = await assignReviewer(tend, more, record, null, assigned)
+const assignLiving = async (tend: Tend, more: string, record: Pull, assigned: number, head: string): Promise<Assigning> => {
+  const answer = await assignReviewer(tend, more, record, null, assigned, head)
   const reviewer = valueOf(answer, "reviewer", text)
   if (reviewer.kind !== "value" || alive(tend, reviewer.value)) return { answer, assigned }
   const key = valueOf(answer, "key", text)
@@ -367,11 +367,11 @@ const assignLiving = async (tend: Tend, more: string, record: Pull, assigned: nu
   const read = valueOf(await tend.call("review.reviewed", { key: key.value }), "reviewed", unitRounds)
   if (read.kind !== "value") return { answer: read, assigned }
   const next = (read.value?.rounds.at(-1)?.round ?? assigned) + 1
-  return { answer: await assignReviewer(tend, more, record, null, next), assigned: next }
+  return { answer: await assignReviewer(tend, more, record, null, next, head), assigned: next }
 }
 
 const started = async (tend: Tend, key: string, was: Kept, at: Round): Promise<Answer> => {
-  const { answer, assigned } = await assignLiving(tend, briefFor(was, at), was, nextAssigned(was))
+  const { answer, assigned } = await assignLiving(tend, briefFor(was, at), was, nextAssigned(was), at.head)
   const reviewer = valueOf(answer, "reviewer", text)
   if (reviewer.kind !== "value") return answer
   return keeping(tend, key, reviewerAt(reviewer.value, at, assigned, at.asks), answer)
@@ -514,7 +514,7 @@ const lostOf = (tend: Tend, was: Kept, review: Reviewing | null, found: Guard | 
 
 const moved = async (tend: Tend, key: string, was: Kept, review: Reviewing, at: Round): Promise<Answer> => {
   const assigned = review.assigned + 1
-  const answer = await assignReviewer(tend, briefFor(was, at), was, review.tendy, assigned)
+  const answer = await assignReviewer(tend, briefFor(was, at), was, review.tendy, assigned, at.head)
   if (answer.kind === "refused") return answer
   return keeping(tend, key, (now) => ({ ...ofReviewer(review.tendy, (one) => ({ ...one, head: at.head, round: at.round, assigned, waits: null }))(now), asks: withAsks(now, at.asks) }), answer)
 }
@@ -756,7 +756,7 @@ const tookUp = async (tend: Tend, me: TendyId, key: string): Promise<Answer> => 
   const claimed = await guardChanged(tend, asked.record, (now) => claimOf(now, me, asked, tend.world.clock.now()))
   if (claimed.kind === "unkept") return refused("unreachable", UNKEPT)
   if (claimed.kind === "lost") return dropped(tend, key)
-  const { answer, assigned } = await assignLiving(tend, asked.brief, record, nextAssigned(record))
+  const { answer, assigned } = await assignLiving(tend, asked.brief, record, nextAssigned(record), asked.head)
   const reviewer = valueOf(answer, "reviewer", text)
   if (reviewer.kind !== "value") return refusedTake(tend, me, key, asked, answer)
   const took = await tend.store.put(tookKey(me, asked.record), { reviewer: reviewer.value })
@@ -845,7 +845,7 @@ const answerOf = (view: Passed | Answer): Answer => (view.kind === "passed" ? vi
 const movedUnder = async (tend: Tend, found: Mine, now: Facts): Promise<Passed> => {
   const assigned = found.review.assigned + 1
   const more = briefOf(found.kept.posted?.head ?? null, isListed(await authorsOf(tend, found.lookout), now.author.login))
-  const answer = await assignReviewer(tend, more, found.kept, found.review.tendy, assigned)
+  const answer = await assignReviewer(tend, more, found.kept, found.review.tendy, assigned, now.head)
   if (answer.kind === "refused") return passed(refused("invalid", unmovedWords(now.head, answer.refusal.why)), false)
   const kept = await keeping(tend, found.key, ofReviewer(found.review.tendy, (one) => ({ ...one, head: now.head, round: roundAt(now), assigned, waits: null })), answer)
   if (kept.kind === "refused") return passed(kept, false)
@@ -857,7 +857,7 @@ const headRead = shape<{ readonly head: string }>({ head: text })
 
 const reassigned = async (tend: Tend, found: Mine, more: string): Promise<Answer> => {
   const assigned = found.review.assigned + 1
-  const answer = await assignReviewer(tend, more, found.kept, found.review.tendy, assigned)
+  const answer = await assignReviewer(tend, more, found.kept, found.review.tendy, assigned, found.review.head)
   if (answer.kind === "refused") return answer
   return keeping(tend, found.key, ofReviewer(found.review.tendy, (one) => ({ ...one, assigned })), answer)
 }

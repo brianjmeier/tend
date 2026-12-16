@@ -150,8 +150,8 @@ const assignOn = async (tend: Tend, found: Reviewable, given: string | null, rol
 }
 
 export const assignReview = defineTool({
-  says: "Gives a pull request of this garden's repository to a Reviewer in role: the first starts one under you, its checkout at the head with the base beside it, and the same head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer. reviewer names a Reviewer pr.assignReview gave this pull request, to give it its next round with the then it was given, or is null for the Reviewer it holds for you. more is said to it after the link, \"\" for nothing more. then names the tool that receives its review, or null to post it on the pull request. Its answer names the Reviewer and the key its reviews are kept under, which review.reviewed reads.",
-  input: { ...PR, role: "string", round: "number", reviewer: { type: "schema", schema: { type: ["string", "null"] }, description: "a Reviewer pr.assignReview gave this pull request, or null" }, more: "string", then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the review, or null to post it" } },
+  says: "Gives a pull request of this garden's repository to a Reviewer in role: the first starts one under you, its checkout at the head with the base beside it, and the same head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer. reviewer names a Reviewer pr.assignReview gave this pull request, to give it its next round with the then it was given, or is null for the Reviewer it holds for you. more is said to it after the link, \"\" for nothing more. then names the tool that receives its review, or null to post it on the pull request. Pass expectedHead to skip the assignment if the pull request has moved. Its answer names the Reviewer and the key its reviews are kept under, which review.reviewed reads.",
+  input: { ...PR, expectedHead: { type: "string", optional: true }, role: "string", round: "number", reviewer: { type: "schema", schema: { type: ["string", "null"] }, description: "a Reviewer pr.assignReview gave this pull request, or null" }, more: "string", then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the review, or null to post it" } },
   onlyReads: false,
   call: async (tend, input) => {
     const then = decodeWith(nullable(text), input.then)
@@ -160,6 +160,7 @@ export const assignReview = defineTool({
     if (reviewer.kind !== "decoded") return refused("invalid", `reviewer names a Reviewer pr.assignReview gave this pull request, or is null: ${reviewer.why}`)
     const found = await reviewable(tend, input)
     if (!isReviewable(found)) return found
+    if (input.expectedHead !== undefined && input.expectedHead !== found.facts.head) return refused("invalid", `${named(found.ref)} moved to ${found.facts.head} before assignment. Check that head before assigning a review.`)
     return assignOn(tend, found, reviewer.value, input.role, input.round, input.more, then.value)
   },
 })
