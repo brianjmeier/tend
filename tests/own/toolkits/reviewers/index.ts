@@ -999,7 +999,7 @@ const reviewedOf = async (tend: Tend, input: { readonly key: string; readonly ch
   const view = await viewBeforePosting(tend, found, { head: change.value.head, round: found.review.round })
   if (view.kind !== "facts") return answerOf(view)
   if (review.value.findings.length === 0) return delivered(tend, found, view.facts, review.value.verdict, { summary: review.value.summary, comments: [] })
-  const patches = await patchesFrom(tend, found.kept, 1, [])
+  const patches = await patchesFrom(tend, found.kept, review.value.findings)
   if (patches.kind !== "value") return patches
   const split = splitReview(review.value.findings, patches.value)
   if (split.kind === "wrong") return refused("invalid", wrongWords(split))
@@ -1028,13 +1028,14 @@ const draftChanged = async (tend: Tend, key: string, change: (was: Draft) => Dra
   return changed.kind === "won" ? changed.now : null
 }
 
-const patchesFrom = async (tend: Tend, pull: Pull, page: number, before: readonly Patch[]): Promise<Got<readonly Patch[]>> => {
-  const answer = await tend.call("pr.diff", { ...refOf(pull), page })
+const patchesFrom = async (tend: Tend, pull: Pull, findings: readonly Typed[]): Promise<Got<readonly Patch[]>> => {
+  const paths = [...new Set(findings.map((one) => one.path.replace(/^\.\//, "")))]
+  const answer = await tend.call("pr.diff", { ...refOf(pull), page: 1, paths })
   if (answer.kind !== "done") return answer
   const read = decodeWith(diffPage, answer.done)
   if (read.kind !== "decoded") return { kind: "refused", refusal: refusal("invalid", `pr.diff answered no patches: ${read.why}`) }
-  const patches = [...before, ...read.value.files]
-  return read.value.next === null ? { kind: "value", value: patches } : patchesFrom(tend, pull, page + 1, patches)
+  if (read.value.next !== null) return refused("unreachable", "The requested patches were incomplete. Try the review again.")
+  return { kind: "value", value: read.value.files }
 }
 
 const wrongWords = (split: Extract<Split, { readonly kind: "wrong" }>): string => {

@@ -63,11 +63,11 @@ export const readTools = {
     },
   }),
   diff: defineTool({
-    says: "A pull request's diff, one patch per file, in pages of about 40 kB counted from 1; next is the input for the page after, and remaining names the files still to come.",
-    input: { ...PR, page: "number" },
+    says: "A pull request's diff, one patch per file, in pages of about 40 kB counted from 1; next is the input for the page after, and remaining names the files still to come. For specific files, send paths and page 1 to get the available patches for those paths together without splitting them.",
+    input: { ...PR, page: "number", paths: { type: "array", items: "string", optional: true } },
     onlyReads: true,
     call: async (tend, input) => {
-      const read = await diff(tend, input, input.page)
+      const read = await diff(tend, input, input.page, input.paths)
       return read.kind === "found" ? doneAll({ page: read.page, pages: read.pages, files: read.files, remaining: read.remaining, next: read.next, cut: read.cut }) : refusing(read)
     },
   }),

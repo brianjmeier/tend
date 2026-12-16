@@ -9,7 +9,7 @@ import { commented } from "../../../../toolkits/garden/voice"
 import draftChecker from "../../roles/draft-checker"
 import { CHECKED_MS, CHECKER_ROLE, waitsWords } from "./index"
 import { CHECKED_WITHIN_MS } from "./checking"
-import { leave, COMMENTS, drafting, headOf, idOf, judgeAll, KIM, lastReader, LINK, LOOKED, opened, oursAt, readerStarts, refusal, reviewerOn, REVIEWS, reviewsSent, checkedPosts, shownAt, shownAtWith } from "./fixtures"
+import { leave, COMMENTS, drafting, FILES, KETTLE_FILES, headOf, idOf, judgeAll, KIM, lastReader, LINK, LOOKED, opened, oursAt, readerStarts, refusal, reviewerOn, REVIEWS, reviewsSent, checkedPosts, shownAt, shownAtWith } from "./fixtures"
 import { CHECK_A_FINDING } from "../../roles/draft-checker"
 import {
   allDroppedLetter,
@@ -64,6 +64,22 @@ describe("code refuses a finding off the changed lines, in the review.post that 
     const { g, as } = await ready()
     const asked = await drafting(g, as, "changes", words)
     expect([refusal(asked), reviewsSent(g), readerStarts(g)]).toEqual([refused, [], []] as never)
+  })
+
+  test("a large review reads each GitHub file page once, even when a cited patch spans several display pages", async () => {
+    const { g, as, reviewer } = await ready()
+    shownAt(g, 1, "OPEN")
+    const files = Array.from({ length: 198 }, (_, i) => ({ ...KETTLE_FILES[0]!, filename: `src/${i}.ts`, patch: "@@ -1 +1 @@\n-cold\n+" + "x".repeat(5000) }))
+    const last = { ...KETTLE_FILES[0]!, patch: "@@ -1 +1 @@\n-" + "x".repeat(90_000) + "\n+hot\n" }
+    const second = FILES.replace("&page=1", "&page=2")
+    g.world.http.respond("GET", FILES, ok(files.slice(0, 100)))
+    g.world.http.respond("GET", second, ok([...files.slice(100), last]))
+    const asked = await leave(g, as, 1, "changes", `Fix these.\nsrc/0.ts:1 wrong.\n${FINDING}`)
+    expect(asked.kind).toBe("done")
+    expect(g.world.http.sent().filter((one) => one.url.includes("/files?")).map((one) => one.url)).toEqual([FILES, second])
+    expect(getTendy(g.roster.roster(), reviewer)?.owing).toBe("nothing")
+    expect(reviewsSent(g)).toEqual([])
+    expect((await judgeAll(g, ["needs-change", "needs-change"])).map((one) => one.kind)).toEqual(["done", "done"])
   })
 
   test("an approval with no findings posts as before, with no reader", async () => {

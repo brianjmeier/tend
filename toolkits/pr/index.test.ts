@@ -209,6 +209,15 @@ describe("pr.diff", () => {
     expect((done.files as readonly { readonly path: string; readonly patch: string }[]).map((one) => [one.path, one.patch.slice(0, 18)])).toEqual([["src/kettle.ts", "@@ -1 +1 @@\n-cold\n"], ["logo.png", "GitHub sends no pa"]])
   })
 
+  test("selecting paths returns their complete patches in one read and stops once all have been found", async () => {
+    const g = planted("t0ken")
+    const big = "+x".repeat(PAGE_BYTES)
+    const files = Array.from({ length: 99 }, (_, i) => changed(`${i}.ts`, "+a"))
+    g.world.http.respond("GET", FILES, ok([...files, changed("big.ts", big)]))
+    const done = doneOf(await call(g, "pr.diff", { ...ONE, page: 1, paths: ["big.ts", "big.ts"] }))
+    expect([done.pages, done.next, done.remaining, done.files]).toEqual([1, null, [], [{ path: "big.ts", patch: big, status: "modified", additions: 1, deletions: 0, part: null }]] as never)
+  })
+
   test("a diff over the page size is cut into pages: the answer says what remains and the input that reads it", async () => {
     const g = planted("t0ken")
     const big = `${"+x".repeat(PAGE_BYTES / 8)}\n`.repeat(6)
