@@ -10,7 +10,6 @@ import { navGround, navRowClass } from "../../../kit/primitives"
 import { usePointerDrag, type Point, type PointerDrag } from "../../../kit/pointer-drag"
 import { WordsDialog, type WordsAsked } from "../../../kit/words-dialog"
 import { lookOf, stepOf, treeLines, type LeafLook, type ListedLine } from "../../region-kinds/lines"
-import { Sprite } from "../../../face/sprite"
 import { useScroll } from "../../../transcript/scroll"
 import { usePhoneApp } from "../../../kit/offered"
 import { Leaf } from "../../../kit/leaf"
@@ -53,8 +52,6 @@ const toldOf = ({ look, own, inside }: LeafLook): string | null => {
   if (look === "stuck") return own ? "not moving" : "not moving inside"
   return null
 }
-
-const LOOK_DOT = { waits: "bg-waits", stuck: "bg-amber", working: "bg-green" } as const
 
 const CARET = 8
 
@@ -177,12 +174,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
   const look = lookOf(line, seen.calling, (one) => activityOf(seen.live.data, one.id))
   const told = toldOf(look)
   const mobile = usePhoneApp()
-  const leaf = mobile ? (
-    <span className="relative inline-flex shrink-0">
-      <Sprite size="mini" palette={row.palette} ahead={null} pose={row.state === "working" ? "working" : "quiet"} />
-      {look.look === "resting" ? null : <span aria-hidden="true" className={cx("absolute right-0 bottom-0 size-2.5 rounded-full ring-2 ring-card", LOOK_DOT[look.look])} />}
-    </span>
-  ) : <Leaf glyph={said.glyph} look={look.look} palette={row.palette} ink={MARK[row.palette]} />
+  const leaf = <Leaf glyph={said.glyph} look={look.look} palette={row.palette} ink={MARK[row.palette]} />
   const moving = row.moves.moving
   const held = drag.held?.dragged.id === row.id
   const into = droppedOn(drag.target) === row.id
@@ -220,7 +212,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
             type="button"
             tabIndex={-1}
             aria-label={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`}
-            className={cx(glyphPressClass("tree"), mobile ? "h-8! before:-inset-y-1.5!" : "-mr-[5px] pr-[5px]")}
+            className={cx(glyphPressClass("tree"), mobile ? "-mr-2.5 h-8! pr-2.5 before:-inset-y-1.5!" : "-mr-[5px] pr-[5px]")}
             onClick={(event) => {
               keep(event)
               onFold(row.id, fold === "open")

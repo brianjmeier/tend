@@ -646,7 +646,7 @@ test("a persistent tablet sidebar continues its own background under both system
   expect(nav.className).toContain("before:bg-inherit")
 })
 
-test("the phone bar keeps the garden switcher, wordmark, trail and Jump together, and the drawer shows who does each job", async () => {
+test("the phone bar keeps the garden switcher, wordmark, trail and Jump together, and the drawer shows the same house and activity sprouts as the desktop", async () => {
   mountedOnPhone(templated(fixture()))
   await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
   await settled()
@@ -657,7 +657,15 @@ test("the phone bar keeps the garden switcher, wordmark, trail and Jump together
   expect(actions.getByRole("button", { name: "Jump" })).toBeDefined()
   fireEvent.click(actions.getByRole("button", { name: "Gardens" }))
   await settled()
-  expect(gardenLine(MOSS)?.querySelector("[data-sprite]")).not.toBeNull()
+  const drawer = document.querySelector<HTMLElement>("[data-shell-side]")!
+  expect(within(drawer).getByRole("treeitem", { name: "Home" }).querySelector('[data-leaf="home"]')).not.toBeNull()
+  expect(drawer.querySelector("[data-garden] [data-sprite]")).toBeNull()
+  expect(gardenLine(WREN)?.querySelector('[data-leaf="sprout"]')?.getAttribute("data-look")).toBe("waits")
+  const fold = within(gardenLine(MOSS)!).getByRole("button", { name: "Fold Moss" })
+  const sprout = fold.querySelector<HTMLElement>('[data-leaf="sprout"]')!
+  expect(sprout.dataset.look).toBe("working")
+  fireEvent.click(sprout)
+  expect(gardenLine(MOSS)?.getAttribute("aria-expanded")).toBe("false")
   expect(gardenLine(MOSS)?.textContent).toContain("Gardener")
   expect(document.querySelector("[data-side-foot]")?.textContent).toContain("Settings")
   fireEvent.click(gardenLine(MOSS)!)
