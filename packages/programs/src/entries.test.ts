@@ -13,6 +13,7 @@ const claude = { name: "claude", kind: "claude-code", machine: "local", executab
 const pi = { name: "pi", kind: "pi", machine: "devbox", executable: "/usr/bin/pi", on: false }
 
 const opencode = { name: "opencode", kind: "opencode", machine: "local", executable: "/opt/opencode/bin/opencode", on: true }
+const antigravity = { name: "antigravity", kind: "antigravity", machine: "local", executable: "/opt/agy/bin/agy", on: true }
 
 const read = (value: Json): readonly ProgramEntry[] => {
   const answer = readPrograms(value)
@@ -27,25 +28,26 @@ const why = (value: Json): string | null => {
 
 describe("the person's list of programs", () => {
   test("a list of each kind reads as entries of that kind, in the order given; an empty list reads as none", () => {
-    expect(read([claude, pi, opencode])).toEqual([
+    expect(read([claude, pi, opencode, antigravity])).toEqual([
       { kind: "claude-code", name: ProgramName.spelled("claude"), machine: LOCAL, executable: "/opt/claude", on: true },
       { kind: "pi", name: ProgramName.spelled("pi"), machine: DEVBOX, executable: "/usr/bin/pi", on: false },
       { kind: "opencode", name: ProgramName.spelled("opencode"), machine: LOCAL, executable: "/opt/opencode/bin/opencode", on: true },
+      { kind: "antigravity", name: ProgramName.spelled("antigravity"), machine: LOCAL, executable: "/opt/agy/bin/agy", on: true },
     ])
     expect(read([])).toEqual([])
-    expect(KINDS).toEqual(["claude-code", "pi", "opencode"])
+    expect(KINDS).toEqual(["claude-code", "pi", "opencode", "antigravity"])
   })
 
   test("each refusal names the entry and what is wrong with it", () => {
     expect(why({ programs: [claude] })).toBe("programs is a list of programs, each with its name, kind, machine, executable and on")
     expect(why([claude, "pi"])).toBe("program 2 is not a program: programs is a list of programs, each with its name, kind, machine, executable and on")
-    expect(why([{ ...claude, kind: "made-up" }])).toBe('program 1 is of the kind "made-up", and Tend has an adapter for claude-code, pi and opencode only')
-    expect(why([{ name: "bare", machine: "local", executable: "/bin/bare", on: true }])).toBe("program 1 is of the kind null, and Tend has an adapter for claude-code, pi and opencode only")
+    expect(why([{ ...claude, kind: "made-up" }])).toBe('program 1 is of the kind "made-up", and Tend has an adapter for claude-code, pi, opencode and antigravity only')
+    expect(why([{ name: "bare", machine: "local", executable: "/bin/bare", on: true }])).toBe("program 1 is of the kind null, and Tend has an adapter for claude-code, pi, opencode and antigravity only")
     expect(why([{ ...claude, executable: "claude" }])).toBe("the program claude's executable claude is not an absolute path")
     expect(why([claude, { ...pi, name: "claude" }])).toBe("two programs are named claude: give each its own name")
     expect(why([{ ...claude, machine: "not a machine" }])).toStartWith("program 1 does not read: ")
     expect(why([{ ...claude, machine: "not a machine" }])).toContain("must be a machine's name: letters, digits, dots and dashes, at most 64")
-    expect([claude, pi, opencode].map((entry) => why([{ ...entry, passes: ["PATH"] }]))).toEqual(Array(3).fill('program 1 does not read: value carries an unknown key "passes"'))
+    expect([claude, pi, opencode, antigravity].map((entry) => why([{ ...entry, passes: ["PATH"] }]))).toEqual(Array(4).fill('program 1 does not read: value carries an unknown key "passes"'))
     expect(why([{ ...claude, on: "yes" }])).toStartWith("program 1 does not read: ")
   })
 
@@ -111,7 +113,7 @@ describe("a program's fields", () => {
 })
 
 describe("the name a person reads for a program", () => {
-  const CALLED = { "claude-code": "Claude Code", pi: "Pi", opencode: "OpenCode" } as const
+  const CALLED = { "claude-code": "Claude Code", pi: "Pi", opencode: "OpenCode", antigravity: "Antigravity" } as const
   const entry = (name: string, kind: ProgramEntry["kind"], on: string): ProgramEntry => ({ name: ProgramName.spelled(name), kind, machine: machine(on), executable: "/opt/bin/program", on: true })
   const shown = (entries: readonly ProgramEntry[], name: string): string => shownNameOf(entries, (kind) => CALLED[kind])(ProgramName.spelled(name))
 

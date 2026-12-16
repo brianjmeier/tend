@@ -50,6 +50,7 @@ const fixture = (kind: AdapterKind, root: string, source: Source, v1: boolean, d
   if (source === "project") return { path: `${root}/work/.pi/mcp.json`, config: { mcpServers: entries } }
   if (kind === "pi") return { path: `${home}/.pi/agent/mcp.json`, config: { mcpServers: entries } }
   if (kind === "claude-code") return { path: `${home}/.claude/.claude.json`, config: { mcpServers: { alias: { type: "http", url: duplicate }, other: { type: "http", url: unrelated } } } }
+  if (kind === "antigravity") return { path: `${home}/.gemini/config/mcp_config.json`, config: { mcpServers: { alias: { serverUrl: duplicate }, other: { serverUrl: unrelated } } } }
   const servers = { alias: { type: "remote", url: duplicate }, other: { type: "remote", url: unrelated } }
   return { path: `${home}/.config/opencode/opencode.json`, config: { mcp: v1 ? servers : { servers } } }
 }
@@ -62,6 +63,7 @@ const verify = async (real: World, kind: AdapterKind, executable: string, versio
     CLAUDE_CONFIG_DIR: `${home}/.claude`, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1",
     PI_CODING_AGENT_DIR: `${home}/.pi/agent`, PI_SKIP_VERSION_CHECK: "1",
     OPENCODE_DISABLE_AUTOUPDATE: "1", OPENCODE_DISABLE_MODELS_FETCH: "1", OPENCODE_DISABLE_DEFAULT_PLUGINS: "1",
+    GEMINI_HOME: `${home}/.gemini`, AGY_CLI_DISABLE_AUTO_UPDATE: "true",
   }
   const groups: Group[] = []
   const world: World = { ...real, env: { vars: () => vars, var: (key) => vars[key] ?? null }, processes: {

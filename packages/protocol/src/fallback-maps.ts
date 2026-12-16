@@ -91,6 +91,7 @@ export const LIMITS_REPORTED = {
   "claude-code": ["five-hour", "weekly", "usage"],
   pi: ["budget", "usage"],
   opencode: [],
+  antigravity: ["usage"],
 } as const satisfies Readonly<Record<string, readonly LimitKind[]>>
 
 export const limitsReportedBy = (kind: string): readonly LimitKind[] => (Object.hasOwn(LIMITS_REPORTED, kind) ? LIMITS_REPORTED[kind as keyof typeof LIMITS_REPORTED] : [])

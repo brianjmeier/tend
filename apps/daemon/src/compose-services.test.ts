@@ -468,11 +468,13 @@ describe("the set-up flow's two reads: the ssh hosts the machine you sit at know
         { kind: "found", adapter: "claude-code", called: "Claude Code", path: `${shaped.bins.near}/claude` },
         { kind: "missing", adapter: "pi", called: "Pi" },
         { kind: "missing", adapter: "opencode", called: "OpenCode" },
+        { kind: "missing", adapter: "antigravity", called: "Antigravity" },
       ])
       expect(there.body).toEqual([
         { kind: "missing", adapter: "claude-code", called: "Claude Code" },
         { kind: "missing", adapter: "pi", called: "Pi" },
         { kind: "found", adapter: "opencode", called: "OpenCode", path: `${shaped.bins.far}/opencode` },
+        { kind: "missing", adapter: "antigravity", called: "Antigravity" },
       ])
       expect([nowhere.status, (nowhere.body as { readonly error: { readonly why: string } }).error.why]).toEqual([404, "Tend links no machine attic, so machines.programs is not asked there"])
     } finally {

@@ -11,7 +11,7 @@ import { KINDS } from "./entries"
 const PROGRAM = new TextEncoder().encode("#!/bin/sh\n")
 
 describe("the accounts each adapter's program takes", () => {
-  test("Claude Code takes an account home under its own folder variable, Pi a key tag, and OpenCode none", () => {
+  test("Claude Code takes an account home under its own folder variable, Pi a key tag, and OpenCode and Antigravity none", () => {
     expect(KINDS.map((kind) => {
       const takes = ADAPTERS[kind].takes
       return [kind, takes.kind === "home" ? takes.home.variable : takes.kind]
@@ -19,6 +19,7 @@ describe("the accounts each adapter's program takes", () => {
       ["claude-code", "CLAUDE_CONFIG_DIR"],
       ["pi", "tag"],
       ["opencode", "none"],
+      ["antigravity", "none"],
     ])
   })
 
@@ -52,12 +53,13 @@ test.each([...KINDS])("%s refuses the root as either launch folder, distinct fro
 })
 
 describe("a role that holds none of its program's own tools", () => {
-  test("runs on Claude Code and Pi, whose every own call waits on Tend's gate and whose built-in tools a launch leaves out, and not on OpenCode, which runs some of its own without asking the gate", () => {
+  test("runs on Claude Code and Pi, whose every own call waits on Tend's gate and whose built-in tools a launch leaves out, and not on OpenCode or Antigravity", () => {
     const made = { world: fakeWorld(FAKE_START).world, homes: "/homes", spent: NO_SIGNS }
     expect(KINDS.map((kind) => [kind, ADAPTERS[kind].make(made, { kind, name: ProgramName.spelled(kind), machine: localMachine(), executable: `/bin/${kind}`, on: true }).can().holdsNone])).toEqual([
       ["claude-code", true],
       ["pi", true],
       ["opencode", false],
+      ["antigravity", false],
     ])
   })
 })
@@ -68,6 +70,7 @@ describe("the programs found on a launch PATH", () => {
       ["claude-code", "claude"],
       ["pi", "pi"],
       ["opencode", "opencode"],
+      ["antigravity", "agy"],
     ])
   })
 
@@ -80,6 +83,7 @@ describe("the programs found on a launch PATH", () => {
       { kind: "found", adapter: "claude-code", called: "Claude Code", path: "/opt/tools/claude" },
       { kind: "missing", adapter: "pi", called: "Pi" },
       { kind: "found", adapter: "opencode", called: "OpenCode", path: "/usr/local/bin/opencode" },
+      { kind: "missing", adapter: "antigravity", called: "Antigravity" },
     ])
   })
 
