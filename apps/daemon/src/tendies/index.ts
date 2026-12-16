@@ -2614,7 +2614,20 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
-  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null, options.names(gardenOf(entry))), snooze: snoozeOf(entry), owing: owingOf(finishingIn(writer.doc(), entry.id)) })
+  const namesOnce = (): ((garden: TendyId) => RouteNames) => {
+    const read = new Map<TendyId, RouteNames>()
+    return (garden) => {
+      const kept = read.get(garden) ?? options.names(garden)
+      read.set(garden, kept)
+      return kept
+    }
+  }
+
+  const rosterEntryOf =
+    (names: (garden: TendyId) => RouteNames) =>
+    (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry))), snooze: snoozeOf(entry), owing: owingOf(finishingIn(writer.doc(), entry.id)) })
+
+  const rosterEntry = rosterEntryOf(options.names)
 
   const told = async (tendy: TendyId): Promise<Telling> => {
     const entry = live(tendy)
@@ -2659,7 +2672,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return record.kind === "ended" ? "ended" : "live"
   }
 
-  const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
+  const rosterNow = (): Roster => ({ entries: alive().map(rosterEntryOf(namesOnce())) })
 
 
   const boardShown = (entry: Live): BoardShown => {
@@ -2673,9 +2686,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
-  const tendyOf = (knownBy: KnownByOf) => (entry: Live): Tendy => {
+  const tendyOf = (knownBy: KnownByOf, names: (garden: TendyId) => RouteNames) => (entry: Live): Tendy => {
     const { result: _result, turns: _turns, ...shown } = line(entry)
-    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: shown.state.kind === "waitingOnYou" ? shown.state.since : (conversations.edge(entry.id)?.at ?? entry.startedAt), ...boardShown(entry), holds: options.holds(rosterEntry(entry)), knownBy: knownBy(entry.id) }
+    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: shown.state.kind === "waitingOnYou" ? shown.state.since : (conversations.edge(entry.id)?.at ?? entry.startedAt), ...boardShown(entry), holds: options.holds(rosterEntryOf(names)(entry)), knownBy: knownBy(entry.id) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {
@@ -2952,7 +2965,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     archivedEntries,
     endedBy,
     fate,
-    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf(options.knownBy())), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], views: [], appearances: [], homesAway: homesAway(), moves: [], snoozes: [], backyards: [], machineRoles: [{ machine, roles: registry().roles() }] }),
+    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf(options.knownBy(), namesOnce())), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], descriptions: [], views: [], appearances: [], homesAway: homesAway(), moves: [], snoozes: [], backyards: [], machineRoles: [{ machine, roles: registry().roles() }] }),
     follow,
     cut,
     revive,

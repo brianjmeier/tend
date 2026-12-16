@@ -1,7 +1,7 @@
 import { SWITCH_SAID, type RoleId, type SwitchWhy, type TendyId, type Until } from "../../../../packages/protocol/src/index"
 import { CONVERSATION_HANDED, sameRoute, type Handover, type ModelRefusal, type Route, type TurnEvent, type TurnEvents } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
-import { accountOf, accountShown, RETRIES_PER_TURN, timer, untilOf, type Decision, type Free, type HeldOn, type Models, type Placed, type RoutingEvent, type Unfree, type Why, type Woken } from "../models/index"
+import { accountOf, accountShown, knownEnd, RETRIES_PER_TURN, timer, untilOf, type Decision, type Free, type HeldOn, type Models, type Placed, type RoutingEvent, type Unfree, type Why, type Woken } from "../models/index"
 import type { RunRecord, Runs } from "../runs/index"
 import type { Report } from "../scope/task"
 import { HANDOFF_ASKED, NO_HANDOFF_WRITTEN } from "../turns/hand-off"
@@ -10,7 +10,7 @@ import { serially } from "../scope/serial"
 
 export type RoutingOptions = {
   readonly world: Pick<World, "clock">
-  readonly models: Pick<Models, "decide" | "heldOn" | "mark" | "retry" | "moved" | "freeAt" | "frees" | "refusedOn" | "answered">
+  readonly models: Pick<Models, "decide" | "heldOn" | "mark" | "retry" | "moved" | "freeAt" | "refusedOn" | "answered">
   readonly turns: TurnEvents
   readonly runs: Pick<Runs, "live">
   readonly conversations: Pick<Conversations, "of" | "warning">
@@ -77,8 +77,7 @@ export const routing = (options: RoutingOptions): Routing => {
   const streaks = new Map<TendyId, number>()
   const holds = new Map<TendyId, Until>()
   const heldSaid = new Map<TendyId, string>()
-  const lastRefusal = new Map<TendyId, ModelRefusal>()
-  const refusedSaid = new Map<TendyId, string | null>()
+  const lastRefusal = new Map<TendyId, { readonly refusal: ModelRefusal; readonly said: string | null }>()
   const serial = serially()
 
   const inOrder = (work: () => Promise<void>): void => {
@@ -138,11 +137,13 @@ export const routing = (options: RoutingOptions): Routing => {
     const { to, why } = move
     await models.moved(tendy, from, to, why, move.wanted)
     ticking.clear(tendy, "wake")
-    const said = why.kind === "left" ? (refusedSaid.get(tendy) ?? null) : null
-    refusedSaid.delete(tendy)
-    await conversations.of(tendy)?.switched({ from, to, why: switchWhyOf(why), frees: why.kind === "left" ? models.frees(accountOf(from)) : null, said, caveats: [movedWords(from, to, why, names(tendy))] })
+    const last = lastRefusal.get(tendy)
+    const said = why.kind === "left" ? (last?.said ?? null) : null
+    if (last !== undefined) lastRefusal.set(tendy, { refusal: last.refusal, said: null })
     const free = why.kind === "left" || why.kind === "freed" ? models.freeAt(accountOf(from)) : null
-    if (free !== null) ticking.at(tendy, "wake", free)
+    const frees = why.kind === "left" && free !== null && Date.parse(free.at) > world.clock.now() ? knownEnd(free) : null
+    await conversations.of(tendy)?.switched({ from, to, why: switchWhyOf(why), frees, said, caveats: [movedWords(from, to, why, names(tendy))] })
+    if (free !== null) ticking.at(tendy, "wake", free.at)
     if (pending.has(tendy)) await again(tendy)
   }
 
@@ -207,7 +208,7 @@ export const routing = (options: RoutingOptions): Routing => {
   const act = (tendy: TendyId, from: Route, decision: Decision): void => {
     waiting.delete(tendy)
     if (decision.kind === "hold") {
-      holding(tendy, untilOf(decision.until, lastRefusal.get(tendy)?.kind === "signed-out", accountShown(accountOf(from), names(tendy).program)))
+      holding(tendy, untilOf(decision.until, lastRefusal.get(tendy)?.refusal.kind === "signed-out", accountShown(accountOf(from), names(tendy).program)))
       toldWhyHeld(tendy, from, decision.until)
       if (decision.until !== null) ticking.at(tendy, "wake", decision.until.at)
       return
@@ -243,8 +244,7 @@ export const routing = (options: RoutingOptions): Routing => {
     owe(tendy)
     if (moving.has(tendy)) return dropped("a move to another account is underway")
     models.refusedOn(tendy, accountOf(on), refusal)
-    lastRefusal.set(tendy, refusal)
-    refusedSaid.set(tendy, said)
+    lastRefusal.set(tendy, { refusal, said })
     const retried = streaks.get(tendy) ?? 0
     const retry = await models.retry(tendy, refusal, retried)
     streaks.set(tendy, retried + 1)
@@ -261,7 +261,7 @@ export const routing = (options: RoutingOptions): Routing => {
   }
 
   const heldForSignIn = async (tendy: TendyId): Promise<void> => {
-    lastRefusal.set(tendy, SIGNED_OUT)
+    lastRefusal.set(tendy, { refusal: SIGNED_OUT, said: null })
     await route(tendy, { kind: "refused", refusal: SIGNED_OUT })
   }
 
@@ -316,7 +316,6 @@ export const routing = (options: RoutingOptions): Routing => {
       holds.delete(tendy)
       heldSaid.delete(tendy)
       lastRefusal.delete(tendy)
-      refusedSaid.delete(tendy)
       streaks.delete(tendy)
       ticking.forget(tendy)
     },

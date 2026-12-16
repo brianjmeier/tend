@@ -52,7 +52,7 @@ import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { accountOf, endedBy, FIRST_GUESS_MS, freeAt, guessAfter, isFree, markOf, untilOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Evidence, type Ledger, type Mark, type Reset } from "./ledger"
+import { accountOf, endedBy, FIRST_GUESS_MS, freeAt, guessAfter, isFree, markOf, untilOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Evidence, type Free, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
 import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
@@ -104,6 +104,8 @@ export type HeldOn = { readonly route: Route; readonly why: Unfree }
 
 export type Rung = { readonly route: Route; readonly state: StepState; readonly frees: At | null }
 
+export const knownEnd = (free: Free | null): At | null => (free === null || free.end !== "known" ? null : free.at)
+
 const crossingWords = (crossing: Crossing): string =>
   `The Accounts map ${crossing.ladder} crosses the fence of the role ${crossing.role}: ${crossing.why}. Take the role off the map or change the card.`
 
@@ -131,8 +133,7 @@ export type Models = {
   heldOn(tendy: TendyId, role: RoleId, on: Route): readonly HeldOn[]
   steps(tendy: TendyId, role: RoleId, on: Route | null): readonly Rung[]
   mark(account: Account, refusal: ModelRefusal): Promise<void>
-  freeAt(account: Account): At | null
-  frees(account: Account): At | null
+  freeAt(account: Account): Free | null
   pin(tendy: TendyId, role: RoleId, on: PinnedOn, by: Hand): Promise<Answer>
   unpin(tendy: TendyId, role: RoleId, by: Hand): Promise<Answer>
   pinned(tendy: TendyId): Pinned | null
@@ -466,12 +467,6 @@ export const models = (options: ModelsOptions): Models => {
     return [{ route: on, why: limited(accountOf(on)) }, ...others]
   }
 
-  const frees = (account: Account): At | null => {
-    const now = ledger()
-    const free = freeAt(now, account)
-    return free === null || free.end !== "known" || isFree(now, account) ? null : free.at
-  }
-
   const steps = (tendy: TendyId, role: RoleId, on: Route | null): readonly Rung[] => {
     const walk = walkFor(tendy, role)
     const now = ledger()
@@ -479,7 +474,7 @@ export const models = (options: ModelsOptions): Models => {
     const rungOf = (route: Route): Rung => {
       if (isNow(route)) return { route: on ?? route, state: "now", frees: null }
       if (isFree(now, accountOf(route))) return { route, state: "free", frees: null }
-      return { route, state: "spent", frees: frees(accountOf(route)) }
+      return { route, state: "spent", frees: knownEnd(freeAt(now, accountOf(route))) }
     }
     const runnable = orderOf(walk, kept(tendy).wanted).map(rungOf)
     const away = walk.accounts.cards.filter((card, at, all) => !card.usable && all.findIndex((one) => sameAccount(one, card)) === at && !runnable.some((rung) => sameAccount(accountOf(rung.route), card)))
@@ -656,8 +651,7 @@ export const models = (options: ModelsOptions): Models => {
     heldOn,
     steps,
     mark: markAccount,
-    freeAt: (wanted) => freeAt(ledger(), wanted)?.at ?? null,
-    frees,
+    freeAt: (wanted) => freeAt(ledger(), wanted),
     pin,
     unpin,
     pinned: (tendy) => kept(tendy).pin,

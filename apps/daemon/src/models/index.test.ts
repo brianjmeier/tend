@@ -409,7 +409,7 @@ describe("marks and resets", () => {
     await models().mark(one, { kind: "spent", window: WindowName.spelled("seven_day"), resets: "2026-01-09T00:00:00.000Z", reason: null })
     await models().mark(one, spentAt("2026-01-05T14:00:00.000Z"))
     await restart()
-    expect(models().freeAt(one)).toBe("2026-01-09T00:00:00.000Z")
+    expect(models().freeAt(one)?.at).toBe("2026-01-09T00:00:00.000Z")
   })
 
   test("an added account home is a credential this machine has, after a restart", async () => {
@@ -458,7 +458,7 @@ describe("marks and resets", () => {
     expect((await models().schedule(one, [noon.reset])).kind).toBe("done")
     await restart()
     await models().mark(one, spentAt(null))
-    expect(models().freeAt(one)).toBe("2026-01-05T11:00:00.000Z")
+    expect(models().freeAt(one)?.at).toBe("2026-01-05T11:00:00.000Z")
   })
 
   test("a mark kept before Tend told guessed ends apart, with an end, is read as a known end", async () => {
@@ -466,7 +466,7 @@ describe("marks and resets", () => {
     const one = { program: CLAUDE, credential: home("one") }
     await writer().commit(() => new Map([[partKey(["models", "marks"]), [{ account: one, window: "five_hour", until: "2026-01-05T10:00:00.000Z", reason: null }]]]))
     await restart()
-    expect([models().marksOf(one), models().freeAt(one)]).toEqual([[{ account: one, window: WindowName.spelled("five_hour"), until: "2026-01-05T10:00:00.000Z", end: "known", reason: null }], "2026-01-05T10:00:00.000Z"])
+    expect([models().marksOf(one), models().freeAt(one)?.at]).toEqual([[{ account: one, window: WindowName.spelled("five_hour"), until: "2026-01-05T10:00:00.000Z", end: "known", reason: null }], "2026-01-05T10:00:00.000Z"])
   })
 
   test("a limit that named no reset, on an account that declares none, is held to a guessed end an hour on, after a restart", async () => {
@@ -474,7 +474,7 @@ describe("marks and resets", () => {
     const one = { program: CLAUDE, credential: home("one") }
     await models().mark(one, spentAt(null))
     await restart()
-    expect([models().freeAt(one), models().marksOf(one)]).toEqual(["2026-01-05T10:00:00.000Z", [{ account: one, window: WindowName.spelled("five_hour"), until: "2026-01-05T10:00:00.000Z", end: "guessed", reason: null }]])
+    expect([models().freeAt(one)?.at, models().marksOf(one)]).toEqual(["2026-01-05T10:00:00.000Z", [{ account: one, window: WindowName.spelled("five_hour"), until: "2026-01-05T10:00:00.000Z", end: "guessed", reason: null }]])
   })
 
   test("a guess refused again as the last one runs out is twice as long; one whose last guess ran out long ago is an hour again", async () => {
@@ -483,10 +483,10 @@ describe("marks and resets", () => {
     await models().mark(one, spentAt(null))
     fake.clock.advance(60 * 60_000)
     await models().mark(one, spentAt(null))
-    const doubled = models().freeAt(one)
+    const doubled = models().freeAt(one)?.at
     fake.clock.advance(3 * 24 * 60 * 60_000)
     await models().mark(one, spentAt(null))
-    expect([doubled, models().freeAt(one)]).toEqual(["2026-01-05T12:00:00.000Z", "2026-01-08T11:00:00.000Z"])
+    expect([doubled, models().freeAt(one)?.at]).toEqual(["2026-01-05T12:00:00.000Z", "2026-01-08T11:00:00.000Z"])
   })
 })
 
