@@ -181,6 +181,16 @@ const drawingAt = (width: number) => {
   return { view, scale }
 }
 
+test("a fitted board drawing offers full size only below three quarters of its natural size", () => {
+  const readable = drawingAt(368)
+  expect(readable.scale).toBe(0.75)
+  expect(readable.view.queryByRole("button", { name: "View full size" })).toBeNull()
+  readable.view.unmount()
+  const smaller = drawingAt(369)
+  expect(smaller.scale).toBeLessThan(0.75)
+  expect(smaller.view.getByRole("button", { name: "View full size" })).toBeDefined()
+})
+
 test("a dense drawing opens fitted, can be read at full size, and returns to the board", () => {
   const { view, scale } = drawingAt(600)
   expect(cameraOf(view).scale).toBe(1)
