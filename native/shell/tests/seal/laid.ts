@@ -1080,15 +1080,13 @@ const ringOn = async (named: Named, face: Face): Promise<{ readonly rings: numbe
   const where = `the new garden composer in Home, ${named.name}, ${face}`
   const { drawn } = await openedOn(RINGS, named, face, new Map())
   const holder = drawn.holder
-  holder.querySelector<HTMLElement>('[data-tendy-press][aria-expanded="false"]')?.click()
-  await until(() => document.querySelector("[data-bubble]") !== null, performance.now() + WAIT_MS)
-  const start = [...document.querySelectorAll<HTMLElement>("[data-bubble] button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent ?? "").startsWith("New Tendy"))
-  start?.click()
+  await until(() => holder.querySelector("[data-shell]") !== null, performance.now() + WAIT_MS)
+  const started = document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "n", metaKey: true, bubbles: true, cancelable: true }))
   const field = () => document.querySelector<HTMLInputElement>('[data-new-garden] input[type="text"]')
   await until(() => field() !== null, performance.now() + WAIT_MS)
   const name = field()
   const drawsWith = name === null ? null : getComputedStyle(name).getPropertyValue("--tw-outline-style").trim()
-  const read = drawsWith === null ? `no Name field was drawn, after ${start === undefined ? "no Start press was found" : "the Start press was pressed"}` : `the outline its focus ring draws with is ${drawsWith}`
+  const read = drawsWith === null ? `no Name field was drawn, after ⌘N was ${started ? "left to the page" : "taken by the page"}` : `the outline its focus ring draws with is ${drawsWith}`
   const ringed = drawsWith === "solid"
   drawn.remove()
   return { rings: name === null ? 0 : 1, found: ringed ? [] : [{ rule: "ring", said: `${where}: ${read}` }] }
