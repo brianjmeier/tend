@@ -3,6 +3,7 @@ import { useMemo } from "react"
 import { Code, codeAnnotationsOf, codeLinesOf, type CodeKind } from "../../../../../../packages/kit/src/parts/code/code"
 import { cx, Icon } from "../../../kit/icons"
 import { pressClass } from "../../../kit/primitives"
+import { useBoardScrollX } from "../../../kit/shows-more"
 import { Tip } from "../../../kit/tip"
 import { useWords } from "../../../transcript/markdown"
 import { Card } from "../../card"
@@ -30,6 +31,7 @@ const ROW_LOOK: Readonly<Record<DiffMark, string>> = {
 
 export const DrawnCode = drawn(Code, ({ props }) => {
   const live = useLive()
+  const scroll = useBoardScrollX<HTMLDivElement>()
   const { copy, notice } = useWords()
   const key = JSON.stringify([props.lines, props.annotations])
   const parsed = useMemo(() => ({ lines: codeLinesOf(props.lines), annotations: codeAnnotationsOf(props.annotations) }), [key])
@@ -68,7 +70,7 @@ export const DrawnCode = drawn(Code, ({ props }) => {
           </button>
         </Tip>
       </div>
-      <div className="w-full min-w-0 overflow-x-auto py-1.5 font-mono text-meta">
+      <div {...scroll} className="w-full min-w-0 overflow-x-auto py-1.5 font-mono text-meta">
         {parsed.lines.value.map((line, index) => {
           const lineNo = index + 1
           const mark = diffMarkOf(props.kind, line)

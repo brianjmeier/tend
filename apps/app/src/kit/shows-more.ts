@@ -25,3 +25,11 @@ export function useShowsMore<T extends HTMLElement>(): { readonly ref: RefCallba
   }, [])
   return { ref, seen }
 }
+
+export function useBoardScrollX<T extends HTMLElement>() {
+  const { ref } = useShowsMore<T>()
+  const onBoard = useCallback<RefCallback<T>>((element) => {
+    if (element?.closest("[data-board-column]")) return ref(element)
+  }, [ref])
+  return { ref: onBoard, "data-scroll-x": "" }
+}

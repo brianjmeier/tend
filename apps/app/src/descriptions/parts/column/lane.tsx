@@ -15,7 +15,7 @@ export function Lanes({ children }: { readonly children: ReactNode }) {
   const row = useShowsMore<HTMLDivElement>().ref
   return (
     <div className="@container/lanes min-w-0 max-w-full">
-      <div ref={row} data-columns="" className={ROW}>
+      <div ref={row} data-columns="" data-scroll-x="" className={ROW}>
         {children}
       </div>
     </div>

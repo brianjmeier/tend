@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 
 import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
+import { useBoardScrollX } from "../kit/shows-more"
 import { Fold } from "../kit/fold"
 import type { Notice } from "../kit/refusal"
 import { parseMarkdownBlocks, type CodeBlock as CodeBlockShape, type MarkdownBlock, type TableAlignment } from "../../../../packages/protocol/src/markdown-blocks"
@@ -51,6 +52,7 @@ const useLinks = (): Links => {
 }
 
 function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
+  const scroll = useBoardScrollX<HTMLPreElement>()
   const { copy, notice } = useWords()
   const text = block.lines.join("\n")
   const copied = () => {
@@ -72,7 +74,7 @@ function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
         </button>
         {block.language !== "" ? <span className="px-1.5 font-mono text-fact text-muted">{block.language}</span> : null}
       </div>
-      <pre className="m-0 overflow-x-auto px-3 py-[10px] font-mono text-meta leading-[1.5] text-ink">
+      <pre {...scroll} className="m-0 overflow-x-auto px-3 py-[10px] font-mono text-meta leading-[1.5] text-ink">
         <code className="whitespace-pre">{text}</code>
         {block.open ? <span className="text-accent">▌</span> : null}
       </pre>
@@ -102,8 +104,9 @@ const TABLE_ROOM: Readonly<Record<DrawnIn, string>> = {
 }
 
 export function TableFace({ head, rows, drawnIn }: { readonly head: readonly TableCell[]; readonly rows: readonly (readonly TableCell[])[]; readonly drawnIn: DrawnIn }) {
+  const scroll = useBoardScrollX<HTMLDivElement>()
   return (
-    <div className={cx("my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line", TABLE_ROOM[drawnIn])}>
+    <div {...scroll} className={cx("my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line", TABLE_ROOM[drawnIn])}>
       <table className="w-full border-collapse text-meta leading-[1.45]">
         <thead>
           <tr>

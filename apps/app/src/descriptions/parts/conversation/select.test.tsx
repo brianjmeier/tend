@@ -123,7 +123,7 @@ const dragged = (target: Element, pointerType: string) => {
   fireEvent.pointerDown(target, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType })
   fireEvent.pointerMove(target, { pointerId: 1, clientX: 160, clientY: 140, pointerType })
   fireEvent.pointerUp(target, { pointerId: 1, clientX: 160, clientY: 140, pointerType })
-  fireEvent.click(target)
+  fireEvent.click(target, { detail: 1 })
 }
 
 const wordsSelectedIn = (element: Element, words: string) => {
@@ -588,7 +588,7 @@ test("⌘-drag on the ground draws a box and picks every card it touches, a plai
   fireEvent.pointerMove(ground, { pointerId: 1, clientX: 200, clientY: 120, pointerType: "mouse", metaKey: true })
   const drawing = view.container.querySelector("[data-picking-box]") !== null
   fireEvent.pointerUp(ground, { pointerId: 1, clientX: 200, clientY: 120, pointerType: "mouse", metaKey: true })
-  fireEvent.click(ground, { metaKey: true })
+  fireEvent.click(ground, { metaKey: true, detail: 1 })
   const boxed = [selectedCards(view), view.container.querySelector("[data-picking-box]")]
   fireEvent.keyDown(cardNamed(view, first!), { key: "Escape" })
   expect([drawing, ...boxed, selectedCards(view)]).toEqual([true, [first!, second!], null, []])

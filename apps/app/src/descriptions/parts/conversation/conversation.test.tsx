@@ -211,7 +211,7 @@ const pressedAfter = (view: View, at: HTMLElement, by: number) => {
   fireEvent.pointerDown(at, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "mouse" })
   fireEvent.pointerMove(at, { pointerId: 1, clientX: 100 + by, clientY: 100, pointerType: "mouse" })
   fireEvent.pointerUp(at, { pointerId: 1, clientX: 100 + by, clientY: 100, pointerType: "mouse" })
-  fireEvent.click(at)
+  fireEvent.click(at, { detail: 1 })
   return cameraOf(view)
 }
 
@@ -255,7 +255,7 @@ test("one finger on a card pans as far as it moves: the card's own touch capture
   expect(cameraOf(view)).toEqual({ x: 174, y: 84, scale: 1 })
 })
 
-test("a drag that starts on a press in a card does not pan the canvas", () => {
+test("a mouse drag that starts on a press in a card does not pan the canvas", () => {
   const { view } = drawnOf(1000, fixture(), 'root = Stack("stack", [Conversation("Talk", [Press("Water the beds", "play", @Do("water"))])])')
   const press = view.getByRole("button", { name: /Water the beds/ })
   fireEvent.pointerDown(press, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "mouse" })
@@ -315,8 +315,119 @@ const walked = (view: View, way: "in" | "out") => [1, 2, 3, 4, 5, 6].map(() => {
 const tapped = (press: HTMLElement) => {
   fireEvent.pointerDown(press, { pointerId: 4, button: 0, clientX: 10, clientY: 10, pointerType: "touch" })
   fireEvent.pointerUp(press, { pointerId: 4, clientX: 10, clientY: 10, pointerType: "touch" })
-  fireEvent.click(press)
+  fireEvent.click(press, { detail: 1 })
 }
+
+const INTERACTIVE = 'root = Stack("stack", [Conversation("Talk", [Plot("t-moss", []), Markdown("[Outline](https://example.org)"), Press("Water the beds", "play", @Do("water")), TextField("City", "Juneau", @Do("change city"))])])'
+
+const finger = (pointerId: number, clientX: number, clientY: number) => ({ pointerType: "touch", pointerId, button: 0, clientX, clientY })
+
+const swipe = (target: Element, distance: number) => {
+  fireEvent.pointerDown(target, finger(1, 140, 200))
+  fireEvent.pointerMove(target, finger(1, 140, 200 - distance))
+  fireEvent.pointerUp(target, finger(1, 140, 200 - distance))
+}
+
+test("a finger can pan from a garden card, its message icon, a link or an action without activating them", () => {
+  const { view, said } = drawnOf(1000, fixture(), INTERACTIVE)
+  const plot = view.getByRole("button", { name: "Moss" })
+  const icon = view.getByRole("button", { name: "Say…" }).querySelector("svg")!
+  const button = view.getByRole("button", { name: "Water the beds" })
+  const link = view.getByRole("link", { name: "Outline" })
+  for (const target of [plot, icon, link, button]) {
+    const before = cameraOf(view)
+    swipe(target, 90)
+    expect(cameraOf(view)).toEqual({ ...before, y: before.y - 90 })
+    expect(fireEvent.click(target, { detail: 1 })).toBe(false)
+  }
+  expect(view.queryByRole("textbox", { name: "Say to Moss" })).toBeNull()
+  expect(said).toEqual([])
+})
+
+test("slight drift is a tap; crossing the drag threshold cancels both focus and activation, even back at the start", () => {
+  const { view, said } = drawnOf(1000, fixture(), INTERACTIVE)
+  const button = view.getByRole("button", { name: "Water the beds" })
+  swipe(button, 4)
+  fireEvent.click(button, { detail: 1 })
+  expect([cameraOf(view), said]).toEqual([{ x: 24, y: 24, scale: 1 }, ["water"]])
+  fireEvent.pointerDown(button, finger(1, 140, 200))
+  fireEvent.pointerMove(button, finger(1, 140, 191))
+  expect(cameraOf(view).y).toBe(15)
+  fireEvent.pointerMove(button, finger(1, 140, 200))
+  fireEvent.pointerUp(button, finger(1, 140, 200))
+  expect(fireEvent.mouseDown(button, { detail: 1 })).toBe(false)
+  fireEvent.click(button, { detail: 1 })
+  expect([cameraOf(view).y, said]).toEqual([24, ["water"]])
+  tapped(button)
+  expect(said).toEqual(["water", "water"])
+})
+
+test("a control that stops propagation cannot strand a pan or turn the next touch into a pinch", () => {
+  const { view, said } = drawnOf(1000, fixture(), INTERACTIVE)
+  const button = view.getByRole("button", { name: "Water the beds" })
+  for (const type of ["pointerdown", "pointermove", "pointerup"]) button.addEventListener(type, (event) => event.stopPropagation())
+  swipe(button, 40)
+  expect(cameraOf(view).y).toBe(-16)
+  fireEvent.pointerDown(canvasOf(view), finger(2, 140, 200))
+  fireEvent.pointerMove(canvasOf(view), finger(2, 140, 160))
+  fireEvent.pointerUp(canvasOf(view), finger(2, 140, 160))
+  expect(cameraOf(view)).toEqual({ x: 24, y: -56, scale: 1 })
+  fireEvent.click(button, { detail: 0 })
+  expect(said).toEqual(["water"])
+})
+
+test("pinching across two buttons zooms, then one finger keeps panning without a tap", () => {
+  const { view, said } = drawnOf(1000, fixture(), INTERACTIVE)
+  const button = view.getByRole("button", { name: "Water the beds" })
+  const plot = view.getByRole("button", { name: "Moss" })
+  fireEvent.pointerDown(button, finger(1, 100, 100))
+  fireEvent.pointerDown(plot, finger(2, 200, 100))
+  fireEvent.pointerMove(plot, finger(2, 300, 100))
+  expect(cameraOf(view).scale).toBe(2)
+  fireEvent.pointerUp(plot, finger(2, 300, 100))
+  const before = cameraOf(view)
+  fireEvent.pointerMove(button, finger(1, 100, 160))
+  fireEvent.pointerUp(button, finger(1, 100, 160))
+  fireEvent.click(button, { detail: 1 })
+  expect([cameraOf(view), said]).toEqual([{ ...before, y: before.y + 60 }, []])
+})
+
+test("a field can start a pan until it is being edited, and touching the conversation or zoom controls never moves the board", () => {
+  const { view } = drawnOf(1000, fixture(), INTERACTIVE)
+  const field = view.getByRole("textbox", { name: "City" })
+  swipe(field, 50)
+  expect(cameraOf(view).y).toBe(-26)
+  act(() => field.focus())
+  const editing = cameraOf(view)
+  swipe(field, 50)
+  swipe(tendyOf(view), 50)
+  swipe(zoomPress(view, "in"), 50)
+  swipe(within(opened(view)).getByText("Talk with t-moss"), 50)
+  expect(cameraOf(view)).toEqual(editing)
+})
+
+test("a wide table keeps horizontal swipes, vertical swipes pan the board, and a fitting table can pan both ways", () => {
+  const text = 'root = Stack("stack", [Conversation("Talk", [Table("Beds", ["Name", "Season"], [["Daisy", "Spring"]], false)])])'
+  const { view } = drawnOf(1000, fixture(), text)
+  const cell = view.getByText("Daisy")
+  const scroller = view.getByRole("table").parentElement!
+  const sideways = () => {
+    fireEvent.pointerDown(cell, finger(1, 140, 200))
+    fireEvent.pointerMove(cell, finger(1, 80, 198))
+    fireEvent.pointerCancel(cell, finger(1, 80, 198))
+  }
+  let width = 700
+  Object.defineProperties(scroller, { scrollWidth: { get: () => width }, clientWidth: { value: 340 } })
+  fireEvent.scroll(scroller)
+  sideways()
+  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 })
+  swipe(cell, 50)
+  expect(cameraOf(view)).toEqual({ x: 24, y: -26, scale: 1 })
+  width = 340
+  fireEvent.scroll(scroller)
+  sideways()
+  expect(cameraOf(view)).toEqual({ x: -36, y: -28, scale: 1 })
+})
 
 const pinchedTo = (view: View, across: number) => {
   const canvas = canvasOf(view)

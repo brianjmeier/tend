@@ -924,6 +924,14 @@
   }
 }
 
+[data-board-column] [data-scroll-x] {
+  touch-action: none;
+}
+
+[data-board-column] [data-scroll-x]:is([data-more-before], [data-more-after]) {
+  touch-action: pan-x;
+}
+
 :root:is([data-phone], [data-tablet]) body:has([data-shell]) {
   background-color: var(--color-chrome);
 }
