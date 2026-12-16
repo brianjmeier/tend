@@ -20,11 +20,7 @@ export const useUpdateSnapshot = (port: UpdatesPort): Followed => {
   const accept = (next: UpdateSnapshot): void => {
     if (!alive.current || (latest.current !== null && next.revision <= latest.current.revision)) return
     latest.current = next
-    if (next.phase === "available" && !newerVersion(next.version, next.currentVersion)) {
-      setSnapshot({ ...next, phase: "idle", version: null, token: null, notes: null, message: null })
-    } else {
-      setSnapshot(next)
-    }
+    setSnapshot(next)
     setFailure(null)
   }
   const fail = (error: unknown): void => {
@@ -58,5 +54,8 @@ export const useUpdateSnapshot = (port: UpdatesPort): Followed => {
     setFailure(null)
     setAttempt(value => value + 1)
   }
-  return { snapshot, failure, accept, fail, reconnect }
+  const shown: UpdateSnapshot | null = snapshot?.phase === "available" && !newerVersion(snapshot.version, snapshot.currentVersion)
+    ? { ...snapshot, phase: "idle", version: null, token: null, notes: null, message: null }
+    : snapshot
+  return { snapshot: shown, failure, accept, fail, reconnect }
 }
