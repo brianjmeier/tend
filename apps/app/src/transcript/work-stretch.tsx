@@ -1,11 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import { decodeWith, TendyId, type Called, type ToolInput } from "../../../../packages/protocol/src/index"
+import { lastedWords } from "../../../../packages/view/src/age"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { Loader } from "../kit/loader"
+import { useNow } from "../use-now"
 import { useEvery, useTimers } from "../kit/timers"
 import type { Step, Stretch } from "./calls"
-import { Entry, firstLineOf, sentMailOf, Writing, type NameOf, type ProgramOf } from "./rows"
+import { Entry, gistOf, sentMailOf, Writing, type NameOf, type ProgramOf } from "./rows"
 import { toolHead, Trace } from "./trace"
 import { useLeafPhrase, type Leaves } from "./use-leaf-phrase"
 
@@ -14,16 +16,6 @@ export type Working = { readonly kind: "resting" } | { readonly kind: "working";
 export const RESTING: Working = { kind: "resting" }
 
 const TICK_MS = 1000
-
-const SECONDS = 60
-
-export const spanWords = (ms: number): string => {
-  const seconds = Math.max(1, Math.round(ms / TICK_MS))
-  if (seconds < SECONDS) return `${seconds}s`
-  const minutes = Math.floor(seconds / SECONDS)
-  if (minutes < SECONDS) return `${minutes}m ${seconds % SECONDS}s`
-  return `${Math.floor(minutes / SECONDS)}h ${minutes % SECONDS}m`
-}
 
 type Shown = { readonly kind: "thinking"; readonly words: string } | { readonly kind: "tool"; readonly tool: string; readonly called: Called; readonly input: ToolInput }
 
@@ -68,7 +60,7 @@ type Head = { readonly icon: IconName; readonly verb: string; readonly gist: str
 
 export const latestHead = (step: Step, nameOf: NameOf): Head => {
   const shown = shownOf(step)
-  if (shown.kind === "thinking") return { icon: "dots", verb: "Thinking", gist: firstLineOf(shown.words), mono: false }
+  if (shown.kind === "thinking") return { icon: "dots", verb: "Thinking", gist: gistOf(shown.words), mono: false }
   const mail = sentMailOf(shown.tool, shown.input)
   if (mail !== null) return { icon: "send", verb: "Message", gist: nameTo(mail.to, nameOf), mono: false }
   return { ...toolHead(shown.tool, shown.called), mono: true }
@@ -76,10 +68,8 @@ export const latestHead = (step: Step, nameOf: NameOf): Head => {
 
 const useElapsed = (from: number | null): number => {
   const timers = useTimers()
-  const every = useEvery()
   const [mounted] = useState(() => timers.now())
-  const [now, setNow] = useState(() => timers.now())
-  useEffect(() => every(TICK_MS, () => setNow(timers.now())), [every, timers])
+  const now = useNow(timers, useEvery(), TICK_MS)
   return now - (from ?? mounted)
 }
 
@@ -88,7 +78,7 @@ function RunningTitle({ from, leaves }: { readonly from: number | null; readonly
   const elapsed = useElapsed(from)
   return (
     <span className="shrink-0 font-medium" data-stretch-title="">
-      {phrase} for {spanWords(elapsed)}
+      {phrase} for {lastedWords(elapsed)}
     </span>
   )
 }
@@ -113,7 +103,7 @@ function StepEntry({ step, nameOf, programOf }: { readonly step: Step; readonly 
   )
 }
 
-const doneTitle = (stretch: Stretch): string => (stretch.from === null || stretch.to === null ? "Tended" : `Tended for ${spanWords(stretch.to - stretch.from)}`)
+const doneTitle = (stretch: Stretch): string => (stretch.from === null || stretch.to === null ? "Tended" : `Tended for ${lastedWords(stretch.to - stretch.from)}`)
 
 export function WorkStretch({ stretch, working, nameOf, programOf }: { readonly stretch: Stretch; readonly working: Working; readonly nameOf: NameOf; readonly programOf: ProgramOf }) {
   const [open, setOpen] = useState(false)

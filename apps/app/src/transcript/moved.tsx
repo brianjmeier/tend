@@ -6,7 +6,7 @@ import { FOCUS_RING } from "../kit/primitives"
 import { ProgramMark } from "../kit/program-mark"
 import { Tip } from "../kit/tip"
 import type { ProgramOf } from "./rows"
-import { instantWords, useSeen, type Seen } from "./turn-time"
+import { atWords, useSeen, type Seen } from "./turn-time"
 
 type Switched = Extract<TranscriptRow, { readonly kind: "switched" }>
 
@@ -28,7 +28,7 @@ export const movedWords = (row: Switched, programOf: ProgramOf, seen: Seen): str
     from: speaker ?? programShown(row.from, programOf),
     to: whereTo(row, programOf),
     back: accountOn(row.to) ?? programShown(row.to, programOf),
-    until: row.frees === null ? "" : ` until ${instantWords(Date.parse(row.frees), seen.now, seen.viewer)}`,
+    until: row.frees === null ? "" : ` until ${atWords(row.frees, seen.now, seen.viewer)}`,
   })
 }
 
@@ -37,7 +37,7 @@ function Side({ on, programOf }: { readonly on: RunsOn; readonly programOf: Prog
   const shown = kept?.shown ?? on.program
   return (
     <span className="inline-flex items-center gap-[5px] whitespace-nowrap" data-route-said="">
-      <Tip text={shown} detail={null} keys={null}>
+      <Tip detail={null} text={shown} keys={null}>
         <span role="img" aria-label={shown} className="flex">
           <ProgramMark kind={kept?.kind ?? null} size={12} />
         </span>
