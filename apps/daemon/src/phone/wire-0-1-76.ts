@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "kirhyd4acn2pa"
+export const PROVEN_ON = "qa5v5jqls4bee"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board"
 
@@ -218,3 +218,5 @@ export const preSnoozeWire = (mark: string): PhoneWire => priorWire(mark === MAR
 export const preBoardWire = (mark: string): PhoneWire => priorWire("before-board", mark)
 
 export const preSkipWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(skipsThen)) })
+
+export const sameDataWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark) })

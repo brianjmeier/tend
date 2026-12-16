@@ -2,6 +2,8 @@ import { NEW_TENDY } from "../../../../packages/view/src/index"
 import type { ComposerCommand } from "../composer/keys"
 import type { Direction } from "./move"
 
+export const TEND_ACTION = "Tend: go to what waits on you"
+
 export type ShellCommand =
   | { readonly kind: "palette" }
   | { readonly kind: "split"; readonly edge: "right" | "bottom" }

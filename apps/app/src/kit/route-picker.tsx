@@ -55,7 +55,7 @@ export type RoutePickerProps = {
   readonly host: PickerHost
   readonly onModel: ((picked: Picked) => void) | null
   readonly onChoose: (choice: RouteChoice) => void
-  readonly onSettings: () => void
+  readonly onSettings: (() => void) | null
   readonly onOpenChange: (open: boolean) => void
 }
 
@@ -398,7 +398,8 @@ const described = (row: ListRow): Readonly<Record<string, string>> => {
 
 const heldOf = (now: RunsNow): string | null => (now.kind === "runs" ? now.held : null)
 
-function SettingsPress({ onSettings }: { readonly onSettings: () => void }) {
+function SettingsPress({ onSettings }: { readonly onSettings: (() => void) | null }) {
+  if (onSettings === null) return null
   return <GlyphPress glyph="settings" words={SETTINGS} keys={null} look="square" current={false} disabled={false} onPress={onSettings} />
 }
 
@@ -864,7 +865,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
           </div>
         )}
       </div>
-      {held === null && onAny ? null : (
+      {held === null && (onAny || onSettings === null) ? null : (
         <div className="flex flex-none items-center gap-2 border-t border-line px-3 py-2">
           {held === null ? <div className="flex-1" /> : <p data-runs-now="" className="m-0 min-w-0 flex-1 break-words text-meta text-red">{held}</p>}
           {onAny ? null : <SettingsPress onSettings={onSettings} />}

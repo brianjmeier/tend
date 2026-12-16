@@ -975,10 +975,10 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                     host={pickerHostOf(client.call)}
                     onModel={null}
                     onChoose={choose}
-                    onSettings={() => {
+                    onSettings={offers.readSettings ? () => {
                       setPicking(null)
                       onSettings(tendy.parent ?? tendy.id)
-                    }}
+                    } : null}
                   />
                       ),
                     }
