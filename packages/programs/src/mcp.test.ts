@@ -89,3 +89,23 @@ test("Claude Code takes local MCP aliases and disabled names only from the curre
   const entries = await ADAPTERS["claude-code"].mcps(w.world, { cwd: "/work/main/src", account: null })
   expect(entries.filter((entry) => entry.host === "notes.example").map((entry) => entry.name).sort()).toEqual(["keep", "root"])
 })
+
+test("Antigravity reads global and workspace mcp_config.json with serverUrl or url and skips disabled or stdio servers", async () => {
+  const { w, write, twin } = await config()
+  await write("/person/.gemini/config/mcp_config.json", {
+    mcpServers: {
+      remote: { serverUrl: "https://Notes.example/mcp", headers: { Authorization: "private" } },
+      stopped: { serverUrl: "https://stopped.example/mcp", disabled: true },
+      local: { command: "npx", args: ["server"] },
+    },
+  })
+  await write("/work/.agents/mcp_config.json", {
+    mcpServers: {
+      workspace: twin,
+      remote: { serverUrl: "https://override.example/mcp" },
+    },
+  })
+  const seen = await ADAPTERS.antigravity.mcps(w.world, { cwd: "/work", account: null })
+  expect(seen.map((one) => `${one.name}:${one.host}`).sort()).toEqual(["remote:override.example", "workspace:notes.example"])
+  expect(JSON.stringify(seen)).not.toContain("private")
+})

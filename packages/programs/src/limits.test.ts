@@ -9,6 +9,7 @@ const SAID: Readonly<Record<keyof typeof LIMITS_REPORTED, readonly string[]>> = 
   "claude-code": ["five_hour", "seven_day", "seven_day_opus", "usage"],
   pi: ["budget"],
   opencode: [],
+  antigravity: ["usage"],
 }
 
 describe("the usage limits each program can report", () => {

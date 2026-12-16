@@ -1095,7 +1095,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     expect(answers.map((one) => one.join(": "))).toEqual([
       "refused invalid: Programs cannot take that value: its list field cannot write it.",
       "refused invalid: Programs cannot take that value: item 1's Turned on: its toggle field cannot write it.",
-      'refused invalid: Programs cannot take that value: program 1 is of the kind "made-up", and Tend has an adapter for claude-code, pi and opencode only.',
+      'refused invalid: Programs cannot take that value: program 1 is of the kind "made-up", and Tend has an adapter for claude-code, pi, opencode and antigravity only.',
       "refused invalid: Programs cannot take that value: item 1's Path: a program's path is named from the root, like /usr/local/bin/pi, and bin/mine does not start at /.",
       "refused invalid: Programs cannot take that value: two programs are named mine: give each its own name.",
       'refused invalid: Programs cannot take that value: program 1 does not read: value carries an unknown key "passes".',

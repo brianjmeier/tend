@@ -1,9 +1,14 @@
 import type { NativeMcps } from "./mcp"
+import { antigravityMcps } from "./antigravity/mcp"
 import { claudeMcps } from "./claude-code/mcp"
 import { openCodeMcps } from "./opencode/mcp"
 import { piMcps } from "./pi/mcp"
 import type { ProgramFound, ProgramName } from "../../protocol/src/index"
 import type { Files, World } from "../../world/src/index"
+import { antigravity } from "./antigravity/index"
+import * as antigravityHook from "./antigravity/hook"
+import { TAKES as ANTIGRAVITY_TAKES } from "./antigravity/launch"
+import { WHO as ANTIGRAVITY } from "./antigravity/models"
 import { claudeCode } from "./claude-code/index"
 import { TAKES as CLAUDE_CODE_TAKES } from "./claude-code/launch"
 import { WHO as CLAUDE_CODE } from "./claude-code/models"
@@ -57,6 +62,14 @@ export const ADAPTERS: Adapters = {
     command: "opencode",
     called: OPENCODE,
     takes: OPENCODE_TAKES,
+  },
+  antigravity: {
+    make: ({ world, homes }, entry) => antigravity(world, { name: entry.name, executable: entry.executable, homes }),
+    door: { call: antigravityHook.hookCall, answer: antigravityHook.hookAnswer, blocked: antigravityHook.hookBlocked },
+    mcps: antigravityMcps,
+    command: "agy",
+    called: ANTIGRAVITY,
+    takes: ANTIGRAVITY_TAKES,
   },
 }
 

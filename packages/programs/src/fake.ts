@@ -435,6 +435,7 @@ export const fakeAdapters = (made: (entry: ProgramEntry) => Program): Adapters =
   "claude-code": { ...ADAPTERS["claude-code"], make: (_made, entry) => made(entry) },
   pi: { ...ADAPTERS.pi, make: (_made, entry) => made(entry) },
   opencode: { ...ADAPTERS.opencode, make: (_made, entry) => made(entry) },
+  antigravity: { ...ADAPTERS.antigravity, make: (_made, entry) => made(entry) },
 })
 
 type Held = { readonly route: Route; readonly landed: () => void }
