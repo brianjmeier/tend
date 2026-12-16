@@ -2054,6 +2054,31 @@ describe("the plan says what waits on what", () => {
     expect([dropped, recovered, g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief).filter((brief) => brief.includes("jars")), standing(), asked("waits-on-closed-jars").length]).toEqual([[1, "waits on you"], [0, 1, "waiting"], ["Put the jars on the shelf."], 0, 1] as never)
   })
 
+  test("a waiting ticket's line and its ask read one observation of what it waits on: landed ones drop out, and one that cannot land is named first in the same words", async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, shows, flow, standOf } = loop
+    const shelf = await start("shelf", "Build the shelf.")
+    const desk = await start("desk", "Build the desk.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf", "desk"] }))
+    const both = standOf(await flow(), "jars")
+    await firstRound(loop, shelf)
+    shows(shelf, { state: "MERGED" })
+    await look()
+    await look()
+    const one = standOf(await flow(), "jars")
+    await g.leave(desk, { kind: "person" })
+    await look()
+    const stalled = standOf(await flow(), "jars")
+    const ask = loop.asked("waits-on-closed-jars")[0]
+    expect([both, one, stalled, ask?.context.includes("desk"), g.record().starts.filter((s) => s.brief.includes("jars")).length]).toEqual([
+      ["waiting", "Waiting for desk to land · 1 more", ""],
+      ["waiting", "Waiting for desk to land", ""],
+      ["waits on you", "Stalled · desk's Builder ended, no pull request", ""],
+      true,
+      0,
+    ] as never)
+  })
+
   test("a ticket waiting before any Builder exists stays on the board across restarts while what it waits on ends and starts again: the ask closes, it starts nothing meanwhile, and starts once when that lands", async () => {
     const loop = loopGarden()
     const { g, lead, start, look, shows, found, asked, flow, stepOf } = loop
@@ -2978,7 +3003,7 @@ describe("the flow on the head's board", () => {
       {
         name: FLOW_NAME,
         none: NOTHING_STARTED,
-        nodes: [["w1", "shelf", "", ["assigned", "plain"], lane, ""], ["tendy", built, lane], ["w2", "jars", "waits on shelf", ["waiting", "plain"], lane, ""]],
+        nodes: [["w1", "shelf", "", ["assigned", "plain"], lane, ""], ["tendy", built, lane], ["w2", "jars", "Waiting for shelf to land", ["waiting", "plain"], lane, ""]],
         edges: [[built, "w1", "builds", "built by"], ["w2", "w1", "waits on", "waited on by"]],
       },
       await flow(),

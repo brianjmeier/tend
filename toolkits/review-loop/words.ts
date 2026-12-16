@@ -145,20 +145,24 @@ export const CI_FAILING = "CI failing"
 
 export type Unlanded = "closed" | "ended" | "stopped" | "held" | "dropped"
 
-const NO_LANDING: { readonly [how in Unlanded]: string } = {
-  closed: "whose pull request closed without landing",
-  ended: "whose Builder ended before it opened a pull request",
-  stopped: "whose Builder stopped before it opened a pull request",
-  held: "which waits on a ticket that will not land",
-  dropped: "which was dropped",
+const CANNOT_LAND: { readonly [how in Unlanded]: (on: string) => string } = {
+  closed: (on) => `${on}'s pull request closed unmerged`,
+  ended: (on) => `${on}'s Builder ended, no pull request`,
+  stopped: (on) => `${on}'s Builder stopped, no pull request`,
+  held: (on) => `${on} waits on what cannot land`,
+  dropped: (on) => `${on} was dropped`,
 }
+
+export const cannotLandWords = (on: string, how: Unlanded): string => CANNOT_LAND[how](on)
+
+export const landsWords = (on: string): string => `${on} to land`
 
 export const waitClosedKey = (key: string): string => `waits-on-closed-${key}`
 
 export const waitClosedTrouble = (key: string, closed: string, how: Unlanded, now: number): Trouble => ({
   key: waitClosedKey(key),
   holdsUp: `the ticket ${key}`,
-  context: `${key} waits on ${closed}, ${NO_LANDING[how]}, so no Builder starts for ${key}.`,
+  context: `${key} waits on ${closed}, and ${cannotLandWords(closed, how)}, so no Builder starts for ${key}.`,
   questions: [
     {
       question: `What becomes of ${key}?`,
@@ -224,7 +228,7 @@ export const roundLine = (round: number, verdict: string): string => {
   return round > STEP_BACK_AFTER ? `round ${round} · step back` : `round ${round}`
 }
 
-export const waitsOnLine = (keys: readonly string[]): string => `waits on ${keys.join(", ")}`
+export const standingLine = (words: readonly string[]): string => (words.length <= 1 ? (words[0] ?? "") : `${words[0]} · ${words.length - 1} more`)
 
 export const REVIEWER_ENDED_LINE = "its Reviewer ended before its review"
 
