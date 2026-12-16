@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { GARDENER, ProgramName, ResultId, RoleId, TendyId, type Answer, type TendyId as Tendy, type TendyResult } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import type { After, Begun, Route, TurnEvent } from "../../../../packages/programs/src/index"
-import { done, queued } from "../../../../packages/tend/src/answers"
+import { done, queued, refused } from "../../../../packages/tend/src/answers"
 import { callName, ToolkitId, ToolName, type CallName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { firstRound, type Finishing } from "../tendies/finishing"
@@ -283,6 +283,30 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.turn(CHILD, IDLE)
     await b.stop()
     expect(b.sent.map((one) => one.key)).toEqual([`finishing/${CHILD}/1/reminder`, `finishing/${CHILD}/1/idle`])
+  })
+
+  test("a reminder sent but not kept before a crash goes again under the same key, which the mail takes once, and the next idle end tells the starter", async () => {
+    const b = family(null)
+    b.failing.keep = true
+    await b.turn(CHILD, IDLE)
+    b.failing.keep = false
+    await b.restart()
+    await b.turn(CHILD, IDLE)
+    await b.turn(CHILD, IDLE)
+    await b.stop()
+    const reminder = `finishing/${CHILD}/1/reminder`
+    expect([b.tried, b.sent.map((one) => one.key)]).toEqual([[reminder, reminder, `finishing/${CHILD}/1/idle`], [reminder, `finishing/${CHILD}/1/idle`]])
+  })
+
+  test("a refused reminder is reported and kept owed, so the next idle end tries the same reminder instead of telling the starter", async () => {
+    const b = family(null)
+    b.answers.set(CHILD, async () => refused("unreachable", "the conversation is closed"))
+    await b.turn(CHILD, IDLE)
+    const after = b.parts.get(CHILD)?.round
+    b.answers.delete(CHILD)
+    await b.turn(CHILD, IDLE)
+    await b.stop()
+    expect([after, b.reported.length, b.sent.map((one) => one.key)]).toEqual([{ n: 1, state: "open" }, 1, [`finishing/${CHILD}/1/reminder`]])
   })
 
   test("a grandchild's result mails its own starter only", async () => {
