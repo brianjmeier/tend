@@ -9,7 +9,7 @@ import { Tip } from "../kit/tip"
 import { PaletteRow } from "../kit/palette"
 import { COMPOSER_BOX, COMPACT_PRESS, FOCUS_RING, NAV_GLYPH } from "../kit/primitives"
 import { printedFor, printedForBox, TEND_ACTION, type Platform } from "../shell/keys"
-import { UsageLimitMark } from "../kit/usage-limit"
+import { UsageRing } from "../kit/usage-ring"
 import type { SharedDraft, SharedFile } from "../phone/share"
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
 import { commandRowsOf, completeCommand, slashQueryOf, type CommandRow } from "./commands"
@@ -557,16 +557,9 @@ export function Composer(props: PropsWithChildren<ComposerProps>) {
       )}
       <div className="relative flex flex-wrap items-center gap-x-[10px] gap-y-1 px-[6px] pt-[5px] font-mono text-[10.5px] text-faint touch:px-3 touch:pt-1.5 touch:text-fact" data-print-line="">
         {printLine.facts.map((fact) => (
-          <span key={fact} className="min-w-0">
-            {fact.split(" · ").map((part, at) => (
-              <span key={part}>
-                {at === 0 ? "" : " · "}
-                <span className="whitespace-nowrap">{part}</span>
-              </span>
-            ))}
-          </span>
+          <span key={fact} data-fact="" className="whitespace-nowrap">{fact}</span>
         ))}
-        <UsageLimitMark mark={printLine.mark} />
+        {printLine.rings.map((ring) => <UsageRing key={ring.kind} ring={ring} />)}
       </div>
     </div>
   )

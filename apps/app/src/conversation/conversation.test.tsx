@@ -979,19 +979,19 @@ describe("the conversation region", () => {
     expect([body().getByRole("status", { name: "compacting" }).textContent, body().queryByRole("status", { name: "working" })]).toEqual(["Compacting…", null])
   })
 
-  test("the line under the box prints the facts and the usage limit the Tendy's hosting carries, read again each time the data moves, with the reset on the viewer's clock", async () => {
-    const facts = [{ id: "context", label: "context", value: "12k / 200k (6%)", gauge: null }, { id: "cost", label: "cost", value: "$0.04", gauge: null }]
-    const hosted: { current: TendyHosting } = { current: { ...HOSTING, facts, limit: { kind: "spent", account: "work", limit: "five-hour window", frees: "2026-11-11T13:20:00.000Z", reason: null, then: { kind: "moved", to: "codex" } } } }
+  test("the line under the box prints the facts and rings for the context and the usage the Tendy's hosting carries, read again each time the data moves, with the reset on the viewer's clock", async () => {
+    const facts = [{ id: "context", label: "context", value: "12k / 200k (6%)", gauge: { used: 12_000, size: 200_000, percent: 6 } }, { id: "cost", label: "cost", value: "$0.04", gauge: null }]
+    const hosted: { current: TendyHosting } = { current: { ...HOSTING, facts, limit: { kind: "warning", window: "seven_day", utilization: 0.82, resets: "2026-11-11T13:20:00.000Z" } } }
     const { show } = talking({ "tendies.hosting": () => answered(hosted.current) }, MOSS, fixture(), [])
     await box()
-    const line = (): string => document.querySelector("[data-print-line]")!.textContent ?? ""
-    await waitFor(() => expect(line()).toBe("context 12k / 200k (6%) · cost $0.04work · five-hour window · free again at 13:20moved to codex"))
-    hosted.current = { ...HOSTING, facts: [], limit: { kind: "warning", window: "seven_day", utilization: 0.82, resets: null } }
-    show({ ...fixture() })
-    await waitFor(() => expect(line()).toBe("seven-day limit 82% used"))
+    const line = (): readonly (readonly (string | null)[])[] => {
+      const printed = document.querySelector("[data-print-line]")!
+      return [[...printed.querySelectorAll("[data-fact]")].map((one) => one.textContent), [...printed.querySelectorAll("[data-ring]")].map((one) => one.getAttribute("aria-label"))]
+    }
+    await waitFor(() => expect(line()).toEqual([["$0.04"], ["Moss has used 6% of what it can keep in mind. 12k of 200k tokens.", "Claude Code's weekly allowance is 82% used, so it's getting low. It refills at 1:20 PM. Claude Code."]]))
     hosted.current = HOSTING
     show({ ...fixture() })
-    await waitFor(() => expect(line()).toBe(""))
+    await waitFor(() => expect(line()).toEqual([[], []]))
   })
 
   test("the route press names the program, model and effort the Tendy runs on, read from its hosting each time the data moves", async () => {
