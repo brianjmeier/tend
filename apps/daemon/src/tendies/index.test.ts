@@ -752,6 +752,22 @@ describe("the roster", () => {
     expect([owing, ...left]).toEqual([{ kind: "waits", forStep: childName }, { kind: "idle" }, "working"])
   })
 
+  test("a Tendy whose round is missed reads stalled with the Tendy it owes, the same state its line and its roster entry give, and reads idle again once a new round opens", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const lead = await unbriefedUnder(b, b.roster.root()!)
+    const leadName = b.roster.lines().find((one) => one.id === lead)!.name
+    const child = await unbriefedUnder(b, lead, { kind: "tendy", tendy: lead })
+    await b.roster.keepFinishing(child, { starter: lead, starterRound: null, round: { n: 1, state: "missed", cause: null, miss: { at: "2026-12-14T09:00:00.000Z", owes: [], failure: "it went idle again" } }, told: { kind: "none" }, sending: [], obligations: [] })
+    const missed = b.roster.state(child)
+    const line = b.roster.lines().find((one) => one.id === child)!.state
+    const entry = b.roster.roster().entries.find((one) => one.id === child)!.state
+    const starter = b.roster.state(lead)
+    await b.roster.keepFinishing(child, { starter: lead, starterRound: null, round: { n: 2, state: "open", cause: null, miss: null }, told: { kind: "none" }, sending: [], obligations: [] })
+    const reopened = b.roster.state(child)
+    await b.stop()
+    expect([missed, line, entry, starter, reopened]).toEqual([{ kind: "missed", owedTo: leadName }, { kind: "missed", owedTo: leadName }, { kind: "missed", owedTo: leadName }, { kind: "idle" }, { kind: "idle" }])
+  })
+
   test("a Tendy whose turn ended reads waits, not idle, while its program's background work runs or a Tendy it started still owes its result, at work or at rest, and idle once neither is; it runs only while its own background work does", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     b.fake.processes.script("/bun", { kind: "runs" })

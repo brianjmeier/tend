@@ -8,6 +8,14 @@
     "silentFor": 1080000
   },
   {
+    "kind": "missed",
+    "owedTo": "Juniper"
+  },
+  {
+    "kind": "missed",
+    "owedTo": null
+  },
+  {
     "kind": "waitingOnYou",
     "ask": "ask-7",
     "since": "2026-10-28T10:02:00Z"
