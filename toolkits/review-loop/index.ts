@@ -822,21 +822,19 @@ const unlandedOf = (tickets: ReadonlyMap<string, Ticket>, waits: ReadonlyMap<str
 
 const ticketFact = (head: TendyId, on: string): Fact => ({ source: "review-loop.ticket", key: `${head}/${on}`, generation: "landed" })
 
-const ticketSeen = (tickets: ReadonlyMap<string, Ticket>, waits: ReadonlyMap<string, Waiting>, on: string, now: number): Seen => {
+const ticketSeen = (tickets: ReadonlyMap<string, Ticket>, how: Unlanded | null, on: string, now: number): Seen => {
   if (tickets.get(on) === "merged") return { kind: "met", at: now }
-  const how = unlandedOf(tickets, waits, on)
   return how === null ? { kind: "pending", at: now, resume: { kind: "look", every: LOOK_MS } } : { kind: "impossible", at: now, why: cannotLandWords(on, how) }
 }
 
 type Observed = { readonly standing: Standing; readonly closed: { readonly on: string; readonly how: Unlanded } | null }
 
 const observed = (head: TendyId, tickets: ReadonlyMap<string, Ticket>, waits: ReadonlyMap<string, Waiting>, waitsOn: readonly string[], now: number): Observed => {
-  const byFact = new Map(waitsOn.map((on) => [factKey(ticketFact(head, on)), on] as const))
-  const seen = new Map(waitsOn.map((on) => [factKey(ticketFact(head, on)), ticketSeen(tickets, waits, on, now)] as const))
-  const standing = standingOf(waitsOn.map((on) => ({ fact: ticketFact(head, on), waitsFor: landsWords(on) })), seen, now, Number.POSITIVE_INFINITY)
-  const first = standing.kind === "waits" ? standing.reasons[0]! : null
-  const on = first !== null && first.seen.kind === "impossible" ? byFact.get(factKey(first.need.fact))! : null
-  return { standing, closed: on === null ? null : { on, how: unlandedOf(tickets, waits, on)! } }
+  const looked = waitsOn.map((on) => ({ on, fact: ticketFact(head, on), how: unlandedOf(tickets, waits, on) }))
+  const standing = standingOf(looked.map((one) => ({ fact: one.fact, waitsFor: landsWords(one.on) })), new Map(looked.map((one) => [factKey(one.fact), ticketSeen(tickets, one.how, one.on, now)] as const)), now, Number.POSITIVE_INFINITY)
+  const first = standing.kind === "waits" && standing.reasons[0]!.seen.kind === "impossible" ? factKey(standing.reasons[0]!.need.fact) : null
+  const closed = looked.find((one) => first !== null && factKey(one.fact) === first)
+  return { standing, closed: closed === undefined || closed.how === null ? null : { on: closed.on, how: closed.how } }
 }
 
 const resumed = async (tend: Tend, head: TendyId, tickets: ReadonlyMap<string, Ticket>, waiting: Waiting, free: boolean): Promise<Answer> => {
