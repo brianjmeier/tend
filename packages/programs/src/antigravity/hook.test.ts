@@ -2,7 +2,7 @@ import { isInteractionRequest } from "./asks"
 import { describe, expect, test } from "bun:test"
 
 import type { Json } from "../../../protocol/src/index"
-import { allowed, hookAnswer, hookBlocked, hookCall, isOwnTendTool, ownCall, question, tendToolOf } from "./hook"
+import { allowed, hookAnswer, hookBlocked, hookCall, ownCall, question, tendToolOf } from "./hook"
 
 const asked = (tool: string, kind: string, input: { readonly [key: string]: Json }): string => question({ tool, kind, input, cwd: "/work" })
 
@@ -51,15 +51,15 @@ describe("the hook's door for Antigravity", () => {
     expect(tendToolOf(server, "call_mcp_tool", null, { ServerName: server, ToolName: "shelf_put" })).toBe("shelf_put")
     expect(tendToolOf(server, null, `Run mcp_${server}_ping`, {})).toBe("ping")
     expect(tendToolOf(server, null, "MCP Tool ping?", { ServerName: server, ToolName: "ping" })).toBe("ping")
-    expect(isOwnTendTool(server, "mcp_other_ping", null, {})).toBe(false)
-    expect(isOwnTendTool(server, "call_mcp_tool", null, { ServerName: "other", ToolName: "ping" })).toBe(false)
-    expect(isOwnTendTool(server, "run_command", "true", { CommandLine: "true" })).toBe(false)
+    expect(tendToolOf(server, "mcp_other_ping", null, {})).toBeNull()
+    expect(tendToolOf(server, "call_mcp_tool", null, { ServerName: "other", ToolName: "ping" })).toBeNull()
+    expect(tendToolOf(server, "run_command", "true", { CommandLine: "true" })).toBeNull()
   })
 
   test("ownCall classifies Antigravity calls directly", () => {
-    expect(ownCall("run_command", { CommandLine: "ls -la" })).toEqual({ kind: "command", line: "ls -la" })
-    expect(ownCall("read_file", { Path: "/work/readme.md" })).toEqual({ kind: "tool", call: "read", subject: "/work/readme.md" })
-    expect(ownCall("other", { a: 1 })).toEqual({ kind: "tool", call: "other", subject: 'other {"a":1}' })
+    expect(ownCall("run_command", { CommandLine: "ls -la" }, "other")).toEqual({ kind: "command", line: "ls -la" })
+    expect(ownCall("read_file", { Path: "/work/readme.md" }, "other")).toEqual({ kind: "tool", call: "read", subject: "/work/readme.md" })
+    expect(ownCall("other", { a: 1 }, "other")).toEqual({ kind: "tool", call: "other", subject: 'other {"a":1}' })
   })
 })
 

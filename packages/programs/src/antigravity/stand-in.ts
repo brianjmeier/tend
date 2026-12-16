@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { tmpdir } from "node:os"
 
 import { fieldsOf, type Fields } from "../fields"
+import { answer, connect, fault, lingered, promptWords, say, wire, type Turn } from "../acp/stand-in"
 import { lines } from "../lines"
-import { ASKS, COMMAND, LINGER_MS, mcpServer, paused, refuserFor, runLine, SHELF, type Server } from "../stand-in-kit"
+import { ASKS, COMMAND, refuserFor, runLine, SHELF, type Server } from "../stand-in-kit"
 
 const COMMANDS = [
   { name: "compact", description: "Compact the conversation now." },
@@ -60,10 +61,6 @@ const CONFIG_OPTIONS = [
 
 const refuse = refuserFor("antigravity")
 
-const say = (frame: Fields): void => {
-  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`)
-}
-
 const flagValue = (argv: readonly string[], flag: string): string | null => {
   const at = argv.indexOf(flag)
   return at >= 0 && at + 1 < argv.length ? argv[at + 1]! : null
@@ -79,15 +76,6 @@ const verifyGeminiDir = (geminiDir: string | null): void => {
   if (!ask.includes("command(*)")) refuse("permissions.ask does not gate commands")
 }
 
-const connect = (reach: Fields): Promise<Server | null> =>
-  mcpServer(
-    String(reach.name),
-    String(reach.command),
-    Array.isArray(reach.args) ? reach.args.map(String) : [],
-    (Array.isArray(reach.env) ? reach.env : []).map((one): [string, string] => [String(fieldsOf(one).name), String(fieldsOf(one).value)]),
-    "stand-in-antigravity",
-  )
-
 const keptPath = (named: string): string => `${KEPT}/${named}`
 
 const main = async (): Promise<void> => {
@@ -95,38 +83,13 @@ const main = async (): Promise<void> => {
   if (argv[0] !== "acp") refuse(`Antigravity is run as \`acp\` here, not ${JSON.stringify(argv)}`)
   verifyGeminiDir(flagValue(argv, "--gemini-dir"))
 
-  const asked = new Map<string, (answer: Fields) => void>()
-  let asks = 0
   let initialized = false
   let conversation: string | null = null
   let server: Server | null = null
-  let items = 0
-  type Turn = { readonly id: unknown; cancelled: boolean; wake: () => void }
   let running: Turn | null = null
   const shell: { running: { kill(): void } | null } = { running: null }
 
-  const mint = (prefix: string): string => {
-    items += 1
-    return `${prefix}${items}`
-  }
-
-  const ask = (method: string, params: Fields): Promise<Fields> => {
-    asks += 1
-    const id = String(asks)
-    const answered = new Promise<Fields>((resolve) => { asked.set(id, resolve) })
-    say({ id, method, params })
-    return answered
-  }
-
-  const update = (change: Fields): void => say({ method: "session/update", params: { sessionId: conversation, update: change } })
-
-  const spoken = async (sessionUpdate: "agent_message_chunk" | "agent_thought_chunk", words: string): Promise<void> => {
-    const messageId = mint("step-")
-    for (const word of words.split(/(?<= )/)) {
-      update({ sessionUpdate, messageId, content: { type: "text", text: word } })
-      await paused()
-    }
-  }
+  const { mint, ask, settle, update, spoken } = wire({ askId: (count) => String(count + 1), messagePrefix: "step-" }, () => conversation)
 
   const ran = async (now: Turn, line: string): Promise<string> => {
     const toolCallId = mint("call_")
@@ -205,15 +168,6 @@ const main = async (): Promise<void> => {
     return failed ? `I could not put ${thing} on the shelf.` : `I put ${thing} on the shelf.`
   }
 
-  const lingered = (now: Turn): Promise<void> =>
-    new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, LINGER_MS)
-      now.wake = () => {
-        clearTimeout(timer)
-        resolve()
-      }
-    })
-
   const compacted = async (now: Turn): Promise<void> => {
     await spoken("agent_message_chunk", "Summary: the person asked the stand-in to do things.")
     running = null
@@ -258,9 +212,6 @@ const main = async (): Promise<void> => {
     })
   }
 
-  const answer = (id: unknown, result: Fields): void => say({ id, result })
-  const fault = (id: unknown, message: string): void => say({ id, error: { code: -32603, message } })
-  const words = (params: Fields): string => (Array.isArray(params.prompt) ? params.prompt.map((part) => String(fieldsOf(part).text ?? "")).join("\n") : "")
 
   const opened = async (id: unknown, method: string, params: Fields): Promise<void> => {
     const cwd = String(params.cwd ?? "")
@@ -269,7 +220,7 @@ const main = async (): Promise<void> => {
     if (servers.length > 0) {
       if (realpathSync(cwd) !== realpathSync(process.cwd())) return fault(id, `the conversation's folder is ${process.cwd()}, not ${JSON.stringify(cwd)}`)
       if (servers.length !== 1 || !/^tend_[0-9a-f]{16}$/.test(String(servers[0]!.name))) return fault(id, "one MCP server named tend_<hex> rides the conversation")
-      server = await connect(servers[0]!)
+      server = await connect(servers[0]!, "stand-in-antigravity")
     }
     if (method === "session/resume" || method === "session/load") {
       const named = String(params.sessionId ?? "")
@@ -295,7 +246,7 @@ const main = async (): Promise<void> => {
     const params = fieldsOf(frame.params)
     if (frame.jsonrpc !== "2.0") return fault(id, "a frame says jsonrpc 2.0")
     if (typeof method !== "string") {
-      if (id !== undefined) asked.get(String(id))?.(frame)
+      if (id !== undefined) settle(id, frame)
       return
     }
     if (method === "initialize") {
@@ -322,7 +273,7 @@ const main = async (): Promise<void> => {
       running = { id, cancelled: false, wake: () => {} }
       mkdirSync(KEPT, { recursive: true })
       writeFileSync(keptPath(conversation), "")
-      void turn(running, words(params))
+      void turn(running, promptWords(params))
       return
     }
     if (method === "session/cancel") {

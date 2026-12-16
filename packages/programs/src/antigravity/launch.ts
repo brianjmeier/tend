@@ -3,15 +3,22 @@ import { onDaemon, type Daemon, type Vars } from "../environment"
 import { fieldsOf, isFields, type Fields } from "../fields"
 import { renderGuidance, type Hook, type LaunchPlan, type LaunchRefusal, type Takes } from "../index"
 import { invalid, missing, placesRefusal } from "../launch-refusals"
+import { CLIENT } from "../acp/session"
 import { antigravityRemoteMcps, userGeminiHome } from "./mcp"
 
 export const ACP = "acp"
 
+export const INITIALIZE = {
+  protocolVersion: 1,
+  clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, elicitation: { form: {} } },
+  clientInfo: CLIENT,
+}
+
 export const DISABLE_TELEMETRY = "--disable-telemetry"
 
-export const GEMINI_DIR_FLAG = "--gemini-dir"
+const GEMINI_DIR_FLAG = "--gemini-dir"
 
-export const MIN_VERSION = [1, 5, 1] as const
+const MIN_VERSION = [1, 5, 1] as const
 
 export const GATED_ASK = [
   "read_file(*)",
@@ -41,7 +48,7 @@ export const geminiDir = (plan: LaunchPlan): string => `${plan.folder}/gemini`
 
 export const skillsFolder = (plan: LaunchPlan): string => `${plan.folder}/skills`
 
-export const appDataDir = (homes: string): string => `${homes}/antigravity/app-data`
+const appDataDir = (homes: string): string => `${homes}/antigravity/app-data`
 
 export const launchArgs = (plan: LaunchPlan): readonly string[] => [ACP, DISABLE_TELEMETRY, GEMINI_DIR_FLAG, geminiDir(plan)]
 
@@ -62,7 +69,7 @@ export const mcpServers = (plan: LaunchPlan, server: string): readonly Fields[] 
   },
 ]
 
-export const parseVersion = (version: string | null): readonly [number, number, number] | null => {
+const parseVersion = (version: string | null): readonly [number, number, number] | null => {
   if (version === null) return null
   const found = /^(?:v|agy_acp_server_)?(\d+)\.(\d+)\.(\d+)\b/.exec(version.trim())
   return found === null ? null : [Number(found[1]), Number(found[2]), Number(found[3])]
@@ -115,6 +122,11 @@ const written = async (world: World, path: string, text: string): Promise<Launch
     throw error
   }
 }
+
+const asJson = (fields: Fields): string => `${JSON.stringify(fields, null, 2)}\n`
+
+const writtenJson = async (world: World, path: string, fields: Fields | null): Promise<LaunchRefusal | null> =>
+  fields === null ? null : written(world, path, asJson(fields))
 
 const linkIfPresent = async (world: World, target: string, at: string): Promise<void> => {
   const source = await world.files.kind(target)
@@ -213,24 +225,18 @@ export const prepared = async (world: World, plan: LaunchPlan, homes: string): P
   if (userSettings === null || (userSettings.permissions !== undefined && !isFields(userSettings.permissions))) {
     return invalid("Check Antigravity’s settings.json. Tend could not read its permission rules.")
   }
-  const wroteSettings = await written(world, `${cli}/settings.json`, `${JSON.stringify(mergedSettings(userSettings), null, 2)}\n`)
+  const wroteSettings = await written(world, `${cli}/settings.json`, asJson(mergedSettings(userSettings)))
   if (wroteSettings !== null) return wroteSettings
 
   const userSkills = userGemini === null ? {} : await readJsonObject(world, `${userGemini}/config/skills.json`)
   if (userSkills === null) return invalid("Check Antigravity’s config/skills.json. Tend could not read its skills.")
-  const skillsConfig = mergedSkillsConfig(userSkills, plan)
-  if (skillsConfig !== null) {
-    const wroteSkills = await written(world, `${gemini}/config/skills.json`, `${JSON.stringify(skillsConfig, null, 2)}\n`)
-    if (wroteSkills !== null) return wroteSkills
-  }
+  const wroteSkills = await writtenJson(world, `${gemini}/config/skills.json`, mergedSkillsConfig(userSkills, plan))
+  if (wroteSkills !== null) return wroteSkills
 
   const userMcp = userGemini === null ? {} : await readJsonObject(world, `${userGemini}/config/mcp_config.json`)
   if (userMcp === null) return invalid("Check Antigravity’s config/mcp_config.json. Tend could not read its MCP settings.")
-  const mcpConfig = filteredMcpConfig(userMcp, plan)
-  if (mcpConfig !== null) {
-    const wroteMcp = await written(world, `${gemini}/config/mcp_config.json`, `${JSON.stringify(mcpConfig, null, 2)}\n`)
-    if (wroteMcp !== null) return wroteMcp
-  }
+  const wroteMcp = await writtenJson(world, `${gemini}/config/mcp_config.json`, filteredMcpConfig(userMcp, plan))
+  if (wroteMcp !== null) return wroteMcp
 
   return null
 }

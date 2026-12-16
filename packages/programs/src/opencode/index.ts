@@ -1,12 +1,13 @@
 import { ProgramName } from "../../../protocol/src/index"
 import type { World } from "../../../world/src/index"
-import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
+import { NONE, renderGuidance, resumeToken, type Capabilities, type Launch, type LaunchPlan, type Program } from "../index"
 import { FOUR_IMAGES } from "../attachments"
 import { onDaemon } from "../environment"
 import { ownCall } from "./hook"
 import { ACP, admitted, CONFIG, hookEnv, launchEnv, mcpServers, prepared, toolsAt } from "./launch"
 import { chosenModel, opencodeModels } from "./models"
-import type { Answered, Rpc } from "../rpc"
+import type { Rpc } from "../rpc"
+import { CLIENT, got, versionOf, type Opened } from "../acp/session"
 import { conversation } from "./running"
 import { fieldsOf, type Fields } from "../fields"
 import { translate } from "./translate"
@@ -17,8 +18,6 @@ export const OPENCODE = ProgramName.spelled("opencode")
 
 const CAN: Capabilities = { ...NONE, ownApprovalAsks: true, compact: true }
 
-export const CLIENT = { name: "tend", version: "0.1.0" }
-
 export const INITIALIZE = {
   protocolVersion: 1,
   clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, session: { compaction: {} } },
@@ -26,21 +25,6 @@ export const INITIALIZE = {
 }
 
 export type OpencodeOptions = { readonly name: ProgramName; readonly executable: string }
-
-type Opened = { readonly kind: "opened"; readonly conversation: string } | LaunchRefusal
-
-type Got = { readonly kind: "got"; readonly result: Fields } | { readonly kind: "refused"; readonly why: string } | LaunchRefusal
-
-const got = (who: string, doing: string, answered: Answered): Got => {
-  if (answered.kind === "gone") return missing(`${who} ended before it would ${doing}`)
-  if (answered.kind === "error") return { kind: "refused", why: answered.why }
-  return { kind: "got", result: answered.result }
-}
-
-export const versionOf = (initialized: Fields): string | null => {
-  const version = fieldsOf(initialized.agentInfo).version
-  return typeof version === "string" && version !== "" ? version : null
-}
 
 const modelOptionOf = (result: Fields): string | null => {
   if (!Array.isArray(result.configOptions)) return null
