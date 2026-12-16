@@ -11,7 +11,7 @@ import { PULL_HEAD_QUERY } from "../github/facts"
 import { allSent, graphqlOk } from "../pr/fixtures"
 import { FORKED_PULL } from "../pr/reviewing"
 import review from "../review/index"
-import reviewLoop, { BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_EVERY_MS, FLOW_NAME, githubNoReason, landedLetter, leftOutName, LOOK_MS, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, roundsKey, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords, waitLoopWords } from "./index"
+import reviewLoop, { BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_EVERY_MS, FLOW_NAME, FLOW_SAYS, githubNoReason, landedLetter, leftOutName, LOOK_MS, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, roundsKey, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords, waitLoopWords } from "./index"
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -1971,6 +1971,54 @@ describe("the flow on the head's board", () => {
     owes(idle, "missed", false)
     owes(waiting, "missed", true)
     expect([first, await both()]).toEqual([["building", "building"], ["stalled", "building"]] as never)
+  })
+
+  test("a hand-in whose Reviewer is refused reads stalled with the cause and its pull request, tells the head once, keeps retrying, and reads in review once a Reviewer starts", async () => {
+    const loop = loopGarden()
+    const { g, start, shows, look, flow, standOf, reviewers, toHead } = loop
+    const built = await start("shelf", "Build the shelf.")
+    const other = await start("desk", "Build the desk.")
+    g.swap({ kind: "role", role: role("reviewer", ["pr.view"], "reading", "board.garden", []) })
+    await loop.handIn(built, "Build the shelf")
+    loop.found(built)
+    shows(built)
+    await look()
+    const stuck = standOf(await flow(), "shelf")
+    shows(built)
+    await look()
+    const mailed = toHead()
+    g.swap({ kind: "role", role: role("reviewer", ["review.post", "pr.view", "pr.logs"], "reading", "board.garden", []) })
+    shows(built)
+    await look()
+    expect([stuck?.[0], String(stuck?.[1]).includes("no Reviewer"), stuck?.[2], mailed.length, mailed[0]?.includes(LINK), mailed[0]?.includes("review.post"), reviewers().length, standOf(await flow(), "shelf")?.[0], loop.stepOf(await flow(), "desk")]).toEqual(["stalled", true, LINK, 1, true, true, 1, "in review", "assigned"] as never)
+  })
+
+  test("a Builder assigned through build alone that handed in reads stalled with no Reviewer beside it, and the flow's words say to put it in with review-loop.take; one still building is not drawn", async () => {
+    const loop = loopGarden()
+    const { g, lead, flow, standOf } = loop
+    const assign = async (key: string): Promise<TendyId> => {
+      const builder = String(doneOf(await lead.call("seam.ask", { call: "build.assign", input: { key, role: "builder", work: { kind: "brief", brief: `Build the ${key}.` }, then: null } })).started) as TendyId
+      g.worktree(builder, REMOTE)
+      return builder
+    }
+    const handed = await assign("shelf")
+    await assign("desk")
+    expect((await loop.handIn(handed, "Build the shelf")).kind).toBe("done")
+    const read = await flow()
+    expect([standOf(read, "shelf")?.[0], String(standOf(read, "shelf")?.[1]).includes("no Reviewer"), standOf(read, "desk"), FLOW_SAYS.includes("review-loop.take")]).toEqual(["stalled", true, null, true] as never)
+  })
+
+  test("a Builder idle with changes asked and nothing owed reads stalled, naming it; one still working on them reads changes asked", async () => {
+    const loop = loopGarden()
+    const { g, start, entry, flow, standOf } = loop
+    const built = await start("shelf", "Build the shelf.")
+    const reviewer = await firstRound(loop, built)
+    await changesAsked(loop, built, reviewer)
+    g.roster.put({ ...entry(built)!, owing: "nothing", state: { kind: "working", verb: "fixing" } })
+    const working = standOf(await flow(), "shelf")
+    g.roster.put({ ...entry(built)!, owing: "nothing", state: { kind: "idle" } })
+    const idle = standOf(await flow(), "shelf")
+    expect([working?.[0], idle?.[0], String(idle?.[1]).includes("shelf"), idle?.[2]]).toEqual(["changes asked", "stalled", true, LINK] as never)
   })
 
   test("a Builder that leaves stopped reads stopped with its why as the line, and one that ends with no result reads stopped", async () => {

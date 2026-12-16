@@ -181,7 +181,7 @@ export const FLOW_PROPOSED = `${FLOW_NAME}: each Builder, its Reviewer and where
 
 export const NOTHING_STARTED = "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket."
 
-export const FLOW_SAYS = "Each change the loop holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. The person reads the same graph, so do not tell them what it shows."
+export const FLOW_SAYS = "Each change the loop holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A Builder of yours that handed in outside the loop reads stalled with no Reviewer: put its pull request in with review-loop.take. The person reads the same graph, so do not tell them what it shows."
 
 export const leftOutName = (count: number): string => `${FLOW_NAME}, ${count} left out`
 
@@ -195,7 +195,16 @@ export const waitsOnLine = (keys: readonly string[]): string => `waits on ${keys
 
 export const REVIEWER_ENDED_LINE = "its Reviewer ended before its review"
 
-export const CLOSED_LINE = "its pull request closed unmerged"
+export const noReviewerLine = (why: string): string => `no Reviewer: ${why}`
+
+export const noReviewerLetter = (name: string, url: string, head: string, why: string): string =>
+  `No Reviewer starts for ${name}'s hand-in at ${shortOf(head)} on ${url}: ${why}. The loop tries again at each look and tells you again only if the cause changes. Clear the cause; nothing lands unreviewed meanwhile.`
+
+export const UNLOOPED_LINE = "handed in, no Reviewer: put it in with review-loop.take"
+
+export const idleLine = (name: string): string => `${name} is idle with changes asked`
+
+export const CLOSED_LINE ="its pull request closed unmerged"
 
 export const ENDED_LINE = "its Tendy ended"
 
