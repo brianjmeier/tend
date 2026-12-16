@@ -92,7 +92,7 @@ describe("the design system sheet", () => {
   test("the garden shell's colours are the sheet's own, scoped to nothing a page has to set", () => {
     expect(stylesheet.includes("data-garden-shell")).toBe(false)
     expect(["paper", "paper-deep", "line", "line-strong", "selected"].map((name) => hexIn("@theme", name))).toEqual(["#f4f7f4", "#e8efea", "#d5dfd8", "#b6c9bd", "#dceee4"])
-    expect(["paper", "ink", "muted", "line", "selected"].map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#101915", "#edf6ef", "#b6c7bd", "#304139", "#244836"])
+    expect(["paper", "ink", "muted", "line", "selected"].map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#101915", "#edf6ef", "#bcccc2", "#304139", "#244836"])
   })
 
   test("the working pulse rests for a person who asks for reduced motion", () => {
