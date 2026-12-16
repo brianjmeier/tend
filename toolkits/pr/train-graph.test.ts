@@ -4,7 +4,8 @@ import { garden, type Garden } from "tend/testing"
 
 import { graphedOf } from "../../packages/view/src/graphed"
 import github from "../github/index"
-import { answer, detailOf, flush, handFacts, pull, signedIn, TEND } from "../github/fixtures"
+import { answer, detailOf, flush, handFacts, ok, pull, signedIn, TEND } from "../github/fixtures"
+import { REST } from "./fixtures"
 import type { PrFacts } from "../github/facts"
 import pr from "./index"
 import { NONE } from "./asking"
@@ -27,6 +28,11 @@ const blockedBy = (...blocks: readonly Block[]): PrRecord => ({ ...EMPTY, blocke
 
 const after = (...numbers: readonly number[]): PrRecord => blockedBy(...numbers.map((pr): Block => ({ kind: "pr", pr })))
 
+const drawnAfter = (...numbers: readonly number[]): PrRecord => ({
+  ...EMPTY,
+  blocked: { ...NOT_BLOCKED, blocks: numbers.map((pr) => setOf({ kind: "pr", pr }, [{ kind: "train", by: "tendy:t-fern", at: pr, steps: [] }])), unmet: numbers.map((pr): Block => ({ kind: "pr", pr })) },
+})
+
 const facts = (number: number, title: string, changes: Partial<PrFacts>): PrFacts => handFacts({ number, title, url: `https://github.com/o/r/pull/${number}`, headRef: `robin/pr-${number}`, ...changes })
 
 const seen = (number: number, title: string, tender: string, changes: Partial<PrFacts>, record: PrRecord): Seen => {
@@ -36,19 +42,19 @@ const seen = (number: number, title: string, tender: string, changes: Partial<Pr
 
 const FIVE: Train = {
   members: [1, 2, 3, 4, 5].map(member),
-  edges: [edge(1, 3, "after"), edge(2, 3, "after"), edge(3, 4, "stacked"), edge(1, 5, "after")],
+  edges: [{ ...edge(3, 4, "stacked"), at: 3 }],
 }
 
 const FIVE_SEEN: readonly Seen[] = [
   seen(1, "Add the tray API", "Fern", { state: "merged" }, EMPTY),
   seen(2, "Rename the soil table", "Moss", {}, EMPTY),
-  seen(3, "Water on a timer", "Sage", { draft: true }, after(1, 2)),
+  seen(3, "Water on a timer", "Sage", { draft: true }, drawnAfter(1, 2)),
   seen(4, "Timer settings page", "Sage", { draft: true, baseRef: "robin/pr-3" }, EMPTY),
-  seen(5, "Tray API docs", "Fern", { queuePosition: 1 }, after(1)),
+  seen(5, "Tray API docs", "Fern", { queuePosition: 1 }, drawnAfter(1)),
 ]
 
 describe("the train is drawn (PULL-10)", () => {
-  test("the five pull requests of the map are drawn as a graph: each node says where it stands in a few words with its tone, under a line naming its tender and what blocks it, and its title opens the pull request; only what waits on the person takes the waits tone, and only a stacked edge is named", () => {
+  test("the five pull requests of the map are drawn as a graph: each node says where it stands in a few words with its tone, under a line naming its tender and what blocks it, and its title opens the pull request; only what waits on the person takes the waits tone, and only a stacked edge is named; the after edges are read from the waits the train drew, in the order they were drawn", () => {
     const drawn = drawTrain(FIVE, FIVE_SEEN, NAMES)
     expect(drawn).toEqual({
       name: TRAIN_NAME,
@@ -62,9 +68,9 @@ describe("the train is drawn (PULL-10)", () => {
       ],
       edges: [
         ["pr-1", "pr-3", ""],
+        ["pr-1", "pr-5", ""],
         ["pr-2", "pr-3", ""],
         ["pr-3", "pr-4", "stacked"],
-        ["pr-1", "pr-5", ""],
       ],
     })
     expect(graphedOf(drawn).kind).toBe("graph")
@@ -162,6 +168,26 @@ describe("the train on the head's board", () => {
     const value = read !== null && read.kind === "read" ? read.value : null
     const graphed = value === null ? null : graphedOf(value)
     expect([kept.kind, graphed?.kind, (value as { readonly nodes: readonly Json[] } | null)?.nodes.length, g.board(g.home).template.regions.filter((region) => region.id === "train").length]).toEqual(["done", "graph", 2, 1])
+  })
+
+  test("an arrow the head draws reaches its board from the wait it set, though the train keeps no arrow", async () => {
+    const g = planted("board.garden")
+    const home = g.tendOf(g.home)
+    await add(g, home, 1)
+    await add(g, home, 2)
+    answer(g.world.http, detailOf({ ...pull(2, 1), id: "PR_tray_2", isDraft: true }, { login: TEND }))
+    g.world.http.respond("GET", `${REST}/pulls/1`, ok({ number: 1, merged: false, state: "open" }))
+    g.world.http.respond("POST", `${REST}/issues/2/comments`, ok({ id: 1, html_url: "https://github.com/o/r/pull/2#issuecomment-1" }))
+    const drawn = await home.call("pr.trainEdge", { from: ref(1), to: ref(2), kind: "after", steps: [] })
+    g.lock(g.home)
+    shows(g, 1)
+    shows(g, 2)
+    await g.advance(0)
+    await flush()
+    await g.advance(5 * 60_000)
+    const read = g.reading(g.home, "pr.train", {})
+    const value = read !== null && read.kind === "read" ? (read.value as { readonly edges: Json }) : null
+    expect([drawn.kind, value?.edges]).toEqual(["done", [["pr-1", "pr-2", ""]]])
   })
 
   test("a head whose board does not show the train gets it proposed by its first add, once, after what the board holds", async () => {

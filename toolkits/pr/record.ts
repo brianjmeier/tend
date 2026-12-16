@@ -1,4 +1,4 @@
-import { decodeWith, flag, isRecord, list, nullable, struct, text, whole, words, type Decoder, type Json, type Tend } from "tend"
+import { decodeWith, flag, isRecord, json, list, nullable, struct, text, whole, words, type Decoder, type Json, type Tend } from "tend"
 
 import { MERGE_METHODS, type MergeMethod } from "../github/facts"
 import type { PrRef, Refused } from "./reads"
@@ -20,7 +20,13 @@ export const REASON_KINDS = ["hand", "train", "earlier"] as const
 
 export type ReasonKind = (typeof REASON_KINDS)[number]
 
-export type Reason = { readonly kind: ReasonKind; readonly by: string; readonly at: number }
+export type Step = { readonly call: string; readonly input: Json }
+
+export type TrainReason = { readonly kind: "train"; readonly by: string; readonly at: number; readonly steps: readonly Step[] }
+
+export type Reason = { readonly kind: Exclude<ReasonKind, "train">; readonly by: string; readonly at: number } | TrainReason
+
+export const isTrain = (reason: Reason): reason is TrainReason => reason.kind === "train"
 
 export type Reasons = readonly [Reason, ...Reason[]]
 
@@ -115,7 +121,13 @@ const block: Decoder<Block> = {
 
 const proofKind = words<ProofKind>(["preview", "testRecord"])
 
-const reasonOf = struct<Reason>({ kind: words<ReasonKind>(REASON_KINDS), by: text, at: whole })
+const handReason = struct<Exclude<Reason, TrainReason>>({ kind: words<Exclude<ReasonKind, "train">>(["hand", "earlier"]), by: text, at: whole })
+
+const trainReason = struct<TrainReason>({ kind: words(["train"]), by: text, at: whole, steps: list(struct<Step>({ call: text, input: json })) })
+
+const reasonOf: Decoder<Reason> = {
+  decode: (value, where, refuse) => (isRecord(value) && value.kind === "train" ? trainReason.decode({ steps: [], ...value }, where, refuse) : handReason.decode(value, where, refuse)),
+}
 
 type StoredSet = { readonly block: Block; readonly reasons: readonly Reason[] }
 

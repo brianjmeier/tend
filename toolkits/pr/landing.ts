@@ -4,15 +4,15 @@ import { client, isAnsweredNo, type Client, type Read } from "../github/client"
 import { absentOr, keptFacts, queueEntry, shape, type MergeMethod, type PrFacts } from "../github/facts"
 import { commented, NAME, ownWords } from "../garden/voice"
 import { actingOf, adrConsent, handOfActing, UNDRAWN_WORDS } from "./acting"
-import { blockedRefusal, blocksView, byWords, changedNote, drawnOnly, judge, lifted, liftedMail, movedNote, openAt, parseBlock, pressedBlock, reasonWords, sameBlock, unmetOf, withoutLifted, withProof, withReason, withTrainReasons, type Doer, type Doers, type Judged, type Names, type Note, type Setting } from "./blocks"
-import { afterEdgesInto, commitWaits, edgeReason, loopRefusal, recordOf, trainsUnread, unedited, type Edge, type Edited, type Repo, type Rewritten, type Train } from "./depends"
+import { blockedRefusal, blocksView, byWords, changedNote, drawnOnly, judge, lifted, liftedMail, movedNote, openAt, parseBlock, pressedBlock, reasonWords, sameBlock, unmetOf, withoutLifted, withProof, withReason, type Doer, type Doers, type Judged, type Names, type Note, type Setting } from "./blocks"
+import { commitWaits, loopRefusal, recordOf, unedited, type Edited, type Repo, type Rewritten } from "./depends"
 import { draftBlocks, landBlocks } from "./gates"
 import { answeredWords, owedOf, WRITE_WORDS, type Done, type Owed, type Shown, type Write } from "./owed"
 import { madeSinceHead } from "./owes"
 import { atWrite, localNow, ridingWords, type Local } from "./at-write"
 import { byWatch, replanned, watchNo } from "./outvoted-plan"
 import { fresh, isMissing, notOpen, repoPath, type PrRef, type Refused } from "./reads"
-import { change, keyOf, NOT_BLOCKED, readRecord, type AnsweredNo, type Block, type Blocked, type PrRecord, type ProofKind, type SetBlock } from "./record"
+import { change, isTrain, keyOf, NOT_BLOCKED, readRecord, type AnsweredNo, type Block, type Blocked, type PrRecord, type ProofKind, type SetBlock } from "./record"
 import { together } from "./reviewers"
 import { rulingsOf, type Rulings } from "./rulings"
 import { finishWord } from "./word-status"
@@ -496,35 +496,25 @@ export type BlockEdit = { readonly kind: "add"; readonly block: Block } | { read
 
 export const settingOf = (tend: Tend, by: string): Setting => ({ by, person: thePerson(tend), started: startedBy(tend), at: tend.world.clock.now(), names: namesOf(tend), live: liveOf(tend) })
 
-const drawnOnlyWords = (pull: PrRef, on: number, edge: Edge, names: Names): string =>
-  `${named(pull)} waits for #${on} only because ${names(edge.by)} drew it on the merge train: take the arrow off with pr.trainUnedge`
+const drawnOnlyWords = (pull: PrRef, on: number, by: string, names: Names): string =>
+  `${named(pull)} waits for #${on} only because ${names(by)} drew it on the merge train: take the arrow off with pr.trainUnedge`
 
-const withoutEdges = (repo: Repo, gone: readonly Edge[]): ReadonlyMap<string, Train> =>
-  new Map([...repo.trains].flatMap(([key, train]) => (train.edges.some((edge) => gone.includes(edge)) ? [[key, { ...train, edges: train.edges.filter((edge) => !gone.includes(edge)) }] as const] : [])))
-
-const blocksWritten = (pull: PrRef, record: PrRecord, next: Blocked, trains: ReadonlyMap<string, Train>, stillWaits: string | null): Edited<string | null> => ({
+const blocksWritten = (pull: PrRef, record: PrRecord, next: Blocked, stillWaits: string | null): Edited<string | null> => ({
   ...unedited(stillWaits),
   records: [{ pull, before: record, after: { ...record, blocked: next } }],
-  trains,
 })
 
 export const stillWaitsWords = (pull: PrRef, set: SetBlock, names: Names): string => `${named(pull)} still waits for ${byWords(set.block, names)}: ${set.reasons.map((one) => reasonWords(one, names)).join(", ")}`
 
-const removed = (repo: Repo, pull: PrRef, record: PrRecord, target: Block, setting: Setting): Edited<string | null> | Refused => {
+const removed = (pull: PrRef, record: PrRecord, target: Block, setting: Setting): Edited<string | null> | Refused => {
   const book = record.blocked ?? NOT_BLOCKED
   const kept = book.blocks.find((set) => sameBlock(set.block, target))
-  const edges = target.kind === "pr" ? afterEdgesInto(repo, pull, target.pr) : []
-  const unread = target.kind === "pr" ? trainsUnread(repo) : null
-  if (unread !== null && kept !== undefined && kept.reasons.some((one) => one.kind === "train")) return unread
-  const drawn = target.kind === "pr" && kept !== undefined && unread === null ? withTrainReasons(book, target, edges.map(edgeReason)) : book
-  const now = drawn.blocks.find((set) => sameBlock(set.block, target))
-  const edge = edges[0]
-  if (target.kind === "pr" && !setting.person && now !== undefined && drawnOnly(now) && edge !== undefined) return denied(drawnOnlyWords(pull, target.pr, edge, setting.names))
-  const result = lifted(drawn, target, setting)
+  const drawer = kept?.reasons.find(isTrain)
+  if (target.kind === "pr" && !setting.person && kept !== undefined && drawnOnly(kept) && drawer !== undefined) return denied(drawnOnlyWords(pull, target.pr, drawer.by, setting.names))
+  const result = lifted(book, target, setting)
   if (result.kind === "refused") return denied(result.why)
   const left = result.blocked.blocks.find((set) => sameBlock(set.block, target))
-  const trains = target.kind === "pr" && setting.person ? withoutEdges(repo, edges) : new Map<string, Train>()
-  return blocksWritten(pull, record, result.blocked, trains, left === undefined ? null : stillWaitsWords(pull, left, setting.names))
+  return blocksWritten(pull, record, result.blocked, left === undefined ? null : stillWaitsWords(pull, left, setting.names))
 }
 
 export const blocksEdited = (repo: Repo, pull: PrRef, edit: BlockEdit, setting: Setting): Edited<string | null> | Refused => {
@@ -532,12 +522,12 @@ export const blocksEdited = (repo: Repo, pull: PrRef, edit: BlockEdit, setting: 
   if (read.kind === "refused") return read
   const record = read.record
   const target = edit.block
-  if (edit.kind === "remove") return removed(repo, pull, record, target, setting)
+  if (edit.kind === "remove") return removed(pull, record, target, setting)
   if (target.kind === "pr") {
     const loop = loopRefusal(repo, { waits: pull, on: { ...pull, number: target.pr } }, [])
     if (loop !== null) return invalid(loop)
   }
-  return blocksWritten(pull, record, withReason(record.blocked ?? NOT_BLOCKED, target, { kind: "hand", by: setting.by, at: setting.at }), new Map(), null)
+  return blocksWritten(pull, record, withReason(record.blocked ?? NOT_BLOCKED, target, { kind: "hand", by: setting.by, at: setting.at }), null)
 }
 
 export const settleMoved = async (tend: Tend, moved: Rewritten, by: string, at: number): Promise<Wrote> => {

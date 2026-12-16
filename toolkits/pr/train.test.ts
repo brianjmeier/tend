@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import { answer, detailOf, head, ok, pull, status, TEND, why, type Pull } from "../github/fixtures"
+import { answer, detailOf, head, ok, pull, signedIn, status, TEND, why, type Pull } from "../github/fixtures"
 import { doneOf, planted, REST } from "./fixtures"
 import github from "../github/index"
 import pr from "./index"
@@ -606,4 +606,71 @@ describe("train arrows stay acyclic independently of hard waits", () => {
       expect([added.kind, (await trainOf(fern)).edges]).toEqual(["refused", previous.edges])
     })
   }
+})
+
+describe("an after arrow is read from the wait it stands for", () => {
+  const peeking = { ...pr, tools: { ...pr.tools, peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, call: async (tend: Tend, input: { readonly key: string }) => ({ kind: "done", done: { value: await tend.store.get(input.key) } }) } } } as typeof pr
+  const kept = async (tend: Tend, key: string): Promise<Json> => doneOf(await tend.call("pr.peek", { key })).value!
+  const peekingOn = async (): Promise<{ readonly g: Garden; readonly fern: Tend }> => {
+    const calls = Object.keys(peeking.tools).map((name) => `pr.${name}`)
+    const g = garden({ toolkits: [github, peeking], roles: [defineRole({ id: "fixer", tools: calls, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
+    signedIn(g.world.processes, "t0ken")
+    const fern = g.wear("fixer")
+    doneOf(await add(g, fern, 1))
+    doneOf(await add(g, fern, 2))
+    return { g, fern }
+  }
+
+  test("drawing A→B keeps no arrow on the train: B's wait keeps the train's reason with who drew it and its steps, and the train still shows the arrow", async () => {
+    const { g, fern } = await peekingOn()
+    shows(g, 1)
+    shows(g, 2, DRAFT)
+    stands(g, 1, false)
+    comments(g, 2, 1)
+    const step = { call: "pr.view", input: { owner: "o", repo: "r", number: 2 } }
+    doneOf(await edge(fern, 1, 2, "after", [step]))
+    const train = (await kept(fern, "train:" + g.home)) as { readonly edges: Json }
+    const record = (await kept(fern, "pr:o/r#2")) as { readonly blocked: { readonly blocks: readonly { readonly reasons: Json }[] } }
+    expect([train.edges, record.blocked.blocks.map((one) => one.reasons), (await trainOf(fern)).edges]).toEqual([
+      [],
+      [[{ kind: "train", by: `tendy:${idOf(fern)}`, at: expect.any(Number), steps: [step] }]],
+      [{ from: "o/r#1", to: "o/r#2", kind: "after", steps: [step], drawnBy: nameOf(g, fern) }],
+    ] as never)
+  })
+
+  const reasonsOn = async (tend: Tend, n: number): Promise<Json> => ((await kept(tend, `pr:o/r#${n}`)) as { readonly blocked: { readonly blocks: readonly { readonly reasons: readonly { readonly kind: Json; readonly by: Json }[] }[] } | null } | null)?.blocked?.blocks.map((one) => one.reasons.map((reason) => [reason.kind, reason.by])) ?? []
+
+  test("the person's wait and Fern's arrow on it are two reasons on one wait, and taking the arrow off leaves the person's, with no arrow kept on the train at any point", async () => {
+    const { g, fern } = await peekingOn()
+    const person = g.press(g.home)
+    shows(g, 2, DRAFT)
+    stands(g, 1, false)
+    stands(g, 1, false)
+    comments(g, 2, 1)
+    doneOf(await person.call("pr.block", { ...B, by: "#1" }))
+    doneOf(await after(g, fern, 1, 2))
+    const both = [await reasonsOn(fern, 2), ((await kept(fern, "train:" + g.home)) as { readonly edges: Json }).edges]
+    doneOf(await unedge(g, fern, 1, 2))
+    expect([both, await reasonsOn(fern, 2), ((await kept(fern, "train:" + g.home)) as { readonly edges: Json }).edges]).toEqual([
+      [[[["hand", "person"], ["train", `tendy:${idOf(fern)}`]]], []],
+      [[["hand", "person"]]],
+      [],
+    ])
+  })
+
+  test("taking A off while A→B is drawn leaves no train reason on B without A on the train, in either order", async () => {
+    for (const offFirst of [true, false]) {
+      const { g, fern } = await peekingOn()
+      shows(g, 2, DRAFT)
+      stands(g, 1, false)
+      comments(g, 2, 2)
+      shows(g, 2, DRAFT)
+      const off = () => fern.call("pr.trainOff", A)
+      const draw = () => edge(fern, 1, 2, "after", [])
+      await Promise.all(offFirst ? [off(), draw()] : [draw(), off()])
+      const members = (await trainOf(fern)).members.map((one) => (one as { readonly pull: string }).pull)
+      const reasons = (await reasonsOn(fern, 2)) as readonly (readonly (readonly Json[])[])[]
+      expect([members.includes("o/r#1") || reasons.flat().every((one) => one[0] !== "train"), ((await kept(fern, "train:" + g.home)) as { readonly edges: Json } | null)?.edges ?? []]).toEqual([true, []])
+    }
+  })
 })

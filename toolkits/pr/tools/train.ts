@@ -30,7 +30,7 @@ export const trainTools = {
     call: async (tend, input) => answered(await trainEdge(tend, refOf(input.from), refOf(input.to), input.kind, input.steps)),
   }),
   trainUnedge: defineTool({
-    says: "Remove an edge from this garden's train. An after edge's wait goes with it unless another reason holds it: a pr.block, a wait kept from before Tend recorded why, or the same arrow on another train; then stillWaits says who holds it. Only the person, the one that drew it, or the Tendy that started that one removes it.",
+    says: "Remove an edge from this garden's train. An after edge's wait goes with it unless another reason holds it: a pr.block or a wait kept from before Tend recorded why; then stillWaits says who holds it. Only the person, the one that drew it, or the Tendy that started that one removes it.",
     input: { from: EDGE_END, to: EDGE_END },
     onlyReads: false,
     call: async (tend, input) => answered(await trainUnedge(tend, refOf(input.from), refOf(input.to))),
