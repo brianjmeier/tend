@@ -10,10 +10,11 @@ refuse() { printf 'linux-runtime refused: %s\n' "$*" >&2; exit 2; }
 
 [[ $# -eq 1 ]] || refuse "$usage"
 distro=$1
+official=public.ecr.aws/docker/library
 case "$distro" in
-  ubuntu-22.04 | ubuntu-24.04 | ubuntu-26.04 | debian-12 | debian-13) image=${distro/-/:} manager=apt ;;
-  fedora-43) image=fedora:43 manager=dnf ;;
-  arch) image=archlinux:base manager=pacman ;;
+  ubuntu-22.04 | ubuntu-24.04 | ubuntu-26.04 | debian-12 | debian-13) image=$official/${distro/-/:} manager=apt ;;
+  fedora-43) image=$official/fedora:43 manager=dnf ;;
+  arch) image=$official/archlinux:base manager=pacman ;;
   nix) image="" manager=nix ;;
   *) refuse "$usage" ;;
 esac

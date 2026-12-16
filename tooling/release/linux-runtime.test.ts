@@ -104,12 +104,12 @@ describe("nothing runs until the request, the runner and the fixture are right",
 
 describe("a distro runs the real probe in its own non-root container", () => {
   const images = [
-    ["ubuntu-22.04", "ubuntu:22.04", "apt-get"],
-    ["ubuntu-24.04", "ubuntu:24.04", "apt-get"],
-    ["ubuntu-26.04", "ubuntu:26.04", "apt-get"],
-    ["debian-12", "debian:12", "apt-get"],
-    ["debian-13", "debian:13", "apt-get"],
-    ["fedora-43", "fedora:43", "dnf"],
+    ["ubuntu-22.04", "public.ecr.aws/docker/library/ubuntu:22.04", "apt-get"],
+    ["ubuntu-24.04", "public.ecr.aws/docker/library/ubuntu:24.04", "apt-get"],
+    ["ubuntu-26.04", "public.ecr.aws/docker/library/ubuntu:26.04", "apt-get"],
+    ["debian-12", "public.ecr.aws/docker/library/debian:12", "apt-get"],
+    ["debian-13", "public.ecr.aws/docker/library/debian:13", "apt-get"],
+    ["fedora-43", "public.ecr.aws/docker/library/fedora:43", "dnf"],
   ] as const
 
   test("each distro builds from its own base with its own package manager on the runner's platform", () => {
@@ -131,7 +131,7 @@ describe("a distro runs the real probe in its own non-root container", () => {
     const { code, ran } = run(["arch"])
     expect(code).toBe(0)
     const input = readFileSync(join(root, "dockerfile"), "utf8")
-    expect(input).toStartWith("FROM archlinux:base\n")
+    expect(input).toStartWith("FROM public.ecr.aws/docker/library/archlinux:base\n")
     for (const pkg of ["pacman -Syu", "webkit2gtk-4.1", "xorg-server-xvfb", "xorg-xauth", "dbus", "python", "openssh"]) expect(input).toContain(pkg)
     expect(ran).toContain("tend-linux-runtime:arch dbus-run-session -- xvfb-run -a python3 /probe/desktop-upgrade.py /fixture/old /fixture/new 0.1.77 0.1.78 /fixture/driver")
     writeFileSync(calls, "")

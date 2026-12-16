@@ -8,8 +8,9 @@ trap 'rm -f "$log"' EXIT
 # Shared runners meet throttled registries and mirrors caught mid-sync. Retry only those.
 transient=(
   "Maven Central throttled a download=Could not (GET|HEAD) 'https://repo[.]maven[.]apache[.]org/maven2/[^']+'[.] Received status code 429 from server"
-  "Docker Hub throttled this runner=auth[.]docker[.]io/token[^ ]*: 429 Too Many Requests"
-  "Docker Hub throttled this runner=toomanyrequests: You have reached your (unauthenticated )?pull rate limit"
+  "An image registry throttled this runner=/token[^ ]*: 429 Too Many Requests"
+  "An image registry throttled this runner=/v2/[^ ]+/(manifests|blobs)/[^ ]*: 429 Too Many Requests"
+  "An image registry throttled this runner=toomanyrequests: "
   "An Ubuntu mirror was mid-sync=File has unexpected size \([0-9]+ != [0-9]+\)[.] Mirror sync in progress[?]"
   "A package mirror served a file mid-sync=Hash Sum mismatch"
   "An Android SDK download arrived broken=An error occurred while preparing SDK package .*: Error reading Zip content"
