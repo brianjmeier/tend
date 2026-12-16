@@ -1103,15 +1103,13 @@ const LINE_WORDS = 8
 
 const LANE_WORDS = 4
 
-const HOLDING: readonly RosterEntry["state"]["kind"][] = ["waitingOnYou", "held", "moving"]
-
 type Stands = { readonly step: Step; readonly line: string }
 
 type Beside = { readonly tendy: TendyId; readonly words: string; readonly reached: string }
 
 type Change = { readonly garden: TendyId; readonly ticket: string | null; readonly title: string; readonly stands: Stands; readonly address: string; readonly leaves: number; readonly movedAt: number; readonly beside: readonly Beside[]; readonly waitsOn: readonly string[] }
 
-const stalls = (owing: RosterEntry | null): boolean => owing !== null && owing.owing === "missed" && !HOLDING.includes(owing.state.kind)
+const stalls = (owing: RosterEntry | null): boolean => owing?.state.kind === "missed"
 
 const owed = (owing: RosterEntry | null, step: Step, line: string): Stands => ({ step: stalls(owing) ? "stalled" : step, line })
 
