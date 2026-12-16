@@ -38,6 +38,7 @@ const WORDS = {
   several: "Pick any that apply.",
   clear: "Clear without answering",
   open: "Open",
+  in: "in",
 } as const
 
 const draftKey = (view: AskView): string => `${view.who.id}\u0000${view.key}`
@@ -53,7 +54,7 @@ const answersHere = (live: Live, view: AskView): boolean => {
 
 const drafted = (draft: Draft | undefined): boolean => draft !== undefined && draft.chosen.some((one) => one.picked.length > 0 || one.aside !== "none" || one.words !== "" || Object.values(one.underOptions).some((words) => words !== ""))
 
-function Asked({ view, draft, current, locked, onOpen }: { readonly view: AskView; readonly draft: boolean; readonly current: boolean; readonly locked: boolean; readonly onOpen: () => void }) {
+function Asked({ view, under, draft, current, locked, onOpen }: { readonly view: AskView; readonly under: string | null; readonly draft: boolean; readonly current: boolean; readonly locked: boolean; readonly onOpen: () => void }) {
   return (
     <li className="min-w-0">
       <button
@@ -69,7 +70,10 @@ function Asked({ view, draft, current, locked, onOpen }: { readonly view: AskVie
         <Sprite palette={view.who.palette} size="mini" pose="attentive" ahead={null} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 flex-1 text-ui font-semibold text-ink wrap-anywhere">{view.who.name}</span>
+            <span className="min-w-0 flex-1 text-ui text-ink wrap-break-word">
+              <span className="font-semibold wrap-anywhere">{view.who.name}</span>
+              {under === null ? null : <span className="text-ui font-medium text-ink">{` ${WORDS.in} ${under}`}</span>}
+            </span>
             <span className="flex-none font-mono text-fact text-muted">{view.at}</span>
           </span>
           <span className="min-w-0 text-ui text-ink wrap-anywhere">
@@ -306,7 +310,7 @@ export function QuestionsFirst({ live, grown, roster }: { readonly live: Live; r
   const listed = (
     <ul aria-label={WORDS.questions} className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
       {asks.map((view) => (
-        <Asked key={draftKey(view)} view={view} draft={drafted(drafts.current.get(draftKey(view)))} current={draftKey(view) === open} locked={locked && answer !== null} onOpen={openOf(view)} />
+        <Asked key={draftKey(view)} view={view} under={grown.some((one) => one.tendy.id === view.who.id) ? null : view.who.garden} draft={drafted(drafts.current.get(draftKey(view)))} current={draftKey(view) === open} locked={locked && answer !== null} onOpen={openOf(view)} />
       ))}
     </ul>
   )

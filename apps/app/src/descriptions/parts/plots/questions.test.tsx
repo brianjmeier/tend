@@ -236,4 +236,21 @@ describe("questions first on the phone's garden board", () => {
     expect([answers(acts), acts.some((one) => JSON.stringify(one).includes(ASK_GATE))]).toEqual([[], true])
     await act(async () => frame())
   })
+
+  test("a nested asker's row names its fresh parent garden, while a direct child skips the redundant home", () => {
+    const data = fixture()
+    const moss = TendyId.spelled("t-moss")
+    const { view, moved } = onPhone(data)
+    const linden = () => view.getByRole("button", { name: /^Linden/ })
+    expect(linden().textContent).toContain("in Moss")
+    expect(linden().textContent).toContain("Cap per endpoint, or per plan?")
+    moved({ ...data, tendies: data.tendies.map((one) => (one.id === moss ? { ...one, name: "Moss Bank" } : one)) })
+    expect(within(linden()).getByText("in Moss Bank")).toBeTruthy()
+    expect(linden().textContent).not.toContain("in Moss ·")
+    expect(linden().textContent).toContain("Cap per endpoint, or per plan?")
+    const home = homeOf(data)!.id
+    moved({ ...data, tendies: data.tendies.map((one) => (one.id === TendyId.spelled("t-tidal-wren") ? { ...one, parent: home } : one)) })
+    expect(linden().textContent).not.toMatch(/ in /)
+    expect(linden().textContent).toContain("Cap per endpoint, or per plan?")
+  })
 })
