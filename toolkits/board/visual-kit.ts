@@ -108,6 +108,7 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
   ].join("\n"),
   work: [
     "Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Graph(name, nodes, edges), Explain(8 fields).",
+    'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a published source and keeps current with no turn of yours, e.g. Fact("release", "Release", "shop.change", ["change=41"], "state"). An Ask is Fact("decision", "Decision", "garden.ask", ["ask=<id>"], "state"). Cited(id, ["release"], "text") marks your words as written against those facts, and shows when they may be stale.',
     "",
     "Example:",
     VISUAL_KIT_RECIPES.work.statements,
@@ -128,7 +129,7 @@ const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 - **"Walk me through the code / diff" / pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
 - **"Before and after" / comparing two concrete states of one system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
 - **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, **not \`Explain\` or a plain \`Table\`**. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and when the person must choose, one \`Ask(..., [optA, optB])\` about the branches, never a question written as text.
-- **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
+- **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Put a value that changes without you (a check, a state, an Ask) in a \`Fact\`, never in your own words. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
 
 ## Readability rules (enforced by code)
 
