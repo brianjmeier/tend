@@ -372,11 +372,11 @@ const stepped = <T extends { readonly key: string }>(items: readonly T[], key: s
   return next === undefined || items.length === 0 ? null : items[(next + items.length) % items.length]!.key
 }
 
-const OPTION = "flex cursor-pointer items-center gap-2 rounded-tab text-ink phone:min-h-10"
+const OPTION = "flex cursor-pointer items-center gap-2 rounded-tab text-ink phone:min-h-11"
 
 const fill = (cursor: boolean): string => (cursor ? "bg-hover" : "bg-transparent")
 
-const RAIL_MARK = cx("relative flex size-10 flex-none cursor-pointer phone:min-h-10 items-center justify-center rounded-card text-muted hover:text-ink", RAISED_WHEN_CHECKED)
+const RAIL_MARK = cx("relative flex size-10 flex-none cursor-pointer phone:min-h-11 phone:w-auto phone:gap-1 phone:px-2 items-center justify-center rounded-card text-muted hover:text-ink", RAISED_WHEN_CHECKED)
 
 function Check() {
   return (
@@ -743,7 +743,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
     </div>
   )
   return (
-    <Popover.Popup ref={root} aria-label={title} tabIndex={-1} initialFocus={false} finalFocus={false} className="pops-in flex h-[min(440px,var(--available-height))] w-[600px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop outline-none phone:h-[min(640px,var(--available-height))]" onKeyDown={onKeyDown} data-route-picker="">
+    <Popover.Popup ref={root} aria-label={title} tabIndex={-1} initialFocus={false} finalFocus={false} className="pops-in flex h-[min(440px,var(--available-height))] w-[600px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop outline-none phone:h-[min(640px,var(--available-height))] phone:shadow-[0_0_0_100vmax_var(--color-scrim)]" onKeyDown={onKeyDown} data-route-picker="">
       {titleRow === "drawn" ? <div className="flex h-9 flex-none items-center border-b border-line px-3 text-meta font-semibold text-muted">{title}</div> : null}
       <div className="flex min-h-0 flex-1 phone:flex-col">
         {searching || rail.length === 0 ? null : (
@@ -763,6 +763,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
                 onClick={() => lookInto(one)}
               >
                 {one.mark.kind === "program" ? <ProgramMark kind={one.mark.of} size={16} /> : <Icon name={one.mark.icon} size={16} />}
+                <span className="hidden whitespace-nowrap text-meta font-medium phone:inline">{one.label}</span>
                 {one.chosen ? <span aria-hidden="true" className="absolute bottom-[3px] left-1/2 size-[5px] -translate-x-1/2 rounded-full bg-ink" /> : null}
               </div>
             ))}
@@ -841,7 +842,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
                 {levelsNote(row)}
               </p>
             ) : (
-              <div role="listbox" aria-label={`Effort of ${row.offer.name}`} aria-activedescendant={active === "levels" && underId !== null ? underId : undefined} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-[6px] phone:flex-row phone:flex-wrap phone:gap-1">
+              <div role="listbox" aria-label={`Effort of ${row.offer.name}`} aria-activedescendant={active === "levels" && underId !== null ? underId : undefined} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-[6px] phone:flex-row phone:overflow-x-auto phone:gap-1">
                 {levels.map((one) => (
                   <div
                     key={one.key}
@@ -850,13 +851,13 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, opens, ho
                     aria-label={one.label}
                     aria-selected={active === "levels" && one.key === underKey}
                     data-chosen={one.chosen ? "" : undefined}
-                    className={cx(OPTION, "min-h-8 px-3 py-1", fill(cursorOn("levels", one.key)))}
+                    className={cx(OPTION, "min-h-8 px-3 py-1 phone:min-w-11 phone:flex-none phone:justify-center phone:px-2", fill(cursorOn("levels", one.key)))}
                     onMouseEnter={(event) => pointLevel(one, event)}
                     onMouseMove={(event) => pointLevel(one, event)}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => pressLevel(one)}
                   >
-                    <span className="min-w-0 flex-1 whitespace-normal break-words text-ui text-ink">{one.label}</span>
+                    <span className="min-w-0 flex-1 whitespace-normal break-words text-ui text-ink phone:flex-none phone:whitespace-nowrap phone:text-meta">{one.label}</span>
                     {one.chosen ? <Check /> : null}
                   </div>
                 ))}
