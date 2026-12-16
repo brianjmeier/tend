@@ -5,7 +5,7 @@ import { TouchSheets, useTouchBack } from "./screen/back"
 import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
 import { DIALING_MACHINE, REPOSITORY, SayId, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
-import { fillBoard } from "../../../packages/view/src/fill"
+import { fillBoard, movableRow } from "../../../packages/view/src/fill"
 import { asksCalling } from "../../../packages/view/src/calls"
 import { machineChoices, machineWords } from "../../../packages/view/src/machines"
 import { HomeOutScreen } from "./home-out"
@@ -51,7 +51,7 @@ import type { FilePorts } from "./composer/attachments"
 import { draftsKey, sendsKey, stashKey, type Stashes } from "./composer/stash"
 import type { Stored } from "./stored/stored"
 import { seenKey } from "./descriptions/seen-key"
-import { intoBox, NOTHING_HELD, PointingTalk, together, type Boxes, type Held } from "./conversation/conversation"
+import { intoBox, NOTHING_HELD, PointingTalk, together, type BoxOrder, type Boxes, type Held } from "./conversation/conversation"
 import { escStops, stopsOf, useStop, type Stops } from "./conversation/stop"
 import { askView, showsOf, type Shows } from "./descriptions/shows"
 import { EndedOr, EndedTalk } from "./conversation/ended"
@@ -266,8 +266,8 @@ const whoIn =
     return data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
   }
 
-const useBoxes = (): { readonly boxes: Boxes; readonly run: (tendy: TendyId, command: ComposerCommand) => boolean } => {
-  const held = useRef(new Map<TendyId, (command: ComposerCommand) => boolean>())
+const useBoxes = (): { readonly boxes: Boxes; readonly run: (tendy: TendyId, order: BoxOrder) => boolean } => {
+  const held = useRef(new Map<TendyId, (order: BoxOrder) => boolean>())
   const boxes = useMemo<Boxes>(
     () => ({
       hold: (tendy, run) => {
@@ -807,6 +807,7 @@ function Shell(props: ShellProps) {
     if (run.kind === "spawn") return void onAct({ kind: "spawn", parent: run.parent })
     if (run.kind === "split") return command({ kind: "split", edge: "right" }, null)
     if (run.kind === "setting") return settingLanded(run.id)
+    if (run.kind === "move") return void runInBox(run.tendy, { kind: "move" })
     const focused = focusedLeaf(tabs.tabs.workspace)
     if (run.kind === "window") return openWindow(focused.active, focused.id)
     restoreFrom(run.tendy, run.name, () => {
@@ -1052,7 +1053,7 @@ function Shell(props: ShellProps) {
           platform={platform}
           layout={layout}
           offered={offered}
-          view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered, arrange: arrangeOf(layout, focusedLeaf(tabs.tabs.workspace).active), settings: findable })}
+          view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered, arrange: arrangeOf(layout, focusedLeaf(tabs.tabs.workspace).active), moves: foot !== null && offered.tendTendies && movableRow(data, now, foot) !== null ? foot : null, settings: findable })}
           query={jumping.query}
           onQuery={(query) => setJumping({ query })}
           draftingGarden={draftingGarden}

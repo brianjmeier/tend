@@ -1,14 +1,13 @@
-import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type PropsWithChildren, type RefObject, type KeyboardEvent, type ReactElement, type ReactNode } from "react"
+import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type PropsWithChildren, type RefObject, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from "react"
 
 import { accountNamed, isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, standsOnWords, type Goes, type PickedCredential } from "../../../../packages/protocol/src/index"
-import { NEW_TENDY } from "../../../../packages/view/src/index"
 import { FileChip } from "../kit/file-chip"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { ProgramMark } from "../kit/program-mark"
 import { Tip } from "../kit/tip"
 import { PaletteRow } from "../kit/palette"
 import { COMPOSER_BOX, COMPACT_PRESS, FOCUS_RING, NAV_GLYPH } from "../kit/primitives"
-import { printedFor, printedForBox, TEND_ACTION, type Platform } from "../shell/keys"
+import { printedFor, printedForBox, type Platform } from "../shell/keys"
 import { UsageRing } from "../kit/usage-ring"
 import type { SharedDraft, SharedFile } from "../phone/share"
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
@@ -23,7 +22,7 @@ import { GlyphPress, glyphPressClass } from "../kit/glyph-press"
 
 export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>
 
-export type Route = { readonly program: string; readonly credential: PickedCredential | null; readonly model: string | null; readonly effort: string | null; readonly ran: string | null; readonly kind: string | null }
+export type Route = { readonly program: string; readonly credential: PickedCredential | null; readonly model: string | null; readonly modelShown: string | null; readonly effort: string | null; readonly ran: string | null; readonly kind: string | null }
 
 export type RouteShown =
   | { readonly kind: "chosen"; readonly route: Route }
@@ -52,9 +51,19 @@ export const continueShows = (carryOn: CarryOn, draft: string, files: readonly (
 
 export const CONTINUE_TITLE = "Continue interrupted turn"
 
-export type Garden = { readonly move: (() => void) | null; readonly name: string; readonly tend: () => void; readonly start: (() => void) | null; readonly escStops: boolean }
+export type Garden = { readonly name: string; readonly escStops: boolean }
 
-export type Routing = { readonly open: boolean; readonly drops: (press: ReactElement) => ReactNode }
+export type Routing = { readonly open: boolean; readonly drops: (press: ReactElement) => ReactNode; readonly pick: () => void }
+
+export type Waiting = { readonly kind: string | null; readonly program: string; readonly back: string | null }
+
+export type Stuck = { readonly program: string | null; readonly back: string | null }
+
+export type Moved = { readonly kind: "still" } | { readonly kind: "just"; readonly from: string | null; readonly key: number }
+
+export type Fallen = { readonly waiting: Waiting | null; readonly stuck: Stuck | null; readonly moved: Moved }
+
+export const NOT_FALLEN: Fallen = { waiting: null, stuck: null, moved: { kind: "still" } }
 
 type Reply = { readonly message: string; readonly quotes: readonly string[]; readonly remove: (at: number) => void }
 
@@ -65,6 +74,7 @@ export type ComposerProps = {
   readonly onDraft: (draft: string) => void
   readonly working: boolean
   readonly route: RouteShown
+  readonly fallen: Fallen
   readonly routing: Routing | null
   readonly routeRefusal: string | null
   readonly stop: Stop
@@ -115,7 +125,9 @@ const LOOKS: Readonly<Record<Look, string>> = {
 
 const HEADING = "[-webkit-text-stroke:0.5px_currentColor]"
 
-const BOX_TEXT = "px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable]"
+const BOX_TEXT = "px-1.5 py-[5px] font-sans text-prose leading-[22px] whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable]"
+
+const SLOT = "flex h-8 flex-none items-center touch:h-11"
 
 const Highlight = ({ draft, layer }: { readonly draft: string; readonly layer: RefObject<HTMLDivElement | null> }) => (
   <div ref={layer} aria-hidden="true" data-highlight="" className={cx("pointer-events-none absolute inset-0 overflow-hidden text-ink", BOX_TEXT)}>
@@ -237,7 +249,6 @@ function BoxFiles({ files, onRemove, cards, onPutBack, locked }: { readonly lock
 
 const ATTACH = "Attach a file"
 
-
 const SEND = "Send"
 
 const CHOOSE_ROUTE = "Choose the program and model."
@@ -250,28 +261,31 @@ const UNREAD_ROUTE = `${CHOOSE_ROUTE} Runs on an unknown program.`
 
 const sentence = (why: string): string => (/[.!?…]$/.test(why) ? why : `${why}.`)
 
+const modelOf = (route: Omit<Route, "kind">): string => (route.model === null ? (route.ran ?? PROGRAMS_OWN_CHOICE) : (route.modelShown ?? shortModel(route.model)))
+
 export const routeWords = (route: Omit<Route, "kind">): string => {
-  const model = route.model === null ? (route.ran === null ? PROGRAMS_OWN_CHOICE : `${route.ran} (${PROGRAMS_OWN_CHOICE})`) : shortModel(route.model)
+  const model = route.model === null && route.ran !== null ? `${route.ran} (${PROGRAMS_OWN_CHOICE})` : modelOf(route)
   return [route.program, ...(route.credential === null ? [] : [standsOnWords(route.credential)]), model, ...(route.effort === null ? [] : [route.effort])].join(" · ")
 }
 
-type Drawn = { readonly account: string | null; readonly model: string; readonly short: string | null; readonly effort: string | null } | null
-
-const OWN_CHOICE_SHORT = "default"
+type Drawn = { readonly account: string | null; readonly model: string; readonly effort: string | null } | null
 
 type Pressed = { readonly words: string; readonly kind: string | null; readonly drawn: Drawn }
 
-const drawnOf = (route: Route): Drawn => {
-  const account = route.credential === null ? null : accountNamed(route.credential)
-  if (route.model !== null) return { account, model: shortModel(route.model), short: null, effort: route.effort }
-  return route.ran === null ? { account, model: PROGRAMS_OWN_CHOICE, short: OWN_CHOICE_SHORT, effort: route.effort } : { account, model: route.ran, short: null, effort: route.effort }
-}
+const drawnOf = (route: Route): Drawn => ({ account: route.credential === null || route.credential.kind === "own" ? null : accountNamed(route.credential), model: modelOf(route), effort: route.effort })
 
-const pressedOf = (shown: RouteShown): Pressed => {
-  if (shown.kind === "chosen" || shown.kind === "stale") return { words: `${CHOOSE_ROUTE} Runs on ${routeWords(shown.route)}.`, kind: shown.route.kind, drawn: drawnOf(shown.route) }
-  if (shown.kind === "reading") return { words: READING_ROUTE, kind: null, drawn: { account: null, model: "Reading…", short: null, effort: null } }
+const waitingWords = (waiting: Waiting): string => `${waiting.program} is spent, so this conversation moved down its fallbacks.${waiting.back === null ? "" : ` ${waiting.program} is free again at ${waiting.back}.`}`
+
+const stuckWords = (stuck: Stuck): string => `Every fallback is spent; nothing can run${stuck.back === null ? "" : ` until ${stuck.back}`}. Open the fallbacks to wait or pick another model.`
+
+const pressedOf = (shown: RouteShown, fallen: Fallen): Pressed => {
+  if (shown.kind === "chosen" || shown.kind === "stale") {
+    const said = [`${CHOOSE_ROUTE} Runs on ${routeWords(shown.route)}.`, ...(fallen.stuck === null ? [] : [stuckWords(fallen.stuck)]), ...(fallen.waiting === null || fallen.stuck !== null ? [] : [waitingWords(fallen.waiting)])]
+    return { words: said.join(" "), kind: shown.route.kind, drawn: drawnOf(shown.route) }
+  }
+  if (shown.kind === "reading") return { words: READING_ROUTE, kind: null, drawn: { account: null, model: "Reading…", effort: null } }
   if (shown.kind === "unread") return { words: UNREAD_ROUTE, kind: null, drawn: null }
-  return { words: CHOOSE_ROUTE, kind: null, drawn: { account: null, model: NO_ROUTE, short: null, effort: null } }
+  return { words: CHOOSE_ROUTE, kind: null, drawn: { account: null, model: NO_ROUTE, effort: null } }
 }
 
 const unreadWords = (shown: RouteShown): string | null => {
@@ -289,40 +303,94 @@ function RouteUnread({ route }: { readonly route: RouteShown }) {
   )
 }
 
-function RoutePress({ route, ...given }: { readonly route: RouteShown } & Omit<HTMLAttributes<HTMLElement>, "children">) {
-  const { words, kind, drawn } = pressedOf(route)
+const SHED = {
+  account: "@max-[540px]/strip:hidden",
+  effort: "@max-[470px]/strip:hidden",
+  back: "@max-[400px]/strip:hidden",
+  facts: "@max-[480px]/strip:hidden",
+} as const
+
+function RoutePress({ route, fallen, refused, ...given }: { readonly route: RouteShown; readonly fallen: Fallen; readonly refused: boolean } & Omit<HTMLAttributes<HTMLElement>, "children">) {
+  const { words, kind, drawn } = pressedOf(route, fallen)
+  const red = refused || fallen.stuck !== null
+  const ink = red ? "text-red" : "text-ink"
+  const quiet = red ? "text-red/70" : "text-faint"
+  const moved = fallen.moved.kind === "just" ? fallen.moved : null
   return (
     <Tip keys={null} text={words} {...given}>
       <button
+        key={moved === null ? "still" : `moved-${moved.key}`}
         type="button"
         aria-label={words}
         data-route-press=""
-        className={cx("flex min-h-6 min-w-0 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-[6px] py-[2px] text-ui text-ink hover:bg-hover data-[popup-open]:bg-selected touch:min-h-11 touch:py-1 @max-[288px]/presses:px-[2px]", FOCUS_RING)}
+        data-red={red ? "" : undefined}
+        data-moved={moved === null ? undefined : ""}
+        className={cx("-ml-[6px] flex h-7 min-w-0 cursor-pointer items-center gap-[6px] rounded-press border-0 bg-transparent px-[6px] text-meta hover:bg-hover data-[popup-open]:bg-selected touch:min-h-11", moved === null ? "" : "animate-route-moved", FOCUS_RING)}
       >
-        <ProgramMark kind={kind} size={14} />
-        {drawn === null || drawn.account === null ? null : (
-          <span data-route-account="" className="min-w-0 truncate text-muted @max-[360px]/presses:hidden">
-            {drawn.account}
+        {moved === null || fallen.waiting === null ? null : (
+          <span data-moved-from="" className="flex flex-none items-center gap-[3px] text-faint">
+            <ProgramMark kind={moved.from} size={11} />
+            <Icon name="right" size={10} />
           </span>
         )}
+        <span className={cx("flex flex-none", ink)}>
+          <ProgramMark kind={kind} size={12} />
+        </span>
         {drawn === null ? null : (
-          <span data-route-model="" className={cx("min-w-0 overflow-x-auto whitespace-nowrap text-left leading-[1.2] [scrollbar-width:none]", drawn.short === null ? "" : "@max-[392px]/presses:hidden touch:@max-[460px]/presses:hidden")}>
+          <span data-route-model="" className={cx("min-w-0 overflow-x-auto whitespace-nowrap font-medium [scrollbar-width:none]", ink)}>
             {drawn.model}
           </span>
         )}
-        {drawn === null || drawn.short === null ? null : (
-          <span data-route-short="" className="hidden min-w-0 overflow-x-auto whitespace-nowrap [scrollbar-width:none] @max-[392px]/presses:inline touch:@max-[460px]/presses:inline">
-            {drawn.short}
-          </span>
-        )}
-        {drawn === null || drawn.effort === null ? null : (
-          <span data-route-effort="" className="flex-none text-muted @max-[288px]/presses:hidden">
+        {drawn === null || drawn.effort === null || fallen.stuck !== null ? null : (
+          <span data-route-effort="" className={cx("flex-none whitespace-nowrap", quiet, SHED.effort)}>
             {drawn.effort}
           </span>
         )}
-        <Icon name="chevron_d" size={10} />
+        {drawn === null || drawn.account === null || fallen.stuck !== null ? null : (
+          <span data-route-account="" className={cx("min-w-0 truncate font-mono text-fact", quiet, SHED.account)}>
+            {drawn.account}
+          </span>
+        )}
+        {fallen.stuck === null ? null : (
+          <span data-route-stuck="" className="flex flex-none items-center gap-[4px] whitespace-nowrap pl-1 text-red">
+            <span className="text-red/50">·</span>
+            <span>{fallen.stuck.back === null ? "all spent" : "all spent until"}</span>
+            {fallen.stuck.back === null ? null : <span className="font-mono text-fact">{fallen.stuck.back}</span>}
+          </span>
+        )}
+        {fallen.waiting === null || fallen.stuck !== null ? null : (
+          <span data-route-waiting="" className="flex flex-none items-center gap-[4px] whitespace-nowrap pl-1 text-faint">
+            <span className="text-line-strong">·</span>
+            <ProgramMark kind={fallen.waiting.kind} size={11} />
+            {fallen.waiting.back === null ? <span>spent</span> : (
+              <>
+                <span className={SHED.back}>back</span>
+                <span className="font-mono text-fact">{fallen.waiting.back}</span>
+              </>
+            )}
+          </span>
+        )}
+        <span className={cx("flex flex-none", quiet)}>
+          <Icon name="chevron_d" size={10} />
+        </span>
       </button>
     </Tip>
+  )
+}
+
+function StuckLine({ stuck, routing }: { readonly stuck: Stuck; readonly routing: Routing | null }) {
+  return (
+    <p role="alert" data-route-stuck-line="" className="m-0 flex flex-wrap items-baseline gap-x-2 px-[6px] pt-[5px] text-meta text-red touch:px-3">
+      <span>
+        Every fallback is spent. Nothing runs until {stuck.back === null ? "one is free again" : <span className="font-mono text-fact">{stuck.back}</span>}
+        {stuck.back === null || stuck.program === null ? "" : `, when ${stuck.program} is free`}.
+      </span>
+      {routing === null ? null : (
+        <button type="button" className={cx("cursor-pointer rounded-chip border-0 bg-transparent p-0 text-meta text-red underline decoration-red/40 underline-offset-2 hover:decoration-red touch:min-h-11", FOCUS_RING)} onClick={routing.pick}>
+          Pick another model
+        </button>
+      )}
+    </p>
   )
 }
 
@@ -364,7 +432,7 @@ function Quotes({ reply }: { readonly reply: Reply }) {
 }
 
 export function Composer(props: PropsWithChildren<ComposerProps>) {
-  const { shared, working, route, routing, routeRefusal, stop, carryOn, commands, tendies, own, onRestore, onDiscard, onStop, onAttach, onFiles, onPutBack, printLine, forks, garden, platform } = props
+  const { shared, working, route, fallen, routing, routeRefusal, stop, carryOn, commands, tendies, own, onRestore, onDiscard, onStop, onAttach, onFiles, onPutBack, printLine, forks, garden, platform } = props
   const { placeholder, draft: writing, onDraft: editMessage, onSend, onBox, stash, files, onRemove, cards } = shared === null ? props : {
     placeholder: "Message…",
     draft: shared.text,
@@ -475,74 +543,74 @@ export function Composer(props: PropsWithChildren<ComposerProps>) {
     event.preventDefault()
     if (command.kind === "history") caret.current = command.delta === -1 ? "start" : "end"
   }
+  const keepFocus = (event: MouseEvent<HTMLElement>): void => {
+    if (event.target instanceof Element && event.target.closest("button") && field.current === event.currentTarget.ownerDocument.activeElement) event.preventDefault()
+  }
+  const sendPress = continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph={shared?.delivered ? "check" : "up"} words={shared?.delivered ? "Clear sent share" : SEND} keys={printedForBox("send")} look="filled" current={false} disabled={shared?.busy === true} onPress={() => onSend("now")} />
   return (
     <div className="relative mt-auto pb-[6px] pt-2 touch:pt-3 touch:pb-2" data-composer="" data-sharing={shared?.id}>
       {shared?.failure ? <p role="alert" className="m-0 px-2 pb-2 text-meta wrap-anywhere text-red">{shared.failure}</p> : null}
       {menu === null ? null : <BoxMenu menu={menu} selected={chosen} onHover={setSelected} />}
-      <div className={COMPOSER_BOX}>
+      <div className={cx(COMPOSER_BOX, "dark:border-line-strong")}>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
         {files.length === 0 && cards.length === 0 ? null : <BoxFiles locked={locked} files={files} onRemove={onRemove} cards={cards} onPutBack={onPutBack} />}
         {reply !== null && <Quotes reply={reply} />}
-        <div className="relative">
-          <Highlight draft={draft} layer={layer} />
-          <textarea
-            ref={field}
-            aria-label="Message"
-            readOnly={locked}
-            enterKeyHint="send"
-            autoCapitalize="sentences"
-            rows={1}
-            placeholder={reply === null ? placeholder : "Reply…"}
-            value={draft}
-            onChange={(event) => {
-              setAt(event.target.selectionStart)
-              onDraft(event.target.value)
-            }}
-            onSelect={(event) => setAt(event.currentTarget.selectionStart)}
-            onKeyDown={keyed}
-            onPaste={(event) => {
-              const pasted = pastedFiles(event.clipboardData)
-              if (shared === null && pasted.length > 0 && onFiles !== null) {
-                event.preventDefault()
-                onFiles(pasted)
-                return
-              }
-              const box = event.currentTarget
-              const range = rangeOf(box)
-              const link = range.from === range.to ? null : pastedLink(draft, range, event.clipboardData.getData("text/plain"))
-              if (link === null) return
-              event.preventDefault()
-              edited(box, link)
-            }}
-            onScroll={(event) => {
-              if (layer.current !== null) layer.current.scrollTop = event.currentTarget.scrollTop
-            }}
-            className={cx("relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11", BOX_TEXT)}
-          />
-        </div>
-        <div
-          className="@container/presses flex items-center gap-[2px] px-[6px] pb-[6px] pt-1 touch:gap-1 touch:pb-1"
-          onMouseDown={(event) => {
-            if (event.target instanceof Element && event.target.closest("button") && field.current === event.currentTarget.ownerDocument.activeElement) event.preventDefault()
-          }}
-        >
-          {shared === null ? null : (
-            <>
-              <SharePress glyph="clock" words="Later" disabled={shared.busy} onPress={shared.later} />
-              <SharePress glyph="trash" words="Discard" disabled={locked} onPress={shared.discard} />
-              {shared.status === null ? null : <span className="text-meta text-muted" role="status">{shared.status}</span>}
-            </>
+        <div data-box-row="" className="flex items-end gap-0.5 p-[5px] touch:gap-1" onMouseDown={keepFocus}>
+          {shared !== null || onAttach === null ? null : (
+            <div className={SLOT}>
+              <GlyphPress glyph="paperclip" words={ATTACH} keys={null} look="square" current={false} disabled={false} onPress={onAttach} />
+            </div>
           )}
-          {shared !== null || onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} keys={null} look="quiet" current={false} disabled={false} onPress={onAttach} />}
-          {shared === null ? props.children : null}
-          {shared !== null || routing === null ? null : routing.drops(<RoutePress route={route} />)}
-          <span className="flex-1" />
-          {shared === null ? <GlyphPress glyph="inbox" words={TEND_ACTION} keys={printedFor("next", "none")} look="quiet" current={false} disabled={false} onPress={garden.tend} /> : null}
-          {shared === null && garden.move !== null ? <GlyphPress glyph="swap" words={`Move ${garden.name} to another garden`} keys={null} look="quiet" current={false} disabled={false} onPress={garden.move} /> : null}
-          {shared !== null || garden.start === null ? null : <GlyphPress glyph="sprout" words={NEW_TENDY} keys={printedFor("start", "⌘")} look="quiet" current={false} disabled={false} onPress={garden.start} />}
-          {shared === null && onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} keys={garden.escStops ? printedFor("out", "none") : null} look="quiet" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}
-          {continues ? <ContinuePress carryOn={carryOn} /> : <GlyphPress glyph={shared?.delivered ? "check" : "up"} words={shared?.delivered ? "Clear sent share" : SEND} keys={printedForBox("send")} look="filled" current={false} disabled={shared?.busy === true} onPress={() => onSend("now")} />}
+          {shared !== null || props.children === null || props.children === undefined ? null : <div className={SLOT}>{props.children}</div>}
+          <div className="relative min-w-0 flex-1 self-end">
+            <Highlight draft={draft} layer={layer} />
+            <textarea
+              ref={field}
+              aria-label="Message"
+              readOnly={locked}
+              enterKeyHint="send"
+              autoCapitalize="sentences"
+              rows={1}
+              placeholder={reply === null ? placeholder : "Reply…"}
+              value={draft}
+              onChange={(event) => {
+                setAt(event.target.selectionStart)
+                onDraft(event.target.value)
+              }}
+              onSelect={(event) => setAt(event.currentTarget.selectionStart)}
+              onKeyDown={keyed}
+              onPaste={(event) => {
+                const pasted = pastedFiles(event.clipboardData)
+                if (shared === null && pasted.length > 0 && onFiles !== null) {
+                  event.preventDefault()
+                  onFiles(pasted)
+                  return
+                }
+                const box = event.currentTarget
+                const range = rangeOf(box)
+                const link = range.from === range.to ? null : pastedLink(draft, range, event.clipboardData.getData("text/plain"))
+                if (link === null) return
+                event.preventDefault()
+                edited(box, link)
+              }}
+              onScroll={(event) => {
+                if (layer.current !== null) layer.current.scrollTop = event.currentTarget.scrollTop
+              }}
+              className={cx("relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11 touch:py-[11px]", BOX_TEXT)}
+            />
+          </div>
+          <div className={cx(SLOT, "gap-1")}>
+            {shared === null && onStop !== null ? <GlyphPress glyph="square" words={`Stop ${garden.name}`} keys={garden.escStops ? printedFor("out", "none") : null} look="square" current={false} disabled={stop.kind !== "none"} onPress={onStop} /> : null}
+            {sendPress}
+          </div>
         </div>
+        {shared === null ? null : (
+          <div data-share-row="" className="flex items-center gap-[2px] px-[6px] pb-[6px] touch:gap-1 touch:pb-1" onMouseDown={keepFocus}>
+            <SharePress glyph="clock" words="Later" disabled={shared.busy} onPress={shared.later} />
+            <SharePress glyph="trash" words="Discard" disabled={locked} onPress={shared.discard} />
+            {shared.status === null ? null : <span className="text-meta text-muted" role="status">{shared.status}</span>}
+          </div>
+        )}
       </div>
       {shared === null && isLongMessage(message.trim()) ? (
         <p role="status" data-sent-as-file="" className="m-0 px-3 pt-[5px] text-meta text-muted">
@@ -551,15 +619,25 @@ export function Composer(props: PropsWithChildren<ComposerProps>) {
       ) : null}
       {routing === null ? null : <RouteUnread route={route} />}
       {routeRefusal === null ? null : (
-        <p role="alert" data-route-refusal="" className="m-0 whitespace-pre-line px-[6px] pt-[5px] text-meta text-red">
+        <p role="alert" data-route-refusal="" className="m-0 whitespace-pre-line px-[6px] pt-[5px] text-meta text-red touch:px-3">
           {routeRefusal}
         </p>
       )}
-      <div className="relative flex flex-wrap items-center gap-x-[10px] gap-y-1 px-[6px] pt-[5px] font-mono text-[10.5px] text-faint touch:px-3 touch:pt-1.5 touch:text-fact" data-print-line="">
-        {printLine.facts.map((fact) => (
-          <span key={fact} data-fact="" className="whitespace-nowrap">{fact}</span>
-        ))}
-        {printLine.rings.map((ring) => <UsageRing key={ring.kind} ring={ring} />)}
+      {fallen.stuck === null ? null : <StuckLine stuck={fallen.stuck} routing={shared === null ? routing : null} />}
+      <div className="@container/strip" onMouseDown={keepFocus}>
+        <div data-route-line="" className="flex flex-nowrap items-center justify-between gap-3 pt-1.5 touch:px-3">
+          {shared !== null || routing === null ? <span /> : routing.drops(<RoutePress route={route} fallen={fallen} refused={routeRefusal !== null} />)}
+          <div data-print-line="" className="flex min-w-0 items-center gap-2 font-mono text-fact text-faint">
+            {printLine.facts.length === 0 ? null : (
+              <p className={cx("m-0 flex min-w-0 gap-2.5 overflow-hidden whitespace-nowrap", SHED.facts)}>
+                {printLine.facts.map((fact) => (
+                  <span key={fact} data-fact="">{fact}</span>
+                ))}
+              </p>
+            )}
+            {printLine.rings.length === 0 ? null : <span className="flex flex-none items-center gap-[2px]">{printLine.rings.map((ring) => <UsageRing key={ring.kind} ring={ring} />)}</span>}
+          </div>
+        </div>
       </div>
     </div>
   )

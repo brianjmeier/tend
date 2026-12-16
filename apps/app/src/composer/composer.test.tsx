@@ -12,7 +12,7 @@ import { fakeScroll } from "../../test-support/scroll"
 import type { Slot } from "./attachments"
 import { TEND_COMMANDS, type CommandRow } from "./commands"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
-import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Forks, type Route, type RouteShown, type Stop } from "./composer"
+import { Composer, continueShows, FORKS_CLOSED, NO_CARRY_ON, NOT_FALLEN, type BoxCommand, type CarryOn, type Fallen, type Forks, type Route, type RouteShown, type Stop } from "./composer"
 import type { Mentionable } from "./mentions"
 import { NO_PRINT_LINE, type PrintLine } from "./print-line"
 import type { RingShown } from "../kit/usage-ring"
@@ -29,17 +29,19 @@ const NO_ROUTE: RouteShown = { kind: "none" }
 
 const chosen = (route: Route): RouteShown => ({ kind: "chosen", route })
 
+const on = (given: Pick<Route, "program" | "model" | "kind"> & Partial<Route>): Route => ({ credential: null, modelShown: null, effort: null, ran: null, ...given })
+
 const NOT_STOPPING: Stop = { kind: "none" }
 
 const NO_FILES: readonly Slot[] = []
 
-const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = NOT_STOPPING, files: readonly Slot[] = NO_FILES, printLine: PrintLine = NO_PRINT_LINE) => {
+const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = NOT_STOPPING, files: readonly Slot[] = NO_FILES, printLine: PrintLine = NO_PRINT_LINE, fallen: Fallen = NOT_FALLEN, routeRefusal: string | null = null) => {
   const sent: string[] = []
   const attaches: string[] = []
   const given: string[] = []
   const removed: string[] = []
   const stops: string[] = []
-  const gardened: string[] = []
+  const picked: string[] = []
   const Held = () => {
     const [draft, setDraft] = useState("")
     return (
@@ -51,8 +53,9 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
         onDraft={setDraft}
         working={working}
         route={route}
-        routing={{ open: false, drops: (press) => press }}
-        routeRefusal={null}
+        fallen={fallen}
+        routing={{ open: false, drops: (press) => press, pick: () => picked.push("pick") }}
+        routeRefusal={routeRefusal}
         stop={stop}
         carryOn={NO_CARRY_ON}
         commands={{ tend: [], program: [], foot: null }}
@@ -72,12 +75,12 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
         onPutBack={() => {}}
         printLine={printLine}
         forks={FORKS_CLOSED}
-        garden={{ move: null, name: "Moss", tend: () => gardened.push("tend"), start: () => gardened.push("start"), escStops: true }}
+        garden={{ name: "Moss", escStops: true }}
       />
     )
   }
   const view = render(<Held />, { wrapper: Timed })
-  return { view, sent, attaches, given, removed, stops, gardened, field: view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement }
+  return { view, sent, attaches, given, removed, stops, picked, field: view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement }
 }
 
 describe("markdown in the box", () => {
@@ -197,7 +200,7 @@ describe("the composer box", () => {
   })
 
   test("what it runs on says its program and model whole in the kit's tooltip and its name", async () => {
-    const { view } = composing(false, chosen({ program: "pi-stand-in", credential: null, model:"plain", effort: null, ran: null, kind: "pi" }))
+    const { view } = composing(false, chosen(on({ program: "pi-stand-in", model: "plain", kind: "pi" })))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on pi-stand-in · plain." })
     fireEvent.focus(press)
     expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Choose the program and model. Runs on pi-stand-in · plain.", false])
@@ -205,7 +208,7 @@ describe("the composer box", () => {
 
   test("the box around the field is one rounded white field with a soft line all round, the same on desktop and touch", () => {
     const { view } = composing(false)
-    const box = view.container.querySelector("[data-composer] textarea")!.parentElement!.parentElement!
+    const box = view.container.querySelector("[data-box-row]")!.parentElement!
     expect(["rounded-card", "border", "border-line", "bg-surface", "border-t"].map((name) => box.classList.contains(name))).toEqual([true, true, true, true, false])
     expect([...box.classList].some((name) => name.startsWith("touch:"))).toBe(false)
   })
@@ -217,89 +220,75 @@ describe("the composer box", () => {
     expect(sent).toEqual([])
   })
 
-  test("one row of glyphs under the field: attach, what it runs on, then Tend, New Tendy and Send, the one filled press, each named by its plain action", () => {
-    const { view } = composing(false)
-    const row = view.container.querySelector("[data-composer] textarea")!.parentElement!.nextElementSibling!
+  test("at rest the box is one row: attach, the one-line field and Send, the one filled press, with the presses pinned to the bottom as the field grows", () => {
+    const { view, field } = composing(false)
+    const row = view.container.querySelector<HTMLElement>("[data-box-row]")!
     const presses = [...row.querySelectorAll("button")]
-    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you", "New Tendy", "Send"])
-    expect(presses.every((button) => button.querySelector("svg") !== null)).toBe(true)
-    expect(presses.map((button) => button.textContent)).toEqual(["", "No model to run on", "", "", ""])
+    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Send"])
+    expect([row.contains(field), field.getAttribute("rows"), row.classList.contains("items-end"), field.classList.contains("field-sizing-content")]).toEqual([true, "1", true, true])
+    expect(presses.every((button) => button.querySelector("svg") !== null && button.textContent === "")).toBe(true)
     expect(view.getByRole("button", { name: "Send" }).querySelector("[data-glyph]")?.getAttribute("data-glyph")).toBe("up")
     expect(presses.filter((button) => button.classList.contains("bg-accent")).map((button) => button.getAttribute("aria-label"))).toEqual(["Send"])
-    expect(presses.some((button) => button.hasAttribute("title") && button.getAttribute("data-route-press") === null)).toBe(false)
+  })
+
+  test("the box holds no Tend, Move or New Tendy press and no key glyph: those live in the keys and the palette", () => {
+    const { view } = composing(true)
+    const glyphs = [...view.container.querySelectorAll("[data-box-row] [data-glyph]")].map((one) => one.getAttribute("data-glyph"))
+    expect([glyphs, view.queryByRole("button", { name: /Tend: go to|New Tendy|^Move / })]).toEqual([["paperclip", "square", "up"], null])
   })
 
   test("a glyph press is named by its plain action, and its tooltip on keyboard focus shows the key as a key after the words", async () => {
-    const { view } = composing(false)
-    fireEvent.focus(view.getByRole("button", { name: "New Tendy" }))
-    expect(tipSaid(await view.findByRole("tooltip"))).toEqual(["New Tendy", "⌘N"])
-  })
-
-  test("Tend goes to what waits on you and New Tendy starts one, from the row", () => {
-    const { view, gardened } = composing(false)
-    fireEvent.click(view.getByRole("button", { name: "Tend: go to what waits on you" }))
-    fireEvent.click(view.getByRole("button", { name: "New Tendy" }))
-    expect(gardened).toEqual(["tend", "start"])
+    const { view } = composing(true)
+    fireEvent.focus(view.getByRole("button", { name: "Stop Moss" }))
+    expect(tipSaid(await view.findByRole("tooltip"))).toEqual(["Stop Moss", "Esc"])
   })
 
   const drawn = (press: HTMLElement): readonly (string | null)[] => [press.querySelector("[data-route-model]")?.textContent ?? null, press.querySelector("[data-route-effort]")?.textContent ?? null]
 
-  test("the route press draws the short model and, in the muted colour, the effort; its name and tip keep the whole sentence with the program", () => {
-    const { view } = composing(false, chosen({ program: "work-pi", credential: null, model:"litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", ran: null, kind: "pi" }))
+  test("the route sits under the box as one borderless press: the program as its mark alone, the model in medium weight, then the effort faint", () => {
+    const { view } = composing(false, chosen(on({ program: "work-pi", model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "pi" })))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · Claude Opus 5 · high." })
-    expect([drawn(press), press.querySelector("[data-route-effort]")!.classList.contains("text-muted"), press.getAttribute("title"), press.querySelector("svg") !== null]).toEqual([["Claude Opus 5", "high"], true, null, true])
+    expect([press.closest("[data-route-line]") !== null, press.closest("[data-box-row]"), ["border-0", "-ml-[6px]", "h-7", "rounded-press", "hover:bg-hover"].every((one) => press.classList.contains(one))]).toEqual([true, null, true])
+    expect([drawn(press), press.textContent?.includes("work-pi"), press.querySelector("[data-route-model]")!.classList.contains("font-medium"), press.querySelector("[data-route-effort]")!.classList.contains("text-faint"), press.getAttribute("title")]).toEqual([["Claude Opus 5", "high"], false, true, true, null])
   })
 
-  test("a route names the account it stands on: one the person added is drawn beside the model and gives way where the presses are narrow, the machine's own sign-in is said in the name and tip alone", () => {
-    const onSeat = { program: "work-pi", credential: { kind: "home", name: "seat one" }, model: "lab/Kimi K3", effort: "high", ran: null, kind: "pi" } as const
-    const onOwn = { ...onSeat, credential: { kind: "own" }, effort: null } as const
-    const seat = composing(false, chosen(onSeat)).view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · seat one · Kimi K3 · high." })
-    const account = seat.querySelector("[data-route-account]") as HTMLElement
-    expect([account.textContent, [...account.classList].filter((one) => one.includes("/presses")), account.classList.contains("truncate"), drawn(seat)]).toEqual(["seat one", ["@max-[360px]/presses:hidden"], true, ["Kimi K3", "high"]])
-    cleanup()
-    const own = composing(false, chosen(onOwn)).view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the machine's own sign-in · Kimi K3." })
-    expect([own.querySelector("[data-route-account]"), drawn(own)]).toEqual([null, ["Kimi K3", null]])
-  })
-
-  test("a route with a model and no effort draws the model alone", () => {
-    const { view } = composing(false, chosen({ program: "work-pi", credential: null, model:"lab/Kimi K3", effort: null, ran: null, kind: "pi" }))
+  test("a model the program's listing names is drawn by that name", () => {
+    const { view } = composing(false, chosen(on({ program: "work-pi", model: "fireworks/accounts/fw/models/kimi-k3", modelShown: "Kimi K3", kind: "pi" })))
     expect(drawn(view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." }))).toEqual(["Kimi K3", null])
   })
 
-  test("a route with no model of its own draws the program's own choice, and a press with no route says there is no model to run on", () => {
-    const own = composing(false, chosen({ program: "work-pi", credential: null, model:null, effort: null, ran: null, kind: "pi" }))
-    expect(drawn(own.view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." }))).toEqual(["the program's own choice", null])
+  test("a route names the account it stands on in faint mono beside the model, which gives way first where the line is narrow; the machine's own sign-in is said in the name and tip alone", () => {
+    const onSeat = on({ program: "work-pi", credential: { kind: "home", name: "seat one" }, model: "lab/Kimi K3", effort: "high", kind: "pi" })
+    const seat = composing(false, chosen(onSeat)).view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · seat one · Kimi K3 · high." })
+    const account = seat.querySelector("[data-route-account]") as HTMLElement
+    expect([account.textContent, [...account.classList].filter((one) => one.includes("/strip")), ["truncate", "font-mono", "text-faint"].map((one) => account.classList.contains(one)), drawn(seat)]).toEqual(["seat one", ["@max-[540px]/strip:hidden"], [true, true, true], ["Kimi K3", "high"]])
+    cleanup()
+    const own = composing(false, chosen({ ...onSeat, credential: { kind: "own" }, effort: null })).view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the machine's own sign-in · Kimi K3." })
+    expect([own.querySelector("[data-route-account]"), drawn(own)]).toEqual([null, ["Kimi K3", null]])
+  })
+
+  test("a route with no model of its own draws the program's own choice whole, never cut, and a press with no route says there is no model to run on", () => {
+    const own = composing(false, chosen(on({ program: "work-pi", model: null, kind: "pi" })))
+    const press = own.view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." })
+    expect([drawn(press), press.querySelector("[data-route-model]")!.classList.contains("truncate")]).toEqual([["the program's own choice", null], false])
     cleanup()
     const bare = composing(false)
     expect(drawn(bare.view.getByRole("button", { name: "Choose the program and model." }))).toEqual(["No model to run on", null])
   })
 
-  test("the program's own choice is drawn whole, and where the presses are narrow it is drawn as default beside the program's mark; neither is cut, and the name and tip keep the whole sentence", async () => {
-    const { view } = composing(false, chosen({ program: "work-pi", credential: null, model:null, effort: null, ran: null, kind: "pi" }))
-    const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." })
-    const whole = press.querySelector("[data-route-model]") as HTMLElement
-    const short = press.querySelector("[data-route-short]") as HTMLElement
-    const narrow = (element: HTMLElement): string[] => [...element.classList].filter((one) => one.includes("/presses"))
-    expect([whole.textContent, short.textContent, narrow(whole), narrow(short), short.classList.contains("hidden"), [whole, short].some((one) => one.classList.contains("truncate"))]).toEqual(["the program's own choice", "default", ["@max-[392px]/presses:hidden", "touch:@max-[460px]/presses:hidden"], ["@max-[392px]/presses:inline", "touch:@max-[460px]/presses:inline"], true, false])
-    fireEvent.focus(press)
-    expect((await view.findByRole("tooltip")).textContent).toBe("Choose the program and model. Runs on work-pi · the program's own choice.")
+  test("a chosen model with no listed name is drawn by the one short-name rule, its date stamp dropped", () => {
+    const { view } = composing(false, chosen(on({ program: "work-pi", model: "anthropic/claude-sonnet-4-5-20250929", kind: "pi" })))
+    expect(drawn(view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · claude-sonnet-4-5." }))).toEqual(["claude-sonnet-4-5", null])
   })
 
-  test("the program's own choice is drawn as the model the program last ran on, with no short phrase, and the name and tip say it is the program's own choice", async () => {
-    const { view } = composing(false, chosen({ program: "Claude Code", credential: null, model: null, effort: null, ran: "claude-opus-9", kind: "claude-code" }))
-    const press = view.getByRole("button", { name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (the program's own choice)." })
-    expect([drawn(press), press.querySelector("[data-route-short]")]).toEqual([["claude-opus-9", null], null])
+  test("the program's own choice is drawn as the model the program last ran on, and the name and tip say it is the program's own choice", () => {
+    const { view } = composing(false, chosen(on({ program: "Claude Code", model: null, ran: "claude-opus-9", kind: "claude-code" })))
+    expect(drawn(view.getByRole("button", { name: "Choose the program and model. Runs on Claude Code · claude-opus-9 (the program's own choice)." }))).toEqual(["claude-opus-9", null])
   })
 
   test("a chosen model is drawn as chosen, whatever the program last ran on", () => {
-    const { view } = composing(false, chosen({ program: "work-pi", credential: null, model: "lab/Kimi K3", effort: null, ran: "claude-opus-9", kind: "pi" }))
+    const { view } = composing(false, chosen(on({ program: "work-pi", model: "lab/Kimi K3", ran: "claude-opus-9", kind: "pi" })))
     expect(drawn(view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." }))).toEqual(["Kimi K3", null])
-  })
-
-  test("a chosen model is drawn by the one short-name rule, its date stamp dropped, and has no short phrase of its own", () => {
-    const { view } = composing(false, chosen({ program: "work-pi", credential: null, model:"anthropic/claude-sonnet-4-5-20250929", effort: null, ran: null, kind: "pi" }))
-    const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · claude-sonnet-4-5." })
-    expect([drawn(press), press.querySelector("[data-route-short]")]).toEqual([["claude-sonnet-4-5", null], null])
   })
 
   test("a route still being read draws that it is reading, and one that could not be read draws no words, for the line under it says why", () => {
@@ -310,24 +299,18 @@ describe("the composer box", () => {
     expect(unread.view.getByRole("button", { name: "Choose the program and model. Runs on an unknown program." }).textContent).toBe("")
   })
 
-  test("in a narrow row the quiet presses give way before the route press, which takes the room left with no width of its own and keeps the model's name whole on one line while the account beside it is cut first; Send never gives way; the tip carries the name whole", async () => {
-    const { view } = composing(false, chosen({ program: "work-pi", credential: null, model:"lab/A Very Long Model Name That Goes On And On", effort: "high", ran: null, kind: "pi" }))
+  test("on a narrow line the route press takes the room left and keeps the model's name whole on one line, the effort and the account give way, Send never does; the tip carries the name whole", async () => {
+    const { view } = composing(false, chosen(on({ program: "work-pi", model: "lab/A Very Long Model Name That Goes On And On", effort: "high", kind: "pi" })))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high." })
     const model = press.querySelector("[data-route-model]")!
-    const row = [...press.parentElement!.querySelectorAll("button")]
-    const quiet = row.filter((one) => one !== press && !one.classList.contains("bg-accent"))
-    const send = view.getByRole("button", { name: "Send" })
-    expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), model.classList.contains("whitespace-nowrap"), [...model.classList].some((one) => one.startsWith("max-w-")), model.textContent]).toEqual([false, true, false, true, false, "A Very Long Model Name That Goes On And On"])
-    expect(model.classList.contains("overflow-x-auto")).toBe(true)
-    expect(quiet.map((one) => [one.classList.contains("flex-none"), one.classList.contains("shrink-[10000]"), one.classList.contains("min-w-6")])).toEqual(quiet.map(() => [false, true, true]))
-    expect(send.classList.contains("flex-none")).toBe(true)
-    expect(press.querySelector("[data-route-effort]")!.classList.contains("@max-[288px]/presses:hidden")).toBe(true)
+    expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), model.classList.contains("whitespace-nowrap"), model.classList.contains("overflow-x-auto"), model.textContent]).toEqual([false, true, false, true, true, "A Very Long Model Name That Goes On And On"])
+    expect([press.querySelector("[data-route-effort]")!.classList.contains("@max-[470px]/strip:hidden"), view.getByRole("button", { name: "Send" }).classList.contains("flex-none")]).toEqual([true, true])
     fireEvent.focus(press)
     expect((await view.findByRole("tooltip")).textContent).toBe("Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high.")
   })
 
   test("a program not read again keeps its press and says why in a line under it; one never read says why there too; neither says it again in a hover title", () => {
-    const stale = composing(false, { kind: "stale", route: { program: "work-pi", credential: null, model:null, effort: null, ran: null, kind: "pi" }, why: "nothing answers at the daemon's address" })
+    const stale = composing(false, { kind: "stale", route: on({ program: "work-pi", model: null, kind: "pi" }), why: "nothing answers at the daemon's address" })
     const press = stale.view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." })
     expect(press.getAttribute("title")).toBeNull()
     expect(stale.view.container.querySelector("[data-route-unread]")?.textContent).toBe("The program was not read again: nothing answers at the daemon's address.")
@@ -337,28 +320,27 @@ describe("the composer box", () => {
     expect([bare.textContent, bare.getAttribute("title")]).toEqual(["", null])
     expect(unread.view.container.querySelector("[data-route-unread]")?.textContent).toBe("The program could not be read: Thistle has ended.")
     cleanup()
-    const fresh = composing(false, chosen({ program: "work-pi", credential: null, model:null, effort: null, ran: null, kind: "pi" }))
+    const fresh = composing(false, chosen(on({ program: "work-pi", model: null, kind: "pi" })))
     expect(fresh.view.container.querySelector("[data-route-unread]")).toBeNull()
   })
 
-  test("the route press draws the mark of the kind it is handed before the program's name, and the plain glyph when the kind is not known", () => {
-    const marked = composing(false, chosen({ program: "work-pi", credential: null, model:null, effort: null, ran: null, kind: "pi" }))
+  test("the route press draws the mark of the kind it is handed, and the plain glyph when the kind is not known", () => {
+    const marked = composing(false, chosen(on({ program: "work-pi", model: null, kind: "pi" })))
     expect(markBeside(marked.view.getByRole("button", { name: /^Choose the program and model\. Runs on work-pi/ }))).toBe(markOf("pi"))
     cleanup()
-    const unknown = composing(false, chosen({ program: "gone", credential: null, model:null, effort: null, ran: null, kind: null }))
+    const unknown = composing(false, chosen(on({ program: "gone", model: null, kind: null })))
     expect(markBeside(unknown.view.getByRole("button", { name: /^Choose the program and model\. Runs on gone/ }))).toBe(PLAIN)
   })
 
   test("what it runs on is a finger's height on touch", () => {
-    const { view } = composing(false, chosen({ program: "stand-in", credential: null, model:null, effort: null, ran: null, kind: "claude-code" }))
+    const { view } = composing(false, chosen(on({ program: "stand-in", model: null, kind: "claude-code" })))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on stand-in · the program's own choice." })
-    expect([press.classList.contains("h-6"), press.classList.contains("min-h-6"), press.classList.contains("touch:min-h-11")]).toEqual([false, true, true])
+    expect([press.classList.contains("h-7"), press.classList.contains("touch:min-h-11")]).toEqual([true, true])
   })
 
   test("while the Tendy works a Stop press stands before Send, named with the Tendy and Esc, and Send still sends words into the run", () => {
     const { view, sent, stops, field } = composing(true)
-    const row = view.container.querySelector("[data-composer] textarea")!.parentElement!.nextElementSibling!
-    expect([...row.querySelectorAll("button")].slice(-2).map((button) => button.getAttribute("aria-label"))).toEqual(["Stop Moss", "Send"])
+    expect([...view.container.querySelectorAll("[data-box-row] button")].slice(-2).map((button) => button.getAttribute("aria-label"))).toEqual(["Stop Moss", "Send"])
     fireEvent.click(view.getByRole("button", { name: "Stop Moss" }))
     expect(stops).toEqual(["stop"])
     fireEvent.change(field, { target: { value: "and also this" } })
@@ -376,6 +358,53 @@ describe("the composer box", () => {
     const press = view.getByRole("button", { name: "Stop Moss" }) as HTMLButtonElement
     fireEvent.click(press)
     expect([press.getAttribute("aria-disabled"), stops, view.queryByRole("status"), view.queryByText(/stopping/i)]).toEqual(["true", [], null, null])
+  })
+})
+
+describe("the route line's states", () => {
+  const OPUS = chosen(on({ program: "Claude Code", model: "claude-opus-4-5", modelShown: "Opus 4.5", effort: "medium", kind: "claude-code", credential: { kind: "home", name: "team-seat" } }))
+  const GEMINI = chosen(on({ program: "Pi", model: "google/gemini-4-neon", modelShown: "Gemini 4 Neon", effort: "high", kind: "pi", credential: { kind: "home", name: "work-key" } }))
+  const FELL: Fallen = { waiting: { kind: "claude-code", program: "Claude Code", back: "16:30" }, stuck: null, moved: { kind: "still" } }
+  const pressOf = (view: ReturnType<typeof composing>["view"]): HTMLElement => view.container.querySelector<HTMLElement>("[data-route-press]")!
+  const red = (press: HTMLElement): boolean => press.hasAttribute("data-red") && press.querySelector("[data-route-model]")!.classList.contains("text-red")
+
+  test("chosen: plain ink, nothing waiting, no wash and no alert", () => {
+    const { view } = composing(false, OPUS)
+    const press = pressOf(view)
+    expect([press.textContent, red(press), press.hasAttribute("data-moved"), press.querySelector("[data-route-waiting]"), view.queryByRole("alert")]).toEqual(["Opus 4.5mediumteam-seat", false, false, null, null])
+  })
+
+  test("fallen back: a faint '· mark back 16:30' after the route, and the name says why, with no colour", () => {
+    const { view } = composing(false, GEMINI, NOT_STOPPING, NO_FILES, NO_PRINT_LINE, FELL)
+    const press = pressOf(view)
+    const waiting = press.querySelector<HTMLElement>("[data-route-waiting]")!
+    expect([waiting.textContent, waiting.classList.contains("text-faint"), markBeside(waiting), red(press), view.queryByRole("alert")]).toEqual(["·back16:30", true, markOf("claude-code"), false, null])
+    expect(press.getAttribute("aria-label")).toBe("Choose the program and model. Runs on Pi · work-key · Gemini 4 Neon · high. Claude Code is spent, so this conversation moved down its fallbacks. Claude Code is free again at 16:30.")
+  })
+
+  test("right after an automatic move the press is washed in the accent for a moment, with the mark it came from", () => {
+    const { view } = composing(false, GEMINI, NOT_STOPPING, NO_FILES, NO_PRINT_LINE, { ...FELL, moved: { kind: "just", from: "claude-code", key: 7 } })
+    const press = pressOf(view)
+    expect([press.hasAttribute("data-moved"), press.classList.contains("animate-route-moved"), markBeside(press.querySelector("[data-moved-from]")!)]).toEqual([true, true, markOf("claude-code")])
+  })
+
+  test("refused: the press turns red and the reason sits between the box and the press", () => {
+    const { view } = composing(false, GEMINI, NOT_STOPPING, NO_FILES, NO_PRINT_LINE, NOT_FALLEN, "work-key cannot run Gemini 4 Neon: the key has no access to this model.")
+    expect([red(pressOf(view)), view.getByRole("alert").textContent]).toEqual([true, "work-key cannot run Gemini 4 Neon: the key has no access to this model."])
+  })
+
+  test("every fallback spent: the press is red and says until when, the alert line names the program that frees, and Pick another model opens the fallbacks", () => {
+    const { view, picked } = composing(false, GEMINI, NOT_STOPPING, NO_FILES, NO_PRINT_LINE, { ...FELL, stuck: { program: "Claude Code", back: "16:30" } })
+    const press = pressOf(view)
+    expect([red(press), press.querySelector("[data-route-stuck]")?.textContent, press.querySelector("[data-route-waiting]"), press.querySelector("[data-route-effort]"), view.getByRole("alert").textContent]).toEqual([
+      true,
+      "·all spent until16:30",
+      null,
+      null,
+      "Every fallback is spent. Nothing runs until 16:30, when Claude Code is free.Pick another model",
+    ])
+    fireEvent.click(view.getByRole("button", { name: "Pick another model" }))
+    expect(picked).toEqual(["pick"])
   })
 })
 
@@ -488,7 +517,8 @@ const menuing = (working: boolean, first: string) => {
         onDraft={setDraft}
         working={working}
         route={NO_ROUTE}
-        routing={{ open: false, drops: (press) => press }}
+        fallen={NOT_FALLEN}
+        routing={{ open: false, drops: (press) => press, pick: () => {} }}
         routeRefusal={null}
         stop={NOT_STOPPING}
         carryOn={NO_CARRY_ON}
@@ -512,7 +542,7 @@ const menuing = (working: boolean, first: string) => {
         onPutBack={() => {}}
         printLine={NO_PRINT_LINE}
         forks={FORKS_CLOSED}
-        garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
+        garden={{ name: "Moss", escStops: true }}
       />
     )
   }
@@ -672,7 +702,8 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
           onDraft={() => {}}
           working={false}
           route={NO_ROUTE}
-          routing={{ open: false, drops: (press) => press }}
+          fallen={NOT_FALLEN}
+          routing={{ open: false, drops: (press) => press, pick: () => {} }}
           routeRefusal={null}
           stop={NOT_STOPPING}
           carryOn={NO_CARRY_ON}
@@ -693,7 +724,7 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
           onPutBack={() => {}}
           printLine={NO_PRINT_LINE}
           forks={forks}
-          garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
+          garden={{ name: "Moss", escStops: true }}
         />
       )
     }
@@ -749,7 +780,8 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
           onDraft={setDraft}
           working={false}
           route={NO_ROUTE}
-          routing={{ open: false, drops: (press) => press }}
+          fallen={NOT_FALLEN}
+          routing={{ open: false, drops: (press) => press, pick: () => {} }}
           routeRefusal={null}
           stop={NOT_STOPPING}
           carryOn={NO_CARRY_ON}
@@ -770,7 +802,7 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
           onPutBack={() => {}}
           printLine={NO_PRINT_LINE}
           forks={FORKS_CLOSED}
-          garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
+          garden={{ name: "Moss", escStops: true }}
         />
       )
     }
@@ -795,7 +827,8 @@ describe("a shared draft in the box", () => {
         onDraft={() => {}}
         working={false}
         route={NO_ROUTE}
-        routing={{ open: false, drops: (press) => press }}
+        fallen={NOT_FALLEN}
+        routing={{ open: false, drops: (press) => press, pick: () => {} }}
         routeRefusal={null}
         stop={NOT_STOPPING}
         carryOn={NO_CARRY_ON}
@@ -816,7 +849,7 @@ describe("a shared draft in the box", () => {
         onPutBack={() => {}}
         printLine={NO_PRINT_LINE}
         forks={FORKS_CLOSED}
-        garden={{ move: null, name: "Moss", tend: () => {}, start: null, escStops: true }}
+        garden={{ name: "Moss", escStops: true }}
       />,
       { wrapper: Timed },
     )

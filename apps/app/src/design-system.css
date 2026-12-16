@@ -538,6 +538,16 @@
   --animate-suggestion-in: tend-suggestion-in 200ms ease;
   --animate-suggestion-out: tend-suggestion-out 160ms ease forwards;
   --animate-time-left: tend-time-left 1s linear forwards;
+  --animate-route-moved: tend-route-moved 4s ease-out both;
+  @keyframes tend-route-moved {
+    0%,
+    70% {
+      background-color: var(--color-accent-wash);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
   @keyframes tend-suggestion-in {
     from {
       opacity: 0;
@@ -878,6 +888,7 @@
   @media (prefers-reduced-motion: reduce) {
     :root {
       --animate-working: none;
+      --animate-route-moved: none;
     }
   }
   :root[data-moved-by="keys"] {

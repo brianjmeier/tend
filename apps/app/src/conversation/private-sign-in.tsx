@@ -118,7 +118,7 @@ export function PrivateSignIn({ call, machine }: { readonly call: Call; readonly
   const [open, setOpen] = useState(false)
   const calls = useMemo(() => mcpProxyCalls(call, machine), [call, machine])
   return <>
-    <GlyphPress glyph="key" look="quiet" words={TITLE} keys={null} current={open} disabled={false} onPress={() => setOpen(true)} />
+    <GlyphPress glyph="key" look="square" words={TITLE} keys={null} current={open} disabled={false} onPress={() => setOpen(true)} />
     {open && <Panel calls={calls} close={() => setOpen(false)} />}
   </>
 }

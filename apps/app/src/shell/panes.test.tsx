@@ -290,7 +290,7 @@ describe("one table, read three times", () => {
     const data = fixture()
     const home = homeOf(data)!
     const ran: string[] = []
-    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true }, settings: [] })
+    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true }, moves: null, settings: [] })
     const drawn = render(<JumpPalette platform="other" view={view("> split")} query="> split" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
     const shell = drawn.getByRole("group", { name: "Shell" })
     const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])
@@ -308,7 +308,7 @@ describe("one table, read three times", () => {
     const data = fixture()
     const home = homeOf(data)!
     const ran: string[] = []
-    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true }, settings: [] })
+    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: WINDOW_REACH.offered, arrange: { split: true, window: true }, moves: null, settings: [] })
     const drawn = render(<JumpPalette platform="other" view={view("> effort")} query="> effort" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
     const shell = drawn.getByRole("group", { name: "Shell" })
     const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])

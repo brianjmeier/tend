@@ -35,8 +35,8 @@ import { AskId, PageId, ProgramName as Program, RegionId, RoleId, TendyId, type 
 import { fixture } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/seq-ids"
 import { split, steppedFrom, type Leaf } from "../../../../apps/app/src/shell/layout"
-import { Composer, FORKS_CLOSED, NO_CARRY_ON, type Route } from "../../../../apps/app/src/composer/composer"
-import { NO_PRINT_LINE } from "../../../../apps/app/src/composer/print-line"
+import { Composer, FORKS_CLOSED, NO_CARRY_ON, NOT_FALLEN, type Fallen, type Route } from "../../../../apps/app/src/composer/composer"
+import { NO_PRINT_LINE, type PrintLine } from "../../../../apps/app/src/composer/print-line"
 import { NOT_POINTING, NOTHING_HELD, Talk } from "../../../../apps/app/src/conversation/conversation"
 import { stopsOf } from "../../../../apps/app/src/conversation/stop"
 import { showsOf } from "../../../../apps/app/src/descriptions/shows"
@@ -227,12 +227,22 @@ const spilled = (box: HTMLElement, where: string): readonly string[] =>
     return [...outside, ...over]
   })
 
-const LONGEST_ROUTE: Route = { program: "claude-code", credential: null, model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", ran: null, kind: "claude-code" }
+const LONGEST_ROUTE: Route = { program: "claude-code", credential: { kind: "home", name: "team-seat" }, model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", modelShown: "Claude Opus 5 us-east-1 (bedrock)", effort: "high", ran: null, kind: "claude-code" }
 
-const composing = (route: Route) =>
-  createElement(ScrollContext.Provider, { value: browserScroll }, createElement(TimersContext.Provider, { value: timers }, createElement(Composer, { shared: null, platform: "mac", placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route: { kind: "chosen", route }, routing: { open: false, drops: (press) => press }, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, cards: [], onPutBack: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED, garden: { name: "Moss", tend: () => {}, start: () => {}, move: null, escStops: true } })))
+const FELL_BACK: Fallen = { waiting: { kind: "claude-code", program: "Claude Code", back: "16:30" }, stuck: null, moved: { kind: "still" } }
 
-const STAND_IN_ROUTE: Route = { program: "pi-stand-in", credential: null, model: "plain", effort: null, ran: null, kind: "pi" }
+const PRINTED: PrintLine = {
+  facts: ["$0.04", "125 tok/s"],
+  rings: [
+    { kind: "context", share: 0.04, tone: "calm", says: "Moss has used 4% of what it can keep in mind.", detail: "8.1k of 200k tokens" },
+    { kind: "usage", share: 0.82, tone: "near", says: "Claude Code's weekly allowance is 82% used, so it's getting low.", detail: "team-seat" },
+  ],
+}
+
+const composing = (route: Route, fallen: Fallen, printLine: PrintLine) =>
+  createElement(ScrollContext.Provider, { value: browserScroll }, createElement(TimersContext.Provider, { value: timers }, createElement(Composer, { shared: null, platform: "mac", placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route: { kind: "chosen", route }, fallen, routing: { open: false, drops: (press) => press, pick: () => {} }, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, cards: [], onPutBack: () => {}, printLine, forks: FORKS_CLOSED, garden: { name: "Moss", escStops: true } })))
+
+const STAND_IN_ROUTE: Route = { program: "pi-stand-in", credential: null, model: "plain", modelShown: "plain", effort: null, ran: null, kind: "pi" }
 
 const NARROW_COMPOSERS = [348, 240] as const
 
@@ -328,8 +338,8 @@ const measureKit = async () => {
   const home: Ports = { ...boxed, writer: "garden" }
   drawnInto(holder, [
     ...boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(Surface, { text: box.text, ports: boxed }))),
-    createElement("div", { key: "composer", "data-box": "the composer at 320 px, running on the longest program the fixtures name", style: { width: "320px" } }, composing(LONGEST_ROUTE)),
-    ...NARROW_COMPOSERS.map((width) => createElement("div", { key: `narrow composer ${width}`, "data-box": narrowComposer(width), style: { width: `${width}px` } }, composing(STAND_IN_ROUTE))),
+    createElement("div", { key: "composer", "data-box": "the composer at 320 px, running on the longest program the fixtures name", style: { width: "320px" } }, composing(LONGEST_ROUTE, FELL_BACK, PRINTED)),
+    ...NARROW_COMPOSERS.map((width) => createElement("div", { key: `narrow composer ${width}`, "data-box": narrowComposer(width), style: { width: `${width}px` } }, composing(STAND_IN_ROUTE, NOT_FALLEN, NO_PRINT_LINE))),
     ...HOME_WIDTHS.map(({ window, body }) => createElement("div", { key: window, "data-box": `Home's description in a ${window} px window`, style: { width: `${body}px` } }, createElement(Surface, { text: HOME_DESCRIPTION, ports: home }))),
   ])
   const late = await fontsSettled("the kit's samples")

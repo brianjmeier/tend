@@ -199,7 +199,7 @@ describe("the garden through the phone's door", () => {
     fireEvent.click(await open.findByRole("option", { name: "Claude Code" }))
     fireEvent.click(open.getByRole("option", { name: "Orchid" }))
     await settled()
-    expect(talk.querySelector("[data-route-model]")?.textContent).toBe("orchid")
+    expect(talk.querySelector("[data-route-model]")?.textContent).toBe("Orchid")
     const again = await picker()
     fireEvent.click(await again.findByRole("option", { name: "Fallbacks" }))
     fireEvent.click(again.getByRole("option", { name: "The garden's fallbacks" }))
@@ -520,13 +520,13 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     expect([focused?.getAttribute("data-card"), focused?.closest(".outline-accent") !== null, within(document.querySelector<HTMLElement>("[data-bubble]")!).queryByRole("button", { name: "Make it bigger" }) !== null]).toEqual(["canvas", true, true])
   })
 
-  test("a Builder's bubble offers the route picker, Tend and Send together, and no New Tendy", async () => {
+  test("a Builder's bubble on the phone offers Send alone in its row, a glyph, with no Tend and no New Tendy", async () => {
     mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await opened(MOSS, "Moss")
     await settled()
-    const presses = [...document.querySelectorAll<HTMLElement>("[data-bubble] [data-composer] div:has(> textarea) + div button")].map((one) => `${one.querySelector("svg")?.dataset.glyph} ${one.getAttribute("aria-label")}`)
-    expect(presses).toEqual(["program Choose the program and model.", "inbox Tend: go to what waits on you", "up Send"])
+    const presses = [...document.querySelectorAll<HTMLElement>("[data-bubble] [data-composer] [data-box-row] button")].map((one) => `${one.querySelector("svg")?.dataset.glyph} ${one.getAttribute("aria-label")}`)
+    expect(presses).toEqual(["up Send"])
   })
 
   test("a Tendy archived while its tab is open says it has ended, and asks for no archive and offers no Restore", async () => {
