@@ -1,4 +1,4 @@
-import { at, text, union, whole, type At } from "./decode"
+import { at, nullable, text, union, whole, type At } from "./decode"
 import { AskId } from "./ids"
 import { until, type Until } from "./landing"
 
@@ -11,6 +11,7 @@ export const revival = union<Revival>({ untried: {}, refused: { why: text } })
 export type WorkState =
   | { readonly kind: "working"; readonly verb: string }
   | { readonly kind: "stalled"; readonly silentFor: number }
+  | { readonly kind: "missed"; readonly owedTo: string | null }
   | { readonly kind: "waitingOnYou"; readonly ask: AskId; readonly since: At }
   | { readonly kind: "waits"; readonly forStep: string }
   | { readonly kind: "idle" }
@@ -22,6 +23,7 @@ export type WorkState =
 export const workState = union<WorkState>({
   working: { verb: text },
   stalled: { silentFor: whole },
+  missed: { owedTo: nullable(text) },
   waitingOnYou: { ask: AskId, since: at },
   waits: { forStep: text },
   idle: {},
@@ -30,6 +32,8 @@ export const workState = union<WorkState>({
   moving: { to: text },
   chooses: { to: text },
 })
+
+export const atRest = (state: WorkState): boolean => state.kind === "idle" || state.kind === "missed"
 
 export type LinkState =
   | { readonly kind: "connected" }

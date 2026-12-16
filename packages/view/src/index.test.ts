@@ -15,6 +15,8 @@ describe("a face", () => {
     ["choosing a machine, with a call on the person", { kind: "chooses", to: "devbox" }, true, NEEDS],
     ["stalled under an hour", { kind: "stalled", silentFor: 18 * 60_000 }, false, { state: "idle", dot: "stall", pose: "quiet", word: "silent 18 min" }],
     ["stalled for hours", { kind: "stalled", silentFor: 150 * 60_000 }, false, { state: "idle", dot: "stall", pose: "quiet", word: "silent 2 h" }],
+    ["owing a result after a reminder", { kind: "missed", owedTo: "Juniper" }, false, { state: "idle", dot: "stall", pose: "quiet", word: "Stalled · No result for Juniper after a reminder" }],
+    ["owing a result, with a call on the person", { kind: "missed", owedTo: "Juniper" }, true, NEEDS],
     ["waiting for a step", { kind: "waits", forStep: "spec" }, false, { state: "idle", dot: "none", pose: "quiet", word: "waits for spec" }],
     ["idle", { kind: "idle" }, false, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
     ["idle, with an ask it went ahead on", { kind: "idle" }, true, NEEDS],
@@ -41,7 +43,7 @@ describe("what a Tendy is doing", () => {
       const otter = TendyId.spelled("t-dusk-otter")
       return activityOf({ tendies: data.tendies.map((tendy) => (tendy.id === otter ? { ...tendy, state } : tendy)) }, otter)
     }
-    expect([turned({ kind: "stalled", silentFor: 18 * 60_000 }), turned({ kind: "held", until: { kind: "checking" } }), turned({ kind: "stoppedByDaemon", revival: { kind: "untried" } })]).toEqual(["stuck", "stuck", "stuck"])
+    expect([turned({ kind: "stalled", silentFor: 18 * 60_000 }), turned({ kind: "missed", owedTo: null }), turned({ kind: "held", until: { kind: "checking" } }), turned({ kind: "stoppedByDaemon", revival: { kind: "untried" } }), turned({ kind: "waits", forStep: "Fern" })]).toEqual(["stuck", "stuck", "stuck", "stuck", "resting"])
   })
 
   test("a Tendy whose helper is at work is working, whatever it is itself", () => {

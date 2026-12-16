@@ -227,6 +227,13 @@ describe("the board filled for a Tendy", () => {
     expect(viewOf(filled(held, HOME), "gardens", "tendies").tendies[0]).toMatchObject({ id: MOSS, line: "waiting for an agent", state: "idle" })
   })
 
+  test("a row that owes its result after a reminder says Stalled and whom it owes in place of what it last said, on its row, in the tree and in its own header, and asks nothing of the person", () => {
+    const missed = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "missed", owedTo: "Juniper" } as const } : tendy)) }
+    const said = "Stalled · No result for Juniper after a reminder"
+    const row = viewOf(filled(missed, HOME), "gardens", "tendies").tendies[0]!
+    expect([row.line, row.state, gardenTreeOf(missed, FIXTURE_NOW)!.gardens[0]!.line, gardenFactsOf(opened(MOSS), missed, FIXTURE_NOW).header.facts[0]]).toEqual([said, "idle", said, said])
+  })
+
   test("lists the asks of the Tendy and every Tendy inside its garden, and no other", () => {
     expect(viewOf(moss, "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask-cap", "ask-gate"])
     expect(viewOf(filled(data, opened(QUIET_HERON)), "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask-gate"])

@@ -910,7 +910,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const executing = (tendy: TendyId): boolean => ownWork(tendy) !== null
 
-  const state = (tendy: TendyId): WorkState => ownWork(tendy) ?? waitsOnStarted(tendy) ?? IDLE
+  const missedOf = (tendy: TendyId): WorkState | null => {
+    const kept = finishingIn(writer.doc(), tendy)
+    if (kept === "none" || finishedOf(kept).stall === null) return null
+    return { kind: "missed", owedTo: kept.starter === null ? null : (find(kept.starter)?.name ?? null) }
+  }
+
+  const state = (tendy: TendyId): WorkState => ownWork(tendy) ?? waitsOnStarted(tendy) ?? missedOf(tendy) ?? IDLE
 
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), turns: entry.turns, result: markOf(entry.result) })
 
