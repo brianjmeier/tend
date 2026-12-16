@@ -25,13 +25,18 @@ export const nameOf = (tend: Tend, tendy: TendyId): string => getTendy(tend.rost
 const TENDY_HAND = "tendy:"
 
 const liveSetter = (tend: Tend, record: PrRecord): TendyId | null => {
-  const setters = (record.blocked?.blocks ?? []).flatMap((set) => (set.by.startsWith(TENDY_HAND) ? [set.by.slice(TENDY_HAND.length)] : []))
+  const setters = (record.blocked?.blocks ?? []).flatMap((set) => set.reasons.flatMap((one) => (one.by.startsWith(TENDY_HAND) ? [one.by.slice(TENDY_HAND.length)] : [])))
   return (tend.roster().entries.find((entry) => setters.includes(entry.id))?.id ?? null) as TendyId | null
 }
 
 export const lookerOf = (tend: Tend, record: PrRecord): TendyId | null => tenderOf(tend, record.tending) ?? liveSetter(tend, record)
 
 export const callerOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
+
+export const forTender = (tend: Tend, record: PrRecord): boolean => {
+  const me = callerOf(tend)
+  return me !== null && tenderOf(tend, record.tending) === me
+}
 
 export const sameRef = (one: PrRef, other: PrRef): boolean => keyOf(one) === keyOf(other)
 
@@ -253,12 +258,11 @@ const tendsInGarden = (tend: Tend, tender: TendyId, garden: TendyId): boolean =>
   return entry !== null && standsIn(entry) === garden
 }
 
-export const actRefusal = async (tend: Tend, ref: PrRef, act: string, consent: AdrConsent | null = null): Promise<Refused | null> => {
+export const actorRefusal = (tend: Tend, ref: PrRef, tending: Tending | null, act: string, consent: AdrConsent | null): Refused | null => {
   const acting = actingOf(tend)
   if (acting.kind === "person") return null
   if (acting.kind === "undrawn") return denied(UNDRAWN_WORDS)
   const me = acting.kind === "tendy" ? acting.tendy : null
-  const tending = await keptTending(tend, ref)
   const tender = tenderOf(tend, tending)
   const garden = tending?.garden ?? null
   if (consent !== null && tender !== consent.expectedTender) return denied(`The tender of ${named(ref)} changed during the merge check. Nothing was merged.`)
@@ -270,6 +274,9 @@ export const actRefusal = async (tend: Tend, ref: PrRef, act: string, consent: A
   const name = nameOf(tend, tender)
   return denied(`${name} tends ${named(ref)}, and ${mayWords(act)}: write to ${name} with messages.mail`)
 }
+
+export const actRefusal = async (tend: Tend, ref: PrRef, act: string, consent: AdrConsent | null = null): Promise<Refused | null> =>
+  actingOf(tend).kind === "person" ? null : actorRefusal(tend, ref, await keptTending(tend, ref), act, consent)
 
 const standsOffAnyTake = async (tend: Tend, ref: PrRef, tender: TendyId): Promise<boolean> => {
   if (callerOf(tend) !== tender) return true

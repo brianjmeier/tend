@@ -256,7 +256,7 @@ export type Gated =
 
 export type MadeBy =
   | { readonly kind: "caller" }
-  | { readonly kind: "listener"; readonly listener: ListenerId }
+  | { readonly kind: "listener"; readonly listener: ListenerId; readonly toolkit: ToolkitId | null }
   | { readonly kind: "written"; readonly listener: ListenerId }
   | { readonly kind: "pressed"; readonly pressed: Pressed }
   | { readonly kind: "offered"; readonly toolkit: ToolkitId; readonly by: TendyId }

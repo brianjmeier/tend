@@ -3,7 +3,8 @@ import { stampOf as stamp } from "tend"
 import type { PrFacts } from "../github/facts"
 import { blocksChanged, movedToDraft, movedToReady, NAME } from "../garden/voice"
 import { approvedByPerson } from "./hands"
-import type { Block, Blocked, Proof, SetBlock, Write } from "./record"
+import { setOf, type Block, type Blocked, type Proof, type Reason, type ReasonKind, type SetBlock, type Write } from "./record"
+import { together } from "./reviewers"
 
 export const BLOCK_FORMS = "#<pr> like #41, a ticket like GAR-12, check: <check>, preview, testRecord, approvals: <n>, or <doer>: <what> where the doer is person or a Tendy's name"
 
@@ -30,7 +31,7 @@ const TICKET = /^[A-Za-z][A-Za-z0-9]*-\d+$/
 const prOf = (trimmed: string, own: number): Parsed => {
   const pr = Number(trimmed.slice(1))
   if (!/^#\d+$/.test(trimmed) || pr < 1) return refusedWith(`"${trimmed}" names no pull request: write #<pr>, like #41`)
-  return pr === own ? refusedWith(`#${own} cannot be blocked by itself`) : parsed({ kind: "pr", pr })
+  return pr === own ? refusedWith(`#${own} cannot wait for itself`) : parsed({ kind: "pr", pr })
 }
 
 const namedOf = (trimmed: string, doers: Doers): Parsed => {
@@ -108,8 +109,6 @@ const publicEnds = (block: Block, names: Names): string => {
   return endsWords(block, names)
 }
 
-const listed = (all: readonly string[]): string => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`)
-
 const withAdded = (kept: readonly Block[], more: readonly Block[]): readonly Block[] => more.reduce<readonly Block[]>((so, one) => (so.some((had) => sameBlock(had, one)) ? so : [...so, one]), kept)
 
 export type Changed = { readonly kind: "blocked"; readonly blocked: Blocked } | { readonly kind: "refused"; readonly why: string }
@@ -124,35 +123,64 @@ const actionRefusal = (block: Extract<Block, { readonly kind: "action" }>, by: s
   return `"${by}" is for a Tendy that has ended, so only the person${starter} marks it done`
 }
 
-const removalRefusal = (set: SetBlock, setting: Setting): string | null => {
-  if (setting.person) return null
-  const block = set.block
-  const by = byWords(block, setting.names)
-  if (block.kind === "action") return actionRefusal(block, by, setting)
-  if (block.kind === "check") return `"${by}" lifts by itself when its check passes at the head; removing it by hand is the person's`
-  if (set.by === setting.by || setting.started.includes(set.by)) return null
-  return `only the person, whoever set it or the Tendy that started its setter removes "${by}"; ${setting.names(set.by)} set it: keep it, or ask the person`
+const sameReason = (one: Reason, other: Reason): boolean => one.kind === other.kind && one.by === other.by && (one.kind !== "train" || one.at === other.at)
+
+const opened = (book: Blocked, set: SetBlock): Blocked => ({ ...book, blocks: [...book.blocks, set], unmet: withAdded(book.unmet, [set.block]), judgedAt: null })
+
+const dropped = (book: Blocked, block: Block): Blocked => ({ ...book, blocks: book.blocks.filter((set) => !sameBlock(set.block, block)), unmet: book.unmet.filter((one) => !sameBlock(one, block)), judgedAt: null })
+
+const withSet = (book: Blocked, block: Block, reasons: readonly Reason[]): Blocked => {
+  const [first, ...more] = reasons
+  if (first === undefined) return dropped(book, block)
+  const set = setOf(block, [first, ...more])
+  if (!book.blocks.some((kept) => sameBlock(kept.block, block))) return opened(book, set)
+  return { ...book, blocks: book.blocks.map((kept) => (sameBlock(kept.block, block) ? set : kept)) }
 }
 
-export const withBlocks = (book: Blocked, next: readonly Block[], setting: Setting): Changed => {
-  const removed = book.blocks.filter((kept) => !next.some((block) => sameBlock(block, kept.block)))
-  const barred = removed.map((set) => removalRefusal(set, setting)).find((why): why is string => why !== null)
-  if (barred !== undefined) return { kind: "refused", why: barred }
-  const blocks = next.reduce<readonly SetBlock[]>((so, block) => {
-    if (so.some((kept) => sameBlock(kept.block, block))) return so
-    return [...so, book.blocks.find((kept) => sameBlock(kept.block, block)) ?? { block, by: setting.by, at: setting.at }]
-  }, [])
-  const added = blocks.filter((set) => !book.blocks.some((kept) => sameBlock(kept.block, set.block))).map((set) => set.block)
-  const moved = added.length > 0 || removed.length > 0
-  const unmet = withAdded(
-    book.unmet.filter((one) => blocks.some((set) => sameBlock(set.block, one))),
-    added,
-  )
-  return { kind: "blocked", blocked: { ...book, blocks, unmet, judgedAt: moved ? null : book.judgedAt } }
+export const withReason = (book: Blocked, block: Block, reason: Reason): Blocked => {
+  const kept = book.blocks.find((set) => sameBlock(set.block, block))
+  if (kept === undefined) return opened(book, setOf(block, [reason]))
+  return kept.reasons.some((one) => sameReason(one, reason)) ? book : withSet(book, block, [...kept.reasons, reason])
+}
+
+export const withTrainReasons = (book: Blocked, block: Block, trains: readonly Reason[]): Blocked => {
+  const kept = book.blocks.find((set) => sameBlock(set.block, block))
+  const others = kept === undefined ? [] : kept.reasons.filter((one) => one.kind !== "train")
+  if (kept === undefined && trains.length === 0) return book
+  return withSet(book, block, [...others, ...trains])
+}
+
+export const drawnOnly = (set: SetBlock): boolean => set.reasons.every((one) => one.kind === "train")
+
+const ownReason = (reason: Reason, setting: Setting): boolean => reason.kind !== "train" && (reason.by === setting.by || setting.started.includes(reason.by))
+
+const REASON_WORDS: { readonly [K in ReasonKind]: string } = { hand: "set it", train: "drew it on the merge train", earlier: "set it before Tend recorded why" }
+
+export const reasonWords = (reason: Reason, names: Names): string => `${names(reason.by)} ${REASON_WORDS[reason.kind]}`
+
+export const holdersOf = (set: SetBlock, names: Names): string => together([...new Set(set.reasons.map((one) => names(one.by)))])
+
+const othersRefusal = (set: SetBlock, setting: Setting): string => {
+  const by = byWords(set.block, setting.names)
+  return `only the person, whoever set it or the Tendy that started its setter removes "${by}"; ${together(set.reasons.map((one) => reasonWords(one, setting.names)))}: keep it, or ask the person`
+}
+
+export const lifted = (book: Blocked, block: Block, setting: Setting): Changed => {
+  const set = book.blocks.find((kept) => sameBlock(kept.block, block))
+  if (set === undefined) return { kind: "refused", why: `does not wait for ${byWords(block, setting.names)}` }
+  if (setting.person) return { kind: "blocked", blocked: dropped(book, block) }
+  const by = byWords(block, setting.names)
+  if (block.kind === "action") {
+    const barred = actionRefusal(block, by, setting)
+    return barred === null ? { kind: "blocked", blocked: dropped(book, block) } : { kind: "refused", why: barred }
+  }
+  if (block.kind === "check") return { kind: "refused", why: `"${by}" lifts by itself when its check passes at the head; removing it by hand is the person's` }
+  if (!set.reasons.some((one) => ownReason(one, setting))) return { kind: "refused", why: othersRefusal(set, setting) }
+  return { kind: "blocked", blocked: withSet(book, block, set.reasons.filter((one) => !ownReason(one, setting))) }
 }
 
 export const withProof = (book: Blocked, proof: Proof): Changed => {
-  if (!book.blocks.some((set) => set.block.kind === proof.kind)) return { kind: "refused", why: `is not blocked by ${proof.kind}: block it with pr.block first` }
+  if (!book.blocks.some((set) => set.block.kind === proof.kind)) return { kind: "refused", why: `does not wait for ${proof.kind}: add it with pr.block first` }
   return { kind: "blocked", blocked: { ...book, proofs: [...book.proofs.filter((kept) => kept.kind !== proof.kind), proof], judgedAt: null } }
 }
 
@@ -174,13 +202,13 @@ export const judge = (book: Blocked, facts: PrFacts, merged: ReadonlySet<number>
 
 export const unmetOf = (judged: readonly Judged[]): readonly Block[] => judged.filter((one) => !one.met).map((one) => one.set.block)
 
-export const blockedWords = (block: Block, names: Names): string => `blocked by ${byWords(block, names)}`
+export const blockedWords = (block: Block, names: Names): string => `waits for ${byWords(block, names)}`
 
 export const blockedShort = (block: Block): string => {
-  if (block.kind === "pr") return `blocked by #${block.pr}`
-  if (block.kind === "ticket") return `blocked by ${block.ticket}`
-  if (block.kind === "action") return block.doer === "person" ? "blocked: the person's" : "blocked: a Tendy's"
-  if (block.kind === "check") return "waits on check"
+  if (block.kind === "pr") return `waits for #${block.pr}`
+  if (block.kind === "ticket") return `waits for ${block.ticket}`
+  if (block.kind === "action") return block.doer === "person" ? "needs the person" : "needs a Tendy"
+  if (block.kind === "check") return "needs a check"
   if (block.kind === "approvals") return `needs ${approvalWords(block.count)}`
   return block.kind === "preview" ? "needs a preview" : "needs test record"
 }
@@ -189,14 +217,16 @@ export type Note = { readonly id: string; readonly words: string }
 
 const idOf = (blocks: readonly Block[]): string => blocks.map((block) => JSON.stringify(block)).join(";")
 
-const setterWords = (set: SetBlock, names: Names): string => `set by ${inert(names(set.by))} at ${stamp(set.at)}`
+const firstOfEach = (set: SetBlock): readonly Reason[] => set.reasons.filter((one, at) => set.reasons.findIndex((other) => other.by === one.by) === at)
+
+const setterWords = (set: SetBlock, names: Names): string => `set by ${together(firstOfEach(set).map((one) => `${inert(names(one.by))} at ${stamp(one.at)}`))}`
 
 export const movedNote = (judged: readonly Judged[], write: Write, head: string, names: Names): Note | null => {
   const unmet = judged.filter((one) => !one.met).map((one) => one.set)
   if (write === "draft" && unmet.length > 0) {
     const words = movedToDraft(
       unmet.map((set) => `- ${publicBy(set.block, names)}, ${setterWords(set, names)}`),
-      listed(unmet.map((set) => publicEnds(set.block, names))),
+      together(unmet.map((set) => publicEnds(set.block, names))),
     )
     return { id: `${head}:draft:${idOf(unmet.map((set) => set.block))}`, words }
   }
@@ -207,13 +237,15 @@ export const movedNote = (judged: readonly Judged[], write: Write, head: string,
 const waitsOn = (blocks: number, unmet: readonly string[]): string => {
   if (blocks === 0) return "Nothing blocks it now."
   if (unmet.length === 0) return "Every block has ended now."
-  return `It is blocked by ${listed(unmet)}.`
+  return `It waits for ${together(unmet)}.`
 }
 
 const capitalized = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
 
-const clearedWords = (set: SetBlock, started: readonly string[], names: Names): string =>
-  started.includes(set.by) ? `${publicBy(set.block, names)} for ${inert(names(set.by))}` : publicBy(set.block, names)
+const clearedWords = (set: SetBlock, started: readonly string[], names: Names): string => {
+  const forStarted = firstOfEach(set).filter((one) => started.includes(one.by))
+  return forStarted.length === 0 ? publicBy(set.block, names) : `${publicBy(set.block, names)} for ${together(forStarted.map((one) => inert(names(one.by))))}`
+}
 
 export const changedNote = (by: string, at: number, kept: readonly SetBlock[], now: Blocked, started: readonly string[], names: Names): Note | null => {
   const before = kept.map((set) => set.block)
@@ -221,7 +253,7 @@ export const changedNote = (by: string, at: number, kept: readonly SetBlock[], n
   const added = after.filter((block) => !before.some((one) => sameBlock(one, block))).map((block) => publicBy(block, names))
   const removed = kept.filter((set) => !after.some((one) => sameBlock(one, set.block))).map((set) => clearedWords(set, started, names))
   if (added.length === 0 && removed.length === 0) return null
-  const changed = [removed.length === 0 ? "" : `removed ${listed(removed)}`, added.length === 0 ? "" : `added ${listed(added)}`].filter((part) => part !== "").join(" and ")
+  const changed = [removed.length === 0 ? "" : `removed ${together(removed)}`, added.length === 0 ? "" : `added ${together(added)}`].filter((part) => part !== "").join(" and ")
   const unmet = now.blocks.filter((set) => now.unmet.some((one) => sameBlock(one, set.block))).map((set) => publicBy(set.block, names))
   return { id: `set:${at}:${idOf(before)}>${idOf(after)}`, words: blocksChanged(capitalized(inert(names(by))), changed, waitsOn(after.length, unmet)) }
 }
@@ -240,17 +272,17 @@ export const openAt = (book: Blocked | null, head: string): readonly SetBlock[] 
 export const blockedRefusal = (number: number, book: Blocked | null, head: string, names: Names): string | null => {
   const open = openAt(book, head)
   if (open.length === 0) return null
-  return `#${number} is blocked by ${open.map((set) => byWords(set.block, names)).join(", ")}: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included, until each block ends. pr.view says what ends each; pr.unblock removes one`
+  return `#${number} waits for ${open.map((set) => byWords(set.block, names)).join(", ")}: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included, until each wait ends. pr.view says what ends each; pr.unblock removes one`
 }
 
 const byThePerson = (block: Block): boolean => block.kind === "action" && block.doer === "person"
 
 export const blocksView = (sets: readonly SetBlock[], names: Names) =>
-  sets.map((set) => ({ by: byWords(set.block, names), setBy: names(set.by), at: stamp(set.at), ends: endsWords(set.block, names), byThePerson: byThePerson(set.block) }))
+  sets.map((set) => ({ by: byWords(set.block, names), setBy: holdersOf(set, names), reasons: set.reasons.map((one) => reasonWords(one, names)), at: stamp(set.at), ends: endsWords(set.block, names), byThePerson: byThePerson(set.block) }))
 
 export const withoutLifted = (book: Blocked, lifted: readonly SetBlock[]): Blocked => {
   const gone = (block: Block): boolean => lifted.some((one) => sameBlock(one.block, block))
   return { ...book, blocks: book.blocks.filter((set) => !gone(set.block)), unmet: book.unmet.filter((one) => !gone(one)) }
 }
 
-export const liftedMail = (set: SetBlock, number: number, why: string, names: Names): string => `#${number} is no longer blocked by ${byWords(set.block, names)}: ${why}.`
+export const liftedMail = (set: SetBlock, number: number, why: string, names: Names): string => `#${number} no longer waits for ${byWords(set.block, names)}: ${why}.`

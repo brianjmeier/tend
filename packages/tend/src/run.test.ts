@@ -12,7 +12,7 @@ import type { Tool } from "./tool"
 
 const CALL = CallName.spelled("shelf.count")
 
-const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
 
 const host = new Proxy({} as Host, {
   get: (_target, verb) => () => {

@@ -77,6 +77,13 @@ const memoryStore = (): Store => {
       if (now !== null) kept.set(key, now)
       return written
     },
+    transact: async (change) => {
+      for (const [key, now] of change({ get: (key) => kept.get(key) ?? null, keys: () => [...kept.keys()] })) {
+        if (now === null) kept.delete(key)
+        if (now !== null) kept.set(key, now)
+      }
+      return written
+    },
   }
 }
 

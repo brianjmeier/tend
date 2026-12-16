@@ -5,17 +5,16 @@ import { shape } from "../github/facts"
 import { callerOf, lookerOf } from "./tender"
 import { hasTickets, namesOf, passedChecks, planned } from "./landing"
 import { tellOnceIn } from "./orphans"
-import { faultRefusal, fresh, isMissing, repoPath, type PrRef } from "./reads"
+import { faultRefusal, fresh, isMissing, repoPath, SETTLED, type PrRef } from "./reads"
 import { NOTHING_DONE, UNKEPT_METHOD } from "./owed"
 import { decodeRecord, keyOf, NOT_BLOCKED, RECORD_PREFIX, refOfKey, type Blocked, type PrRecord, type SetBlock } from "./record"
 import { rulingsOf } from "./rulings"
+import { together } from "./reviewers"
 import { named } from "./send"
 
 export const AFTERS_LOOK_MS = 5 * 60_000
 
 export const AFTERS_TOLD = "afters:told"
-
-const SETTLED: Outcome = { kind: "settled" }
 
 type Looked = { readonly pull: PrRef; readonly record: PrRecord; readonly book: Blocked }
 
@@ -52,11 +51,16 @@ const standsOf = async (github: Client, pull: PrRef, number: number): Promise<St
   return decoded.value.state === "open" ? { kind: "open" } : { kind: "closed" }
 }
 
-const removersOf = (tend: Tend, set: SetBlock): string => (set.by === "person" ? "the person" : `the person or ${namesOf(tend)(set.by)}`)
+const removersOf = (tend: Tend, set: SetBlock, number: number): string => {
+  const unblock = `pr.unblock #${number}`
+  if (set.reasons.some((one) => one.by === "person" || one.kind === "train")) return `the person removes it with ${unblock}`
+  const holders = [...new Set(set.reasons.map((one) => namesOf(tend)(one.by)))]
+  return holders.length === 1 ? `the person or ${holders[0]} removes it with ${unblock}` : `the person removes it with ${unblock}, or ${together(holders)} each lift their own`
+}
 
 const leftWords = (tend: Tend, pull: PrRef, set: SetBlock, number: number, stands: "closed" | "missing"): string => {
-  const what = stands === "closed" ? `#${number} closed without merging, so ${named(pull)} is still blocked by it` : `#${number} cannot be seen: closed, never existed, or out of reach, so ${named(pull)} may be blocked by it for good`
-  return `${what}, and Tend leaves it as it is: ${removersOf(tend, set)} removes it with pr.unblock #${number}.`
+  const what = stands === "closed" ? `#${number} closed without merging, so ${named(pull)} still waits for it` : `#${number} cannot be seen: closed, never existed, or out of reach, so ${named(pull)} may wait for it for good`
+  return `${what}, and Tend leaves it as it is: ${removersOf(tend, set, number)}.`
 }
 
 type Read = { readonly merged: readonly number[]; readonly troubles: readonly string[] }

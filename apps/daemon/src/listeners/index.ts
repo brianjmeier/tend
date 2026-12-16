@@ -263,7 +263,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
 
   const openingOf = (unit: Listening): Opening => {
     const looker = unit.looker
-    const madeBy: MadeBy = { kind: looker.from.kind === "written" ? "written" : "listener", listener: unit.listener.id }
+    const madeBy: MadeBy = looker.from.kind === "written" ? { kind: "written", listener: unit.listener.id } : { kind: "listener", listener: unit.listener.id, toolkit: looker.from.kind === "toolkit" ? looker.from.toolkit : null }
     return hands.tendy(looker.entry, looker.from, madeBy)
   }
 

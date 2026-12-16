@@ -9,8 +9,16 @@ import { commented, ownWords, replied, type Reply } from "../garden/voice"
 import { PULL_REQUESTS } from "./left"
 import { drawSeed } from "./progress"
 import { fresh, type PrRef, type Refused } from "./reads"
-import { reviewerOf, sameReviewer, together } from "./reviewers"
-import { blank, BODY_LIMIT, clipped, commentsPath, invalid, named, pullPath, sentOnce, stops, TITLE_LIMIT, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
+import { REFUSED_BY_GITHUB, reviewerOf, sameReviewer, together } from "./reviewers"
+import { actingOf } from "./acting"
+import { atWrite, type Local } from "./at-write"
+import { watchAsks } from "./asking"
+import { unedited } from "./depends"
+import { headMovedWords } from "./landing"
+import { attemptClaimed, byWatch, leftWords, replanned, unmoved, watchNo } from "./outvoted-plan"
+import { rulingsOf } from "./rulings"
+import { forTender } from "./tender"
+import { answeredRefusal, blank, denied, BODY_LIMIT, clipped, commentsPath, invalid, named, pullPath, sentOnce, short, stops, TITLE_LIMIT, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
 
 export const edit = async (tend: Tend, ref: PrRef, change: { readonly title: string | null; readonly body: string | null }): Promise<Wrote> => {
   if (change.title === null && change.body === null) return invalid("pr.edit needs a title, a body or both; it was given neither")
@@ -153,17 +161,37 @@ export const resolve = async (tend: Tend, ref: PrRef, threads: readonly string[]
 
 const DISMISSABLE: readonly string[] = ["APPROVED", "CHANGES_REQUESTED"]
 
-export const dismiss = async (tend: Tend, ref: PrRef, review: string, message: string): Promise<Wrote> => {
+export const ONLY_THE_PERSON_DISMISSES = "only the person's own press dismisses a review, and pr's watch may dismiss an outvoted change request by itself: ask the person for any other; nothing was dismissed"
+
+const watchClaim = async (tend: Tend, ref: PrRef, facts: PrFacts, review: string, head: string): Promise<Wrote | null> => {
+  const claimed = await atWrite<Wrote | null>(tend, ref, (local) => {
+    const stop = replanned(tend, local, ref, facts, (now) => now.kind === "dismiss" && now.review.id === review && now.head === head, `dismiss review ${review} at ${short(head)}`, "dismissed")
+    return stop !== null ? unedited(stop) : { ...unedited(null), others: attemptClaimed(local, review, head, tend.world.clock.now()) }
+  })
+  return claimed.kind === "refused" ? claimed : claimed.value
+}
+
+const dismissRefusal = (ref: PrRef, facts: PrFacts, review: string, head: string): Wrote | null => {
+  if (facts.head !== head) return invalid(headMovedWords(ref.number, head, facts.head, "dismiss"))
+  const standing = facts.reviews.find((one) => one.id === review) ?? null
+  if (standing === null) return invalid(`${named(ref)} has no review ${review}: pr.view lists its reviews; nothing was sent`)
+  return DISMISSABLE.includes(standing.state) ? null : invalid(`${named(ref)}'s review ${review} is ${standing.state}: GitHub dismisses only an approval or a change request`)
+}
+
+export const dismiss = async (tend: Tend, ref: PrRef, review: string, head: string, message: string): Promise<Wrote> => {
   if (blank(ownWords(message))) return invalid("pr.dismiss needs a message saying why: GitHub shows it on the pull request")
+  const automatic = byWatch(tend)
+  if (!automatic && actingOf(tend).kind !== "person") return denied(ONLY_THE_PERSON_DISMISSES)
   const github = client(tend)
   const found = await fresh(github, ref)
   if (found.kind !== "found") return found
-  const standing = found.facts.reviews.find((one) => one.id === review) ?? null
-  if (standing === null) return invalid(`${named(ref)} has no review ${review}: pr.view lists its reviews; nothing was sent`)
-  if (!DISMISSABLE.includes(standing.state)) return invalid(`${named(ref)}'s review ${review} is ${standing.state}: GitHub dismisses only an approval or a change request`)
+  const facts = found.facts
+  const stopped = automatic ? await watchClaim(tend, ref, facts, review, head) : dismissRefusal(ref, facts, review, head)
+  if (stopped !== null) return stopped
   const sent = await sentOnce(tend, github, (within) => within.graphql(DISMISS, { review, message: clipped(commented(message), BODY_LIMIT) }))
-  if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the dismissal")
-  return wrote({ dismissed: review, was: standing.state, by: standing.by.login })
+  if (sent.kind === "fault") return watchNo(tend, answeredRefusal(sent.fault, ref, "the dismissal"))
+  const standing = facts.reviews.find((one) => one.id === review)
+  return wrote({ dismissed: review, was: standing?.state ?? null, by: standing?.by?.login ?? null })
 }
 
 const orgOf = (team: string): string => team.slice(0, team.indexOf("/"))
@@ -174,11 +202,19 @@ const foreignTeam = (ref: PrRef, reviewers: readonly string[]): Refused | null =
   return invalid(`${team} is a team of ${orgOf(team)}, and ${named(ref)} belongs to ${ref.owner}: GitHub asks only a team of the pull request's own organisation, so nobody was asked`)
 }
 
-export const REFUSED_BY_GITHUB = "GitHub refused to request review from "
 
 const reviewRefusal = (fault: Fault, ref: PrRef, asking: readonly string[]): Refused => {
   if (fault.kind !== "status" || fault.status !== 422) return wroteRefusal(fault, ref, "the review request")
   return invalid(`${REFUSED_BY_GITHUB}${together(asking)} on ${named(ref)} (HTTP 422), so nobody was asked: GitHub refuses the whole request when a name in it cannot review there`)
+}
+
+const watchChosen = (tend: Tend, local: Local, ref: PrRef, facts: PrFacts, asking: readonly string[]): readonly string[] | Wrote => {
+  if (!forTender(tend, local.record)) return unmoved("changed", `${leftWords(ref)}; nobody was asked`)
+  const ruled = rulingsOf(tend)
+  if (ruled.kind === "refused") return unmoved("changed", `${ruled.refusal.why}; nobody was asked`)
+  const due = watchAsks(tend, local, facts, ruled.rulings)
+  const now = asking.filter((one) => due.some((login) => sameReviewer(login, one)))
+  return now.length > 0 ? now : unmoved("changed", `GitHub's latest read of ${named(ref)} owes none of them a new request; nobody was asked`)
 }
 
 export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly string[]): Promise<Wrote> => {
@@ -193,11 +229,15 @@ export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly stri
   const asking = reviewers.filter((one) => !sameReviewer(one, author))
   const notAsked: { readonly [field: string]: Json } = asking.length === reviewers.length ? {} : { notAsked: `${author} wrote ${named(ref)}, so ${author} is not asked to review it` }
   if (asking.length === 0) return wrote({ requested: [], ...notAsked })
-  const users = asking.filter((one) => !one.includes("/"))
-  const teams = asking.filter((one) => one.includes("/")).map((one) => one.slice(one.indexOf("/") + 1))
+  const chosen = byWatch(tend) ? await atWrite(tend, ref, (local) => unedited(watchChosen(tend, local, ref, found.facts, asking))) : { kind: "committed" as const, value: asking }
+  if (chosen.kind === "refused") return chosen
+  if (!Array.isArray(chosen.value)) return chosen.value as Wrote
+  const now: readonly string[] = chosen.value
+  const users = now.filter((one) => !one.includes("/"))
+  const teams = now.filter((one) => one.includes("/")).map((one) => one.slice(one.indexOf("/") + 1))
   const sent = await sentOnce(tend, github, (within) => within.rest("POST", `${pullPath(ref)}/requested_reviewers`, { reviewers: users, team_reviewers: teams }))
-  if (sent.kind === "fault") return reviewRefusal(sent.fault, ref, asking)
-  return wrote({ requested: asking, ...notAsked })
+  if (sent.kind === "fault") return reviewRefusal(sent.fault, ref, now)
+  return wrote({ requested: now, ...notAsked })
 }
 
 const OUTSIDE = /^\/|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)/

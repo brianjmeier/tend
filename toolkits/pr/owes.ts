@@ -21,7 +21,7 @@ const BLOCKING_BADGE = /\bP[12](?: Badge|-)/
 
 const hasLaterVerdictAtHead = (facts: PrFacts, review: Review): boolean => {
   const later = facts.reviews.slice(facts.reviews.indexOf(review) + 1)
-  return later.some((next) => (next.state === "APPROVED" || next.state === "CHANGES_REQUESTED") && sameLogin(next.by.login, review.by.login) && next.head === review.head)
+  return later.some((next) => (next.state === "APPROVED" || next.state === "CHANGES_REQUESTED") && next.by !== null && review.by !== null && sameLogin(next.by.login, review.by.login) && next.head === review.head)
 }
 
 const ONLY_MARKERS = /^(?:\s*<!--(?!-?>)(?:(?!--!?>)[\s\S])*-->)+\s*$/
@@ -30,15 +30,13 @@ const onlyMarkers = (words: string): boolean => ONLY_MARKERS.test(words)
 
 const unquoted = (words: string): string => words.replace(/^> ?/gm, "")
 
+const fromOthers = (facts: PrFacts, review: Review): boolean => {
+  const by = review.by
+  return by === null || (!byAuthor(facts, by) && !tends(facts, by) && (!by.bot || BLOCKING_BADGE.test(review.body)))
+}
+
 const isReviewComment = (facts: PrFacts, review: Review): boolean =>
-  review.state === "COMMENTED" &&
-  review.head === facts.head &&
-  review.body.trim() !== "" &&
-  !onlyMarkers(review.body) &&
-  !byAuthor(facts, review.by) &&
-  !tends(facts, review.by) &&
-  (!review.by.bot || BLOCKING_BADGE.test(review.body)) &&
-  !hasLaterVerdictAtHead(facts, review)
+  review.state === "COMMENTED" && review.head === facts.head && review.body.trim() !== "" && !onlyMarkers(review.body) && fromOthers(facts, review) && !hasLaterVerdictAtHead(facts, review)
 
 const blocksAsBot = (thread: Thread): boolean => thread.openedIn === "CHANGES_REQUESTED" || thread.severity === "P1" || thread.severity === "P2"
 

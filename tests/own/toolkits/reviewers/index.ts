@@ -6,7 +6,7 @@ import { draft as draftShape, dueOf, findingId, heldPosting, JUDGMENTS, nextOf, 
 import { linesOf, pathOf, splitReview, VERDICTS, wordsWith, type Patch, type Split, type Typed, type Verdict } from "./findings"
 import { claimOf, eligibleOf, guard, guardianOf, hereOf, isSameRepository, refusedOf, repositoryIn, seen, takenOf, waitedOn, type At, type Guard, type Head, type Known, type Pick, type Repository, type Seen, type Waiting } from "./guardians"
 import { CLEARED, draftCard, heldCard, hold, isHeld, REASONS, reviewBoard, type HeldDraft, type HeldStanding, type Hold, type Settled } from "./hold"
-import { asksOf, facts, intakeOf, isBot, isOurs, roundAt, shape, type Facts, type Intake } from "./intake"
+import { asksOf, byTend, facts, intakeOf, isBot, isOurs, roundAt, shape, type Facts, type Intake } from "./intake"
 import { choicesOf, setUpOf, tearDownOf, watchSetting } from "./setup"
 import { HELD_FOR_THE_PERSON, lostWords, refusedStartWords, reviewedAbout, unlistedWords, unseenWords, LOOKOUT_ENDS, ADR_WHY, ALREADY_POSTED, BEING_POSTED, RECORD_GONE, APPROVAL_KEPT, APPROVAL_ALREADY_KEPT, HELD_AGAIN, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, POSTED_ENDS, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, UNKNOWN_WHY, waitLetter, waitsWords, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, unmovedWords, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, TAKEN_OFF_BY_THE_PERSON, UNKEPT, allDroppedLetter, BEING_CHECKED, CHECKED_BEFORE, CHECKED_FIRST, CHECKING_OVER, CHECKER_FIRST, checkerBrief, NOTHING_DRAFTED, NOTHING_TO_CHECK, notPostedLetter, notShownWords, ONE_SENTENCE, ONLY_THE_PERSON_POSTS, unchangedLineWords, unchangedPathWords, unstartedWhy } from "./words"
 
@@ -314,7 +314,7 @@ const VERDICT_OF: Readonly<Record<string, Verdict>> = { APPROVED: "approve", CHA
 const oursAtClaim = (one: Facts, claim: At): Verdict | null => {
   const tend = one.tend
   if (tend === null) return null
-  const state = one.reviews.filter((review) => sameLogin(review.by.login, tend) && review.state !== "PENDING" && review.head === claim.head).at(claim.round)?.state ?? null
+  const state = one.reviews.filter((review) => byTend(review.by, tend) && review.state !== "PENDING" && review.head === claim.head).at(claim.round)?.state ?? null
   return state === null ? null : (VERDICT_OF[state] ?? null)
 }
 

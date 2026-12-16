@@ -349,6 +349,15 @@ const memStore = (broken: () => boolean): Store => {
       else values.set(key, next)
       return written
     },
+    transact: async (change) => {
+      if (broken()) return CLOSED
+      const writes = change({ get: (key) => values.get(key) ?? null, keys: () => [...values.keys()].sort() })
+      for (const [key, next] of writes) {
+        if (next === null) values.delete(key)
+        else values.set(key, next)
+      }
+      return written
+    },
   }
 }
 
@@ -1671,12 +1680,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     )
     const ofWearers = entries.flatMap((entry) =>
       (roles.get(entry.role)?.listens ?? []).map((listener) =>
-        listenerUnit(`role:${entry.id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, tendyStore(entry.id), null, entry.machine)),
+        listenerUnit(`role:${entry.id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, opening(tendyCaller(entry), { kind: "listener", listener: listener.id, toolkit: null }, tendyStore(entry.id), null, entry.machine)),
       ),
     )
     const ofPicked = entries.flatMap((entry) =>
       held.holds(entry).listens.map((one) =>
-        listenerUnit(`tool:${entry.id}:${one.toolkit}:${one.listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, one.listener, opening(tendyCaller(entry), { kind: "listener", listener: one.listener.id }, toolkitStore(one.toolkit, entry.machine), one.toolkit, entry.machine)),
+        listenerUnit(`tool:${entry.id}:${one.toolkit}:${one.listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, one.listener, opening(tendyCaller(entry), { kind: "listener", listener: one.listener.id, toolkit: one.toolkit }, toolkitStore(one.toolkit, entry.machine), one.toolkit, entry.machine)),
       ),
     )
     const ofSources = [...sources].flatMap(([key, source]) => {

@@ -5,7 +5,7 @@ import type { PrFacts } from "../github/facts"
 import { dueOf, NONE, type Asked } from "./asking"
 import { botLookAt, type Asks } from "./nudge"
 import type { Names } from "./blocks"
-import { EMPTY, NOT_BLOCKED, type Block, type PrRecord } from "./record"
+import { EMPTY, NOT_BLOCKED, setOf, type Block, type PrRecord } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
 import { READY, waitsOf, type Looks } from "./waits"
 
@@ -17,7 +17,7 @@ const RABBIT = "coderabbitai[bot]"
 const RESOLVE = "@coderabbitai resolve"
 const NAMES: Names = (hand) => (hand === "person" ? "the person" : "Fern")
 
-const blockedBy = (block: Block): PrRecord => ({ ...EMPTY, blocked: { ...NOT_BLOCKED, blocks: [{ block, by: "tendy:t-fern", at: 1 }], unmet: [block] } })
+const blockedBy = (block: Block): PrRecord => ({ ...EMPTY, blocked: { ...NOT_BLOCKED, blocks: [setOf(block, [{ kind: "hand", by: "tendy:t-fern", at: 1 }])], unmet: [block] } })
 
 const looking = (facts: PrFacts, asks: Asks | null, asked: Asked = NONE, resolve = "", record = EMPTY): Looks => ({ bot: botLookAt(facts, record, RABBIT, asks, NOW, AFTER, resolve), asked })
 
@@ -87,11 +87,11 @@ describe("what a pull request waits on, at its head", () => {
     expect(waitsOf(facts, blockedBy({ kind: "action", doer: "person", what: "decide the naming", startedBy: null }), DEFAULT_RULINGS, looking(facts, null), NOW, AFTER, NAMES)[0]).toEqual({
       who: "person",
       tone: "waits",
-      short: "blocked: the person's",
-      line: "It is blocked by the person: decide the naming, set by Fern.",
-      then: "It is no longer blocked once the person marks it done with pr.unblock.",
+      short: "needs the person",
+      line: "It waits for the person: decide the naming, set by Fern.",
+      then: "It stops waiting once the person marks it done with pr.unblock.",
     })
-    expect(waitsOf(facts, blockedBy({ kind: "pr", pr: 41 }), DEFAULT_RULINGS, looking(facts, null), NOW, AFTER, NAMES)[0]).toMatchObject({ who: "tend", short: "blocked by #41" })
+    expect(waitsOf(facts, blockedBy({ kind: "pr", pr: 41 }), DEFAULT_RULINGS, looking(facts, null), NOW, AFTER, NAMES)[0]).toMatchObject({ who: "tend", short: "waits for #41" })
   })
 
   test("with no bot ask set, no bot wait is invented", () => {

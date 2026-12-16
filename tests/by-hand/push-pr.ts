@@ -94,6 +94,13 @@ const memoryStore = (): Store => {
       else values.set(key, next)
       return written
     },
+    transact: async (change) => {
+      for (const [key, next] of change({ get: (key) => values.get(key) ?? null, keys: () => [...values.keys()].sort() })) {
+        if (next === null) values.delete(key)
+        else values.set(key, next)
+      }
+      return written
+    },
   }
 }
 

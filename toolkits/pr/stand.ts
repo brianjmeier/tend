@@ -5,7 +5,8 @@ import { gates } from "./gates"
 import type { PrRef } from "./reads"
 import { keyOf } from "./record"
 import type { Rulings } from "./rulings"
-import { CHECKING, READY, WAIT_TONES, WHOS, type Wait, type WaitTone } from "./waits"
+import { WAIT_TONES, WHOS, type WaitTone } from "./wait-tones"
+import { CHECKING, READY, type Wait } from "./waits"
 
 export type Stage = "draft" | "checks" | "reviews" | "queue"
 

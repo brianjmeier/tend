@@ -5,7 +5,7 @@ import type { PrFacts } from "../github/facts"
 import { callerOf, tenderOf, tendIfNobody, known, letGoIfNobody, linkOf, nameOf, type Known } from "./tender"
 import { atBound, atBoundWords, byPersonWords, nextFixers, OWES_NOTHING } from "./left"
 import { findings, lapsedOf } from "./owes"
-import { fresh, type PrRef } from "./reads"
+import { fresh, SETTLED, type PrRef } from "./reads"
 import { changeAt, keyOf, type Changed, type Fixers, type Tending, type Left } from "./record"
 import { named } from "./send"
 import { rulingsOf, type Rulings } from "./rulings"
@@ -18,8 +18,6 @@ export const ORPHANS_TOLD = "orphans:told"
 
 
 const FIXER = "fixer"
-
-const SETTLED: Outcome = { kind: "settled" }
 
 export type Orphan = { readonly pull: PrRef; readonly orphaning: string; readonly owes: string; readonly owing: string; readonly fixers: Fixers | null }
 

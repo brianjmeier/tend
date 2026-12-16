@@ -106,7 +106,7 @@ export const realBuild = (outdir: string, _sdk: typeof SDK): Build => cachedBuil
 export const imported: Build = async (_code, entries) => ({ kind: "built", entries: new Map(await Promise.all(entries.map(async (entry) => [entry, { kind: "built", module: await import(entry), needs: [] }] as const))), notes: [] })
 export const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
 export const ISOLATE: IsolateCommand = { program: process.execPath, args: [resolve(import.meta.dir, "../tend-daemon.ts"), ISOLATE_FLAG] }
-export const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { shelf_put: { item: "jam" }, tendy_takeRole: { role: "fixer" }, garden_leaveResult: { outcome: "approved", words: "The shelf holds; the jam lid is tight." } }
+export const MODEL_ARGUMENTS: Readonly<Record<string, Json>> = { tendy_listen: { id: "quiet", every: 60000, when: "async () => null", then: "async () => null" }, shelf_put: { item: "jam" }, tendy_takeRole: { role: "fixer" }, garden_leaveResult: { outcome: "approved", words: "The shelf holds; the jam lid is tight." } }
 export const folders: string[] = []
 export const HOLDER = { pid: 1, words: "the compose test" }
 export const UNTOLD: ThisMachine = { kind: "dialing", far: { kind: "not-told" } }

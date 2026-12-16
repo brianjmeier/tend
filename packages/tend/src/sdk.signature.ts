@@ -155,6 +155,8 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["tendyAbove", 37],
   ["seenFrom", 37],
   ["resultRefusal", 38],
+  ["loopThrough", 44],
+  ["loopWords", 44],
 ]
 
 export const GONE: readonly (readonly [name: string, since: number, goneAt: number])[] = [
@@ -231,7 +233,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["LiveWord", 27, "6b8ecc75634cff4c"],
   ["LiveWords", 42, "08cb4b9a7688b5ae"],
   ["Look", 23, "5179a9ebb4467eba"],
-  ["MadeBy", 24, "529a21a726e1d03d"],
+  ["MadeBy", 44, "45d49ee6e21af806"],
   ["McpTools", 23, "45141b1801ed1e41"],
   ["NameRefusal", 23, "7e7e44f4a4ffb469"],
   ["Offered", 23, "80b304d7c5b57ec7"],
@@ -306,7 +308,8 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["Stands", 23, "2fb2a40e69dd8890"],
   ["StartAsked", 35, "ad8d912f4dd5d5d3"],
   ["Startable", 23, "9efb35d582be5fc4"],
-  ["Store", 23, "313e6f17d66c3df0"],
+  ["Store", 44, "0586d06334dc4368"],
+  ["Stored", 44, "c95cdaeaeec061cd"],
   ["Supervising", 23, "e39cb58b79c09ca6"],
   ["SupervisingDeclaration", 23, "70e3c0f754cfa84a"],
   ["Supervisor", 23, "6f197280d3f13545"],
@@ -348,6 +351,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["WorktreeLeaving", 23, "f68b5d0809fe7666"],
   ["WorktreeMove", 23, "90786518ca856316"],
   ["World", 43, "bcb39a9b6f9095d8"],
+  ["WaitsFor", 44, "cfd6f1d074d71ce2"],
   ["Written", 23, "27ee55a53a3e951c"],
   ["YourFolder", 23, "f432b5c54199798c"],
 ]

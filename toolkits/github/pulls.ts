@@ -3,6 +3,7 @@ import { decodeWith, flag, json, list, stampOf as stamp, text, whole, type Decod
 import { client, faultWords, type Client, type Fault, type Read } from "./client"
 import {
   absentOr,
+  allowedFields,
   compared,
   ciOf,
   PULL_HEAD_QUERY,
@@ -17,6 +18,7 @@ import {
   MORE_CHECKS,
   isWhole,
   LIST_QUERY,
+  methodsOf,
   MOST_PAGES,
   OLDER_DISMISSALS,
   OLDER_REVIEWS,
@@ -27,6 +29,7 @@ import {
   REVIEWS_BY,
   shape,
   withRuns,
+  type Allowed,
   type Check,
   type HeadCommit,
   type Rollup,
@@ -143,11 +146,11 @@ const behindOf = async (github: Client, query: Query, base: string, head: string
   return behind.kind === "decoded" ? behind.value : null
 }
 
-type DetailAnswer = { readonly viewer: { readonly login: string } | null; readonly repository: { readonly defaultBranchRef: { readonly name: string } | null; readonly pullRequest: RawPull | null } }
+type DetailAnswer = { readonly viewer: { readonly login: string } | null; readonly repository: Allowed & { readonly defaultBranchRef: { readonly name: string } | null; readonly pullRequest: RawPull | null } }
 
 const detailAnswer = (discussion: boolean) => shape<DetailAnswer>({
   viewer: absentOr(shape({ login: text }), null),
-  repository: shape({ defaultBranchRef: absentOr(shape({ name: text }), null), pullRequest: absentOr(rawPull(discussion), null) }),
+  repository: shape({ ...allowedFields, defaultBranchRef: absentOr(shape({ name: text }), null), pullRequest: absentOr(rawPull(discussion), null) }),
 })
 
 type ByBot = { readonly repository: { readonly pullRequest: { readonly byBot: Paged<Review>; readonly byBotApp: Paged<Review> } | null } }
@@ -205,7 +208,7 @@ export const pull = async (github: Client, query: Query, number: number, history
   if (answer.kind === "fault") return answer
   const raw = answer.value.repository.pullRequest
   if (raw === null) return { kind: "read", value: null }
-  if (history === "open" && raw.state !== "OPEN") return { kind: "read", value: factsOf(raw, answer.value.viewer?.login ?? null, answer.value.repository.defaultBranchRef?.name ?? null, null) }
+  if (history === "open" && raw.state !== "OPEN") return { kind: "read", value: factsOf(raw, answer.value.viewer?.login ?? null, answer.value.repository.defaultBranchRef?.name ?? null, null, methodsOf(answer.value.repository)) }
   const reviews = await pageBack(github, variables, raw.reviews, "reviews", OLDER_REVIEWS, review, 0)
   if (reviews.kind === "fault") return reviews
   const dismissals = raw.timelineItems === null ? null : await pageBack(github, variables, raw.timelineItems, "timelineItems", OLDER_DISMISSALS, dismissal, 0)
@@ -217,7 +220,7 @@ export const pull = async (github: Client, query: Query, number: number, history
   const commits = { ...raw.commits, rollup: rollup.value }
   const behind = stacked && discussion ? await behindOf(github, query, raw.baseRefOid, raw.headRefOid) : null
   const whole = { ...raw, reviews: reviews.value, timelineItems: dismissals === null ? null : dismissals.value, commits }
-  return { kind: "read", value: factsOf(whole, answer.value.viewer?.login ?? null, defaultBranch, behind) }
+  return { kind: "read", value: factsOf(whole, answer.value.viewer?.login ?? null, defaultBranch, behind, methodsOf(answer.value.repository)) }
 }
 
 const detailWithin = async (tend: Tend, github: Client, query: Query, number: number, by: number): Promise<Read<PrFacts | null>> => {

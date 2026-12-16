@@ -8,7 +8,7 @@ import { PIPELINE, pipelineOf } from "./pipeline"
 import { standOf } from "./stand"
 import { planted } from "./fixtures"
 import pr from "./index"
-import { EMPTY, NOT_BLOCKED, type Block, type PrRecord } from "./record"
+import { EMPTY, NOT_BLOCKED, setOf, type Block, type PrRecord } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
 import { NONE as ASKED_NONE } from "./asking"
 import { READY, waitsOf } from "./waits"
@@ -110,7 +110,7 @@ describe("what the bar is", () => {
   })
 
   test("each alone keeps it below: CI not green, no approval at the head, a check, a preview, an action for the person, and not being open", () => {
-    const blockedBy = (block: Block): PrRecord => ({ ...EMPTY, blocked: { ...NOT_BLOCKED, blocks: [{ block, by: "person", at: 1 }], unmet: [block] } })
+    const blockedBy = (block: Block): PrRecord => ({ ...EMPTY, blocked: { ...NOT_BLOCKED, blocks: [setOf(block, [{ kind: "hand", by: "person", at: 1 }])], unmet: [block] } })
     const gated = blockedBy({ kind: "check", check: "deploy" })
     const ruled = blockedBy({ kind: "preview" })
     const held = blockedBy({ kind: "action", doer: "person", what: "release the Draft press hold", startedBy: null })

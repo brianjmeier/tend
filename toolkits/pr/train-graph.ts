@@ -1,14 +1,15 @@
-import { ComponentId, type Json, type ListenerDeclaration, type Outcome, type Tend } from "tend"
+import { ComponentId, type Json, type ListenerDeclaration, type Tend } from "tend"
 
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
 import { blockedShort, byWords, openAt, type Names } from "./blocks"
 import { namesOf } from "./landing"
-import { fresh, type PrRef } from "./reads"
+import { fresh, SETTLED, type PrRef } from "./reads"
 import { EMPTY, keyOf, readRecord, type PrRecord, type SetBlock } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
 import { named } from "./send"
-import { BADGE_TONES, READY, waitsNow, type BadgeTone, type Wait } from "./waits"
+import { BADGE_TONES, type BadgeTone } from "./wait-tones"
+import { READY, waitsNow, type Wait } from "./waits"
 import { callerOf, nameOf, tenderOf } from "./tender"
 import { readTrain, sameRepository, trainGarden, type Train } from "./train"
 
@@ -66,8 +67,7 @@ const forPerson = (set: SetBlock): boolean => set.block.kind === "action" && set
 
 const blockedStatus = (first: SetBlock, blocks: readonly SetBlock[]): Stands => {
   const person = blocks.find(forPerson)
-  if (person !== undefined) return [blockedShort(person.block), "waits"]
-  return [blocks.length === 1 ? blockedShort(first.block) : "blocked", "plain"]
+  return [blockedShort((person ?? first).block), person === undefined ? "plain" : "waits"]
 }
 
 const notBlockWaits = (one: Seen): readonly Wait[] => one.waits.slice(openAt(one.record.blocked, headOf(one)).length)
@@ -99,7 +99,7 @@ const lineOf = (seen: readonly Seen[], one: Seen, names: Names): string => {
   const tends = `${clipped(one.tender ?? "nobody", MOST_WORDS - 1)} tends`
   const blocks = blockedBy(seen, one).map((set) => byWords(set.block, names))
   const room = MOST_WORDS - wordsOf(tends).length - 1
-  return blocks.length === 0 || room < 3 ? tends : `${tends} · ${clipped(`blocked by ${blocks.join(", ")}`, room)}`
+  return blocks.length === 0 || room < 3 ? tends : `${tends} · ${clipped(`waits for ${blocks.join(", ")}`, room)}`
 }
 
 export const drawTrain = (train: Train, seen: readonly Seen[], names: Names): Json => ({
@@ -150,8 +150,6 @@ const unplaced = async (tend: Tend): Promise<true | null> => {
   const read = await readTrain(tend)
   return read.kind === "train" && read.train.members.length > 0 ? true : null
 }
-
-const SETTLED: Outcome = { kind: "settled" }
 
 export const placing: ListenerDeclaration<true> = {
   id: "place-train",

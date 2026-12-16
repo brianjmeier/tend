@@ -1,7 +1,7 @@
 import type { Json, Tend } from "tend"
 
 import { allTended } from "./tender"
-import { short } from "./landing"
+import { short } from "./send"
 import { leftLine, PULL_REQUESTS, WAITS_ON_YOU } from "./left"
 import type { PrRef } from "./reads"
 import { decodeRecord, keyOf, RECORD_PREFIX } from "./record"

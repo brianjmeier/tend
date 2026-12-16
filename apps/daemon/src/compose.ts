@@ -75,7 +75,6 @@ import { callsOf, programToolsFor, programToolsOf, resultsHeld } from "../../../
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { finishing } from "./finishing/index"
-import { writtenBy } from "./runtime/written"
 import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf, UNPAIRS_ITSELF } from "./phone/index"
 import { PHONE_RELAY_HERE, RELAY_HERE_PORT, relayRunner } from "./phone/relay-here"
 import { phonePageOf } from "./phone/pages"
@@ -729,7 +728,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const finished = finishing({
     turns: talks.events,
     roster: () => ({ entries: [...roster.roster().entries, ...farEntries()] }),
-    busy: (tendy) => roster.state(tendy).kind !== "idle" || writtenBy(writer.doc(), tendy).length > 0,
+    busy: (tendy) => roster.state(tendy).kind !== "idle",
     kept: (tendy) => roster.finishing(tendy),
     keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
     send: (to, words, key) => letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),

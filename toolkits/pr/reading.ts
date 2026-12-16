@@ -3,13 +3,12 @@ import { decodeWith, defineTool, doneAll, getTendy, isRecord, list, nullable, re
 import { client } from "../github/client"
 import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
 import { alive, callerOf, tendedByCaller, tendersOf, linkOf, sameRef, type Tended } from "./tender"
-import { short } from "./landing"
 import { mention } from "./hands"
 import { READ_WITHIN_MS, readKey } from "./owes"
-import { fresh, type PrRef } from "./reads"
+import { fresh, SETTLED, type PrRef } from "./reads"
 import { change, FINDING_VERDICTS, readRecord, type Judged, type PrRecord, type Wait } from "./record"
 import { rulingsOf } from "./rulings"
-import { named } from "./send"
+import { named, short } from "./send"
 import { echoed, keepVerdict } from "./verdicts"
 import { answered, PR, refusing } from "./tools/answers"
 
@@ -40,8 +39,6 @@ const READ_FIRST_OFF = "pr.readFirst is off, so no finding waits to be read"
 const TENDING_GONE = "the Tendy you read for no longer tends the pull request you read"
 
 const CUT = `only part of it is shown, at most ${THREAD_WORDS_AT_MOST.toLocaleString("en")} characters: the start of its opening, then how many replies are not shown, then its latest replies whole; the whole thread is on GitHub`
-
-const SETTLED: Outcome = { kind: "settled" }
 
 const READER_ROLE = "reader"
 

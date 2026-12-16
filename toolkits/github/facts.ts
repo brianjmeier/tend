@@ -37,19 +37,19 @@ query($owner: String!, $name: String!, $number: Int!) {
   }
 }`
 
-const REVIEW_NODES = "pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } }"
+const REVIEW_NODES = "pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state submittedAt body commit { oid } }"
 
 const detailQuery = (discussion: boolean) => `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
   viewer { login }
   repository(owner: $owner, name: $name) {
-    defaultBranchRef { name }
+    defaultBranchRef { name } squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed
     pullRequest(number: $number) {
       id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 100) { pageInfo { hasNextPage } nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
-      reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login } ... on Team { slug organization { login } } } } }
+      reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
       ${discussion ? `comments(last: 100) { nodes { id author { __typename login } body createdAt } }
@@ -116,7 +116,7 @@ const DECISIONS: readonly Decision[] = ["APPROVED", "CHANGES_REQUESTED", "REVIEW
 
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
 
-export type Review = { readonly id: string; readonly by: Author; readonly association: Association; readonly state: ReviewState; readonly head: string | null; readonly body: string }
+export type Review = { readonly id: string; readonly by: Author | null; readonly association: Association; readonly state: ReviewState; readonly submittedAt: string | null; readonly head: string | null; readonly body: string }
 
 export type Dismissal = { readonly review: string; readonly by: Author | null; readonly was: ReviewState }
 
@@ -147,6 +147,13 @@ const methodOf = (request: Json): MergeMethod | null => {
   return MERGE_METHODS.find((one) => one === said) ?? null
 }
 
+export type Allowed = { readonly squashMergeAllowed: boolean | null; readonly mergeCommitAllowed: boolean | null; readonly rebaseMergeAllowed: boolean | null }
+
+export const methodsOf = (allowed: Allowed): readonly MergeMethod[] | null => {
+  const said: readonly (readonly [MergeMethod, boolean | null])[] = [["MERGE", allowed.mergeCommitAllowed], ["SQUASH", allowed.squashMergeAllowed], ["REBASE", allowed.rebaseMergeAllowed]]
+  return said.some(([, on]) => on === null) ? null : said.flatMap(([method, on]) => (on === true ? [method] : []))
+}
+
 export type PrFacts = {
   readonly id: string
   readonly number: number
@@ -174,6 +181,7 @@ export type PrFacts = {
   readonly queuePosition: number | null
   readonly autoMerge: boolean
   readonly autoMergeMethod: MergeMethod | null
+  readonly mergeMethods: readonly MergeMethod[] | null
   readonly ci: Ci | null
   readonly passedChecks: readonly string[]
   readonly failedChecks: readonly string[]
@@ -194,7 +202,13 @@ export const loginKey = (login: string): string => {
 
 export const sameLogin = (one: string, other: string): boolean => loginKey(one) === loginKey(other)
 
-export const tends = (facts: PrFacts, who: Author): boolean => facts.tend === null || loginKey(facts.tend) === loginKey(who.login)
+export const identityKey = (who: Author): string => `${who.bot ? "bot" : "user"}:${loginKey(who.login)}`
+
+export const sameIdentity = (one: Author, other: Author): boolean => identityKey(one) === identityKey(other)
+
+export const isTend = (facts: PrFacts, who: Author): boolean => facts.tend !== null && sameIdentity(who, { login: facts.tend, bot: false })
+
+export const tends = (facts: PrFacts, who: Author): boolean => facts.tend === null || isTend(facts, who)
 
 export const dismissalOf = (facts: PrFacts, review: string): Dismissal | null => [...facts.dismissals].reverse().find((dismissal) => dismissal.review === review) ?? null
 
@@ -215,6 +229,12 @@ export const shape = <T>(fields: Fields<T>): Decoder<T> => ({
 export const absentOr = <T>(decoder: Decoder<T>, otherwise: T): Decoder<T> => ({
   decode: (value, where, refuse) => (value === undefined || value === null ? otherwise : decoder.decode(value, where, refuse)),
 })
+
+export const allowedFields = {
+  squashMergeAllowed: absentOr<boolean | null>(flag, null),
+  mergeCommitAllowed: absentOr<boolean | null>(flag, null),
+  rebaseMergeAllowed: absentOr<boolean | null>(flag, null),
+}
 
 const nodes = <T>(decoder: Decoder<T>): Decoder<readonly T[]> => {
   const page = shape<{ readonly nodes: readonly T[] }>({ nodes: list(decoder) })
@@ -237,6 +257,13 @@ const authorOf = (raw: { readonly __typename: string; readonly login: string } |
 
 const author: Decoder<Author> = { decode: (value, where, refuse) => authorOf(absentOr(rawAuthor, null).decode(value, where, refuse)) }
 
+const knownAuthor: Decoder<Author | null> = {
+  decode: (value, where, refuse) => {
+    const raw = absentOr(rawAuthor, null).decode(value, where, refuse)
+    return raw === null ? null : authorOf(raw)
+  },
+}
+
 const reviewState = words<ReviewState>(["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED", "PENDING"])
 
 export type PageStart = { readonly hasPreviousPage: boolean; readonly startCursor: string | null }
@@ -255,22 +282,23 @@ const association = absentOr(oneOf<Association>(["OWNER", "MEMBER", "COLLABORATO
 
 export const review: Decoder<Review> = {
   decode: (value, where, refuse) => {
-    const raw = shape<{ readonly id: string; readonly author: Author; readonly authorAssociation: Association; readonly state: ReviewState; readonly body: string; readonly commit: { readonly oid: string } | null }>({
+    const raw = shape<{ readonly id: string; readonly author: Author | null; readonly authorAssociation: Association; readonly state: ReviewState; readonly submittedAt: string | null; readonly body: string; readonly commit: { readonly oid: string } | null }>({
       id: text,
-      author,
+      author: knownAuthor,
       authorAssociation: association,
       state: reviewState,
+      submittedAt: absentOr(text, null),
       body: text,
       commit: absentOr(shape<{ readonly oid: string }>({ oid: text }), null),
     }).decode(value, where, refuse)
-    return { id: raw.id, by: raw.author, association: raw.authorAssociation, state: raw.state, head: raw.commit?.oid ?? null, body: raw.body }
+    return { id: raw.id, by: raw.author, association: raw.authorAssociation, state: raw.state, submittedAt: raw.submittedAt, head: raw.commit?.oid ?? null, body: raw.body }
   },
 }
 
 export const dismissal: Decoder<Dismissal | null> = {
   decode: (value, where, refuse) => {
     const raw = shape<{ readonly actor: Author | null; readonly previousReviewState: ReviewState; readonly review: { readonly id: string } | null }>({
-      actor: { decode: (actor, at, no) => (actor === null || actor === undefined ? null : author.decode(actor, at, no)) },
+      actor: knownAuthor,
       previousReviewState: reviewState,
       review: absentOr(shape<{ readonly id: string }>({ id: text }), null),
     }).decode(value, where, refuse)
@@ -470,13 +498,14 @@ export const rawHead = shape<RawHead>(headFields)
 
 type Org = { readonly login: string | null }
 
-type Reviewer = { readonly login: string | null; readonly slug: string | null; readonly organization: Org | null }
+type Reviewer = { readonly __typename: string | null; readonly login: string | null; readonly slug: string | null; readonly organization: Org | null }
 
 type Asked = { readonly requestedReviewer: Reviewer | null }
 
 type Requests = { readonly nodes: readonly Asked[]; readonly pageInfo: { readonly hasNextPage: boolean } | null }
 
 const reviewer = shape<Reviewer>({
+  __typename: absentOr(text, null),
   login: absentOr(text, null),
   slug: absentOr(text, null),
   organization: absentOr(shape<Org>({ login: absentOr(text, null) }), null),
@@ -484,7 +513,8 @@ const reviewer = shape<Reviewer>({
 
 const askedName = (asked: Reviewer | null): string | null => {
   if (asked === null) return null
-  if (asked.login !== null) return asked.login
+  if (asked.login !== null && asked.login.trim() === "") return null
+  if (asked.login !== null) return asked.__typename === "Bot" ? `${asked.login}[bot]` : asked.login
   const org = asked.organization?.login ?? null
   return asked.slug === null || org === null ? null : `${org}/${asked.slug}`
 }
@@ -667,9 +697,10 @@ export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly pa
   return { ci: worst(latest.map(ciOfCheck)), passed, failed: namesIn(latest, "red"), checks: latest.map(seenOf) }
 }
 
-export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string | null, behindBase: number | null): PrFacts => {
+export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string | null, behindBase: number | null, mergeMethods: readonly MergeMethod[] | null): PrFacts => {
   const { ci, passed, failed, checks } = ciOf(raw.commits.rollup)
   const dismissals = raw.timelineItems?.nodes.filter((one): one is Dismissal => one !== null) ?? []
+  const requested = raw.reviewRequests.nodes.map((asked) => askedName(asked.requestedReviewer))
   return {
     id: raw.id,
     number: raw.number,
@@ -697,18 +728,16 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     queuePosition: raw.mergeQueueEntry?.position ?? null,
     autoMerge: raw.autoMergeRequest !== null,
     autoMergeMethod: methodOf(raw.autoMergeRequest),
+    mergeMethods,
     ci,
     passedChecks: passed,
     failedChecks: failed,
     checks,
-    requestedReviewers: raw.reviewRequests.nodes.flatMap((asked) => {
-      const name = askedName(asked.requestedReviewer)
-      return name === null ? [] : [name]
-    }),
+    requestedReviewers: requested.filter((name): name is string => name !== null),
     reviews: raw.reviews.nodes,
     dismissals,
     tend,
-    whole: tend !== null && isWhole(raw.reviews) && raw.timelineItems !== null && isWhole(raw.timelineItems) && raw.reviewRequests.pageInfo?.hasNextPage !== true,
+    whole: tend !== null && isWhole(raw.reviews) && raw.timelineItems !== null && isWhole(raw.timelineItems) && raw.reviewRequests.pageInfo?.hasNextPage !== true && !requested.includes(null),
     comments: raw.comments,
     threads: raw.reviewThreads,
   }
@@ -716,14 +745,19 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
 
 const keptAuthor = struct<Author>({ login: text, bot: flag })
 
-const keptReview = struct<Review>({
+const keptReviewWhole = struct<Review>({
   id: text,
-  by: keptAuthor,
+  by: nullable(keptAuthor),
   association: words<Association>(["OWNER", "MEMBER", "COLLABORATOR", "OTHER"]),
   state: reviewState,
+  submittedAt: nullable(text),
   head: nullable(text),
   body: text,
 })
+
+const keptReview: Decoder<Review> = {
+  decode: (value, where, refuse) => keptReviewWhole.decode(isRecord(value) ? { submittedAt: null, ...value } : value, where, refuse),
+}
 
 const severity = words<Severity>(["P1", "P2", "P3"])
 
@@ -762,6 +796,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   queuePosition: nullable(whole),
   autoMerge: flag,
   autoMergeMethod: nullable(words<MergeMethod>(MERGE_METHODS)),
+  mergeMethods: nullable(list(words<MergeMethod>(MERGE_METHODS))),
   ci: nullable(words<Ci>(["green", "red", "running"])),
   passedChecks: list(text),
   failedChecks: list(text),
@@ -775,7 +810,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   threads: list(keptThread),
 })
 
-const ADDED_SINCE_FIRST: Pick<PrFacts, "body" | "behindBase" | "decision" | "failedChecks" | "checks" | "autoMergeMethod" | "endedAt" | "mergedBy" | "mergeQueue"> = { body: "", behindBase: null, decision: null, failedChecks: [], checks: null, autoMergeMethod: null, endedAt: null, mergedBy: null, mergeQueue: false }
+const ADDED_SINCE_FIRST: Pick<PrFacts, "body" | "behindBase" | "decision" | "failedChecks" | "checks" | "autoMergeMethod" | "mergeMethods" | "endedAt" | "mergedBy" | "mergeQueue"> = { body: "", behindBase: null, decision: null, failedChecks: [], checks: null, autoMergeMethod: null, mergeMethods: null, endedAt: null, mergedBy: null, mergeQueue: false }
 
 export const keptFacts: Decoder<PrFacts> = {
   decode: (value, where, refuse) => keptWhole.decode(isRecord(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),

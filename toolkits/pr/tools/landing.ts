@@ -1,13 +1,10 @@
 import { defineTool, refused, text, type Tend } from "tend"
 
 import { BLOCK_FORMS } from "../blocks"
-import { autoMerge, blockBy, BOT_NUDGE, draft, keepBlocks, merge, MERGE_HOWS, proved, ready, resolveBot, unblock } from "../landing"
-import { askBot } from "../nudge"
+import { autoMerge, blockBy, BOT_NUDGE, draft, keepBlocks, merge, MERGE_WAYS, proved, ready, unblock } from "../landing"
+import { askBot, resolveBot } from "../nudge"
 import type { Refused } from "../reads"
-import { edgesFollowBlocks } from "../train"
 import { answered, PR, refOf } from "./answers"
-
-const edgeLeft = (left: Refused): Refused => ({ kind: "refused", refusing: "unreachable", why: `the block is removed, but the train's edge for it is still drawn: ${left.why}` })
 
 const nudgeOf = (tend: Tend): string | null => {
   const read = tend.setting(BOT_NUDGE, text)
@@ -15,6 +12,8 @@ const nudgeOf = (tend: Tend): string | null => {
 }
 
 const BY = { type: "string", description: `What blocks it: ${BLOCK_FORMS}.` } as const
+
+const HEAD = { type: "string", description: "The head commit this comment is for, as pr.view shows it. If GitHub shows another head, nothing is posted." } as const
 
 export const landingTools = {
   block: defineTool({
@@ -24,15 +23,10 @@ export const landingTools = {
     call: async (tend, input) => answered(await blockBy(tend, refOf(input), input.by)),
   }),
   unblock: defineTool({
-    says: "Remove one thing a pull request is blocked by, written as pr.view lists it. An action is removed by its doer or the person; a check by the person, or by itself when it passes; anything else by the person, whoever set it or the Tendy that started its setter.",
+    says: "Remove one thing a pull request waits for, written as pr.view lists it. An action is removed by its doer or the person; a check by the person, or by itself when it passes; anything else by the person, whoever set it or the Tendy that started its setter. One wait can stand for several hands at once: yours lifts only your reason, and while another stands the wait stays and stillWaits says whose. A reason the merge train draws comes off only with its arrow, by pr.trainUnedge. The person's removal lifts every reason and takes the arrow off too.",
     input: { ...PR, by: BY },
     onlyReads: false,
-    call: async (tend, input) => {
-      const ref = refOf(input)
-      const removed = await unblock(tend, ref, input.by)
-      const edges = await edgesFollowBlocks(tend, ref)
-      return answered(edges === null || removed.kind === "refused" ? removed : edgeLeft(edges))
-    },
+    call: async (tend, input) => answered(await unblock(tend, refOf(input), input.by)),
   }),
   proved: defineTool({
     says: "Record that a pull request's preview or testRecord block ended at its head as GitHub shows it now, with the link to the comment on that pull request that shows it; a new head blocks it again.",
@@ -47,8 +41,8 @@ export const landingTools = {
     call: async (tend, input) => answered(await keepBlocks(tend, refOf(input), { facts: input.facts ?? null, open: input.open ?? [] })),
   }),
   merge: defineTool({
-    says: "Merge a pull request at head, by squash, merge or rebase; refused when GitHub shows another head now. Only its tender (pr.tended), a listener of the Tendy that started its tender, or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head: a change request GitHub still shows or a review still asked of a named person holds it, the person's press included. An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on review-loop's ask. That consent waives nothing else. Nobody else can set adr, and nobody's word that the person agreed counts. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done. When GitHub answers no, the refusal is denied in GitHub's words.",
-    input: { ...PR, how: { type: "string", enum: MERGE_HOWS }, head: "string", adr: { type: "boolean", optional: true }, expectedTender: { type: "schema", schema: { type: ["string", "null"] }, optional: true, description: "The tender review-loop checked for ADR consent, or null if nobody tends it." } },
+    says: "Merge a pull request at head, by squash, merge or rebase, or queue where its base branch takes a merge queue; refused when GitHub shows another head now. Only its tender (pr.tended), a listener of the Tendy that started its tender, or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head: a change request GitHub still shows or a review still asked of a named person holds it, the person's press included. While it rides a merge train, only the person merges it. An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on review-loop's ask. That consent waives nothing else. Nobody else can set adr, and nobody's word that the person agreed counts. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done. When GitHub answers no, the refusal is denied in GitHub's words.",
+    input: { ...PR, how: { type: "string", enum: MERGE_WAYS }, head: "string", adr: { type: "boolean", optional: true }, expectedTender: { type: "schema", schema: { type: ["string", "null"] }, optional: true, description: "The tender review-loop checked for ADR consent, or null if nobody tends it." } },
     onlyReads: false,
     call: async (tend, input) => answered(await merge(tend, refOf(input), input.how, input.head, input.adr === true, input.expectedTender)),
   }),
@@ -59,7 +53,7 @@ export const landingTools = {
     call: async (tend, input) => answered(await ready(tend, refOf(input))),
   }),
   draft: defineTool({
-    says: `Put a pull request back to draft, out of the merge queue first. With blockedBy blank that is all. Otherwise it is blocked by what blockedBy says, written as ${BLOCK_FORMS}; any other words become an action for you, and it stays blocked until you mark it done with pr.unblock.`,
+    says: `Put a pull request back to draft, out of the merge queue first. With blockedBy blank that is all. Otherwise it waits for what blockedBy says, written as ${BLOCK_FORMS}; any other words become an action for you, and it waits until you mark it done with pr.unblock.`,
     input: { ...PR, blockedBy: "string" },
     onlyReads: false,
     call: async (tend, input) => answered(await draft(tend, refOf(input), input.blockedBy)),
@@ -72,17 +66,17 @@ export const landingTools = {
   }),
   askBot: defineTool({
     says: "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three asks a head, at least 15 minutes apart, counted from Tend's own record; only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why in one line, because each ask spends one of the three. After three asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
-    input: PR,
+    input: { ...PR, head: HEAD },
     onlyReads: false,
-    call: async (tend, input) => answered(await askBot(tend, refOf(input))),
+    call: async (tend, input) => answered(await askBot(tend, refOf(input), input.head)),
   }),
   resolveBot: defineTool({
     says: "Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head; asked again at the same head it posts nothing and says so.",
-    input: PR,
+    input: { ...PR, head: HEAD },
     onlyReads: false,
     call: async (tend, input) => {
       const nudge = nudgeOf(tend)
-      return nudge === null ? refused("invalid", `the value chosen for ${BOT_NUDGE} does not read as text; choose it again in settings`) : answered(await resolveBot(tend, refOf(input), nudge))
+      return nudge === null ? refused("invalid", `the value chosen for ${BOT_NUDGE} does not read as text; choose it again in settings`) : answered(await resolveBot(tend, refOf(input), input.head, nudge))
     },
   }),
 }

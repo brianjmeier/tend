@@ -24,6 +24,10 @@ const shelf = (keeps: Written): { readonly store: Store; readonly kept: Map<stri
     remove: async (key) => write(key, null),
     keys: async () => [...kept.keys()],
     update: async (key, change) => write(key, change(kept.get(key) ?? null)),
+    transact: async (change) => {
+      for (const [key, value] of change({ get: (key) => kept.get(key) ?? null, keys: () => [...kept.keys()] })) await write(key, value)
+      return { kind: "written" }
+    },
   }
   return { store, kept }
 }

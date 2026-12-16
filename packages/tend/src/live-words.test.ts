@@ -19,7 +19,7 @@ const offered: WordDetail = { provider: "Pantry", reference: "jar-1", title: "Ja
 const bench = (detail: (() => Promise<WordDetail | null>) | null) => {
   const fake = fakeWorld(FAKE_START)
   const host = new Proxy({} as Host, { get: (_, name) => { throw new Error(`Unexpected host call ${String(name)}`) } })
-  const store: Store = { get: async () => null, keys: async () => [], put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), update: async () => ({ kind: "written" }) }
+  const store: Store = { get: async () => null, keys: async () => [], put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
   const load = () => defineToolkit({
     id: "pantry", name: "Pantry", needs: "Needs nothing beside it.",
     words: { jar: { pattern: String.raw`jar-\d+`, read: async () => ({ chip, card }), ...(detail === null ? {} : { detail }) } },

@@ -1,4 +1,4 @@
-import { dismissalOf, dismissedByPerson, loginKey, sameLogin, tends, type Author, type PrFacts, type Review } from "../github/facts"
+import { dismissalOf, dismissedByPerson, identityKey, sameLogin, tends, type Author, type PrFacts, type Review } from "../github/facts"
 
 export const byAuthor = (facts: PrFacts, who: Author): boolean => sameLogin(who.login, facts.author.login)
 
@@ -6,19 +6,23 @@ export const byPerson = (facts: PrFacts, who: Author): boolean => !who.bot && !t
 
 const OPINIONS: readonly Review["state"][] = ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]
 
-export const latestOpinions = (facts: PrFacts): readonly Review[] => {
-  const latest = new Map<string, Review>()
-  facts.reviews.filter((review) => OPINIONS.includes(review.state)).forEach((review) => latest.set(loginKey(review.by.login), review))
+export type Voted = Review & { readonly by: Author }
+
+export const voted = (review: Review): review is Voted => review.by !== null
+
+export const latestOpinions = (facts: PrFacts): readonly Voted[] => {
+  const latest = new Map<string, Voted>()
+  facts.reviews.filter(voted).filter((review) => OPINIONS.includes(review.state)).forEach((review) => latest.set(identityKey(review.by), review))
   return [...latest.values()]
 }
 
-const approvals = (facts: PrFacts): readonly Review[] => latestOpinions(facts).filter((review) => review.state === "APPROVED" && byPerson(facts, review.by))
+const approvals = (facts: PrFacts): readonly Voted[] => latestOpinions(facts).filter((review) => review.state === "APPROVED" && byPerson(facts, review.by))
 
-export const approvedByPerson = (facts: PrFacts): readonly Review[] => approvals(facts).filter((review) => review.association !== "OTHER")
+export const approvedByPerson = (facts: PrFacts): readonly Voted[] => approvals(facts).filter((review) => review.association !== "OTHER")
 
-export const approvedFromOutside = (facts: PrFacts): readonly Review[] => approvals(facts).filter((review) => review.association === "OTHER")
+export const approvedFromOutside = (facts: PrFacts): readonly Voted[] => approvals(facts).filter((review) => review.association === "OTHER")
 
-export const mention = (who: Author): string => `@${who.login}`
+export const mention = (who: Author | null): string => (who === null ? "a reviewer GitHub does not name" : `@${who.login}`)
 
 type Approval = { readonly by: string; readonly head: string }
 
@@ -35,7 +39,7 @@ const dismissed = (facts: PrFacts, review: Review): readonly Dismissed[] => {
   return was === null ? [] : [{ review: review.id, of: mention(review.by), by: mention(dismissal.by), was }]
 }
 
-const madeStale = (facts: PrFacts, review: Review): boolean =>
+const madeStale = (facts: PrFacts, review: Voted): boolean =>
   byPerson(facts, review.by) && review.association !== "OTHER" && dismissalOf(facts, review.id)?.was === "APPROVED" && !dismissedByPerson(facts, review.id) && review.head !== facts.head
 
 export const opinions = (facts: PrFacts): Opinions => {

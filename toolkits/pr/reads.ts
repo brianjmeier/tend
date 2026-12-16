@@ -1,4 +1,4 @@
-import { decodeWith, flag, GITHUB, githubRepositoryOf, list, text, whole, type Decoder, type Json, type Tend } from "tend"
+import { decodeWith, flag, GITHUB, githubRepositoryOf, list, refusal, text, whole, type Decoder, type Json, type Outcome, type Tend } from "tend"
 
 import { client, faultWords, isGone, isSignInFault, type Client, type Fault, type Read } from "../github/client"
 import { absentOr, CHECKS, headCommit, shape, suiteJob, supersededCancellations, type HeadCommit, type PrFacts, type PullState } from "../github/facts"
@@ -7,6 +7,10 @@ import { allChecks, pull } from "../github/pulls"
 export type PrRef = { readonly owner: string; readonly repo: string; readonly number: number }
 
 export type Refused = { readonly kind: "refused"; readonly missingPull?: true; readonly refusing: "invalid" | "unreachable" | "gone" | "denied"; readonly why: string }
+
+export const SETTLED: Outcome = { kind: "settled" }
+
+export const failedOf = (refused: Pick<Refused, "refusing" | "why">): Outcome => ({ kind: "failed", refusal: refusal(refused.refusing, refused.why) })
 
 export type Found = { readonly kind: "found"; readonly facts: PrFacts } | Refused
 

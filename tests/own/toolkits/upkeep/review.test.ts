@@ -25,7 +25,7 @@ const reviewed = () => reviewedWith(ROLES)
 const readOnly = (facts: Json): Store => {
   const all = Object(facts) as Readonly<Record<string, Json>>
   const unwritten = async (): Promise<Written> => ({ kind: "closed" })
-  return { get: async (key) => all[key] ?? null, keys: async () => Object.keys(all), put: unwritten, remove: unwritten, update: unwritten }
+  return { get: async (key) => all[key] ?? null, keys: async () => Object.keys(all), put: unwritten, remove: unwritten, update: unwritten, transact: unwritten }
 }
 
 describe("upkeep.handIn", () => {

@@ -2,7 +2,7 @@ import { flag, isRecord, list, nullable, text, whole, type Decoder } from "tend"
 
 export type Author = { readonly login: string; readonly bot: boolean }
 
-export type Review = { readonly by: Author; readonly state: string; readonly head: string | null }
+export type Review = { readonly by: Author | null; readonly state: string; readonly head: string | null }
 
 export type Comment = { readonly id: string; readonly by: Author; readonly body: string }
 
@@ -57,7 +57,7 @@ export const facts = shape<Facts>({
   ci: nullable(text),
   failedChecks: list(text),
   requestedReviewers: list(text),
-  reviews: list(shape<Review>({ by: author, state: text, head: nullable(text) })),
+  reviews: list(shape<Review>({ by: nullable(author), state: text, head: nullable(text) })),
   comments: list(shape<Comment>({ id: text, by: author, body: text })),
 })
 
@@ -80,6 +80,8 @@ const same = (one: string, other: string): boolean => loginKey(one) === loginKey
 
 export const isBot = (author: Author): boolean => author.bot || author.login.toLowerCase().endsWith("[bot]")
 
+export const byTend = (by: Author | null, tend: string): boolean => by !== null && !isBot(by) && same(by.login, tend)
+
 const mentions = (body: string, login: string): boolean => body.toLowerCase().split(/[^a-z0-9@_[\]-]+/).includes(`@${loginKey(login)}`)
 
 export const asksOf = (one: Facts, owner: string, taken: readonly string[]): readonly string[] =>
@@ -87,16 +89,16 @@ export const asksOf = (one: Facts, owner: string, taken: readonly string[]): rea
 
 export const isOurs = (one: Facts, owner: string): boolean => one.state === "open" && !one.draft && !isBot(one.author) && !same(one.author.login, owner) && !one.labels.some((label) => label.toLowerCase() === "adr")
 
-export const roundAt = (one: Facts): number => one.reviews.filter((review) => one.tend !== null && same(review.by.login, one.tend) && review.state !== "PENDING" && review.head === one.head).length
+export const roundAt = (one: Facts): number => one.reviews.filter((review) => one.tend !== null && byTend(review.by, one.tend) && review.state !== "PENDING" && review.head === one.head).length
 
 export const intakeOf = (one: Facts, taken: readonly string[]): Intake => {
   const owner = one.tend
   if (owner === null || !isOurs(one, owner)) return OUT
-  const reviews = one.reviews.filter((review) => same(review.by.login, owner) && review.state !== "PENDING")
+  const reviews = one.reviews.filter((review) => byTend(review.by, owner) && review.state !== "PENDING")
   const round = roundAt(one)
   const standing = reviews.filter((review) => VERDICTS.includes(review.state)).at(-1)?.state === "CHANGES_REQUESTED"
   const asks = asksOf(one, owner, taken)
-  const asked = asks.length > 0 || one.requestedReviewers.some((login) => same(login, owner))
+  const asked = asks.length > 0 || one.requestedReviewers.some((login) => byTend({ login, bot: false }, owner))
   if (!asked && (round > 0 || (one.decision !== "REVIEW_REQUIRED" && !standing))) return OUT
   if (one.mergeable === "CONFLICTING") return { kind: "conflicts", base: one.baseRef }
   if (one.mergeable !== "MERGEABLE") return { kind: "unknown" }

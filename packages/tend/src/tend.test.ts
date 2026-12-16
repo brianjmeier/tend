@@ -58,7 +58,7 @@ describe("a Tend", () => {
 
 describe("a verb only a Tendy may ask", () => {
   const TENDY = TendyId.spelled("t-fern")
-  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
   const host = new Proxy({} as Host, {
     get: (_target, verb) => () => {
       throw new Error(`${String(verb)} reached the host`)
@@ -102,7 +102,7 @@ describe("a verb only a Tendy may ask", () => {
 describe("a give", () => {
   const TENDY = TendyId.spelled("t-quiet-heron")
   const ROLE = RoleId.spelled("builder")
-  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
   const asked: string[] = []
   const host = new Proxy({} as Host, {
     get: (_target, verb) => (_tend: Tend, _by: TendyId, path: string, label: string | null) => {
@@ -120,7 +120,7 @@ describe("a give", () => {
     expect(refusedOf(await opened(toolkitCaller(TENDY), { kind: "caller" }).give("/work/sheet.csv", null))).toBe(`denied: ${GIVEN_BY_A_TENDY}`)
     expect(asked).toEqual([])
     expect((await opened(tendy, { kind: "caller" }).give("/work/sheet.csv", "The numbers")).kind).toBe("done")
-    expect((await opened(tendy, { kind: "listener", listener }).give("/work/sheet.csv", "From the listener")).kind).toBe("done")
+    expect((await opened(tendy, { kind: "listener", listener, toolkit: null }).give("/work/sheet.csv", "From the listener")).kind).toBe("done")
     expect((await opened(tendy, { kind: "written", listener }).give("/work/sheet.csv", "From the written one")).kind).toBe("done")
     expect(asked).toEqual(["give /work/sheet.csv The numbers", "give /work/sheet.csv From the listener", "give /work/sheet.csv From the written one"])
   })
@@ -128,7 +128,7 @@ describe("a give", () => {
 
 describe("a command and a fetch", () => {
   const TENDY = TendyId.spelled("t-quiet-heron")
-  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
   const asked: string[] = []
   const host = new Proxy({} as Host, {
     get: (_target, verb) => (_tend: Tend, by: TendyId, what: string) => {
@@ -143,7 +143,7 @@ describe("a command and a fetch", () => {
 
   test("are a Tendy's, in its own call or its own listener, as a press of a card it drew is", async () => {
     asked.length = 0
-    const its: readonly MadeBy[] = [{ kind: "caller" }, { kind: "listener", listener }, { kind: "written", listener }]
+    const its: readonly MadeBy[] = [{ kind: "caller" }, { kind: "listener", listener, toolkit: null }, { kind: "written", listener }]
     const answers = await Promise.all(its.flatMap((madeBy) => [opened(tendy, madeBy).run("git log"), opened(tendy, madeBy).fetch("https://example.com/x")]))
     expect([answers.map((answer) => answer.kind), asked]).toEqual([
       ["done", "done", "done", "done", "done", "done"],
@@ -153,7 +153,7 @@ describe("a command and a fetch", () => {
 
   test("a blank line and an address that is not http or https are refused as invalid before the daemon", async () => {
     asked.length = 0
-    const tend = opened(tendy, { kind: "listener", listener })
+    const tend = opened(tendy, { kind: "listener", listener, toolkit: null })
     expect([await tend.run("  ").then(refusedOf), await tend.fetch("file:///etc/passwd").then(refusedOf), await tend.fetch("not a url").then(refusedOf), asked]).toEqual([
       `invalid: ${BLANK_COMMAND}`,
       `invalid: ${fetchAddressWords("file:///etc/passwd")}`,
@@ -165,7 +165,7 @@ describe("a command and a fetch", () => {
 
 describe("a landing", () => {
   const TENDY = TendyId.spelled("t-fern")
-  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
   const asked: string[] = []
   const host = new Proxy({} as Host, {
     get: (_target, verb) => () => {
@@ -178,7 +178,7 @@ describe("a landing", () => {
 
   test("is a Tendy's, in its own call or its own listener, and a press is the person's, whoever drew its card", async () => {
     const listener = ListenerId.spelled("watch")
-    const its: readonly MadeBy[] = [{ kind: "caller" }, { kind: "listener", listener }, { kind: "written", listener }]
+    const its: readonly MadeBy[] = [{ kind: "caller" }, { kind: "listener", listener, toolkit: null }, { kind: "written", listener }]
     const answers = await Promise.all(its.map((madeBy) => opened(madeBy).land()))
     const pressed: MadeBy = { kind: "pressed", pressed: { label: "Land", tool: "shelf.land", input: {}, region: RegionId.spelled("canvas"), drawnBy: { kind: "tendy", tendy: TENDY }, at: "2026-12-07T12:00:00.000Z" as never } }
     const press = await openTend({ host, caller: personCaller(TENDY), madeBy: pressed, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit: ToolkitId.spelled("shelf") }).tend.land()
@@ -188,7 +188,7 @@ describe("a landing", () => {
 
 describe("a Tendy's own listener", () => {
   const TENDY = TendyId.spelled("t-fern")
-  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
   const asked: string[] = []
   const host = new Proxy({} as Host, {
     get: (_target, verb) => () => {
@@ -206,14 +206,14 @@ describe("a Tendy's own listener", () => {
     Promise.all([tend.startForked("fixer", "Fix the shelf.", "inside", null), tend.chooseRepository("own", "https://example.com/o/shed.git")].map(async (answer) => refusedOf(await answer)))
 
   test("writes, erases and reads its own board as its Tendy", async () => {
-    expect(await board(opened({ kind: "listener", listener }))).toEqual(["done", "done", "done"])
+    expect(await board(opened({ kind: "listener", listener, toolkit: null }))).toEqual(["done", "done", "done"])
     expect(await board(opened({ kind: "written", listener }))).toEqual(["done", "done", "done"])
     expect(asked).toEqual(["describe", "erase", "described", "describe", "erase", "described"])
   })
 
   test("never forks its Tendy or chooses its Tendy's repository: those copy or change the Tendy itself, so stay its own call", async () => {
     asked.length = 0
-    expect(await ownOnly(opened({ kind: "listener", listener }))).toEqual([`denied: ${FORKED_BY_ITS_TENDY}`, `denied: ${REPOSITORY_BY_A_TENDY}`])
+    expect(await ownOnly(opened({ kind: "listener", listener, toolkit: null }))).toEqual([`denied: ${FORKED_BY_ITS_TENDY}`, `denied: ${REPOSITORY_BY_A_TENDY}`])
     expect(await ownOnly(opened({ kind: "written", listener }))).toEqual([`denied: ${FORKED_BY_ITS_TENDY}`, `denied: ${REPOSITORY_BY_A_TENDY}`])
     expect(asked).toEqual([])
   })
@@ -222,7 +222,7 @@ describe("a Tendy's own listener", () => {
 describe("a press acts as whoever drew its card", () => {
   const FERN = TendyId.spelled("t-fern")
   const MOSS = TendyId.spelled("t-moss")
-  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
   const asked: string[] = []
   const host = new Proxy({} as Host, {
     get: (_target, verb) => (...args: readonly unknown[]) => {
@@ -257,7 +257,7 @@ describe("troubles", () => {
   const ROLE = RoleId.spelled("builder")
   const TOOLKIT = ToolkitId.spelled("reports")
   const GROUP: ReportedGroup = { kind: "error", reason: "failed", subject: "reports.file crashed", words: "reports.file crashed: disk full", count: 2, firstSeen: "2026-01-05T09:00:00.000Z", lastSeen: "2026-01-05T09:01:00.000Z", giveUp: null }
-  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
   const host = new Proxy({} as Host, { get: () => () => [GROUP] })
   const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: ROLE, garden: TENDY }
   const opened = (caller: Caller, toolkit: ToolkitId | null): Tend => openTend({ host, caller, madeBy: { kind: "caller" }, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit }).tend
@@ -274,7 +274,7 @@ describe("the real tools of the MCP server a toolkit redefines", () => {
   const TENDY = TendyId.spelled("t-quiet-heron")
   const TOOLKIT = ToolkitId.spelled("kettle")
   const asked: unknown[] = []
-  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }) }
+  const store: Store = { get: async () => null, put: async () => ({ kind: "written" }), remove: async () => ({ kind: "written" }), keys: async () => [], update: async () => ({ kind: "written" }), transact: async () => ({ kind: "written" }) }
   const host = { proxied: async (_tend: Tend, toolkit: ToolkitId, tool: string, input: Json) => (asked.push([toolkit, tool, input]), done("mcpProxyResult", "rows")) } as unknown as Host
   const tendy: Caller = { kind: "tendy", who: { kind: "tendy", tendy: TENDY }, role: RoleId.spelled("builder"), garden: TENDY }
   const opened = (caller: Caller, toolkit: ToolkitId | null) => openTend({ host, caller, madeBy: { kind: "caller" }, machine: localMachine(), build: BuildId.spelled("test.1"), builtFrom: FROM_UNKNOWN, world: fakeWorld(0).world, folders: "/under/toolkits", store, toolkit })

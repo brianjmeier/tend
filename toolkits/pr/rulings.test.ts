@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
+import { decodeWith, refusal, type Json } from "tend"
 
 import { handFacts, HEAD, person, reviewed, threadOf } from "../github/fixtures"
 import type { PrFacts } from "../github/facts"
 import { gates } from "./gates"
 import { owes, unread } from "./owes"
-import { DEFAULT_RULINGS, SETTINGS, type Rulings } from "./rulings"
+import { DEFAULT_RULINGS, rulingsOf, SETTINGS, type Rulings } from "./rulings"
 
 const SCENES: readonly (readonly [string, PrFacts])[] = [
   [
@@ -81,5 +82,22 @@ describe("the rulings, as a set", () => {
       ["pr.adrLabel", "it decides which pull requests may land without you"],
       ["pr.readFirst", "it decides whether others' comments reach the Fixer before a reader weighs them"],
     ])
+  })
+})
+
+describe("the review bot the gates count", () => {
+  const reviewBotOf = (ask: string): string | null => {
+    const read = rulingsOf({
+      setting: (id, as) => {
+        const value: Json = id === "pr.botAsk" ? ask : (DEFAULT_RULINGS[id.slice("pr.".length) as keyof Rulings] ?? null)
+        const decoded = decodeWith(as, value)
+        return decoded.kind === "decoded" ? { kind: "value", value: decoded.value } : { kind: "refused", refusal: refusal("invalid", decoded.why) }
+      },
+    })
+    return read.kind === "rulings" ? read.rulings.reviewBot : "refused"
+  }
+
+  test("is the one bot pr.botAsk names with @, read once with the rulings, and none when it names no single bot", () => {
+    expect(["@coderabbitai review", "  @lint-owl[bot] review ", "", "please review", "@lint-owl @spell-cat review"].map(reviewBotOf)).toEqual(["coderabbitai", "lint-owl[bot]", null, null, null])
   })
 })
