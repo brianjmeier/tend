@@ -1042,27 +1042,35 @@ describe("the roster", () => {
     expect(activeAt).toBe(startedAt as string)
   })
 
-  test("a Tendy whose every rung is spent reads held with when it is free again, on its line and in the roster; an open ask still reads first, and a working Tendy reads working", async () => {
+  test("a Tendy whose every rung is spent reads held with when it is free again, on its line and in the roster; an open ask still reads first, and a working Tendy reads working; a hold, an ask or a turn each keep it from being reminded, and nothing does once all end", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     b.fake.processes.script("/bun", { kind: "runs" })
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     const until: Until = { kind: "at", at: "2026-01-05T21:00:00.000Z" }
     const before = b.roster.state(tendy)
+    const executes = [b.roster.executing(tendy)]
     b.holds.set(tendy, until)
     const held = [b.roster.state(tendy), b.roster.lines().find((one) => one.id === tendy)!.state, b.roster.roster().entries.find((one) => one.id === tendy)!.state]
+    executes.push(b.roster.executing(tendy))
     b.waits.set(tendy, { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
     const asked = b.roster.state(tendy).kind
+    b.holds.delete(tendy)
+    executes.push(b.roster.executing(tendy))
+    b.holds.set(tendy, until)
     b.waits.delete(tendy)
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
     await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [], pointed: [] }, [])
     await working(b.roster, tendy)
     const busy = b.roster.state(tendy).kind
+    executes.push(b.roster.executing(tendy))
     b.fake.processes.scriptArgs("/bun", [], ENDS)
     while (b.roster.state(tendy).kind === "working") await settle()
     b.holds.delete(tendy)
     const after = b.roster.state(tendy)
+    executes.push(b.roster.executing(tendy))
     await b.stop()
     expect([before, ...held, asked, busy, after]).toEqual([{ kind: "idle" }, { kind: "held", until }, { kind: "held", until }, { kind: "held", until }, "waitingOnYou", "working", { kind: "idle" }])
+    expect(executes).toEqual([false, true, true, true, false])
   })
 
   test("a question its program asks mid-turn makes the Tendy wait on the person while the turn runs, and it works again once the question is gone", async () => {
