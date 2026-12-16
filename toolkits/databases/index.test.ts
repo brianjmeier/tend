@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, isRecord, standingOf, standingWords, type Answer, type AskId, type Json, type Role, type Seen, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, factKey, isRecord, standingOf, standingWords, type Answer, type AskId, type Json, type Role, type Seen, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 import { fakeWorld } from "../../packages/world/src/fake"
 
@@ -199,8 +199,6 @@ const slotNeed = (answer: Answer) => {
   return { fact: SLOT_FACT, waitsFor: waits === null ? "its database to be built" : `a free database · ${waits.running} of ${waits.most} running` }
 }
 
-const slotKey = (tend: Tend): string => `seen/${idOf(tend)}`
-
 const SLOT = defineToolkit({
   id: "slot",
   name: "Slot",
@@ -213,28 +211,14 @@ const SLOT = defineToolkit({
       input: {},
       onlyReads: true,
       call: async (tend) => {
-        const kept = (await tend.store.get(slotKey(tend))) as { readonly seen: Seen; readonly waitsFor: string } | null
-        if (kept === null) return done("waits", [])
+        const held = await tend.call("databases.held", {})
+        if ((leaseOf(held) as { readonly kind?: string } | null)?.kind === "none") return done("waits", [])
         const now = tend.world.clock.now()
-        return done("waits", [...standingWords(standingOf([{ fact: SLOT_FACT, waitsFor: kept.waitsFor }], new Map([[JSON.stringify([SLOT_FACT.source, SLOT_FACT.key, SLOT_FACT.generation]), kept.seen]]), now, 10 * MINUTE), now)])
+        return done("waits", [...standingWords(standingOf([slotNeed(held)], new Map([[factKey(SLOT_FACT), slotSeen(held, now)]]), now, 10 * MINUTE), now)])
       },
     },
   },
-  listens: [
-    {
-      id: "observe",
-      every: BUILD_LOOK_MS,
-      when: async (tend) => {
-        const held = await tend.call("databases.held", {})
-        const lease = leaseOf(held) as { readonly kind?: string } | null
-        return lease?.kind === "none" ? null : held
-      },
-      then: async (tend, held: Answer) => {
-        const kept = await tend.store.put(slotKey(tend), { seen: slotSeen(held, tend.world.clock.now()), waitsFor: slotNeed(held).waitsFor } as unknown as Json)
-        return kept.kind === "written" ? { kind: "settled" } : { kind: "failed", refusal: { kind: { kind: "unreachable" }, why: "not kept" } }
-      },
-    },
-  ],
+  listens: [],
   words: {},
   publishes: {},
   base: false,
@@ -1010,7 +994,7 @@ describe("the build", () => {
     expect(await read(g, `${workdirOf(ids[2]!)}/supabase/config.toml`)).toContain("port = 35022")
   })
 
-  test("a wait on a free database is one more standing fact: it reads the lease as it is, frees once the slot is built, names a failed build, and changes no letter, ask or order the databases toolkit sends", async () => {
+  test("a wait on a free database is one more standing fact: it reads the lease where the databases toolkit keeps it, with no copy of its own, frees once the slot is built, names a failed build, and changes no letter, ask or order the databases toolkit sends", async () => {
     const run = async (watched: boolean, failing: boolean) => {
       const g = garden({ toolkits: [databases, board, PR_BOARD, ...(watched ? [SLOT] : [])], roles: [roleWith("builder", [...CALLS, "slot.waits"])] })
       scriptUp(g)
