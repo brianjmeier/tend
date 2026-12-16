@@ -607,7 +607,7 @@ describe("a program's own call", () => {
       ["Grep", { kind: "program", does: "search", title: "Grep", gist: "TODO", served: null }],
       ["WebFetch", { kind: "program", does: "web", title: "WebFetch", gist: "https://example.com", served: null }],
       ["Skill", { kind: "program", does: "skill", title: "Skill", gist: "tdd", served: null }],
-      ["mcp__linear__get_issue", { kind: "program", does: "mcp", title: "linear · get_issue", gist: "ABC-1", served: null }],
+      ["mcp__linear__get_issue", { kind: "program", does: "mcp", title: "linear · get_issue", gist: "ABC-1", served: { server: "linear", tool: "get_issue" } }],
       ["Teapot", { kind: "program", does: "other", title: "Teapot", gist: "", served: null }],
     ] as const
     expect(kinds.map(([tool, called]) => headingOf(ran(tool, called, { any: "thing" })))).toEqual([
@@ -624,8 +624,8 @@ describe("a program's own call", () => {
 
   test("an MCP call from Claude Code or pi heads with its server, then its tool and the first words it was given, and a row written before servers were named keeps its name", () => {
     expect([
-      headingOf(ran("mcp__github__get_issue", { kind: "program", does: "mcp", title: "github · get_issue", gist: "acme/web · 42", served: null }, { repo: "acme/web", number: "42" })),
-      headingOf(ran("mcp__slack__send_message", { kind: "program", does: "mcp", title: "slack · send_message", gist: "C123 · hello", served: null }, { channel: "C123", text: "hello" })),
+      headingOf(ran("mcp__github__get_issue", { kind: "program", does: "mcp", title: "github · get_issue", gist: "acme/web · 42", served: { server: "github", tool: "get_issue" } }, { repo: "acme/web", number: "42" })),
+      headingOf(ran("mcp__slack__send_message", { kind: "program", does: "mcp", title: "slack · send_message", gist: "C123 · hello", served: { server: "slack", tool: "send_message" } }, { channel: "C123", text: "hello" })),
       headingOf(ran("mcp__codemode__run", { kind: "program", does: "mcp", title: "mcp__codemode__run", gist: "return 1", served: null }, { code: "return 1" })),
       headingOf(ran("mcp__tend_00112233445566ff__shelf_put", { kind: "program", does: "mcp", title: "mcp__tend_00112233445566ff__shelf_put", gist: "", served: null }, {})),
     ]).toEqual([
@@ -646,10 +646,6 @@ describe("a program's own call", () => {
       { glyph: "package", words: "Skilldiagnosedone", gist: "diagnose" },
       { glyph: "package", words: "Skillreviewdone", gist: "review" },
     ])
-  })
-
-  test("a call Tend routed to an outside server heads with that server, then the tool", () => {
-    expect(headingOf(ran("github · get_issue", { kind: "tend" }, {}))).toEqual({ glyph: "wrench", words: "githubget_issuedone", gist: "get_issue" })
   })
 
   test("a program leads with its first two calls and counts the rest, and one that has made no call yet is named Codemode", () => {
@@ -719,7 +715,7 @@ describe("what a program's own call opens to", () => {
 
   test("any other call, or one with nothing to go by, keeps its arguments and result", () => {
     expect([
-      opened("mcp__linear__get_issue", { kind: "program", does: "mcp", title: "linear · get_issue", gist: "ABC-1", served: null }, { id: "ABC-1" }, "open").labels,
+      opened("mcp__linear__get_issue", { kind: "program", does: "mcp", title: "linear · get_issue", gist: "ABC-1", served: { server: "linear", tool: "get_issue" } }, { id: "ABC-1" }, "open").labels,
       opened("Bash", { kind: "program", does: "shell", title: "Bash", gist: "", served: null }, { cmd: 1 }, "ok").labels,
       opened("write", { kind: "program", does: "write", title: "write", gist: "notes.md", served: null }, { path: "notes.md" }, "ok").labels,
     ]).toEqual([

@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import { accountNamed, type RunsOn, type SwitchWhy, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { accountNamed, SWITCH_SAID, type RunsOn, type SwitchWhy, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 import { ProgramMark } from "../kit/program-mark"
@@ -9,24 +9,6 @@ import type { ProgramOf } from "./rows"
 import { instantWords, useSeen, type Seen } from "./turn-time"
 
 type Switched = Extract<TranscriptRow, { readonly kind: "switched" }>
-
-type Sides = { readonly from: string; readonly to: string; readonly back: string; readonly until: string }
-
-const MOVED = "so this conversation moved to"
-
-const WHY: Readonly<Record<SwitchWhy, (sides: Sides) => string>> = {
-  spent: ({ from, to, until }) => `${from}'s usage is used up${until}, ${MOVED} ${to}.`,
-  "spend-limit": ({ from, to, until }) => `${from}'s spend limit is used up${until}, ${MOVED} ${to}.`,
-  "rate-limited": ({ from, to, until }) => `${from} is rate limited${until}, ${MOVED} ${to}.`,
-  overloaded: ({ from, to }) => `${from} is overloaded, ${MOVED} ${to}.`,
-  "server-error": ({ from, to }) => `${from} answered with a server error, ${MOVED} ${to}.`,
-  "signed-out": ({ from, to }) => `${from} is signed out, ${MOVED} ${to}.`,
-  "content-refused": ({ from, to }) => `${from} refused the request, ${MOVED} ${to}.`,
-  warned: ({ from, to, until }) => `${from} is nearly out of usage${until}, ${MOVED} ${to}.`,
-  returned: ({ to }) => `The refusal is behind it, so this conversation is back on ${to}.`,
-  freed: ({ back, to }) => `${back} is free again, so this conversation is back on ${to}.`,
-  pinned: ({ to }) => `Its pin changed, ${MOVED} ${to}.`,
-}
 
 const OWN_SPEAKERS: readonly SwitchWhy[] = ["overloaded", "server-error", "content-refused"]
 
@@ -42,7 +24,7 @@ const whereTo = (row: Switched, programOf: ProgramOf): string => {
 export const movedWords = (row: Switched, programOf: ProgramOf, seen: Seen): string => {
   if (row.why === null) return row.caveats.join(" ")
   const speaker = OWN_SPEAKERS.includes(row.why) ? null : accountOn(row.from)
-  return WHY[row.why]({
+  return SWITCH_SAID[row.why]({
     from: speaker ?? programShown(row.from, programOf),
     to: whereTo(row, programOf),
     back: accountOn(row.to) ?? programShown(row.to, programOf),

@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, type SyntheticEvent } from "react"
 
-import { isRecord, type Called, type InnerCall, type ProgramKind, type ToolInput, type Took } from "../../../../packages/protocol/src/index"
+import { isRecord, TEND_SERVER, type Called, type InnerCall, type ProgramKind, type ServedTool, type ToolInput, type Took } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING } from "../kit/primitives"
 
@@ -103,7 +103,7 @@ export const toolBody = (called: Called, input: ToolInput): ToolBody => {
   return HEADINGS[called.does].body(called.gist, input) ?? RAW
 }
 
-export type ToolHead = { readonly icon: IconName; readonly verb: string; readonly gist: string }
+type ToolHead = { readonly icon: IconName; readonly verb: string; readonly gist: string }
 
 const callWords = (call: InnerCall): string => (call.times === 1 ? call.tool : `${call.tool} ×${call.times}`)
 
@@ -126,23 +126,15 @@ export const msWords = (ms: number): string => {
 
 export const tookWords = (took: Took): string | null => (took.kind === "running" ? null : msWords(took.ms))
 
-const SERVED = " · "
-
-const TEND_SERVER = "Tend"
-
 const CODEMODE = "Codemode"
 
-const servedHead = (title: string, given: string): ToolHead => {
-  const at = title.indexOf(SERVED)
-  if (at < 0) return { icon: "wrench", verb: title, gist: given }
-  return { icon: "wrench", verb: title.slice(0, at), gist: [title.slice(at + SERVED.length), given].filter((part) => part !== "").join(" ") }
-}
+const servedHead = (served: ServedTool, given: string): ToolHead => ({ icon: "wrench", verb: served.server, gist: [served.tool, given].filter((part) => part !== "").join(" ") })
 
 export const toolHead = (tool: string, called: Called): ToolHead => {
   if (called.kind === "code") return called.calls.length === 0 ? { icon: "program", verb: CODEMODE, gist: "" } : { icon: "program", verb: "", gist: innerWords(called.calls) }
-  if (called.kind === "tend") return tool.includes(SERVED) ? servedHead(tool, "") : { icon: "wrench", verb: TEND_SERVER, gist: tool }
+  if (called.kind === "tend") return { icon: "wrench", verb: TEND_SERVER, gist: tool }
   if (called.kind !== "program") return { icon: "wrench", verb: tool, gist: "" }
-  if (called.does === "mcp") return servedHead(called.title, called.gist)
+  if (called.does === "mcp") return called.served === null ? { icon: "wrench", verb: called.title, gist: called.gist } : servedHead(called.served, called.gist)
   const heading = HEADINGS[called.does]
   return { icon: heading.icon, verb: heading.verb.kind === "said" ? heading.verb.words : called.title, gist: called.gist }
 }
