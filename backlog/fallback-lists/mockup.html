@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fallbacks as two lists: mockup</title>
+<style>
+  :root { --paper:#e9eee3; --surface:#fbfcf8; --ink:#16221b; --muted:#4a5950; --faint:#58665d; --line:#d2dbc9; --line-strong:#b4c2a9; --accent:#35591d; --wash:#e0ebd3; --red:#a64743; --red-wash:#f6e8e6; --selected:#d6dfcb; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:13.5px/1.4 -apple-system,"Segoe UI",system-ui,sans-serif; padding:24px; width:980px; }
+  h1 { font-size:13px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); margin:0 0 4px; }
+  .lede { color:var(--muted); font-size:12px; margin:0 0 14px; max-width:720px; }
+  .item { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:14px; }
+  .head { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .name { font-weight:600; border:1px solid var(--line); border-radius:6px; padding:3px 8px; width:170px; }
+  .applies { display:flex; gap:6px; align-items:center; color:var(--muted); font-size:12px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .seg span { padding:3px 9px; font-size:12px; }
+  .seg .on { background:var(--selected); color:var(--ink); }
+  .chip { border:1px solid var(--line); border-radius:999px; padding:2px 8px; font-size:12px; }
+  .chip.on { background:var(--selected); }
+  .spacer { flex:1; }
+  .icon { color:var(--faint); font-size:13px; }
+  .cols { display:grid; grid-template-columns: 1.35fr 1fr; gap:14px; }
+  .col h2 { font-size:12px; font-weight:600; color:var(--muted); margin:0 0 6px; }
+  .row { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:8px; padding:7px 9px; margin-bottom:6px; background:#fff; }
+  .num { width:16px; color:var(--faint); font-size:12px; text-align:right; }
+  .grip { color:var(--line-strong); letter-spacing:-2px; }
+  .mark { width:16px; height:16px; border-radius:4px; display:inline-flex; align-items:center; justify-content:center; font-size:9px; font-weight:700; color:#fff; }
+  .cc { background:#c96f45; } .cx { background:#222; } .pi { background:#5a6fd0; }
+  .who { min-width:0; flex:1; }
+  .who b { font-weight:500; }
+  .who .sub { display:block; color:var(--muted); font-size:12px; }
+  .runs { color:var(--ink); font-size:12px; }
+  .held { color:var(--red); font-size:12px; }
+  .add { color:var(--accent); font-size:12.5px; padding:4px 2px; }
+  .rule { color:var(--muted); font-size:12px; margin:6px 0 0; }
+  .switches { display:flex; gap:18px; margin-top:12px; padding-top:10px; border-top:1px solid var(--line); font-size:12.5px; }
+  .box { display:inline-block; width:14px; height:14px; border:1.5px solid var(--line-strong); border-radius:3px; vertical-align:-2px; margin-right:6px; text-align:center; font-size:11px; line-height:11px; }
+  .box.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .note { background:var(--wash); border-radius:6px; padding:6px 9px; font-size:12px; color:var(--ink); margin-top:10px; }
+  .collapsed .row { margin:0; }
+  .callout { font-size:11px; color:var(--accent); font-weight:600; }
+</style>
+</head>
+<body>
+  <h1>Settings › Fallbacks</h1>
+  <p class="lede">Option A. Each item is two ordered lists. A Tendy starts on the first account and wants the first model. A limit or an error moves it to the next free account; a security block moves it one model down for the rest of its conversation. No canvas, no lines, no conditions to tick.</p>
+
+  <div class="item">
+    <div class="head">
+      <span class="name">main</span>
+      <span class="applies">Applies to <span class="seg"><span class="on">Everything</span><span>Roles</span><span>Gardens</span></span></span>
+      <span class="spacer"></span><span class="icon">🗑</span>
+    </div>
+    <div class="cols">
+      <div class="col">
+        <h2>Accounts, tried in order</h2>
+        <div class="row"><span class="num">1</span><span class="grip">⋮⋮</span><span class="mark cc">C</span><span class="who"><b>Claude Code</b> · team<span class="sub held">5h limit, free again at 14:10</span></span><span class="runs">Runs Opus 5.5 · high</span><span class="icon">✕</span></div>
+        <div class="row"><span class="num">2</span><span class="grip">⋮⋮</span><span class="mark cc">C</span><span class="who"><b>Claude Code</b> · personal<span class="sub">Free</span></span><span class="runs">Runs Opus 5.5 · high</span><span class="icon">✕</span></div>
+        <div class="row"><span class="num">3</span><span class="grip">⋮⋮</span><span class="mark cx">X</span><span class="who"><b>Codex</b> · own sign-in<span class="sub">Free</span></span><span class="runs">Runs GPT-6 · default</span><span class="icon">✕</span></div>
+        <div class="add">+ Add an account</div>
+        <p class="rule">A limit, a 429, an overload, a server error or a sign-out moves a Tendy to the next free account.</p>
+      </div>
+      <div class="col">
+        <h2>Models, wanted in order</h2>
+        <div class="row"><span class="num">1</span><span class="grip">⋮⋮</span><span class="who"><b>Opus 5.5</b> · high<span class="sub">Claude Code</span></span><span class="icon">✕</span></div>
+        <div class="row"><span class="num">2</span><span class="grip">⋮⋮</span><span class="who"><b>Sonnet 5.5</b> · default effort<span class="sub">Claude Code</span></span><span class="icon">✕</span></div>
+        <div class="row"><span class="num">3</span><span class="grip">⋮⋮</span><span class="who"><b>GPT-6</b> · default effort<span class="sub">Codex</span></span><span class="icon">✕</span></div>
+        <div class="add">+ Add a model</div>
+        <p class="rule">Each account runs the first model here its program lists. A security block moves one model down, for the rest of the conversation.</p>
+      </div>
+    </div>
+    <div class="switches">
+      <span><span class="box on">✓</span>Come back to an earlier account once it is free again</span>
+      <span><span class="box"></span>Move on when nearly at a limit</span>
+    </div>
+  </div>
+
+  <div class="item collapsed">
+    <div class="head">
+      <span class="name">review</span>
+      <span class="applies">Applies to <span class="seg"><span>Everything</span><span class="on">Roles</span><span>Gardens</span></span> <span class="chip on">Reviewer</span><span class="chip on">Fixer</span><span class="chip">Builder</span></span>
+      <span class="spacer"></span><span class="icon">🗑</span>
+    </div>
+    <div class="cols">
+      <div class="col">
+        <h2>Accounts, tried in order</h2>
+        <div class="row"><span class="num">1</span><span class="grip">⋮⋮</span><span class="mark cc">C</span><span class="who"><b>Claude Code</b> · shared bots<span class="sub">Free</span></span><span class="runs">Runs Opus 5.5 · high</span><span class="icon">✕</span></div>
+        <div class="add">+ Add an account</div>
+      </div>
+      <div class="col">
+        <h2>Models, wanted in order</h2>
+        <div class="row"><span class="num">—</span><span class="who" style="color:var(--muted)">None listed: the models of <b>main</b> apply</span></div>
+        <div class="add">+ Add a model</div>
+      </div>
+    </div>
+    <div class="note">Read from the Accounts map review, which moved from team to personal only on “5h limit reached”: on the lists every limit or error moves to the next free account.</div>
+  </div>
+</body>
+</html>
