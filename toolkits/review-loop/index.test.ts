@@ -1962,6 +1962,35 @@ describe("the plan says what waits on what", () => {
     expect([second !== first, g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief).filter((brief) => brief.includes("jars")), loop.asked("waits-on-closed-jars"), shelves]).toEqual([true, ["Put the jars on the shelf."], [], ["landed"]] as never)
   })
 
+  test("a ticket waiting on two whose first ends before a pull request is asked about; started again, the ask closes and the ticket reads waiting again, and it starts once both land", async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, shows, found, asked, flow, stepOf } = loop
+    const shelf = await start("shelf", "Build the shelf.")
+    const desk = await start("desk", "Build the desk.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf", "desk"] }))
+    await g.leave(shelf, { kind: "person" })
+    await look()
+    const standing = (): number => {
+      const open = lead.openAsks()
+      return open.kind === "asks" ? open.asks.filter((one) => one.key === "waits-on-closed-jars").length : -1
+    }
+    const dropped = [standing(), stepOf(await flow(), "jars")]
+    const again = await start("shelf", "Build the shelf.")
+    await look()
+    const recovered = [standing(), asked("waits-on-closed-jars").length, stepOf(await flow(), "jars")]
+    const landing = [desk, again].sort()
+    for (const built of landing) {
+      doneOf(await loop.handIn(built, `Build ${built}`))
+      await g.leave(built, { kind: "person" })
+    }
+    landing.forEach(found)
+    await look()
+    landing.forEach((built) => shows(built, { state: "MERGED" }))
+    await look()
+    await look()
+    expect([dropped, recovered, g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief).filter((brief) => brief.includes("jars")), standing(), asked("waits-on-closed-jars").length]).toEqual([[1, "waits on you"], [0, 1, "waiting"], ["Put the jars on the shelf."], 0, 1] as never)
+  })
+
   test("a ticket waited on whose Builder stops before a pull request raises one ask saying so, and the ticket waiting starts nothing", async () => {
     const loop = loopGarden()
     const { g, lead, start, look, asked } = loop

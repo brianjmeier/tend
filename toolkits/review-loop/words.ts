@@ -183,6 +183,8 @@ export const droppedWhy = (key: string): string => `${key} was dropped, so it wa
 
 export const startedWhy = (key: string): string => `${key} was started, so it waits no more`
 
+export const resumedWhy = (key: string): string => `what ${key} waits on is under way again, so ${key} waits for it as before`
+
 export const otherBriefWords = (key: string): string => `${key} waits already with another brief, so this one is not kept: give it another key`
 
 export const notBelowWords = (tendy: string): string => `${tendy} is not a Tendy one level down in your garden, so its work is not put in: name one you started`
