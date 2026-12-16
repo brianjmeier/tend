@@ -119,7 +119,7 @@ const said = (row: TurnRow): unknown => {
   return row
 }
 
-const ranOn = (route: Route) => ({ program: route.program, credential: route.credential, model: route.model, effort: route.effort })
+const ranOn = (route: Route) => ({ program: route.program, credential: route.credential, model: route.model, modelShown: route.model, effort: route.effort })
 
 const routes = (program: FakeProgram): readonly Route[] => program.launches().map((plan) => plan.route)
 
@@ -436,7 +436,7 @@ describe("a pin takes effect at once", () => {
   })
 })
 
-const warning: Step = { kind: "tell", event: { kind: "limit-warning", window: WindowName.spelled("five_hour"), utilization: 0.9 } }
+const warning: Step = { kind: "tell", event: { kind: "limit-warning", window: WindowName.spelled("five_hour"), utilization: 0.9, resets: null } }
 
 describe("a warning near a limit", () => {
   const handingOff = (rungs: readonly Route[]): Ladder => ({ ...ladder("main", rungs, [BUILDER]), onWarning: "handOff" })

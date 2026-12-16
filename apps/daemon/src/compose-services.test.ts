@@ -1893,7 +1893,7 @@ export default defineToolkit({
     const onDevbox = runsOnOf(await factsCall(pair, farToken, "facts.runsOn"))
     const onLocal = runsOnOf((await rpc(pair.home, "tools.call", lastToken(pair.home), { call: "facts.runsOn", input: {} })).body as Json)
     await pair.stop()
-    expect([onDevbox.get(far), onDevbox.get(near), onLocal.get(near), onLocal.get(far), onLocal.get(root)]).toEqual([{ program: "stand-in-devbox", credential: { kind: "own" }, model: null, effort: null }, null, { program: "stand-in", credential: { kind: "own" }, model: null, effort: null }, null, null])
+    expect([onDevbox.get(far), onDevbox.get(near), onLocal.get(near), onLocal.get(far), onLocal.get(root)]).toEqual([{ program: "stand-in-devbox", credential: { kind: "own" }, model: null, modelShown: null, effort: null }, null, { program: "stand-in", credential: { kind: "own" }, model: null, modelShown: null, effort: null }, null, null])
   })
 
   test("with Home's daemon gone, tend.onMachine on local from devbox is refused in the link's words naming the machine you sit at without tools.run", async () => {

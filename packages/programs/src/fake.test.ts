@@ -504,8 +504,8 @@ describe("the fake program's turns", () => {
     const w = fakeWorld(FAKE_START)
     const program = fake(w, BLOCKING)
     const told = [
-      { kind: "facts", facts: [{ id: "context", label: "context", value: "4%" }] },
-      { kind: "limit-warning", window: WindowName.spelled("seven_day"), utilization: 0.82 },
+      { kind: "facts", facts: [{ id: "context", label: "context", value: "4%", gauge: null }] },
+      { kind: "limit-warning", window: WindowName.spelled("seven_day"), utilization: 0.82, resets: null },
       { kind: "compacting" },
       { kind: "context-reset", summary: "We put the jam away." },
     ] as const

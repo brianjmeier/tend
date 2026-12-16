@@ -226,7 +226,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a Tendy's hosting names the route it runs on, null when it never launched; a route's model is null when the program chooses its own", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, programs: [{ name: "claude-code", kind: "claude-code", shown: "Claude Code" }], facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], continues: false }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], steps: [], worktree: false, programs: [{ name: "claude-code", kind: "claude-code", shown: "Claude Code" }], facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], continues: false }
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: { program: "claude-code", model: "opus", effort: "high" } }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: { program: "claude-code", model: null, effort: null } }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: null, programs: [] }))).toBe(true)
@@ -239,9 +239,30 @@ describe("the procedures the acceptance run drives", () => {
       const read = decodeWith(runsOn, value)
       return read.kind === "decoded" ? read.value : read.kind
     }
-    expect(runsOnOf({ program: "claude-code", credential: { kind: "home", name: "seat one" }, model: "opus", effort: "high" })).toEqual({ program: "claude-code", credential: { kind: "home", name: "seat one" }, model: "opus", effort: "high" })
-    expect(runsOnOf({ program: "claude-code", credential: { kind: "own" }, model: null, effort: null })).toEqual({ program: "claude-code", credential: { kind: "own" }, model: null, effort: null })
-    expect(runsOnOf({ program: "claude-code", model: "opus", effort: "high" })).toEqual({ program: "claude-code", credential: null, model: "opus", effort: "high" })
+    expect(runsOnOf({ program: "claude-code", credential: { kind: "home", name: "seat one" }, model: "opus", modelShown: "Opus 5.5", effort: "high" })).toEqual({ program: "claude-code", credential: { kind: "home", name: "seat one" }, model: "opus", modelShown: "Opus 5.5", effort: "high" })
+    expect(runsOnOf({ program: "claude-code", credential: { kind: "own" }, model: null, modelShown: null, effort: null })).toEqual({ program: "claude-code", credential: { kind: "own" }, model: null, modelShown: null, effort: null })
+    expect(runsOnOf({ program: "claude-code", model: "opus", effort: "high" })).toEqual({ program: "claude-code", credential: null, model: "opus", modelShown: "opus", effort: "high" })
+  })
+
+  test("the route a Tendy runs on names its model as people read it; one from a build before that named none reads as the model's short name", () => {
+    const runsOnOf = (value: unknown): unknown => {
+      const read = decodeWith(runsOn, value)
+      return read.kind === "decoded" ? read.value : read.kind
+    }
+    const before = { program: "pi", credential: { kind: "own" }, effort: null }
+    expect([runsOnOf({ ...before, model: "anthropic/claude-opus-5-5-20261101" }), runsOnOf({ ...before, model: null }), runsOnOf({ ...before, model: "opus", modelShown: 5 })]).toEqual([
+      { ...before, model: "anthropic/claude-opus-5-5-20261101", modelShown: "claude-opus-5-5" },
+      { ...before, model: null, modelShown: null },
+      "refused",
+    ])
+  })
+
+  test("a Tendy's hosting lists its fallback steps in order, each with its program's kind, account, model as people read it, and whether it runs now, is spent until a time, is free or runs elsewhere", () => {
+    const hosting = PROCEDURES["tendies.hosting"].answer
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], continues: false }
+    const step = { program: "pi", kind: "pi", credential: { kind: "home", name: "work" }, model: "sonnet", modelShown: "Sonnet", effort: "high", state: "spent", frees: "2026-10-30T11:20:00.000Z" }
+    const read = (steps: unknown): boolean => decodes(decodeWith(hosting, { ...facts, steps }))
+    expect([read([step, { ...step, state: "now", frees: null }, { ...step, state: "free", frees: null }, { ...step, state: "elsewhere", model: null, modelShown: null, effort: null, frees: null }]), read([{ ...step, state: "next" }]), read([{ ...step, kind: undefined }]), read(undefined)]).toEqual([true, false, false, false])
   })
 
   test("what may be picked carries each map's cards in order; one from a build before that sent none reads as no cards told, and one from a build before bans as none banned", () => {
@@ -257,7 +278,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a Tendy's hosting lists the garden's programs, each by its name and its kind, and is refused without them", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], continues: false }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], steps: [], worktree: false, runsOn: null, facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], continues: false }
     expect(decodes(decodeWith(hosting, { ...facts, programs: [{ name: "claude", kind: "claude-code", shown: "Claude Code" }, { name: "work-pi", kind: "pi", shown: "Pi" }] }))).toBe(true)
     expect(decodes(decodeWith(hosting, facts))).toBe(false)
     expect(decodes(decodeWith(hosting, { ...facts, programs: [{ name: "claude" }] }))).toBe(false)
@@ -266,7 +287,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a Tendy's hosting says whether its program steers and compacts, and the commands it lists, each named with its description or none", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, widgets: [], continues: false }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], steps: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, widgets: [], continues: false }
     const can = { steer: true, compact: false }
     expect(decodes(decodeWith(hosting, { ...facts, can, commands: [{ name: "reload", description: "Reload the extensions", kind: "command" }, { name: "review", description: null, kind: "unsaid" }] }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, can, commands: [{ name: "review", description: null }] }))).toBe(false)
@@ -277,14 +298,14 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a program's command says whether it is a skill Tend gave it, a skill of its own, another command, or the program does not say", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, can: { steer: true, compact: true }, widgets: [], continues: false }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], steps: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, can: { steer: true, compact: true }, widgets: [], continues: false }
     const said = (kind: string) => decodes(decodeWith(hosting, { ...facts, commands: [{ name: "skill:gardening", description: null, kind }] }))
     expect(["tendSkill", "ownSkill", "command", "unsaid", "skill"].map(said)).toEqual([true, true, true, true, false])
   })
 
   test("a Tendy's hosting carries its program's widgets, each above or below the box with its lines, and whether a turn of it was interrupted", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, can: { steer: true, compact: true }, commands: [] }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], steps: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, can: { steer: true, compact: true }, commands: [] }
     const plan = { key: "plan", placement: "above", lines: ["Plan (2 steps)", "✓ read", "○ build"] }
     expect(decodes(decodeWith(hosting, { ...facts, widgets: [plan, { key: "clock", placement: "below", lines: [] }], continues: true }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, widgets: [{ ...plan, placement: "aboveEditor" }], continues: false }))).toBe(false)
@@ -302,7 +323,7 @@ describe("the procedures the acceptance run drives", () => {
   })
 
   test("nothing picks a supervisor: tendies.supervise is no procedure, and a Tendy's hosting carries no word of being supervised", () => {
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, programs: [] }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], steps: [], worktree: false, runsOn: null, programs: [] }
     expect(["tendies.supervise" in PROCEDURES, decodes(decodeWith(PROCEDURES["tendies.hosting"].answer, { ...facts, supervised: true }))]).toEqual([false, false])
   })
 

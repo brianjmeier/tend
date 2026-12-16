@@ -2244,7 +2244,7 @@ describe("an ended Tendy's conversation", () => {
   })
 
   test("a switch in its rows names each program as its garden's list shows it, read from the machine it ran on", async () => {
-    const switched: Row = { n: 3, at, row: { kind: "switched", from: { program: ProgramName.spelled("claude-box"), credential: null, model: "opus-x", effort: null }, to: { program: ProgramName.spelled("pi-box"), credential: null, model: null, effort: null }, caveats: [] } }
+    const switched: Row = { n: 3, at, row: { kind: "switched", from: { program: ProgramName.spelled("claude-box"), credential: null, model: "opus-x", modelShown: "opus-x", effort: null }, to: { program: ProgramName.spelled("pi-box"), credential: null, model: null, modelShown: null, effort: null }, caveats: [] } }
     const entry = (name: string, kind: string, shown: string) => ({ name, kind, shown, on: true, models: null, accounts: [] })
     const client = await archiveOpen({
       "tendies.transcript": () => answered({ rows: [switched], older: null, newer: null }),

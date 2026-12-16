@@ -83,6 +83,7 @@ import {
   type TendyHolds,
   type TendyHosting,
   type KeptProgram,
+  type LadderStep,
   type TendyLine,
   type TendyResult,
   type TendyStart,
@@ -121,7 +122,7 @@ import { forkWaitingWords } from "../../../../packages/tend/src/starting"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from "../state/index"
-import { ranOn, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
+import { ranOn, type RouteNames, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
 import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading as FolderRead, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, snoozesPart, SNOOZES, WOKEN, wokenIn, wokenPart, type Grounds, type Replanted, type Snoozed, type Snoozes, type Awoke, type WakeTold } from "./snoozes"
@@ -144,7 +145,7 @@ export type TendiesOptions = {
   readonly writer: Writer
   readonly own: Writer
   readonly registry: () => Registry
-  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew" | "signedOut">
+  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "steps" | "startedAnew" | "signedOut">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "launching" | "over" | "all" | "forks" | "accepting">
   readonly conversations: Pick<Conversations, "of" | "resume" | "said" | "events" | "pages" | "edge" | "readEdges" | "marked" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
@@ -170,6 +171,7 @@ export type TendiesOptions = {
   readonly owes: (role: RoleId, under: RosterEntry | null) => boolean
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
+  readonly names: (garden: TendyId) => RouteNames
   readonly fenced: () => string | null
   readonly proposed: (tendy: TendyId) => void
   readonly pointedLines: (to: TendyId, pointed: readonly Pointed[]) => readonly string[]
@@ -414,7 +416,7 @@ const route = struct<Route>({ program: ProgramName, credential, model: nullable(
 
 const routes = struct<Routes>({ home: route, on: route })
 
-const runsOnOf = (on: Route | null): RunsOn | null => (on === null ? null : ranOn(on))
+const runsOnOf = (on: Route | null, names: RouteNames): RunsOn | null => (on === null ? null : ranOn(on, names))
 
 const held = filledSince({ server: null }, struct<Held>({ token: text, program: ProgramName, server: nullable(text) }))
 
@@ -2450,8 +2452,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         role: entry.role,
         pinned: models.pinned(entry.id)?.on ?? null,
         ladders: models.pinnable(gardenOf(entry), entry.role),
+        steps: stepsOf(entry, on),
         worktree: entry.worktree !== null,
-        runsOn: runsOnOf(on),
+        runsOn: runsOnOf(on, options.names(gardenOf(entry))),
         programs: options.keptPrograms(gardenOf(entry)),
         facts: conversations.facts(entry.id, on),
         limit: limitOf(entry.id, on),
@@ -2463,11 +2466,21 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
+  const stepsOf = (entry: Live, on: Route | null): readonly LadderStep[] => {
+    const programs = options.keptPrograms(gardenOf(entry))
+    const names = options.names(gardenOf(entry))
+    return models.steps(entry.id, entry.role, on).flatMap(({ route, state, frees }) => {
+      const program = programs.find((one) => one.name === route.program)
+      if (program === undefined) return []
+      return [{ program: route.program, kind: program.kind, credential: route.credential, model: route.model, modelShown: route.model === null ? null : names.model(route.program, route.model), effort: route.effort, state, frees }]
+    })
+  }
+
   const limitOf = (tendy: TendyId, on: Route | null): LimitShown | null => {
     const spent = on === null ? null : models.limit(tendy, on)
     if (spent !== null) return spent
     const warned = conversations.warning(tendy)
-    return warned === null ? null : { kind: "warning", window: warned.window, utilization: warned.utilization }
+    return warned === null ? null : { kind: "warning", window: warned.window, utilization: warned.utilization, resets: warned.resets }
   }
 
   const withRun = async <A>(tendy: TendyId, noRun: (entry: Live) => A, work: (entry: Live, conversation: Conversation) => Promise<A>): Promise<A | Refused> => {
@@ -2603,7 +2616,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
-  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null), snooze: snoozeOf(entry), owing: owingOf(finishingIn(writer.doc(), entry.id)) })
+  const rosterEntry = (entry: Live): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: state(entry.id), helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null, options.names(gardenOf(entry))), snooze: snoozeOf(entry), owing: owingOf(finishingIn(writer.doc(), entry.id)) })
 
   const told = async (tendy: TendyId): Promise<Telling> => {
     const entry = live(tendy)

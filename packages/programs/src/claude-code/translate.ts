@@ -339,7 +339,7 @@ export const following = (spent: SpentSigns): Follow => {
   const limited = (frame: Fields): readonly ProgramEvent[] => {
     const info = fieldsOf(frame.rate_limit_info)
     const utilization = numberOf(info.utilization)
-    if (info.status === "allowed_warning") return utilization === null ? [] : [{ kind: "limit-warning", window: windowOf(info.rateLimitType), utilization }]
+    if (info.status === "allowed_warning") return utilization === null ? [] : [{ kind: "limit-warning", window: windowOf(info.rateLimitType), utilization, resets: resetOf(numberOf(info.resetsAt)) }]
     if (info.status !== "rejected") return []
     refusal = { kind: "spent", window: windowOf(info.rateLimitType), resets: resetOf(numberOf(info.resetsAt)), reason: refusal?.kind === "spent" ? refusal.reason : null }
     return []

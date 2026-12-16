@@ -29,7 +29,7 @@ import { pluginAsking, pluginPressing } from "./plugins"
 import { folderListing, foldersAsked, type FoldersAsked } from "./folders"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
-import { ASK_MODELS_AGAIN_SAYS, modelsAskedAgain, picked, pickable, picksOf, pinnedOn, recentModel, startsAsked, startsOn, type ModelsAskedAgain, type Picked, type PicksOf, type PinnedOn } from "./picks"
+import { ASK_MODELS_AGAIN_SAYS, modelsAskedAgain, picked, pickable, pickedCredential, picksOf, pinnedOn, recentModel, startsAsked, startsOn, type ModelsAskedAgain, type Picked, type PickedCredential, type PicksOf, type PinnedOn } from "./picks"
 import { inputField, pageBody, pressKept, subject, view, wordsBody, type PageBody, type PressKept, type Subject, type WordsBody } from "./view"
 import { above, aboveRead, howSaid, runsOn, transcriptAt, transcriptPage, typedWhenUnsaid, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
@@ -105,12 +105,37 @@ export const programCan = struct<ProgramCan>({ steer: flag, compact: flag })
 export type KeptProgram = { readonly name: ProgramName; readonly kind: string; readonly shown: string }
 export const keptProgram = struct<KeptProgram>({ name: ProgramName, kind: text, shown: text })
 
+export type StepState = "now" | "spent" | "free" | "elsewhere"
+
+export type LadderStep = {
+  readonly program: ProgramName
+  readonly kind: string
+  readonly credential: PickedCredential
+  readonly model: string | null
+  readonly modelShown: string | null
+  readonly effort: string | null
+  readonly state: StepState
+  readonly frees: At | null
+}
+
+export const ladderStep = struct<LadderStep>({
+  program: ProgramName,
+  kind: text,
+  credential: pickedCredential,
+  model: nullable(text),
+  modelShown: nullable(text),
+  effort: nullable(text),
+  state: words<StepState>(["now", "spent", "free", "elsewhere"]),
+  frees: nullable(at),
+})
+
 export type TendyHosting = {
   readonly displayName: string
   readonly alive: boolean
   readonly role: RoleId
   readonly pinned: PinnedOn | null
   readonly ladders: readonly LadderName[]
+  readonly steps: readonly LadderStep[]
   readonly worktree: boolean
   readonly runsOn: RunsOn | null
   readonly programs: readonly KeptProgram[]
@@ -128,6 +153,7 @@ export const tendyHosting = struct<TendyHosting>({
   role: RoleId,
   pinned: nullable(pinnedOn),
   ladders: list(LadderName),
+  steps: list(ladderStep),
   worktree: flag,
   runsOn: nullable(runsOn),
   programs: list(keptProgram),

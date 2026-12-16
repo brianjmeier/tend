@@ -847,6 +847,33 @@ describe("the spent limit a Tendy's conversation shows", () => {
   })
 })
 
+describe("the fallback steps a Tendy's route press shows", () => {
+  test("are its map's accounts in order: the one it runs on now, one spent until the time it frees or with no time when none is known, one free, and one that runs on another machine", async () => {
+    const setup = { ...standard(), ladders: [ladder("main", [first, second, third, route(CLAUDE, home("away"), "big")], [BUILDER])], credentials: setupOf(home("one"), tag("two"), tag("three"), home("away")) }
+    setup.refusing.set(CLAUDE, { kind: "elsewhere", why: "the program claude-code is listed for devbox" })
+    const { models } = await bench(setup)
+    await models().mark({ program: PI, credential: tag("three") }, spentAt("2026-01-05T14:00:00.000Z"))
+    const steps = models().steps(tendy("builder-1"), BUILDER, second)
+    await models().mark({ program: PI, credential: tag("three") }, spentAt(null))
+    const unknown = models().steps(tendy("builder-1"), BUILDER, second)
+    expect([steps, unknown.map((one) => [one.state, one.frees])]).toEqual([
+      [
+        { route: second, state: "now", frees: null },
+        { route: third, state: "spent", frees: "2026-01-05T14:00:00.000Z" },
+        { route: { program: CLAUDE, credential: home("one"), model: null, effort: null }, state: "elsewhere", frees: null },
+        { route: { program: CLAUDE, credential: home("away"), model: null, effort: null }, state: "elsewhere", frees: null },
+      ],
+      [["now", null], ["spent", null], ["elsewhere", null], ["elsewhere", null]],
+    ])
+  })
+
+  test("a route it runs on that its map does not reach leads the steps, and the map's free accounts follow it", async () => {
+    const { models } = await bench(standard())
+    const away = route(CLAUDE, home("five"), "big")
+    expect(models().steps(tendy("builder-1"), BUILDER, away).map((one) => [one.route, one.state])).toEqual([[away, "now"], [first, "free"], [second, "free"], [third, "free"]])
+  })
+})
+
 describe("forget", () => {
   test("drops a Tendy's pin, last retry decision and landing, on disk as in memory", async () => {
     const setup = { ...standard(), ladders: [ladder("main", [first, second], [BUILDER]), ladder("us-only", [third], [])] }

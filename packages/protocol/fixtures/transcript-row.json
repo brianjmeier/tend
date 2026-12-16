@@ -192,6 +192,7 @@
         "name": "seat one"
       },
       "model": "deepseek-v4",
+      "modelShown": "deepseek-v4",
       "effort": "low"
     },
     "to": {
@@ -200,6 +201,7 @@
         "kind": "own"
       },
       "model": null,
+      "modelShown": null,
       "effort": null
     },
     "caveats": [

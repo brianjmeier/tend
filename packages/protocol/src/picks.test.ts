@@ -45,7 +45,7 @@ describe("a start may name its route", () => {
 
 describe("what the app is told about a Tendy's route", () => {
   const hosting = PROCEDURES["tendies.hosting"].answer
-  const facts = { displayName: "builder 1", alive: true, role: "builder", ladders: ["agents"], worktree: false, programs: [{ name: "pi", kind: "pi", shown: "Pi" }], facts: [], limit: null, can: { steer: true, compact: true }, commands: [], widgets: [], continues: false }
+  const facts = { displayName: "builder 1", alive: true, role: "builder", ladders: ["agents"], steps: [], worktree: false, programs: [{ name: "pi", kind: "pi", shown: "Pi" }], facts: [], limit: null, can: { steer: true, compact: true }, commands: [], widgets: [], continues: false }
 
   test("its route names the program it runs on, and its pin is a ladder, a picked route or none", () => {
     const runsOn = { program: "pi", model: "sonnet", effort: null }

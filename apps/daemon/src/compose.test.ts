@@ -1416,7 +1416,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { credential: { kind: "home", name: "first" }, model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", credential: { kind: "home", name: "work" }, model: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: false }, commands: [], widgets: [], continues: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "Claude Code opus-x" } } },
+      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], steps: [{ program: "stand-in", kind: "claude-code", credential: { kind: "home", name: "first" }, model: null, modelShown: null, effort: null, state: "spent", frees: stampOf(FAKE_START + 60_000) }, { program: "stand-in", kind: "claude-code", credential: { kind: "home", name: "work" }, model: "opus-x", modelShown: "opus-x", effort: "high", state: "now", frees: null }], worktree: false, runsOn: { program: "stand-in", credential: { kind: "home", name: "work" }, model: "opus-x", modelShown: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: false }, commands: [], widgets: [], continues: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "Claude Code opus-x" } } },
     })
     expect(home.body).toMatchObject({ displayName: homeName, role: GARDENER, alive: false, runsOn: { program: "stand-in", model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
   })
@@ -1468,8 +1468,8 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect([heard.includes("Returned to an earlier message. Workspace files are unchanged."), heard.includes("The person: one"), heard.includes("The person: two"), heard.endsWith("other")]).toEqual([true, true, false, true])
   })
 
-  const CONTEXT = [{ id: "context", label: "context", value: "1k / 200k (1%)" }]
-  const COSTED = [{ id: "context", label: "context", value: "2k / 200k (1%)" }, { id: "cost", label: "cost", value: "$0.04" }]
+  const CONTEXT = [{ id: "context", label: "context", value: "1k / 200k (1%)", gauge: null }]
+  const COSTED = [{ id: "context", label: "context", value: "2k / 200k (1%)", gauge: null }, { id: "cost", label: "cost", value: "$0.04", gauge: null }]
 
   const turned = async (daemon: Daemon, tendy: TendyId, told: ProgramEvent, words: string): Promise<Json> => {
     daemon.program.play([{ kind: "tell", event: told }, { kind: "say", text: `heard ${words}` }])
@@ -1499,11 +1499,11 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
       await until(() => stateOf(daemon, tendy), (state) => state === "idle")
       return (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body
     }
-    const warned = await rested({ kind: "limit-warning", window: WindowName.spelled("seven_day"), utilization: 0.42 }, "one")
+    const warned = await rested({ kind: "limit-warning", window: WindowName.spelled("seven_day"), utilization: 0.42, resets: "2026-01-12T09:00:00.000Z" }, "one")
     const other = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy: await homeOf(daemon) })).body
     const gone = await rested({ kind: "facts", facts: [] }, "two")
     await daemon.stop()
-    expect([warned, other, gone].map((body) => (body as { limit: Json }).limit)).toEqual([{ kind: "warning", window: "seven_day", utilization: 0.42 }, null, null])
+    expect([warned, other, gone].map((body) => (body as { limit: Json }).limit)).toEqual([{ kind: "warning", window: "seven_day", utilization: 0.42, resets: "2026-01-12T09:00:00.000Z" }, null, null])
   })
 
   test("tendies.hosting of a Tendy that is not on the roster, or that has ended, is refused in an error frame", async () => {

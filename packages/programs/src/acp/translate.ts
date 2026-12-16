@@ -1,5 +1,5 @@
 import { listedCommands } from "../commands"
-import { amountOf, contextFact } from "../facts"
+import { amountOf, contextFact, saidFact } from "../facts"
 import { fieldsOf, isFields, numberOf, parsed, textOf, type Fields } from "../fields"
 import { itemRef, usageIn, type ItemKind, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 
@@ -46,7 +46,7 @@ const used = (update: Fields): readonly ProgramEvent[] => {
   const amount = numberOf(cost.amount)
   const currency = textOf(cost.currency)
   const sign = currency === null || currency === DOLLARS ? "$" : `${currency} `
-  const costs = amount === null || amount <= 0 ? [] : [{ id: "cost", label: "cost", value: `${sign}${amountOf(amount)}` }]
+  const costs = amount === null || amount <= 0 ? [] : [saidFact("cost", "cost", `${sign}${amountOf(amount)}`)]
   return [{ kind: "facts", facts: [contextFact(tokens, size), ...costs] }]
 }
 

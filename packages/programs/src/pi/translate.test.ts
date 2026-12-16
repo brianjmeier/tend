@@ -316,26 +316,26 @@ describe("Pi's widgets (from pi-transport.ts)", () => {
 describe("Pi's facts under the box", () => {
   test("its session stats are the context against the window with Pi's own share, the cost, and the cache's share of what was read, in that order", () => {
     expect(following(NO_SIGNS)(stats(RECORDED_STATS))).toEqual([
-      { kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }, { id: "cache", label: "cache", value: "44%" }] },
+      { kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)", gauge: { used: 210, size: 100_000, percent: 1 } }, { id: "cost", label: "cost", value: "$0.01", gauge: null }, { id: "cache", label: "cache", value: "44%", gauge: null }] },
     ])
   })
 
   test("a context with no tokens names its window, one with neither its share alone; a cost of ten or more is whole dollars, and nothing read has no cache share", () => {
-    expect(lastFacts([stats({ contextUsage: { contextWindow: 1_000_000, percent: 4.4 }, cost: 12.4 })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "window 1m (4%)" }, { id: "cost", label: "cost", value: "$12" }] })
-    expect(lastFacts([stats({ contextUsage: { percent: 140 } })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "100%" }] })
-    expect(lastFacts([stats({ contextUsage: { tokens: 41_200 } })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "41.2k" }] })
+    expect(lastFacts([stats({ contextUsage: { contextWindow: 1_000_000, percent: 4.4 }, cost: 12.4 })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "window 1m (4%)", gauge: { used: null, size: 1_000_000, percent: 4 } }, { id: "cost", label: "cost", value: "$12", gauge: null }] })
+    expect(lastFacts([stats({ contextUsage: { percent: 140 } })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "100%", gauge: { used: null, size: null, percent: 100 } }] })
+    expect(lastFacts([stats({ contextUsage: { tokens: 41_200 } })])).toEqual({ kind: "facts", facts: [{ id: "context", label: "context", value: "41.2k", gauge: null }] })
     expect(lastFacts([stats({}, false)])).toBeNull()
   })
 
   test("each other status an extension sets is a fact of its own, in the order first set, without terminal colour; one cleared goes; the hand and the model listing are not facts", () => {
     const follow = following(NO_SIGNS)
-    expect(follow(status("lsp", "\u001b[32m2 servers\u001b[0m"))).toEqual([{ kind: "facts", facts: [{ id: "lsp", label: "lsp", value: "2 servers" }] }])
+    expect(follow(status("lsp", "\u001b[32m2 servers\u001b[0m"))).toEqual([{ kind: "facts", facts: [{ id: "lsp", label: "lsp", value: "2 servers", gauge: null }] }])
     expect(follow(stats(RECORDED_STATS))).toEqual([
-      { kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }, { id: "cache", label: "cache", value: "44%" }, { id: "lsp", label: "lsp", value: "2 servers" }] },
+      { kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)", gauge: { used: 210, size: 100_000, percent: 1 } }, { id: "cost", label: "cost", value: "$0.01", gauge: null }, { id: "cache", label: "cache", value: "44%", gauge: null }, { id: "lsp", label: "lsp", value: "2 servers", gauge: null }] },
     ])
     expect(follow(status("hand", "reading the shelf"))).toEqual([])
     expect(follow(status("tend:model-listing", "{}"))).toEqual([])
-    expect(follow(status("lsp", null))).toEqual([{ kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }, { id: "cache", label: "cache", value: "44%" }] }])
+    expect(follow(status("lsp", null))).toEqual([{ kind: "facts", facts: [{ id: "context", label: "context", value: "210 / 100k (1%)", gauge: { used: 210, size: 100_000, percent: 1 } }, { id: "cost", label: "cost", value: "$0.01", gauge: null }, { id: "cache", label: "cache", value: "44%", gauge: null }] }])
   })
 })
 
@@ -345,7 +345,7 @@ describe("Pi's pace on its last reply", () => {
   test("a rated reply is its output tokens over the seconds from its first frame to its end, rounded, after the cache", () => {
     expect(lastFacts([stats(RECORDED_STATS), reply(476, 1_000, 11_000)])).toEqual({
       kind: "facts",
-      facts: [{ id: "context", label: "context", value: "210 / 100k (1%)" }, { id: "cost", label: "cost", value: "$0.01" }, { id: "cache", label: "cache", value: "44%" }, { id: "outputRate", label: "Pace", value: "48 tok/s" }],
+      facts: [{ id: "context", label: "context", value: "210 / 100k (1%)", gauge: { used: 210, size: 100_000, percent: 1 } }, { id: "cost", label: "cost", value: "$0.01", gauge: null }, { id: "cache", label: "cache", value: "44%", gauge: null }, { id: "outputRate", label: "Pace", value: "48 tok/s", gauge: null }],
     })
   })
 
@@ -353,8 +353,8 @@ describe("Pi's pace on its last reply", () => {
     const rated = reply(476, 1_000, 11_000)
     expect(paceOf([rated, reply(49, 1_000, 11_000)])).toBeNull()
     expect(paceOf([rated, reply(500, 1_000, 1_999)])).toBeNull()
-    expect(paceOf([rated, status("tend:last-reply", "not json")])).toEqual({ id: "outputRate", label: "Pace", value: "48 tok/s" })
-    expect(paceOf([rated, status("tend:last-reply", JSON.stringify({ outputTokens: 60, responseStartedAt: 5, endedAt: 1, extra: 1 }))])).toEqual({ id: "outputRate", label: "Pace", value: "48 tok/s" })
-    expect(paceOf([rated, reply(100, 2_000, 1_000)])).toEqual({ id: "outputRate", label: "Pace", value: "48 tok/s" })
+    expect(paceOf([rated, status("tend:last-reply", "not json")])).toEqual({ id: "outputRate", label: "Pace", value: "48 tok/s", gauge: null })
+    expect(paceOf([rated, status("tend:last-reply", JSON.stringify({ outputTokens: 60, responseStartedAt: 5, endedAt: 1, extra: 1 }))])).toEqual({ id: "outputRate", label: "Pace", value: "48 tok/s", gauge: null })
+    expect(paceOf([rated, reply(100, 2_000, 1_000)])).toEqual({ id: "outputRate", label: "Pace", value: "48 tok/s", gauge: null })
   })
 })

@@ -142,7 +142,7 @@ describe("each line Antigravity writes, read alone", () => {
     })
 
     expect(translate(update({ sessionUpdate: "usage_update", used: 10893, size: 1048576 }))).toEqual([
-      { kind: "facts", facts: [{ id: "context", label: "context", value: "10.9k / 1m (1%)" }] },
+      { kind: "facts", facts: [{ id: "context", label: "context", value: "10.9k / 1m (1%)", gauge: { used: 10_893, size: 1_048_576, percent: 1 } }] },
     ])
 
     expect(translate(answered({ stopReason: "end_turn", usage: { inputTokens: 15117, outputTokens: 244 } }))).toEqual([

@@ -14,7 +14,7 @@ import { serially } from "../scope/serial"
 import type { Device, Devices } from "./devices"
 import type { PipeCarrier, PipeDoor } from "./link"
 import { TOLD, type ToldCode, type ToldRelay } from "./told"
-import { isPriorMark, phoneWires, PRIOR_MARKS, type PhoneWire, type PriorMark } from "./wires"
+import { isPriorMark, phoneWires, PICKING_MARKS, PRIOR_MARKS, type PhoneWire, type PriorMark } from "./wires"
 
 export const SEAL_OPEN_MS = 10_000
 
@@ -299,7 +299,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     if (gone || who.kind === "device") return
     const wire = wireOf(who.asked)
     // A current client asks only plain health when that already returns the current mark.
-    const current = who.asked === "current" || (who.asked === "plain" && wire === wires.asked)
+    const current = who.asked === "current" || PICKING_MARKS.includes(who.asked) || (who.asked === "plain" && wire === wires.asked)
     who = { kind: "device", device, wire, current }
     if (proving !== null) clock.clearTimeout(proving)
     proving = null

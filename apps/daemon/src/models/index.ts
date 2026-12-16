@@ -42,6 +42,7 @@ import {
   type Refusal,
   type RoleId,
   type StartsOn,
+  type StepState,
   type TendyId,
   type Until,
 } from "../../../../packages/protocol/src/index"
@@ -101,6 +102,8 @@ export type Unfree = { readonly kind: "limited"; readonly until: Until } | { rea
 
 export type HeldOn = { readonly route: Route; readonly why: Unfree }
 
+export type Rung = { readonly route: Route; readonly state: StepState; readonly frees: At | null }
+
 const crossingWords = (crossing: Crossing): string =>
   `The Accounts map ${crossing.ladder} crosses the fence of the role ${crossing.role}: ${crossing.why}. Take the role off the map or change the card.`
 
@@ -126,6 +129,7 @@ export type Models = {
   held(garden: TendyId, role: RoleId): string | null
   decide(tendy: TendyId, role: RoleId, standing: Placed, event: RoutingEvent): Decision
   heldOn(tendy: TendyId, role: RoleId, on: Route): readonly HeldOn[]
+  steps(tendy: TendyId, role: RoleId, on: Route | null): readonly Rung[]
   mark(account: Account, refusal: ModelRefusal): Promise<void>
   freeAt(account: Account): At | null
   pin(tendy: TendyId, role: RoleId, on: PinnedOn, by: Hand): Promise<Answer>
@@ -461,6 +465,23 @@ export const models = (options: ModelsOptions): Models => {
     return [{ route: on, why: limited(accountOf(on)) }, ...others]
   }
 
+  const steps = (tendy: TendyId, role: RoleId, on: Route | null): readonly Rung[] => {
+    const walk = walkFor(tendy, role)
+    const now = ledger()
+    const isNow = (route: Route): boolean => on !== null && sameAccount(accountOf(route), accountOf(on))
+    const rungOf = (route: Route): Rung => {
+      if (isNow(route)) return { route: on ?? route, state: "now", frees: null }
+      if (isFree(now, accountOf(route))) return { route, state: "free", frees: null }
+      const free = freeAt(now, accountOf(route))
+      return { route, state: "spent", frees: free !== null && free.end === "known" ? free.at : null }
+    }
+    const runnable = orderOf(walk, kept(tendy).wanted).map(rungOf)
+    const away = walk.accounts.cards.filter((card, at, all) => !card.usable && all.findIndex((one) => sameAccount(one, card)) === at && !runnable.some((rung) => sameAccount(accountOf(rung.route), card)))
+    const elsewhere = away.map((card): Rung => ({ route: { program: card.program, credential: card.credential, model: null, effort: null }, state: "elsewhere", frees: null }))
+    const unlisted: readonly Rung[] = on === null || runnable.some((rung) => rung.state === "now") ? [] : [{ route: on, state: "now", frees: null }]
+    return [...unlisted, ...runnable, ...elsewhere]
+  }
+
   const markAccount = async (marked: Account, refused: ModelRefusal): Promise<void> => {
     const resets = setups().find((setup) => sameAccount(setup.account, marked))?.resets ?? []
     const window = refused.kind === "spent" ? refused.window : null
@@ -627,6 +648,7 @@ export const models = (options: ModelsOptions): Models => {
     held: heldWhy,
     decide,
     heldOn,
+    steps,
     mark: markAccount,
     freeAt: (wanted) => freeAt(ledger(), wanted)?.at ?? null,
     pin,

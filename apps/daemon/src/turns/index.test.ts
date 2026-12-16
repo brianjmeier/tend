@@ -512,7 +512,7 @@ describe("stop", () => {
     await settle()
     await conversation.stop(PERSON)
     const atThePress = conversation.state()
-    const COST = [{ id: "cost", label: "cost", value: "$0.04" }]
+    const COST = [{ id: "cost", label: "cost", value: "$0.04", gauge: null }]
     for (const event of [{ kind: "context-reset", summary: null }, { kind: "facts", facts: COST }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
     await settle()
@@ -2084,7 +2084,7 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
     const from: Route = { program: ProgramName.spelled("pi"), credential: { kind: "own" }, model: "deepseek" as never, effort: "low" as never }
     const to: Route = { program: ProgramName.spelled("codex"), credential: { kind: "own" }, model: null, effort: null }
     await conversation.switched(from, to, ["pi is spent."])
-    expect(await b.rows()).toEqual([{ kind: "switched", from: { program: "pi", credential: { kind: "own" }, model: "deepseek", effort: "low" }, to: { program: "codex", credential: { kind: "own" }, model: null, effort: null }, caveats: ["pi is spent."] } as never])
+    expect(await b.rows()).toEqual([{ kind: "switched", from: { program: "pi", credential: { kind: "own" }, model: "deepseek", modelShown: "deepseek", effort: "low" }, to: { program: "codex", credential: { kind: "own" }, model: null, modelShown: null, effort: null }, caveats: ["pi is spent."] } as never])
   })
 
   test("a start over is a row of its own", async () => {
@@ -2654,9 +2654,9 @@ describe("files said with words", () => {
 })
 
 describe("the program's facts and its usage warning", () => {
-  const CONTEXT = [{ id: "context", label: "context", value: "1k / 200k (1%)" }]
-  const COST = [{ id: "context", label: "context", value: "2k / 200k (1%)" }, { id: "cost", label: "cost", value: "$0.04" }]
-  const WARNED = { kind: "limit-warning", window: "five_hour", utilization: 0.82 } as ProgramEvent
+  const CONTEXT = [{ id: "context", label: "context", value: "1k / 200k (1%)", gauge: null }]
+  const COST = [{ id: "context", label: "context", value: "2k / 200k (1%)", gauge: null }, { id: "cost", label: "cost", value: "$0.04", gauge: null }]
+  const WARNED = { kind: "limit-warning", window: "five_hour", utilization: 0.82, resets: "2026-11-11T16:30:00.000Z" } as ProgramEvent
 
   const fedOn = async () => {
     const b = bench(NONE, null)
@@ -2700,13 +2700,13 @@ describe("the program's facts and its usage warning", () => {
 
   test("the model among them is given only for the route it was said on: on another route, or with none, the rest are given without it", async () => {
     const { b, feed } = await fedOn()
-    const model = { id: "model", label: "model", value: "fake-large" }
+    const model = { id: "model", label: "model", value: "fake-large", gauge: null }
     await feed([{ kind: "facts", facts: [model, ...COST] }])
     const other: Route = { ...ON_FAKE, model: "small" as never }
     expect([b.kept.facts(BUILDER, ON_FAKE), b.kept.facts(BUILDER, other), b.kept.facts(BUILDER, null)]).toEqual([[model, ...COST], COST, COST])
   })
 
-  test("a warning is heard by this Tendy alone, stays through the turn that heard it and the next, and is gone after the second settle", async () => {
+  test("a warning is heard by this Tendy alone, with when its window resets, stays through the turn that heard it and the next, and is gone after the second settle", async () => {
     const { b, feed } = await fedOn()
     await feed([{ kind: "turn-started" }, WARNED])
     const heard = [b.kept.warning(BUILDER), b.kept.warning(TendyId.spelled("t-other"))]
@@ -2715,13 +2715,13 @@ describe("the program's facts and its usage warning", () => {
     await feed([{ kind: "turn-started" }])
     const next = b.kept.warning(BUILDER)
     await feed([{ kind: "turn-ended" }])
-    expect([...heard, first, next, b.kept.warning(BUILDER)]).toEqual([{ window: "five_hour", utilization: 0.82 }, null, { window: "five_hour", utilization: 0.82 }, { window: "five_hour", utilization: 0.82 }, null])
+    expect([...heard, first, next, b.kept.warning(BUILDER)]).toEqual([{ window: "five_hour", utilization: 0.82, resets: "2026-11-11T16:30:00.000Z" }, null, { window: "five_hour", utilization: 0.82, resets: "2026-11-11T16:30:00.000Z" }, { window: "five_hour", utilization: 0.82, resets: "2026-11-11T16:30:00.000Z" }, null])
   })
 
   test("a warning heard again is new again", async () => {
     const { b, feed } = await fedOn()
     await feed([{ kind: "turn-started" }, WARNED, { kind: "turn-ended" }, { kind: "turn-started" }, { ...WARNED, utilization: 0.9 } as ProgramEvent, { kind: "turn-ended" }])
-    expect(b.kept.warning(BUILDER)).toEqual({ window: "five_hour", utilization: 0.9 })
+    expect(b.kept.warning(BUILDER)).toEqual({ window: "five_hour", utilization: 0.9, resets: "2026-11-11T16:30:00.000Z" })
   })
 })
 
