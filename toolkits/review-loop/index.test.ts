@@ -1743,6 +1743,41 @@ describe("review-loop.take puts work already in progress in", () => {
     await look()
     const cleared = loop.standOf(await loop.flow(), "o/r#1")
     expect([told.length, told[0]?.includes(LINK), held?.[0], String(held?.[1]).includes("kim"), merges(loop), landsAsked(loop), cleared?.[0], String(cleared?.[1]).includes("kim"), FLOW_SAYS.includes("not on GitHub")]).toEqual([1, true, "stalled", true, [], [], "approved", false, true] as never)
+    const letter = String(told[0])
+    expect([letter.includes("pr.owes"), letter.includes("pr.view"), /do not ask again/i.test(letter), /approved/i.test(letter.replace(/^- .*$/gm, "")), /approved/i.test(String(held?.[1])), /[;]/.test(letter.replace(/^- .*$/gm, "")), /:\n/.test(letter)]).toEqual([true, true, false, false, false, false, false])
+  })
+
+  test("a take whose Reviewer cannot start yet because the pull request moved during assignment stays in, tells the head once, and is assigned at the head it moved to on the next look", async () => {
+    const loop = loopGarden()
+    const { g, lead, look, reviewers, toHead, flow, stepOf } = loop
+    const fixer = await plantedFixer(loop, "Kettle")
+    doneOf(await g.tendOf(fixer).call("seam.take", { owner: "o", repo: "r", number: 1 }))
+    const shownAt = (commit: string) => detailOf({ ...pull(1, 1), id: "PR1", headRefOid: commit, baseRefOid: BASE, isDraft: false }, { login: TEND })
+    const first = g.offer(REMOTE).commit
+    const moved = g.offer(REMOTE).commit
+    answer(g.world.http, shownAt(first))
+    answer(g.world.http, shownAt(moved))
+    const taken = await lead.call("review-loop.take", { tendy: fixer, owner: "o", repo: "r", number: 1 })
+    const stuck = [reviewers().length, toHead().length, stepOf(await flow(), "o/r#1")]
+    answer(g.world.http, shownAt(first))
+    answer(g.world.http, shownAt(moved))
+    await look()
+    const again = [reviewers().length, toHead().length, stepOf(await flow(), "o/r#1")]
+    answer(g.world.http, shownAt(moved))
+    answer(g.world.http, shownAt(moved))
+    await look()
+    const reviewer = reviewers()[0]
+    expect([refusedAs(taken)[0], refusedAs(taken)[1]?.includes(moved), stuck, again, toHead()[0]?.includes("tries again"), reviewers().length, reviewer === undefined ? null : g.standsAt(reviewer), toHead().length, stepOf(await flow(), "o/r#1")]).toEqual([
+      "invalid",
+      true,
+      [0, 1, "stalled"],
+      [0, 1, "stalled"],
+      true,
+      1,
+      moved,
+      1,
+      "in review",
+    ] as never)
   })
 
   test("a Tendy not one level down and one that does not tend the pull request are refused in words; a Fixer that tends it is put in, stays a Fixer, and one Reviewer is assigned at its head through pr.assignReview, whose review is posted on the pull request", async () => {
@@ -1781,18 +1816,21 @@ describe("review-loop.take puts work already in progress in", () => {
     ] as never)
   })
 
-  test("a take whose pull request cannot be reviewed is refused and keeps nothing: the next look asks GitHub nothing and the flow draws no Tendy", async () => {
+  test("a take whose pull request cannot be reviewed is refused and keeps nothing, promising no retry: taking it again mails nothing, the next look asks GitHub nothing and the flow draws no Tendy", async () => {
     const loop = loopGarden()
-    const { g, lead, look, reviewers, flow, stepOf } = loop
+    const { g, lead, look, reviewers, flow, stepOf, toHead } = loop
     const fixer = await plantedFixer(loop, "Kettle")
     doneOf(await g.tendOf(fixer).call("seam.take", { owner: "o", repo: "r", number: 1 }))
     const forked = detailOf({ ...pull(1, 1), id: "PR1", headRefOid: g.offer(REMOTE).commit, baseRefOid: BASE, isDraft: false, isCrossRepository: true }, { login: TEND })
     answer(g.world.http, forked)
     answer(g.world.http, forked)
     const taken = await lead.call("review-loop.take", { tendy: fixer, owner: "o", repo: "r", number: 1 })
+    answer(g.world.http, forked)
+    answer(g.world.http, forked)
+    const again = await lead.call("review-loop.take", { tendy: fixer, owner: "o", repo: "r", number: 1 })
     const sent = g.world.http.sent().length
     await look()
-    expect([refusedAs(taken), reviewers(), g.world.http.sent().length - sent, stepOf(await flow(), "o/r#1")]).toEqual([["denied", FORKED_PULL], [], 0, null] as never)
+    expect([refusedAs(taken), refusedAs(again), reviewers(), g.world.http.sent().length - sent, stepOf(await flow(), "o/r#1"), toHead()]).toEqual([["denied", FORKED_PULL], ["denied", FORKED_PULL], [], 0, null, []] as never)
   })
 
   test("a taken pull request whose Reviewer ended raises the one ask, and Hand it in again gives it to exactly one new live Reviewer under the head at its head, so it reads in review", async () => {

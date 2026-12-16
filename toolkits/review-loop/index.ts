@@ -212,7 +212,7 @@ const stillHandedIn = async (tend: Tend, loop: Loop, head: string, round: number
 
 const reviewerFor = async (tend: Tend, loop: Loop, pull: Pull, facts: Facts, hand: Hand, builds: boolean): Promise<Answer> => {
   const focus = hand.round > STEP_BACK_AFTER ? STEP_BACK : ""
-  if (!builds) return tend.call("pr.assignReview", { owner: pull.owner, repo: pull.repo, number: pull.number, role: REVIEWER_ROLE, round: Math.max(hand.round, 1), reviewer: null, more: focus, then: null })
+  if (!builds) return tend.call("pr.assignReview", { owner: pull.owner, repo: pull.repo, number: pull.number, expectedHead: hand.head, role: REVIEWER_ROLE, round: Math.max(hand.round, 1), reviewer: null, more: focus, then: null })
   const where = await whereOf(tend)
   if (where.kind !== "where") return where
   const reads = readingAtHead(pull, { head: hand.head, baseRef: facts.baseRef })
@@ -246,9 +246,14 @@ const reviewing = async (tend: Tend, key: string, loop: Loop, pull: Pull, facts:
   return written(tend, key, { ...loop, reviewer: reviewer.value, reviewKey: reviewKey.value, warned: null, stuck: null })
 }
 
+const lasting = (refusal: Extract<Answer, { readonly kind: "refused" }>): boolean => refusal.refusal.kind.kind === "denied" || refusal.refusal.kind.kind === "gone"
+
+const neverReviewed = (loop: Loop): boolean => loop.assigned.kind === "taken" && loop.reviewKey === null && loop.stuck === null
+
 const stuckOn = async (tend: Tend, key: string, was: Loop, head: string, refusal: Extract<Answer, { readonly kind: "refused" }>): Promise<Answer> => {
   const why = refusal.refusal.why
-  const loop: Loop = { ...was, reviewer: null }
+  if (neverReviewed(was) && lasting(refusal)) return refusal
+  const loop: Loop = { ...was, reviewer: null, reviewKey: null }
   if (was.reviewer === null && was.stuck?.head === head && was.stuck.why === why) return LOOKED
   const kept = await written(tend, key, { ...loop, stuck: { head, why } })
   if (kept.kind !== "done") return kept
@@ -859,7 +864,7 @@ const take = async (tend: Tend, input: { readonly tendy: string; readonly owner:
     await placeFlow(tend, head)
   }
   const assigned = await lookAt(tend, head, key)
-  if (assigned.kind === "refused" && before === null && assigned.refusal.kind.kind !== "unreachable") await tend.store.remove(key)
+  if (assigned.kind === "refused" && before === null && assigned.refusal.kind.kind !== "unreachable" && ((await loopAt(tend, key))?.stuck ?? null) === null) await tend.store.remove(key)
   if (assigned.kind !== "done") return assigned
   return done("taken", { link: link.value, reviewer: (await loopAt(tend, key))?.reviewer ?? null })
 }

@@ -204,13 +204,13 @@ export const UNLOOPED_LINE = "handed in outside this loop: check it, then review
 
 export const idleLine = (name: string): string => `${name} is idle with changes asked`
 
-export const githubHeldLine = (round: number, whys: readonly string[]): string => [`round ${round}, approved in the loop, not on GitHub`, ...whys].join("; ")
+export const githubHeldLine = (round: number, whys: readonly string[]): string => [`round ${round}, passed its Reviewer here, not on GitHub`, ...whys].join("; ")
 
 export const githubHeldLetter = (name: string, url: string, head: string, whys: readonly string[]): string =>
   [
-    `${name} is idle on ${url} at ${shortOf(head)}: the loop approved it, but GitHub still holds it, and only the people named clear that:`,
+    `${name} is idle on ${url} at ${shortOf(head)}. Its Reviewer here passed it, but GitHub still holds it for these causes.`,
     ...whys.map((one) => `- ${one}`),
-    `Tend asks a reviewer of an older head again by itself, so do not ask again. Give ${name} one concrete step if a change is still owed, or ask the person to dismiss a stale change request or withdraw a review request. You are told this once a head.`,
+    `Have ${name} read pr.owes and the waits in pr.view, which say who each cause waits on and whether Tend asks again by itself. Where Tend does not, as when a request was taken off or refused or the pull request is not from Tend's login, ask the person named yourself. Give ${name} each change still owed as one concrete step. You are told this once a head.`,
   ].join("\n")
 
 export const GITHUB_HOLDS_WHY = "GitHub holds it now on a review named on the flow, so landing is not asked of you yet"
