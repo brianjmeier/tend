@@ -14,9 +14,9 @@ merge, add a changelog entry and tell Moss. The demo uses sample data in
 your browser. It needs no account and makes no changes on GitHub.
 
 > [!WARNING]
-> Tend is in early alpha. It changes every week, things break, and there
-> are no downloads yet: you build it from source. Adopt it at your own
-> risk, keep backups, and try it on work you can afford to redo.
+> Tend is in alpha, so expect rough edges and changes between builds.
+> There are no downloads yet: you build it from source. Adopt it at your
+> own risk.
 
 Tend runs on Apple silicon Macs and Linux. The phone client pairs with the
 daemon. Mobile builds here are for development and testing.
