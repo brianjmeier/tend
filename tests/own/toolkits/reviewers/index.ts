@@ -822,13 +822,13 @@ const isMine = (found: Mine | Answer): found is Mine => "kept" in found
 
 const refOf = (pull: Pull) => ({ owner: pull.owner, repo: pull.repo, number: pull.number })
 
-type Viewed = { readonly kind: "facts"; readonly facts: Facts; readonly whole: Json }
+type Viewed = { readonly kind: "facts"; readonly facts: Facts }
 
 const viewed = async (tend: Tend, pull: Pull): Promise<Viewed | Answer> => {
-  const read = valueOf(await tend.call("pr.view", refOf(pull)), "facts", json)
+  const read = valueOf(await tend.call("pr.view", { ...refOf(pull), reviewOnly: true }), "facts", json)
   if (read.kind !== "value") return read
   const decoded = decodeWith(facts, read.value)
-  return decoded.kind === "decoded" ? { kind: "facts", facts: decoded.value, whole: read.value } : refused("unreachable", `the pull request ${pull.link} could not be read: ${decoded.why}`)
+  return decoded.kind === "decoded" ? { kind: "facts", facts: decoded.value } : refused("unreachable", `the pull request ${pull.link} could not be read: ${decoded.why}`)
 }
 
 const standsAt = (tend: Tend, me: TendyId): string => {
@@ -1034,7 +1034,7 @@ const patchesFrom = async (tend: Tend, pull: Pull, findings: readonly Typed[]): 
   if (answer.kind !== "done") return answer
   const read = decodeWith(diffPage, answer.done)
   if (read.kind !== "decoded") return { kind: "refused", refusal: refusal("invalid", `pr.diff answered no patches: ${read.why}`) }
-  if (read.value.next !== null) return refused("unreachable", "The requested patches were incomplete. Try the review again.")
+  if (read.value.next !== null) return { kind: "refused", refusal: refusal("unreachable", "The requested patches were incomplete. Try the review again.") }
   return { kind: "value", value: read.value.files }
 }
 

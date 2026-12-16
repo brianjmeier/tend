@@ -10,6 +10,7 @@ import {
   rawHead,
   type RawHead,
   DETAIL_QUERY,
+  REVIEW_QUERY,
   dismissal,
   factsOf,
   headCommit,
@@ -144,9 +145,9 @@ const behindOf = async (github: Client, query: Query, base: string, head: string
 
 type DetailAnswer = { readonly viewer: { readonly login: string } | null; readonly repository: { readonly defaultBranchRef: { readonly name: string } | null; readonly pullRequest: RawPull | null } }
 
-const detailAnswer = shape<DetailAnswer>({
+const detailAnswer = (discussion: boolean) => shape<DetailAnswer>({
   viewer: absentOr(shape({ login: text }), null),
-  repository: shape({ defaultBranchRef: absentOr(shape({ name: text }), null), pullRequest: absentOr(rawPull, null) }),
+  repository: shape({ defaultBranchRef: absentOr(shape({ name: text }), null), pullRequest: absentOr(rawPull(discussion), null) }),
 })
 
 type ByBot = { readonly repository: { readonly pullRequest: { readonly byBot: Paged<Review>; readonly byBotApp: Paged<Review> } | null } }
@@ -195,11 +196,12 @@ export const pullHead = async (github: Client, query: Query, number: number): Pr
   } }
 }
 
-export const pull = async (github: Client, query: Query, number: number, history: "all" | "open" = "all"): Promise<Read<PrFacts | null>> => {
+export const pull = async (github: Client, query: Query, number: number, history: "all" | "open" | "review" = "all"): Promise<Read<PrFacts | null>> => {
   const variables = { owner: query.owner, name: query.repo, number }
-  const data = await github.graphql(DETAIL_QUERY, variables)
+  const discussion = history !== "review"
+  const data = await github.graphql(discussion ? DETAIL_QUERY : REVIEW_QUERY, variables)
   if (data.kind === "fault") return data
-  const answer = decoded(detailAnswer, data.value)
+  const answer = decoded(detailAnswer(discussion), data.value)
   if (answer.kind === "fault") return answer
   const raw = answer.value.repository.pullRequest
   if (raw === null) return { kind: "read", value: null }
@@ -213,7 +215,7 @@ export const pull = async (github: Client, query: Query, number: number, history
   const rollup = await checksAt(github, query, variables, raw, stacked)
   if (rollup.kind === "fault") return rollup
   const commits = { ...raw.commits, rollup: rollup.value }
-  const behind = stacked ? await behindOf(github, query, raw.baseRefOid, raw.headRefOid) : null
+  const behind = stacked && discussion ? await behindOf(github, query, raw.baseRefOid, raw.headRefOid) : null
   const whole = { ...raw, reviews: reviews.value, timelineItems: dismissals === null ? null : dismissals.value, commits }
   return { kind: "read", value: factsOf(whole, answer.value.viewer?.login ?? null, defaultBranch, behind) }
 }

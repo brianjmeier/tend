@@ -149,6 +149,20 @@ describe("pr.view", () => {
     expect(pr.tools.view.says).toContain("body")
   })
 
+  test("a posting check reads reviews and checks without loading the discussion or computing landing waits", async () => {
+    const g = planted("t0ken")
+    const { comments, reviewThreads, ...withoutDiscussion } = pull(1, 2)
+    answer(g.world.http, detailOf(withoutDiscussion, { login: TEND }))
+    const done = doneOf(await call(g, "pr.view", { ...ONE, reviewOnly: true }))
+    const query = new TextDecoder().decode(g.world.http.sent()[0]!.body!)
+    expect(query).not.toContain("reviewThreads")
+    expect(query).not.toContain("comments(")
+    expect(query).toContain("reviews(last: 100)")
+    expect(query).toContain("statusCheckRollup")
+    expect(done.facts).toMatchObject({ head: head(1, 2), reviews: expect.any(Array), tend: TEND })
+    expect(done.waits).toBeUndefined()
+  })
+
   test("a stacked pull whose comparison timed out cannot look ready to land", async () => {
     const g = planted("t0ken")
     g.choose("pr.stackedStayDrafts", false)
@@ -238,6 +252,15 @@ describe("pr.diff", () => {
     const g = planted("t0ken")
     g.world.http.respond("GET", FILES, ok([changed("a.ts", "+a\n")]))
     expect(why(await call(g, "pr.diff", { ...ONE, page: 3 }))).toBe("page 3 is past the last page, 1")
+  })
+
+  test("a stalled file read stops before the enclosing review expires", async () => {
+    const g = planted("t0ken")
+    g.world.http.respondNever("GET", FILES)
+    const reading = call(g, "pr.diff", { ...ONE, page: 1, paths: ["a.ts"] })
+    await flush()
+    g.clock.advance(READ_STALL_MS)
+    expect(why(await reading)).toBe("GitHub did not answer in time")
   })
 
   test("a GitHub fault is refused unreachable", () => faulted("pr.diff", { ...ONE, page: 1 }, (g) => g.world.http.respond("GET", FILES, broken)))

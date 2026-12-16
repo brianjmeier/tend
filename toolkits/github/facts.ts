@@ -37,24 +37,27 @@ query($owner: String!, $name: String!, $number: Int!) {
   }
 }`
 
-export const DETAIL_QUERY = `
+const detailQuery = (discussion: boolean) => `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
   viewer { login }
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
-      id number title body url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
+      id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
-      comments(last: 100) { nodes { id author { __typename login } body createdAt } }
-      reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { totalCount nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } } } }
+      ${discussion ? `comments(last: 100) { nodes { id author { __typename login } body createdAt } }
+      reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { totalCount nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } } } }` : ""}
     }
   }
 }`
+
+export const DETAIL_QUERY = detailQuery(true)
+export const REVIEW_QUERY = detailQuery(false)
 
 const REVIEW_NODES = "pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } }"
 
@@ -465,7 +468,7 @@ const headFields = {
 
 export const rawHead = shape<RawHead>(headFields)
 
-export const rawPull: Decoder<RawPull> = shape<RawPull>({
+export const rawPull = (discussion: boolean): Decoder<RawPull> => shape<RawPull>({
   ...headFields,
   id: absentOr(text, ""),
   number: whole,
@@ -484,8 +487,8 @@ export const rawPull: Decoder<RawPull> = shape<RawPull>({
   reviewRequests: nodes(shape<{ readonly requestedReviewer: { readonly login: string | null } | null }>({ requestedReviewer: absentOr(shape({ login: absentOr(text, null) }), null) })),
   reviews: paged(review),
   timelineItems: absentOr(paged(dismissal), null),
-  comments: nodes(comment),
-  reviewThreads: nodes(thread),
+  comments: discussion ? nodes(comment) : { decode: () => [] },
+  reviewThreads: discussion ? nodes(thread) : { decode: () => [] },
 })
 
 export const compared: Decoder<number> = { decode: (value, where, refuse) => shape<{ readonly behind_by: number }>({ behind_by: whole }).decode(value, where, refuse).behind_by }

@@ -59,7 +59,7 @@ export const repoPath = (ref: { readonly owner: string; readonly repo: string })
 
 export const READ_STALL_MS = 25_000
 
-export const fresh = async (github: Client, ref: PrRef, history: "all" | "open" = "all"): Promise<Found> => {
+export const fresh = async (github: Client, ref: PrRef, history: "all" | "open" | "review" = "all"): Promise<Found> => {
   const read = await github.within(READ_STALL_MS, (bounded) => pull(bounded, ref, ref.number, history))
   if (read.kind === "fault") return readRefusal(ref, read.fault)
   return read.value === null ? missing(ref) : { kind: "found", facts: read.value }
@@ -260,7 +260,7 @@ export type DiffAnswer =
 
 export const diff = async (tend: Tend, ref: PrRef, page: number, paths?: readonly string[]): Promise<DiffAnswer> => {
   if (!Number.isInteger(page) || page < 1) return { kind: "refused", refusing: "invalid", why: `page counts from 1; ${page} is not a page` }
-  const read = await filesRead(client(tend), ref, 1, [], paths === undefined ? null : new Set(paths))
+  const read = await client(tend).within(READ_STALL_MS, (bounded) => filesRead(bounded, ref, 1, [], paths === undefined ? null : new Set(paths)))
   if (read.kind === "fault") return readRefusal(ref, read.fault)
   const pages = paths === undefined ? pagesOf(read.value.files) : [read.value.files.map((one) => ({ ...one, patch: one.patch ?? NO_PATCH, part: null }))]
   if (page > pages.length) return { kind: "refused", refusing: "invalid", why: `page ${page} is past the last page, ${pages.length}` }
