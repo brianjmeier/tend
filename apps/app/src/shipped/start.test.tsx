@@ -13,12 +13,15 @@ import { bubbleOpened, glyphed, pageAt, pageOn } from "../../test-support/page"
 afterEach(cleanup)
 
 const page = () => within(document.body)
-const startPress = async (): Promise<HTMLElement> => within(await bubbleOpened()).getByRole("button", { name: "New Tendy" })
+const startTendy = async (): Promise<void> => {
+  await bubbleOpened()
+  fireEvent.keyDown(document.body, { key: "n", metaKey: true })
+}
 const dialog = (): HTMLElement => page().getByRole("region", { name: "New Tendy in Home" })
 
-test("New Tendy opened from the bubble's row reads what the role may run on, says what each line holds, and Start sends one tendies.start with every field, while Cancel sends nothing", async () => {
+test("New Tendy opened with ⌘N reads what the role may run on, says what each line holds, and Start sends one tendies.start with every field, while Cancel sends nothing", async () => {
   const { callsTo } = pageOn(fixture(), { "tendies.start": () => answered({ kind: "done", done: { started: "t-moss" } }) })
-  await act(async () => void fireEvent.click(await startPress()))
+  await act(startTendy)
   const start = await within(dialog()).findByRole("button", { name: "Runs on: The garden's fallbacks" })
   const shown = within(dialog())
   expect({
@@ -44,7 +47,7 @@ test("New Tendy opened from the bubble's row reads what the role may run on, say
   await act(async () => void fireEvent.click(shown.getByRole("button", { name: "Cancel" })))
   expect([page().queryByRole("region", { name: "New Tendy in Home" }), callsTo("tendies.start")]).toEqual([null, []])
 
-  await act(async () => void fireEvent.click(await startPress()))
+  await act(startTendy)
   await within(dialog()).findByRole("button", { name: "Runs on: The garden's fallbacks" })
   fireEvent.input(within(dialog()).getByRole("textbox", { name: "Name" }), { target: { value: "Thistle" } })
   fireEvent.input(within(dialog()).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })

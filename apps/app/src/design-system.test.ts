@@ -95,8 +95,8 @@ describe("the design system sheet", () => {
     expect(["paper", "ink", "muted", "line", "selected"].map((name) => hexIn(':root[data-appearance="dark"]', name))).toEqual(["#101915", "#edf6ef", "#bcccc2", "#304139", "#244836"])
   })
 
-  test("the working pulse rests for a person who asks for reduced motion", () => {
-    expect(stylesheet.replaceAll(/\s+/g, " ")).toContain("@media (prefers-reduced-motion: reduce) { :root { --animate-working: none; } }")
+  test("the working pulse and the wash after a move rest for a person who asks for reduced motion", () => {
+    expect(stylesheet.replaceAll(/\s+/g, " ")).toContain("@media (prefers-reduced-motion: reduce) { :root { --animate-working: none; --animate-route-moved: none; } }")
   })
 
   test("the dark swap redefines tokens only", () => {
