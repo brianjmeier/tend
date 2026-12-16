@@ -127,14 +127,16 @@ describe("the garden through the phone's door", () => {
     expect(document.querySelector("[data-bubble]")).toBeNull()
   })
 
-  test("Close dismisses an agent's sheet immediately and tells its garden once", async () => {
+  test.each(["Close", "Escape", "Back"])("%s dismisses an agent's sheet immediately and tells its garden once", async (how) => {
     const text = 'root = Stack("stack", [Combobox("Choose a garden", @Do("Close the garden picker."), [Press("Meadow", "check", @Do("Open Meadow."))])])'
     const client = mountedAs({ ...ON_A_PHONE, data: { ...fixture(), descriptions: [{ tendy: MOSS, text, kit: KIT_VERSION }] }, script: { ...PHONE_SCRIPT, "gardens.press": () => answered({ kind: "done", done: { sent: true } }) } })
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     fireEvent.click(gardenLine(MOSS)!)
     const picker = await body().findByRole("dialog", { name: "Choose a garden" })
     expect(picker.querySelector("[data-sheet-handle]")).not.toBeNull()
-    fireEvent.click(within(picker).getByRole("button", { name: "Close" }))
+    if (how === "Back") await act(async () => window.dispatchEvent(new window.Event("popstate")))
+    else if (how === "Escape") fireEvent.keyDown(picker, { key: "Escape" })
+    else fireEvent.click(within(picker).getByRole("button", { name: "Close" }))
     await settled()
     expect(picker.isConnected).toBe(false)
     expect(client.calls.filter((call) => call.name === "gardens.press").map((call) => call.input)).toEqual([{ tendy: MOSS, word: "Close", what: "Close the garden picker.", done: { kind: "pressed" } }])
