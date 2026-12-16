@@ -1,4 +1,4 @@
-import { actsFor, decodeWith, defineToolkit, done, getTendy, json, list, nullable, parseCommitId, refused, resultRefusal, struct, text, TOOL_DEADLINE_MS, union, valueOf, whole, type Answer, type Json, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, decodeWith, defineToolkit, done, doneAll, getTendy, json, list, nullable, parseCommitId, refused, resultRefusal, struct, text, TOOL_DEADLINE_MS, union, valueOf, whole, type Answer, type Json, type RosterEntry, type Tend, type TendyId } from "tend"
 
 type Finding = { readonly path: string; readonly line: number; readonly body: string }
 
@@ -278,7 +278,22 @@ const stop = async (tend: Tend, input: { readonly why: string }): Promise<Answer
   return leave(tend, (round) => ({ kind: "stopped", round, why: input.why }))
 }
 
-const handedIn = async (tend: Tend, input: { readonly of: string }): Promise<Answer> => done("result", ((await builderAt(tend, input.of as TendyId))?.result ?? null) as unknown as Json)
+const pullUrl = (answered: Json): string | null => {
+  const url = answered !== null && typeof answered === "object" && !Array.isArray(answered) ? (answered as { readonly [field: string]: Json })["url"] : null
+  return typeof url === "string" && url.startsWith("https://") ? url : null
+}
+
+const pullOf = async (tend: Tend, of: TendyId, own: Builder | null): Promise<string | null> => {
+  if (own === null || own.result?.kind !== "handedIn") return null
+  const kept = await keptAt(tend, own.key)
+  const ownRound = kept !== null && kept.then === null && kept.builder === of && kept.result !== null && sameResult(kept.result, own.result)
+  return ownRound ? pullUrl(kept.answered) : null
+}
+
+const handedIn = async (tend: Tend, input: { readonly of: string }): Promise<Answer> => {
+  const own = await builderAt(tend, input.of as TendyId)
+  return doneAll({ result: (own?.result ?? null) as unknown as Json, pull: await pullOf(tend, input.of as TendyId, own) })
+}
 
 export default defineToolkit({
   id: "build",
@@ -311,7 +326,7 @@ export default defineToolkit({
       call: stop,
     },
     handedIn: {
-      says: "A Builder's last result, by its id: { kind: handedIn, round, branch, head, summary }, { kind: stopped, round, why }, or null before its first. It is kept after the Builder ends.",
+      says: "A Builder's last result, by its id: { kind: handedIn, round, branch, head, summary }, { kind: stopped, round, why }, or null before its first. It is kept after the Builder ends. pull is the address of the pull request its last hand-in opened by default, or null.",
       input: { of: "string" },
       onlyReads: true,
       call: handedIn,

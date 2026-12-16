@@ -2088,19 +2088,35 @@ describe("the flow on the head's board", () => {
     expect([stuck?.[0], String(stuck?.[1]).includes("no Reviewer"), loop.asked(reviewerGoneKey(built)).length, reviewers().length, standOf(await flow(), "shelf")?.[0]]).toEqual(["stalled", true, 0, 2, "in review"] as never)
   })
 
-  test("a Builder assigned through build alone that handed in reads stalled with no Reviewer beside it, and the flow's words say to put it in with review-loop.take; one still building is not drawn", async () => {
+  const assignAlone = async (loop: ReturnType<typeof loopGarden>, key: string): Promise<TendyId> => {
+    const builder = String(doneOf(await loop.lead.call("seam.ask", { call: "build.assign", input: { key, role: "builder", work: { kind: "brief", brief: `Build the ${key}.` }, then: null } })).started) as TendyId
+    loop.g.worktree(builder, REMOTE)
+    return builder
+  }
+
+  test("a Builder assigned through build alone that handed in a pull request reads stalled outside this loop at its address, and the flow's words say to check it and put it in with review-loop.take; one still building is not drawn", async () => {
     const loop = loopGarden()
-    const { g, lead, flow, standOf } = loop
-    const assign = async (key: string): Promise<TendyId> => {
-      const builder = String(doneOf(await lead.call("seam.ask", { call: "build.assign", input: { key, role: "builder", work: { kind: "brief", brief: `Build the ${key}.` }, then: null } })).started) as TendyId
-      g.worktree(builder, REMOTE)
-      return builder
-    }
-    const handed = await assign("shelf")
-    await assign("desk")
+    const { flow, standOf } = loop
+    const handed = await assignAlone(loop, "shelf")
+    await assignAlone(loop, "desk")
     expect((await loop.handIn(handed, "Build the shelf")).kind).toBe("done")
     const read = await flow()
-    expect([standOf(read, "shelf")?.[0], String(standOf(read, "shelf")?.[1]).includes("no Reviewer"), standOf(read, "desk"), FLOW_SAYS.includes("review-loop.take")]).toEqual(["stalled", true, null, true] as never)
+    expect([standOf(read, "shelf")?.[0], String(standOf(read, "shelf")?.[1]).includes("outside this loop"), String(standOf(read, "shelf")?.[1]).includes("no Reviewer"), standOf(read, "shelf")?.[2], standOf(read, "desk"), FLOW_SAYS.includes("review-loop.take"), FLOW_SAYS.includes("no Reviewer")]).toEqual(["stalled", true, false, LINK, null, true, false] as never)
+  })
+
+  test("two Builders outside the loop that handed in the same pull request read as one change, and one that stopped is not drawn", async () => {
+    const loop = loopGarden()
+    const { flow, standOf, numbers } = loop
+    const first = await assignAlone(loop, "shelf")
+    const second = await assignAlone(loop, "lid")
+    const stopped = await assignAlone(loop, "desk")
+    await loop.handIn(first, "Build the shelf")
+    numbers.set(second, numbers.get(first)!)
+    await loop.handIn(second, "Build the shelf lid")
+    expect((await loop.g.tendOf(stopped).call("build.stop", { why: "No wood." })).kind).toBe("done")
+    const read = await flow()
+    const nodes = (read as { readonly nodes: readonly (readonly Json[])[] }).nodes.filter((one) => one.length === 6)
+    expect([nodes.length, standOf(read, "shelf")?.[2], standOf(read, "lid"), standOf(read, "desk")]).toEqual([1, LINK, null, null] as never)
   })
 
   test("a Builder idle with changes asked and nothing owed reads stalled, naming it; one still working on them reads changes asked", async () => {

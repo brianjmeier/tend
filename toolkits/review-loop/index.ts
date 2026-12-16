@@ -983,12 +983,17 @@ const changesIn = async (tend: Tend, garden: TendyId, keys: readonly string[], o
 
 const unloopedIn = async (tend: Tend, garden: TendyId, keys: readonly string[], own: boolean): Promise<readonly Change[]> => {
   const builders = tend.roster().entries.filter((one) => one.parent === garden && String(one.role) === BUILDER_ROLE && !keys.includes(keyOf(garden, one.id)))
-  const handed = await Promise.all(builders.map(async (one) => ({ one, result: valueOf(await tend.call("build.handedIn", { of: one.id }), "result", handedInCodec) })))
-  return handed.flatMap(({ one, result }): readonly Change[] =>
-    result.kind === "value" && result.value?.kind === "handedIn"
-      ? [{ garden, ticket: null, title: one.name, stands: { step: "stalled", line: UNLOOPED_LINE }, address: "", leaves: 2, movedAt: 0, beside: own ? [{ tendy: one.id, words: "builds", reached: "built by" }] : [], waitsOn: [] }]
-      : [],
-  )
+  if (builders.length === 0) return []
+  const handed = await Promise.all(builders.map(async (one) => ({ one, pull: valueOf(await tend.call("build.handedIn", { of: one.id }), "pull", nullable(text)) })))
+  const pulled = handed.flatMap(({ one, pull }) => (pull.kind === "value" && pull.value !== null ? [{ one, url: pull.value }] : []))
+  if (pulled.length === 0) return []
+  const held = new Set((await Promise.all(keys.filter((key) => key.startsWith(`${garden}/`)).map((key) => loopAt(tend, key)))).flatMap((loop) => (loop?.pull ? [loop.pull.url] : [])))
+  const urls = [...new Set(pulled.map(({ url }) => url))].filter((url) => !held.has(url))
+  const reviewed = new Set((await Promise.all(urls.map(async (url) => ({ url, read: valueOf(await tend.call("review.reviewed", { key: url }), "reviewed", nullable(reviewedCodec)) })))).flatMap(({ url, read }) => (read.kind === "value" && read.value !== null ? [url] : [])))
+  return urls.filter((url) => !reviewed.has(url)).map((url): Change => {
+    const by = pulled.filter((one) => one.url === url).map(({ one }) => one)
+    return { garden, ticket: null, title: by[0]!.name, stands: { step: "stalled", line: UNLOOPED_LINE }, address: url, leaves: 2, movedAt: 0, beside: own ? by.map((one) => ({ tendy: one.id, words: "builds", reached: "built by" })) : [], waitsOn: [] }
+  })
 }
 
 const sizeOf = (changes: readonly Change[]): number => changes.reduce((size, one) => size + 1 + one.beside.length, 0)

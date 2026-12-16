@@ -181,7 +181,7 @@ export const FLOW_PROPOSED = `${FLOW_NAME}: each Builder, its Reviewer and where
 
 export const NOTHING_STARTED = "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket."
 
-export const FLOW_SAYS = "Each change the loop holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A Builder of yours that handed in outside the loop reads stalled with no Reviewer: put its pull request in with review-loop.take. Approved in the loop is not approved on GitHub: a line that says not on GitHub names the reviewers who still hold it and who clears that, and Tend neither merges nor asks the person to land it meanwhile. The person reads the same graph, so do not tell them what it shows."
+export const FLOW_SAYS = "Each change the loop holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside the loop reads stalled at its address, as the loop neither reviews it nor knows if it is still open: check it, and put it in with review-loop.take if it still needs review. Approved in the loop is not approved on GitHub: a line that says not on GitHub names the reviewers who still hold it and who clears that, and Tend neither merges nor asks the person to land it meanwhile. The person reads the same graph, so do not tell them what it shows."
 
 export const leftOutName = (count: number): string => `${FLOW_NAME}, ${count} left out`
 
@@ -200,7 +200,7 @@ export const noReviewerLine = (why: string): string => `no Reviewer: ${why}`
 export const noReviewerLetter = (name: string, url: string, head: string, why: string): string =>
   `No Reviewer starts for ${name}'s hand-in at ${shortOf(head)} on ${url}: ${why}. The loop tries again at each look and tells you again only if the cause changes. Clear the cause; nothing lands unreviewed meanwhile.`
 
-export const UNLOOPED_LINE = "handed in, no Reviewer: put it in with review-loop.take"
+export const UNLOOPED_LINE = "handed in outside this loop: check it, then review-loop.take it if still open"
 
 export const idleLine = (name: string): string => `${name} is idle with changes asked`
 
