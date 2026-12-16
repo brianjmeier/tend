@@ -115,7 +115,7 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
 
 const said = (row: TurnRow): unknown => {
   if (row.kind === "note") return row.words
-  if (row.kind === "switched") return `${row.from.program} → ${row.to.program}: ${row.caveats.join(" ")}${row.handed === null ? "" : ` Handed the ${row.handed.history}: ${row.handed.note}`}`
+  if (row.kind === "switched") return `${row.from.program} → ${row.to.program}: ${row.caveats.join(" ")}${row.handed === null ? "" : ` Handed: ${row.handed}`}`
   return row
 }
 
@@ -397,7 +397,7 @@ describe("a move to another program", () => {
     ].join("\n\n"))
     expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
       { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      "stand-in → pi: stand-in on the account one's usage is used up, so this conversation moved to pi on the account two. Handed the whole: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
+      "stand-in → pi: stand-in on the account one's usage is used up, so this conversation moved to pi on the account two. Handed: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
     await b.stop()
@@ -419,7 +419,7 @@ describe("a pin takes effect at once", () => {
     await b.say("and the tests")
     expect([moved, b.program.launches()[1]?.resume, b.reported]).toEqual([[ONE, PICKED], null, []])
     expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
-      "stand-in → pi: Its pin changed, so this conversation moved to pi on its own sign-in. Handed the whole: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
+      "stand-in → pi: Its pin changed, so this conversation moved to pi on its own sign-in. Handed: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "on pi", ended: { kind: "whole" } },
     ])
@@ -473,7 +473,7 @@ describe("a warning near a limit", () => {
       { kind: "agent", words: "on it", ended: { kind: "whole" } },
       { kind: "mail", from: { kind: "tend" }, words: HANDOFF_ASKED, about: { kind: "nothing" } },
       { kind: "agent", words: "Goal: build it. Done: the parser. Next: the tests.", ended: { kind: "whole" } },
-      "stand-in → stand-in: stand-in on the account one is nearly out of usage, so this conversation moved to stand-in on the account two. Handed the handoff: Moved from stand-in to stand-in. stand-in gets the handoff stand-in wrote, not the whole history, with the next message.",
+      "stand-in → stand-in: stand-in on the account one is nearly out of usage, so this conversation moved to stand-in on the account two. Handed: Moved from stand-in to stand-in. stand-in gets the handoff stand-in wrote, not the whole history, with the next message.",
       { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])

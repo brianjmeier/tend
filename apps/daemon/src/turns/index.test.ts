@@ -159,7 +159,7 @@ describe("a conversation's rows come from the one assembler", () => {
     await settle()
     expect(await b.rows()).toEqual([
       { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } },
     ])
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -179,7 +179,7 @@ describe("a conversation's rows come from the one assembler", () => {
     await settle()
     expect(await b.rows()).toEqual([
       { kind: "person", words: "peek", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf_peek", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "person", words: "again", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ])
@@ -264,7 +264,7 @@ describe("deliveries go in the way the program can take them", () => {
     expect(modes(b.program)).toEqual([["prompt", "first"], ["prompt", "and also this"]])
     expect(await b.rows()).toEqual([
       { kind: "person", words: "first", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf_peek", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "person", words: "and also this", id: null, files: [], pointed: [], how: { kind: "typed" } },
     ])
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -497,7 +497,7 @@ describe("stop", () => {
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await b.rows()).toEqual([
       { kind: "person", words: "start", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf_peek", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "note", words: "Stopped.", detail: null },
     ])
   })
@@ -852,8 +852,8 @@ describe("a switch moves the conversation to another route between turns", () =>
     const from = ProgramName.spelled("work-claude")
     const to = ProgramName.spelled("fake")
     expect(await Promise.all([handed({ kind: "moved", from, to }), handed({ kind: "written", from, to, words: "the plan" }), handed({ kind: "unreopened", on: to, why: "no conversation found" })])).toEqual([
-      [[{ history: "whole", note: "Moved from work-claude to fake. fake gets this conversation's history with the next message." }, ["Tend moved this conversation."]]],
-      [[{ history: "handoff", note: "Moved from work-claude to fake. fake gets the handoff work-claude wrote, not the whole history, with the next message." }, ["Tend moved this conversation."]]],
+      [["Moved from work-claude to fake. fake gets this conversation's history with the next message.", ["Tend moved this conversation."]]],
+      [["Moved from work-claude to fake. fake gets the handoff work-claude wrote, not the whole history, with the next message.", ["Tend moved this conversation."]]],
       ["note", [null, ["Tend moved this conversation."]]],
     ])
   })
@@ -1349,7 +1349,7 @@ describe("a conversation's line of changes", () => {
     const seen = following(b.kept, stop.signal)
     await settle()
     expect(seen[0]?.kind === "stand" ? [seen[0].open, seen[0].page.rows.map((row) => row.row.kind)] : null).toEqual([
-      [{ kind: "tool", item: expect.any(String), tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "" }],
+      [{ kind: "tool", item: expect.any(String), tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "" }],
       ["turn", "person"],
     ])
     b.freeCalls()

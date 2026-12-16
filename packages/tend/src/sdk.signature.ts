@@ -212,7 +212,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["GatedCall", 23, "5f2fd483a378af8b"],
   ["Got", 23, "4b83d13341105f22"],
   ["Hand", 23, "11a44ea9c0c749c1"],
-  ["Host", 45, "94d3f4e28c8e5532"],
+  ["Host", 45, "53a72e38585a4111"],
   ["InferToolInput", 23, "c75a8f02b245c913"],
   ["Isolate", 23, "fb8c342b15290ddd"],
   ["Isolated", 23, "ff17fb0a7926ddd0"],

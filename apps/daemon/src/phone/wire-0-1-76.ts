@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "6k7ayiq4llndq"
+export const PROVEN_ON = "ktgluz45dh4p4"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board" | "before-switches"
 
@@ -21,7 +21,7 @@ type WarningShown = Extract<LimitShown, { readonly kind: "warning" }>
 type LimitShownThen = Exclude<LimitShown, WarningShown> | Omit<WarningShown, "resets">
 type HostingThen = Omit<TendyHosting, "steps" | "runsOn" | "facts" | "limit"> & { readonly runsOn: RunsOnThen | null; readonly facts: readonly Omit<Fact, "gauge">[]; readonly limit: LimitShownThen | null }
 type ProgramCalled = Extract<Called, { readonly kind: "program" }>
-type CalledThen = Exclude<Called, { readonly kind: "tend" | "program" }> | { readonly kind: "tend" } | Omit<ProgramCalled, "served">
+type CalledThen = Exclude<Called, ProgramCalled> | Omit<ProgramCalled, "served">
 
 type ToolRow = Extract<TranscriptRow, { readonly kind: "tool" }>
 type ToolRowThen = Omit<ToolRow, "called" | "edits"> & { readonly edits: Pick<ToolRow["edits"], "files" | "cut"> }
@@ -62,7 +62,6 @@ const aboutThen = (reader: Reader, about: MailAbout): MailAbout => {
 }
 
 const calledThen = (called: Called): CalledThen => {
-  if (called.kind === "tend") return { kind: "tend" }
   if (called.kind !== "program") return called
   const { served: _served, ...then } = called
   return then
@@ -76,7 +75,7 @@ const unservedGrown = (grown: Grown): GrownThen => (grown.kind === "called" ? { 
 
 const runsOnThen = ({ modelShown: _shown, ...then }: RunsOn): RunsOnThen => then
 
-const switchedThen = (row: SwitchedRow): SwitchedThen => ({ kind: "switched", from: runsOnThen(row.from), to: runsOnThen(row.to), caveats: [...(row.handed === null ? [] : [row.handed.note]), ...row.caveats] })
+const switchedThen = (row: SwitchedRow): SwitchedThen => ({ kind: "switched", from: runsOnThen(row.from), to: runsOnThen(row.to), caveats: [...(row.handed === null ? [] : [row.handed]), ...row.caveats] })
 
 const transcriptRowThen = (reader: Reader, row: TranscriptRow): RowThen["row"] => {
   if (row.kind === "switched") return switchedThen(row)

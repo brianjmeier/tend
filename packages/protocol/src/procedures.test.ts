@@ -127,7 +127,7 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(transcript.input, { tendy: "t-1", at: { kind: "after", row: 3 } }))).toBe(true)
     expect(decodes(decodeWith(transcript.input, { tendy: "t-1" }))).toBe(false)
     const page = (row: unknown) => ({ rows: [{ n: 0, at: "2026-11-14T09:00:00.000Z", row }], older: null, newer: null })
-    const tool = (outcome: unknown) => ({ kind: "tool", tool: "crew.mail", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
+    const tool = (outcome: unknown) => ({ kind: "tool", tool: "crew.mail", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
     expect(decodes(decodeWith(transcript.answer, page(tool({ kind: "blocked", why: "the gate refused it" }))))).toBe(true)
     expect(decodes(decodeWith(transcript.answer, page(tool({ kind: "maybe" }))))).toBe(false)
     expect(decodes(decodeWith(transcript.answer, page({ kind: "mail", from: { kind: "person" }, words: "hi", about: { kind: "nothing" } })))).toBe(true)

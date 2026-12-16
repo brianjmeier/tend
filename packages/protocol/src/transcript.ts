@@ -62,19 +62,13 @@ export type ServedTool = { readonly server: string; readonly tool: string }
 export const servedTool = struct<ServedTool>({ server: text, tool: text })
 
 export type Called =
-  | { readonly kind: "tend"; readonly served: ServedTool | null }
+  | { readonly kind: "tend" }
   | { readonly kind: "agent" }
   | { readonly kind: "asked" }
   | { readonly kind: "program"; readonly does: ProgramKind; readonly title: string; readonly gist: string; readonly served: ServedTool | null }
   | { readonly kind: "code"; readonly code: string; readonly cut: Cut; readonly calls: readonly InnerCall[]; readonly took: Took; readonly mailed: readonly SentMail[] }
 
-const UNSERVED: Readonly<Record<string, null>> = { served: null }
-
-export const called: Decoder<Called> = kindFilledSince(
-  "tend",
-  UNSERVED,
-  kindFilledSince("program", UNSERVED, union<Called>({ tend: { served: nullable(servedTool) }, agent: {}, asked: {}, program: { does: words(PROGRAM_KINDS), title: text, gist: text, served: nullable(servedTool) }, code: { code: text, cut, calls: list(innerCall), took, mailed: list(sentMail) } })),
-)
+export const called: Decoder<Called> = kindFilledSince("program", { served: null }, union<Called>({ tend: {}, agent: {}, asked: {}, program: { does: words(PROGRAM_KINDS), title: text, gist: text, served: nullable(servedTool) }, code: { code: text, cut, calls: list(innerCall), took, mailed: list(sentMail) } }))
 
 export type ToolOutcome =
   | { readonly kind: "done" }
@@ -174,12 +168,6 @@ export const SWITCH_SAID: Readonly<Record<SwitchWhy, (sides: SwitchSides) => str
   pinned: ({ to }) => `Its pin changed, ${MOVED_TO} ${to}.`,
 }
 
-export type SwitchHistory = "whole" | "handoff"
-
-export type Handed = { readonly history: SwitchHistory; readonly note: string }
-
-const handed = struct<Handed>({ history: words<SwitchHistory>(["whole", "handoff"]), note: text })
-
 export type TranscriptRow =
   | { readonly kind: "turn"; readonly edge: TurnEdge }
   | { readonly kind: "person"; readonly words: string; readonly id: SayId | null; readonly files: readonly FileFacts[]; readonly pointed: readonly string[]; readonly how: HowSaid }
@@ -191,7 +179,7 @@ export type TranscriptRow =
   | { readonly kind: "note"; readonly words: string; readonly detail: Json }
   | { readonly kind: "startedOver" }
   | { readonly kind: "wentBack"; readonly before: number }
-  | { readonly kind: "switched"; readonly from: RunsOn; readonly to: RunsOn; readonly why: SwitchWhy | null; readonly frees: At | null; readonly said: string | null; readonly handed: Handed | null; readonly caveats: readonly string[] }
+  | { readonly kind: "switched"; readonly from: RunsOn; readonly to: RunsOn; readonly why: SwitchWhy | null; readonly frees: At | null; readonly said: string | null; readonly handed: string | null; readonly caveats: readonly string[] }
   | { readonly kind: "compacted"; readonly summary: Summary }
 
 const rowKinds = union<TranscriptRow>({
@@ -205,7 +193,7 @@ const rowKinds = union<TranscriptRow>({
   note: { words: text, detail: json },
   startedOver: {},
   wentBack: { before: whole },
-  switched: { from: runsOn, to: runsOn, why: nullable(words(SWITCH_WHYS)), frees: nullable(at), said: nullable(text), handed: nullable(handed), caveats: list(text) },
+  switched: { from: runsOn, to: runsOn, why: nullable(words(SWITCH_WHYS)), frees: nullable(at), said: nullable(text), handed: nullable(text), caveats: list(text) },
   compacted: { summary },
 })
 

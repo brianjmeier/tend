@@ -101,7 +101,7 @@ describe("a transcript", () => {
       { kind: "person", words: "first", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "one", ended: WHOLE },
       { kind: "thinking", words: "hm", cut: WHOLE },
-      { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "two", ended: WHOLE },
       { kind: "mail", from: { kind: "tend" }, words: "a notice", about: { kind: "nothing" } },
       { kind: "person", words: long, id: null, files: [], pointed: [], how: { kind: "typed" } },

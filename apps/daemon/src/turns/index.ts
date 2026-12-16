@@ -1,4 +1,4 @@
-import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type Handed, type SwitchWhy, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type SwitchWhy, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type After,
   type AskAnswer,
@@ -152,8 +152,6 @@ export type Switch = { readonly from: Route; readonly to: Route; readonly why: S
 type HandedWhy = Extract<HandOffWhy, { readonly kind: "moved" | "written" | "unnamed" }>
 
 const isHanded = (why: HandOffWhy): why is HandedWhy => why.kind === "moved" || why.kind === "written" || why.kind === "unnamed"
-
-const handedOf = (why: HandedWhy, names: RouteNames): Handed => ({ history: why.kind === "written" ? "handoff" : "whole", note: noteWords(why, names.program) })
 
 export type Warning = { readonly window: string; readonly utilization: number; readonly resets: At | null }
 
@@ -1371,7 +1369,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
         const handed = owner.handed
         owner.handed = null
         const shown = names()
-        await write([{ kind: "switched", from: ranOn(move.from, shown), to: ranOn(move.to, shown), why: move.why, frees: move.frees, said: move.said, handed: handed === null ? null : handedOf(handed, shown), caveats: move.caveats }])
+        await write([{ kind: "switched", from: ranOn(move.from, shown), to: ranOn(move.to, shown), why: move.why, frees: move.frees, said: move.said, handed: handed === null ? null : noteWords(handed, shown.program), caveats: move.caveats }])
       }),
     handOffTurn: async (words) => {
       const asked = Promise.withResolvers<Written>()

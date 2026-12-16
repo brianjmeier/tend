@@ -61,7 +61,7 @@ const ran = async (): Promise<Seen> => {
     await until("claude-code did not answer hello", (rows) => agents(rows) >= 1)
     const pinned = (await rpc("tendies.pin", { tendy: builder, on: { kind: "ladder", ladder: "pis" } })) as Answer
     if (pinned.kind !== "done") throw new Error(`the pin was not kept: ${JSON.stringify(pinned)}`)
-    await until("the builder was not moved to pi at the pin", (rows) => rows.some((row) => row.kind === "switched" && row.handed?.note === MOVED))
+    await until("the builder was not moved to pi at the pin", (rows) => rows.some((row) => row.kind === "switched" && row.handed === MOVED))
     await rpc("tendies.say", { tendy: builder, words: "third", id: "say-72", goes: "now", files: [], pointed: [] })
     await until("pi did not answer third", (rows) => rows.at(-1)?.kind === "agent" && rows.some((row) => row.kind === "person" && row.words === "third"))
     await rpc("tendies.say", { tendy: builder, words: "fourth", id: "say-74", goes: "now", files: [], pointed: [] })
