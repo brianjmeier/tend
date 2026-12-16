@@ -169,15 +169,21 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
 }
 
 export function MenuButton({ items, label, width, disabled }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly width: number; readonly disabled: boolean }) {
-  const [open, setOpen] = useState(false)
+  const [host, setHost] = useState<HTMLElement>()
   return (
-    <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false} disabled={disabled}>
+    <BaseMenu.Root
+      modal={false}
+      disabled={disabled}
+      onOpenChange={(open, details) => {
+        if (open) setHost(details.trigger?.closest<HTMLElement>('[role="dialog"]') ?? undefined)
+      }}
+    >
       <Tip text={label} keys={null}>
         <BaseMenu.Trigger type="button" aria-label={label} disabled={disabled} className={glyphPressClass("row")}>
           <Icon name="dots" size={NAV_GLYPH} />
         </BaseMenu.Trigger>
       </Tip>
-      <BaseMenu.Portal>
+      <BaseMenu.Portal container={host}>
         <BaseMenu.Positioner side="bottom" align="end" sideOffset={0} collisionPadding={8} collisionAvoidance={{ side: "shift", align: "shift" }} className="z-[var(--z-menu)]">
           <BaseMenu.Popup aria-label={label} aria-labelledby={undefined} className={cx(POPUP, "bg-surface")} style={{ width }}>
             <MenuRows items={items} />
