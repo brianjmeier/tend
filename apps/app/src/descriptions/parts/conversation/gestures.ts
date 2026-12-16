@@ -97,7 +97,6 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
     return STILL
   }
   const pressed = (event: PointerEvent<HTMLDivElement>): void => {
-    if (pointers.current.size === 0) panned.current = false
     fromWords.current = selectsWords(event.pointerType) && onCardWords(event.target)
     if (event.button !== 0 || !onCanvas(event.target) || !canStartPan(event) || fromWords.current) return
     const from = pointOf(event)
@@ -185,6 +184,7 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
   // Observe touches before controls can stop them. Mouse and pen still let a control claim the press.
   const handlers = {
     onPointerDownCapture(event) {
+      if (pointers.current.size === 0) panned.current = false
       if (event.pointerType === "touch") pressed(event)
     },
     onPointerDown(event) {

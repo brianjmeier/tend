@@ -376,6 +376,17 @@ test("a control that stops propagation cannot strand a pan or turn the next touc
   expect(said).toEqual(["water"])
 })
 
+test("after a swipe with no click, a control that handles its own mouse press still takes the next click", () => {
+  const { view, said } = drawnOf(1000, fixture(), INTERACTIVE)
+  const button = view.getByRole("button", { name: "Water the beds" })
+  button.addEventListener("pointerdown", (event) => event.stopPropagation())
+  swipe(button, 40)
+  fireEvent.pointerDown(button, { pointerType: "mouse", pointerId: 2, button: 0 })
+  fireEvent.pointerUp(button, { pointerType: "mouse", pointerId: 2, button: 0 })
+  fireEvent.click(button, { detail: 1 })
+  expect([cameraOf(view).y, said]).toEqual([-16, ["water"]])
+})
+
 test("pinching across two buttons zooms, then one finger keeps panning without a tap", () => {
   const { view, said } = drawnOf(1000, fixture(), INTERACTIVE)
   const button = view.getByRole("button", { name: "Water the beds" })
