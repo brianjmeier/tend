@@ -50,10 +50,11 @@ const message = (signs: readonly SpentSign[], said: Fields): readonly ProgramEve
   const words = listOf(said.content).flatMap((block) => (fieldsOf(block).type === "text" ? (textOf(fieldsOf(block).text) ?? []) : []))
   const at = countOf(said.timestamp)
   const name = textOf(said.responseId) ?? (at === null ? null : String(at))
-  const refusal = said.stopReason === "error" ? refusalOf(signs, textOf(said.errorMessage) ?? "") : null
+  const error = textOf(said.errorMessage)
+  const refusal = said.stopReason === "error" ? refusalOf(signs, error ?? "") : null
   const spoken = spokenIn(said, name === null ? null : itemRef(name), words, refusal)
   const counted = usageIn(fieldsOf(said.usage), "input", "output")
-  return [...spoken, ...counted, ...(refusal === null ? [] : [{ kind: "model-refused", refusal } as const])]
+  return [...spoken, ...counted, ...(refusal === null ? [] : [{ kind: "model-refused", refusal, said: error } as const])]
 }
 
 export const CALLS: CallTable = [

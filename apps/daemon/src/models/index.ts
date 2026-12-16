@@ -132,6 +132,7 @@ export type Models = {
   steps(tendy: TendyId, role: RoleId, on: Route | null): readonly Rung[]
   mark(account: Account, refusal: ModelRefusal): Promise<void>
   freeAt(account: Account): At | null
+  frees(account: Account): At | null
   pin(tendy: TendyId, role: RoleId, on: PinnedOn, by: Hand): Promise<Answer>
   unpin(tendy: TendyId, role: RoleId, by: Hand): Promise<Answer>
   pinned(tendy: TendyId): Pinned | null
@@ -465,6 +466,12 @@ export const models = (options: ModelsOptions): Models => {
     return [{ route: on, why: limited(accountOf(on)) }, ...others]
   }
 
+  const frees = (account: Account): At | null => {
+    const now = ledger()
+    const free = freeAt(now, account)
+    return free === null || free.end !== "known" || isFree(now, account) ? null : free.at
+  }
+
   const steps = (tendy: TendyId, role: RoleId, on: Route | null): readonly Rung[] => {
     const walk = walkFor(tendy, role)
     const now = ledger()
@@ -472,8 +479,7 @@ export const models = (options: ModelsOptions): Models => {
     const rungOf = (route: Route): Rung => {
       if (isNow(route)) return { route: on ?? route, state: "now", frees: null }
       if (isFree(now, accountOf(route))) return { route, state: "free", frees: null }
-      const free = freeAt(now, accountOf(route))
-      return { route, state: "spent", frees: free !== null && free.end === "known" ? free.at : null }
+      return { route, state: "spent", frees: frees(accountOf(route)) }
     }
     const runnable = orderOf(walk, kept(tendy).wanted).map(rungOf)
     const away = walk.accounts.cards.filter((card, at, all) => !card.usable && all.findIndex((one) => sameAccount(one, card)) === at && !runnable.some((rung) => sameAccount(accountOf(rung.route), card)))
@@ -651,6 +657,7 @@ export const models = (options: ModelsOptions): Models => {
     steps,
     mark: markAccount,
     freeAt: (wanted) => freeAt(ledger(), wanted)?.at ?? null,
+    frees,
     pin,
     unpin,
     pinned: (tendy) => kept(tendy).pin,

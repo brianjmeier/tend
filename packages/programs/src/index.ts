@@ -260,7 +260,7 @@ export type ProgramEvent =
   | { readonly kind: "context-reset"; readonly summary: string | null }
   | { readonly kind: "commands"; readonly commands: readonly ProgramCommand[] }
   | { readonly kind: "widget"; readonly key: string; readonly placement: WidgetPlacement; readonly lines: readonly string[] | null }
-  | { readonly kind: "model-refused"; readonly refusal: ModelRefusal }
+  | { readonly kind: "model-refused"; readonly refusal: ModelRefusal; readonly said: string | null }
   | { readonly kind: "turn-ended" }
   | { readonly kind: "background"; readonly work: BackgroundWork }
   | { readonly kind: "exited"; readonly code: number | null }
@@ -551,7 +551,7 @@ export type TurnEvent =
   | { readonly kind: "switched"; readonly route: Route }
   | { readonly kind: "stopped"; readonly by: Hand }
   | { readonly kind: "resumable"; readonly token: ResumeToken }
-  | { readonly kind: "model-refused"; readonly refusal: ModelRefusal; readonly on: Route }
+  | { readonly kind: "model-refused"; readonly refusal: ModelRefusal; readonly said: string | null; readonly on: Route }
   | { readonly kind: "asked"; readonly asked: Asked }
   | { readonly kind: "ask-taken-back"; readonly id: AskedId; readonly because: TakenBack }
 

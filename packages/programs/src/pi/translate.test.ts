@@ -38,7 +38,7 @@ describe("how Pi's failures decode", () => {
     const follow = following(() => signs)
     expect(follow(STARTED).concat(follow(said)).some((event) => event.kind === "model-refused")).toBe(false)
     signs = [{ status: 422, says: "budget_exceeded" }]
-    expect(follow(STARTED).concat(follow(said))).toEqual([{ kind: "usage", inputTokens: 0, outputTokens: 0 }, { kind: "model-refused", refusal: spent("Budget has been exceeded") }])
+    expect(follow(STARTED).concat(follow(said))).toEqual([{ kind: "usage", inputTokens: 0, outputTokens: 0 }, { kind: "model-refused", refusal: spent("Budget has been exceeded"), said: litellm }])
   })
 
   test("a 5xx, a dropped connection and a gateway's missing model-group 404 are server errors, asked again", () => {
@@ -67,7 +67,7 @@ describe("how Pi's failures decode", () => {
   test("an assistant message that stopped on an error says why the model would not answer, after its usage", () => {
     expect(translate(failed("429 Too many requests"))).toEqual([
       { kind: "usage", inputTokens: 3, outputTokens: 0 },
-      { kind: "model-refused", refusal: { kind: "rate-limited", resets: null } },
+      { kind: "model-refused", refusal: { kind: "rate-limited", resets: null }, said: "429 Too many requests" },
     ])
     const aborted = ended({ role: "assistant", content: [], usage: { input: 0, output: 0 }, stopReason: "aborted", errorMessage: "Request aborted" })
     expect(translate(aborted)).toEqual([{ kind: "usage", inputTokens: 0, outputTokens: 0 }])

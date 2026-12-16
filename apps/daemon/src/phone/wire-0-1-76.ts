@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "sje7txw3eu33e"
+export const PROVEN_ON = "5kj5ejd5knkqg"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board"
 
@@ -64,7 +64,7 @@ const aboutThen = (reader: Reader, about: MailAbout): AboutThen => {
 
 const runsOnThen = ({ modelShown: _shown, ...then }: RunsOn): RunsOnThen => then
 
-const switchedThen = (row: SwitchedRow): SwitchedThen => ({ kind: "switched", from: runsOnThen(row.from), to: runsOnThen(row.to), caveats: row.caveats })
+const switchedThen = (row: SwitchedRow): SwitchedThen => ({ kind: "switched", from: runsOnThen(row.from), to: runsOnThen(row.to), caveats: [...(row.handed === null ? [] : [row.handed.note]), ...row.caveats] })
 
 const transcriptRowThen = (reader: Reader, row: TranscriptRow): RowThen["row"] => {
   if (row.kind === "switched") return switchedThen(row)

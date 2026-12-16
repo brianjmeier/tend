@@ -226,7 +226,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
       return [opened(at, { kind: "call", does: "shell", name: "bash", title: "bash", gist: step.line }), event({ kind: "tool-input", item: at, input: { command: step.line } }), { kind: "run", item: at, line: step.line, ran }]
     }
     if (step.kind === "agent") return [opened(item(), { kind: "agent", name: step.name })]
-    if (step.kind === "refused") return [event({ kind: "model-refused", refusal: step.refusal })]
+    if (step.kind === "refused") return [event({ kind: "model-refused", refusal: step.refusal, said: null })]
     if (step.kind === "tell") return [event(step.event)]
     if (step.kind === "ask") return [{ kind: "ask", asked: { id: askedId(`asked-${item()}`), title: step.title, questions: step.questions, deadlineMs: step.deadlineMs } }]
     return [event({ kind: "exited", code: step.code })]

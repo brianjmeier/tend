@@ -94,7 +94,7 @@ describe("each line OpenCode writes, read alone", () => {
   test("the turn's answer is its usage and its end; a refusal is the model refusing the content", () => {
     expect(translate(TAPE.answered)).toEqual([{ kind: "usage", inputTokens: 120, outputTokens: 12 }, { kind: "turn-ended" }])
     expect(translate(TAPE.cancelled)).toEqual([{ kind: "usage", inputTokens: 0, outputTokens: 0 }, { kind: "turn-ended" }])
-    expect(translate(JSON.stringify({ jsonrpc: "2.0", id: 4, result: { stopReason: "refusal" } }))).toEqual([{ kind: "model-refused", refusal: { kind: "content-refused" } }, { kind: "turn-ended" }])
+    expect(translate(JSON.stringify({ jsonrpc: "2.0", id: 4, result: { stopReason: "refusal" } }))).toEqual([{ kind: "model-refused", refusal: { kind: "content-refused" }, said: null }, { kind: "turn-ended" }])
   })
 
   test("what the contract has no event for yet reads as nothing: the settings, the handshake's answers, an ask, a line that is not JSON", () => {

@@ -204,6 +204,10 @@
       "modelShown": null,
       "effort": null
     },
+    "why": "spent",
+    "frees": "2026-10-30T11:20:00.000Z",
+    "said": "You've hit your limit · resets 11:20am (UTC)",
+    "handed": null,
     "caveats": [
       "pi is spent.",
       "claude-code gets this conversation's history with the next message."

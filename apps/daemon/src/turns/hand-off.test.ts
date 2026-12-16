@@ -70,11 +70,17 @@ describe("a hand-off is the Tendy's rows as text inside one envelope", () => {
   test("a switch is carried as its caveats, a compaction as its summary when one was said, and neither when nothing was", () => {
     const route = { program: PI, credential: null, model: null, modelShown: null, effort: null }
     const rows: readonly TurnRow[] = [
-      { kind: "switched", from: route, to: route, caveats: ["Tend moved this conversation.", "It was spent."] },
+      { kind: "switched", from: route, to: route, why: "pinned", frees: null, said: null, handed: null, caveats: ["Tend moved this conversation.", "It was spent."] },
       { kind: "compacted", summary: { kind: "said", words: "jam on the shelf", cut: { kind: "whole" } } },
       { kind: "compacted", summary: { kind: "unsaid" } },
     ]
     expect(bodyOf(handOffText(rows, MOVED, FILE, ROOMY).text)).toEqual(["Note: Tend moved this conversation. It was spent.", "Note: The program compacted its context: jam on the shelf"])
+  })
+
+  test("a switch that handed the conversation to a new program gives its hand-off note first and then its caveats, each a note of its own as when they were two rows", () => {
+    const route = { program: PI, credential: null, model: null, modelShown: null, effort: null }
+    const rows: readonly TurnRow[] = [{ kind: "switched", from: route, to: route, why: "spent", frees: null, said: "You've hit your limit", handed: { history: "whole", note: "Moved from Claude Code to Pi. Pi gets this conversation's history with the next message." }, caveats: ["Tend moved this conversation."] }]
+    expect(bodyOf(handOffText(rows, MOVED, FILE, ROOMY).text)).toEqual(["Note: Moved from Claude Code to Pi. Pi gets this conversation's history with the next message.", "Note: Tend moved this conversation."])
   })
 
   test("past the budget the newest rows are kept in order, the count left out is named with the file, and the file holds every row", () => {

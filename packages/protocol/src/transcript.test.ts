@@ -110,12 +110,32 @@ describe("a start over, a switch and a compaction", () => {
     const route = (program: string, model: string | null, effort: string | null) => ({ program, credential: null, model, modelShown: model, effort })
     const rows: readonly TranscriptRow[] = [
       { kind: "startedOver" },
-      { kind: "switched", from: route("pi", "deepseek-v4", "low") as never, to: route("claude-code", null, null) as never, caveats: ["pi is spent.", "claude-code gets the history with the next message."] },
+      { kind: "switched", from: route("pi", "deepseek-v4", "low") as never, to: route("claude-code", null, null) as never, why: "pinned", frees: null, said: null, handed: null, caveats: ["pi is spent.", "claude-code gets the history with the next message."] },
       { kind: "compacted", summary: { kind: "said", words: "The shelf holds jam.", cut: { kind: "whole" } } },
       { kind: "compacted", summary: { kind: "unsaid" } },
     ]
     expect(rows.map((row) => decoded(row))).toEqual(rows.map((value) => ({ kind: "decoded", value })))
     expect([{ kind: "switched", from: route("pi", null, null), to: route("pi", null, null) }, { kind: "compacted" }, { kind: "compacted", summary: { kind: "said", words: "x" } }].map((row) => decoded(row).kind)).toEqual(["refused", "refused", "refused"])
+  })
+})
+
+describe("a switch row", () => {
+  const route = { program: "pi", credential: null, model: "deepseek-v4", modelShown: "DeepSeek V4", effort: "low" }
+
+  test("says why it moved, when the route it left frees, the provider's own words, and what the new program was handed: the whole history or a handoff, in the note's words, or nothing when the program kept its conversation", () => {
+    const switched = (fields: object) => decoded({ kind: "switched", from: route, to: route, caveats: ["Tend moved this conversation."], ...fields }).kind
+    const handed = { history: "handoff", note: "Moved from Claude Code to Pi. Pi gets the handoff Claude Code wrote, not the whole history, with the next message." }
+    expect([
+      switched({ why: "spent", frees: "2026-11-11T16:30:00.000Z", said: "You've hit your limit", handed }),
+      switched({ why: "pinned", frees: null, said: null, handed: null }),
+      switched({ why: "moved", frees: null, said: null, handed: null }),
+      switched({ why: "spent", frees: null, said: null, handed: { history: "kept", note: "" } }),
+    ]).toEqual(["decoded", "decoded", "refused", "refused"])
+  })
+
+  test("one written before it said why reads as saying nothing of why, when, the provider or a hand-off", () => {
+    const before = { kind: "switched", from: route, to: route, caveats: ["pi is spent."] }
+    expect(decoded(before)).toEqual({ kind: "decoded", value: { ...before, why: null, frees: null, said: null, handed: null } as never })
   })
 })
 

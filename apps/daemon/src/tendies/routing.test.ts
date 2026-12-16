@@ -115,7 +115,7 @@ const listing = async (items: readonly FallbackItem[], credentials: readonly Cre
 
 const said = (row: TurnRow): unknown => {
   if (row.kind === "note") return row.words
-  if (row.kind === "switched") return `${row.from.program} → ${row.to.program}: ${row.caveats.join(" ")}`
+  if (row.kind === "switched") return `${row.from.program} → ${row.to.program}: ${row.caveats.join(" ")}${row.handed === null ? "" : ` Handed the ${row.handed.history}: ${row.handed.note}`}`
   return row
 }
 
@@ -141,10 +141,27 @@ describe("a Tendy is moved when its route is spent", () => {
       kind: "switched",
       from: ranOn(ONE),
       to: ranOn(TWO),
+      why: "spent",
+      frees: spent.resets,
+      said: null,
+      handed: null,
       caveats: ["Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent."],
     })
     expect(b.reported).toEqual([])
     expect(b.choices.land(TENDY, TWO)).toMatchObject({ requested: { program: STAND_IN }, reason: "budgetSpent", until: { kind: "at", at: spent.resets } })
+    await b.stop()
+  })
+
+  test("the provider's own words on the refusal ride the switch row, and a move back after the rung frees says it freed, with no words and no time", async () => {
+    const b = await bench([ladder("main", [ONE, TWO], [BUILDER])], setups(ONE, TWO))
+    const words = "You've hit your individual spend limit · your 5-hour limit resets 11:20am (UTC)"
+    b.program.play([{ kind: "tell", event: { kind: "model-refused", refusal: spent, said: words } }, { kind: "tell", event: { kind: "turn-ended" } }])
+    b.program.play([{ kind: "say", text: "carried on" }])
+    await b.say("build it")
+    b.fake.clock.advance(HOUR_MS)
+    await settle()
+    const moves = (await b.rows()).flatMap((row) => (row.kind === "switched" ? [[row.why, row.frees, row.said]] : []))
+    expect(moves).toEqual([["spent", spent.resets, words], ["freed", null, null]])
     await b.stop()
   })
 
@@ -380,8 +397,7 @@ describe("a move to another program", () => {
     ].join("\n\n"))
     expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
       { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
-      "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
-      "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent.",
+      "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent. Handed the whole: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
     await b.stop()
@@ -403,8 +419,7 @@ describe("a pin takes effect at once", () => {
     await b.say("and the tests")
     expect([moved, b.program.launches()[1]?.resume, b.reported]).toEqual([[ONE, PICKED], null, []])
     expect((await b.rows()).slice(2).map((row) => said(row))).toEqual([
-      "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
-      "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on its own sign-in: its pin changed.",
+      "stand-in → pi: Tend moved this conversation from stand-in on the account one to pi on its own sign-in: its pin changed. Handed the whole: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "on pi", ended: { kind: "whole" } },
     ])
@@ -458,8 +473,7 @@ describe("a warning near a limit", () => {
       { kind: "agent", words: "on it", ended: { kind: "whole" } },
       { kind: "mail", from: { kind: "tend" }, words: HANDOFF_ASKED, about: { kind: "nothing" } },
       { kind: "agent", words: "Goal: build it. Done: the parser. Next: the tests.", ended: { kind: "whole" } },
-      "Moved from stand-in to stand-in. stand-in gets the handoff stand-in wrote, not the whole history, with the next message.",
-      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one nearly reached its usage limit.",
+      "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one nearly reached its usage limit. Handed the handoff: Moved from stand-in to stand-in. stand-in gets the handoff stand-in wrote, not the whole history, with the next message.",
       { kind: "person", words: "and the tests", id: null, files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
@@ -737,17 +751,17 @@ describe("a refusal routing cannot act on", () => {
     const life = new AbortController()
     const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: { live: () => live }, conversations: b.talks, roleOf: () => role, touched: () => {}, report: (what, error) => reported.push(`${what}: ${String(error)}`), names: () => routeNamesOf((program) => program, () => null) })
     const following = routed.follow(life.signal)
-    turns.send(TENDY, { kind: "model-refused", refusal: spent, on: ONE })
+    turns.send(TENDY, { kind: "model-refused", refusal: spent, said: null, on: ONE })
     await settle()
     live = first
     role = null
-    turns.send(TENDY, { kind: "model-refused", refusal: spent, on: ONE })
+    turns.send(TENDY, { kind: "model-refused", refusal: spent, said: null, on: ONE })
     await settle()
     role = BUILDER
     turns.send(TENDY, { kind: "started" })
-    turns.send(TENDY, { kind: "model-refused", refusal: spent, on: ONE })
+    turns.send(TENDY, { kind: "model-refused", refusal: spent, said: null, on: ONE })
     await settle()
-    turns.send(TENDY, { kind: "model-refused", refusal: spent, on: ONE })
+    turns.send(TENDY, { kind: "model-refused", refusal: spent, said: null, on: ONE })
     await settle()
     expect([reported, turns.switches().map((one) => one.route)]).toEqual([
       [
@@ -798,10 +812,10 @@ describe("a refusal is charged to the account that gave it", () => {
     const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: { live: () => live }, conversations: b.talks, roleOf: () => BUILDER, touched: () => {}, report: () => {}, names: () => routeNamesOf((program) => program, () => null) })
     const following = routed.follow(life.signal)
     turns.send(TENDY, { kind: "started" })
-    turns.send(TENDY, { kind: "model-refused", refusal: individual, on: ONE })
+    turns.send(TENDY, { kind: "model-refused", refusal: individual, said: null, on: ONE })
     await settle()
     live = { ...first, plan: { ...first.plan, route: TWO } }
-    turns.send(TENDY, { kind: "model-refused", refusal: individual, on: ONE })
+    turns.send(TENDY, { kind: "model-refused", refusal: individual, said: null, on: ONE })
     await settle()
     expect([marked(b), turns.switches().map((one) => one.route)]).toEqual([[1, 0, 0, 0], [TWO]])
     life.abort()
@@ -838,13 +852,13 @@ describe("a refusal is charged to the account that gave it", () => {
     const following = routed.follow(life.signal)
     for (const tendy of ahead) {
       turns.send(tendy, { kind: "started" })
-      turns.send(tendy, { kind: "model-refused", refusal: individual, on: ONE })
+      turns.send(tendy, { kind: "model-refused", refusal: individual, said: null, on: ONE })
     }
     await settle()
-    turns.send(TENDY, { kind: "model-refused", refusal: individual, on: ONE })
+    turns.send(TENDY, { kind: "model-refused", refusal: individual, said: null, on: ONE })
     await settle()
     await b.choices.mark(accountOf(TWO), individual)
-    turns.send(TENDY, { kind: "model-refused", refusal: individual, on: ONE })
+    turns.send(TENDY, { kind: "model-refused", refusal: individual, said: null, on: ONE })
     await settle()
     const held = routed.held(TENDY)
     for (const tendy of ahead) turns.send(tendy, { kind: "ended", of: "work", how: "itself", on: ONE, begun: { kind: "person" }, after: "nothing" })
@@ -1059,7 +1073,7 @@ describe("a Tendy standing on an account marked signed out", () => {
     const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: { live: () => live }, conversations: b.talks, roleOf: () => BUILDER, touched: () => {}, report: () => {}, names: () => routeNamesOf((program) => program, () => null) })
     const following = routed.follow(life.signal)
     turns.send(TENDY, { kind: "started" })
-    turns.send(TENDY, { kind: "model-refused", refusal: SIGNED_OUT, on: ONE })
+    turns.send(TENDY, { kind: "model-refused", refusal: SIGNED_OUT, said: null, on: ONE })
     await settle()
     expect([ONE, TWO].map((route) => b.choices.marksOf(accountOf(route)).map((mark) => String(mark.window)))).toEqual([["signed_out"], []])
     life.abort()

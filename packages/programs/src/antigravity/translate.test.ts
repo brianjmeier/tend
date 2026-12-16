@@ -150,7 +150,7 @@ describe("each line Antigravity writes, read alone", () => {
       { kind: "turn-ended" },
     ])
     expect(translate(answered({ stopReason: "refusal" }))).toEqual([
-      { kind: "model-refused", refusal: { kind: "content-refused" } },
+      { kind: "model-refused", refusal: { kind: "content-refused" }, said: null },
       { kind: "turn-ended" },
     ])
   })
@@ -219,6 +219,6 @@ describe("lines followed in Running order", () => {
     follow.turnStarted()
     const failed = follow.failedTurn(-32000, "Authentication required")
     expect(failed.map((e) => e.kind)).toEqual(["model-refused", "item-opened", "text-delta", "item-closed", "turn-ended"])
-    expect(failed[0]).toEqual({ kind: "model-refused", refusal: { kind: "signed-out" } })
+    expect(failed[0]).toEqual({ kind: "model-refused", refusal: { kind: "signed-out" }, said: "Authentication required" })
   })
 })
