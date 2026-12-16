@@ -212,7 +212,11 @@ export const replyOf = (question: AskQuestionView, chosen: Chosen): AskReply | n
   if (chosen.aside === "skip") return { kind: "skipped", words: chosen.skipWords }
   if (chosen.aside === "own") return chosen.words.trim() === "" ? null : { kind: "words", words: chosen.words }
   const [label] = chosen.picked
-  if (question.ownWords === "each option") return label === undefined ? null : pickOf([label], wordsUnder(chosen, label), chosen.edits)
+  if (question.ownWords === "each option") {
+    if (label === undefined) return null
+    const words = chosen.picked.map((choice) => wordsUnder(chosen, choice)).filter((note) => note !== "").join("\n")
+    return pickOf(chosen.picked, words, chosen.edits)
+  }
   if (question.ownWords !== "none" && chosen.words.trim() !== "") return { kind: "words", words: chosen.words }
   if (chosen.picked.length > 0) return pickOf(chosen.picked, "", chosen.edits)
   return null
@@ -232,7 +236,7 @@ export const chose = (question: AskQuestionView, chosen: Chosen, label: string):
   return { ...chosen, picked, aside: "none" }
 }
 
-export const wroteUnder = (chosen: Chosen, label: string, words: string): Chosen => ({ ...chosen, picked: [label], aside: "none", underOptions: { ...chosen.underOptions, [label]: words } })
+export const wroteUnder = (chosen: Chosen, label: string, words: string): Chosen => ({ ...chosen, picked: chosen.picked.includes(label) ? chosen.picked : [label], aside: "none", underOptions: { ...chosen.underOptions, [label]: words } })
 
 export const tookAside = (chosen: Chosen, aside: Exclude<Aside, "none">): Chosen => ({ ...chosen, picked: [], aside })
 

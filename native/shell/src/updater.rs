@@ -1063,6 +1063,10 @@ pub(crate) mod tests {
         assert_eq!((stalled.phase, stalled.message, stalled.token), (Phase::Idle, None, None));
         let asked = settled(&owner).await;
         assert_eq!((asked.phase, asked.message.as_deref()), (Phase::Failed, Some("The download stalled and was stopped. Try again.")));
+        assert_eq!((asked.version.as_deref(), asked.token), (Some("2.0.0-alpha.86"), None));
+        *backend.refuse_check.lock().unwrap() = Some("Offline".into());
+        let failed_check = settled(&owner).await;
+        assert_eq!((failed_check.phase, failed_check.version, failed_check.message.as_deref()), (Phase::Failed, None, Some("Offline")));
         owner.shutdown().await.unwrap();
     }
 

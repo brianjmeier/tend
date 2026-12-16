@@ -112,6 +112,10 @@ const templated = (data: Data): Data => ({
 })
 const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`[data-shell-side] [role="treeitem"][data-garden="${id}"]`)
 const settled = () => act(async () => frame())
+const tendiesShown = async () => {
+  fireEvent.click(await waitFor(() => body().getByRole("radio", { name: /^Tendies/ })))
+  await waitFor(() => expect(document.querySelector("[data-plots]")).not.toBeNull())
+}
 
 describe("the garden through the phone's door", () => {
   test("Tend in the phone bar reaches the next waiting card with the keyboard and conversation closed", async () => {
@@ -456,6 +460,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
   test("a garden drawn from its description, whose canvas holds a page of words, draws its words there through the phone's own read, with no refusal and no Try again", async () => {
     const notes: PhonePage = { kind: "crossed", revision: 1, body: { kind: "markdown", markdown: "# Notes\n\nRound half to even on every invoice line." } }
     const client = mountedAs({ ...ON_A_PHONE, data: pagedOnMoss(templated(fixture())), script: { ...PHONE_SCRIPT, "boards.phonePage": () => answered(notes) } })
+    await tendiesShown()
     const card = await waitFor(() => document.querySelector<HTMLElement>('[data-shell-body] button[aria-label="Moss"]')!)
     fireEvent.click(card)
     await waitFor(() => expect(document.querySelector("[data-shell-body] h1")?.textContent).toBe("Moss"))
@@ -829,24 +834,27 @@ test("an empty board offers the current Tendy’s conversation without sending a
   expect(client.calls.filter((one) => one.name === "tendies.say")).toEqual([])
 })
 
-test("a question tapped on Home opens the specific question even when it was folded behind another one", async () => {
+test("a question tapped on Home opens the specific question even when its Tendy has another one waiting", async () => {
   const data = templated(fixture())
   const first = data.asks[0]!
   const next = { ...first, id: AskId.spelled("ask-date"), key: "ship-date", questions: [{ ...first.questions[0]!, question: "Ship tonight?" }] }
-  mountedOnPhone({ ...data, asks: [first, next] })
-  await waitFor(() => expect(document.querySelector("[data-plots]")).not.toBeNull())
-  await settled()
-  const question = within(document.querySelector<HTMLElement>("[data-plots]")!).getByRole("button", { name: /Ship tonight/ })
+  const client = mountedOnPhone({ ...data, asks: [first, next] })
+  const question = await waitFor(() => body().getByRole("button", { name: /Ship tonight/ }))
   fireEvent.click(question)
   await settled()
+  const sheet = within(body().getByRole("dialog"))
+  expect([document.querySelector("[data-answering]")?.getAttribute("data-answering"), sheet.getByRole("heading", { level: 2 }).textContent]).toEqual(["ask-date", "Ship tonight?"])
+  fireEvent.click(sheet.getByRole("radio", { name: "Per plan" }))
   await settled()
-  expect(document.querySelector('[data-ask="ask-date"]')).not.toBeNull()
-  expect(document.activeElement?.getAttribute("data-ask")).toBe("ask-date")
+  expect(client.calls.filter((call) => call.name === "asks.answer")).toEqual([])
+  fireEvent.click(sheet.getByRole("button", { name: "Answer Linden" }))
+  await settled()
+  expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => (call.input as { readonly ask: string }).ask)).toEqual(["ask-date"])
 })
 
 test("a Tendy's message button opens an inline reply and never navigates to its board", async () => {
   const client = mountedOnPhone(templated(fixture()))
-  await waitFor(() => expect(document.querySelector("[data-plots]")).not.toBeNull())
+  await tendiesShown()
   await settled()
   const plots = within(document.querySelector<HTMLElement>("[data-plots]")!)
   fireEvent.click(plots.getByRole("button", { name: "Message Moss" }))
@@ -897,7 +905,7 @@ test("the keyboard lifts an inline reply into view without keeping that lift as 
     return { x: 0, y: 0, width: 0, height: 0 }
   }
   mountedAs({ ...ON_A_PHONE, data: templated(fixture()), scroll: () => scroll })
-  await waitFor(() => expect(document.querySelector("[data-plots]")).not.toBeNull())
+  await tendiesShown()
   await settled()
   const position = () => document.querySelector<HTMLElement>("[data-board-column]")!.style.transform
   const plots = within(document.querySelector<HTMLElement>("[data-plots]")!)

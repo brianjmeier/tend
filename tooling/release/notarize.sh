@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 umask 077
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 1
 
 : "${APPLE_CERTIFICATE:?Missing Developer ID Application certificate}"
 : "${APPLE_CERTIFICATE_PASSWORD:?Missing certificate password}"
@@ -33,10 +34,17 @@ printf '%s' "$APPLE_CERTIFICATE" | base64 -D > "$tmp/identity.p12"
 printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key"
 unset APPLE_CERTIFICATE APPLE_API_PRIVATE_KEY
 security create-keychain -p "$password" "$keychain"
+security set-keychain-settings -lut 7200 "$keychain"
 security unlock-keychain -p "$password" "$keychain"
 security import "$tmp/identity.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
 unset APPLE_CERTIFICATE_PASSWORD
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+security list-keychains -d user -s "$keychain"
+identities=$(security find-identity -v -p codesigning "$keychain")
+if [[ "$identities" != *"\"$APPLE_SIGNING_IDENTITY\""* ]]; then
+  echo "APPLE_SIGNING_IDENTITY is not a valid code signing identity in the imported certificate; check that APPLE_CERTIFICATE contains its private key and matching certificate chain." >&2
+  exit 1
+fi
 
 sign=(codesign --force --options runtime --timestamp --keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY")
 "${sign[@]}" --entitlements tooling/release/daemon.plist "$app/Contents/MacOS/tend-daemon"

@@ -3,7 +3,7 @@ import type { Channel } from "./index"
 
 export type ChannelAsked = { readonly repo: string; readonly platform: string; readonly arch: string; readonly uid: number; readonly bun: string; readonly bunVersion: string }
 
-const HANDED_ON = ["PATH", "HOME", "TMPDIR", "CARGO_HOME", "RUSTUP_HOME", "TEND_UPDATER_PUBLIC_KEY", "TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"] as const
+const HANDED_ON = ["PATH", "HOME", "TMPDIR", "CARGO_HOME", "CARGO_BUILD_JOBS", "CARGO_INCREMENTAL", "CARGO_PROFILE_RELEASE_DEBUG", "RUSTUP_HOME", "TEND_UPDATER_PUBLIC_KEY", "TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"] as const
 
 const TAR_FLAGS: Readonly<Record<string, readonly string[]>> = { darwin: ["--no-mac-metadata"] }
 

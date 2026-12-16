@@ -16,7 +16,7 @@ export const SHIPS = "ships"
 
 export type Updates = { readonly kind: "local" } | { readonly kind: "release"; readonly feed: string; readonly publicKey: string }
 
-const CARGO_OUT: Readonly<Record<Updates["kind"], string>> = { local: ".cache/cargo", release: ".cache/cargo-release" }
+const CARGO_OUT = ".cache/cargo"
 
 const MAC_ICON = "native/shell/icons/icon.icns"
 
@@ -35,6 +35,8 @@ const HANDED_ON = [
   "TMPDIR",
   "CARGO_HOME",
   "CARGO_BUILD_JOBS",
+  "CARGO_INCREMENTAL",
+  "CARGO_PROFILE_RELEASE_DEBUG",
   "RUSTUP_HOME",
   "PKG_CONFIG_PATH",
   "LD_LIBRARY_PATH",
@@ -180,7 +182,7 @@ const overlaid = (updates: Updates): EnvPairs => (updates.kind === "release" ? [
 
 export const windowBuild = (repo: string, cargo: string, env: EnvPairs, updates: Updates): Command => ({
   program: cargo,
-  args: ["build", "--release", "--locked", "--manifest-path", `${repo}/${SHELL}/Cargo.toml`, "--target-dir", `${repo}/${CARGO_OUT[updates.kind]}`],
+  args: ["build", "--release", "--locked", "--manifest-path", `${repo}/${SHELL}/Cargo.toml`, "--target-dir", `${repo}/${CARGO_OUT}`],
   cwd: repo,
   env: [...env, ...overlaid(updates)],
   stdin: new Uint8Array(),
@@ -194,7 +196,7 @@ const computerBuild = (repo: string, contents: string, env: EnvPairs): Command =
   stdin: new Uint8Array(),
 })
 
-const builtWindow = (asked: Packing): string => `${asked.repo}/${CARGO_OUT[asked.updates.kind]}/release/${WINDOW}`
+const builtWindow = (asked: Packing): string => `${asked.repo}/${CARGO_OUT}/release/${WINDOW}`
 
 const signing = (codesign: string, app: string, args: readonly string[], env: readonly (readonly [string, string])[]): Command => ({ program: codesign, args: [...args, app], cwd: "/", env, stdin: new Uint8Array() })
 

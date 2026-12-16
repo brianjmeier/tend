@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { AskId, PageId, RegionId, RoleId, SettingId, TendyId, type Ask, type ProposedRow, type Question, type WaitingCall } from "../../protocol/src/index"
-import { answeredBy, askLineOf, askWhoOf, boxAnswerOf, chose, editsKept, heldTo, NOTHING_CHOSEN, replyWords, repliesOf, tendyAsks, tookAside, wroteAside } from "./asks"
+import { answeredBy, askLineOf, askWhoOf, boxAnswerOf, chose, editsKept, heldTo, NOTHING_CHOSEN, replyWords, repliesOf, tendyAsks, tookAside, wroteAside, wroteUnder } from "./asks"
 import type { AskQuestionView } from "./index"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
@@ -162,6 +162,14 @@ describe("what the person chose becomes one reply per question", () => {
     ])
     const single = { ...checks!, several: false }
     expect(chose(single, chose(single, NOTHING_CHOSEN, "Unit"), "Lint")).toEqual({ ...NOTHING_CHOSEN, picked: ["Lint"] })
+  })
+
+  test("a question with notes under its options sends every checked choice", () => {
+    const [maps] = viewsOf(holding([programAsk("ask-maps", "Maps", [question("Which maps?", ["Trail", "Plants", "Rain"], true, "each option")])]), WREN)
+    const options = maps!.questions[0]!
+    const trail = chose(options, NOTHING_CHOSEN, "Trail")
+    const both = chose(options, wroteUnder(trail, "Trail", "west gate"), "Rain")
+    expect(repliesOf(maps!, [both])).toEqual([{ kind: "picked", labels: ["Trail", "Rain"], words: "west gate" }])
   })
 
   test("own words win over a pick where the question takes them, and blank words are no reply", () => {

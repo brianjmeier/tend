@@ -14,7 +14,7 @@ import { openingOf } from "../shell/tabs"
 
 afterEach(cleanup)
 
-const openUpdate = (view: ReturnType<typeof render>) => fireEvent.click(view.getByRole("button", { name: "Updates" }))
+const openUpdate = async (view: ReturnType<typeof render>) => fireEvent.click(await view.findByRole("button", { name: "Updates" }))
 
 function Slot(props: Parameters<typeof UpdateSlot>[0]) {
   return <TimersContext.Provider value={manualClock(0)}><UpdateSlot {...props} /></TimersContext.Provider>
@@ -152,19 +152,17 @@ test("the panel names the kept previous build, with no press to go back to it", 
 test("the update panel follows the waiting state and Escape returns focus to its button", async () => {
   const world = fixture(staged)
   const view = render(<Slot port={world.port} daemon="up" />)
-  openUpdate(view)
+  await openUpdate(view)
   await view.findByText("Tend alpha.86")
   world.emit(waiting)
   await waitFor(() => expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 waits: 1 Tendy at work"))
-  world.emit({ ...idle, revision: 11 })
-  await view.findByRole("button", { name: "Check for updates" })
   fireEvent.keyDown(view.getByRole("dialog", { name: "Tend updates" }), { key: "Escape" })
   expect(document.activeElement).toBe(view.getByRole("button", { name: "Updates" }))
   await waitFor(() => expect(view.queryByRole("status", { name: "Update" })).toBeNull())
 })
 
 test("a failed download offers one Retry: the Updates row's while Settings shows it, the board's slot's once Settings is gone", async () => {
-  const failedDownload: UpdateSnapshot = { ...idle, phase: "failed", token: null, message: "Could not download alpha.86: the connection dropped." }
+  const failedDownload: UpdateSnapshot = { ...idle, phase: "failed", version: "0.0.1-alpha.86", token: null, message: "Could not download alpha.86: the connection dropped." }
   const world = fixture(failedDownload)
   const opening = openingOf([{ kind: "settings" }], { kind: "settings" })
   const { view } = mountedWith({}, opening, { runs: [] }, world.port, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
@@ -197,7 +195,7 @@ test("a build on its way shows real progress in both update surfaces", async () 
       <UpdateSettings port={world.port} machines={null} />
     </>,
   )
-  openUpdate(view)
+  await openUpdate(view)
   await view.findAllByText("Downloading alpha.86: 2.1 of 5.3 MB")
   expect(view.getByText("Tend alpha.85")).toBeTruthy()
   const card = within(view.getByRole("status", { name: "Update" }))
@@ -223,26 +221,41 @@ test("a press the shell refuses from the board's slot says why there", async () 
     throw new Error("This prepared update is no longer ready.")
   }
   const view = render(<Slot port={world.port} daemon="up" />)
-  openUpdate(view)
+  await openUpdate(view)
   fireEvent.click(await view.findByRole("button", { name: "Refresh" }))
   expect((await view.findByRole("alert")).textContent).toBe("This prepared update is no longer ready.")
 })
 
-test("a slot whose shell never answered says why on the board", async () => {
+test("a shell that never answered reports the problem in Settings without a sidebar download", async () => {
   const world = fixture(idle)
-  const view = render(
-    <Slot
-      port={{
-        ...world.port,
-        state: async () => {
-          throw new Error("The update owner is unavailable.")
-        },
-      }}
-      daemon="up"
-    />,
-  )
-  openUpdate(view)
+  world.port.state = async () => { throw new Error("The update owner is unavailable.") }
+  const view = render(<><Slot port={world.port} daemon="up" /><UpdateSettings port={world.port} machines={null} /></>)
   expect((await view.findByRole("alert")).textContent).toBe("The update owner is unavailable.")
+  expect(view.queryByRole("button", { name: "Updates" })).toBeNull()
+})
+
+test.each(["subscribe", "state"] as const)("Settings retries a failed %s and follows the next offer", async (which) => {
+  const world = fixture(idle)
+  const port = { ...world.port }
+  port[which] = async () => { throw new Error("Updater offline") }
+  const view = render(<UpdateSettings port={port} machines={null} />)
+  await view.findByRole("alert")
+  Object.assign(port, world.port)
+  fireEvent.click(pressOf(view, "Retry"))
+  await view.findByRole("button", { name: "Check for updates" })
+  expect(view.queryByRole("alert")).toBeNull()
+  world.emit(staged)
+  pressOf(view, "Refresh")
+})
+
+test("checking again keeps a known release open while the channel answers", async () => {
+  const world = fixture(staged)
+  const view = render(<Slot port={world.port} daemon="up" />)
+  await openUpdate(view)
+  world.emit({ ...staged, revision: 3, phase: "checking" })
+  expect(view.getByText("Looking for a new build")).toBeTruthy()
+  world.emit({ ...staged, revision: 4 })
+  pressOf(view, "Refresh")
 })
 
 test("a late subscription is released after unmount", async () => {
@@ -413,7 +426,7 @@ test("when personal code blocks a new build, only Ask Home can start a conversat
 test("the sidebar keeps the chosen update through Download, Install and Refresh, and can fold away", async () => {
   const world = fixture({ ...idle, phase: "available", version: "0.0.2", token: "offer" })
   const view = render(<Slot port={world.port} daemon="up" />)
-  openUpdate(view)
+  await openUpdate(view)
   fireEvent.click(await view.findByRole("button", { name: "Download" }))
   expect(world.calls).toEqual(["download:offer"])
   world.emit({ ...idle, revision: 2, phase: "downloading", version: "0.0.2", token: "offer", downloaded: 109 })
@@ -421,7 +434,7 @@ test("the sidebar keeps the chosen update through Download, Install and Refresh,
   fireEvent.click(pressOf(view, "Close updates"))
   world.emit({ ...idle, revision: 3, phase: "downloaded", version: "0.0.2", token: "offer", downloaded: 1000, total: 1000 })
   expect(view.queryByRole("button", { name: "Install" })).toBeNull()
-  openUpdate(view)
+  await openUpdate(view)
   fireEvent.click(pressOf(view, "Install"), { detail: 2 })
   expect(world.calls).toEqual(["download:offer"])
   fireEvent.click(pressOf(view, "Install"))
@@ -434,7 +447,7 @@ test("the sidebar keeps the chosen update through Download, Install and Refresh,
 test("waiting for active work can be cancelled without forcing a restart", async () => {
   const world = fixture(waiting)
   const view = render(<Slot port={world.port} daemon="up" />)
-  openUpdate(view)
+  await openUpdate(view)
   fireEvent.click(await view.findByRole("button", { name: "Cancel" }))
   expect(world.calls).toEqual(["cancel"])
   world.emit({ ...staged, revision: 4 })
@@ -442,19 +455,51 @@ test("waiting for active work can be cancelled without forcing a restart", async
 })
 
 
-test("the fourth button checks manually, dismisses on an outside click and quietly flags a new version", async () => {
+test("the sidebar only adds a fourth button for a newer release, and forgets an open panel when it disappears", async () => {
   const world = fixture(idle)
-  const view = render(<Slot port={world.port} daemon="up" />)
-  const trigger = pressOf(view, "Updates")
-  expect(trigger.getAttribute("aria-expanded")).toBe("false")
-  expect(trigger.querySelector("[data-update-dot]")).toBeNull()
-  openUpdate(view)
+  const view = render(<><Slot port={world.port} daemon="up" /><UpdateSettings port={world.port} machines={null} /></>)
+  const button = () => view.queryByRole("button", { name: "Updates" })
+  expect(button()).toBeNull()
   fireEvent.click(await view.findByRole("button", { name: "Check for updates" }))
   await view.findByText("Looking for a new build")
   expect(world.calls).toEqual(["retry"])
+  expect(button()).toBeNull()
+  world.emit({ ...idle, revision: 10, message: "No newer version is available." })
+  expect(view.getByText("No newer version is available.")).toBeTruthy()
+  expect(button()).toBeNull()
+  world.emit({ ...idle, revision: 11, phase: "unavailable", message: "Move Tend to Applications." })
+  expect(view.getByText("Move Tend to Applications.")).toBeTruthy()
+  expect(button()).toBeNull()
+  world.emit({ ...idle, revision: 12, phase: "failed", token: null, message: "Channel offline" })
+  expect(button()).toBeNull()
+  expect(view.getByText("Channel offline")).toBeTruthy()
+  pressOf(view, "Retry")
+  const offer = { ...idle, phase: "available", token: "new", version: "0.0.2" } as const
+  world.emit({ ...offer, revision: 13, version: idle.currentVersion })
+  expect(button()).toBeNull()
+  expect(view.queryByRole("button", { name: "Download" })).toBeNull()
+  world.emit({ ...offer, revision: 14, version: "0.0.1-alpha.80" })
+  expect(button()).toBeNull()
+  world.emit({ ...offer, revision: 15 })
+  expect(button()?.querySelector("[data-update-dot]")).toBeTruthy()
+  await openUpdate(view)
   fireEvent.pointerDown(document.body)
   expect(view.queryByRole("dialog")).toBeNull()
-  world.emit({ ...idle, revision: 10, phase: "available", version: "0.0.2", token: "new" })
-  expect(trigger.querySelector("[data-update-dot]")).toBeTruthy()
-  expect(trigger.getAttribute("aria-expanded")).toBe("false")
+  await openUpdate(view)
+  world.emit({ ...idle, revision: 16 })
+  expect(button()).toBeNull()
+  expect(view.queryByRole("dialog")).toBeNull()
+  world.emit({ ...offer, revision: 17 })
+  expect(button()?.getAttribute("aria-expanded")).toBe("false")
+})
+
+test("the real footer only has three controls when a check returns no release", async () => {
+  const world = fixture(idle)
+  const { view } = mountedWith({}, openingOf([], { kind: "home" }), { runs: [] }, world.port, "other", WINDOW_REACH, NOWHERE_OUTSIDE)
+  const footer = () => view.container.querySelectorAll("[data-side-foot] [data-bar=foot] button").length
+  await waitFor(() => expect(footer()).toBe(3))
+  world.emit(staged)
+  await waitFor(() => expect(footer()).toBe(4))
+  world.emit({ ...idle, revision: 3 })
+  expect(footer()).toBe(3)
 })

@@ -196,13 +196,17 @@ describe("the channel's server (from tooling/release/local-channel.ts serveUpdat
   test("serves the folder's files on loopback, and nothing partial, hidden, outside it or not a GET", async () => {
     const folder = `${root}/served`
     await mkdir(folder)
-    await writeFile(`${folder}/latest.json`, "{\"version\":\"0.1.1\"}")
     await writeFile(`${folder}/x.tar.gz.partial`, "half")
     await writeFile(`${root}/secret.txt`, "outside")
     const bound = listenLoopback("127.0.0.1", 0, updatesServed(realWorld().files, folder))
     if (bound.kind !== "bound") throw new Error(bound.why)
     try {
       const at = `http://127.0.0.1:${bound.port}`
+      for (const method of ["GET", "HEAD"]) {
+        const empty = await fetch(`${at}/latest.json`, { method })
+        expect([empty.status, await empty.text()]).toEqual([204, ""])
+      }
+      await writeFile(`${folder}/latest.json`, JSON.stringify({ version: "0.1.1" }))
       const got = await fetch(`${at}/latest.json`)
       expect([got.status, await got.text()]).toEqual([200, "{\"version\":\"0.1.1\"}"])
       const refused = await Promise.all([fetch(`${at}/x.tar.gz.partial`), fetch(`${at}/..%2Fsecret.txt`), fetch(`${at}/latest.json`, { method: "POST" }), fetch(`${at}/missing.json`)])

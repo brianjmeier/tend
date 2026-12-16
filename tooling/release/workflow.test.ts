@@ -4,7 +4,7 @@ import { z } from "zod"
 
 const root = resolve(import.meta.dir, "../..")
 const source = await Bun.file(root + "/.github/workflows/update.yml").text()
-const step = z.looseObject({ if: z.string().optional(), id: z.string().optional(), uses: z.string().optional(), run: z.string().optional(), env: z.record(z.string(), z.string()).optional() })
+const step = z.looseObject({ if: z.string().optional(), id: z.string().optional(), uses: z.string().optional(), run: z.string().optional(), env: z.record(z.string(), z.string()).optional(), with: z.record(z.string(), z.unknown()).optional() })
 const job = z.looseObject({ strategy: z.looseObject({ matrix: z.record(z.string(), z.unknown()) }).optional(), needs: z.array(z.string()).optional(), if: z.string().optional(), uses: z.string().optional(), environment: z.string().optional(), steps: z.array(step).optional() })
 const workflow = z.looseObject({ on: z.record(z.string(), z.unknown()), permissions: z.record(z.string(), z.string()), concurrency: z.looseObject({ "cancel-in-progress": z.boolean() }), jobs: z.record(z.string(), job) }).parse(Bun.YAML.parse(source))
 const { jobs } = workflow
@@ -29,20 +29,25 @@ test("upgrade jobs run for delivery or an explicit rehearsal, never on pull requ
 })
 
 test("all architecture, OS, real remote desktop, linked and phone tests block publication and TestFlight", () => {
-  for (const gate of ["package", "linux", "android", "ios", "ios-build", "ios-device", "signed-android", "remote", "sign", "mobile"]) {
+  for (const gate of ["ci", "package-mac", "package-linux", "linux", "android-build", "android", "ios", "ios-build", "ios-device", "signed-android", "remote", "sign", "mobile"]) {
     expect(lineage("testflight")).toContain(gate)
     expect(lineage("publish")).toContain(gate)
   }
   expect(lineage("publish")).toContain("testflight")
   for (const target of ["macos-arm64", "linux-x64", "linux-arm64", "debian-12", "debian-13", "ubuntu-22.04", "ubuntu-24.04", "ubuntu-26.04", "fedora-43", "nix"]) expect(source).toContain(target)
-  expect(runs("package")).toContain("probe-desktop.sh")
+  expect(runs("package-mac")).toContain("probe-desktop.sh")
+  expect(runs("package-linux")).toContain("probe-desktop.sh")
   expect(runs("linux")).toContain("linux-runtime.sh")
   expect(runs("remote")).toContain("remote-upgrade.sh")
-  expect(runs("android")).toContain("android-upgrade.sh rehearse")
-  expect(runs("android")).not.toContain("system-images;")
+  expect(runs("android-build")).toContain("android-upgrade.sh build")
+  expect(runs("android-build")).not.toContain("system-images;")
+  expect(runs("android")).toContain("android-upgrade.sh rehearse-apks")
   expect(runs("signed-android")).toContain("system-images;android-35;google_apis;x86_64")
   expect(runs("ios")).toContain("mobile-upgrade.sh ios")
+  expect(jobs.ci!.uses).toBe("./.github/workflows/ci.yml")
+  expect(jobs.ci!.needs).toEqual(["plan"])
   expect(jobs.mobile!.uses).toBe("./.github/workflows/phone-beta.yml")
+  expect(jobs.mobile!.needs).toContain("ci")
   expect(runs("testflight")).toContain("--upload-app")
   expect(runs("publish")).toContain("make_latest=true")
   expect(runs("publish")).toContain("gh release download")
@@ -70,8 +75,8 @@ test("credentials are scoped to protected jobs, signing and final promotion are 
   }
   expect(jobs.sign?.environment).toBe("release")
   expect(jobs.mobile?.if).toContain("github.event_name == 'workflow_run'")
-  expect(jobs.ready?.needs?.sort()).toEqual(["android", "ios", "ios-device", "linux", "package"])
-  expect(runs("ready")).toContain("length == 5")
+  expect(jobs.ready?.needs?.sort()).toEqual(["android", "ios", "ios-device", "linux", "package-linux", "package-mac"])
+  expect(runs("ready")).toContain("length == 6")
   expect(runs("sign")).toContain("notarize.sh")
   expect(runs("sign")).toContain("sign-desktop.sh")
   expect(runs("draft")).toContain("--draft")
@@ -150,9 +155,11 @@ test("the hosted upgrade checks exercise personal edits and exact release inputs
 })
 
 test("before accepting a candidate, launch it and prove it can itself install the next patch", async () => {
-  const packageSteps = runs("package")
-  expect(packageSteps.indexOf("probe-desktop.sh")).toBeGreaterThan(0)
-  expect(packageSteps.indexOf("probe-forward.sh")).toBeGreaterThan(packageSteps.indexOf("probe-desktop.sh"))
+  for (const name of ["package-mac", "package-linux"]) {
+    const packageSteps = runs(name)
+    expect(packageSteps.indexOf("probe-desktop.sh")).toBeGreaterThan(0)
+    expect(packageSteps.indexOf("probe-forward.sh")).toBeGreaterThan(packageSteps.indexOf("probe-desktop.sh"))
+  }
   const forward = await Bun.file(root + "/tooling/release/probe-forward.sh").text()
   expect(forward).toContain('git clone --quiet --local')
   expect(forward).toContain('desktop-upgrade.py "$fixture/new"')
@@ -201,6 +208,33 @@ test("both simulators consume the same two checked builds by artifact ID without
   expect(runs("ios").indexOf("shasum -a 256 -c")).toBeLessThan(runs("ios").indexOf("tar -x"))
 })
 
+test("Android builds old and new in parallel, caches Cargo dependencies, and tests verified APKs without recompiling", () => {
+  const build = jobs["android-build"]!
+  expect(build.strategy?.matrix).toEqual({ revision: ["old", "new"] })
+  expect(build.needs).toEqual(["plan"])
+  expect(runs("android-build")).toContain("prepare-source.sh")
+  expect(runs("android-build")).toContain("android-upgrade.sh build")
+  expect(jobs.android!.needs).toEqual(["plan", "android-build"])
+  expect(runs("android")).not.toMatch(/rustup|ndk;|prepare-source/)
+  const pulls = jobs.android!.steps!.filter(step => step.uses?.includes("actions/download-artifact"))
+  expect(pulls.map(step => step.with)).toEqual(["old", "new"].map(revision => expect.objectContaining({
+    "artifact-ids": "${{ needs.android-build.outputs." + revision + " }}",
+    "merge-multiple": true,
+  })))
+  expect(runs("android")).toContain("shasum -a 256 -c")
+  expect(runs("android").indexOf("shasum -a 256 -c")).toBeLessThan(runs("android").indexOf("rehearse-apks"))
+})
+
+test("Linux distro checks depend only on Linux desktop builds and every Rust build job caches Cargo outputs", () => {
+  expect(jobs.linux!.needs).toEqual(["plan", "package-linux"])
+  expect(jobs.linux!.needs).not.toContain("package-mac")
+  for (const name of ["package-mac", "package-linux", "android-build", "ios-build", "ios-device"]) {
+    const cache = jobs[name]!.steps!.find(step => step.uses?.startsWith("actions/cache@"))
+    expect(cache).toBeDefined()
+    expect(String(cache?.with?.path)).toContain(".cache/cargo")
+  }
+})
+
 test("only release staging and promotion can write the source repository's releases", () => {
   const writes = Object.entries(jobs).filter(([, job]) => (job.permissions as { contents?: string } | undefined)?.contents === "write")
   expect(writes.map(([name]) => name)).toEqual(["draft", "publish"])
@@ -225,7 +259,7 @@ test("signed upgrades run on fresh native runners and exercise real SSH without 
   expect(remote["runs-on"]).toBe("${{ matrix.runner }}")
   expect(JSON.stringify(remote)).not.toMatch(/secrets\.|TEND_UPGRADE_|REMOTE_HOST/)
   const preflight = "bash tooling/release/hosted-linux.sh"
-  expect(runs("package")).toContain(preflight)
+  expect(runs("package-linux")).toContain(preflight)
   expect(runs("remote")).toContain(preflight)
   const script = await Bun.file(import.meta.dir + "/remote-upgrade.sh").text()
   expect(script).toContain("RUNNER_ENVIRONMENT")
@@ -244,4 +278,33 @@ test("signed upgrades run on fresh native runners and exercise real SSH without 
     expect(result.exitCode).not.toBe(0)
     expect(result.stderr.toString()).toContain("GitHub-hosted")
   }
+})
+
+test("Mac notarization signs only from its isolated temporary keychain on a disposable hosted runner", async () => {
+  const script = await Bun.file(resolve(import.meta.dir, "notarize.sh")).text()
+  const at = (text: string) => {
+    expect(script).toContain(text)
+    return script.indexOf(text)
+  }
+  const guard = at('[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 1')
+  expect(guard).toBeLessThan(at("mktemp"))
+  const created = at('security create-keychain -p "$password" "$keychain"')
+  const timeout = at('security set-keychain-settings -lut 7200 "$keychain"')
+  const imported = at('security import "$tmp/identity.p12" -k "$keychain"')
+  const search = at('security list-keychains -d user -s "$keychain"')
+  const identity = at('security find-identity -v -p codesigning "$keychain"')
+  expect(created).toBeLessThan(timeout)
+  expect(timeout).toBeLessThan(imported)
+  expect(imported).toBeLessThan(search)
+  expect(search).toBeLessThan(identity)
+  expect(identity).toBeLessThan(at('"${sign[@]}"'))
+  expect(at('--keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY"')).toBeGreaterThan(0)
+  expect(at("-T /usr/bin/codesign")).toBeGreaterThan(0)
+  expect(at("set-key-partition-list -S apple-tool:,apple:,codesign:")).toBeGreaterThan(0)
+  expect(script).not.toMatch(/\s-A(\s|$)/)
+  expect(script).not.toMatch(/default-keychain|login\.keychain/)
+  const failure = script.slice(identity, script.indexOf("\nfi\n", identity))
+  expect(failure).toContain(">&2")
+  expect(failure).toContain("exit 1")
+  expect(failure).not.toMatch(/(echo|printf)[^\n]*\$\{?(identities|APPLE_|password)/)
 })

@@ -83,7 +83,7 @@ const made = async (fails: Fails, updates: Updates): Promise<Bench & { readonly 
 const words = (cmd: Command): string => [cmd.program.split("/").at(-1), ...cmd.args].join(" ")
 
 describe("the app install:local and a release both make", () => {
-  test("a release builds the page first, then the daemons told the commit, then the window told only the release feed, in its own cargo folder", async () => {
+  test("a release builds the page first, then the daemons told the commit, then the window told only the release feed, sharing the cargo cache", async () => {
     const { made: answer, ran, bench } = await made(NONE, { kind: "release", feed: FEED, publicKey: "public-test" })
     expect(answer).toEqual({ kind: "made", build: BuildId.spelled(BUILD), commit: HEAD as CommitId, app: `${REPO}/.cache/tend/build/${BUILD}/Tend.app`, failed: [] })
     expect(words(ran[0]!)).toBe(`bun run build:page`)
@@ -92,7 +92,7 @@ describe("the app install:local and a release both make", () => {
     expect(compiles.every((cmd) => cmd.args.includes(`TEND_FROM_AS=${JSON.stringify(HEAD)}`))).toBe(true)
     const cargo = ran.find((cmd) => cmd.program === CARGO)!
     expect(cargo.env.filter(([name]) => name.startsWith("TAURI_"))).toEqual([["TAURI_CONFIG", releaseOverlay(FEED, "public-test")]])
-    expect(new TextDecoder().decode(await bench.files.read(`${REPO}/.cache/tend/build/${BUILD}/Tend.app/Contents/MacOS/tend-window`))).toBe(`the window built in ${REPO}/.cache/cargo-release`)
+    expect(new TextDecoder().decode(await bench.files.read(`${REPO}/.cache/tend/build/${BUILD}/Tend.app/Contents/MacOS/tend-window`))).toBe(`the window built in ${REPO}/.cache/cargo`)
     expect(await bench.files.isProgram(`${REPO}/.cache/tend/build/${BUILD}/Tend.app/Contents/MacOS/tend-computer`)).toBe(true)
     expect(ran.filter((cmd) => cmd !== cargo && cmd.env.some(([name]) => name.startsWith("TAURI_")))).toEqual([])
   })

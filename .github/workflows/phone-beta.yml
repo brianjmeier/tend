@@ -24,6 +24,7 @@ on:
     inputs:
       platform: { required: true, type: string }
       build_number: { required: true, type: string }
+      verified: { required: false, type: boolean, default: false }
   workflow_dispatch:
     inputs:
       platform:
@@ -50,6 +51,9 @@ defaults:
 
 env:
   BUILD_NUMBER: ${{ inputs.build_number }}
+  CARGO_BUILD_JOBS: '4'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_RELEASE_DEBUG: '0'
 
 jobs:
   protections:
@@ -67,11 +71,16 @@ jobs:
 
   verify:
     needs: protections
+    if: ${{ !inputs.verified }}
     uses: ./.github/workflows/ci.yml
 
   android:
-    needs: verify
-    if: inputs.platform == 'android' || inputs.platform == 'both'
+    needs: [protections, verify]
+    if: >-
+      !cancelled() &&
+      needs.protections.result == 'success' &&
+      (needs.verify.result == 'success' || (inputs.verified && needs.verify.result == 'skipped')) &&
+      (inputs.platform == 'android' || inputs.platform == 'both')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -103,6 +112,17 @@ jobs:
           mkdir -p "$GRADLE_USER_HOME/init.d"
           cp tooling/release/maven-mirror.gradle "$GRADLE_USER_HOME/init.d/"
           echo "GRADLE_USER_HOME=$GRADLE_USER_HOME" >> "$GITHUB_ENV"
+      - name: Cache Cargo registry and compiled dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            .cache/cargo
+          key: cargo-android-release-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          restore-keys: |
+            cargo-android-release-${{ runner.os }}-${{ runner.arch }}-1.99.1-
       - name: Set up build tools
         run: |
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || exit 1
@@ -211,8 +231,12 @@ jobs:
           compression-level: 0
 
   phone-ios:
-    needs: verify
-    if: inputs.platform == 'ios' || inputs.platform == 'both'
+    needs: [protections, verify]
+    if: >-
+      !cancelled() &&
+      needs.protections.result == 'success' &&
+      (needs.verify.result == 'success' || (inputs.verified && needs.verify.result == 'skipped')) &&
+      (inputs.platform == 'ios' || inputs.platform == 'both')
     runs-on: macos-26
     outputs:
       artifact: ${{ steps.signed.outputs.artifact-id }}
@@ -227,6 +251,17 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
+      - name: Cache Cargo registry and compiled dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            .cache/cargo
+          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          restore-keys: |
+            cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-
       - name: Set up build tools
         run: |
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || exit 1

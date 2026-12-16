@@ -4352,7 +4352,7 @@ dependencies = [
 
 [[package]]
 name = "tend-window"
-version = "0.0.4"
+version = "0.0.6"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -4362,6 +4362,7 @@ dependencies = [
  "hyper-util",
  "libc",
  "minisign",
+ "reqwest",
  "semver",
  "serde",
  "serde_json",
