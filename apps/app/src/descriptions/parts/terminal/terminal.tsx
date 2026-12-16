@@ -1,6 +1,7 @@
 import { Terminal } from "../../../../../../packages/kit/src/parts/terminal/terminal"
 import { cx, Icon } from "../../../kit/icons"
 import { TERMINAL_FOCUS_RING } from "../../../kit/primitives"
+import { useBoardScrollX } from "../../../kit/shows-more"
 import { drawn } from "../drawing"
 
 const NOTHING_PRINTED = "Nothing printed yet."
@@ -13,7 +14,7 @@ export const DrawnTerminal = drawn(Terminal, ({ props }) => (
       </span>
       {props.name}
     </figcaption>
-    <pre aria-label={`${props.name}, its output`} tabIndex={0} className={cx("mx-1.5 mb-1.5 mt-0 min-h-10 overflow-auto rounded-press bg-terminal px-3 py-2.5 font-mono text-meta leading-relaxed text-terminal-ink", TERMINAL_FOCUS_RING)}>
+    <pre {...useBoardScrollX<HTMLPreElement>()} aria-label={`${props.name}, its output`} tabIndex={0} className={cx("mx-1.5 mb-1.5 mt-0 min-h-10 overflow-auto rounded-press bg-terminal px-3 py-2.5 font-mono text-meta leading-relaxed text-terminal-ink", TERMINAL_FOCUS_RING)}>
       {props.lines.length > 0 ? props.lines.join("\n") : <span className="text-terminal-muted">{NOTHING_PRINTED}</span>}
     </pre>
   </figure>

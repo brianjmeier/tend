@@ -51,15 +51,17 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
   const mobile = usePhoneApp()
   const [saying, setSaying] = useSaying(tendy)
   const button = useRef<HTMLButtonElement>(null)
-  const restore = useRef(false)
+  const field = useRef<HTMLInputElement>(null)
+  const focusHere = useRef(false)
   const cancel = () => {
-    restore.current = true
+    focusHere.current = true
     setSaying(SHUT)
   }
   useLayoutEffect(() => {
-    if (saying.kind !== "shut" || !restore.current) return
-    restore.current = false
-    button.current?.focus({ preventScroll: true })
+    if (!focusHere.current) return
+    focusHere.current = false
+    const target = saying.kind === "shut" ? button.current : field.current
+    target?.focus({ preventScroll: true })
   }, [saying.kind])
   const minted = (): SayId => SayId.spelled(presses.ids.mint())
   const send = async (words: string, id: SayId) => {
@@ -82,7 +84,10 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
       cancel()
     }
   }
-  const start = () => setSaying({ kind: "open", words: "", id: minted(), refused: null, sending: false })
+  const start = () => {
+    focusHere.current = true
+    setSaying({ kind: "open", words: "", id: minted(), refused: null, sending: false })
+  }
   const tip = `Message ${name}`
   if (saying.kind === "shut") return (
     <>
@@ -100,7 +105,7 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
         <GlyphPress glyph="x" words={`Cancel message to ${name}`} keys={null} look="square" current={false} disabled={saying.sending} onPress={cancel} />
         <input
           type="text"
-          autoFocus
+          ref={field}
           autoComplete="off"
           aria-label={`Say to ${name}`}
           aria-busy={saying.sending || undefined}

@@ -53,6 +53,20 @@ test("a Tendy's card on Home's list offers Say… with its glyph, which opens a 
   expect(view.queryByRole("dialog")).toBeNull()
 })
 
+test("when a Tendy appears twice, opening its inline reply focuses only the field on the card that was pressed", () => {
+  const text = 'root = Stack("stack", [Conversation("Talk", [Plot("t-moss", []), Plots("Growing here", "cards")])])'
+  const { view } = drawnSaying(text, HOME, () => DONE, fixture())
+  const copies = view.getAllByRole("heading", { name: "Moss" }).map((heading) => within(heading.closest<HTMLElement>("[data-stop]")!))
+  expect(copies).toHaveLength(2)
+  for (const copy of copies) {
+    fireEvent.click(copy.getByRole("button", { name: "Say…" }))
+    const field = copy.getByRole("textbox", { name: "Say to Moss" })
+    expect(document.activeElement === field).toBe(true)
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(document.activeElement === copy.getByRole("button", { name: "Say…" })).toBe(true)
+  }
+})
+
 test("Escape closes the field and keeps nothing, and an empty line sends nothing", async () => {
   const { view, says } = drawnSaying(HOME_TEMPLATE, HOME, () => DONE, fixture())
   const moss = card(view, "Moss")

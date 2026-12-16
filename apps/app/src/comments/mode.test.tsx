@@ -118,7 +118,7 @@ test("a drag on the ground still pans without making a pin", async () => {
   fireEvent.pointerDown(at, { button: 0, pointerId: 1, clientX: 400, clientY: 350 })
   fireEvent.pointerMove(at, { pointerId: 1, clientX: 340, clientY: 320 })
   fireEvent.pointerUp(at, { pointerId: 1, clientX: 340, clientY: 320 })
-  fireEvent.click(at, { clientX: 340, clientY: 320 })
+  fireEvent.click(at, { clientX: 340, clientY: 320, detail: 1 })
   expect(composer(board)).toBeNull()
 })
 

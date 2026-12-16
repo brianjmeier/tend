@@ -64,12 +64,20 @@ const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
 const NOT_MOVED: Point = { x: 0, y: 0 }
 
-const NOT_PANNED = "button, a, input, textarea, select, label, summary, iframe, [contenteditable]"
+const CONTROLS = "button, a, input, textarea, select, label, summary, iframe, [contenteditable]"
 
-const pannedFrom = (target: EventTarget | null): boolean => !(target instanceof Element) || target.closest(NOT_PANNED) === null
+const OWN_TOUCH = 'iframe, [aria-modal="true"], input[type="range"], [role="slider"], input:focus, textarea:focus, select:focus, [contenteditable]:focus-within'
+
+const canStartPan = ({ pointerType, target }: ReactPointerEvent<HTMLDivElement>): boolean =>
+  !(target instanceof Element) || target.closest(pointerType === "touch" ? OWN_TOUCH : CONTROLS) === null
+
+const scrollsAcross = (event: ReactPointerEvent<HTMLDivElement>, from: Point, at: Point): boolean => {
+  if (event.pointerType !== "touch" || Math.abs(at.x - from.x) <= Math.abs(at.y - from.y)) return false
+  return event.target instanceof Element && event.target.closest("[data-scroll-x]:is([data-more-before], [data-more-after])") !== null
+}
 
 const onGround = (target: EventTarget | null, canvas: HTMLElement): boolean => {
-  if (!(target instanceof Element) || !pannedFrom(target) || target.closest("[data-board-dock]") !== null) return false
+  if (!(target instanceof Element) || target.closest(CONTROLS) !== null || target.closest("[data-board-dock]") !== null) return false
   return canvas.querySelector("[data-composer-head], [data-dot-thread], [data-spot-box]") === null
 }
 
@@ -462,9 +470,9 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     return STILL
   }
   const pressed = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    panned.current = false
+    if (pointers.current.size === 0) panned.current = false
     fromWords.current = selectsWords(event.pointerType) && onCardWords(event.target)
-    if (event.button !== 0 || !onCanvas(event.target) || !pannedFrom(event.target) || fromWords.current) return
+    if (event.button !== 0 || !onCanvas(event.target) || !canStartPan(event) || fromWords.current) return
     if (adds(event) && !onCard(event.target)) {
       const from = pointOf(event)
       pointers.current.set(event.pointerId, from)
@@ -477,7 +485,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     moving.current = settled("press")
     if (moving.current.kind !== "pinch") return
     panned.current = true
-    capture(event.currentTarget, event.pointerId)
+    for (const pointer of pointers.current.keys()) capture(event.currentTarget, pointer)
   }
   const moved = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (!pointers.current.has(event.pointerId)) return
@@ -488,8 +496,12 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     const [a, b] = [...pointers.current.values()]
     if (held.kind === "pinch" && a !== undefined && b !== undefined) return moveTo(pinchCamera(held, a, b))
     if (held.kind === "press" && Math.hypot(at.x - held.from.x, at.y - held.from.y) >= CARRY_SLOP) {
-      capture(event.currentTarget, event.pointerId)
       panned.current = true
+      if (scrollsAcross(event, held.from, at)) {
+        moving.current = STILL
+        return
+      }
+      capture(event.currentTarget, event.pointerId)
       moving.current = { ...held, kind: "drag" }
     }
     const dragging = moving.current
@@ -521,9 +533,10 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     moving.current = STILL
     setBoxed(null)
   }
-  const clicked = (event: ReactMouseEvent<HTMLDivElement>): void => {
-    if (!panned.current) return
-    panned.current = false
+  // A short touch drag can still generate mousedown (focus) and click. Keyboard clicks have no click count.
+  const suppressAfterPan = (event: ReactMouseEvent<HTMLDivElement>): void => {
+    if (!panned.current || event.detail === 0) return
+    if (event.type === "click") panned.current = false
     event.preventDefault()
     event.stopPropagation()
   }
@@ -872,14 +885,20 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
         commenting && "cursor-crosshair [&_[data-card]]:cursor-crosshair",
         room === null && "h-[min(calc(var(--screen-height,100dvh)-220px),880px)]",
       )}
-      onPointerDown={pressed}
-      onPointerMove={moved}
-      onPointerUp={released}
-      onPointerCancel={cancelled}
+      onPointerDownCapture={(event) => {
+        if (event.pointerType === "touch") pressed(event)
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType !== "touch") pressed(event)
+      }}
+      onPointerMoveCapture={moved}
+      onPointerUpCapture={released}
+      onPointerCancelCapture={cancelled}
       onLostPointerCapture={(event) => {
         if (event.target === event.currentTarget) cancelled(event)
       }}
-      onClickCapture={clicked}
+      onMouseDownCapture={suppressAfterPan}
+      onClickCapture={suppressAfterPan}
       onClick={grounded}
       onFocus={stopFocused}
     >
