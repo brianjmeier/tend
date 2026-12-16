@@ -22,12 +22,20 @@ const ENDS = ["", "x", "\r", "\u2028", "\u2029", "\u0085", ")"]
 
 const runOf = (shape: string, chars: number): string => shape.repeat(Math.ceil(chars / shape.length)).slice(0, chars)
 
-const shapes = (chars: number): readonly string[] => RUNS.flatMap((run) => ENDS.map((end) => `${runOf(run, chars)}${end}`))
+const shapes = (chars: number): readonly string[] => RUNS.flatMap((run) => {
+  const body = runOf(run, chars)
+  return ENDS.map((end) => `${body}${end}`)
+})
 
 const each = (openings: readonly string[], read: (text: string) => unknown): number => {
-  const inputs = openings.flatMap((opening) => shapes(LONG).map((shape) => `${opening}${shape}`))
-  inputs.forEach(read)
-  return inputs.length
+  let count = 0
+  for (const shape of shapes(LONG)) {
+    for (const opening of openings) {
+      read(`${opening}${shape}`)
+      count++
+    }
+  }
+  return count
 }
 
 const ASKED = 2_000
@@ -45,7 +53,12 @@ const atTheLimits = (shape: string): Words => ({ title: runOf(shape, TITLE_CHARS
 describe("every parser and pattern in Upkeep reads 200,000 characters of every hostile shape in one pass", () => {
   test("a hand-in's commit and the patch id git answers, after a commit's opening", () => {
     const openings = ["", "a".repeat(39), "a".repeat(40), "a ".repeat(20)]
-    expect([each(openings, isCommit), each(openings, patchIdOf), openings.flatMap((opening) => shapes(LONG).map((shape) => isCommit(`${opening}${shape}`))).some(Boolean)]).toEqual([308, 308, false])
+    const count = each(openings, (input) => {
+      expect(isCommit(input)).toBe(false)
+      const patch = patchIdOf(input)
+      if (input.startsWith("a ")) expect(patch).toBe("a")
+    })
+    expect(count).toBe(308)
   }, ASKED)
 
   test("a verdict's words and a spec shown to a Reviewer: every line stands marked, whatever ends it", () => {
