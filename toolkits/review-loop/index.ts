@@ -1144,22 +1144,52 @@ const waitingChange = (garden: TendyId, waiting: Waiting): Change => ({
 const changesIn = async (tend: Tend, garden: TendyId, keys: readonly string[], own: boolean): Promise<readonly Change[]> => {
   const loops = currentOf(tend, (await Promise.all(keys.filter((key) => key.startsWith(`${garden}/`)).map((key) => loopAt(tend, key)))).flatMap((loop) => (loop === null ? [] : [loop])))
   const waits = (await Promise.all(keys.filter((key) => key.startsWith(waitKeyOf(garden, ""))).map((key) => waitingAt(tend, key)))).flatMap((one) => (one === null ? [] : [one]))
-  return [...(await Promise.all(loops.map((loop) => changeOf(tend, garden, loop, own, keys.includes(delayKey(keyOf(garden, loop.tendy))))))), ...waits.map((one) => waitingChange(garden, one)), ...(await unloopedIn(tend, garden, keys, own))]
+  const holders = new Map<string, Loop>()
+  const tickets = new Map<string, string>()
+  for (const loop of loops) {
+    if (loop.pull === null) continue
+    const url = loop.pull.url
+    const held = holders.get(url)
+    if (held === undefined || outranks(tend, loop, held)) holders.set(url, loop)
+    if (loop.assigned.kind === "ticket") tickets.set(url, loop.assigned.key)
+  }
+  const direct = await unloopedIn(tend, garden, keys, own, holders)
+  const shown = loops.filter((loop) => loop.pull === null || (holders.get(loop.pull.url) === loop && !direct.has(loop.pull.url)))
+  const tracked = await Promise.all(shown.map((loop) => changeOf(tend, garden, loop, own, keys.includes(delayKey(keyOf(garden, loop.tendy))))))
+  const changes = [...tracked, ...waits.map((one) => waitingChange(garden, one))]
+  for (const change of direct.values()) if (change !== null) changes.push(change)
+  return changes.map((one) => ({ ...one, ticket: one.ticket ?? tickets.get(one.address) ?? null }))
 }
 
-const unloopedIn = async (tend: Tend, garden: TendyId, keys: readonly string[], own: boolean): Promise<readonly Change[]> => {
+const reviewedHead = async (tend: Tend, url: string): Promise<string | null> => {
+  const read = valueOf(await tend.call("review.reviewed", { key: url }), "reviewed", reviewedCodec)
+  if (read.kind !== "value" || read.value === null) return null
+  const last = read.value.rounds.at(-1)
+  return last !== undefined && (last.review !== null || alive(tend, read.value.reviewer)) ? last.head : null
+}
+
+const unloopedIn = async (tend: Tend, garden: TendyId, keys: readonly string[], own: boolean, holders: ReadonlyMap<string, Loop>): Promise<ReadonlyMap<string, Change | null>> => {
   const builders = tend.roster().entries.filter((one) => one.parent === garden && String(one.role) === BUILDER_ROLE && !keys.includes(keyOf(garden, one.id)))
-  if (builders.length === 0) return []
-  const handed = await Promise.all(builders.map(async (one) => ({ one, pull: valueOf(await tend.call("build.handedIn", { of: one.id }), "pull", nullable(text)) })))
-  const pulled = handed.flatMap(({ one, pull }) => (pull.kind === "value" && pull.value !== null ? [{ one, url: pull.value }] : []))
-  if (pulled.length === 0) return []
-  const held = new Set((await Promise.all(keys.filter((key) => key.startsWith(`${garden}/`)).map((key) => loopAt(tend, key)))).flatMap((loop) => (loop?.pull ? [loop.pull.url] : [])))
-  const urls = [...new Set(pulled.map(({ url }) => url))].filter((url) => !held.has(url))
-  const reviewed = new Set((await Promise.all(urls.map(async (url) => ({ url, read: valueOf(await tend.call("review.reviewed", { key: url }), "reviewed", nullable(reviewedCodec)) })))).flatMap(({ url, read }) => (read.kind === "value" && read.value !== null ? [url] : [])))
-  return urls.filter((url) => !reviewed.has(url)).map((url): Change => {
-    const by = pulled.filter((one) => one.url === url).map(({ one }) => one)
-    return { garden, ticket: null, title: by[0]!.name, stands: { step: "stalled", line: UNLOOPED_LINE }, address: url, leaves: 2, movedAt: 0, beside: own ? by.map((one) => ({ tendy: one.id, words: "builds", reached: "built by" })) : [], waitsOn: [] }
-  })
+  if (builders.length === 0) return new Map()
+  const handed = await Promise.all(builders.map(async (one) => {
+    const answer = await tend.call("build.handedIn", { of: one.id })
+    const pull = valueOf(answer, "pull", nullable(text))
+    const result = valueOf(answer, "result", handedInCodec)
+    if (pull.kind !== "value" || pull.value === null || result.kind !== "value" || result.value?.kind !== "handedIn") return null
+    const held = holders.get(pull.value)
+    if (held !== undefined && (alive(tend, held.tendy) || held.handedIn?.head === result.value.head)) return null
+    return { one, url: pull.value, head: result.value.head }
+  }))
+  const pulled = handed.filter((one) => one !== null)
+  const urls = [...new Set(pulled.map(({ url }) => url))]
+  const changes = await Promise.all(urls.map(async (url): Promise<[string, Change | null]> => {
+    const covered = await reviewedHead(tend, url)
+    const by = pulled.filter((one) => one.url === url && one.head !== covered).map(({ one }) => one)
+    if (by.length === 0) return [url, null]
+    const beside = own ? by.map((one) => ({ tendy: one.id, words: "builds", reached: "built by" })) : []
+    return [url, { garden, ticket: null, title: by[0]!.name, stands: { step: "stalled", line: UNLOOPED_LINE }, address: url, leaves: 2, movedAt: 0, beside, waitsOn: [] }]
+  }))
+  return new Map(changes)
 }
 
 const sizeOf = (changes: readonly Change[]): number => changes.reduce((size, one) => size + 1 + one.beside.length, 0)

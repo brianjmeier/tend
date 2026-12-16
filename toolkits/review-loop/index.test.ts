@@ -2062,6 +2062,52 @@ describe("review-loop.take puts work already in progress in", () => {
     expect(reviewers()).toHaveLength(1)
   })
 
+  test("a replacement taking the same pull request keeps one change and one live Reviewer on the board", async () => {
+    const loop = loopGarden()
+    const { g, lead, reviewers, flow } = loop
+    const ref = { owner: "o", repo: "r", number: 1 }
+    const shown = detailOf({ ...pull(1, 1), headRefOid: g.offer(REMOTE).commit, baseRefOid: BASE }, { login: TEND })
+    const enter = async (fixer: TendyId): Promise<void> => {
+      doneOf(await g.tendOf(fixer).call("seam.take", ref))
+      answer(g.world.http, shown)
+      answer(g.world.http, shown)
+      doneOf(await lead.call("review-loop.take", { ...ref, tendy: fixer }))
+    }
+    const first = await plantedFixer(loop, "Shelf")
+    await enter(first)
+    await g.leave(first, { kind: "person" })
+    const next = await plantedFixer(loop, "Desk")
+    await enter(next)
+    const sent = g.world.http.sent().length
+    const read = await flow()
+    const nodes = (read as { readonly nodes: readonly (readonly Json[])[] }).nodes
+    expect(drawable(read)).toEqual([])
+    expect(reviewers()).toHaveLength(1)
+    expect(nodes.filter((one) => one[5] === LINK)).toHaveLength(1)
+    expect(nodes.filter((one) => one[0] === "tendy").map((one) => one[1])).toEqual([next, reviewers()[0]!])
+    expect(g.world.http.sent()).toHaveLength(sent)
+  })
+
+  test("a replacement taking a ticket's pull request keeps the edge from a ticket waiting on it", async () => {
+    const loop = loopGarden()
+    const { g, lead, flow } = loop
+    const first = await fixerOf(loop)
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+    await g.leave(first, { kind: "person" })
+    const next = await plantedFixer(loop, "Desk")
+    const ref = { owner: "o", repo: "r", number: 1 }
+    doneOf(await g.tendOf(next).call("seam.take", ref))
+    loop.shows(first)
+    loop.shows(first)
+    doneOf(await lead.call("review-loop.take", { ...ref, tendy: next }))
+    const read = await flow()
+    const { nodes, edges } = read as { readonly nodes: readonly (readonly Json[])[]; readonly edges: readonly (readonly Json[])[] }
+    const pull = nodes.filter((one) => one[5] === LINK)
+    expect(drawable(read)).toEqual([])
+    expect(pull).toHaveLength(1)
+    expect(edges.filter((one) => one[1] === pull[0]![0]).map((one) => one[2])).toEqual(["tends", "reviews", "waits on"])
+  })
+
   test("a taken pull request the loop approved, idle Fixer, held only by a change request on an earlier head: the head is told once naming who clears it, the flow reads stalled, and clear of it the look merges nothing", async () => {
     const loop = loopGarden()
     const { g, lead, look, reviewers, toHead, entry } = loop
@@ -2522,6 +2568,52 @@ describe("the flow on the head's board", () => {
     expect((await loop.handIn(handed, "Build the shelf")).kind).toBe("done")
     const read = await flow()
     expect([standOf(read, "shelf")?.[0], String(standOf(read, "shelf")?.[1]).includes("outside this loop"), String(standOf(read, "shelf")?.[1]).includes("no Reviewer"), standOf(read, "shelf")?.[2], standOf(read, "desk"), FLOW_SAYS.includes("review-loop.take"), FLOW_SAYS.includes("no Reviewer")]).toEqual(["stalled", true, false, LINK, null, true, false] as never)
+  })
+
+  const directReview = async (loop: ReturnType<typeof loopGarden>, builder: TendyId, key: string): Promise<TendyId> => {
+    const change = { repository: REMOTE, base: BASE, head: loop.heads.get(builder)!, from: { kind: "clone" } }
+    const input = { key, role: "reviewer", change, round: 1, against: "Build the shelf.", then: null }
+    return String(doneOf(await loop.lead.call("seam.ask", { call: "review.assign", input })).reviewer) as TendyId
+  }
+
+  test("a direct hand-in only leaves the board for a review of its own pull request and head", async () => {
+    const loop = loopGarden()
+    const { g, handIn, post, flow, standOf } = loop
+    const builder = await assignAlone(loop, "shelf")
+    doneOf(await handIn(builder, "Build the shelf"))
+    await directReview(loop, builder, LINK + "0")
+    expect(standOf(await flow(), "shelf")?.[2]).toBe(LINK)
+    const reviewer = await directReview(loop, builder, LINK)
+    expect(standOf(await flow(), "shelf")).toBeNull()
+    doneOf(await post(reviewer, builder, "approve"))
+    await g.leave(reviewer, { kind: "person" })
+    expect(standOf(await flow(), "shelf")).toBeNull()
+    doneOf(await handIn(builder, "Add a lid"))
+    const sent = g.world.http.sent().length
+    const read = await flow()
+    expect([standOf(read, "shelf")?.[0], standOf(read, "shelf")?.[2], drawable(read), g.world.http.sent().length]).toEqual(["stalled", LINK, [], sent] as never)
+  })
+
+  test("a direct hand-in returns to the board if its Reviewer ends before posting", async () => {
+    const loop = loopGarden()
+    const builder = await assignAlone(loop, "shelf")
+    doneOf(await loop.handIn(builder, "Build the shelf"))
+    const reviewer = await directReview(loop, builder, LINK)
+    expect(loop.standOf(await loop.flow(), "shelf")).toBeNull()
+    await loop.g.leave(reviewer, { kind: "person" })
+    expect(loop.standOf(await loop.flow(), "shelf")?.[0]).toBe("stalled")
+  })
+
+  test("a direct hand-in at a new head replaces an ended holder of the same pull request on the board", async () => {
+    const loop = loopGarden()
+    const first = await fixerOf(loop)
+    await loop.g.leave(first, { kind: "person" })
+    const builder = await assignAlone(loop, "desk")
+    loop.numbers.set(builder, loop.numbers.get(first)!)
+    doneOf(await loop.handIn(builder, "Add a lid"))
+    const read = await loop.flow()
+    expect(drawable(read)).toEqual([])
+    expect([loop.standOf(read, "shelf"), loop.standOf(read, "desk")?.[2]]).toEqual([null, LINK])
   })
 
   test("two Builders outside the loop that handed in the same pull request read as one change, and one that stopped is not drawn", async () => {
