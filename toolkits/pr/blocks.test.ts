@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { handFacts, HEAD, OLD_HEAD, person, reviewed, TEND } from "../github/fixtures"
-import { BLOCK_FORMS, blockedRefusal, blocksView, byWords, changedNote, inert, judge, lifted, movedNote, parseBlock, pressedBlock, withProof, withReason, withTrainReasons, type Doers, type Names } from "./blocks"
+import { BLOCK_FORMS, blockedRefusal, blocksView, byWords, changedNote, inert, judge, lifted, movedNote, parseBlock, pressedBlock, withProof, withReason, type Doers, type Names } from "./blocks"
 import { answeredWords, NOTHING_DONE, owedOf, STACKED_WORDS, STILL_DRAFT_WORDS, UNKEPT_METHOD, type Done, type Shown, type Stops, type Write } from "./owed"
 import { NOT_BLOCKED, setOf, type Block, type Blocked, type SetBlock } from "./record"
 
@@ -127,13 +127,12 @@ describe("who removes a block", () => {
     ])
   })
 
-  test("a Tendy never lifts a train's reason with pr.unblock, and taking one train's reason off keeps the others", () => {
-    const train = (by: string, at: number) => ({ kind: "train" as const, by, at })
-    const both = withTrainReasons(book([set("#4", "tendy:t-1")], {}), blockOf("#4"), [train("tendy:t-1", 2), train("tendy:t-2", 3)])
+  test("a Tendy never lifts a train's reason with pr.unblock: lifting its own reason leaves the train's", () => {
+    const train = { kind: "train" as const, by: "tendy:t-1", at: 2, steps: [] }
+    const both = withReason(book([set("#4", "tendy:t-1")], {}), blockOf("#4"), train)
     const fern = lifted(both, blockOf("#4"), setting("tendy:t-1", false))
     if (fern.kind !== "blocked") throw new Error(fern.why)
-    const oneTrain = withTrainReasons(fern.blocked, blockOf("#4"), [train("tendy:t-2", 3)])
-    expect([fern.blocked.blocks[0]?.reasons, oneTrain.blocks[0]?.reasons, withTrainReasons(oneTrain, blockOf("#4"), []).blocks]).toEqual([[train("tendy:t-1", 2), train("tendy:t-2", 3)], [train("tendy:t-2", 3)], []])
+    expect(fern.blocked.blocks[0]?.reasons).toEqual([train])
   })
 
   test("a proof is recorded only for a block the pull request has", () => {
@@ -343,7 +342,7 @@ describe("a wait several hands hold is worded for all of them", () => {
   test("pr.view says a wait stands since its earliest reason, whatever order the reasons were kept in", () => {
     const held = setOf(blockOf("#4"), [
       { kind: "hand", by: "tendy:t-1", at: TEN },
-      { kind: "train", by: "tendy:t-2", at: NINE },
+      { kind: "train", by: "tendy:t-2", at: NINE, steps: [] },
     ])
     expect(blocksView([held], names)[0]?.at).toBe("2026-01-04T09:00:00.000Z")
   })

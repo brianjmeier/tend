@@ -152,7 +152,7 @@ describe("a wait kept before Tend recorded why it stands", () => {
     return read.kind === "kept" ? (read.record.blocked?.blocks.map((set) => set.reasons) as unknown as Json) : read.why
   }
 
-  test("a 0.0.7 wait reads as one earlier reason by its author, and one of this version's branch reads as the reasons it named", () => {
+  test("a 0.0.7 wait reads as one earlier reason by its author, and one of the branch before reads as the reasons it named, a train's with no steps", () => {
     const sets: readonly Json[] = [
       { block, by: "tendy:t-1", at: 10 },
       { block: { kind: "pr", pr: 2 }, by: "tendy:t-1", at: 11, reason: "set" },
@@ -162,10 +162,10 @@ describe("a wait kept before Tend recorded why it stands", () => {
     expect(reasonsOf(blockedWith(sets))).toEqual([
       [{ kind: "earlier", by: "tendy:t-1", at: 10 }],
       [{ kind: "hand", by: "tendy:t-1", at: 11 }],
-      [{ kind: "train", by: "tendy:t-2", at: 12 }],
+      [{ kind: "train", by: "tendy:t-2", at: 12, steps: [] }],
       [
         { kind: "hand", by: "person", at: 13 },
-        { kind: "train", by: "person", at: 13 },
+        { kind: "train", by: "person", at: 13, steps: [] },
       ],
     ])
   })

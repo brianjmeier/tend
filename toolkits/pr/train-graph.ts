@@ -11,6 +11,7 @@ import { named } from "./send"
 import { BADGE_TONES, type BadgeTone } from "./wait-tones"
 import { READY, waitsNow, type Wait } from "./waits"
 import { callerOf, nameOf, tenderOf } from "./tender"
+import { arrowsOf } from "./depends"
 import { readTrain, sameRepository, trainGarden, type Train } from "./train"
 
 export const TRAIN = "train"
@@ -107,7 +108,7 @@ export const drawTrain = (train: Train, seen: readonly Seen[], names: Names): Js
   name: TRAIN_NAME,
   none: TRAIN_NONE,
   nodes: seen.map((one) => [idOf(train, one.pull), titleOf(one), lineOf(seen, one, names), [...standsOf(seen, one)], "", one.facts === null ? "" : one.facts.url]),
-  edges: train.edges.map((one) => [idOf(train, one.from), idOf(train, one.to), one.kind === "stacked" ? "stacked" : ""]),
+  edges: arrowsOf(train, (pull) => seen.find((one) => keyOf(one.pull) === keyOf(pull))?.record ?? null).map((one) => [idOf(train, one.from), idOf(train, one.to), one.kind === "stacked" ? "stacked" : ""]),
 })
 
 const seenOf = async (tend: Tend, pull: PrRef, rulings: Rulings): Promise<Seen> => {

@@ -123,13 +123,13 @@ const actionRefusal = (block: Extract<Block, { readonly kind: "action" }>, by: s
   return `"${by}" is for a Tendy that has ended, so only the person${starter} marks it done`
 }
 
-const sameReason = (one: Reason, other: Reason): boolean => one.kind === other.kind && one.by === other.by && (one.kind !== "train" || one.at === other.at)
+export const sameReason = (one: Reason, other: Reason): boolean => one.kind === other.kind && one.by === other.by && (one.kind !== "train" || one.at === other.at)
 
 const opened = (book: Blocked, set: SetBlock): Blocked => ({ ...book, blocks: [...book.blocks, set], unmet: withAdded(book.unmet, [set.block]), judgedAt: null })
 
 const dropped = (book: Blocked, block: Block): Blocked => ({ ...book, blocks: book.blocks.filter((set) => !sameBlock(set.block, block)), unmet: book.unmet.filter((one) => !sameBlock(one, block)), judgedAt: null })
 
-const withSet = (book: Blocked, block: Block, reasons: readonly Reason[]): Blocked => {
+export const withSet = (book: Blocked, block: Block, reasons: readonly Reason[]): Blocked => {
   const [first, ...more] = reasons
   if (first === undefined) return dropped(book, block)
   const set = setOf(block, [first, ...more])
@@ -141,13 +141,6 @@ export const withReason = (book: Blocked, block: Block, reason: Reason): Blocked
   const kept = book.blocks.find((set) => sameBlock(set.block, block))
   if (kept === undefined) return opened(book, setOf(block, [reason]))
   return kept.reasons.some((one) => sameReason(one, reason)) ? book : withSet(book, block, [...kept.reasons, reason])
-}
-
-export const withTrainReasons = (book: Blocked, block: Block, trains: readonly Reason[]): Blocked => {
-  const kept = book.blocks.find((set) => sameBlock(set.block, block))
-  const others = kept === undefined ? [] : kept.reasons.filter((one) => one.kind !== "train")
-  if (kept === undefined && trains.length === 0) return book
-  return withSet(book, block, [...others, ...trains])
 }
 
 export const drawnOnly = (set: SetBlock): boolean => set.reasons.every((one) => one.kind === "train")

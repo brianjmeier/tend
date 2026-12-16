@@ -1,6 +1,7 @@
 import { decodeWith, json, list, loopThrough, loopWords, struct, text, whole, words, type Decoder, type Json, type Stored, type Tend, type WaitsFor } from "tend"
 
-import { decodeRecord, EMPTY, keyOf, RECORD_PREFIX, refOfKey, storedRecord, type PrRecord, type Reason } from "./record"
+import { sameBlock, sameReason, withSet } from "./blocks"
+import { decodeRecord, EMPTY, isTrain, keyOf, RECORD_PREFIX, refOfKey, storedRecord, type Block, type PrRecord, type Step, type TrainReason } from "./record"
 import type { PrRef, Refused } from "./reads"
 import { named } from "./send"
 
@@ -10,7 +11,7 @@ export type Merges = { readonly kind: "waitsForPerson" }
 
 export type Member = { readonly pull: PrRef; readonly by: string; readonly at: number; readonly merges: Merges }
 
-export type Step = { readonly call: string; readonly input: Json }
+export type { Step } from "./record"
 
 export type EdgeKind = "after" | "stacked"
 
@@ -48,26 +49,33 @@ export type Repo = {
   readonly trains: ReadonlyMap<string, Train>
   readonly unreadableTrains: ReadonlyMap<string, Refused>
   readonly kept: (key: string) => Json | null
+  readonly recordAt: RecordAt
 }
 
-const repoOf = (now: Stored, pull: PrRef): Repo => {
+export type RecordAt = (pull: PrRef) => PrRecord | null
+
+const recordAtOf = (now: Stored): RecordAt => (pull) => {
+  const read = decodeRecord(keyOf(pull), now.get(keyOf(pull)))
+  return read.kind === "kept" ? read.record : null
+}
+
+const repoOf = (now: Stored, pull: PrRef, trainReads: ReadonlyMap<string, TrainRead>): Repo => {
   const records = new Map<string, { readonly pull: PrRef; readonly record: PrRecord }>()
   const unreadable: string[] = []
   const trains = new Map<string, Train>()
   const unreadableTrains = new Map<string, Refused>()
+  for (const [key, read] of trainReads) {
+    if (read.kind === "refused") unreadableTrains.set(key, read)
+    else trains.set(key, read.train)
+  }
   for (const key of now.keys()) {
-    if (key.startsWith(TRAIN_PREFIX)) {
-      const read = decodeTrain(key, now.get(key))
-      if (read.kind === "refused") unreadableTrains.set(key, read)
-      else trains.set(key, read.train)
-    }
     const ref = key.startsWith(RECORD_PREFIX) ? refOfKey(key) : null
     if (ref === null || !sameRepository(ref, pull)) continue
     const read = decodeRecord(key, now.get(key))
     if (read.kind === "kept") records.set(key, { pull: ref, record: read.record })
     else unreadable.push(key)
   }
-  return { pull, records, unreadable, trains, unreadableTrains, kept: (key) => now.get(key) }
+  return { pull, records, unreadable, trains, unreadableTrains, kept: (key) => now.get(key), recordAt: recordAtOf(now) }
 }
 
 export const trainOf = (repo: Repo, key: string): TrainRead => repo.unreadableTrains.get(key) ?? { kind: "train", train: repo.trains.get(key) ?? EMPTY_TRAIN }
@@ -90,12 +98,59 @@ export const loopRefusal = (repo: Repo, added: WaitsFor<PrRef>, more: readonly W
   return path === null ? null : loopWords(added, path, named)
 }
 
-export const afterEdgesInto = (repo: Repo, to: PrRef, from: number): readonly Edge[] =>
-  [...repo.trains.values()].flatMap((one) => one.edges.filter((edge) => edge.kind === "after" && same(edge.to, to) && edge.from.number === from && sameRepository(edge.from, to)))
-
-export const edgeReason = (edge: Edge): Reason => ({ kind: "train", by: edge.by, at: edge.at })
-
 export type Rewritten = { readonly pull: PrRef; readonly before: PrRecord; readonly after: PrRecord }
+
+export const trainReason = (edge: Edge): TrainReason => ({ kind: "train", by: edge.by, at: edge.at, steps: edge.steps })
+
+export const prBlock = (from: PrRef): Block => ({ kind: "pr", pr: from.number })
+
+const drawnOn = (record: PrRecord, edge: Edge): PrRecord | null => {
+  const block = prBlock(edge.from)
+  const book = record.blocked
+  const set = book?.blocks.find((one) => sameBlock(one.block, block))
+  if (book === null || set === undefined || !sameRepository(edge.from, edge.to)) return null
+  const reason = trainReason(edge)
+  return { ...record, blocked: withSet(book, block, [...set.reasons.filter((one) => !sameReason(one, reason)), reason]) }
+}
+
+export type Unfolded = { readonly train: Train; readonly records: readonly Rewritten[] }
+
+export const unfolded = (train: Train, recordAt: RecordAt): Unfolded => {
+  const records = new Map<string, Rewritten>()
+  const edges: Edge[] = []
+  for (const edge of train.edges) {
+    const touched = records.get(keyOf(edge.to))
+    const before = touched?.before ?? (edge.kind === "after" ? recordAt(edge.to) : null)
+    if (edge.kind !== "after" || before === null) {
+      edges.push(edge)
+      continue
+    }
+    const after = drawnOn(touched?.after ?? before, edge)
+    if (after !== null) records.set(keyOf(edge.to), { pull: edge.to, before, after })
+  }
+  return { train: { ...train, edges }, records: [...records.values()] }
+}
+
+const drawnInto = (train: Train, member: Member, record: PrRecord | null): readonly Edge[] =>
+  (record?.blocked?.blocks ?? []).flatMap((set) => {
+    const block = set.block
+    const reason = set.reasons.find(isTrain)
+    if (block.kind !== "pr" || reason === undefined) return []
+    const from = train.members.find((one) => sameRepository(one.pull, member.pull) && one.pull.number === block.pr)
+    return from === undefined ? [] : [{ from: from.pull, to: member.pull, kind: "after" as const, steps: reason.steps, by: reason.by, at: reason.at }]
+  })
+
+export const arrowsOf = (train: Train, recordAt: RecordAt): readonly Edge[] => {
+  const moved = unfolded(train, recordAt)
+  const at = (pull: PrRef): PrRecord | null => moved.records.find((one) => same(one.pull, pull))?.after ?? recordAt(pull)
+  const drawn = moved.train.members.flatMap((member) => drawnInto(moved.train, member, at(member.pull)))
+  return [...moved.train.edges, ...drawn].sort((one, other) => one.at - other.at)
+}
+
+export const arrowsIn = (repo: Repo, key: string): { readonly kind: "arrows"; readonly train: Train; readonly arrows: readonly Edge[] } | Refused => {
+  const read = trainOf(repo, key)
+  return read.kind === "refused" ? read : { kind: "arrows", train: read.train, arrows: arrowsOf(read.train, repo.recordAt) }
+}
 
 export type Edited<T> = { readonly kind: "edited"; readonly records: readonly Rewritten[]; readonly trains: ReadonlyMap<string, Train>; readonly others: ReadonlyMap<string, Json | null>; readonly value: T }
 
@@ -105,16 +160,40 @@ export type Committed<T> = { readonly kind: "committed"; readonly moved: readonl
 
 const trainValue = (train: Train): Json | null => (train.members.length === 0 && train.edges.length === 0 ? null : (train as unknown as Json))
 
+type Converted = { readonly now: Stored; readonly writes: ReadonlyMap<string, Json | null>; readonly trains: ReadonlyMap<string, TrainRead> }
+
+const converted = (stored: Stored): Converted => {
+  const keys = stored.keys()
+  const writes = new Map<string, Json | null>()
+  const trains = new Map<string, TrainRead>()
+  const now: Stored = { get: (key) => (writes.has(key) ? (writes.get(key) ?? null) : stored.get(key)), keys: () => keys }
+  for (const key of keys.filter((one) => one.startsWith(TRAIN_PREFIX))) {
+    const read = decodeTrain(key, stored.get(key))
+    trains.set(key, read)
+    if (read.kind === "refused" || !read.train.edges.some((edge) => edge.kind === "after")) continue
+    const moved = unfolded(read.train, recordAtOf(now))
+    for (const one of moved.records) writes.set(keyOf(one.pull), storedRecord(one.after))
+    if (moved.train.edges.length !== read.train.edges.length) writes.set(key, trainValue(moved.train))
+    trains.set(key, { kind: "train", train: moved.train })
+  }
+  return { now, writes, trains }
+}
+
+const writesOf = <T>(edited: Edited<T>): ReadonlyMap<string, Json | null> =>
+  new Map<string, Json | null>([...edited.records.map((one) => [keyOf(one.pull), storedRecord(one.after)] as const), ...[...edited.trains].map(([key, train]) => [key, trainValue(train)] as const), ...edited.others])
+
 export const commitWaits = async <T>(tend: Pick<Tend, "store">, pull: PrRef, edit: (repo: Repo) => Edited<T> | Refused): Promise<Committed<T>> => {
   const outcome: { committed: Committed<T> | null } = { committed: null }
-  const written = await tend.store.transact((now) => {
-    const edited = edit(repoOf(now, pull))
+  const written = await tend.store.transact((stored) => {
+    const unfolding = converted(stored)
+    const edited = edit(repoOf(unfolding.now, pull, unfolding.trains))
     if (edited.kind === "refused") {
       outcome.committed = edited
       return new Map()
     }
     outcome.committed = { kind: "committed", moved: edited.records, value: edited.value }
-    return new Map<string, Json | null>([...edited.records.map((one) => [keyOf(one.pull), storedRecord(one.after)] as const), ...[...edited.trains].map(([key, train]) => [key, trainValue(train)] as const), ...edited.others])
+    const writes = writesOf(edited)
+    return writes.size === 0 ? writes : new Map([...unfolding.writes, ...writes])
   })
   if (written.kind === "closed") return { kind: "refused", refusing: "unreachable", why: `the call ended before pr could keep ${named(pull)}; nothing was kept` }
   return outcome.committed ?? { kind: "refused", refusing: "unreachable", why: `the store did not change ${named(pull)}` }
