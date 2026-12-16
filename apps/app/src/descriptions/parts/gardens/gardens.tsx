@@ -195,7 +195,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       data-name-spot={sideSpot(row.id)}
       data-group={depth === 1 ? "" : undefined}
       style={{ paddingLeft: `${indentOf(depth)}px` }}
-      className={cx(navRowClass("window"), "group/line relative pr-1 transition-colors", mobile ? "min-h-14! gap-3 rounded-press py-2" : "min-h-10!", depth === 1 && "font-semibold", ground, held && "opacity-50")}
+      className={cx(navRowClass("window"), "group/line relative pr-1 transition-colors", mobile ? "min-h-14! gap-3 rounded-press py-1.5" : "min-h-10!", depth === 1 && "font-semibold", ground, held && "opacity-50")}
       onClick={() => {
         if (!drag.swallowsClick()) opened(seen, row)
       }}
@@ -212,7 +212,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
             type="button"
             tabIndex={-1}
             aria-label={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`}
-            className={cx(glyphPressClass("tree"), mobile ? "-mr-2.5 h-8! pr-2.5 before:-inset-y-1.5!" : "-mr-[5px] pr-[5px]")}
+            className={cx(glyphPressClass("tree"), mobile ? "-mr-2.5 min-h-11 pr-2.5 touch:before:hidden" : "-mr-[5px] pr-[5px]")}
             onClick={(event) => {
               keep(event)
               onFold(row.id, fold === "open")

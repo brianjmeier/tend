@@ -23,6 +23,7 @@ import { pickingNothing } from "../../test-support/files"
 import { heldScreens } from "../../test-support/screens"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { relayReach } from "../kit/offered"
+import * as layout from "../../test-support/drawn-style"
 import { fakeVisibility } from "../../test-support/visibility"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { memoryNotes } from "../../test-support/starts"
@@ -662,6 +663,7 @@ test("the phone bar keeps the garden switcher, wordmark, trail and Jump together
   expect(drawer.querySelector("[data-garden] [data-sprite]")).toBeNull()
   expect(gardenLine(WREN)?.querySelector('[data-leaf="sprout"]')?.getAttribute("data-look")).toBe("waits")
   const fold = within(gardenLine(MOSS)!).getByRole("button", { name: "Fold Moss" })
+  expect(layout.boxHeightPx(fold, layout.PHONE_LIGHT)).toBe(44)
   const sprout = fold.querySelector<HTMLElement>('[data-leaf="sprout"]')!
   expect(sprout.dataset.look).toBe("working")
   fireEvent.click(sprout)
