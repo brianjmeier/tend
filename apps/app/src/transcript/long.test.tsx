@@ -6,7 +6,7 @@ import type { ReactNode } from "react"
 
 import files from "../../../../toolkits/files/index"
 import messages from "../../../../toolkits/messages/index"
-import { ABOUT_NOTHING, GIVE_CALL, longMessageFile, MAIL_CALL, ProgramName, TendyId, type Row, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, GIVE_CALL, longMessageFile, MAIL_CALL, TendyId, type Row, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import type { HistoryView } from "../conversation/live"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { ConversationDetail, type Detailed } from "./detail"
@@ -23,6 +23,7 @@ import { VisibilityContext } from "./visibility"
 import { fakeVisibility } from "../../test-support/visibility"
 import { NO_ABOVE } from "../conversation/above"
 import { NOWHERE } from "../shell/tabs"
+import { RESTING } from "./work-stretch"
 
 afterEach(cleanup)
 
@@ -78,7 +79,7 @@ const givenIn = (words: Words) => (node: ReactNode, scroll: FakeScroll, wholes: 
 
 const given = givenIn(WORDS)
 
-const drawnRow = (n: number, row: TranscriptRow, wholes: Wholes = NOTHING) => render(given(<Entry above={null} n={n} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, fakeScroll(), wholes))
+const drawnRow = (n: number, row: TranscriptRow, wholes: Wholes = NOTHING) => render(given(<Entry above={null} n={n} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} took={null} />, fakeScroll(), wholes))
 
 const AT = "2026-11-19T11:00:00.000Z"
 
@@ -104,7 +105,7 @@ const paging = (history: HistoryView, pressed: Pressed): Paging => ({
 
 const fresh = (): Pressed => ({ earlier: [], gaps: [], pins: [] })
 
-const view = (rows: readonly Row[], given_: Paging) => <TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" transcript={{ kind: "read", rows }} open={[]} interrupted={false} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={given_} back={NO_BACK} />
+const view = (rows: readonly Row[], given_: Paging) => <TranscriptView working={RESTING} kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" transcript={{ kind: "read", rows }} open={[]} interrupted={false} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={given_} back={NO_BACK} />
 
 const drawnLog = (rows: readonly Row[], history: HistoryView = QUIET, scroll: FakeScroll = fakeScroll()) => {
   const pressed = fresh()
@@ -122,26 +123,6 @@ const press = (container: HTMLElement, words: string) => {
 }
 
 const pressWords = (container: HTMLElement): readonly string[] => [...container.querySelectorAll("[data-divider-press]")].map((button) => button.textContent ?? "")
-
-describe("a switch of what a Tendy runs on", () => {
-  test("is drawn as the old route to the new one, with each caveat on its own line", () => {
-    const shown = drawnRow(3, {
-      kind: "switched",
-      from: { program: ProgramName.spelled("pi"), credential: null, model: "deepseek-v4", modelShown: "deepseek-v4", effort: "medium" },
-      to: { program: ProgramName.spelled("claude-code"), credential: null, model: null, modelShown: null, effort: null },
-      why: "pinned",
-      frees: null,
-      said: null,
-      handed: null,
-      caveats: ["Tend moved this conversation from pi to claude-code because pi stopped answering.", "Files it had open are not reopened."],
-    })
-    const note = shown.container.querySelector("[data-note='switch']")!
-    expect([note.querySelector("[data-switch-routes]")!.textContent, [...note.querySelectorAll("p")].slice(1).map((line) => line.textContent)]).toEqual([
-      "pi · deepseek-v4 · medium→claude-code · the program's own choice",
-      ["Tend moved this conversation from pi to claude-code because pi stopped answering.", "Files it had open are not reopened."],
-    ])
-  })
-})
 
 describe("a compacted context", () => {
   test("is a divider that opens to the summary the program said", () => {
@@ -182,10 +163,10 @@ describe("mail a Tendy sent", () => {
     expect([`${messages.id}.mail`, "mail" in messages.tools]).toEqual([MAIL_CALL, true])
   })
 
-  test("reads as a message to the Tendy named, folded on its first line, and opens to the whole body", () => {
+  test("reads as a message to the Tendy named, headed Message, folded on its first line, and opens to the whole body", () => {
     const shown = drawnRow(2, sent(MAIL_CALL, { to: FERN, body: "\nThe shelf is full.\nMove the **jam** first." }))
     const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!
-    expect([heading.textContent, shown.container.querySelector("[data-trace='tool']")]).toEqual(["Message toFernThe shelf is full.", null])
+    expect([heading.textContent, shown.container.querySelector("[data-trace='tool']")]).toEqual(["MessageFernThe shelf is full.", null])
     fireEvent.click(heading)
     expect(shown.container.querySelector("[data-folded-body] strong")!.textContent).toBe("jam")
   })
@@ -193,7 +174,7 @@ describe("mail a Tendy sent", () => {
   test("mail to a garden by its name, spaces and all, reads as a message to that name, as written", () => {
     const shown = drawnRow(2, sent(MAIL_CALL, { to: "One-off tickets", body: "Start a worker on the draft pull request." }))
     const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")
-    expect(heading?.textContent).toBe("Message toOne-off ticketsStart a worker on the draft pull request.")
+    expect(heading?.textContent).toBe("MessageOne-off ticketsStart a worker on the draft pull request.")
   })
 
   test("a refused mail says why under the message", () => {
@@ -210,7 +191,7 @@ describe("mail a Tendy sent", () => {
   test("reads as a message to the Tendy named while the mail call is still running", () => {
     const shown = render(given(<Writing open={{ kind: "tool", item: "item-3", tool: MAIL_CALL, called: { kind: "tend" }, input: { kind: "said", input: { to: FERN, body: "The shelf is full." } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
     const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")
-    expect([heading?.textContent, shown.container.querySelector("[data-trace='tool']")]).toEqual(["Message toFernThe shelf is full.running", null])
+    expect([heading?.textContent, shown.container.querySelector("[data-trace='tool']")]).toEqual(["MessageFernThe shelf is full.running", null])
   })
 
   test("its folded line wraps beside the chevron and icon, with the running word at the right edge of the first line", () => {
@@ -218,7 +199,7 @@ describe("mail a Tendy sent", () => {
     const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!
     const line = heading.querySelector("[data-folded-line]")!
     const word = heading.querySelector("[data-trace-word]")!
-    expect([line.parentElement === heading, line.textContent, line.className.includes("flex-1"), word.parentElement === heading, word.className.includes("ml-auto"), heading.className.includes("items-start")]).toEqual([true, "Message toFernThe shelf is full.", true, true, true, true])
+    expect([line.parentElement === heading, line.textContent, line.className.includes("flex-1"), word.parentElement === heading, word.className.includes("ml-auto"), heading.className.includes("items-start")]).toEqual([true, "MessageFernThe shelf is full.", true, true, true, true])
   })
 
   test("its folded line reads the first line's words without the marks the open message draws, and is gone once the whole message shows", () => {
@@ -232,7 +213,7 @@ describe("mail a Tendy sent", () => {
   const pressedParty = (row: TranscriptRow) => {
     const tendies: TendyId[] = []
     const words: Words = { ...WORDS, tendies: { ...NO_TENDY_REFS, open: (tendy) => void tendies.push(tendy) } }
-    const shown = render(givenIn(words)(<Entry above={null} n={2} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, fakeScroll(), NOTHING))
+    const shown = render(givenIn(words)(<Entry above={null} n={2} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} took={null} />, fakeScroll(), NOTHING))
     fireEvent.click(shown.getByRole("button", { name: "Open Fern's garden" }))
     return [tendies, shown.container.querySelector("[aria-expanded]")!.getAttribute("aria-expanded")]
   }
@@ -265,12 +246,12 @@ describe("mail a Tendy sent", () => {
 
     test("each mail the program sent reads as a message, above the program's own row", () => {
       const shown = drawnRow(2, coded(MAILED))
-      expect([sentLines(shown.container), shown.container.querySelector("[data-trace='tool']") === null]).toEqual([["Message toFernThe shelf is full.", "Message toOne-off ticketsStart a worker."], false])
+      expect([sentLines(shown.container), shown.container.querySelector("[data-trace='tool']") === null]).toEqual([["MessageFernThe shelf is full.", "MessageOne-off ticketsStart a worker."], false])
     })
 
     test("while the program runs its mail already reads as messages that are running", () => {
       const shown = render(given(<Writing open={{ kind: "tool", item: "item-4", tool: "mcp__codemode__run", called: program(MAILED, { kind: "running" }), input: { kind: "said", input: { code: CODE } }, output: "" }} nameOf={nameOf} />, fakeScroll(), NOTHING))
-      expect(sentLines(shown.container)).toEqual(["Message toFernThe shelf is full.running", "Message toOne-off ticketsStart a worker.running"])
+      expect(sentLines(shown.container)).toEqual(["MessageFernThe shelf is full.running", "MessageOne-off ticketsStart a worker.running"])
     })
 
     test("a program whose code sent no mail it wrote out is left the program's own row", () => {

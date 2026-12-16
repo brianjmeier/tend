@@ -1,72 +1,68 @@
-import type { Called, Row, ToolKind, TranscriptRow } from "../../../../packages/protocol/src/index"
-import { drawsNothing, plainCall } from "./rows"
+import type { OpenItem, Row, TranscriptRow } from "../../../../packages/protocol/src/index"
+import { worksIn } from "./rows"
 
-export type CallKind = ToolKind | "tend"
+export type Step = { readonly kind: "row"; readonly row: Row; readonly took: number | null } | { readonly kind: "open"; readonly open: OpenItem }
 
-export const kindOf = (called: Called): CallKind => {
-  if (called.kind === "program") return called.does
-  if (called.kind === "code") return "codemode"
-  return "tend"
+export type Stretch = { readonly key: string; readonly rows: readonly Row[]; readonly steps: readonly Step[]; readonly from: number | null; readonly to: number | null }
+
+export type Drawn = { readonly kind: "row"; readonly row: Row } | { readonly kind: "stretch"; readonly stretch: Stretch } | { readonly kind: "said"; readonly open: Extract<OpenItem, { readonly kind: "message" }> }
+
+const blank = (words: string): boolean => words.trim() === ""
+
+const shows = (row: TranscriptRow): boolean => row.kind !== "thinking" || !blank(row.words)
+
+const opensShowing = (open: OpenItem): boolean => open.kind === "tool" || !blank(open.words)
+
+const timeOf = (one: Row): number => Date.parse(one.at)
+
+type Building = { rows: Row[]; steps: Step[]; from: number | null; open: OpenItem[] }
+
+const made = (building: Building): Stretch => {
+  const first = building.rows[0]
+  const last = building.rows.at(-1)
+  const opened = building.open[0]
+  return {
+    key: first === undefined ? `open-${opened?.item ?? "none"}` : String(first.n),
+    rows: building.rows,
+    steps: building.steps,
+    from: building.from ?? (first === undefined ? null : timeOf(first)),
+    to: last === undefined ? null : timeOf(last),
+  }
 }
 
-const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
-
-const times = (count: number): string => (count === 1 ? "once" : count === 2 ? "twice" : `${count} times`)
-
-const SAID: Readonly<Record<CallKind, (count: number) => string>> = {
-  shell: (count) => `ran ${counted(count, "command", "commands")}`,
-  read: (count) => `read ${counted(count, "file", "files")}`,
-  write: (count) => `wrote ${counted(count, "file", "files")}`,
-  edit: (count) => `edited ${counted(count, "file", "files")}`,
-  search: (count) => `searched ${times(count)}`,
-  web: (count) => `fetched ${counted(count, "page", "pages")}`,
-  skill: (count) => `read ${counted(count, "skill", "skills")}`,
-  mcp: (count) => `made ${counted(count, "MCP call", "MCP calls")}`,
-  codemode: (count) => `ran ${counted(count, "program", "programs")}`,
-  tend: (count) => `used ${counted(count, "Tend tool", "Tend tools")}`,
-  other: (count) => `used ${counted(count, "tool", "tools")}`,
-}
-
-export const groupWords = (kinds: readonly CallKind[]): string => {
-  const counts = new Map<CallKind, number>()
-  kinds.forEach((kind) => counts.set(kind, (counts.get(kind) ?? 0) + 1))
-  const words = [...counts].map(([kind, count]) => SAID[kind](count)).join(", ")
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`
-}
-
-export type Call = Row & { readonly row: Extract<TranscriptRow, { readonly kind: "tool" }> }
-
-const isCall = (one: Row): one is Call => plainCall(one.row)
-
-type Drawn = { readonly kind: "row"; readonly row: Row } | { readonly kind: "calls"; readonly first: Call; readonly last: Row; readonly calls: readonly Call[] }
-
-const FOLDS_FROM = 3
-
-const drawnRun = (run: readonly Row[]): readonly Drawn[] => {
-  const calls = run.filter(isCall)
-  const first = calls[0]
-  const last = run.at(-1)
-  if (first === undefined || last === undefined || calls.length < FOLDS_FROM) return run.map((row) => ({ kind: "row", row }))
-  return [{ kind: "calls", first, last, calls }]
-}
-
-export const drawnOf = (rows: readonly Row[], gaps: readonly number[]): readonly Drawn[] => {
+export const stretchesOf = (rows: readonly Row[], gaps: readonly number[], open: readonly OpenItem[]): readonly Drawn[] => {
   const drawn: Drawn[] = []
-  let run: Row[] = []
-  const flush = (): void => {
-    drawn.push(...drawnRun(run))
-    run = []
+  let building: Building | null = null
+  let before: Row | null = null
+  const close = (): void => {
+    if (building !== null && (building.steps.length > 0 || building.rows.length > 0)) drawn.push({ kind: "stretch", stretch: made(building) })
+    building = null
   }
   rows.forEach((one) => {
-    const last = run.at(-1)
-    const follows = last !== undefined && last.n + 1 === one.n && !gaps.includes(last.n)
-    if (!follows) flush()
-    if (isCall(one) || (follows && drawsNothing(one.row))) run.push(one)
-    else {
-      flush()
+    const follows = before !== null && before.n + 1 === one.n && !gaps.includes(before.n)
+    const previous = follows ? before : null
+    if (!follows) close()
+    if (worksIn(one.row)) {
+      building ??= { rows: [], steps: [], from: previous === null ? null : timeOf(previous), open: [] }
+      building.rows.push(one)
+      if (shows(one.row)) building.steps.push({ kind: "row", row: one, took: previous === null ? null : timeOf(one) - timeOf(previous) })
+    } else {
+      close()
       drawn.push({ kind: "row", row: one })
     }
+    before = one
   })
-  flush()
+  const last = before as Row | null
+  open.forEach((item) => {
+    if (item.kind === "message") {
+      close()
+      drawn.push({ kind: "said", open: item })
+      return
+    }
+    building ??= { rows: [], steps: [], from: last === null ? null : timeOf(last), open: [] }
+    building.open.push(item)
+    if (opensShowing(item)) building.steps.push({ kind: "open", open: item })
+  })
+  close()
   return drawn
 }

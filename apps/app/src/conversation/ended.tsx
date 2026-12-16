@@ -7,6 +7,7 @@ import type { Acts, Data } from "../../../../packages/view/src/index"
 import { Press } from "../kit/primitives"
 import { readPicks } from "../outcome"
 import { NO_BACK, TranscriptView } from "../transcript/transcript"
+import { RESTING } from "../transcript/work-stretch"
 import type { ProgramOf } from "../transcript/rows"
 import type { ViewerClock } from "../transcript/turn-time"
 import { WholesContext } from "../transcript/wholes"
@@ -57,7 +58,7 @@ export function EndedTalk({ client, line, data, now, viewer, onRestore, onAct }:
   return (
     <section aria-label={`Conversation with ${line.name}, ended`} className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-conversation-surface="" data-ended="">
       <WholesContext.Provider value={wholes}>
-        <TranscriptView label={`Transcript with ${line.name}`} transcript={transcript} open={[]} interrupted={false} mine={[]} nameOf={nameIn(data)} programOf={programs.kind === "read" ? programs.programOf : () => null} now={now} viewer={viewer} paging={{ history: paged, earlier, gap, pin }} above={above} back={NO_BACK} kept={NOWHERE} />
+        <TranscriptView label={`Transcript with ${line.name}`} transcript={transcript} open={[]} working={RESTING} interrupted={false} mine={[]} nameOf={nameIn(data)} programOf={programs.kind === "read" ? programs.programOf : () => null} now={now} viewer={viewer} paging={{ history: paged, earlier, gap, pin }} above={above} back={NO_BACK} kept={NOWHERE} />
       </WholesContext.Provider>
       <div className="flex-none px-5 pb-4" data-composer-column="">
         <div className="mx-auto flex w-full max-w-[800px] items-center gap-3 border-t border-line pt-3" data-ended-line="">

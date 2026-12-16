@@ -2252,7 +2252,7 @@ describe("an ended Tendy's conversation", () => {
     })
     await read(YARROW)
     const surface = document.querySelector("[data-ended]") as HTMLElement
-    await waitFor(() => expect(surface.querySelector("[data-switch-routes]")?.textContent).toBe("Claude Code · opus-x→Pi · the program's own choice"))
+    await waitFor(() => expect([...surface.querySelectorAll("[data-switch-routes] [data-route-said]")].map((side) => [side.querySelector("[role='img']")?.getAttribute("aria-label"), side.textContent])).toEqual([["Claude Code", "opus-x"], ["Pi", "Pi"]]))
     expect(callsTo(client, "tendies.picks")).toContainEqual({ kind: "garden", garden: "t-fern", machine: "devbox" })
   })
 

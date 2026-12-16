@@ -58,7 +58,7 @@ const drawnWithRows = (text: string, width: number, rows: readonly TranscriptRow
       <DetailContext.Provider value={() => {}}>
         <div data-talk-rows="">
           {rows.map((row, n) => (
-            <Entry key={n} above={null} n={n} row={row} nameOf={() => "Moss"} programOf={() => null} edit={null} />
+            <Entry key={n} above={null} n={n} row={row} nameOf={() => "Moss"} programOf={() => null} edit={null} took={null} />
           ))}
         </div>
       </DetailContext.Provider>
