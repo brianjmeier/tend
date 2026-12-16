@@ -2,7 +2,7 @@ import { useState } from "react"
 
 import type { Picked } from "../../../../packages/protocol/src/index"
 import { fromPress } from "./dropdown"
-import { entriesOf, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, PickerPress, RoutePicker, type PickerHost, type Picks } from "./route-picker"
+import { entriesOf, NO_LADDER, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, PickerPress, RoutePicker, type PickerHost, type Picks } from "./route-picker"
 
 export function ReviewerPick({ picks, host, chosen, onChoose }: { readonly picks: Picks; readonly host: PickerHost; readonly chosen: Picked | null; readonly onChoose: (picked: Picked) => void }) {
   const [open, setOpen] = useState(false)
@@ -22,6 +22,7 @@ export function ReviewerPick({ picks, host, chosen, onChoose }: { readonly picks
           picks={picks}
           chosen={chosen === null ? null : { kind: "picked", picked: chosen }}
           ladders="none"
+          ladder={NO_LADDER}
           opens={OPENS_ON_ROUTE}
           host={host}
           now={NOT_STARTED}

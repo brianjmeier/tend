@@ -1198,6 +1198,18 @@ describe("the conversation region", () => {
     expect(within(dialog).getAllByRole("option").filter((one) => one.getAttribute("data-chosen") !== null).map((one) => one.getAttribute("aria-label"))).toEqual(["Fallbacks", "Opus X", "high"])
   })
 
+  test("the route press opens on the Tendy's fallback ladder, and choosing a step pins that route through tendies.pin", async () => {
+    const stepOf = (model: string, state: "now" | "free"): TendyHosting["steps"][number] => ({ program: ProgramName.spelled("claude-code"), kind: "claude-code", credential: { kind: "own" }, model: ModelId.spelled(model), modelShown: model === "opus-x" ? "Opus X" : "Haiku X", effort: null, state, frees: null })
+    const laddered: TendyHosting = { ...HOSTING, steps: [stepOf("opus-x", "now"), stepOf("haiku-x", "free")] }
+    const { client } = talking({ ...pinning({ current: laddered }) }, MOSS, fixture(), [])
+    fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
+    const dialog = await body().findByRole("dialog", { name: /runs on$/ })
+    const next = await within(dialog).findByRole("option", { name: "Switch to Claude Code · Haiku X · the machine's own sign-in" })
+    expect(dialog.querySelector('[data-rung="now"]')?.getAttribute("aria-selected")).toBe("true")
+    fireEvent.click(next)
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: MOSS, on: { kind: "route", route: { program: "claude-code", credential: { kind: "own" }, model: "haiku-x", effort: null } } }]))
+  })
+
   test("the picker hangs from the route press as a dropdown: the press shows it open, and Escape gives it the focus back", async () => {
     talking({ ...pinning({ current: HOSTING }) }, MOSS, fixture(), [])
     const press = await body().findByRole("button", { name: /^Choose the program and model\./ })

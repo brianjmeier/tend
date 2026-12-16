@@ -4,14 +4,14 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { useRef, useState, type ReactNode } from "react"
 
-import { PROGRAMS_OWN_CHOICE, Effort, LadderName, ModelId, ProgramName, TendyId, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
+import { PROGRAMS_OWN_CHOICE, Effort, LadderName, ModelId, ProgramName, TendyId, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel, type LadderStep } from "../../../../packages/protocol/src/index"
 import { boxHeightPx, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT, visibleTextIn } from "../../test-support/drawn-style"
 import { heldRecents, NEVER_ASKED, pickerHost, UNSAID } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../test-support/program-marks"
 import { manualClock, type ManualClock } from "../../../../packages/world/src/fake"
 import { Timed } from "../../test-support/descriptions/seen"
 import { fromOpener, fromPress } from "./dropdown"
-import { headsFor, modelMatches, NO_CARDS, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type AskAgain, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "./route-picker"
+import { headsFor, modelMatches, NO_CARDS, NO_LADDER, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type AskAgain, type Ladder, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice, type RunsNow } from "./route-picker"
 import { TimersContext } from "./timers"
 
 afterEach(cleanup)
@@ -44,9 +44,9 @@ const PICKS: Pickable = {
   banned: [],
 }
 
-type Around = { readonly recent: readonly RecentModel[]; readonly now: RunsNow; readonly askAgain: AskAgain }
+type Around = { readonly recent: readonly RecentModel[]; readonly now: RunsNow; readonly askAgain: AskAgain; readonly ladder: Ladder; readonly settles: boolean }
 
-const QUIET: Around = { recent: [], now: NOT_STARTED, askAgain: NEVER_ASKED }
+const QUIET: Around = { recent: [], now: NOT_STARTED, askAgain: NEVER_ASKED, ladder: NO_LADDER, settles: true }
 
 const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffered, opens: PickerOpens, around: Around) => {
   const chose: RouteChoice[] = []
@@ -65,11 +65,12 @@ const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffer
       chosen={chosen}
       now={around.now}
       ladders={ladders}
+      ladder={around.ladder}
       opens={opens}
       host={pickerHost(heldRecents(around.recent, noted), around.askAgain)}
       onModel={null}
       onChoose={(choice) => chose.push(choice)}
-      onSettings={() => settings.push("settings")}
+      onSettings={around.settles ? () => settings.push("settings") : null}
     />,
     { wrapper: timed(clock) },
   )
@@ -269,7 +270,7 @@ describe("the route picker's three columns", () => {
   })
 
   test("opened before what may be picked is read, it opens on what the Tendy runs on once the list arrives", () => {
-    const props = { title: "Runs on", titleRow: "drawn", from: fromOpener, open: true, onOpenChange: () => {}, chosen: picked("spare", null, null), now: NOT_STARTED, ladders: "each", opens: OPENS_ON_ROUTE, host: pickerHost(heldRecents([], []), NEVER_ASKED), onModel: null, onChoose: () => {}, onSettings: () => {} } as const
+    const props = { title: "Runs on", titleRow: "drawn", from: fromOpener, open: true, onOpenChange: () => {}, chosen: picked("spare", null, null), now: NOT_STARTED, ladders: "each", ladder: NO_LADDER, opens: OPENS_ON_ROUTE, host: pickerHost(heldRecents([], []), NEVER_ASKED), onModel: null, onChoose: () => {}, onSettings: () => {} } as const
     const view = render(<RoutePicker {...props} picks={{ kind: "reading" }} />, { wrapper: Timed })
     view.rerender(<RoutePicker {...props} picks={READ(PICKS)} />)
     const dialog = view.getByRole("dialog", { name: "Runs on" })
@@ -344,6 +345,7 @@ describe("a dropdown from the press that opened it", () => {
           chosen={null}
           now={NOT_STARTED}
           ladders="each"
+          ladder={NO_LADDER}
           opens={OPENS_ON_ROUTE}
           host={pickerHost(heldRecents([], []), NEVER_ASKED)}
           onModel={null}
@@ -439,7 +441,7 @@ describe("a dropdown from the press that opened it", () => {
           <button type="button" onClick={() => setOpen(true)}>
             Card menu
           </button>
-          {open ? <RoutePicker title="Runs on" titleRow="drawn" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="none" opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []), NEVER_ASKED)} onModel={null} onChoose={() => {}} onSettings={() => {}} from={fromOpener} open onOpenChange={(next) => setOpen(next)} /> : null}
+          {open ? <RoutePicker title="Runs on" titleRow="drawn" picks={READ(PICKS)} chosen={null} now={NOT_STARTED} ladders="none" ladder={NO_LADDER} opens={OPENS_ON_ROUTE} host={pickerHost(heldRecents([], []), NEVER_ASKED)} onModel={null} onChoose={() => {}} onSettings={() => {}} from={fromOpener} open onOpenChange={(next) => setOpen(next)} /> : null}
         </>
       )
     }
@@ -562,6 +564,88 @@ describe("following the fallbacks", () => {
     expect(field.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     fireEvent.change(field, { target: { value: "haiku" } })
     expect(within(dialog).getByRole("listbox", { name: "Models found" })).toBeDefined()
+  })
+})
+
+describe("the fallback ladder", () => {
+  const step = (program: string, credential: PickedCredential, model: string | null, modelShown: string | null, effort: string | null, state: LadderStep["state"], frees: string | null): LadderStep => ({
+    program: ProgramName.spelled(program),
+    kind: program === "spare" ? "claude-code" : "pi",
+    credential,
+    model: model === null ? null : ModelId.spelled(model),
+    modelShown,
+    effort: effort === null ? null : Effort.spelled(effort),
+    state,
+    frees,
+  })
+  const STEPS: readonly LadderStep[] = [
+    step("work-pi", { kind: "home", name: "seat one" }, "opus-x", "Opus X", "high", "spent", "2026-11-18T16:30:00.000Z"),
+    step("spare", OWN_SIGN_IN, null, null, null, "now", null),
+    step("work-pi", OWN_SIGN_IN, "haiku-x", "Haiku X", null, "free", null),
+    step("work-pi", { kind: "home", name: "seat two" }, "opus-x", "Opus X", "low", "free", null),
+    step("spare", { kind: "home", name: "far seat" }, null, null, null, "elsewhere", null),
+  ]
+  const LADDER: Ladder = { kind: "steps", steps: STEPS, when: (at) => at.slice(11, 16) }
+  const opened = (pickable: Pickable, chosen: RouteChoice | null) => shownOn(READ(pickable), chosen, "each", OPENS_ON_ROUTE, { ...QUIET, now: runs("spare", OWN_SIGN_IN, null), ladder: LADDER })
+  const ONE_LADDER: Pickable = { ...PICKS, ladders: [LadderName.spelled("agents")] }
+  const rungs = (dialog: HTMLElement) => [...dialog.querySelectorAll<HTMLElement>("[data-rung]")].map((one) => [one.dataset["rung"], one.getAttribute("aria-label")])
+
+  test("the press opens on the ladder: numbered steps in order, the one that runs now marked, a spent one with when it is back, the next one saying it takes over", () => {
+    const { dialog, marked, under, options } = opened(ONE_LADDER, { kind: "garden" })
+    expect(rungs(dialog)).toEqual([
+      ["spent", "work-pi · Opus X · high · seat one. Spent; free again at 16:30."],
+      ["now", "spare · the program's own choice · the machine's own sign-in. Runs now."],
+      ["next", "Switch to work-pi · Haiku X · the machine's own sign-in"],
+      ["later", "Switch to work-pi · Opus X · low · seat two"],
+      ["elsewhere", "spare · the program's own choice · far seat. Runs on another machine."],
+    ])
+    expect([dialog.querySelector('[data-rung="now"]')?.textContent, dialog.querySelector('[data-rung="spent"]')?.textContent, dialog.querySelector('[data-rung="next"]')?.textContent]).toEqual([
+      "2the program's own choicethe machine's own sign-inruns now",
+      "Opus Xhighseat onespent · back 16:30",
+      "3Haiku Xthe machine's own sign-inif this one is spent",
+    ])
+    expect([options("Fallbacks").slice(-2), marked(), under()]).toEqual([["Another model or effort…", "Edit these fallbacks"], ["Fallbacks", "spare · the program's own choice · the machine's own sign-in. Runs now."], ["spare · the program's own choice · the machine's own sign-in. Runs now."]])
+  })
+
+  test("choosing a step pins that route; the step that runs now only closes, and a spent step or one on another machine cannot be chosen", () => {
+    const { press, chose, closed } = opened(ONE_LADDER, { kind: "garden" })
+    press(/^work-pi · Opus X · high · seat one\. Spent/)
+    press(/^spare · the program's own choice · far seat/)
+    press(/Runs now\.$/)
+    press("Switch to work-pi · Haiku X · the machine's own sign-in")
+    expect([closed, chose]).toEqual([["close"], [{ kind: "picked", picked: { program: ProgramName.spelled("work-pi"), credential: OWN_SIGN_IN, model: ModelId.spelled("haiku-x"), effort: null } }]])
+  })
+
+  test("from the keyboard the arrows walk the steps that can be chosen and the two presses under them, and Enter chooses", () => {
+    const { key, under, chose } = opened(ONE_LADDER, { kind: "garden" })
+    key("ArrowDown")
+    key("ArrowDown")
+    const second = under()
+    key("ArrowUp")
+    key("Enter")
+    expect([second, chose]).toEqual([["Switch to work-pi · Opus X · low · seat two"], [{ kind: "picked", picked: { program: ProgramName.spelled("work-pi"), credential: OWN_SIGN_IN, model: ModelId.spelled("haiku-x"), effort: null } }]])
+    key("End")
+    expect(under()).toEqual(["Edit these fallbacks"])
+  })
+
+  test("Another model or effort… reaches the models of the program that runs, and Edit these fallbacks opens the garden's settings", () => {
+    const { press, columns, settings } = opened(ONE_LADDER, { kind: "garden" })
+    press("Another model or effort…")
+    expect(columns()).toContain("Models of spare")
+    press("Fallbacks")
+    press("Edit these fallbacks")
+    expect(settings).toEqual(["settings"])
+  })
+
+  test("where the picker cannot open settings the ladder ends at Another model or effort…", () => {
+    const { options } = shownOn(READ(ONE_LADDER), { kind: "garden" }, "each", OPENS_ON_ROUTE, { ...QUIET, now: runs("spare", OWN_SIGN_IN, null), ladder: LADDER, settles: false })
+    expect(options("Fallbacks").slice(-1)).toEqual(["Another model or effort…"])
+  })
+
+  test("with one ladder followed the ladder is all there is; with several, or a route pinned, the ladders to follow stay under it", () => {
+    expect(opened(ONE_LADDER, { kind: "garden" }).options("Fallbacks").filter((one) => one === "agents")).toEqual([])
+    cleanup()
+    expect(opened(PICKS, { kind: "ladder", ladder: LadderName.spelled("agents") }).options("Fallbacks").slice(-3)).toEqual(["The garden's fallbacks", "agents", "solo"])
   })
 })
 
