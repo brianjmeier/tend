@@ -2,6 +2,7 @@ import { BOARD_COMPONENTS, defineToolkit, KNOWN_BY, own } from "tend"
 
 import { afters } from "./afters"
 import { endClaims } from "./claims"
+import { farTools } from "./far"
 import { KNOWN_BY_EVERY_MS, KNOWN_BY_SOURCE, knownBy } from "./known-by"
 import { endTendings } from "./tender"
 import { BOT_NUDGE_SETTING } from "./landing"
@@ -37,6 +38,7 @@ export default defineToolkit({
     ...tendingTools,
     ...landingTools,
     ...trainTools,
+    ...farTools,
     assignReview,
     reviewed,
     ...readingTools,

@@ -2,7 +2,8 @@ import { loopThrough, loopWords, tendyAbove, type Json, type Store, type Stored,
 
 import { client } from "../github/client"
 import { sameBlock, withReason, withSet, type Names } from "./blocks"
-import { arrowsIn, arrowsOf, commitWaits, decodeTrain, loopRefusal, prBlock, recordAtOf, recordOf, trainOf, trainReason, trainsUnread, same, sameRepository, TRAIN_PREFIX, unedited, type Edge, type EdgeKind, type Edited, type Member, type Merges, type RecordAt, type Repo, type Rewritten, type Step, type Train, type TrainRead } from "./depends"
+import { arrowsIn, arrowsOf, commitWaits, decodeTrain, loopRefusal, NO_FAR, prBlock, recordAtOf, recordOf, trainOf, trainReason, trainsUnread, same, sameRepository, TRAIN_PREFIX, unedited, type Edge, type EdgeKind, type Edited, type Member, type Merges, type RecordAt, type Repo, type Rewritten, type Step, type Train, type TrainRead, type Far } from "./depends"
+import { farWaits } from "./far"
 import { callerOf, tenderOf, linkOf, nameOf } from "./tender"
 import { actingHand, namesOf, settleMoved, startedBy, stillWaitsWords, thePerson } from "./landing"
 import { fresh, type PrRef, type Refused } from "./reads"
@@ -168,9 +169,9 @@ const drawnLoop = (arrows: readonly Edge[], edge: Edge): string | null => {
   return path === null ? null : loopWords(dependency(edge), path, named)
 }
 
-const waitLoop = (edge: Edge, repo: Repo): string | null => (edge.kind === "after" ? loopRefusal(repo, dependency(edge), []) : null)
+const waitLoop = (edge: Edge, repo: Repo, far: Far): string | null => (edge.kind === "after" ? loopRefusal(repo, dependency(edge), far) : null)
 
-const drawRefusal = (now: Train, arrows: readonly Edge[], edge: Edge, repo: Repo): string | null => shapeRefusal(now, arrows, edge) ?? drawnLoop(arrows, edge) ?? waitLoop(edge, repo)
+const drawRefusal = (now: Train, arrows: readonly Edge[], edge: Edge, repo: Repo, far: Far): string | null => shapeRefusal(now, arrows, edge) ?? drawnLoop(arrows, edge) ?? waitLoop(edge, repo, far)
 
 const githubRefusal = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKind, steps: readonly Step[]): Promise<Refused | null> => {
   if (kind === "after" && steps.length === 0) return null
@@ -234,10 +235,10 @@ const settledAll = async (tend: Tend, moved: readonly Rewritten[], by: string, a
   return failed
 }
 
-export const edgeIn = (repo: Repo, key: string, edge: Edge): Edited<null> | Refused => {
+export const edgeIn = (repo: Repo, key: string, edge: Edge, far: Far): Edited<null> | Refused => {
   const read = arrowsIn(repo, key)
   if (read.kind === "refused") return read
-  const drawing = drawRefusal(read.train, read.arrows, edge, repo)
+  const drawing = drawRefusal(read.train, read.arrows, edge, repo, far)
   if (drawing !== null) return refusedWith(drawing)
   if (edge.kind === "stacked") return edited(new Map(), key, { ...read.train, edges: [...read.train.edges, edge] }, null)
   const records: Records = new Map()
@@ -259,7 +260,8 @@ export const trainEdge = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKi
   if (shape !== null) return refusedWith(shape)
   const seen = await githubRefusal(tend, from, to, kind, steps)
   if (seen !== null) return seen
-  const committed = await commitWaits(tend, to, (repo) => edgeIn(repo, key, edge))
+  const far = kind === "after" ? await farWaits(tend, to) : NO_FAR
+  const committed = await commitWaits(tend, to, (repo) => edgeIn(repo, key, edge, far))
   if (committed.kind === "refused") return committed
   const failed = await settledAll(tend, committed.moved, by, edge.at, (_pull, why) => `${arrow(edge)} is drawn and ${named(to)} waits on ${named(from)}, but ${why}`)
   return failed.length === 0 ? answer(tend) : unreachable(failed.join("; "))

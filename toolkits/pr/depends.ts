@@ -21,7 +21,7 @@ export type Train = { readonly members: readonly Member[]; readonly edges: reado
 
 export const EMPTY_TRAIN: Train = { members: [], edges: [] }
 
-const prRef: Decoder<PrRef> = struct<PrRef>({ owner: text, repo: text, number: whole })
+export const prRef: Decoder<PrRef> = struct<PrRef>({ owner: text, repo: text, number: whole })
 
 const trainDecoder: Decoder<Train> = struct<Train>({
   members: list(struct<Member>({ pull: prRef, by: text, at: whole, merges: struct<Merges>({ kind: words(["waitsForPerson"]) }) })),
@@ -92,9 +92,14 @@ export const recordOf = (repo: Repo, pull: PrRef): RecordRead => {
 export const waitsIn = (repo: Repo): readonly WaitsFor<PrRef>[] =>
   [...repo.records.values()].flatMap(({ pull, record }) => (record.blocked?.blocks ?? []).flatMap((set) => (set.block.kind === "pr" ? [{ waits: pull, on: { ...pull, number: set.block.pr } }] : [])))
 
-export const loopRefusal = (repo: Repo, added: WaitsFor<PrRef>, more: readonly WaitsFor<PrRef>[]): string | null => {
+export type Far = { readonly kind: "read"; readonly waits: readonly WaitsFor<PrRef>[] } | { readonly kind: "unread"; readonly why: string }
+
+export const NO_FAR: Far = { kind: "read", waits: [] }
+
+export const loopRefusal = (repo: Repo, added: WaitsFor<PrRef>, far: Far): string | null => {
+  if (far.kind === "unread") return `Tend cannot tell whether ${named(added.waits)} waiting for ${named(added.on)} closes a loop, because ${far.why}, so nothing was changed`
   if (repo.unreadable.length > 0) return `Tend cannot tell whether ${named(added.waits)} waiting for ${named(added.on)} closes a loop, because what pr keeps for ${repo.unreadable.join(", ")} does not read, so nothing was changed`
-  const path = loopThrough([...waitsIn(repo), ...more], added, keyOf)
+  const path = loopThrough([...waitsIn(repo), ...far.waits], added, keyOf)
   return path === null ? null : loopWords(added, path, named)
 }
 
