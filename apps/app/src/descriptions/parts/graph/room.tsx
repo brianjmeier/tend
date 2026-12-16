@@ -1,25 +1,65 @@
-import type { ReactNode, Ref } from "react"
-import { cx } from "../../../kit/icons"
+import { useState, type ReactNode } from "react"
+
+import { useScroll, useSizeOf } from "../../../transcript/scroll"
+import { useCanvasSeat } from "../../selection"
 import { useSizedBy } from "../drawing"
+import { PressButton } from "../press/press"
 import type { Size } from "./layout"
 
-export function DrawingRoom({ measure, marks, look, drawing, scale, children }: {
-  readonly measure: Ref<HTMLDivElement>
+export const useDrawingRoom = () => {
+  const seat = useCanvasSeat()
+  const [element, measure] = useState<HTMLDivElement | null>(null)
+  const { width } = useSizeOf(element, useScroll().place)
+  const natural = useSizedBy() === "what it holds"
+  if (seat === null) return { kind: "page", size: { width, height: 0 }, measure } as const
+  if (natural) return { kind: "wide", size: seat.room, measure: null } as const
+  const zoom = (scale: number | "fit") => {
+    if (element !== null) seat.zoomDrawing(element, scale)
+  }
+  return { kind: "compact", zoom, scale: seat.scale, size: { width: width > 0 ? width : seat.room.width, height: seat.room.height }, measure } as const
+}
+
+type Room = ReturnType<typeof useDrawingRoom>
+
+const WIDTH = {
+  wide: "w-max",
+  compact: "w-full min-w-0",
+  page: "w-full min-w-0 overflow-x-auto",
+} as const
+
+const scaleOf = (room: Room, drawing: Size, scale: number): number => {
+  if (room.kind === "page") return scale
+  if (room.kind === "wide" || room.size.width <= 0 || drawing.width <= room.size.width) return 1
+  return room.size.width / drawing.width
+}
+
+export function DrawingRoom({ room, marks, look, drawing, scale, children }: {
+  readonly room: Room
   readonly marks: Readonly<Record<`data-${string}`, string>>
   readonly look: string
   readonly drawing: Size
   readonly scale: number
   readonly children: ReactNode
 }) {
-  const onCanvas = useSizedBy() === "what it holds"
-  const shown = onCanvas ? 1 : scale
-  return (
-    <div ref={onCanvas ? undefined : measure} {...marks} data-scale={shown} className={cx(look, onCanvas ? "w-max" : "w-full min-w-0 overflow-x-auto")}>
-      <div className="relative" style={{ width: drawing.width * shown, height: drawing.height * shown }}>
-        <div className="absolute left-0 top-0 origin-top-left" style={{ width: drawing.width, height: drawing.height, transform: `scale(${shown})` }}>
+  const shown = scaleOf(room, drawing, scale)
+  const content = (
+    <div ref={room.measure} {...marks} data-scale={shown} className={WIDTH[room.kind]}>
+      <div className={room.kind === "compact" ? "relative mx-auto overflow-clip" : "relative"} style={{ width: drawing.width * shown, height: drawing.height * shown }}>
+        <div data-drawing-scale={shown < 1 ? shown : undefined} className="absolute left-0 top-0 origin-top-left" style={{ width: drawing.width, height: drawing.height, transform: `scale(${shown})` }}>
           {children}
         </div>
       </div>
     </div>
+  )
+  const framed = look === "" ? content : <div className={look}>{content}</div>
+  if (room.kind !== "compact" || shown >= 0.75) return framed
+  const enlarged = room.scale * shown >= 0.99
+  return (
+    <>
+      {framed}
+      <div className="flex justify-center">
+        <PressButton look="plain" glyph={enlarged ? "fit" : "grow"} word={enlarged ? "Fit to board" : "View full size"} onPress={() => room.zoom(enlarged ? "fit" : 1 / shown)} />
+      </div>
+    </>
   )
 }

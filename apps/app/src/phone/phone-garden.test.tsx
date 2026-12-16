@@ -18,6 +18,7 @@ import { NO_WINDOWS, openingOf, type Opening } from "../shell/tabs"
 import { workspaceOf, workspaceText } from "../shell/layout"
 import type { Screens } from "../screen/screen"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { boxHeightPx, PHONE_LIGHT } from "../../test-support/drawn-style"
 import { frame, openMenu } from "../../test-support/dom"
 import { pickingNothing } from "../../test-support/files"
 import { heldScreens } from "../../test-support/screens"
@@ -634,6 +635,15 @@ describe("a page a Tendy drew, on the phone", () => {
     await act(async () => void scroll.resize())
     expect([frame.style.height, within(shownBody()).queryAllByRole("button", { name: "Show the rest of Seed list" }).length]).toEqual(["40000px", 1])
   })
+})
+
+test("the phone bar reserves one row of finger-sized presses", async () => {
+  mountedOnPhone(templated(fixture()))
+  await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+  const top = document.querySelector<HTMLElement>("[data-shell-top]")!
+  const height = (element: HTMLElement) => boxHeightPx(element, PHONE_LIGHT)
+  expect(["Gardens", "Jump"].map((name) => height(within(top).getByRole("button", { name })))).toEqual([44, 44])
+  expect(height(top)).toBe(44)
 })
 
 test("a persistent tablet sidebar continues its own background under both system bars", async () => {

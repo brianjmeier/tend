@@ -7,12 +7,11 @@ import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
 import { useLive, type Live } from "../../live"
 import { usePresses } from "../../presses"
-import { useCanvasSeat } from "../../selection"
 import { BadgeChip } from "../badge/badge"
 import { drawn } from "../drawing"
 import { grownOf, Grows } from "../plot/plot"
 import { fitted, shaped } from "./fit"
-import { DrawingRoom } from "./room"
+import { DrawingRoom, useDrawingRoom } from "./room"
 import { columned, laidOut, type Laid, type Point, type Size, type ToLay } from "./layout"
 
 const NONE: Size = { width: 0, height: 0 }
@@ -161,12 +160,11 @@ const sameMeasure = (one: Measured, other: Measured): boolean => sameSizes(one.n
 export function GraphShown({ name, head, graph }: { readonly name: string; readonly head: ReactNode; readonly graph: Drawn }) {
   const ended = useEndedNames(useLive(), graph.nodes)
   const scroll = useScroll()
-  const room = useRef<HTMLDivElement>(null)
+  const room = useDrawingRoom()
   const nodes = useRef(new Map<number, HTMLDivElement | null>())
   const words = useRef(new Map<number, HTMLSpanElement | null>())
   const lanes = useRef(new Map<number, HTMLParagraphElement | null>())
   const [measured, setMeasured] = useState<Measured>({ nodes: [], words: [], lanes: [] })
-  const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
     const sizeOf = (element: HTMLElement | null | undefined): Size => (element === null || element === undefined ? NONE : scroll.place(element))
     const read = (): void => {
@@ -176,24 +174,22 @@ export function GraphShown({ name, head, graph }: { readonly name: string; reado
         lanes: lanesIn(graph.nodes).map((_, index) => sizeOf(lanes.current.get(index))),
       }
       setMeasured((was) => (sameMeasure(was, now) ? was : now))
-      setWidth(sizeOf(room.current).width)
     }
     read()
-    const watched = [room.current, ...nodes.current.values(), ...words.current.values(), ...lanes.current.values()].flatMap((element) => (element === null || element === undefined ? [] : [element]))
+    const watched = [...nodes.current.values(), ...words.current.values(), ...lanes.current.values()].flatMap((element) => (element === null || element === undefined ? [] : [element]))
     const stops = watched.map((element) => scroll.resized(element, read))
     return () => stops.forEach((stop) => stop())
   }, [graph, scroll])
   const across = useMemo(() => laidOut(toLay(graph, measured, "across")), [graph, measured])
   const down = useMemo(() => laidOut(toLay(graph, measured, "down")), [graph, measured])
   const column = useMemo(() => columned(toLay(graph, measured, "down")), [graph, measured])
-  const seat = useCanvasSeat()
-  const fit = seat === null ? fitted(width, across, down, column) : shaped(seat.room, across, down)
+  const fit = room.kind === "page" ? fitted(room.size.width, across, down, column) : shaped(room.size, across, down)
   const laid = { across, down, column }[fit.direction]
   const drawing: Drawing = fit.direction === "column" ? "words" : "lines"
   return (
-    <section data-graph="" data-wide={seat === null ? undefined : ""} className="flex w-full min-w-0 flex-col gap-3">
+    <section data-graph="" data-wide={room.kind === "page" ? undefined : ""} className="flex w-full min-w-0 flex-col gap-3">
       {head}
-      <DrawingRoom measure={room} marks={{ "data-graph-room": "", "data-direction": fit.direction }} look="" drawing={laid} scale={fit.scale}>
+      <DrawingRoom look="" room={room} marks={{ "data-graph-room": "", "data-direction": fit.direction }} drawing={laid} scale={fit.scale}>
         {laid.bands.map((band, index) => (
           <div key={index} data-band={band.name} className="absolute rounded-card bg-paper-deep/60" style={{ ...placedAt(band), width: band.width, height: band.height }}>
             <p ref={(element) => void lanes.current.set(index, element)} className="absolute m-0 w-max max-w-32 text-meta font-semibold text-muted [overflow-wrap:anywhere]" style={placedAt({ x: band.label.x - band.x, y: band.label.y - band.y })}>

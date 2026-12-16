@@ -95,7 +95,7 @@ function Strip({ live, tendy, row, name, home, opens, answered, beside, children
     </span>
   )
   return (
-    <header ref={setStrip} data-garden-strip="" className={cx("flex min-h-7 min-w-0 gap-x-2 gap-y-1", narrow ? "flex-col" : "flex-wrap items-center", "touch:grid touch:grid-cols-[minmax(0,1fr)_auto] touch:items-center touch:gap-x-2 touch:gap-y-2")}>
+    <header ref={setStrip} data-garden-strip="" className={cx("flex min-h-7 min-w-0 gap-x-2 gap-y-1", narrow ? "flex-col" : "flex-wrap items-center", "touch:grid touch:grid-cols-[minmax(0,1fr)_auto] touch:items-center tablet:gap-y-2 phone:-mb-3")}>
       <div className={cx("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1", !narrow && "contents", "touch:contents")}>
         <span data-head-trail="" className="contents touch:col-start-1 touch:flex touch:min-w-0 touch:items-center touch:empty:hidden">
           <OutPress word={OUT} live={live} />
@@ -104,7 +104,7 @@ function Strip({ live, tendy, row, name, home, opens, answered, beside, children
         {children}
       </div>
       <div className={cx("flex min-w-0 max-w-full flex-wrap items-center gap-2", !narrow && "ml-auto justify-end", "touch:contents")}>
-        <span className="contents touch:col-span-2 touch:flex touch:flex-wrap touch:items-center touch:gap-2 touch:empty:hidden">{beside}</span>
+        <span className="contents touch:col-span-2 touch:flex touch:flex-wrap touch:items-center touch:gap-2 touch:empty:hidden phone:[&_[data-automations]]:ml-12">{beside}</span>
         <span data-head-cluster="" className={cx("flex max-w-full items-center gap-1", narrow && "flex-wrap", "touch:col-start-2 touch:row-start-1 touch:self-center")}>
           {chip}
           {narrow ? null : terminal}
@@ -136,16 +136,16 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
         const opens = kept(props.children, More).filter((more) => isHeldShown(live, offered, more.props.children, kept)).map((more): Opened => ({ word: more.props.word, glyph: more.props.glyph, waits: waitsHeldBy(live, offered, more.props.children, kept), held: held(more.props.children) ?? <Nothing /> }))
         return (
           <Strip live={live} tendy={tendy.id} row={row} name={line.name} home={!isName} opens={opens} answered={{ word: ANSWERED, glyph: "clock", waits: 0, held: <AnsweredHeld live={live} tendy={tendy} /> }} beside={held(props.children.filter((child) => !isMore(child)))}>
-            <div data-head-identity="" className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 touch:col-start-1 touch:grid touch:min-w-0 touch:grid-cols-[auto_minmax(0,1fr)] touch:items-center touch:gap-x-3 touch:gap-y-0.5">
+            <div data-head-identity="" className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 touch:col-start-1 touch:grid touch:min-w-0 touch:grid-cols-[auto_minmax(0,1fr)] touch:items-center tablet:gap-x-3 touch:gap-y-0.5">
               {who === null ? null : (
                 <span className="hidden touch:block touch:row-span-2 touch:keyboard:hidden">
-                  <Sprite palette={who.palette} size="garden" pose={faceIn(live.data, tendy).pose} ahead={null} />
+                  <Sprite palette={who.palette} size="mark" pose={faceIn(live.data, tendy).pose} ahead={null} />
                 </span>
               )}
-              <h1 aria-label={line.name} className="m-0 min-w-0 text-page-heading font-semibold tracking-tight text-ink [overflow-wrap:anywhere] touch:text-garden-title touch:leading-tight keyboard:text-pane-title">
+              <h1 aria-label={line.name} className="m-0 min-w-0 text-page-heading font-semibold tracking-tight text-ink [overflow-wrap:anywhere] tablet:text-garden-title touch:leading-tight keyboard:text-pane-title">
                 {isName && row?.snooze.kind !== "backyard" ? named(line.name) : line.name}
               </h1>
-              <span className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
+              <span className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted phone:gap-y-0 [overflow-wrap:anywhere]">
                 {isName ? null : named(tendy.name)}
                 {who === null || !isListed(tendy) ? null : <RoleChip role={who.role} palette={who.palette} />}
                 <span>{wordsIn(live.data)(tendy.machine)}</span>

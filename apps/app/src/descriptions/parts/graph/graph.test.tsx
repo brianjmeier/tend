@@ -40,7 +40,7 @@ const drawnOnCanvasOf = (text: string, room: { readonly width: number; readonly 
     return element.hasAttribute("data-node") ? { width: 150, height: 48 } : null
   })
 
-test("on a canvas, a Graph is drawn whole at its own size however narrow its card, marked wide so its card grows and Fit reaches it, in the shape the room beside the conversation shows biggest, lanes across the way the work flows", () => {
+test("on a wide board a Graph keeps its natural size, and on a phone its lanes and lines fit the available width", () => {
   const roomOf = (view: ReturnType<typeof render>) => view.container.querySelector("[data-graph-room]")!
   const offCanvas = drawnWide(WORK).container.querySelector("[data-graph]")!.hasAttribute("data-wide")
   cleanup()
@@ -57,11 +57,12 @@ test("on a canvas, a Graph is drawn whole at its own size however narrow its car
   ].join("\n")
   const tall = drawnOnCanvasOf(chain, { width: 400, height: 1600 })
   const bands = [...tall.container.querySelectorAll<HTMLElement>("[data-band]")].map((band) => band.style.top)
-  expect([acrossPane, [roomOf(tall).getAttribute("data-direction"), roomOf(tall).getAttribute("data-scale")], bands]).toEqual([
-    ["across", "1", false, true],
-    ["down", "1"],
-    ["0px", "0px"],
-  ])
+  expect(acrossPane).toEqual(["across", "1", false, true])
+  expect(roomOf(tall).getAttribute("data-direction")).toBe("down")
+  expect(bands).toEqual(["0px", "0px"])
+  expect(tall.container.querySelectorAll("[data-edge]")).toHaveLength(3)
+  const footprint = roomOf(tall).firstElementChild as HTMLElement
+  expect(parseFloat(footprint.style.width)).toBeCloseTo(300)
 })
 
 test("on a canvas, a card holding a Graph is as wide as its drawing, not the board's column", () => {

@@ -13,11 +13,10 @@ import { useScroll } from "../../../transcript/scroll"
 import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
 import { useLive } from "../../live"
-import { useCanvasSeat } from "../../selection"
 import { BadgeChip, TONE_LOOK } from "../badge/badge"
 import { drawn, useFrameLook, type FrameLook } from "../drawing"
 import { useEndedNames, type EndedName } from "../graph/graph"
-import { DrawingRoom } from "../graph/room"
+import { DrawingRoom, useDrawingRoom } from "../graph/room"
 import { layDiagram, shapeDiagram, type LaidDiagram, type LaidGroup, type Point, type Size } from "../graph/layout"
 import { grownOf, Grows } from "../plot/plot"
 
@@ -288,16 +287,13 @@ const measuredOr = (size: Size | undefined, fallback: Size): Size => (size !== u
 function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly kind: DiagramKind; readonly model: DiagramModel }) {
   const ended = useEndedNames(useLive(), model.nodes)
   const scroll = useScroll()
-  const roomRef = useRef<HTMLDivElement | null>(null)
+  const room = useDrawingRoom()
   const nodeRefs = useRef(new Map<number, HTMLDivElement | null>())
   const groupLabelRefs = useRef(new Map<number, HTMLDivElement | null>())
   const edgeLabelRefs = useRef(new Map<number, HTMLSpanElement | null>())
   const pinNoteRefs = useRef(new Map<number, HTMLDivElement | null>())
   const [measured, setMeasured] = useState<Measured>({ nodes: [], groups: [], edges: [], pinNotes: [] })
-  const [roomWidth, setRoomWidth] = useState(0)
   const [focused, setFocused] = useState<string | null>(null)
-  const seat = useCanvasSeat()
-  const onCanvas = seat !== null
 
   useLayoutEffect(() => {
     const sizeOf = (el: HTMLElement | null | undefined): Size => (el === null || el === undefined ? NONE : scroll.place(el))
@@ -309,11 +305,9 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
         pinNotes: model.pins.map((_, i) => sizeOf(pinNoteRefs.current.get(i))),
       }
       setMeasured((was) => (sameMeasured(was, next) ? was : next))
-      if (!onCanvas) setRoomWidth(sizeOf(roomRef.current).width)
     }
     read()
     const elements = [
-      onCanvas ? null : roomRef.current,
       ...nodeRefs.current.values(),
       ...groupLabelRefs.current.values(),
       ...edgeLabelRefs.current.values(),
@@ -321,7 +315,7 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
     ].filter((el): el is HTMLElement => el !== null && el !== undefined)
     const stops = elements.map((el) => scroll.resized(el, read))
     return () => stops.forEach((stop) => stop())
-  }, [model, scroll, onCanvas])
+  }, [model, scroll])
 
   const shaped = useMemo(
     () =>
@@ -338,8 +332,7 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
     [kind, model, measured],
   )
 
-  const room = seat === null ? roomWidth : seat.room.width
-  const laid = useMemo(() => layDiagram(shaped, room), [shaped, room])
+  const laid = useMemo(() => layDiagram(shaped, room.size.width), [shaped, room.size.width])
 
   const connectedTo = useMemo(() => {
     if (focused === null) return null
@@ -358,12 +351,12 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
     .filter(({ placed }) => placed.callout === null)
 
   return (
-    <section data-diagram={kind} data-wide={onCanvas ? "" : undefined} className="flex w-full min-w-0 flex-col gap-2.5">
+    <section data-diagram={kind} data-wide={room.kind === "page" ? undefined : ""} className="flex w-full min-w-0 flex-col gap-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="m-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">{name}</h3>
         <span className="font-mono text-fact uppercase text-muted">{kind}</span>
       </div>
-      <DrawingRoom measure={roomRef} marks={{ "data-diagram-room": "", "data-direction": laid.direction }} look={useFrameLook(ROOM)} drawing={laid} scale={laid.scale}>
+      <DrawingRoom look={useFrameLook(ROOM)} room={room} marks={{ "data-diagram-room": "", "data-direction": laid.direction }} drawing={laid} scale={laid.scale}>
         {model.groups.map((group, index) => {
           const placed = laid.groups[index]
           if (placed === undefined) return null

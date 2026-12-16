@@ -137,6 +137,7 @@ const matchesSimple = (element: Element, simple: string, env: DrawnEnv): boolean
     .replaceAll(/:is\(:root\[data-phone\] \*, :root\[data-tablet\] \*\)/g, "")
     .replaceAll(/:is\(:root\[data-appearance="dark"\] \*\)/g, "")
     .replaceAll(/:is\(:root\[data-phone\] \*\)/g, "")
+  if (simple.includes(":is(:root[data-tablet] *)") && (!env.touch || env.containerWidth <= 720)) return false
   const needsTouch = simple.includes("data-phone")
   if (simple.includes("[data-keyboard]") && !element.ownerDocument.documentElement.hasAttribute("data-keyboard")) return false
   const needsDark = simple.includes('data-appearance="dark"')

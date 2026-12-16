@@ -567,7 +567,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     if (element === null || content === null) return
     const onCards = cardsOn(content)
     const cards = onCards.map((card) => ({ region: card.region, box: scroll.box(card.element, content) }))
-    const flowing = cards.filter((_card, index) => onCards[index]!.element.closest("[data-placed]") === null)
+    const flowing = cards.filter((_card, index) => onCards[index]!.element.closest("[data-placed], [data-diagram-room], [data-graph-room]") === null)
     const asks = [...content.querySelectorAll<HTMLElement>("[data-ask]")].flatMap((ask) => {
       const card = ask.closest<HTMLElement>("[data-card]")
       return ask.dataset.ask === undefined || card === null ? [] : [{ region: ask.dataset.ask, box: scroll.box(card, content) }]
@@ -805,6 +805,13 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
       const shown = held ? broughtIn(ring, camera, open) : camera
       const lift = liftForBar(ringAround(onScreen(box, shown), shown.scale), bar, open, measured.cards.map((one) => onScreen(one.box, shown)), BAR_GAP_PX)
       if (shown !== camera || lift > 0) moveTo({ ...shown, y: shown.y + lift })
+    },
+    zoomDrawing: (drawing, size) => {
+      if (size === "fit") return moveTo(fitOf(extent, pane, talk))
+      if (world.current === null) return
+      const box = scroll.box(drawing, world.current)
+      const scale = zoomed(size)
+      moveTo({ x: open.x + open.width / 2 - (box.x + box.width / 2) * scale, y: open.y + EDGE_PX - box.y * scale, scale })
     },
     bringBeside: (element, right) => {
       if (world.current === null) return

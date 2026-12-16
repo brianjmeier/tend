@@ -71,7 +71,7 @@ function Framed({ side, top, crumbs, body, foot, over, toast }: { readonly side:
             </div>
           </ShellRoomHeld.Provider>
         <div data-shell-column="" data-tauri-drag-region="" className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col bg-chrome">
-              <div data-shell-top="" data-ground="chrome" data-tauri-drag-region={DRAGS} className={cx("min-w-0 items-center gap-2 pr-1.5 @max-[720px]/shell:flex-wrap @max-[720px]/shell:gap-1.5", ROOM_DOWN, ROOM_START, top.at, mobile && "min-h-14! border-b border-line px-3! phone:py-1 [&_[data-glyph]]:size-5 [&_[data-pane-steps]_button[aria-disabled=true]]:hidden")}>
+              <div data-shell-top="" data-ground="chrome" data-tauri-drag-region={DRAGS} className={cx("min-w-0 items-center gap-2 pr-1.5 @max-[720px]/shell:flex-wrap @max-[720px]/shell:gap-1.5", top.at, mobile ? "min-h-11 border-b border-line px-2 [&_[data-glyph]]:size-5 [&_[data-pane-steps]_button[aria-disabled=true]]:hidden" : cx(ROOM_DOWN, ROOM_START))}>
               <div ref={setUnfold} data-shell-unfold="" className={cx("flex min-w-0 empty:hidden", mobile && "flex-1")} />
               <div className="flex min-w-0 flex-1 flex-col gap-1 empty:hidden @max-[720px]/shell:contents">{top.bars}</div>
             </div>
