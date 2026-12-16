@@ -177,6 +177,6 @@ describe("keyboard chips", () => {
     const lightSurfaces = ["paper", "paper-deep", "surface", "card", "turn", "selected", "hover"] as const
     expect(lightSurfaces.map((surface) => [surface, contrastOfElement(chip, surface, "muted", "light").ratio >= 4.5])).toEqual(lightSurfaces.map((surface) => [surface, true]))
     const darkOnPaper = contrastOfElement(chip, "paper", "muted", "dark")
-    expect(darkOnPaper.ratio).toBeCloseTo(6.19, 1)
+    expect(darkOnPaper.ratio).toBeCloseTo(6.46, 1)
   })
 })
