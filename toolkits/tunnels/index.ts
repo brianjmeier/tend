@@ -86,7 +86,7 @@ const lastSilence = async (tend: Tend, port: number): Promise<string | null> => 
   try {
     while (!within.aborted) {
       const sent = await tend.world.http.send(probe, within).catch((error: unknown) => ({ kind: "unreachable", why: thrownWords(error) }) as const)
-      if (sent.kind !== "unreachable") return null
+      if (sent.kind === "response") return null
       why = sent.why
       await sleep(tend.world.clock, PROBE_EVERY_MS, within).catch(() => undefined)
     }
