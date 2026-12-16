@@ -66,7 +66,7 @@ export type Settings = {
   items(garden: TendyId, id: SettingId): readonly ListItem[]
   here(id: SettingId): SettingValue | null
   secret(id: SettingId): SettingValue | null
-  listed(garden: TendyId): readonly ListedSetting[]
+  listed(garden: TendyId, preferExact?: string): readonly ListedSetting[]
   listedHere(): readonly ListedSetting[]
   listing(gardens: readonly TendyId[]): readonly GardenValues[]
   write(at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer>
@@ -452,7 +452,15 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       const values = [...declarationsNow()].filter(([id, declared]) => reachOf(id, declared) === "inherited" || reachOf(id, declared) === "gardenAlone")
       return gardens.map((garden) => ({ garden, values: values.map(([id, declared]) => ({ id, ...seen((key) => doc.part(key), garden, id, declared) })) }))
     },
-    listed: (garden) => [...declarationsNow()].filter(([id, declared]) => listedIn(garden, id, declared)).map(([id, declared]) => listedOne(garden, id, declared)),
+    listed: (garden, preferExact) => {
+      const all = declarationsNow()
+      const exact = preferExact === undefined ? null : SettingId.parse(preferExact)
+      if (exact?.kind === "id") {
+        const declared = all.get(exact.id)
+        if (declared !== undefined && declared.control.kind !== "secret" && listedIn(garden, exact.id, declared)) return [listedOne(garden, exact.id, declared)]
+      }
+      return [...all].filter(([id, declared]) => listedIn(garden, id, declared)).map(([id, declared]) => listedOne(garden, id, declared))
+    },
     listedHere: () => [...declarationsNow()].filter(([id, declared]) => reachOf(id, declared) === "thisMachine" && !options.chosenElsewhere.has(id)).map(([id, declared]) => listedHere(id, declared)),
     write: writeOne,
     declared: (id) => {

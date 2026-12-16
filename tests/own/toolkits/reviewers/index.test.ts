@@ -53,6 +53,17 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     expect(refusal(posted)).toStartWith("invalid:")
   })
 
+  test("a push between listing and assignment cannot give the Reviewer a different head from the one being tracked", async () => {
+    const { g, lookStarting, starts, reviewer } = await reviewerOn()
+    await lookStarting([opened(7, 2, KIM)], [opened(7, 3, KIM)])
+    expect(g.standsAt(reviewer)).toBe(headOf(g, 7, 1))
+    expect(lettersTo(g, reviewer)).toEqual([])
+    await lookStarting([opened(7, 3, KIM)], [opened(7, 3, KIM)])
+    expect(starts()).toHaveLength(1)
+    expect(g.standsAt(reviewer)).toBe(headOf(g, 7, 3))
+    expect(lettersTo(g, reviewer)).toEqual([roundLetter(g, 2, 3)])
+  })
+
   test("a stuck repository lookup keeps the pending review and recovers on the next look", async () => {
     const { g, lookStarting, starts, living } = planted(true)
     const first = opened(7, 1, KIM)

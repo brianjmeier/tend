@@ -77,7 +77,7 @@ const reviewable = async (tend: Tend, input: PrRef): Promise<Reviewable | Answer
   const asked = `${input.owner}/${input.repo}`
   if (asked.toLowerCase() !== mine.name.toLowerCase()) return refused("denied", notThisGarden(asked, mine.name))
   const ref = refOf(input)
-  const found = await fresh(client(tend), ref)
+  const found = await fresh(client(tend), ref, "review")
   if (found.kind !== "found") return refusing(found)
   if (found.facts.state !== "open") return refused("gone", `${named(ref)} is ${found.facts.state}, so there is nothing to review`)
   if (found.facts.fork) return refused("denied", FORKED_PULL)
@@ -150,8 +150,8 @@ const assignOn = async (tend: Tend, found: Reviewable, given: string | null, rol
 }
 
 export const assignReview = defineTool({
-  says: "Gives a pull request of this garden's repository to a Reviewer in role: the first starts one under you, its checkout at the head with the base beside it, and the same head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer. reviewer names a Reviewer pr.assignReview gave this pull request, to give it its next round with the then it was given, or is null for the Reviewer it holds for you. more is said to it after the link, \"\" for nothing more. then names the tool that receives its review, or null to post it on the pull request. Its answer names the Reviewer and the key its reviews are kept under, which review.reviewed reads.",
-  input: { ...PR, role: "string", round: "number", reviewer: { type: "schema", schema: { type: ["string", "null"] }, description: "a Reviewer pr.assignReview gave this pull request, or null" }, more: "string", then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the review, or null to post it" } },
+  says: "Gives a pull request of this garden's repository to a Reviewer in role: the first starts one under you, its checkout at the head with the base beside it, and the same head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer. reviewer names a Reviewer pr.assignReview gave this pull request, to give it its next round with the then it was given, or is null for the Reviewer it holds for you. more is said to it after the link, \"\" for nothing more. then names the tool that receives its review, or null to post it on the pull request. Pass expectedHead to skip the assignment if the pull request has moved. Its answer names the Reviewer and the key its reviews are kept under, which review.reviewed reads.",
+  input: { ...PR, expectedHead: { type: "string", optional: true }, role: "string", round: "number", reviewer: { type: "schema", schema: { type: ["string", "null"] }, description: "a Reviewer pr.assignReview gave this pull request, or null" }, more: "string", then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the review, or null to post it" } },
   onlyReads: false,
   call: async (tend, input) => {
     const then = decodeWith(nullable(text), input.then)
@@ -160,6 +160,7 @@ export const assignReview = defineTool({
     if (reviewer.kind !== "decoded") return refused("invalid", `reviewer names a Reviewer pr.assignReview gave this pull request, or is null: ${reviewer.why}`)
     const found = await reviewable(tend, input)
     if (!isReviewable(found)) return found
+    if (input.expectedHead !== undefined && input.expectedHead !== found.facts.head) return refused("invalid", `${named(found.ref)} moved to ${found.facts.head} before assignment. Check that head before assigning a review.`)
     return assignOn(tend, found, reviewer.value, input.role, input.round, input.more, then.value)
   },
 })
@@ -202,7 +203,7 @@ export const reviewed = defineTool({
     const verdict = VERDICT_OF[read.value.verdict]
     if (verdict === undefined) return refused("invalid", `${read.value.verdict} is no verdict pr posts: approve or changes`)
     const ref = refOf(kept)
-    const found = await fresh(client(tend), ref)
+    const found = await fresh(client(tend), ref, "review")
     if (found.kind !== "found") return refusing(found)
     if (found.facts.head !== change.value.head) return moveOn(tend, input.key, ref, kept.more, getTendy(tend.roster(), kept.reviewer as TendyId)?.role ?? "", input.round, found.facts)
     return answered(await posting(tend, ref, verdict, read.value.summary, read.value.findings, found.facts))
@@ -218,7 +219,7 @@ const posting = async (tend: Tend, ref: PrRef, verdict: Verdict, body: string, c
 }
 
 const byThePerson = async (tend: Tend, ref: PrRef, verdict: Verdict, body: string, comments: readonly LineComment[], commit: string): Promise<Wrote> => {
-  const found = await fresh(client(tend), ref)
+  const found = await fresh(client(tend), ref, "review")
   if (found.kind !== "found") return found
   if (found.facts.head !== commit) return invalid(personMovedWords(ref, found.facts.head, commit))
   return posting(tend, ref, verdict, body, comments, found.facts)
@@ -229,7 +230,7 @@ const byItsReviewer = async (tend: Tend, me: TendyId, ref: PrRef, verdict: Verdi
   const stands = tend.readingOf(me)
   if (stands.kind === "refused") return invalid(stands.why)
   const pinned = stands.kind === "commit" && stands.commit === commit
-  const found = await fresh(client(tend), ref)
+  const found = await fresh(client(tend), ref, "review")
   if (found.kind !== "found") return found
   const live = found.facts.head
   if (!pinned && live !== commit) return invalid(notTheCommitWords(commit, standsWords(stands)))

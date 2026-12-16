@@ -85,7 +85,7 @@ const mentions = (body: string, login: string): boolean => body.toLowerCase().sp
 export const asksOf = (one: Facts, owner: string, taken: readonly string[]): readonly string[] =>
   one.comments.filter((comment) => same(comment.by.login, one.author.login) && mentions(comment.body, owner) && REASK.test(comment.body) && !taken.includes(comment.id)).map((comment) => comment.id)
 
-const isOurs = (one: Facts, owner: string): boolean => one.state === "open" && !one.draft && !isBot(one.author) && !same(one.author.login, owner) && !one.labels.some((label) => label.toLowerCase() === "adr")
+export const isOurs = (one: Facts, owner: string): boolean => one.state === "open" && !one.draft && !isBot(one.author) && !same(one.author.login, owner) && !one.labels.some((label) => label.toLowerCase() === "adr")
 
 export const roundAt = (one: Facts): number => one.reviews.filter((review) => one.tend !== null && same(review.by.login, one.tend) && review.state !== "PENDING" && review.head === one.head).length
 

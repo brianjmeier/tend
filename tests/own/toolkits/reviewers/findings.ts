@@ -64,8 +64,10 @@ const cutFrom = (hunk: Hunk, cited: Cited): string => {
   return [`${cited.path}, line ${cited.line}:`, ...rows.map((row) => numbered(row, width, cited.line))].join("\n")
 }
 
+export const pathOf = (finding: Typed): string => finding.path.replace(/^\.\//, "")
+
 const findingOf = (typed: Typed, patches: ReadonlyMap<string, readonly Hunk[]>): Finding | Wrong => {
-  const path = typed.path.replace(/^\.\//, "")
+  const path = pathOf(typed)
   const hunks = patches.get(path)
   if (hunks === undefined) return { kind: "unchanged path", path }
   const hunk = hunks.find((one) => isInside(one, typed.line)) ?? null

@@ -49,8 +49,8 @@ export const readTools = {
     },
   }),
   view: defineTool({
-    says: "One pull request's facts, read from GitHub now: its title and whole description (body, empty when it has none), head, base, whether it is open, closed or merged, draft, mergeable, CI, reviews, dismissals, comments and threads; and blocked: each thing that blocks it at its head, written as pr.unblock takes it, with who set it, when, and what ends it. facts.ci is green, red or running, or null when GitHub shows no checks; facts.state is open, closed or merged. " + WAITS_SAYS,
-    input: { ...PR, headOnly: { type: "boolean", optional: true } },
+    says: "One pull request's facts, read from GitHub now: its title and whole description (body, empty when it has none), head, base, whether it is open, closed or merged, draft, mergeable, CI, reviews, dismissals, comments and threads; and blocked: each thing that blocks it at its head, written as pr.unblock takes it, with who set it, when, and what ends it. facts.ci is green, red or running, or null when GitHub shows no checks; facts.state is open, closed or merged. Set reviewOnly to check review status without the description, discussion, base comparison, blockers or waits. " + WAITS_SAYS,
+    input: { ...PR, headOnly: { type: "boolean", optional: true }, reviewOnly: { type: "boolean", optional: true } },
     onlyReads: true,
     call: async (tend, input) => {
       if (input.headOnly === true) {
@@ -59,15 +59,19 @@ export const readTools = {
         if (read.kind === "fault") return refusing(readRefusal(input, read.fault))
         return read.value === null ? refusing(missing(input)) : doneAll({ facts: read.value })
       }
+      if (input.reviewOnly === true) {
+        const found = await fresh(client(tend), input, "review")
+        return found.kind === "found" ? doneAll({ facts: found.facts }) : refusing(found)
+      }
       return judged(tend, input, (found, _rulings, record, waits) => doneAll({ facts: found.facts, blocked: blockedNow(tend, record, found.facts.head), waits }))
     },
   }),
   diff: defineTool({
-    says: "A pull request's diff, one patch per file, in pages of about 40 kB counted from 1; next is the input for the page after, and remaining names the files still to come.",
-    input: { ...PR, page: "number" },
+    says: "A pull request's diff, one patch per file, in pages of about 40 kB counted from 1; next is the input for the page after, and remaining names the files still to come. For specific files, send paths and page 1 to get the available patches for those paths together without splitting them.",
+    input: { ...PR, page: "number", paths: { type: "array", items: "string", optional: true } },
     onlyReads: true,
     call: async (tend, input) => {
-      const read = await diff(tend, input, input.page)
+      const read = await diff(tend, input, input.page, input.paths)
       return read.kind === "found" ? doneAll({ page: read.page, pages: read.pages, files: read.files, remaining: read.remaining, next: read.next, cut: read.cut }) : refusing(read)
     },
   }),

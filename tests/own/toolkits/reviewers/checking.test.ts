@@ -28,7 +28,7 @@ describe("what is due on a review's draft once its reader has judged, failed, or
     ["a reader that ended its turn unjudged holds the draft", drafted("approve", [finding("a", null)], reading), { kind: "living", state: { kind: "idle" }, turns: 1 }, 0, { kind: "hold", why: READER_IDLE }],
     ["a reader silent past its time holds the draft", drafted("approve", [finding("a", null)], reading), WORKING, CHECKED_WITHIN_MS + 1, { kind: "hold", why: notJudgedWithin(15) }],
     ["a reader not yet on the draft past its time holds it", drafted("approve", [finding("a", null)], { kind: "starting", since: 0 }), { kind: "gone" }, CHECKED_WITHIN_MS + 1, { kind: "hold", why: notJudgedWithin(15) }],
-    ["a reader not yet on the draft waits within its time", drafted("approve", [finding("a", null)], { kind: "starting", since: 0 }), { kind: "gone" }, 0, { kind: "wait" }],
+    ["a fresh draft needs its reader started", drafted("approve", [finding("a", null)], { kind: "starting", since: 0 }), { kind: "gone" }, 0, { kind: "start" }],
     ["a held draft waits for the person, whatever its reader does", drafted("changes", [finding("a", "nothing")], { kind: "held", why: "w" }), { kind: "gone" }, CHECKED_WITHIN_MS + 1, { kind: "wait" }],
   ] as const)("%s", (_name, given, reader, now, expected) => {
     expect(dueOf(given, reader, now)).toEqual(expected as never)

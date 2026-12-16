@@ -188,6 +188,10 @@ describe("declarations", () => {
       ["builder.model", "The builder"],
       ["builder.safety", "The builder"],
     ])
+    expect(settings.listed(HOME, "hours.zone")).toEqual([listing(settings, HOME, ZONE)!])
+    expect(settings.listed(HOME, "builder.defaults")).toEqual(settings.listed(HOME))
+    expect(settings.listed(HOME, "hours.token")).toEqual(settings.listed(HOME))
+    expect(settings.listed(HOME, "hours")).toEqual(settings.listed(HOME))
     expect(settings.listedHere().map((one) => [one.setting.id, one.heading])).toEqual([["builder.defaults", "The builder"]])
   })
 

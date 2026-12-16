@@ -411,7 +411,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const unreached = reachRefusal(changer, garden, "read")
     if (unreached !== null) return unreached
     const away = awayOn(garden)
-    const listed = settings.listed(garden)
+    const listed = settings.listed(garden, away === null ? input.find ?? undefined : undefined)
     if (away !== null && listed.some((one) => one.from.kind === "unheard")) return refused("unreachable", `unheard: ${nameOf(garden)}'s settings have not come from ${away} yet, so nothing was read: read them again in a moment`)
     const exact = listed.find((one) => one.setting.id === input.find && one.setting.control.kind !== "secret")
     if (exact !== undefined) return doneAll({ garden: nameOf(garden), find: input.find, settings: [rowOf(garden, exact, true)] })

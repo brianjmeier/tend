@@ -7,7 +7,7 @@ import { answer, detail, detailOf, flush, head, kindOf, listPage, ok, pull, sign
 import { decoded } from "../../packages/protocol/test-support/decoded"
 import { missingPull, missingRepository } from "./fixtures"
 import pr from "./index"
-import { LOG_LINES, LOGS_WITHIN_MS, PAGE_BYTES, READ_STALL_MS } from "./reads"
+import { LOG_LINES, LOGS_WITHIN_MS, PAGE_BYTES, piecesOf, READ_STALL_MS } from "./reads"
 
 const REST = "https://api.github.com/repos/o/r"
 
@@ -149,6 +149,20 @@ describe("pr.view", () => {
     expect(pr.tools.view.says).toContain("body")
   })
 
+  test("a posting check reads reviews and checks without loading the discussion or computing landing waits", async () => {
+    const g = planted("t0ken")
+    const { comments, reviewThreads, ...withoutDiscussion } = pull(1, 2)
+    answer(g.world.http, detailOf(withoutDiscussion, { login: TEND }))
+    const done = doneOf(await call(g, "pr.view", { ...ONE, reviewOnly: true }))
+    const query = new TextDecoder().decode(g.world.http.sent()[0]!.body!)
+    expect(query).not.toContain("reviewThreads")
+    expect(query).not.toContain("comments(")
+    expect(query).toContain("reviews(last: 100)")
+    expect(query).toContain("statusCheckRollup")
+    expect(done.facts).toMatchObject({ head: head(1, 2), reviews: expect.any(Array), tend: TEND })
+    expect(done.waits).toBeUndefined()
+  })
+
   test("a stacked pull whose comparison timed out cannot look ready to land", async () => {
     const g = planted("t0ken")
     g.choose("pr.stackedStayDrafts", false)
@@ -191,6 +205,15 @@ const FILES = `${REST}/pulls/1/files?per_page=100&page=1`
 const changed = (path: string, patch: string | null): Json => ({ filename: path, status: "modified", additions: 1, deletions: 0, patch })
 
 describe("pr.diff", () => {
+  test("long generated lines and many short lines page without dropping Unicode or exceeding the byte budget", () => {
+    const patch = "+" + "🌱".repeat(PAGE_BYTES) + "\n" + "+x\n".repeat(PAGE_BYTES)
+    const pieces = piecesOf(patch, PAGE_BYTES)
+    expect(pieces.join("")).toBe(patch)
+    expect(pieces.every((piece) => new TextEncoder().encode(piece).length <= PAGE_BYTES)).toBe(true)
+    expect(piecesOf("🌱x", 2)).toEqual(["🌱", "x"])
+    expect(piecesOf("a\nbbb\n", 5)).toEqual(["a\n", "bbb\n"])
+  })
+
   test("answers each file's patch on one page when it fits", async () => {
     const g = planted("t0ken")
     g.world.http.respond("GET", FILES, ok([changed("src/kettle.ts", "@@ -1 +1 @@\n-cold\n+hot\n"), changed("logo.png", null)]))
@@ -199,6 +222,15 @@ describe("pr.diff", () => {
 
     expect([done.page, done.pages, done.next, done.cut, done.remaining]).toEqual([1, 1, null, null, []])
     expect((done.files as readonly { readonly path: string; readonly patch: string }[]).map((one) => [one.path, one.patch.slice(0, 18)])).toEqual([["src/kettle.ts", "@@ -1 +1 @@\n-cold\n"], ["logo.png", "GitHub sends no pa"]])
+  })
+
+  test("selecting paths returns their complete patches in one read and stops once all have been found", async () => {
+    const g = planted("t0ken")
+    const big = "+x".repeat(PAGE_BYTES)
+    const files = Array.from({ length: 99 }, (_, i) => changed(`${i}.ts`, "+a"))
+    g.world.http.respond("GET", FILES, ok([...files, changed("big.ts", big)]))
+    const done = doneOf(await call(g, "pr.diff", { ...ONE, page: 1, paths: ["big.ts", "big.ts"] }))
+    expect([done.pages, done.next, done.remaining, done.files]).toEqual([1, null, [], [{ path: "big.ts", patch: big, status: "modified", additions: 1, deletions: 0, part: null }]] as never)
   })
 
   test("a diff over the page size is cut into pages: the answer says what remains and the input that reads it", async () => {
@@ -221,6 +253,15 @@ describe("pr.diff", () => {
     const g = planted("t0ken")
     g.world.http.respond("GET", FILES, ok([changed("a.ts", "+a\n")]))
     expect(why(await call(g, "pr.diff", { ...ONE, page: 3 }))).toBe("page 3 is past the last page, 1")
+  })
+
+  test("a stalled file read stops before the enclosing review expires", async () => {
+    const g = planted("t0ken")
+    g.world.http.respondNever("GET", FILES)
+    const reading = call(g, "pr.diff", { ...ONE, page: 1, paths: ["a.ts"] })
+    await flush()
+    g.clock.advance(READ_STALL_MS)
+    expect(why(await reading)).toBe("GitHub did not answer in time")
   })
 
   test("a GitHub fault is refused unreachable", () => faulted("pr.diff", { ...ONE, page: 1 }, (g) => g.world.http.respond("GET", FILES, broken)))

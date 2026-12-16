@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit, done, getTendy, refused, TOOL_DEADLINE_MS, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import review, { behindWords, CHANGES_NEED_FINDINGS, EMPTY_SUMMARY, FINDING_WORDS, KEPT_NOTHING, NO_ASSIGNMENT, notTheNewestWords, otherRepositoryWords, otherReviewWords, receivingWords, roleWords, startingWords } from "./index"
+import review, { behindWords, CHANGES_NEED_FINDINGS, EMPTY_SUMMARY, FINDING_WORDS, NO_ASSIGNMENT, notTheNewestWords, otherRepositoryWords, otherReviewWords, receivingWords, roleWords, startingWords } from "./index"
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -292,27 +292,42 @@ describe("review.post is the Reviewer's one way out", () => {
     ] as never)
   })
 
-  test("two posts at once while then still receives the first run then once, and the second is refused in words saying it is being received", async () => {
-    const { offered, as } = await onChange("seam.receive")
+  const pendingApproval = (as: Tend, head: string) => {
     const gate = Promise.withResolvers<void>()
     held.gate = gate.promise
-    const first = posted(as, offered.commit, "approve", [])
+    return { first: posted(as, head, "approve", []), release: gate.resolve }
+  }
+
+  test("two posts at once while then still receives the first run then once, and the second is refused in words saying it is being received", async () => {
+    const { offered, as } = await onChange("seam.receive")
+    const { first, release } = pendingApproval(as, offered.commit)
     const second = await posted(as, offered.commit, "changes", [FINDING])
-    gate.resolve()
+    release()
     expect([await first, why(second), received.length]).toEqual([done("received", 1), receivingWords(offered.commit, 1), 1] as never)
+  })
+
+  test("a cancelled receipt can be retried at the tool deadline without finishing the round twice", async () => {
+    const { g, offered, as } = await onChange("seam.receive")
+    const { first, release } = pendingApproval(as, offered.commit)
+    expect(why(await posted(as, offered.commit, "approve", []))).toBe(receivingWords(offered.commit, 1))
+    g.clock.advance(TOOL_DEADLINE_MS)
+    expect(why(await first)).toContain("cancelled")
+    held.gate = null
+    const retry = await posted(as, offered.commit, "changes", [FINDING])
+    release()
+    expect(retry).toEqual(done("received", 1))
+    expect(why(await posted(as, offered.commit, "approve", []))).toBe(otherReviewWords(offered.commit, 1))
   })
 
   for (const change of ["new head", "new round at the same head"] as const) {
     test(`a delayed post for the previous assignment cannot finish a ${change}`, async () => {
       const { g, lead, offered, reviewer, as } = await onChange("seam.receive")
-      const gate = Promise.withResolvers<void>()
-      held.gate = gate.promise
-      const first = posted(as, offered.commit, "approve", [])
+      const { first, release } = pendingApproval(as, offered.commit)
       expect(why(await posted(as, offered.commit, "approve", []))).toBe(receivingWords(offered.commit, 1))
       const next = change === "new head" ? g.offer(REMOTE) : offered
       const round = change === "new head" ? 1 : 2
       await assigned(lead, next, round, "seam.receive")
-      gate.resolve()
+      release()
       expect(await first).toEqual(done("received", 1))
       expect(getTendy(lead.roster(), reviewer)?.owing).toBe("open")
       expect(await posted(as, next.commit, "approve", [])).toEqual(done("received", round))
@@ -320,15 +335,12 @@ describe("review.post is the Reviewer's one way out", () => {
     })
   }
 
-  test("a receipt whose review was not kept holds off a post until it is lost, and then then receives it once more, once", async () => {
+  test("a transient failure saving a receipt retries only the local write", async () => {
     const { g, offered, as } = await onChange("seam.receive")
     g.breakOnce({ keep: "review" }, 1)
-    const lost = await posted(as, offered.commit, "approve", [])
-    const held = await posted(as, offered.commit, "approve", [])
-    g.clock.advance(LOST_MS)
-    const taken = await posted(as, offered.commit, "approve", [])
+    const first = await posted(as, offered.commit, "approve", [])
     const again = await posted(as, offered.commit, "approve", [])
-    expect([why(lost), why(held), taken, again, received.length]).toEqual([KEPT_NOTHING, receivingWords(offered.commit, 1), done("received", 1), done("received", 1), 2] as never)
+    expect([first, again, received.length]).toEqual([done("received", 1), done("received", 1), 1] as never)
   })
 
   test("a refusal from then reaches the Reviewer and keeps nothing, and the next post is received", async () => {

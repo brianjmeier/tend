@@ -298,12 +298,11 @@ const receiptOf = (now: Kept, head: string, round: number, review: Review, at: n
   const kept = now.rounds.find((one) => sameRound(one, head, round))
   if (kept === undefined) return { kind: "answer", answer: refused("unreachable", KEPT_NOTHING) }
   if (kept.review !== null) return sameReview(kept.review, review) ? { kind: "kept", answer: { kind: "done", done: kept.answered as Extract<Answer, { readonly kind: "done" }>["done"] } } : { kind: "answer", answer: refused("invalid", otherReviewWords(head, round)) }
-  if (now.receiving !== null && sameRound(now.receiving, head, round) && at - now.receiving.at < LOST_MS) return { kind: "answer", answer: refused("invalid", receivingWords(head, round)) }
+  if (now.receiving !== null && sameRound(now.receiving, head, round) && at - now.receiving.at < TOOL_DEADLINE_MS) return { kind: "answer", answer: refused("invalid", receivingWords(head, round)) }
   return { kind: "claimed", receiving: { head, round, at } }
 }
 
-const claimReceipt = async (tend: Tend, key: string, head: string, round: number, review: Review): Promise<Receipt> => {
-  const at = tend.world.clock.now()
+const claimReceipt = async (tend: Tend, key: string, head: string, round: number, review: Review, at: number): Promise<Receipt> => {
   const seen: { receipt: Receipt } = { receipt: { kind: "answer", answer: refused("unreachable", KEPT_NOTHING) } }
   const written = await tend.store.update(assignedKey(key), (raw) => {
     const now = keptIn(raw)
@@ -325,6 +324,7 @@ const leave = async (tend: Tend, me: TendyId, key: string, round: Round, review:
 }
 
 const post = async (tend: Tend, input: { readonly head: string; readonly verdict: string; readonly summary: string; readonly findings: Json }): Promise<Answer> => {
+  const started = tend.world.clock.now()
   const me = tend.caller.kind === "tendy" ? tend.caller.who.tendy : null
   const key = me === null ? null : await keyOf(tend, me)
   const kept = key === null ? null : await keptAt(tend, key)
@@ -337,7 +337,7 @@ const post = async (tend: Tend, input: { readonly head: string; readonly verdict
   const newest = kept.rounds.at(-1)
   const stands = tend.readingOf(me)
   if (newest === undefined || input.head !== newest.head || stands.kind !== "commit" || stands.commit !== newest.head) return toNewest(tend, me, kept, input.head)
-  const claimed = await claimReceipt(tend, kept.key, newest.head, newest.round, review)
+  const claimed = await claimReceipt(tend, kept.key, newest.head, newest.round, review, started)
   if (claimed.kind === "answer") return claimed.answer
   if (claimed.kind === "kept") return getTendy(tend.roster(), me)?.owing === "nothing" ? claimed.answer : leave(tend, me, kept.key, newest, review, claimed.answer)
   const { receiving } = claimed
@@ -346,8 +346,12 @@ const post = async (tend: Tend, input: { readonly head: string; readonly verdict
     await settled(tend, kept.key, (now) => (mine(now, receiving) ? { ...now, receiving: null } : now))
     return answer
   }
-  const written = await settled(tend, kept.key, (now) => ({ ...now, receiving: mine(now, receiving) ? null : now.receiving, rounds: now.rounds.map((one) => (sameRound(one, newest.head, newest.round) && one.review === null ? { ...one, review, answered: answer.done as unknown as Json } : one)) }))
-  if (!written) return refused("unreachable", KEPT_NOTHING)
+  const save = () => settled(tend, kept.key, (now) => ({
+    ...now,
+    receiving: mine(now, receiving) ? null : now.receiving,
+    rounds: now.rounds.map((one) => (sameRound(one, newest.head, newest.round) && one.review === null ? { ...one, review, answered: answer.done as unknown as Json } : one)),
+  }))
+  if (!(await save()) && !(await save())) return refused("unreachable", KEPT_NOTHING)
   return leave(tend, me, kept.key, newest, review, answer)
 }
 

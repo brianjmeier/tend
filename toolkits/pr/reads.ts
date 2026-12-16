@@ -59,7 +59,7 @@ export const repoPath = (ref: { readonly owner: string; readonly repo: string })
 
 export const READ_STALL_MS = 25_000
 
-export const fresh = async (github: Client, ref: PrRef, history: "all" | "open" = "all"): Promise<Found> => {
+export const fresh = async (github: Client, ref: PrRef, history: "all" | "open" | "review" = "all"): Promise<Found> => {
   const read = await github.within(READ_STALL_MS, (bounded) => pull(bounded, ref, ref.number, history))
   if (read.kind === "fault") return readRefusal(ref, read.fault)
   return read.value === null ? missing(ref) : { kind: "found", facts: read.value }
@@ -182,36 +182,31 @@ const file: Decoder<File> = {
   },
 }
 
-const filesRead = async (github: Client, ref: PrRef, page: number, so: readonly File[]): Promise<Read<{ readonly files: readonly File[]; readonly cut: boolean }>> => {
+const filesRead = async (github: Client, ref: PrRef, page: number, so: readonly File[], wanted: Set<string> | null): Promise<Read<{ readonly files: readonly File[]; readonly cut: boolean }>> => {
   const read = await github.rest("GET", `${repoPath(ref)}/pulls/${ref.number}/files?per_page=${FILES_PER_PAGE}&page=${page}`, null)
   if (read.kind === "fault") return read
   const listed = decodeWith(list(file), read.value)
   if (listed.kind === "refused") return { kind: "fault", fault: { kind: "decode", why: listed.why } }
-  const files = [...so, ...listed.value]
-  if (listed.value.length < FILES_PER_PAGE) return { kind: "read", value: { files, cut: false } }
+  const files = [...so, ...listed.value.filter((one) => wanted === null || wanted.delete(one.path))]
+  if (wanted?.size === 0 || listed.value.length < FILES_PER_PAGE) return { kind: "read", value: { files, cut: false } }
   if (page >= MOST_FILE_PAGES) return { kind: "read", value: { files, cut: true } }
-  return filesRead(github, ref, page + 1, files)
+  return filesRead(github, ref, page + 1, files, wanted)
 }
 
-const splitLong = (line: string, limit: number): readonly string[] =>
-  Array.from(line).reduce<string[]>((pieces, char) => {
-    const last = pieces.at(-1)
-    if (last !== undefined && bytesOf(last + char) <= limit) pieces[pieces.length - 1] = last + char
-    else pieces.push(char)
-    return pieces
-  }, [])
-
 export const piecesOf = (body: string, limit: number): readonly string[] => {
-  const pieces = body
-    .split(/(?<=\n)/)
-    .flatMap((line) => (bytesOf(line) > limit ? splitLong(line, limit) : [line]))
-    .reduce<string[]>((joined, line) => {
-      const last = joined.at(-1)
-      if (last !== undefined && bytesOf(last + line) <= limit) joined[joined.length - 1] = last + line
-      else joined.push(line)
-      return joined
-    }, [])
-  return pieces.length === 0 ? [""] : pieces
+  if (bytesOf(body) <= limit) return [body]
+  const pieces: string[] = []
+  const buffer = new Uint8Array(limit)
+  let rest = body
+  while (rest.length > 0) {
+    const { read } = encoder.encodeInto(rest, buffer)
+    const fits = read || (rest.codePointAt(0)! > 0xffff ? 2 : 1)
+    const line = rest.slice(0, fits).lastIndexOf("\n") + 1
+    const end = fits === rest.length || line === 0 ? fits : line
+    pieces.push(rest.slice(0, end))
+    rest = rest.slice(end)
+  }
+  return pieces
 }
 
 const NO_PATCH = "GitHub sends no patch for this file: it is binary, renamed without changes, or too large to show."
@@ -245,11 +240,11 @@ export type DiffAnswer =
   | { readonly kind: "found"; readonly page: number; readonly pages: number; readonly files: readonly Chunk[]; readonly remaining: readonly string[]; readonly next: Json; readonly cut: string | null }
   | Refused
 
-export const diff = async (tend: Tend, ref: PrRef, page: number): Promise<DiffAnswer> => {
+export const diff = async (tend: Tend, ref: PrRef, page: number, paths?: readonly string[]): Promise<DiffAnswer> => {
   if (!Number.isInteger(page) || page < 1) return { kind: "refused", refusing: "invalid", why: `page counts from 1; ${page} is not a page` }
-  const read = await filesRead(client(tend), ref, 1, [])
+  const read = await client(tend).within(READ_STALL_MS, (bounded) => filesRead(bounded, ref, 1, [], paths === undefined ? null : new Set(paths)))
   if (read.kind === "fault") return readRefusal(ref, read.fault)
-  const pages = pagesOf(read.value.files)
+  const pages = paths === undefined ? pagesOf(read.value.files) : [read.value.files.map((one) => ({ ...one, patch: one.patch ?? NO_PATCH, part: null }))]
   if (page > pages.length) return { kind: "refused", refusing: "invalid", why: `page ${page} is past the last page, ${pages.length}` }
   const remaining = [...new Set(pages.slice(page).flat().map((chunk) => chunk.path))]
   const more = page < pages.length
