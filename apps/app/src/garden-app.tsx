@@ -80,7 +80,7 @@ import { nearestWaiting, type Waiting } from "./frame/next"
 import { NextDialog } from "./frame/next-dialog"
 import { ThemePress } from "./frame/theme-press"
 import { dataOf, useDaemon } from "./use-daemon"
-import { useNow } from "./use-now"
+import { NOW_EVERY_MS, useNow } from "./use-now"
 import { usePaletteHistory } from "./palette/use-palette-history"
 import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
 import { besideFocused, closedIn, focusedAt, focusedLeaf, HOME, leaves as panesOf, sameTab, split, tabKey, tabsOf, steppedFrom, tabStepped, walked, type BehindTheStart, type Leaf, type PaneId } from "./shell/layout"
@@ -312,7 +312,7 @@ function Shell(props: ShellProps) {
   const frameActs = useFrameActs()
   const { boxes, run: runInBox } = useBoxes()
   const terminalHosts = useTerminalHosts()
-  const now = useNow(clock, every)
+  const now = useNow(clock, every, NOW_EVERY_MS)
   const [toast, setToast] = useState<Toasted | null>(null)
   const setNotice = useCallback((notice: Notice | null): void => setToast(notice === null ? null : { notice, undo: null }), [])
   const offer = (notice: Notice, undo: Undo): void => setToast({ notice, undo })
@@ -1213,7 +1213,7 @@ const WAITING_FRAME = "flex h-full min-h-dvh items-center justify-center bg-pape
 export function GardenApp(props: GardenAppProps) {
   const { daemon, redial, older } = useDaemon(props.client, props.clock)
   const screen = useSyncExternalStore(props.screens.watch, props.screens.now)
-  const now = useNow(props.clock, props.every)
+  const now = useNow(props.clock, props.every, NOW_EVERY_MS)
   const listed = dataOf(daemon)
   const { shown: ordered, ordering } = useOrdering(listed)
   const { shown: data, archiving } = useLeaving(ordered)

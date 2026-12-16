@@ -154,7 +154,7 @@ const barSizeOf = (presses: number): Size => ({ width: presses * BAR_PRESS_PX + 
 
 function BarPress({ glyph, words, keys, going, off, onPress }: { readonly glyph: IconName; readonly words: string; readonly keys: string | null; readonly going: boolean; readonly off: boolean; readonly onPress: (how: How) => void }) {
   return (
-    <Tip text={words} keys={keys}>
+    <Tip detail={null} text={words} keys={keys}>
       <button type="button" aria-label={words} aria-busy={going || undefined} disabled={off} className={cx("flex size-7 cursor-pointer items-center justify-center rounded-press text-ink hover:bg-hover disabled:cursor-default touch:size-11", FOCUS_RING)} onClick={(event) => onPress(event.detail === 0 ? "keyboard" : "pointer")}>
         {going ? <Loader /> : <Icon name={glyph} size={14} />}
       </button>
@@ -248,7 +248,7 @@ function Move({ shape, card, seat, placing, onRefused }: { readonly shape: CardS
   }
   const words = `Move "${shape.name}"`
   return (
-    <Tip keys={null} text={words}>
+    <Tip detail={null} keys={null} text={words}>
       <button
         type="button"
         aria-label={words}

@@ -415,7 +415,7 @@ function SettingsPress({ onSettings }: { readonly onSettings: (() => void) | nul
 function AskAgainPress({ shown, asking, onAsk }: { readonly shown: string; readonly asking: boolean; readonly onAsk: () => void }) {
   const words = `Ask ${shown} for its models again`
   return (
-    <Tip text={words} keys={null}>
+    <Tip detail={null} text={words} keys={null}>
       <button type="button" aria-label={words} aria-busy={asking || undefined} disabled={asking} className={glyphPressClass("square")} onClick={onAsk}>
         <Icon name="retry" size={NAV_GLYPH} />
       </button>

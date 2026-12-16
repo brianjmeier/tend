@@ -23,7 +23,7 @@ type Action = {
 
 export function ThreadAction({ name, glyph, busy, onPress }: Action) {
   return (
-    <Tip text={name} keys={null}>
+    <Tip detail={null} text={name} keys={null}>
       <button type="button" aria-label={name} disabled={busy} aria-busy={busy || undefined} className={glyphPressClass("action")} onClick={onPress}>
         {busy ? <Loader /> : <Icon name={glyph} size={16} />}
       </button>
@@ -44,7 +44,7 @@ export function CommentInput({ name, glyph, busy, onPress, disabled, children }:
     >
       {children}
       <span className="absolute right-1 bottom-1 flex">
-        <Tip text={name} keys={TIP_KEYS}>
+        <Tip detail={null} text={name} keys={TIP_KEYS}>
           <button
             type="button"
             aria-label={name}
@@ -113,5 +113,5 @@ export function SendComments({ name, tip, compact, busy, disabled, onPress }: {
       {compact || busy ? null : <KeyHint keys={COMMENT_COMMIT_KEY} />}
     </button>
   )
-  return tip === null ? button : <Tip text={tip} keys={TIP_KEYS}>{button}</Tip>
+  return tip === null ? button : <Tip detail={null} text={tip} keys={TIP_KEYS}>{button}</Tip>
 }

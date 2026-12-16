@@ -178,7 +178,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
         const key = spotKeyOf(pin.on)
         const words = `${pinName(pin.number)}, at ${onWords(pin.on)}`
         return (
-          <Tip keys={null} key={key} text={words}>
+          <Tip detail={null} keys={null} key={key} text={words}>
             <button
               type="button"
               data-spot-pin={key}

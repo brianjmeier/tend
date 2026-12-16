@@ -91,7 +91,7 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
   const tip = `Message ${name}`
   if (saying.kind === "shut") return (
     <>
-      <Tip keys={null} text={tip}>
+      <Tip detail={null} keys={null} text={tip}>
         <button ref={button} type="button" data-say={tendy} aria-label={mobile ? tip : SAY} className="absolute top-2.5 right-2.5 z-[1] inline-flex size-[34px] cursor-pointer items-center justify-center rounded-full border-0 bg-accent-wash text-accent-text hover:bg-selected focus-visible:outline-2 focus-visible:outline-focus active:bg-selected touch:top-3 touch:right-3 touch:size-11" onClick={(event) => { keep(event); start() }} onKeyDown={keep}>
           <Icon name="comment" size={mobile ? 19 : 16} />
         </button>
@@ -116,7 +116,7 @@ export function SayTo({ tendy, name }: { readonly tendy: TendyId; readonly name:
           onChange={(event) => setSaying({ ...saying, words: event.currentTarget.value, id: minted(), refused: null })}
           onKeyDown={onKeyDown}
         />
-        <Tip text={`Send to ${name}`} keys="↵">
+        <Tip detail={null} text={`Send to ${name}`} keys="↵">
           <button
             type="button"
             aria-label={`Send to ${name}`}

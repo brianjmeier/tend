@@ -27,7 +27,7 @@ import type { Leaves } from "../transcript/tail-loader"
 import type { ViewerClock } from "../transcript/turn-time"
 import type { Visibility } from "../transcript/visibility"
 import { dataOf, useDaemon } from "../use-daemon"
-import { useNow } from "../use-now"
+import { NOW_EVERY_MS, useNow } from "../use-now"
 import { AT_REST, type TrayPort, type TrayShown } from "./tray"
 import type { Platform } from "../shell/keys"
 import { stopsOf } from "../conversation/stop"
@@ -113,7 +113,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   const shown = useTray(tray)
   const carry = useCarry(tray)
   const every = useMemo(() => everyOf(clock), [clock])
-  const now = useNow(clock, every)
+  const now = useNow(clock, every, NOW_EVERY_MS)
   const [held, setHeld] = useState<Held>(NOTHING_HELD)
   const [stops] = useState(stopsOf)
   const [shows] = useState(showsOf)

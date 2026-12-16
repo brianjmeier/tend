@@ -34,7 +34,7 @@ export function Sentence({ told, children }: { readonly told: Told; readonly chi
   const id = useId()
   return (
     <>
-      <TipAt keys={null} text={told.sentence} side="top">
+      <TipAt detail={null} keys={null} text={told.sentence} side="top">
         {children(id)}
       </TipAt>
       <span id={id} hidden>

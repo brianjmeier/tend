@@ -257,7 +257,7 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
             ))}
           </div>
         ) : null}
-        {fullPhone ? null : <Tip text={words} keys={keys}>
+        {fullPhone ? null : <Tip detail={null} text={words} keys={keys}>
           <button ref={press} type="button" data-tendy-press="" aria-label={words} aria-expanded={kept.open} className={cx("pointer-events-auto relative flex size-14 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent p-0 press-feedback", fullTurn && "keyboard:hidden", FOCUS_RING)} onClick={toggle}>
             <span className={cx("flex", hanging && "invisible")}>
               <Sprite palette={who.palette} size="garden" pose={faceIn(live.data, planted).pose} ahead={null} />

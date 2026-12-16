@@ -17,6 +17,7 @@ import { useScroll } from "../transcript/scroll"
 import { quotePrefix } from "./quotes"
 import { applied, markdownSpans, markEdit, pastedLink, type Edit, type Look, type Range } from "./marks"
 import { completeMention, mentionQueryOf, mentionRowsOf, type Mentionable } from "./mentions"
+import type { Fallen, Stuck, Waiting } from "./fallen"
 import type { PrintLine } from "./print-line"
 import { GlyphPress, glyphPressClass } from "../kit/glyph-press"
 
@@ -54,16 +55,6 @@ export const CONTINUE_TITLE = "Continue interrupted turn"
 export type Garden = { readonly name: string; readonly escStops: boolean }
 
 export type Routing = { readonly open: boolean; readonly drops: (press: ReactElement) => ReactNode; readonly pick: () => void }
-
-export type Waiting = { readonly kind: string | null; readonly program: string; readonly back: string | null }
-
-export type Stuck = { readonly program: string | null; readonly back: string | null }
-
-export type Moved = { readonly kind: "still" } | { readonly kind: "just"; readonly from: string | null; readonly key: number }
-
-export type Fallen = { readonly waiting: Waiting | null; readonly stuck: Stuck | null; readonly moved: Moved }
-
-export const NOT_FALLEN: Fallen = { waiting: null, stuck: null, moved: { kind: "still" } }
 
 type Reply = { readonly message: string; readonly quotes: readonly string[]; readonly remove: (at: number) => void }
 
@@ -317,7 +308,7 @@ function RoutePress({ route, fallen, refused, ...given }: { readonly route: Rout
   const quiet = red ? "text-red/70" : "text-faint"
   const moved = fallen.moved.kind === "just" ? fallen.moved : null
   return (
-    <Tip keys={null} text={words} {...given}>
+    <Tip detail={null} keys={null} text={words} {...given}>
       <button
         key={moved === null ? "still" : `moved-${moved.key}`}
         type="button"
@@ -397,7 +388,7 @@ function StuckLine({ stuck, routing }: { readonly stuck: Stuck; readonly routing
 function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
   const going = carryOn.kind !== "offered"
   return (
-    <Tip keys={null} text={CONTINUE_TITLE}>
+    <Tip detail={null} keys={null} text={CONTINUE_TITLE}>
       <button
         type="button"
         aria-label={CONTINUE_TITLE}

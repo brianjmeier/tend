@@ -207,7 +207,7 @@ function Line({ seen, line, stop, onStop, onFold, drag, onAsk }: LineProps) {
       {fold === "leaf" ? (
         leaf
       ) : (
-        <Tip text={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`} keys={null}>
+        <Tip detail={null} text={fold === "folded" ? `Unfold ${name}` : `Fold ${name}`} keys={null}>
           <button
             type="button"
             tabIndex={-1}

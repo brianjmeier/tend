@@ -51,7 +51,7 @@ export function PaneTab({
           <span className="block truncate">{label}</span>
         </span>
         {onClose === null ? null : (
-          <Tip text={`Close ${label}`} keys={null}>
+          <Tip detail={null} text={`Close ${label}`} keys={null}>
             <button
               type="button"
               aria-label={`Close ${label}`}

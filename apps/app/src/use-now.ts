@@ -5,8 +5,8 @@ import type { Every } from "./conversation/transcript"
 
 export const NOW_EVERY_MS = 60_000
 
-export const useNow = (clock: Clock, every: Every): number => {
+export const useNow = (clock: Pick<Clock, "now">, every: Every, periodMs: number): number => {
   const [now, setNow] = useState(() => clock.now())
-  useEffect(() => every(NOW_EVERY_MS, () => setNow(clock.now())), [clock, every])
+  useEffect(() => every(periodMs, () => setNow(clock.now())), [clock, every, periodMs])
   return now
 }
