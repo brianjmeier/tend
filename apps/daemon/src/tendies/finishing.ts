@@ -1,4 +1,4 @@
-import { decodedOr, nullable, ResultId, struct, TendyId as TendyIdCodec, union, whole, words, type Json, type ResultId as Result, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodedOr, filledSince, nullable, ResultId, struct, TendyId as TendyIdCodec, union, whole, words, type Json, type ResultId as Result, type TendyId } from "../../../../packages/protocol/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey } from "../state/index"
@@ -7,13 +7,14 @@ export type Round = { readonly n: number; readonly state: "open" | "reminded" | 
 
 export type Told = { readonly kind: "none" } | { readonly kind: "result"; readonly id: Result }
 
-export type Finishing = { readonly starter: TendyId | null; readonly round: Round; readonly told: Told }
+export type Finishing = { readonly starter: TendyId | null; readonly starterRound: number | null; readonly round: Round; readonly told: Told }
 
-const finishingCodec = struct<Finishing>({
+const finishingCodec = filledSince({ starterRound: null }, struct<Finishing>({
   starter: nullable(TendyIdCodec),
+  starterRound: nullable(whole),
   round: struct<Round>({ n: whole, state: words<Round["state"]>(["open", "reminded", "closed", "missed"]) }),
   told: union<Told>({ none: {}, result: { id: ResultId } }),
-})
+}))
 
 export const finishingKey = (tendy: TendyId): PartKey => partKey(["finishing", tendy])
 
@@ -32,7 +33,7 @@ export const finishingIn = (doc: Doc, tendy: TendyId): Finishing | "none" => {
   return decodedOr<Finishing | "none">(finishingCodec, part, "none")
 }
 
-export const firstRound = (starter: TendyId | null): Finishing => ({ starter, round: { n: 1, state: "open" }, told: { kind: "none" } })
+export const firstRound = (starter: TendyId | null, starterRound: number | null): Finishing => ({ starter, starterRound, round: { n: 1, state: "open" }, told: { kind: "none" } })
 
 export const finishingPart = (tendy: TendyId, finishing: Finishing): readonly [PartKey, Json] => [finishingKey(tendy), finishing as unknown as Json]
 

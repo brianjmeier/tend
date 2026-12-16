@@ -763,7 +763,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const finished = finishing({
     turns: talks.events,
     roster: () => ({ entries: [...roster.roster().entries, ...farEntries()] }),
-    busy: (tendy) => roster.state(tendy).kind !== "idle",
+    runs: (tendy) => roster.executing(tendy),
     kept: (tendy) => roster.finishing(tendy),
     keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
     send: (to, words, key) => letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
