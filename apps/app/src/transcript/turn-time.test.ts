@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { TendyId, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
-import { turnTimesOf, turnTimeWords } from "./turn-time"
+import { turnTimesOf, atWords } from "./turn-time"
 
 const row = (n: number, at: string, transcriptRow: TranscriptRow): Row => ({ n, at, row: transcriptRow })
 
@@ -40,15 +40,15 @@ describe("a turn opened by thinking", () => {
   })
 })
 
-describe("turnTimeWords", () => {
+describe("atWords", () => {
   const NOW = Date.parse("2026-10-08T15:00:00Z")
 
   test("today's turn prints the hour in the viewer's own zone, not the daemon's", () => {
-    expect(turnTimeWords("2026-10-08T14:32:00Z", NOW, { timeZone: "UTC", locale: "en-US" })).toBe("2:32 PM")
-    expect(turnTimeWords("2026-10-08T14:32:00Z", NOW, { timeZone: "America/New_York", locale: "en-US" })).toBe("10:32 AM")
+    expect(atWords("2026-10-08T14:32:00Z", NOW, { timeZone: "UTC", locale: "en-US" })).toBe("2:32 PM")
+    expect(atWords("2026-10-08T14:32:00Z", NOW, { timeZone: "America/New_York", locale: "en-US" })).toBe("10:32 AM")
   })
 
   test("an earlier day's turn carries its day", () => {
-    expect(turnTimeWords("2026-10-06T14:32:00Z", NOW, { timeZone: "UTC", locale: "en-US" })).toBe("Oct 6 2:32 PM")
+    expect(atWords("2026-10-06T14:32:00Z", NOW, { timeZone: "UTC", locale: "en-US" })).toBe("Oct 6 2:32 PM")
   })
 })

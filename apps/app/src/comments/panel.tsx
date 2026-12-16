@@ -79,7 +79,7 @@ function LastReply({ thread, board }: { readonly thread: Thread; readonly board:
 function PinVisibility({ board }: { readonly board: BoardComments }) {
   const words = board.pins ? "Hide comment pins" : "Show comment pins"
   return (
-    <Tip keys={null} text={words}>
+    <Tip detail={null} keys={null} text={words}>
       <button type="button" aria-label={words} className={glyphPressClass("square")} onClick={() => board.showPins(!board.pins)}>
         <Icon name={board.pins ? "pin_off" : "pin"} size={16} />
       </button>
@@ -179,12 +179,12 @@ function DraftRow({ row, data, held, board }: { readonly row: Row; readonly data
         </span>
         {editing ? null : (
           <span className="flex flex-none items-center">
-            <Tip keys={null} text={`Edit draft ${row.number}`}>
+            <Tip detail={null} keys={null} text={`Edit draft ${row.number}`}>
               <button type="button" aria-label={`Edit draft ${row.number}`} className={glyphPressClass("row")} onClick={edit}>
                 <Icon name="pencil" size={12} />
               </button>
             </Tip>
-            <Tip keys={null} text={`Remove draft ${row.number}`}>
+            <Tip detail={null} keys={null} text={`Remove draft ${row.number}`}>
               <button type="button" aria-label={`Remove draft ${row.number}`} className={glyphPressClass("row")} onClick={() => drafting.remove(row.key)}>
                 <Icon name="x" size={12} />
               </button>
@@ -457,7 +457,7 @@ export function CommentPanel({ side, layout, board, data, tendy, drafts, threads
       <div className="flex flex-none items-center gap-1 border-b border-line px-3 py-2.5 touch:gap-0 touch:py-1.5">
         <h2 className="m-0 flex-1 text-ui font-semibold">Comments</h2>
         {resolved === 0 || searching ? null : (
-          <Tip keys={null} text={resolvedLabel}>
+          <Tip detail={null} keys={null} text={resolvedLabel}>
             <button type="button" aria-label={resolvedLabel} aria-pressed={showResolved} className={cx("inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1.5 text-meta font-medium text-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-ink touch:min-h-11", FOCUS_RING)} onClick={reveal}>
               <Icon name="check" size={14} />
               Resolved
@@ -466,7 +466,7 @@ export function CommentPanel({ side, layout, board, data, tendy, drafts, threads
           </Tip>
         )}
         <PinVisibility board={board} />
-        <Tip keys={null} text="Close comments">
+        <Tip detail={null} keys={null} text="Close comments">
           <button ref={closeButton} type="button" aria-label="Close comments" className={glyphPressClass("row")} onClick={onClose}>
             <Icon name="x" size={14} />
           </button>
@@ -480,7 +480,7 @@ export function CommentPanel({ side, layout, board, data, tendy, drafts, threads
             search("")
           }} />
           {query === "" ? null : (
-            <Tip keys="Esc" text="Clear search">
+            <Tip detail={null} keys="Esc" text="Clear search">
               <button type="button" aria-label="Clear search" className={glyphPressClass("row")} onClick={() => search("")}>
                 <Icon name="x" size={14} />
               </button>
@@ -541,7 +541,7 @@ export function CommentBar({ width, board, tendy, drafts, held, fresh, onList }:
       </div>
       <div data-comment-bar="" className="flex min-w-0 items-center gap-0.5">
         {width < 300 ? null : <span aria-hidden="true" className="mx-1 h-4 w-px flex-none bg-line" />}
-        <Tip keys={null} text={label}>
+        <Tip detail={null} keys={null} text={label}>
           <button type="button" aria-label={label} className={cx("relative m-0 inline-flex min-h-8 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-press border-0 bg-transparent text-ui text-ink hover:bg-hover touch:min-h-11", compact ? "size-8 flex-none touch:size-11" : "px-2", FOCUS_RING)} onClick={onList}>
             <Icon name="list" size={16} />
             {fresh > 0 ? (

@@ -178,7 +178,7 @@ export function MenuButton({ items, label, width, disabled }: { readonly items: 
         if (open) setHost(details.trigger?.closest<HTMLElement>('[role="dialog"]') ?? undefined)
       }}
     >
-      <Tip text={label} keys={null}>
+      <Tip detail={null} text={label} keys={null}>
         <BaseMenu.Trigger type="button" aria-label={label} disabled={disabled} className={glyphPressClass("row")}>
           <Icon name="dots" size={NAV_GLYPH} />
         </BaseMenu.Trigger>

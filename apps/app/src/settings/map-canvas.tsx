@@ -274,7 +274,7 @@ function StepArrow({ line, across }: { readonly line: CanvasLine; readonly acros
   const look = cx("flex shrink-0 items-center justify-center", across ? "w-11" : "h-8 touch:min-h-11", lineTone(line))
   if (line.open === null) return <span data-line="" aria-hidden="true" className={look}>{arrow}</span>
   return (
-    <Tip text={line.press} keys={null}>
+    <Tip detail={null} text={line.press} keys={null}>
       <button type="button" data-line="" data-line-press="" aria-label={line.press} onClick={line.open} className={cx(look, "cursor-pointer rounded-press border-0 bg-transparent p-0 hover:bg-hover hover:text-ink", FOCUS_RING)}>
         {arrow}
       </button>

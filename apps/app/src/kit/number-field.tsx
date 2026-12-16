@@ -24,7 +24,7 @@ export function NumberField({ label, value, least, most, digits, unit, steppers,
     if (next !== null && next !== value) onCommit(next)
   }
   const step = (look: "less" | "more") => (
-    <Tip keys={null} text={`${look === "less" ? "Less" : "More"}: ${label}`}>
+    <Tip detail={null} keys={null} text={`${look === "less" ? "Less" : "More"}: ${label}`}>
       {look === "less" ? (
         <BaseNumberField.Decrement aria-label={`Less: ${label}`} className={glyphPressClass("row")}>
           <Icon name="minus" size={NAV_GLYPH} />

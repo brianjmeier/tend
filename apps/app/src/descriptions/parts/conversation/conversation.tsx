@@ -181,7 +181,7 @@ function Chip({ aimed, open, pane, covers, onGo }: { readonly aimed: Aimed; read
   const size = useSizeOf(chip, scroll.size)
   const { pointer, words, look, beside } = aimed
   return (
-    <Tip keys={null} text={words}>
+    <Tip detail={null} keys={null} text={words}>
       <button
         ref={setChip}
         type="button"
@@ -243,7 +243,7 @@ function ZoomPress({ way, camera, onView }: { readonly way: ZoomWay; readonly ca
   const step = zoomStepOf(camera, way)
   const words = zoomWords(way, step)
   return (
-    <Tip keys={null} text={words}>
+    <Tip detail={null} keys={null} text={words}>
       <button
         type="button"
         aria-label={words}
@@ -265,7 +265,7 @@ export const COMMENT_MODE_WORDS = "Comment mode (N)"
 
 function CommentMode({ on, onTurn }: { readonly on: boolean; readonly onTurn: (on: boolean) => void }) {
   return (
-    <Tip keys={null} text={COMMENT_MODE_WORDS}>
+    <Tip detail={null} keys={null} text={COMMENT_MODE_WORDS}>
       <button type="button" aria-label={COMMENT_MODE_WORDS} aria-pressed={on} className={glyphPressClass("row")} onClick={() => onTurn(!on)}>
         <Icon name="comment" size={14} />
       </button>
@@ -304,13 +304,13 @@ function Zoom({ camera, onView, pane, mode, compact }: ZoomActions & { readonly 
   return (
     <div data-zoom="" className="absolute bottom-3 left-canvas-in z-[1] flex max-w-[max(144px,calc(100%-106px))] items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-1 shadow-card">
       {showSteps ? <ZoomPress way="out" camera={camera} onView={onView} /> : null}
-      <Tip keys={null} text="Back to 100 %">
+      <Tip detail={null} keys={null} text="Back to 100 %">
         <button type="button" aria-label="Back to 100 %" className={cx(pressClass("ghost"), "flex-none tabular-nums")} onClick={() => onView({ kind: "zoom", percent: 100 })}>
           {`${percentOf(camera)} %`}
         </button>
       </Tip>
       {showSteps ? <ZoomPress way="in" camera={camera} onView={onView} /> : null}
-      <Tip keys={null} text={FIT_WORDS}>
+      <Tip detail={null} keys={null} text={FIT_WORDS}>
         {pane.width < ZOOM_WORDED_PX ? (
           <button type="button" aria-label={FIT_WORDS} className={glyphPressClass("row")} onClick={() => onView({ kind: "fit" })}>
             <Icon name="fit" size={14} />

@@ -19,7 +19,7 @@ import { useFollowedWhenShown } from "./visibility"
 import { AT_THE_END, readingAt, revealedTo, useKeptReading } from "./reading"
 import type { Place } from "../shell/tabs"
 import type { Caption } from "./turns"
-import { turnTimesOf, turnTimeWords, type ViewerClock } from "./turn-time"
+import { turnTimesOf, atWords, type ViewerClock } from "./turn-time"
 import { TurnTime } from "./turns"
 import { earlierWords, NOTHING_REVEALED, revealedMore, shownOf, WINDOW, type Reveal } from "./window"
 
@@ -73,7 +73,7 @@ function Rows({ rows, keys, gaps, loading, onGap, nameOf, programOf, now, viewer
         return (
           <div key={one.n}>
             <div data-entry-key={keys === "entries" ? one.n : undefined} data-entry-last={keys === "entries" ? last.n : undefined} data-above-entry={keys === "above" ? one.n : undefined} data-turn={one.row.kind === "agent" ? "agent" : undefined}>
-              {at === undefined ? null : <TurnTime at={at} words={turnTimeWords(at, now, viewer)} side={one.row.kind === "person" || one.row.kind === "answer" ? "end" : "start"} />}
+              {at === undefined ? null : <TurnTime at={at} words={atWords(at, now, viewer)} side={one.row.kind === "person" || one.row.kind === "answer" ? "end" : "start"} />}
               <Guard name="This row" given={drawn.kind === "row" ? [one.row] : drawn.calls.map((call) => call.row)} failing={IN_PLACE}>
                 {drawn.kind === "row" ? (
                   <Entry n={one.n} row={one.row} above={before !== undefined && before.n === one.n - 1 ? before.row : null} nameOf={nameOf} programOf={programOf} edit={editOf(back, one)} />
@@ -138,7 +138,7 @@ function Above({ above, moves, nameOf, programOf, now, viewer }: { readonly abov
               {forker === null ? <span>Forked from</span> : <StarterPress above={above} part={forker} />}
               {forker === null ? " " : <span> forked from </span>}
               <StarterPress above={above} part={part} />
-              <span> at {turnTimeWords(part.at, now, viewer)}</span>
+              <span> at {atWords(part.at, now, viewer)}</span>
             </p>
           </section>
         )

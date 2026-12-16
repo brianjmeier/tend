@@ -385,7 +385,7 @@ function TendyMark({ row, order }: { readonly row: TendyRowView; readonly order:
   const act = usePresses().send
   const state = row.state
   return (
-    <Tip keys={null} text={saidOf(row)}>
+    <Tip detail={null} keys={null} text={saidOf(row)}>
       <button
         type="button"
         data-tendy-mark={row.id}

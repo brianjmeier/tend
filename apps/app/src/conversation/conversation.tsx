@@ -37,6 +37,7 @@ import { isCommandLine, tendCommandsFor } from "../composer/commands"
 import { namingIn } from "../comments/naming"
 import { PrivateSignIn } from "./private-sign-in"
 import { fallenOf, movedOf, type Shown } from "../composer/fallen"
+import { shownIn } from "../kit/program-mark"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route, type RouteShown } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
@@ -70,7 +71,7 @@ import { usePlaces } from "../comments/aim"
 import { useCardsBeside } from "../transcript/cards"
 import { ANSWER_FIRST, noted, notesIntoDraft, HeldNotes, withoutNote } from "./notes"
 import { FYI_WAITS_FOR, type Caption } from "../transcript/turns"
-import { instantWords, type ViewerClock } from "../transcript/turn-time"
+import { atWords, type ViewerClock } from "../transcript/turn-time"
 import { lastRead, useHosting, type Hosting } from "./hosting"
 import { useReach } from "../kit/offered"
 import { commandOffered, type Offered } from "../../../../packages/view/src/offered"
@@ -138,7 +139,7 @@ const printedOf = (hosting: Hosting, name: string, now: number, clock: ViewerClo
   const read = lastRead(hosting)
   if (read === null) return NO_PRINT_LINE
   const on = read.runsOn
-  const program = on === null ? "The program" : (read.programs.find((one) => one.name === on.program)?.shown ?? on.program)
+  const program = on === null ? "The program" : shownIn(read.programs, on.program)
   const account = on === null || on.credential === null ? null : accountNamed(on.credential)
   return printLineOf(read.facts, read.limit, { name, program, account, fallbacks: read.steps.length > 1 }, now, clock)
 }
@@ -992,7 +993,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                     chosen={chosenOf(hosting)}
                     now={runsNowOf(runsOn, route, heldWords(hosting, now, viewer.timeZone))}
                     ladders="each"
-                    ladder={{ kind: "steps", steps: read?.steps ?? [], when: (at) => instantWords(Date.parse(at), now, viewer), kindOf: programShown.kind }}
+                    ladder={{ kind: "steps", steps: read?.steps ?? [], when: (at) => atWords(at, now, viewer), kindOf: programShown.kind }}
                     opens={opens}
                     host={pickerHostOf(client.call)}
                     onModel={null}

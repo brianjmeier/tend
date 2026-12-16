@@ -63,7 +63,7 @@ export const DrawnCode = drawn(Code, ({ props }) => {
           <h4 className="m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{props.title}</h4>
           <span className="font-mono text-fact uppercase text-muted">{props.kind}</span>
         </div>
-        <Tip keys={null} text={`Copy ${props.title}`}>
+        <Tip detail={null} keys={null} text={`Copy ${props.title}`}>
           <button type="button" aria-label={`Copy ${props.title}`} className={pressClass("quiet")} onClick={copied}>
             <Icon name="copy" size={14} />
             Copy

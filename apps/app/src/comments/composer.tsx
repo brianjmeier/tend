@@ -69,7 +69,7 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
             onClose()
           }} />
         )}
-        <Tip text="Close" keys="Esc">
+        <Tip detail={null} text="Close" keys="Esc">
           <button type="button" aria-label="Close" className={glyphPressClass("action")} onClick={close}>
             <Icon name="x" size={16} />
           </button>

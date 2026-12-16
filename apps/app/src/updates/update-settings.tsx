@@ -208,7 +208,7 @@ function SidebarUpdate({ snapshot, actions, failure }: { readonly snapshot: Side
 
   return (
     <>
-      <Tip text={`Updates · ${label}`} keys={null}>
+      <Tip detail={null} text={`Updates · ${label}`} keys={null}>
         <button ref={trigger} data-update-trigger="" type="button" aria-label="Updates" aria-description={label} aria-haspopup="dialog" aria-expanded={open}
           aria-controls={open ? id : undefined} data-popup-open={open ? "" : undefined}
           className={cx(glyphPressClass("cell"), "relative")} onClick={() => setOpen(value => !value)}>

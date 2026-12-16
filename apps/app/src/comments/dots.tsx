@@ -95,7 +95,7 @@ function CloseRow({ title, onClose }: { readonly title: string; readonly onClose
   return (
     <div data-dot-head="" className="sticky top-0 z-[1] flex flex-none items-center gap-2 bg-paper py-1">
       <span className="min-w-0 flex-1 text-meta font-medium text-muted [overflow-wrap:anywhere]">{title}</span>
-      <Tip keys={null} text={CLOSE_WORDS}>
+      <Tip detail={null} keys={null} text={CLOSE_WORDS}>
         <button type="button" aria-label={CLOSE_WORDS} className={glyphPressClass("row")} onClick={onClose}>
           <Icon name="x" size={14} />
         </button>
@@ -244,7 +244,7 @@ export function Dotted({ spot, place, bar, where, marks, threads, open, onToggle
           const unread = unreadOf(mark)
           const words = mark === NEW_MARK ? `New comment ${on}` : `Comment ${number ?? ""} (${factsOf(mark, unread)}) ${on}`
           return (
-            <Tip keys={null} key={mark.id} text={words}>
+            <Tip detail={null} keys={null} key={mark.id} text={words}>
               <button
                 ref={index === 0 ? setDot : undefined}
                 type="button"

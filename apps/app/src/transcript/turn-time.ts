@@ -12,14 +12,30 @@ const isAnswerLetter = (row: TranscriptRow): boolean => row.kind === "mail" && r
 export const turnTimesOf = (rows: readonly Row[]): ReadonlyMap<number, string> =>
   new Map(rows.flatMap((one, index) => (!isAnswerLetter(one.row) && opensAfter(one.row.kind, rows[index - 1]?.row.kind ?? null) ? [[one.n, one.at] as const] : [])))
 
-const dayOf = (instant: number, timeZone: string): string => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(instant)
+type Shape = "day" | "time" | "date"
 
-export const turnTimeWords = (at: string, now: number, clock: ViewerClock): string => instantWords(Date.parse(at), now, clock)
+const SHAPES: Readonly<Record<Shape, Intl.DateTimeFormatOptions>> = {
+  day: { year: "numeric", month: "2-digit", day: "2-digit" },
+  time: { hour: "numeric", minute: "2-digit" },
+  date: { month: "short", day: "numeric" },
+}
+
+const formats = new Map<string, Intl.DateTimeFormat>()
+
+const formatOf = (locale: string, timeZone: string, shape: Shape): Intl.DateTimeFormat => {
+  const key = `${locale}|${timeZone}|${shape}`
+  const kept = formats.get(key) ?? new Intl.DateTimeFormat(locale, { timeZone, ...SHAPES[shape] })
+  formats.set(key, kept)
+  return kept
+}
+
+const dayOf = (instant: number, timeZone: string): string => formatOf("en-CA", timeZone, "day").format(instant)
+
+export const atWords = (at: string, now: number, clock: ViewerClock): string => instantWords(Date.parse(at), now, clock)
 
 export const instantWords = (instant: number, now: number, clock: ViewerClock): string => {
   const { timeZone, locale } = clock
-  const time = new Intl.DateTimeFormat(locale, { timeZone, hour: "numeric", minute: "2-digit" }).format(instant)
+  const time = formatOf(locale, timeZone, "time").format(instant)
   if (dayOf(instant, timeZone) === dayOf(now, timeZone)) return time
-  const day = new Intl.DateTimeFormat(locale, { timeZone, month: "short", day: "numeric" }).format(instant)
-  return `${day} ${time}`
+  return `${formatOf(locale, timeZone, "date").format(instant)} ${time}`
 }

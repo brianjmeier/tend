@@ -15,7 +15,7 @@ export type TipSide = "top" | "right"
 
 type Given = Omit<HTMLAttributes<HTMLElement>, "children">
 
-type Said = { readonly text: string; readonly detail?: string; readonly keys: string | null }
+type Said = { readonly text: string; readonly detail: string | null; readonly keys: string | null }
 
 export function Tip({ text, detail, keys, children, ...given }: Said & { readonly children: ReactElement } & Given) {
   return (
@@ -65,7 +65,7 @@ export function TipAt({ text, detail, keys, side, children, ...given }: Said & {
       <Tooltip.Portal>
         <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className="z-[var(--z-menu)]">
           <Tooltip.Popup role="tooltip" className="max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-chip bg-ink px-2 py-1 text-fact text-paper shadow-pop [overflow-wrap:anywhere]">
-            {detail === undefined ? text : (
+            {detail === null ? text : (
               <>
                 <span className="block">{text}</span>
                 <span data-tip-detail="" className="mt-[2px] block font-mono opacity-65">{detail}</span>

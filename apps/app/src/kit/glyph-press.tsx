@@ -27,7 +27,7 @@ export const glyphPressClass = (look: GlyphLook): string =>
 
 export function GlyphPress({ glyph, words, keys, look, current, disabled, onPress }: { readonly glyph: IconName; readonly words: string; readonly keys: string | null; readonly look: GlyphLook; readonly current: boolean; readonly disabled: boolean; readonly onPress: () => void }) {
   return (
-    <Tip text={words} keys={keys}>
+    <Tip detail={null} text={words} keys={keys}>
       <button
         type="button"
         aria-label={words}

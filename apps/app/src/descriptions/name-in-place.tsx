@@ -127,7 +127,7 @@ export function NamePress({ tendy, name, spot, act, children }: { readonly tendy
   }
   const words = `Rename ${name}`
   return (
-    <Tip text={words} keys={printedFor("rename", "none")}>
+    <Tip detail={null} text={words} keys={printedFor("rename", "none")}>
       <button
         ref={press}
         type="button"
