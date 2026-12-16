@@ -22,6 +22,7 @@ func waitForBoard(
 
 struct PairingInput {
   let url: URL
+  let health: URL
   private let code: String
 
   init?(_ text: String) {
@@ -35,11 +36,22 @@ struct PairingInput {
       let relay = items.first(where: { $0.name == "relay" })?.value,
       let port = URLComponents(string: relay)?.port, (1...65535).contains(port),
       relay == "http://127.0.0.1:\(port)",
+      let health = URL(string: relay + "/health"),
       let code = items.first(where: { $0.name == "code" })?.value,
       code.utf8.count == 8, code.allSatisfy({ "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".contains($0) })
     else { return nil }
     self.url = url
+    self.health = health
     self.code = code
+  }
+
+  static func ready(_ data: Data) -> Bool {
+    struct Health: Decodable {
+      let relay: String
+      let routes: Int
+    }
+    guard let status = try? JSONDecoder().decode(Health.self, from: data) else { return false }
+    return status.relay == "tend" && status.routes == 1
   }
 
   func matches(_ labels: [String]) -> Bool {

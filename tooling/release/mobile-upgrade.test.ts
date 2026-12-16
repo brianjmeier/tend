@@ -215,6 +215,13 @@ const probe = (body: string) => {
   return { code: check.exitCode, log: check.stdout.toString() + check.stderr.toString() }
 }
 
+test("a stuck screen reader cannot outlive the deadline even when it ignores termination", () => {
+  const result = probe(`
+    bounded --kill 1 bash -c 'trap "" TERM; exec sleep 3'
+  `)
+  expect(result.code).toBe(137)
+})
+
 test("one frame, a missing frame and a stable board give different results", () => {
   const observe = (times: number) => probe(`
     sleep() { :; }
@@ -528,8 +535,8 @@ test("boot failure cannot run the app or leave the scratch owner waiting forever
   expect(result.log).not.toContain("unexpected-install")
 })
 
-test("a stream and rendered board require foreground arrival, a resumed offer and the original process", () => {
-  for (const missing of ["link-foreground", "offer-resumed", "code-confirmed", "pid"]) {
+test("the simulator must reach its relay before the authenticated stream and board can count", () => {
+  for (const missing of ["relay-ready", "link-foreground", "offer-resumed", "code-confirmed", "pid"]) {
     const result = probe(`
       scratch="$TMPDIR"
       family=iPad
@@ -543,7 +550,7 @@ test("a stream and rendered board require foreground arrival, a resumed offer an
       start_peer() { :; }
       is_running() { [[ "${missing}" != pid ]]; }
       bounded() {
-        for milestone in link-verified app-backgrounded link-returned link-foreground offer-resumed offer-visible code-confirmed confirmed offer-dismissed original-board; do
+        for milestone in link-verified relay-ready app-backgrounded link-returned link-foreground offer-resumed offer-visible code-confirmed confirmed offer-dismissed original-board; do
           if [[ "$milestone" != "${missing}" ]]; then echo "TEND_PAIR_STAGE $milestone"; fi
         done
       }

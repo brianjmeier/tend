@@ -49,6 +49,25 @@ final class PairingTests: XCTestCase {
     let link = try XCTUnwrap(ProcessInfo.processInfo.environment["TEND_TEST_LINK"])
     let offer = try XCTUnwrap(PairingInput(link))
     stage("link-verified")
+    // Host readiness alone does not exercise the simulator's network path.
+    let config = URLSessionConfiguration.ephemeral
+    config.waitsForConnectivity = true
+    config.timeoutIntervalForResource = 20
+    let session = URLSession(configuration: config)
+    defer { session.invalidateAndCancel() }
+    let ready = expectation(description: "The simulator can reach the temporary relay")
+    session.dataTask(with: offer.health) { data, response, error in
+      defer { ready.fulfill() }
+      guard error == nil, (response as? HTTPURLResponse)?.statusCode == 200,
+        response?.url == offer.health, let data, PairingInput.ready(data)
+      else {
+        stage("relay-unavailable")
+        XCTFail("The simulator could not verify the temporary relay")
+        return
+      }
+      stage("relay-ready")
+    }.resume()
+    wait(for: [ready], timeout: 25)
     let app = XCUIApplication(bundleIdentifier: "dev.tend.window")
     let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     func assertNoAlerts() {
@@ -126,6 +145,11 @@ final class PairingTests: XCTestCase {
       stage("original-board")
     case .refused:
       stage("pair-refused")
+      let reason = page.staticTexts.allElementsBoundByAccessibilityElement.map { $0.label }.joined()
+      if reason.contains("cannot reach the relay") { stage("dial-failed") }
+      else if reason.contains("not seal") || reason.contains("closed before") { stage("seal-failed") }
+      else if reason.contains("not on it") { stage("route-away") }
+      else if reason.contains("refused the pairing") { stage("code-refused") }
       XCTFail("Pairing returned to the manual form")
     case .timedOut:
       stage("board-timeout")

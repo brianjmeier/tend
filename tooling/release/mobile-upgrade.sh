@@ -40,6 +40,8 @@ drop_scratch() {
 }
 
 bounded() {
+  local signal=TERM
+  if [[ "$1" == --kill ]]; then signal=KILL; shift; fi
   local limit=$1 status=0 job watch
   shift
   "$@" &
@@ -47,7 +49,7 @@ bounded() {
   (
     sleep "$limit"
     if [[ -n "${UI_WATCHDOG:-}" ]]; then : > "$UI_WATCHDOG"; fi
-    kill -TERM "$job"
+    kill "-$signal" "$job"
   ) >/dev/null 2>&1 &
   watch=$!
   wait "$job" || status=$?
@@ -489,7 +491,7 @@ sim() { bounded 300 xcrun simctl "$@"; }
 
 read_screen() {
   sim io "$udid" screenshot --type=png "$scratch/screen.png" >/dev/null 2>&1 || return 1
-  "$scratch/mobile-ios" read "$scratch/screen.png" >"$scratch/screen.txt" 2>/dev/null || return 1
+  bounded --kill 10 "$scratch/mobile-ios" read "$scratch/screen.png" >"$scratch/screen.txt" 2>/dev/null || return 1
 }
 
 page_reads() { read_screen && grep -qE "$heading" "$scratch/screen.txt"; }
@@ -544,7 +546,7 @@ ui_test() {
     -destination "platform=iOS Simulator,id=$udid" "${selection[@]}" \
     -parallel-testing-enabled NO -enableCodeCoverage NO -enablePerformanceTestsDiagnostics NO -collect-test-diagnostics never \
     -resultBundlePath "$scratch/$family-$phase.xcresult" >"$log" 2>&1 || status=$?
-  for marker in runner-started runner-ready test-entered link-verified activating app-active app-backgrounded link-returned link-foreground offer-resumed offer-visible code-mismatch code-confirmed confirmed offer-dismissed pair-refused board-timeout original-board system-alert app-alert synthesis-error element-error automation-error case-passed; do
+  for marker in runner-started runner-ready test-entered link-verified relay-ready relay-unavailable activating app-active app-backgrounded link-returned link-foreground offer-resumed offer-visible code-mismatch code-confirmed confirmed offer-dismissed pair-refused dial-failed seal-failed route-away code-refused board-timeout original-board system-alert app-alert synthesis-error element-error automation-error case-passed; do
     if grep -Fq "TEND_PAIR_STAGE $marker" "$log"; then
       entered=true
       if [[ "$marker" == system-alert || "$marker" == app-alert ]]; then alerted=true; fi
@@ -605,7 +607,7 @@ pair_ios() {
     fail "the $family UI test did not accept the pairing or open an authenticated board stream"
   fi
   rm -f "$config"
-  for marker in link-verified app-backgrounded link-returned link-foreground offer-resumed offer-visible code-confirmed confirmed offer-dismissed original-board; do
+  for marker in link-verified relay-ready app-backgrounded link-returned link-foreground offer-resumed offer-visible code-confirmed confirmed offer-dismissed original-board; do
     grep -Fq "TEND_PAIR_STAGE $marker" "$scratch/ui-test.log" || fail "the $family runner did not confirm $marker"
   done
   is_running "$pid" || fail "the old app restarted while accepting the pairing on $family"

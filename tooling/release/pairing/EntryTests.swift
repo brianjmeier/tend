@@ -21,6 +21,11 @@ final class EntryTests: XCTestCase {
 
   func testOnlyTheExactDisplayedCodeMatches() throws {
     let offer = try XCTUnwrap(PairingInput(fixture))
+    XCTAssertEqual(offer.health.absoluteString, "http://127.0.0.1:12345/health")
+    XCTAssertTrue(PairingInput.ready(Data(#"{"relay":"tend","routes":1}"#.utf8)))
+    for json in [#"{"relay":"other","routes":1}"#, #"{"relay":"tend","routes":0}"#, #"{"relay":"tend","routes":2}"#, "invalid"] {
+      XCTAssertFalse(PairingInput.ready(Data(json.utf8)))
+    }
     XCTAssertTrue(offer.url.absoluteString.utf8.elementsEqual(fixture.utf8))
     XCTAssertTrue(offer.matches(["Code", "ABCDEFG2"]))
     for other in [[], ["ABCDEFG"], ["XABCDEFG2"], ["abcdefg2"], ["ABCDEFG2 "], ["ABCDEFG3"]] {

@@ -8,7 +8,8 @@ func stop(_ words: String) -> Never {
 
 func recognize(_ png: String) {
   let request = VNRecognizeTextRequest()
-  request.recognitionLevel = .accurate
+  // The two known headings need no language model or neural accelerator.
+  request.recognitionLevel = .fast
   request.usesLanguageCorrection = false
   do {
     try VNImageRequestHandler(url: URL(fileURLWithPath: png)).perform([request])
