@@ -411,8 +411,35 @@ describe("requested reviewers", () => {
     return { facts: read.value, queries }
   }
 
-  test("are asked for a page of 100 with whether GitHub has more, in both the full detail and the review status", () => {
-    for (const query of [DETAIL_QUERY, REVIEW_QUERY]) expect(query).toContain("reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login } } } }")
+  test("are asked for a page of 100 with whether GitHub has more, people and teams, in both the full detail and the review status", () => {
+    for (const query of [DETAIL_QUERY, REVIEW_QUERY]) {
+      expect(query).toContain("reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login } ... on Team { slug organization { login } } } } }")
+    }
+  })
+
+  const mixed: Pull = {
+    ...withLists(startOf([]), startOf([])),
+    reviewRequests: {
+      pageInfo: { hasNextPage: false },
+      nodes: [
+        { requestedReviewer: { login: "lee" } },
+        { requestedReviewer: { slug: "kettles", organization: { login: "o" } } },
+        { requestedReviewer: {} },
+        { requestedReviewer: null },
+        { requestedReviewer: { slug: "lost", organization: null } },
+      ],
+    },
+  }
+
+  test("a team still asked is named org/team beside the people, in the full detail; a reviewer GitHub names neither way is left out", async () => {
+    const { facts } = await read([detailOf(mixed, { login: TEND })], [])
+    expect([facts.whole, facts.requestedReviewers]).toEqual([true, ["lee", "o/kettles"]])
+  })
+
+  test("a team-only request is still seen in the review status", async () => {
+    const only: Pull = { ...mixed, reviewRequests: { nodes: [{ requestedReviewer: { slug: "kettles", organization: { login: "o" } } }] } }
+    const shown = await reviewRead(only)
+    expect([shown.facts?.whole, shown.facts?.requestedReviewers]).toEqual([true, ["o/kettles"]])
   })
 
   test("a list GitHub cut short leaves the full detail unknown, still naming those it sent; a list said whole or without a page end keeps it known", async () => {

@@ -49,7 +49,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
-      reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login } } } }
+      reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { ... on User { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
       ${discussion ? `comments(last: 100) { nodes { id author { __typename login } body createdAt } }
@@ -468,12 +468,29 @@ const headFields = {
 
 export const rawHead = shape<RawHead>(headFields)
 
-type Asked = { readonly requestedReviewer: { readonly login: string | null } | null }
+type Org = { readonly login: string | null }
+
+type Reviewer = { readonly login: string | null; readonly slug: string | null; readonly organization: Org | null }
+
+type Asked = { readonly requestedReviewer: Reviewer | null }
 
 type Requests = { readonly nodes: readonly Asked[]; readonly pageInfo: { readonly hasNextPage: boolean } | null }
 
+const reviewer = shape<Reviewer>({
+  login: absentOr(text, null),
+  slug: absentOr(text, null),
+  organization: absentOr(shape<Org>({ login: absentOr(text, null) }), null),
+})
+
+const askedName = (asked: Reviewer | null): string | null => {
+  if (asked === null) return null
+  if (asked.login !== null) return asked.login
+  const org = asked.organization?.login ?? null
+  return asked.slug === null || org === null ? null : `${org}/${asked.slug}`
+}
+
 const requests = shape<Requests>({
-  nodes: list(shape<Asked>({ requestedReviewer: absentOr(shape({ login: absentOr(text, null) }), null) })),
+  nodes: list(shape<Asked>({ requestedReviewer: absentOr(reviewer, null) })),
   pageInfo: absentOr(shape({ hasNextPage: flag }), null),
 })
 
@@ -673,8 +690,8 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     failedChecks: failed,
     checks,
     requestedReviewers: raw.reviewRequests.nodes.flatMap((asked) => {
-      const login = asked.requestedReviewer?.login ?? null
-      return login === null ? [] : [login]
+      const name = askedName(asked.requestedReviewer)
+      return name === null ? [] : [name]
     }),
     reviews: raw.reviews.nodes,
     dismissals,

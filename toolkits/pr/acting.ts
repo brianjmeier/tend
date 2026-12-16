@@ -28,7 +28,7 @@ export const adrConsented = (tend: Tend, adr: boolean): boolean => {
   return adr === true && tend.caller.kind === "person" && made.kind === "offered" && String(made.toolkit) === REVIEW_LOOP
 }
 
-export const handOfActing =(acting: Acting): string | null => {
+export const handOfActing = (acting: Acting): string | null => {
   if (acting.kind === "person") return "person"
   if (acting.kind === "tendy") return `tendy:${acting.tendy}`
   return acting.kind === "code" ? acting.hand : null
