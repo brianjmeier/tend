@@ -50,7 +50,7 @@ describe("a page following a Tendy's line", () => {
       { kind: "change", n: 1, change: { kind: "opened", open: { kind: "thinking", item: "t", words: "" } } },
       { kind: "change", n: 2, change: { kind: "grew", item: "t", grown: { kind: "words", text: "Reading " } } },
       { kind: "change", n: 3, change: { kind: "grew", item: "t", grown: { kind: "words", text: "the ask" } } },
-      { kind: "change", n: 4, change: { kind: "opened", open: { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "unsaid" }, output: "" } } },
+      { kind: "change", n: 4, change: { kind: "opened", open: { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }, input: { kind: "unsaid" }, output: "" } } },
       { kind: "change", n: 5, change: { kind: "grew", item: "c", grown: { kind: "input", input: { command: "ls" } } } },
       { kind: "change", n: 6, change: { kind: "grew", item: "c", grown: { kind: "output", text: "a\n" } } },
       { kind: "change", n: 7, change: { kind: "grew", item: "c", grown: { kind: "output", text: "b\n" } } },
@@ -59,7 +59,7 @@ describe("a page following a Tendy's line", () => {
     )
     expect(b.live.view().open).toEqual([
       { kind: "thinking", item: "t", words: "Reading the ask" },
-      { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "a\nb\n" },
+      { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }, input: { kind: "said", input: { command: "ls" } }, output: "a\nb\n" },
       { kind: "message", item: "m", words: "Jam" },
     ])
     await b.tell({ kind: "change", n: 10, change: { kind: "grew", item: "c", grown: { kind: "replaced", text: "whole\n" } } })
@@ -122,7 +122,7 @@ describe("a page following a Tendy's line", () => {
   test("more open tools than the page paints, or the daemon saying so, interrupts live output too", async () => {
     const b = bench()
     await settle()
-    const tools = Array.from({ length: PAINT_TOOLS + 1 }, (_, at): LiveLine => ({ kind: "change", n: at + 1, change: { kind: "opened", open: { kind: "tool", item: `c${at}`, tool: "read", called: { kind: "program", does: "read", title: "read", gist: "" }, input: { kind: "unsaid" }, output: "" } } }))
+    const tools = Array.from({ length: PAINT_TOOLS + 1 }, (_, at): LiveLine => ({ kind: "change", n: at + 1, change: { kind: "opened", open: { kind: "tool", item: `c${at}`, tool: "read", called: { kind: "program", does: "read", title: "read", gist: "", served: null }, input: { kind: "unsaid" }, output: "" } } }))
     await b.tell(standOf("e-1", 0, [], []), ...tools)
     expect(b.live.view()).toMatchObject({ open: [], interrupted: true })
     const again = bench()

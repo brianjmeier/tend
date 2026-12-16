@@ -2,7 +2,7 @@ import type { FileEdit, Json } from "../../../protocol/src/index"
 import { declinedWords, following as acpFollowing, lineOf, translated, translator, updateOf, contentText, type Follow, type ToolCalls } from "../acp/translate"
 import { unnumbered } from "../edits"
 import { fieldsOf, numberOf, textOf, type Fields } from "../fields"
-import { givenWords, itemRef, providerReason, readCall, WindowName, type ItemKind, type ItemOutcome, type ModelRefusal, type ProgramEvent } from "../index"
+import { givenWords, itemRef, providerReason, readCall, servedTitle, WindowName, type ItemKind, type ItemOutcome, type ModelRefusal, type ProgramEvent } from "../index"
 import { callInput, readingFor, tendToolOf, type Reading } from "./hook"
 import { WHO } from "./models"
 
@@ -10,6 +10,8 @@ import { WHO } from "./models"
 export const DECLINED = declinedWords(WHO)
 
 const MCP_OTHER = /^mcp_([^_]+(?:_[^_]+)*?)_([^_]+)$/
+
+const servedName = (server: string, tool: string): string => `mcp__${server}__${tool}`
 
 const gistOf = (reading: Reading, input: Fields, locations: unknown): string => {
   const found = reading.shows.map((field) => textOf(input[field])).find((value) => value !== null)
@@ -32,13 +34,13 @@ const whatOf = (update: Fields, server: string | null): ItemKind => {
   if (name === "call_mcp_tool") {
     const srv = textOf(input.ServerName)
     const tool = textOf(input.ToolName)
-    const label = srv !== null && tool !== null ? `${srv} · ${tool}` : (tool ?? name)
-    return { kind: "call", does: "mcp", name, title: label, gist: givenWords(fieldsOf(input.Arguments) as Json) }
+    const served = srv !== null && tool !== null ? servedName(srv, tool) : (tool ?? name)
+    return { kind: "call", does: "mcp", name: served, title: servedTitle(served), gist: givenWords(fieldsOf(input.Arguments) as Json) }
   }
   if (name !== null && name.startsWith("mcp_")) {
     const parts = MCP_OTHER.exec(name)
-    const label = parts === null ? name : `${parts[1]} · ${parts[2]}`
-    return { kind: "call", does: "mcp", name, title: label, gist: givenWords(input as Json) }
+    const served = parts === null ? name : servedName(parts[1]!, parts[2]!)
+    return { kind: "call", does: "mcp", name: served, title: servedTitle(served), gist: givenWords(input as Json) }
   }
 
   const label = name ?? title ?? kind ?? "tool"

@@ -557,7 +557,8 @@
           "kind": "tool",
           "tool": "crew.mail",
           "called": {
-            "kind": "tend"
+            "kind": "tend",
+            "served": null
           },
           "input": {
             "kind": "said",
@@ -842,10 +843,10 @@
       "second"
     ],
     "steps": [
-      { "program": "pi", "kind": "pi", "credential": { "kind": "tag", "name": "team" }, "model": "sonnet", "modelShown": "Sonnet", "effort": "high", "state": "now", "frees": null },
-      { "program": "pi", "kind": "pi", "credential": { "kind": "home", "name": "work" }, "model": "sonnet", "modelShown": "Sonnet", "effort": "high", "state": "spent", "frees": "2026-10-30T11:20:00.000Z" },
-      { "program": "claude-code", "kind": "claude-code", "credential": { "kind": "own" }, "model": null, "modelShown": null, "effort": null, "state": "free", "frees": null },
-      { "program": "codex", "kind": "codex", "credential": { "kind": "own" }, "model": null, "modelShown": null, "effort": null, "state": "elsewhere", "frees": null }
+      { "program": "pi", "credential": { "kind": "tag", "name": "team" }, "model": "sonnet", "modelShown": "Sonnet", "effort": "high", "state": "now", "frees": null },
+      { "program": "pi", "credential": { "kind": "home", "name": "work" }, "model": "sonnet", "modelShown": "Sonnet", "effort": "high", "state": "spent", "frees": "2026-10-30T11:20:00.000Z" },
+      { "program": "claude-code", "credential": { "kind": "own" }, "model": null, "modelShown": null, "effort": null, "state": "free", "frees": null },
+      { "program": "codex", "credential": { "kind": "own" }, "model": null, "modelShown": null, "effort": null, "state": "elsewhere", "frees": null }
     ],
     "worktree": true,
     "runsOn": {

@@ -108,7 +108,7 @@ describe("the composed daemon, over its socket", () => {
     expect([(said.body as { kind: string }).kind, launches]).toEqual(["done", 1])
     expect(transcript).toEqual([
       { kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [], pointed: [], how: { kind: "typed" } },
-      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } },
     ])
   })
@@ -877,7 +877,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     expect([routes, resumed]).toEqual([[FIRST, SECOND], "continue"])
     expect(rows.slice(-2)).toEqual([{ kind: "person", words: "and the tests", id: sayOf("and the tests"), files: [], pointed: [], how: { kind: "typed" } }, { kind: "agent", words: "tests pass", ended: { kind: "whole" } }])
     expect(rows.filter((row) => row.kind === "switched").map((row) => (row.kind === "switched" ? row.caveats.join(" ") : ""))).toEqual([
-      "Tend moved this conversation from Claude Code on the account first to Claude Code on the account second: Claude Code on the account first is spent.",
+      "Claude Code on the account first's usage is used up, so this conversation moved to Claude Code on the account second.",
     ])
   })
 
@@ -951,7 +951,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     await daemon.stop()
     expect(routes).toEqual([FIRST, SECOND, FIRST])
     expect(rows.slice(-3).map((row) => (row.kind === "switched" ? row.caveats.join(" ") : row))).toEqual([
-      "Tend moved this conversation from Claude Code on the account second to Claude Code on the account first: Claude Code on the account first is free again.",
+      "Claude Code on the account first is free again, so this conversation is back on Claude Code on the account first.",
       { kind: "person", words: "and the tests", id: sayOf("and the tests"), files: [], pointed: [], how: { kind: "typed" } },
       { kind: "agent", words: "tests pass on first", ended: { kind: "whole" } },
     ])
@@ -1416,7 +1416,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { credential: { kind: "home", name: "first" }, model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], steps: [{ program: "stand-in", kind: "claude-code", credential: { kind: "home", name: "first" }, model: null, modelShown: null, effort: null, state: "spent", frees: stampOf(FAKE_START + 60_000) }, { program: "stand-in", kind: "claude-code", credential: { kind: "home", name: "work" }, model: "opus-x", modelShown: "opus-x", effort: "high", state: "now", frees: null }], worktree: false, runsOn: { program: "stand-in", credential: { kind: "home", name: "work" }, model: "opus-x", modelShown: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: false }, commands: [], widgets: [], continues: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "Claude Code opus-x" } } },
+      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], steps: [{ program: "stand-in", credential: { kind: "home", name: "first" }, model: null, modelShown: null, effort: null, state: "spent", frees: stampOf(FAKE_START + 60_000) }, { program: "stand-in", credential: { kind: "home", name: "work" }, model: "opus-x", modelShown: "opus-x", effort: "high", state: "now", frees: null }], worktree: false, runsOn: { program: "stand-in", credential: { kind: "home", name: "work" }, model: "opus-x", modelShown: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: false }, commands: [], widgets: [], continues: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "Claude Code opus-x" } } },
     })
     expect(home.body).toMatchObject({ displayName: homeName, role: GARDENER, alive: false, runsOn: { program: "stand-in", model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
   })

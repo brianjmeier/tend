@@ -2444,6 +2444,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(entry)) return entry
     const on = nextOn(entry)
     const offers = conversations.of(entry.id)?.offers() ?? NOTHING_OFFERED
+    const programs = options.keptPrograms(gardenOf(entry))
+    const names = options.names(gardenOf(entry))
     return {
       kind: "hosting",
       hosting: {
@@ -2452,10 +2454,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         role: entry.role,
         pinned: models.pinned(entry.id)?.on ?? null,
         ladders: models.pinnable(gardenOf(entry), entry.role),
-        steps: stepsOf(entry, on),
+        steps: stepsOf(entry, on, programs, names),
         worktree: entry.worktree !== null,
-        runsOn: runsOnOf(on, options.names(gardenOf(entry))),
-        programs: options.keptPrograms(gardenOf(entry)),
+        runsOn: runsOnOf(on, names),
+        programs,
         facts: conversations.facts(entry.id, on),
         limit: limitOf(entry.id, on),
         can: offers.can,
@@ -2466,15 +2468,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
-  const stepsOf = (entry: Live, on: Route | null): readonly LadderStep[] => {
-    const programs = options.keptPrograms(gardenOf(entry))
-    const names = options.names(gardenOf(entry))
-    return models.steps(entry.id, entry.role, on).flatMap(({ route, state, frees }) => {
-      const program = programs.find((one) => one.name === route.program)
-      if (program === undefined) return []
-      return [{ program: route.program, kind: program.kind, credential: route.credential, model: route.model, modelShown: route.model === null ? null : names.model(route.program, route.model), effort: route.effort, state, frees }]
-    })
-  }
+  const stepsOf = (entry: Live, on: Route | null, programs: readonly KeptProgram[], names: RouteNames): readonly LadderStep[] =>
+    models
+      .steps(entry.id, entry.role, on)
+      .filter(({ route }) => programs.some((one) => one.name === route.program))
+      .map(({ route, state, frees }) => ({ program: route.program, credential: route.credential, model: route.model, modelShown: route.model === null ? null : names.model(route.program, route.model), effort: route.effort, state, frees }))
 
   const limitOf = (tendy: TendyId, on: Route | null): LimitShown | null => {
     const spent = on === null ? null : models.limit(tendy, on)

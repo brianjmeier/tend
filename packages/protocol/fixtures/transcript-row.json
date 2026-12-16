@@ -38,7 +38,8 @@
     "kind": "tool",
     "tool": "crew.mail",
     "called": {
-      "kind": "tend"
+      "kind": "tend",
+      "served": null
     },
     "input": {
       "kind": "said",
@@ -69,7 +70,8 @@
       "kind": "program",
       "does": "shell",
       "title": "Bash",
-      "gist": "false"
+      "gist": "false",
+      "served": null
     },
     "input": {
       "kind": "said",
@@ -98,7 +100,8 @@
     "kind": "tool",
     "tool": "shelf.drop",
     "called": {
-      "kind": "tend"
+      "kind": "tend",
+      "served": null
     },
     "input": {
       "kind": "said",
@@ -130,7 +133,8 @@
       "kind": "program",
       "does": "shell",
       "title": "Bash",
-      "gist": ""
+      "gist": "",
+      "served": null
     },
     "input": {
       "kind": "unsaid"
@@ -242,7 +246,8 @@
       "kind": "program",
       "does": "shell",
       "title": "Bash",
-      "gist": ""
+      "gist": "",
+      "served": null
     },
     "input": {
       "kind": "said",

@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test"
 
 import type { FileEdit, Json } from "../../../../packages/protocol/src/index"
 import { itemRef, type ItemOutcome, type ProgramEvent } from "../../../../packages/programs/src/index"
-import { assembler, type Moved } from "./assembler"
+import { assembler, type CallNamed, type Moved } from "./assembler"
 import { KEPT_BYTES } from "./caps"
 
-const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool)
+const callOf = (tool: string): CallNamed => ({ tool: tool === "mcp__tend_00__shelf_put" ? "shelf.put" : tool, served: null })
 
 const STILL = { monotonic: (): number => 0 }
 
@@ -51,7 +51,7 @@ describe("the assembler", () => {
   test("a turn's events become one done tool row and the agent's words once, each as its item closes", () => {
     const { rows, made } = rowsBy([{ kind: "turn-started" }, ...called("item-1", "mcp__tend_00__shelf_put"), ...said("item-2", "jam is on the shelf"), { kind: "turn-ended" }])
     expect(rows).toEqual([
-      { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: UNSAID, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: UNSAID, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
       { kind: "agent", words: "jam is on the shelf", ended: WHOLE },
     ])
     expect(made.resting()).toBe(true)
@@ -87,12 +87,12 @@ describe("the assembler", () => {
       { kind: "item-closed", item: itemRef("c"), outcome: { kind: "done" } },
     ])
     expect(moved).toEqual([
-      { kind: "opened", open: { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: UNSAID, output: "" } },
+      { kind: "opened", open: { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }, input: UNSAID, output: "" } },
       { kind: "grew", item: "c", grown: { kind: "input", input: { command: "ls" } } },
       { kind: "grew", item: "c", grown: { kind: "output", text: "a\n" } },
       { kind: "grew", item: "c", grown: { kind: "output", text: "b\n" } },
       { kind: "grew", item: "c", grown: { kind: "replaced", text: "a\nb\nc\n" } },
-      { kind: "row", item: "c", row: { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "a\nb\nc\n", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }, wholes: [] },
+      { kind: "row", item: "c", row: { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }, input: { kind: "said", input: { command: "ls" } }, output: "a\nb\nc\n", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }, wholes: [] },
     ])
   })
 
@@ -103,9 +103,9 @@ describe("the assembler", () => {
       { kind: "item-closed", item: itemRef("x"), outcome: { kind: "done" } },
     ])
     expect(moved).toEqual([
-      { kind: "opened", open: { kind: "tool", item: "x", tool: "bash", called: { kind: "program", does: "shell", title: "bash", gist: "" }, input: UNSAID, output: "" } },
-      { kind: "grew", item: "x", grown: { kind: "called", called: { kind: "program", does: "shell", title: "bash", gist: "printf hi" } } },
-      { kind: "row", item: "x", row: { kind: "tool", tool: "bash", called: { kind: "program", does: "shell", title: "bash", gist: "printf hi" }, input: UNSAID, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }, wholes: [] },
+      { kind: "opened", open: { kind: "tool", item: "x", tool: "bash", called: { kind: "program", does: "shell", title: "bash", gist: "", served: null }, input: UNSAID, output: "" } },
+      { kind: "grew", item: "x", grown: { kind: "called", called: { kind: "program", does: "shell", title: "bash", gist: "printf hi", served: null } } },
+      { kind: "row", item: "x", row: { kind: "tool", tool: "bash", called: { kind: "program", does: "shell", title: "bash", gist: "printf hi", served: null }, input: UNSAID, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }, wholes: [] },
     ])
   })
 
@@ -154,7 +154,7 @@ describe("the assembler", () => {
 
   test("the whole of a cut output and of cut thinking travels with its row, and a row kept whole carries nothing beside it", () => {
     const long = "o\n".repeat(KEPT_BYTES)
-    const made = assembler((tool) => tool, STILL)
+    const made = assembler((tool) => ({ tool, served: null }), STILL)
     const moved = [
       { kind: "item-opened", item: itemRef("c"), what: { kind: "tool", tool: "read" } },
       { kind: "tool-output", item: itemRef("c"), output: { kind: "whole", text: long } },
@@ -193,7 +193,7 @@ describe("the assembler", () => {
     const { made, rows } = rowsBy([{ kind: "turn-started" }, { kind: "item-opened", item: itemRef("item-1"), what: { kind: "tool", tool: "shelf_peek" } }])
     expect(rows).toEqual([])
     expect(rowsOf(made.read({ kind: "exited", code: 1 }))).toEqual([
-      { kind: "tool", tool: "shelf_peek", called: { kind: "tend" }, input: UNSAID, output: "", outcome: { kind: "failed", why: "its program ended" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "shelf_peek", called: { kind: "tend", served: null }, input: UNSAID, output: "", outcome: { kind: "failed", why: "its program ended" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
     ])
     expect(made.resting()).toBe(true)
   })
@@ -230,7 +230,7 @@ describe("the assembler", () => {
       { kind: "text-delta", item: itemRef("item-2"), text: "half" },
     ])
     expect(made.rest({ kind: "stopped" })).toEqual([
-      { kind: "row", item: "item-1", row: { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: UNSAID, output: "", outcome: { kind: "stopped" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }, wholes: [] },
+      { kind: "row", item: "item-1", row: { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }, input: UNSAID, output: "", outcome: { kind: "stopped" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }, wholes: [] },
       { kind: "row", item: "item-2", row: { kind: "agent", words: "half", ended: { kind: "stopped" } }, wholes: [] },
     ])
     expect(made.read({ kind: "item-closed", item: itemRef("item-2"), outcome: { kind: "done" } })).toEqual([])
@@ -239,7 +239,7 @@ describe("the assembler", () => {
   test("resting a turn that ended with a call still open closes it blocked, since it never finished", () => {
     const { made } = rowsBy([{ kind: "item-opened", item: itemRef("c"), what: { kind: "call", does: "shell", name: "Bash", title: "Bash", gist: "ls" } }])
     expect(rowsOf(made.rest({ kind: "whole" }))).toEqual([
-      { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: UNSAID, output: "", outcome: { kind: "blocked", why: "the turn ended before it finished" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+      { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }, input: UNSAID, output: "", outcome: { kind: "blocked", why: "the turn ended before it finished" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
     ])
   })
 })
@@ -318,7 +318,7 @@ describe("a program that calls tools", () => {
     expect(rowsOf(closed).map((row) => (row.kind === "tool" ? row.called : null))).toEqual([{ kind: "code", code: "", cut: { kind: "whole" }, calls: [{ tool: "shelf.put", times: 2 }, { tool: "Read", times: 1 }], took: { kind: "took", ms: 1240 }, mailed: [] }])
   })
 
-  const mailOf = (tool: string): string => (tool === "messages_mail" ? "messages.mail" : callOf(tool))
+  const mailOf = (tool: string): CallNamed => (tool === "messages_mail" ? { tool: "messages.mail", served: null } : callOf(tool))
   const CODEMODE = { kind: "call", does: "codemode", name: "mcp__codemode__run", title: "mcp__codemode__run", gist: "" } as const
   const mail = (to: string, body: string): string => `await tools.messages_mail({ to: "${to}", body: "${body}" })`
 
@@ -381,6 +381,6 @@ describe("a program that calls tools", () => {
       { kind: "inner-calls", item: itemRef("b"), calls: [{ tool: "Read", given: null }], from: "ran" },
       { kind: "item-closed", item: itemRef("b"), outcome: { kind: "done" } },
     ])
-    expect(rows.map((row) => (row.kind === "tool" ? row.called : null))).toEqual([{ kind: "program", does: "shell", title: "Bash", gist: "ls" }])
+    expect(rows.map((row) => (row.kind === "tool" ? row.called : null))).toEqual([{ kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }])
   })
 })

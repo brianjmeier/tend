@@ -17,7 +17,7 @@ describe("a line of a Tendy's changes", () => {
       open: [
         { kind: "thinking", item: "m.0", words: "The shelf" },
         { kind: "message", item: "m.1", words: "Jam is" },
-        { kind: "tool", item: "call_1", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "a.ts\n" },
+        { kind: "tool", item: "call_1", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }, input: { kind: "said", input: { command: "ls" } }, output: "a.ts\n" },
       ],
       queued: [{ id: "say-2" as never, words: "and the honey", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
     }

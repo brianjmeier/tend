@@ -55,14 +55,26 @@ export type Took = { readonly kind: "running" } | { readonly kind: "took"; reado
 
 export const took = union<Took>({ running: {}, took: { ms: whole } })
 
+export const TEND_SERVER = "Tend"
+
+export type ServedTool = { readonly server: string; readonly tool: string }
+
+export const servedTool = struct<ServedTool>({ server: text, tool: text })
+
 export type Called =
-  | { readonly kind: "tend" }
+  | { readonly kind: "tend"; readonly served: ServedTool | null }
   | { readonly kind: "agent" }
   | { readonly kind: "asked" }
-  | { readonly kind: "program"; readonly does: ProgramKind; readonly title: string; readonly gist: string }
+  | { readonly kind: "program"; readonly does: ProgramKind; readonly title: string; readonly gist: string; readonly served: ServedTool | null }
   | { readonly kind: "code"; readonly code: string; readonly cut: Cut; readonly calls: readonly InnerCall[]; readonly took: Took; readonly mailed: readonly SentMail[] }
 
-export const called = union<Called>({ tend: {}, agent: {}, asked: {}, program: { does: words(PROGRAM_KINDS), title: text, gist: text }, code: { code: text, cut, calls: list(innerCall), took, mailed: list(sentMail) } })
+const UNSERVED: Readonly<Record<string, null>> = { served: null }
+
+export const called: Decoder<Called> = kindFilledSince(
+  "tend",
+  UNSERVED,
+  kindFilledSince("program", UNSERVED, union<Called>({ tend: { served: nullable(servedTool) }, agent: {}, asked: {}, program: { does: words(PROGRAM_KINDS), title: text, gist: text, served: nullable(servedTool) }, code: { code: text, cut, calls: list(innerCall), took, mailed: list(sentMail) } })),
+)
 
 export type ToolOutcome =
   | { readonly kind: "done" }
@@ -140,9 +152,27 @@ export const typedWhenUnsaid = <T>(codec: Decoder<T>, kept: (value: Record<strin
 
 export type TurnEdge = "opened" | "ended" | "stopped"
 
-export type SwitchWhy = "spent" | "spend-limit" | "rate-limited" | "overloaded" | "server-error" | "signed-out" | "content-refused" | "warned" | "returned" | "freed" | "pinned"
+export const SWITCH_WHYS = ["spent", "spend-limit", "rate-limited", "overloaded", "server-error", "signed-out", "content-refused", "warned", "returned", "freed", "pinned"] as const
 
-export const SWITCH_WHYS: readonly SwitchWhy[] = ["spent", "spend-limit", "rate-limited", "overloaded", "server-error", "signed-out", "content-refused", "warned", "returned", "freed", "pinned"]
+export type SwitchWhy = (typeof SWITCH_WHYS)[number]
+
+export type SwitchSides = { readonly from: string; readonly to: string; readonly back: string; readonly until: string }
+
+const MOVED_TO = "so this conversation moved to"
+
+export const SWITCH_SAID: Readonly<Record<SwitchWhy, (sides: SwitchSides) => string>> = {
+  spent: ({ from, to, until }) => `${from}'s usage is used up${until}, ${MOVED_TO} ${to}.`,
+  "spend-limit": ({ from, to, until }) => `${from}'s spend limit is used up${until}, ${MOVED_TO} ${to}.`,
+  "rate-limited": ({ from, to, until }) => `${from} is rate limited${until}, ${MOVED_TO} ${to}.`,
+  overloaded: ({ from, to }) => `${from} is overloaded, ${MOVED_TO} ${to}.`,
+  "server-error": ({ from, to }) => `${from} answered with a server error, ${MOVED_TO} ${to}.`,
+  "signed-out": ({ from, to }) => `${from} is signed out, ${MOVED_TO} ${to}.`,
+  "content-refused": ({ from, to }) => `${from} refused the request, ${MOVED_TO} ${to}.`,
+  warned: ({ from, to, until }) => `${from} is nearly out of usage${until}, ${MOVED_TO} ${to}.`,
+  returned: ({ to }) => `The refusal is behind it, so this conversation is back on ${to}.`,
+  freed: ({ back, to }) => `${back} is free again, so this conversation is back on ${to}.`,
+  pinned: ({ to }) => `Its pin changed, ${MOVED_TO} ${to}.`,
+}
 
 export type SwitchHistory = "whole" | "handoff"
 
@@ -181,7 +211,7 @@ const rowKinds = union<TranscriptRow>({
 
 const calledWhenUnsaid = (codec: Decoder<TranscriptRow>): Decoder<TranscriptRow> => ({
   decode: (value, where, refuse) =>
-    codec.decode(isRecord(value) && value.kind === "tool" && !Object.hasOwn(value, "called") ? { ...value, called: { kind: "program", does: "other", title: typeof value.tool === "string" ? value.tool : "", gist: "" } } : value, where, refuse),
+    codec.decode(isRecord(value) && value.kind === "tool" && !Object.hasOwn(value, "called") ? { ...value, called: { kind: "program", does: "other", title: typeof value.tool === "string" ? value.tool : "", gist: "", served: null } } : value, where, refuse),
 })
 
 const BEFORE_WHY: Readonly<Record<string, null>> = { why: null, frees: null, said: null, handed: null }

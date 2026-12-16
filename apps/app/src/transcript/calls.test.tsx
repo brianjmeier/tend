@@ -39,9 +39,9 @@ const DONE: ToolOutcome = { kind: "done" }
 
 const NO_EDITS: Edits = { files: [], cut: { kind: "whole" }, added: 0, removed: 0 }
 
-const TEND: Called = { kind: "tend" }
+const TEND: Called = { kind: "tend", served: null }
 
-const shell = (line: string): Called => ({ kind: "program", does: "shell", title: "Bash", gist: line })
+const shell = (line: string): Called => ({ kind: "program", does: "shell", title: "Bash", gist: line, served: null })
 
 const call = (tool: string, called: Called, line: string, outcome: ToolOutcome): TranscriptRow => ({ kind: "tool", tool, called, input: { kind: "said", input: { line } }, output: `${line}: ok`, outcome, cut: { kind: "whole" }, edits: NO_EDITS })
 
@@ -87,7 +87,7 @@ const groupOf = (container: HTMLElement, at: number): HTMLElement => container.q
 
 const command = (line: string): TranscriptRow => call("Bash", shell(line), line, DONE)
 
-const read = (path: string): TranscriptRow => call("Read", { kind: "program", does: "read", title: "Read", gist: path }, path, DONE)
+const read = (path: string): TranscriptRow => call("Read", { kind: "program", does: "read", title: "Read", gist: path, served: null }, path, DONE)
 
 describe("a run of ended calls", () => {
   const RUN: readonly TranscriptRow[] = [

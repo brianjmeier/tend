@@ -126,7 +126,7 @@ describe("the person's own words", () => {
     const question = "Start these five project gardens, with these words?"
     const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question, options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], words: "", page: { kind: "none" as const } }
     const pick: TranscriptRow = { kind: "person", words: "Yes, start all five", id: null, files: [], pointed: [], how }
-    const asked: TranscriptRow = { kind: "tool", tool: "messages.ask", called: { kind: "tend" }, input: { kind: "said", input: { questions: [{ question }] } }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
+    const asked: TranscriptRow = { kind: "tool", tool: "messages.ask", called: { kind: "tend", served: null }, input: { kind: "said", input: { questions: [{ question }] } }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }
     const times = (text: string): number => text.split(question).length - 1
     const under = drawn(page([asked, pick]), [])
     expect(times(under.container.textContent ?? "")).toBe(1)
@@ -167,7 +167,7 @@ describe("the transcript's page", () => {
     const view = drawn(
       page([
         { kind: "person", words: "put jam on the shelf", id: null, files: [], pointed: [], how: { kind: "typed" } },
-        { kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+        { kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
         { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
         { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full", about: { kind: "nothing" } },
         { kind: "agent", words: "Noted.", ended: { kind: "whole" } },
@@ -453,7 +453,7 @@ const WHOLE = { kind: "whole" } as const
 
 describe("a tool row", () => {
   test("is the tool's name and done, closed, with nothing to open when it kept nothing", () => {
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     const row = view.container.querySelector("[data-trace='tool'] > div")!
     expect(row.textContent).toBe("shelf.putdone")
     expect(row.getAttribute("role")).toBeNull()
@@ -464,7 +464,7 @@ describe("a tool row", () => {
 
   test("a closed call opens to its arguments and its result, the result read into a JSON block", () => {
     const view = wrapped(
-      <Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", called: { kind: "tend" }, input: { kind: "said", input: { item: "jam" } }, output: '{"kind":"done","done":{"items":["jam"]}}', outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />,
+      <Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.put", called: { kind: "tend", served: null }, input: { kind: "said", input: { item: "jam" } }, output: '{"kind":"done","done":{"items":["jam"]}}', outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />,
     )
     const heading = view.container.querySelector("[data-trace='tool'] [aria-expanded]")!
     expect([heading.textContent, heading.getAttribute("aria-expanded"), view.container.querySelector("[data-tool-body]")]).toEqual(["shelf.putdone", "false", null])
@@ -475,14 +475,14 @@ describe("a tool row", () => {
   })
 
   test("a blocked call says so in red and is open on why, once", () => {
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.drop", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "shelf.drop", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     const word = view.getByText("blocked")
     expect([word.className.includes("text-red"), word.className.includes("font-mono")]).toEqual([true, true])
     expect(view.container.querySelector("[data-why]")!.textContent).toBe("the gate refused it")
   })
 
   test("a call that ran and failed says failed in red and is open on its output in red, which already says why", () => {
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "false" }, input: { kind: "said", input: { command: "false" } }, output: "Exit code 1\n", outcome: { kind: "failed", why: "Exit code 1\n" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "false", served: null }, input: { kind: "said", input: { command: "false" } }, output: "Exit code 1\n", outcome: { kind: "failed", why: "Exit code 1\n" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     expect(view.getByText("failed").className).toContain("text-red")
     expect(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!.getAttribute("aria-expanded")).toBe("true")
     expect(view.getByText("Exit code 1").className).toContain("text-red")
@@ -491,7 +491,7 @@ describe("a tool row", () => {
 
   const shownLines = (container: HTMLElement) => container.querySelector("[data-tool-output] p")!.textContent!.split("\n")
   const linesOf = (count: number) => Array.from({ length: count }, (_, n) => `line ${n}`).join("\n")
-  const longCall = (lines: number): TranscriptRow => ({ kind: "tool", tool: "read", called: { kind: "program", does: "read", title: "read", gist: "" }, input: { kind: "unsaid" }, output: linesOf(lines), outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
+  const longCall = (lines: number): TranscriptRow => ({ kind: "tool", tool: "read", called: { kind: "program", does: "read", title: "read", gist: "", served: null }, input: { kind: "unsaid" }, output: linesOf(lines), outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
 
   test("a capped row says how much was left out", () => {
     const row = { ...longCall(30), cut: { kind: "cut", bytes: 9000, lines: 412, rest: { kind: "lost", why: "it was not kept" } } } as TranscriptRow
@@ -501,7 +501,7 @@ describe("a tool row", () => {
   })
 
   test("a running call shows only the last 16 lines of its output until asked for all", () => {
-    const view = wrapped(<Writing open={{ kind: "tool", item: "item-1", tool: "read", called: { kind: "program", does: "read", title: "read", gist: "" }, input: { kind: "unsaid" }, output: linesOf(40) }} nameOf={nameOf} />)
+    const view = wrapped(<Writing open={{ kind: "tool", item: "item-1", tool: "read", called: { kind: "program", does: "read", title: "read", gist: "", served: null }, input: { kind: "unsaid" }, output: linesOf(40) }} nameOf={nameOf} />)
     const shown = shownLines(view.container)
     expect([shown.length, shown[0], shown[15]]).toEqual([16, "line 24", "line 39"])
     fireEvent.click(view.getByRole("button", { name: "Show all 40 lines" }))
@@ -509,7 +509,7 @@ describe("a tool row", () => {
   })
 
   test("a running call whose last line is long shows that line's end, under the button that shows all", () => {
-    const view = wrapped(<Writing open={{ kind: "tool", item: "item-1", tool: "read", called: { kind: "program", does: "read", title: "read", gist: "" }, input: { kind: "unsaid" }, output: `${linesOf(20)}\n${"a".repeat(3_000)}END` }} nameOf={nameOf} />)
+    const view = wrapped(<Writing open={{ kind: "tool", item: "item-1", tool: "read", called: { kind: "program", does: "read", title: "read", gist: "", served: null }, input: { kind: "unsaid" }, output: `${linesOf(20)}\n${"a".repeat(3_000)}END` }} nameOf={nameOf} />)
     const output = view.container.querySelector("[data-tool-output] p")!
     const button = view.getByRole("button", { name: "Show all 21 lines" })
     expect([output.textContent!.endsWith("aEND"), output.textContent!.includes("line 0"), Boolean(button.compareDocumentPosition(output) & Node.DOCUMENT_POSITION_FOLLOWING)]).toEqual([true, false, true])
@@ -528,7 +528,7 @@ describe("a tool row", () => {
 })
 
 describe("an edit row", () => {
-  const edited = (tool: string, files: readonly FileEdit[], outcome: ToolOutcome): TranscriptRow => ({ kind: "tool", tool, called: { kind: "program", does: "edit", title: tool, gist: "/work/a.ts" }, input: { kind: "said", input: { file_path: "/work/a.ts" } }, output: "", outcome, cut: WHOLE, edits: { files, cut: { kind: "whole" }, ...linesChanged(files) } })
+  const edited = (tool: string, files: readonly FileEdit[], outcome: ToolOutcome): TranscriptRow => ({ kind: "tool", tool, called: { kind: "program", does: "edit", title: tool, gist: "/work/a.ts", served: null }, input: { kind: "said", input: { file_path: "/work/a.ts" } }, output: "", outcome, cut: WHOLE, edits: { files, cut: { kind: "whole" }, ...linesChanged(files) } })
 
   const EDITS: readonly (readonly [string, FileEdit])[] = [
     ["Edit", { kind: "unnumbered", path: "/work/a.ts", diff: "-let a = 1\n+let a = 2\n+let b = 3\n+let c = 4" }],
@@ -552,7 +552,7 @@ describe("an edit row", () => {
 
   test("cut short on its row, still heads with every line it added and removed", () => {
     const shown: FileEdit = { kind: "numbered", path: "/work/a.ts", diff: "@@ -1,1 +1,1 @@\n-a\n+b" }
-    const row: TranscriptRow = { kind: "tool", tool: "Edit", called: { kind: "program", does: "edit", title: "Edit", gist: "/work/a.ts" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [shown], cut: { kind: "cut", bytes: 9_000, lines: 800, rest: { kind: "kept", bytes: 9_000 } }, added: 600, removed: 200 } }
+    const row: TranscriptRow = { kind: "tool", tool: "Edit", called: { kind: "program", does: "edit", title: "Edit", gist: "/work/a.ts", served: null }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [shown], cut: { kind: "cut", bytes: 9_000, lines: 800, rest: { kind: "kept", bytes: 9_000 } }, added: 600, removed: 200 } }
     const view = wrapped(<Entry above={null} n={0} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     expect(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!.textContent).toEndWith("+600 −200")
   })
@@ -588,9 +588,9 @@ describe("a program's own call", () => {
 
   test("a shell command from Claude Code, pi or OpenCode heads with a terminal, Run, and its command line", () => {
     expect([
-      headingOf(ran("Bash", { kind: "program", does: "shell", title: "Bash", gist: "bun test apps" }, { command: "bun test apps", description: "Run the tests" })),
-      headingOf(ran("bash", { kind: "program", does: "shell", title: "bash", gist: "ls -la" }, { command: "ls -la" })),
-      headingOf(ran("bash", { kind: "program", does: "shell", title: "bash", gist: "printf hi" }, { command: "printf hi", cwd: "." })),
+      headingOf(ran("Bash", { kind: "program", does: "shell", title: "Bash", gist: "bun test apps", served: null }, { command: "bun test apps", description: "Run the tests" })),
+      headingOf(ran("bash", { kind: "program", does: "shell", title: "bash", gist: "ls -la", served: null }, { command: "ls -la" })),
+      headingOf(ran("bash", { kind: "program", does: "shell", title: "bash", gist: "printf hi", served: null }, { command: "printf hi", cwd: "." })),
     ]).toEqual([
       { glyph: "terminal", words: "Runbun test appsdone", gist: "bun test apps" },
       { glyph: "terminal", words: "Runls -ladone", gist: "ls -la" },
@@ -600,14 +600,14 @@ describe("a program's own call", () => {
 
   test("each kind of call has its own icon and verb, and one the table does not know goes by its own name", () => {
     const kinds = [
-      ["Read", { kind: "program", does: "read", title: "Read", gist: "src/a.ts" }],
-      ["Write", { kind: "program", does: "write", title: "Write", gist: "src/b.ts" }],
-      ["Edit", { kind: "program", does: "edit", title: "Edit", gist: "src/c.ts" }],
-      ["Grep", { kind: "program", does: "search", title: "Grep", gist: "TODO" }],
-      ["WebFetch", { kind: "program", does: "web", title: "WebFetch", gist: "https://example.com" }],
-      ["Skill", { kind: "program", does: "skill", title: "Skill", gist: "tdd" }],
-      ["mcp__linear__get_issue", { kind: "program", does: "mcp", title: "linear · get_issue", gist: "ABC-1" }],
-      ["Teapot", { kind: "program", does: "other", title: "Teapot", gist: "" }],
+      ["Read", { kind: "program", does: "read", title: "Read", gist: "src/a.ts", served: null }],
+      ["Write", { kind: "program", does: "write", title: "Write", gist: "src/b.ts", served: null }],
+      ["Edit", { kind: "program", does: "edit", title: "Edit", gist: "src/c.ts", served: null }],
+      ["Grep", { kind: "program", does: "search", title: "Grep", gist: "TODO", served: null }],
+      ["WebFetch", { kind: "program", does: "web", title: "WebFetch", gist: "https://example.com", served: null }],
+      ["Skill", { kind: "program", does: "skill", title: "Skill", gist: "tdd", served: null }],
+      ["mcp__linear__get_issue", { kind: "program", does: "mcp", title: "linear · get_issue", gist: "ABC-1", served: null }],
+      ["Teapot", { kind: "program", does: "other", title: "Teapot", gist: "", served: null }],
     ] as const
     expect(kinds.map(([tool, called]) => headingOf(ran(tool, called, { any: "thing" })))).toEqual([
       { glyph: "file", words: "Readsrc/a.tsdone", gist: "src/a.ts" },
@@ -623,10 +623,10 @@ describe("a program's own call", () => {
 
   test("an MCP call from Claude Code or pi heads with its server, its tool and the first words it was given, and Tend's own and code runs keep their names", () => {
     expect([
-      headingOf(ran("mcp__github__get_issue", { kind: "program", does: "mcp", title: "github · get_issue", gist: "acme/web · 42" }, { repo: "acme/web", number: "42" })),
-      headingOf(ran("mcp__slack__send_message", { kind: "program", does: "mcp", title: "slack · send_message", gist: "C123 · hello" }, { channel: "C123", text: "hello" })),
-      headingOf(ran("mcp__codemode__run", { kind: "program", does: "mcp", title: "mcp__codemode__run", gist: "return 1" }, { code: "return 1" })),
-      headingOf(ran("mcp__tend_00112233445566ff__shelf_put", { kind: "program", does: "mcp", title: "mcp__tend_00112233445566ff__shelf_put", gist: "" }, {})),
+      headingOf(ran("mcp__github__get_issue", { kind: "program", does: "mcp", title: "github · get_issue", gist: "acme/web · 42", served: null }, { repo: "acme/web", number: "42" })),
+      headingOf(ran("mcp__slack__send_message", { kind: "program", does: "mcp", title: "slack · send_message", gist: "C123 · hello", served: null }, { channel: "C123", text: "hello" })),
+      headingOf(ran("mcp__codemode__run", { kind: "program", does: "mcp", title: "mcp__codemode__run", gist: "return 1", served: null }, { code: "return 1" })),
+      headingOf(ran("mcp__tend_00112233445566ff__shelf_put", { kind: "program", does: "mcp", title: "mcp__tend_00112233445566ff__shelf_put", gist: "", served: null }, {})),
     ]).toEqual([
       { glyph: "wrench", words: "github · get_issueacme/web · 42done", gist: "acme/web · 42" },
       { glyph: "wrench", words: "slack · send_messageC123 · hellodone", gist: "C123 · hello" },
@@ -637,9 +637,9 @@ describe("a program's own call", () => {
 
   test("a skill read from Claude Code, pi or OpenCode heads with a package, Reading skill, and the skill's name", () => {
     expect([
-      headingOf(ran("Skill", { kind: "program", does: "skill", title: "Skill", gist: "tdd" }, { skill: "tdd" })),
-      headingOf(ran("read", { kind: "program", does: "skill", title: "read", gist: "diagnose" }, { path: "/s/diagnose/SKILL.md" })),
-      headingOf(ran("skill", { kind: "program", does: "skill", title: "skill", gist: "review" }, { name: "review" })),
+      headingOf(ran("Skill", { kind: "program", does: "skill", title: "Skill", gist: "tdd", served: null }, { skill: "tdd" })),
+      headingOf(ran("read", { kind: "program", does: "skill", title: "read", gist: "diagnose", served: null }, { path: "/s/diagnose/SKILL.md" })),
+      headingOf(ran("skill", { kind: "program", does: "skill", title: "skill", gist: "review", served: null }, { name: "review" })),
     ]).toEqual([
       { glyph: "package", words: "Reading skilltdddone", gist: "tdd" },
       { glyph: "package", words: "Reading skilldiagnosedone", gist: "diagnose" },
@@ -649,7 +649,7 @@ describe("a program's own call", () => {
 
   test("a long gist stays on one line, cut short, and the whole of it is in the arguments the row opens to", () => {
     const line = `bun test ${"apps/app/src/transcript ".repeat(12)}`.trim()
-    const view = wrapped(<Entry above={null} n={0} row={ran("Bash", { kind: "program", does: "shell", title: "Bash", gist: line }, { command: line })} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={ran("Bash", { kind: "program", does: "shell", title: "Bash", gist: line, served: null }, { command: line })} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     const gist = view.container.querySelector("[data-tool-gist]")!
     expect([gist.className.split(" ").includes("truncate"), gist.getAttribute("title")]).toEqual([true, line])
     fireEvent.click(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
@@ -672,29 +672,29 @@ describe("what a program's own call opens to", () => {
   }
 
   test("a shell command shows its command line, monospaced, and its output", () => {
-    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls src" }, input: { kind: "said", input: { command: "ls src", description: "List" } }, output: "a.ts\nb.ts", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
+    const view = wrapped(<Entry above={null} n={0} row={{ kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls src", served: null }, input: { kind: "said", input: { command: "ls src", description: "List" } }, output: "a.ts\nb.ts", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     fireEvent.click(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
     expect(view.container.querySelector("[data-tool-given]")!.className).toContain("font-mono")
     cleanup()
-    expect(opened("Bash", { kind: "program", does: "shell", title: "Bash", gist: "ls src" }, { command: "ls src", description: "List" }, "a.ts\nb.ts")).toEqual({ labels: ["Command", "Output"], given: "ls src", outputs: ["a.ts\nb.ts"] })
+    expect(opened("Bash", { kind: "program", does: "shell", title: "Bash", gist: "ls src", served: null }, { command: "ls src", description: "List" }, "a.ts\nb.ts")).toEqual({ labels: ["Command", "Output"], given: "ls src", outputs: ["a.ts\nb.ts"] })
   })
 
   test("a read shows the path over the text it read", () => {
-    expect(opened("Read", { kind: "program", does: "read", title: "Read", gist: "src/a.ts" }, { file_path: "src/a.ts" }, "export const a = 1")).toEqual({ labels: ["src/a.ts"], given: null, outputs: ["export const a = 1"] })
+    expect(opened("Read", { kind: "program", does: "read", title: "Read", gist: "src/a.ts", served: null }, { file_path: "src/a.ts" }, "export const a = 1")).toEqual({ labels: ["src/a.ts"], given: null, outputs: ["export const a = 1"] })
   })
 
   test("a write shows the path over the content it wrote", () => {
-    expect(opened("write", { kind: "program", does: "write", title: "write", gist: "notes.md" }, { path: "notes.md", content: "# Jam\nstrawberry" }, "")).toEqual({ labels: ["notes.md"], given: null, outputs: ["# Jam\nstrawberry"] })
+    expect(opened("write", { kind: "program", does: "write", title: "write", gist: "notes.md", served: null }, { path: "notes.md", content: "# Jam\nstrawberry" }, "")).toEqual({ labels: ["notes.md"], given: null, outputs: ["# Jam\nstrawberry"] })
   })
 
   test("a search shows its pattern and what matched", () => {
-    expect(opened("Grep", { kind: "program", does: "search", title: "Grep", gist: "TODO" }, { pattern: "TODO", path: "src" }, "src/a.ts:3: TODO jam")).toEqual({ labels: ["Pattern", "Matches"], given: "TODO", outputs: ["src/a.ts:3: TODO jam"] })
+    expect(opened("Grep", { kind: "program", does: "search", title: "Grep", gist: "TODO", served: null }, { pattern: "TODO", path: "src" }, "src/a.ts:3: TODO jam")).toEqual({ labels: ["Pattern", "Matches"], given: "TODO", outputs: ["src/a.ts:3: TODO jam"] })
   })
 
   test("a fetch shows the address or the query it asked, and its result", () => {
     expect([
-      opened("WebFetch", { kind: "program", does: "web", title: "WebFetch", gist: "https://example.com/jam" }, { url: "https://example.com/jam", prompt: "Summarise" }, "Jam is fruit"),
-      opened("WebSearch", { kind: "program", does: "web", title: "WebSearch", gist: "strawberry jam" }, { query: "strawberry jam" }, "3 results"),
+      opened("WebFetch", { kind: "program", does: "web", title: "WebFetch", gist: "https://example.com/jam", served: null }, { url: "https://example.com/jam", prompt: "Summarise" }, "Jam is fruit"),
+      opened("WebSearch", { kind: "program", does: "web", title: "WebSearch", gist: "strawberry jam", served: null }, { query: "strawberry jam" }, "3 results"),
     ]).toEqual([
       { labels: ["Address", "Result"], given: "https://example.com/jam", outputs: ["Jam is fruit"] },
       { labels: ["Query", "Result"], given: "strawberry jam", outputs: ["3 results"] },
@@ -703,9 +703,9 @@ describe("what a program's own call opens to", () => {
 
   test("any other call, or one with nothing to go by, keeps its arguments and result", () => {
     expect([
-      opened("mcp__linear__get_issue", { kind: "program", does: "mcp", title: "linear · get_issue", gist: "ABC-1" }, { id: "ABC-1" }, "open").labels,
-      opened("Bash", { kind: "program", does: "shell", title: "Bash", gist: "" }, { cmd: 1 }, "ok").labels,
-      opened("write", { kind: "program", does: "write", title: "write", gist: "notes.md" }, { path: "notes.md" }, "ok").labels,
+      opened("mcp__linear__get_issue", { kind: "program", does: "mcp", title: "linear · get_issue", gist: "ABC-1", served: null }, { id: "ABC-1" }, "open").labels,
+      opened("Bash", { kind: "program", does: "shell", title: "Bash", gist: "", served: null }, { cmd: 1 }, "ok").labels,
+      opened("write", { kind: "program", does: "write", title: "write", gist: "notes.md", served: null }, { path: "notes.md" }, "ok").labels,
     ]).toEqual([
       ["Arguments", "Result"],
       ["Arguments", "Result"],
@@ -795,7 +795,7 @@ describe("what is still being written", () => {
         transcript={page([{ kind: "person", words: "go", id: null, files: [], pointed: [], how: { kind: "typed" } }])}
         open={[
           { kind: "thinking", item: "t", words: "Reading" },
-          { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "a\nb" },
+          { kind: "tool", item: "c", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }, input: { kind: "said", input: { command: "ls" } }, output: "a\nb" },
           { kind: "message", item: "m", words: "Jam is" },
         ]}
         interrupted={false}

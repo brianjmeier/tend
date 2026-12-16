@@ -28,7 +28,7 @@ import { FYI_NOT_WAITING } from "../../../../packages/tend/src/ports"
 import type { World } from "../../../../packages/world/src/index"
 import type { Prepared } from "../attached/index"
 import type { Report } from "../scope/task"
-import { assembler, type Moved } from "./assembler"
+import { assembler, type CallOf, type Moved } from "./assembler"
 import { kept as keptOf } from "./caps"
 import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft"
 import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceStartOver, writtenText, type HandOff, type HandOffWhy, type Notice } from "./hand-off"
@@ -376,7 +376,7 @@ type Parts = {
   readonly prepare: Prepare
   readonly ready: Ready
   readonly holding: Holding
-  readonly callOf: (programTool: string) => string
+  readonly callOf: CallOf
   readonly life: AbortSignal
   readonly owner: Owner
   readonly heldAt: string
@@ -1503,7 +1503,7 @@ export const conversations = (
   prepare: Prepare,
   ready: Ready,
   holding: Holding,
-  callOf: (programTool: string) => string,
+  callOf: CallOf,
   life: AbortSignal,
   touched: () => void,
   launch: Launcher,

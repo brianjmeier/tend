@@ -1,4 +1,4 @@
-import type { RoleId, SwitchWhy, TendyId, Until } from "../../../../packages/protocol/src/index"
+import { SWITCH_SAID, type RoleId, type SwitchWhy, type TendyId, type Until } from "../../../../packages/protocol/src/index"
 import { CONVERSATION_HANDED, sameRoute, type Handover, type ModelRefusal, type Route, type TurnEvent, type TurnEvents } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
 import { accountOf, accountShown, RETRIES_PER_TURN, timer, untilOf, type Decision, type Free, type HeldOn, type Models, type Placed, type RoutingEvent, type Unfree, type Why, type Woken } from "../models/index"
@@ -31,33 +31,16 @@ export type Routing = {
 
 type Move = Extract<Decision, { readonly kind: "move" }>
 
-const REFUSED: Readonly<Record<ModelRefusal["kind"], string>> = {
-  spent: "is spent",
-  "spend-limit": "reached its spend limit",
-  "rate-limited": "is rate limited",
-  overloaded: "is overloaded",
-  "server-error": "answered with a server error",
-  "signed-out": "is signed out",
-  "content-refused": "refused the request",
-}
-
 const LAUNCH_REFUSED: ModelRefusal = { kind: "rate-limited", resets: null }
 
 const SIGNED_OUT: ModelRefusal = { kind: "signed-out" }
-
-const because = (from: Route, to: Route, why: Why, names: RouteNames): string => {
-  if (why.kind === "left") return `${routeWords(from, names)} ${REFUSED[why.refusal.kind]}`
-  if (why.kind === "warned") return `${routeWords(from, names)} nearly reached its usage limit`
-  if (why.kind === "returned") return "it goes back after the refusal"
-  if (why.kind === "freed") return `${routeWords(to, names)} is free again`
-  return "its pin changed"
-}
 
 const switchWhyOf = (why: Why): SwitchWhy => (why.kind === "left" ? why.refusal.kind : why.kind)
 
 const stoppedWords = (refused: number): string => `Tend stopped moving this conversation: it was refused ${refused} times this turn. Your next message is asked where it is now.`
 
-const movedWords = (from: Route, to: Route, why: Why, names: RouteNames): string => `Tend moved this conversation from ${routeWords(from, names)} to ${routeWords(to, names)}: ${because(from, to, why, names)}.`
+const movedWords = (from: Route, to: Route, why: Why, names: RouteNames): string =>
+  SWITCH_SAID[switchWhyOf(why)]({ from: routeWords(from, names), to: routeWords(to, names), back: routeWords(to, names), until: "" })
 
 const unfreeWords = (why: Unfree): string => {
   if (why.kind === "elsewhere") return "does not run here"

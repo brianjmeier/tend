@@ -1,5 +1,5 @@
 import { beforeCommentPanes, withSourceTones } from "../../../../packages/kit/src/language"
-import { answeredAsk, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, tendyHosting, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Decoder, type Fact, type Grown, type KeptName, type Lists, type LiveChange, type LimitShown, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type RunsOn, type TendyHosting, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { answeredAsk, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, tendyHosting, dataLine, declaredIn, decodeWith, health, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Called, type Decoder, type Fact, type Grown, type KeptName, type Lists, type LiveChange, type LimitShown, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type RunsOn, type TendyHosting, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { replyWords } from "../../../../packages/view/src/asks"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "5kj5ejd5knkqg"
+export const PROVEN_ON = "6k7ayiq4llndq"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board"
 
@@ -20,19 +20,22 @@ type SwitchedThen = { readonly kind: "switched"; readonly from: RunsOnThen; read
 type WarningShown = Extract<LimitShown, { readonly kind: "warning" }>
 type LimitShownThen = Exclude<LimitShown, WarningShown> | Omit<WarningShown, "resets">
 type HostingThen = Omit<TendyHosting, "steps" | "runsOn" | "facts" | "limit"> & { readonly runsOn: RunsOnThen | null; readonly facts: readonly Omit<Fact, "gauge">[]; readonly limit: LimitShownThen | null }
+type ProgramCalled = Extract<Called, { readonly kind: "program" }>
+type CalledThen = Exclude<Called, { readonly kind: "tend" | "program" }> | { readonly kind: "tend" } | Omit<ProgramCalled, "served">
 
 type ToolRow = Extract<TranscriptRow, { readonly kind: "tool" }>
 type ToolRowThen = Omit<ToolRow, "called" | "edits"> & { readonly edits: Pick<ToolRow["edits"], "files" | "cut"> }
+type ToolRowUnserved = Omit<ToolRow, "called"> & { readonly called: CalledThen }
 type AboutThen = Exclude<MailAbout, { readonly kind: "shared" }>
 type MailRow = Extract<TranscriptRow, { readonly kind: "mail" }>
 type MailRowThen = Omit<MailRow, "about"> & { readonly about: AboutThen }
-type RowThen = Omit<Row, "row"> & { readonly row: Exclude<TranscriptRow, ToolRow | MailRow | SwitchedRow> | ToolRowThen | MailRowThen | SwitchedThen }
+type RowThen = Omit<Row, "row"> & { readonly row: Exclude<TranscriptRow, ToolRow | MailRow | SwitchedRow> | ToolRowThen | ToolRowUnserved | MailRowThen | SwitchedThen }
 type PageThen = Omit<TranscriptPage, "rows"> & { readonly rows: readonly RowThen[] }
 type ReadAbove = Extract<Above, { readonly kind: "read" }>
 type AboveThen = Exclude<Above, ReadAbove> | (Omit<ReadAbove, "rows"> & { readonly rows: readonly RowThen[] })
 type ToolOpen = Extract<OpenItem, { readonly kind: "tool" }>
-type OpenThen = Exclude<OpenItem, ToolOpen> | Omit<ToolOpen, "called">
-type GrownThen = Exclude<Grown, { readonly kind: "called" }>
+type OpenThen = Exclude<OpenItem, ToolOpen> | Omit<ToolOpen, "called"> | (Omit<ToolOpen, "called"> & { readonly called: CalledThen })
+type GrownThen = Exclude<Grown, { readonly kind: "called" }> | { readonly kind: "called"; readonly called: CalledThen }
 type SayThen = Omit<QueuedSay, "about"> & { readonly about: AboutThen }
 type ChangeThen =
   | Exclude<LiveChange, { readonly kind: "row" | "opened" | "grew" | "queued" }>
@@ -62,6 +65,19 @@ const aboutThen = (reader: Reader, about: MailAbout): AboutThen => {
   return about
 }
 
+const calledThen = (called: Called): CalledThen => {
+  if (called.kind === "tend") return { kind: "tend" }
+  if (called.kind !== "program") return called
+  const { served: _served, ...then } = called
+  return then
+}
+
+const unservedRow = (row: ToolRow): ToolRowUnserved => ({ ...row, called: calledThen(row.called) })
+
+const unservedOpen = (open: OpenItem): OpenThen => (open.kind === "tool" ? { ...open, called: calledThen(open.called) } : open)
+
+const unservedGrown = (grown: Grown): GrownThen => (grown.kind === "called" ? { kind: "called", called: calledThen(grown.called) } : grown)
+
 const runsOnThen = ({ modelShown: _shown, ...then }: RunsOn): RunsOnThen => then
 
 const switchedThen = (row: SwitchedRow): SwitchedThen => ({ kind: "switched", from: runsOnThen(row.from), to: runsOnThen(row.to), caveats: [...(row.handed === null ? [] : [row.handed.note]), ...row.caveats] })
@@ -69,6 +85,7 @@ const switchedThen = (row: SwitchedRow): SwitchedThen => ({ kind: "switched", fr
 const transcriptRowThen = (reader: Reader, row: TranscriptRow): RowThen["row"] => {
   if (row.kind === "switched") return switchedThen(row)
   if (reader === "0.1.76" && row.kind === "tool") return { kind: "tool", tool: row.tool, input: row.input, output: row.output, outcome: row.outcome, cut: row.cut, edits: { files: row.edits.files, cut: row.edits.cut } }
+  if (row.kind === "tool") return unservedRow(row)
   if (row.kind === "mail") return { ...row, about: aboutThen(reader, row.about) }
   return row
 }
@@ -87,18 +104,17 @@ const grownThen = (grown: Grown): GrownThen => (grown.kind === "called" ? NOTHIN
 
 const changeThen = (reader: Reader, change: LiveChange): ChangeThen => {
   if (change.kind === "row") return { kind: "row", row: rowThen(reader, change.row) }
-  if (change.kind === "opened") return { kind: "opened", open: openThen(change.open) }
-  if (change.kind === "grew") return { kind: "grew", item: change.item, grown: grownThen(change.grown) }
+  if (change.kind === "opened") return { kind: "opened", open: reader === "0.1.76" ? openThen(change.open) : unservedOpen(change.open) }
+  if (change.kind === "grew") return { kind: "grew", item: change.item, grown: reader === "0.1.76" ? grownThen(change.grown) : unservedGrown(change.grown) }
   if (change.kind === "queued") return { kind: "queued", queued: change.queued.map(sayThen(reader)) }
   return change
 }
 
 const lineThen = (reader: Reader, line: LiveLine): LineThen | LiveLine => {
   if (line.kind === "stand") {
-    const open = reader === "0.1.76" ? line.open.map(openThen) : line.open
+    const open = line.open.map(reader === "0.1.76" ? openThen : unservedOpen)
     return { ...line, page: pageThen(reader, line.page), open, queued: line.queued.map(sayThen(reader)) }
   }
-  if (reader !== "0.1.76" && (line.change.kind === "opened" || line.change.kind === "grew")) return line
   return { kind: "change", n: line.n, change: changeThen(reader, line.change) }
 }
 
@@ -230,13 +246,23 @@ export const preSnoozeWire = (mark: string): PhoneWire => priorWire(mark === MAR
 
 export const preBoardWire = (mark: string): PhoneWire => priorWire("before-board", mark)
 
-const rowSwitchedThen = (row: Row): Row | RowThen => (row.row.kind === "switched" ? { ...row, row: switchedThen(row.row) } : row)
+const rowSwitchedThen = (row: Row): Row | RowThen => {
+  if (row.row.kind === "switched") return { ...row, row: switchedThen(row.row) }
+  return row.row.kind === "tool" ? { ...row, row: unservedRow(row.row) } : row
+}
 
 const pageSwitchedThen = (page: TranscriptPage) => ({ ...page, rows: page.rows.map(rowSwitchedThen) })
 
+const changeSwitchedThen = (change: LiveChange) => {
+  if (change.kind === "row") return { kind: "row", row: rowSwitchedThen(change.row) }
+  if (change.kind === "opened") return { kind: "opened", open: unservedOpen(change.open) }
+  if (change.kind === "grew") return { kind: "grew", item: change.item, grown: unservedGrown(change.grown) }
+  return change
+}
+
 const lineSwitchedThen = (line: LiveLine) => {
-  if (line.kind === "stand") return { ...line, page: pageSwitchedThen(line.page) }
-  return line.change.kind === "row" ? { ...line, change: { kind: "row", row: rowSwitchedThen(line.change.row) } } : line
+  if (line.kind === "stand") return { ...line, page: pageSwitchedThen(line.page), open: line.open.map(unservedOpen) }
+  return { ...line, change: changeSwitchedThen(line.change) }
 }
 
 const limitShownThen = (limit: LimitShown): LimitShownThen => {

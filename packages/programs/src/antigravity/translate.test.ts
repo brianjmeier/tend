@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { itemRef, WindowName, type ProgramEvent } from "../index"
+import { itemRef, servedOf, WindowName, type ProgramEvent } from "../index"
 import { DECLINED, following, refusalOf, translate } from "./translate"
 
 const SESSION = "88b175ca-4797-491f-b73c-ddc14f0c5119"
@@ -122,8 +122,10 @@ describe("each line Antigravity writes, read alone", () => {
     expect(translate(external)[0]).toEqual({
       kind: "item-opened",
       item: itemRef("call_ext"),
-      what: { kind: "call", does: "mcp", name: "call_mcp_tool", title: "linear · list_issues", gist: "core" },
+      what: { kind: "call", does: "mcp", name: "mcp__linear__list_issues", title: "linear · list_issues", gist: "core" },
     })
+    const named = update({ sessionUpdate: "tool_call", toolCallId: "call_named", name: "mcp_linear_search", status: "in_progress", kind: "other", rawInput: { team: "core" } })
+    expect([translate(external)[0], translate(named)[0]].map((event) => (event?.kind === "item-opened" && event.what.kind === "call" ? servedOf(event.what.name) : null))).toEqual([{ server: "linear", tool: "list_issues" }, { server: "linear", tool: "search" }])
   })
 
   test("recognizes SKILL.md reads as skill calls, usage_update as context facts, and prompt answers as usage + turn-ended", () => {

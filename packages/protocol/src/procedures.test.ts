@@ -127,7 +127,7 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(transcript.input, { tendy: "t-1", at: { kind: "after", row: 3 } }))).toBe(true)
     expect(decodes(decodeWith(transcript.input, { tendy: "t-1" }))).toBe(false)
     const page = (row: unknown) => ({ rows: [{ n: 0, at: "2026-11-14T09:00:00.000Z", row }], older: null, newer: null })
-    const tool = (outcome: unknown) => ({ kind: "tool", tool: "crew.mail", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
+    const tool = (outcome: unknown) => ({ kind: "tool", tool: "crew.mail", called: { kind: "tend", served: null }, input: { kind: "unsaid" }, output: "", outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } })
     expect(decodes(decodeWith(transcript.answer, page(tool({ kind: "blocked", why: "the gate refused it" }))))).toBe(true)
     expect(decodes(decodeWith(transcript.answer, page(tool({ kind: "maybe" }))))).toBe(false)
     expect(decodes(decodeWith(transcript.answer, page({ kind: "mail", from: { kind: "person" }, words: "hi", about: { kind: "nothing" } })))).toBe(true)
@@ -257,12 +257,12 @@ describe("the procedures the acceptance run drives", () => {
     ])
   })
 
-  test("a Tendy's hosting lists its fallback steps in order, each with its program's kind, account, model as people read it, and whether it runs now, is spent until a time, is free or runs elsewhere", () => {
+  test("a Tendy's hosting lists its fallback steps in order, each with its program, account, model as people read it, and whether it runs now, is spent until a time, is free or runs elsewhere", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
     const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, programs: [], facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], continues: false }
-    const step = { program: "pi", kind: "pi", credential: { kind: "home", name: "work" }, model: "sonnet", modelShown: "Sonnet", effort: "high", state: "spent", frees: "2026-10-30T11:20:00.000Z" }
+    const step = { program: "pi", credential: { kind: "home", name: "work" }, model: "sonnet", modelShown: "Sonnet", effort: "high", state: "spent", frees: "2026-10-30T11:20:00.000Z" }
     const read = (steps: unknown): boolean => decodes(decodeWith(hosting, { ...facts, steps }))
-    expect([read([step, { ...step, state: "now", frees: null }, { ...step, state: "free", frees: null }, { ...step, state: "elsewhere", model: null, modelShown: null, effort: null, frees: null }]), read([{ ...step, state: "next" }]), read([{ ...step, kind: undefined }]), read(undefined)]).toEqual([true, false, false, false])
+    expect([read([step, { ...step, state: "now", frees: null }, { ...step, state: "free", frees: null }, { ...step, state: "elsewhere", model: null, modelShown: null, effort: null, frees: null }]), read([{ ...step, state: "next" }]), read([{ ...step, credential: undefined }]), read(undefined)]).toEqual([true, false, false, false])
   })
 
   test("what may be picked carries each map's cards in order; one from a build before that sent none reads as no cards told, and one from a build before bans as none banned", () => {

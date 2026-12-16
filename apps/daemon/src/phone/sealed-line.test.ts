@@ -36,7 +36,7 @@ const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: B
 const TOOL_ROW: Row = {
   n: 1,
   at: "2026-11-23T09:00:00.000Z",
-  row: { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls" }, input: { kind: "said", input: { command: "ls" } }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
+  row: { kind: "tool", tool: "Bash", called: { kind: "program", does: "shell", title: "Bash", gist: "ls", served: null }, input: { kind: "said", input: { command: "ls" } }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } },
 }
 
 const frontDoor = (health: DaemonHealth, calls: string[]): Serve =>
