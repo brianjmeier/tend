@@ -44,7 +44,7 @@ export const landedLetter = (url: string): string => `${url} landed.`
 export const landsByYouTrouble = (url: string, number: number, head: string, reasons: readonly string[], now: number): Trouble => ({
   key: `lands-by-you-${number}-${head}`,
   holdsUp: `${url}, which lands only once you act`,
-  context: [`${url} is approved at ${shortOf(head)}, and Tend does not merge it while one of these stands, as only you can clear it:`, ...reasons.map((one) => `- ${one}`)].join("\n"),
+  context: [`${url} passed the loop's review at ${shortOf(head)}, and Tend does not merge it while one of these stands, as only you can clear it:`, ...reasons.map((one) => `- ${one}`)].join("\n"),
   questions: [
     {
       question: `Who clears what holds ${url}?`,
@@ -59,8 +59,8 @@ export const landsByYouTrouble = (url: string, number: number, head: string, rea
 
 const contextOf = (url: string, head: string, approvedAt: string, reasons: readonly string[]): string => {
   if (head !== approvedAt) return `${url} moved to ${shortOf(head)} after it was approved at ${shortOf(approvedAt)}, and its Builder ended, so nobody reviews or merges it. Review it and merge it yourself at ${url}, or leave it.`
-  if (reasons.length === 0) return `${url} is approved at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend merges it only on your word.`
-  return [`${url} is approved at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`, ...reasons.map((one) => `- ${one}`), `Clear them and merge it yourself at ${url}, or leave it.`].join("\n")
+  if (reasons.length === 0) return `${url} passed the loop's review at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend merges it only on your word.`
+  return [`${url} passed the loop's review at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`, ...reasons.map((one) => `- ${one}`), `Clear them and merge it yourself at ${url}, or leave it.`].join("\n")
 }
 
 export const builderEndedKey = (number: number, head: string): string => `builder-ended-${number}-${head}`
@@ -181,7 +181,7 @@ export const FLOW_PROPOSED = `${FLOW_NAME}: each Builder, its Reviewer and where
 
 export const NOTHING_STARTED = "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket."
 
-export const FLOW_SAYS = "Each change the loop holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A Builder of yours that handed in outside the loop reads stalled with no Reviewer: put its pull request in with review-loop.take. The person reads the same graph, so do not tell them what it shows."
+export const FLOW_SAYS = "Each change the loop holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A Builder of yours that handed in outside the loop reads stalled with no Reviewer: put its pull request in with review-loop.take. Approved in the loop is not approved on GitHub: a line that says not on GitHub names the reviewers who still hold it and who clears that, and Tend neither merges nor asks the person to land it meanwhile. The person reads the same graph, so do not tell them what it shows."
 
 export const leftOutName = (count: number): string => `${FLOW_NAME}, ${count} left out`
 
@@ -204,7 +204,20 @@ export const UNLOOPED_LINE = "handed in, no Reviewer: put it in with review-loop
 
 export const idleLine = (name: string): string => `${name} is idle with changes asked`
 
-export const CLOSED_LINE ="its pull request closed unmerged"
+export const githubHeldLine = (round: number, whys: readonly string[]): string => [`round ${round}, approved in the loop, not on GitHub`, ...whys].join("; ")
+
+export const githubHeldLetter = (name: string, url: string, head: string, whys: readonly string[]): string =>
+  [
+    `${name} is idle on ${url} at ${shortOf(head)}: the loop approved it, but GitHub still holds it, and only the people named clear that:`,
+    ...whys.map((one) => `- ${one}`),
+    `Tend asks a reviewer of an older head again by itself, so do not ask again. Give ${name} one concrete step if a change is still owed, or ask the person to dismiss a stale change request or withdraw a review request. You are told this once a head.`,
+  ].join("\n")
+
+export const GITHUB_HOLDS_WHY = "GitHub holds it now on a review named on the flow, so landing is not asked of you yet"
+
+export const pullEndedWhy = (state: string): string => `its pull request ${state}, so nothing is left to clear`
+
+export const CLOSED_LINE = "its pull request closed unmerged"
 
 export const ENDED_LINE = "its Tendy ended"
 
