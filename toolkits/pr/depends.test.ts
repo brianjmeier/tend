@@ -118,6 +118,19 @@ describe("a train kept with after arrows, by 0.0.7 or the version before this on
     ] as never)
   })
 
+  test("a wait this branch kept as both set and drawn, beside the arrow its train kept, keeps one train reason: the arrow's drawer and steps", async () => {
+    const { tend, values } = memory({ [keyOf(R2)]: waitingOn(1, { reason: "both", by: "person" }), "train:g": { members: [member(R1), member(R2)], edges: [arrow(R1, R2, [STEP])] } as unknown as Json })
+    expect((await unrelated(tend)).kind).toBe("committed")
+    const drawn = await commitWaits(tend, R2, (repo) => {
+      const read = arrowsIn(repo, "train:g")
+      return { kind: "refused", refusing: "invalid", why: JSON.stringify(read.kind === "arrows" ? read.arrows.map((one) => [one.by, one.steps]) : read.why) }
+    })
+    expect([reasonsOf(values, R2), drawn.kind === "refused" ? drawn.why : drawn.kind]).toEqual([
+      [[{ kind: "hand", by: "person", at: 10 }, { kind: "train", by: "tendy:t-fern", at: 15, steps: [STEP] }]],
+      JSON.stringify([["tendy:t-fern", [STEP]]]),
+    ] as never)
+  })
+
   test("an arrow into a record that does not read stays on the train as kept, and the record is left as it was", async () => {
     const { tend, values } = memory({ [keyOf(R2)]: { garbled: true }, "train:g": { members: [member(R1), member(R2)], edges: [arrow(R1, R2, [STEP])] } as unknown as Json })
     const elsewhere = await commitWaits(tend, S1, (repo) => blocksEdited(repo, S1, { kind: "add", block: { kind: "pr", pr: 9 } }, FERN))
