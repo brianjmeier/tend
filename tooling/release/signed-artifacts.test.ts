@@ -28,15 +28,19 @@ test("only the designated signed APK, IPA and desktop uploads supply artifact ID
   expect(desktop.steps.at(-1)).toMatchObject({ id: "signed", with: { name: "signed-desktop" } })
   expect(desktop.outputs?.artifact).toBe("${{ steps.signed.outputs.artifact-id }}")
 })
-const targets = ["macos-arm64", "linux-x64", "linux-arm64"]
+const targets = [
+  ["package-mac", "macos-arm64"],
+  ["package-linux", "linux-x64"],
+  ["package-linux", "linux-arm64"],
+] as const
 
 test("each desktop upload exposes its own ID even when matrix jobs finish out of order", () => {
-  const producer = job.parse(update.jobs.package)
-  const upload = producer.steps.find(s => s.id === "upload")!
-  const bind = producer.steps.find(s => s.id === "bind")!
-  expect(upload.uses).toStartWith("actions/upload-artifact@")
-  expect(bind.env?.ARTIFACT_ID).toBe("${{ steps.upload.outputs.artifact-id }}")
-  for (const target of targets) {
+  for (const [producerName, target] of targets) {
+    const producer = job.parse(update.jobs[producerName])
+    const upload = producer.steps.find(s => s.id === "upload")!
+    const bind = producer.steps.find(s => s.id === "bind")!
+    expect(upload.uses).toStartWith("actions/upload-artifact@")
+    expect(bind.env?.ARTIFACT_ID).toBe("${{ steps.upload.outputs.artifact-id }}")
     expect(producer.outputs?.[target]).toBe("${{ steps.bind.outputs." + target + " }}")
     const scratch = mkdtempSync(resolve(tmpdir(), "tend-package-"))
     try {
@@ -53,13 +57,13 @@ test("each desktop upload exposes its own ID even when matrix jobs finish out of
 })
 
 test("only a first release can use its own unsigned bootstrap APK, verified before signing", () => {
-  const build = job.parse(update.jobs.android)
+  const build = job.parse(update.jobs["android-build"])
   const sign = job.parse(update.jobs["signed-android"])
   expect(build.outputs?.bootstrap).toBe("${{ steps.bootstrap.outputs.artifact-id }}")
   expect(build.steps.find(s => s.id === "bootstrap")?.if).toContain("needs.plan.outputs.published == 'false'")
   const check = sign.steps.find(s => s.id === "verify-bootstrap")!
   expect(check.if).toBe("needs.plan.outputs.published == 'false'")
-  expect(check.env?.DIGEST).toBe("${{ needs.android.outputs.digest }}")
+  expect(check.env?.DIGEST).toBe("${{ needs.android-build.outputs.digest }}")
   expect(check.run).toContain("shasum -a 256 -c -")
   expect(sign.steps.indexOf(check)).toBeLessThan(sign.steps.findIndex(s => s.run?.includes("android-sign.sh")))
   expect(sign.steps.find(s => s.run?.includes("android-sign.sh"))?.env?.VERSION).toBe("${{ needs.plan.outputs.current }}")
@@ -69,12 +73,15 @@ test("only a first release can use its own unsigned bootstrap APK, verified befo
 const desktop = "${{ needs.sign.outputs.artifact }}"
 const apk = "${{ needs.mobile.outputs.apk }}"
 const ipa = "${{ needs.mobile.outputs.ipa }}"
-const packageId = "${{ needs.package.outputs[matrix.target] }}"
-const bootstrap = "${{ needs.android.outputs.bootstrap }}"
-const allPackages = targets.map(target => "${{ needs.package.outputs." + target + " }}").join(",")
+const linuxPackageId = "${{ needs.package-linux.outputs[matrix.target] }}"
+const remotePackageId = "${{ matrix.target == 'macos-arm64' && needs.package-mac.outputs.macos-arm64 || needs.package-linux.outputs[matrix.target] }}"
+const bootstrap = "${{ needs.android-build.outputs.bootstrap }}"
+const androidOld = "${{ needs.android-build.outputs.old }}"
+const androidNew = "${{ needs.android-build.outputs.new }}"
+const allPackages = targets.map(([producer, target]) => "${{ needs." + producer + ".outputs." + target + " }}").join(",")
 
 for (const [name, expected] of [
-  ["linux", [packageId]], ["sign", [allPackages]], ["remote", [packageId, desktop]],
+  ["linux", [linuxPackageId]], ["android", [androidOld, androidNew]], ["sign", [allPackages]], ["remote", [remotePackageId, desktop]],
   ["phone-android", ["${{ needs.android.outputs.artifact }}"]], ["signed-android", [apk, bootstrap]],
   ["draft", [desktop, apk]], ["testflight", [ipa]],
 ] as const) {

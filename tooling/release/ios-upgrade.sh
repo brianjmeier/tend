@@ -9,6 +9,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 # bundle number inputs as the distribution build, before Xcode generates the project.
 build_sim() (
   umask "$build_mask"
+  if [[ "$1" != "$PWD" ]]; then
+    mkdir -p "$PWD/.cache/cargo" "$1/.cache"
+    if [[ ! -e "$1/.cache/cargo" && ! -L "$1/.cache/cargo" ]]; then
+      ln -s "$PWD/.cache/cargo" "$1/.cache/cargo"
+    fi
+  fi
   cd "$1"
   config=native/shell/tauri.ios.conf.json
   saved=$(mktemp)
