@@ -1,5 +1,6 @@
 import type { Arrived, Files, Serve, Served } from "../../../packages/world/src/index"
 import { realLoopback } from "../../../packages/world/src/real-socket"
+import { MANIFEST_NAME } from "./index"
 
 const SERVED_NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/
 
@@ -22,7 +23,9 @@ export const updatesServed = (files: Files, folder: string): Serve => async (arr
   const name = servedName(arrived.path)
   if (name === null || (arrived.method !== "GET" && arrived.method !== "HEAD")) return notFound
   const path = `${folder}/${name}`
-  if ((await files.kind(path)).kind !== "file") return notFound
+  const { kind } = await files.kind(path)
+  if (name === MANIFEST_NAME && kind === "missing") return { kind: "whole", status: 204, headers: [], body: new Uint8Array() }
+  if (kind !== "file") return notFound
   const body = await files.read(path)
   return { kind: "whole", status: 200, headers: [["content-type", name.endsWith(".json") ? "application/json" : "application/octet-stream"]], body: arrived.method === "HEAD" ? new Uint8Array() : body }
 }

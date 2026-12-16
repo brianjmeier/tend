@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 
+import { newerVersion } from "../../../../packages/protocol/src/index"
 import type { UpdateSnapshot, UpdatesPort } from "./updates"
 
 const failureWords = (error: unknown): string => {
@@ -8,9 +9,10 @@ const failureWords = (error: unknown): string => {
   return "Tend could not complete the update request."
 }
 
-export type Followed = { readonly snapshot: UpdateSnapshot | null; readonly failure: string | null; readonly accept: (next: UpdateSnapshot) => void; readonly fail: (error: unknown) => void }
+export type Followed = { readonly snapshot: UpdateSnapshot | null; readonly failure: string | null; readonly reconnect: () => void; readonly accept: (next: UpdateSnapshot) => void; readonly fail: (error: unknown) => void }
 
 export const useUpdateSnapshot = (port: UpdatesPort): Followed => {
+  const [attempt, setAttempt] = useState(0)
   const [snapshot, setSnapshot] = useState<UpdateSnapshot | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const latest = useRef<UpdateSnapshot | null>(null)
@@ -18,7 +20,11 @@ export const useUpdateSnapshot = (port: UpdatesPort): Followed => {
   const accept = (next: UpdateSnapshot): void => {
     if (!alive.current || (latest.current !== null && next.revision <= latest.current.revision)) return
     latest.current = next
-    setSnapshot(next)
+    if (next.phase === "available" && !newerVersion(next.version, next.currentVersion)) {
+      setSnapshot({ ...next, phase: "idle", version: null, token: null, notes: null, message: null })
+    } else {
+      setSnapshot(next)
+    }
     setFailure(null)
   }
   const fail = (error: unknown): void => {
@@ -47,6 +53,10 @@ export const useUpdateSnapshot = (port: UpdatesPort): Followed => {
       alive.current = false
       if (dispose !== null) dispose()
     }
-  }, [port])
-  return { snapshot, failure, accept, fail }
+  }, [port, attempt])
+  const reconnect = () => {
+    setFailure(null)
+    setAttempt(value => value + 1)
+  }
+  return { snapshot, failure, accept, fail, reconnect }
 }

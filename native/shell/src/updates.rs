@@ -66,10 +66,38 @@ pub fn linux_window_build(application: &Path) -> Result<String, String> {
     build_document(application).map(|document| document.build)
 }
 
+fn github_releases(config: &tauri::Config) -> Option<String> {
+    let endpoints = config.plugins.0.get("updater")?.get("endpoints")?.as_array()?;
+    let [endpoint] = endpoints.as_slice() else { return None };
+    let repo = endpoint.as_str()?.strip_prefix("https://github.com/")?.strip_suffix("/releases/latest/download/latest.json")?;
+    let (owner, name) = repo.split_once('/')?;
+    let valid = |part: &str| !matches!(part, "" | "." | "..") && part.bytes().all(|c| c.is_ascii_alphanumeric() || b"-._".contains(&c));
+    (valid(owner) && valid(name)).then(|| format!("https://api.github.com/repos/{repo}/releases?per_page=1"))
+}
+
+async fn check_channel(updater: &tauri_plugin_updater::Updater, releases: Option<&str>) -> tauri_plugin_updater::Result<Option<Update>> {
+    // The plugin collapses all unsuccessful HTTP statuses into ReleaseNotFound.
+    match (updater.check().await, releases) {
+        (Err(tauri_plugin_updater::Error::ReleaseNotFound), Some(url)) if confirmed_empty(url).await => Ok(None),
+        (result, _) => result,
+    }
+}
+
+async fn confirmed_empty(url: &str) -> bool {
+    let Ok(client) = reqwest::Client::builder()
+        .user_agent("Tend updater")
+        .timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .build() else { return false };
+    let Ok(response) = client.get(url).send().await else { return false };
+    response.status() == reqwest::StatusCode::OK
+        && response.json::<Vec<serde::de::IgnoredAny>>().await.is_ok_and(|list| list.is_empty())
+}
+
 fn words(error: tauri_plugin_updater::Error) -> String {
     match error {
         tauri_plugin_updater::Error::ReleaseNotFound => {
-            "The update channel did not answer with a release. Try again later.".into()
+            "Tend couldn’t read the update manifest. Try checking again later.".into()
         }
         tauri_plugin_updater::Error::Network(detail) => format!("The update channel could not be reached: {detail}"),
         tauri_plugin_updater::Error::Reqwest(detail) => format!("The update channel could not be reached: {detail}"),
@@ -115,7 +143,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
                 .executable_path(executable)
                 .build()
                 .map_err(words)?;
-            match updater.check().await {
+            match check_channel(&updater, github_releases(app.config()).as_deref()).await {
                 Ok(Some(update)) => {
                     let build = update
                         .body
@@ -527,6 +555,74 @@ mod tests {
         assert!(failed.message.as_deref().unwrap().contains("signature"), "{failed:?}");
         assert!(!world.layout.data.join("installs").exists());
         assert_eq!(std::fs::read_to_string(&world.layout.executable).unwrap(), "running window");
+    }
+
+    #[test]
+    fn only_a_single_github_release_feed_has_a_public_release_list() {
+        let list = |endpoints| github_releases(&config(serde_json::json!({ "endpoints": endpoints })));
+        let feed = "https://github.com/example/tend/releases/latest/download/latest.json";
+        assert_eq!(list(vec![feed]).as_deref(), Some("https://api.github.com/repos/example/tend/releases?per_page=1"));
+        assert_eq!(list(vec![feed, feed]), None);
+        assert_eq!(list(vec!["http://127.0.0.1:5197/latest.json"]), None);
+        assert_eq!(list(vec!["https://example.com/owner/repo/releases/latest/download/latest.json"]), None);
+        assert_eq!(list(vec!["https://github.com/example/tend/releases/latest/download/other.json"]), None);
+    }
+
+    #[tokio::test]
+    async fn a_missing_manifest_is_only_empty_if_the_public_release_list_is_empty() {
+        for (status, body, empty) in [
+            ("200 OK", "[\n]", true),
+            ("200 OK", r#"[{"tag_name":"v1"}]"#, false),
+            ("200 OK", "invalid", false),
+            ("403 Forbidden", "[]", false),
+            ("404 Not Found", "[]", false),
+            ("500 Server Error", "[]", false),
+        ] {
+            let channel = response("404 Not Found", "");
+            let releases = response(status, body);
+            let app = app(&channel, "RWT", "1.0.0");
+            let updater = app.updater().unwrap();
+            let checked = check_channel(&updater, Some(&releases.base)).await;
+            if empty {
+                assert!(matches!(checked, Ok(None)));
+            } else {
+                assert!(matches!(checked, Err(tauri_plugin_updater::Error::ReleaseNotFound)), "{status}: {body}");
+            }
+        }
+    }
+
+    fn response(status: &str, body: &str) -> Channel {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let reply = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}");
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            use std::io::BufRead;
+            let mut request = std::io::BufReader::new(&stream);
+            let mut line = String::new();
+            while request.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+                line.clear();
+            }
+            stream.write_all(reply.as_bytes()).unwrap();
+        });
+        Channel { base, requests: Arc::new(AtomicUsize::new(0)), closed_early: Arc::new(AtomicUsize::new(0)) }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_empty_channel_finishes_the_check_but_http_errors_still_allow_retry() {
+        let (key, _) = signed(b"unused");
+        for (status, expected) in [("204 No Content", Phase::Idle), ("503 Unavailable", Phase::Failed), ("404 Not Found", Phase::Failed)] {
+            let channel = response(status, "");
+            let app = app(&channel, &key, "1.0.0");
+            let world = World::new();
+            let owner = owner_of(&app, &world);
+            owner.discover(Asked::Person).await.unwrap();
+            let result = settle(&owner, &[Phase::Idle, Phase::Failed, Phase::Available]).await;
+            assert_eq!((result.phase, result.version, result.token), (expected, None, None));
+            if expected == Phase::Idle {
+                assert_eq!(result.message.as_deref(), Some("No newer version is available."));
+            }
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

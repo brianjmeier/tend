@@ -1,3 +1,4 @@
+import { newerVersion } from "../../../../packages/protocol/src/index"
 import { needsSdkReview } from "../../../../packages/protocol/src/toolkit-help"
 import { hereMachineOf } from "../../../../packages/view/src/machines"
 import { useLive } from "../descriptions/live"
@@ -165,19 +166,20 @@ function UpdateControl({ snapshot, actions, sidebar }: { readonly snapshot: Upda
   )
 }
 
-function SidebarUpdate({ port, current }: { readonly port: UpdatesPort; readonly current: ReturnType<typeof useUpdateSnapshot> }) {
+type SidebarRelease = UpdateSnapshot & { readonly version: string }
+
+const hasSidebarRelease = (snapshot: UpdateSnapshot | null): snapshot is SidebarRelease =>
+  snapshot?.version != null && newerVersion(snapshot.version, snapshot.currentVersion) &&
+  snapshot.phase !== "idle" && snapshot.phase !== "unavailable"
+
+function SidebarUpdate({ snapshot, actions, failure }: { readonly snapshot: SidebarRelease; readonly actions: Actions; readonly failure: string | null }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const { snapshot, failure, accept, fail } = current
-  const line = snapshot && updateLineOf(snapshot)
-  const active = snapshot && currentStep(snapshot.phase) !== null
-  const problem = failure !== null || (snapshot?.message != null && (snapshot.phase === "downloaded" || snapshot.phase === "staged")) || snapshot?.phase === "failed" || snapshot?.phase === "ready" || snapshot?.phase === "incomplete"
-  const progress = snapshot && progressOf(snapshot)
-  const state = snapshot && updateStatusOf(snapshot)
-  const title = snapshot?.version ? `Tend ${releaseName(snapshot.version)}` : snapshot ? versionWordsOf(snapshot) : "Tend updates"
-  const label = problem ? "Update needs attention" : active ? state?.words : null
+  const line = updateLineOf(snapshot)
+  const problem = failure !== null || (snapshot.message !== null && (snapshot.phase === "downloaded" || snapshot.phase === "staged")) || snapshot.phase === "failed" || snapshot.phase === "ready" || snapshot.phase === "incomplete"
+  const label = problem ? "Update needs attention" : updateStatusOf(snapshot).words
   const dismiss = () => {
     setOpen(false)
     trigger.current?.focus()
@@ -198,25 +200,21 @@ function SidebarUpdate({ port, current }: { readonly port: UpdatesPort; readonly
   }, [open])
 
   let detail: string | null = null
-  if (snapshot) {
-    if (snapshot.phase === "idle") detail = snapshot.message
-    else if (snapshot.phase === "unavailable") detail = snapshot.message ?? "Updates are unavailable for this build."
-    else if (snapshot.phase === "checking") detail = progress
-    else if (snapshot.phase === "waiting" && snapshot.waiting === null) detail = "Checking for active work…"
-    else if (snapshot.phase === "downloaded") detail = snapshot.message
-    else if (snapshot.phase === "staged") detail = [snapshot.staged.untested ? "Untested build" : "", snapshot.message].filter(Boolean).join(". ")
-    else if (line?.kind === "news" && (snapshot.phase === "waiting" || problem)) detail = line.words
-  }
+  if (snapshot.phase === "checking") detail = progressOf(snapshot)
+  else if (snapshot.phase === "waiting" && snapshot.waiting === null) detail = "Checking for active work…"
+  else if (snapshot.phase === "downloaded") detail = snapshot.message
+  else if (snapshot.phase === "staged") detail = [snapshot.staged.untested ? "Untested build" : "", snapshot.message].filter(Boolean).join(". ")
+  else if (line.kind === "news" && (snapshot.phase === "waiting" || problem)) detail = line.words
 
   return (
     <>
-      <Tip text={label ? `Updates · ${label}` : "Updates"} keys={null}>
-        <button ref={trigger} data-update-trigger="" type="button" aria-label="Updates" aria-description={label ?? undefined} aria-haspopup="dialog" aria-expanded={open}
+      <Tip text={`Updates · ${label}`} keys={null}>
+        <button ref={trigger} data-update-trigger="" type="button" aria-label="Updates" aria-description={label} aria-haspopup="dialog" aria-expanded={open}
           aria-controls={open ? id : undefined} data-popup-open={open ? "" : undefined}
           className={cx(glyphPressClass("cell"), "relative")} onClick={() => setOpen(value => !value)}>
           <span className="relative inline-flex">
             <Icon name="download" size={NAV_GLYPH} />
-            {label && <span data-update-dot="" className={cx("absolute -right-1 -top-1 size-2 rounded-full ring-2 ring-chrome", problem ? "bg-red" : "bg-accent")} />}
+            <span data-update-dot="" className={cx("absolute -right-1 -top-1 size-2 rounded-full ring-2 ring-chrome", problem ? "bg-red" : "bg-accent")} />
           </span>
         </button>
       </Tip>
@@ -233,17 +231,15 @@ function SidebarUpdate({ port, current }: { readonly port: UpdatesPort; readonly
           <div className="mb-2 flex items-center gap-2">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-wash text-accent-text"><Icon name="sprout" size={16} /></span>
             <div className="min-w-0 flex-1 break-words">
-              <div className="text-ui font-semibold">{title}</div>
-              {snapshot?.version && active && <div className="text-meta text-muted">Running {releaseName(snapshot.currentVersion)}</div>}
+              <div className="text-ui font-semibold">Tend {releaseName(snapshot.version)}</div>
+              <div className="text-meta text-muted">Running {releaseName(snapshot.currentVersion)}</div>
             </div>
             <button type="button" className={glyphPressClass("quiet")} aria-label="Close updates" onClick={dismiss}><Icon name="x" size={15} /></button>
           </div>
           <div role="status" aria-label="Update" className="flex min-w-0 flex-col gap-2 text-meta [overflow-wrap:anywhere]">
             {detail && <span className={problem ? "text-red" : "text-muted"}>{detail}</span>}
-            {!snapshot && !failure && <span className="text-muted">Checking for updates…</span>}
             {failure && <span role="alert" className="text-red">{failure}</span>}
-            {snapshot && <UpdateControl snapshot={snapshot} actions={{ port, accept, fail }} sidebar />}
-            {!snapshot && failure && <UpdateActions actions={{ port, accept, fail }} press={{ act: "retry", label: "Retry", icon: "retry" }} cancel={false} sidebar />}
+            <UpdateControl snapshot={snapshot} actions={actions} sidebar />
           </div>
         </div>
       )}
@@ -253,7 +249,11 @@ function SidebarUpdate({ port, current }: { readonly port: UpdatesPort; readonly
 
 export function UpdateSlot({ port, daemon }: { readonly port: UpdatesPort; readonly daemon: DaemonStanding }) {
   const current = useUpdateSnapshot(port)
-  if (daemon === "up") return <SidebarUpdate port={port} current={current} />
+  if (daemon === "up") {
+    const { snapshot, failure, accept, fail } = current
+    if (!hasSidebarRelease(snapshot)) return null
+    return <SidebarUpdate snapshot={snapshot} actions={{ port, accept, fail }} failure={failure} />
+  }
   const kept = current.snapshot && keptLineOf(current.snapshot)
   if (kept === null && current.failure === null) return null
   return <div role="status" aria-label="Update" data-update-slot="" className="px-4 text-meta text-muted">{kept?.words}{current.failure && <span role="alert">{current.failure}</span>}</div>
@@ -270,17 +270,20 @@ function SdkHelp() {
 }
 
 export function UpdateSettings({ port, machines }: { readonly port: UpdatesPort; readonly machines: string | null }) {
-  const { snapshot, failure, accept, fail } = useUpdateSnapshot(port)
+  const { snapshot, failure, accept, fail, reconnect } = useUpdateSnapshot(port)
   const line = snapshot === null ? null : updateLineOf(snapshot)
   const kept = snapshot === null ? null : keptLineOf(snapshot)
   const progress = snapshot === null ? null : progressOf(snapshot)
+  const detail = snapshot?.phase === "unavailable" ? snapshot.message ?? "Updates are unavailable for this build."
+    : snapshot?.phase === "idle" ? snapshot.message : newsOf(line)
   return (
     <section aria-label="Updates" className="text-ui text-ink">
       <div data-update-row="" className={cx(ROW, "flex-wrap")}>
-        <RowLabel label={snapshot === null ? "…" : versionWordsOf(snapshot)} sub={subLine([newsOf(line), progress, machines])} />
+        <RowLabel label={snapshot === null ? "…" : versionWordsOf(snapshot)} sub={subLine([detail, progress, machines])} />
         {snapshot === null ? null : <Status tone={updateStatusOf(snapshot).tone} words={updateStatusOf(snapshot).words} />}
         {snapshot?.phase === "failed" && needsSdkReview(snapshot.message) ? <SdkHelp /> : null}
         {snapshot && <UpdateControl snapshot={snapshot} actions={{ port, accept, fail }} sidebar={false} />}
+        {!snapshot && failure && <button type="button" className={pressClass("primary")} onClick={reconnect}><Icon name="retry" size={14} />Retry</button>}
       </div>
       {kept === null || snapshot === null || snapshot.kept === null ? null : (
         <div data-update-kept="" className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2 row-inset">
