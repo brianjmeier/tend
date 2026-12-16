@@ -32,12 +32,26 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 
 const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
 
+const comesUp = (g: ReturnType<typeof withRemote>["g"], processes: ReturnType<typeof withRemote>["processes"], port: number, pid: number): void => {
+  processes.scriptArgs("tunnel", [String(port)], ends(0, `Tunnel :${port} up (PID ${pid})
+`, ""))
+  g.world.http.respond("GET", `http://localhost:${port}/`, { kind: "response", status: 200, headers: [], body: new Uint8Array() })
+}
+
+const waitedOut = async (g: ReturnType<typeof withRemote>["g"], asked: Promise<Answer>): Promise<Answer> => {
+  for (const _ of Array.from({ length: 20 })) {
+    await Bun.sleep(0)
+    g.clock.advance(1_000)
+  }
+  return asked
+}
+
 const tunnelsOf = (answer: Answer): Json => (answer.kind === "done" ? answer.done.tunnels ?? null : null)
 
 describe("tunnels.tunnel", () => {
   test("a tunnel that comes up answers its local address, handing the script the port, host and user", async () => {
-    const { builder, processes } = withRemote()
-    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    const { g, builder, processes } = withRemote()
+    comesUp(g, processes, 3000, 4242)
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""))
     expect(await builder.call("tunnels.tunnel", { port: 3000 })).toEqual(done("url", "http://localhost:3000"))
     const ran = processes.ran()
@@ -50,7 +64,7 @@ describe("tunnels.tunnel", () => {
     g.world.env.set("PATH", "/home/someone/.local/bin:/usr/bin")
     g.world.env.set("HOME", "/home/someone")
     g.world.env.set("UNRELATED", "kept back")
-    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    comesUp(g, processes, 3000, 4242)
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""))
     await builder.call("tunnels.tunnel", { port: 3000 })
     expect(processes.ran()[0]?.env).toEqual([["PATH", "/home/someone/.local/bin:/usr/bin"], ["HOME", "/home/someone"], ["WORK_HOST", "work.example"], ["WORK_USER", "builder"]])
@@ -76,6 +90,40 @@ describe("tunnels.tunnel", () => {
     }
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 5678\n", ""))
     expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([{ port: 3000, pid: 5678, url: "http://localhost:3000", by: null }])
+  })
+
+  test("a tunnel whose process is up but whose local address never answers is refused, stopped, and not kept as opened", async () => {
+    const { g, builder, processes } = withRemote()
+    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""))
+    processes.scriptArgs("tunnel", ["stop"], ends(0, "", ""))
+    const answer = await waitedOut(g, builder.call("tunnels.tunnel", { port: 3000 }))
+    expect(kindOf(answer)).toBe("unreachable")
+    expect(why(answer)).toContain("http://localhost:3000")
+    expect(processes.ran().map((one) => one.args)).toEqual([["3000"], ["ls"], ["stop", "3000"]])
+    expect(g.world.http.sent().length).toBeGreaterThan(1)
+  })
+
+  test("a tunnel that answers only after a few tries, with any status, answers its local address", async () => {
+    const { g, builder, processes } = withRemote()
+    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""))
+    g.world.http.respond("GET", "http://localhost:3000/", { kind: "unreachable", why: "ECONNREFUSED" })
+    g.world.http.respond("GET", "http://localhost:3000/", { kind: "response", status: 404, headers: [], body: new Uint8Array() })
+    expect(await waitedOut(g, builder.call("tunnels.tunnel", { port: 3000 }))).toEqual(done("url", "http://localhost:3000"))
+    expect(g.world.http.sent()).toHaveLength(2)
+  })
+
+  test("a local address that takes the connection but never answers is refused at the deadline, not left hanging", async () => {
+    const { g, builder, processes } = withRemote()
+    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""))
+    processes.scriptArgs("tunnel", ["stop"], ends(0, "", ""))
+    g.world.http.respondNever("GET", "http://localhost:3000/")
+    const answer = await waitedOut(g, builder.call("tunnels.tunnel", { port: 3000 }))
+    expect(kindOf(answer)).toBe("unreachable")
+    expect(why(answer)).toContain("did not answer in time")
+    expect(g.world.http.sent()).toHaveLength(1)
   })
 
   test("a tunnel script that is not there is refused with the reason it did not start", async () => {
@@ -108,8 +156,8 @@ describe("tunnels.tunnel", () => {
   })
 
   test("an agent's tunnel runs the script at once and leaves no file for a later drain", async () => {
-    const { builder, processes } = withRemote()
-    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    const { g, builder, processes } = withRemote()
+    comesUp(g, processes, 3000, 4242)
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""))
     expect(kindOf(await builder.call("tunnels.tunnel", { port: 3000 }))).toBe("done")
     expect(processes.ran().map((one) => one.program)).toEqual(["tunnel", "tunnel"])
@@ -148,8 +196,8 @@ describe("tunnels.list", () => {
   })
 
   test("names the Tendy that opened each tunnel until it is closed", async () => {
-    const { builder, processes } = withRemote()
-    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    const { g, builder, processes } = withRemote()
+    comesUp(g, processes, 3000, 4242)
     processes.scriptArgs("tunnel", ["stop"], ends(0, "", ""))
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n:4000 PID 4343\n", ""))
     const opener = builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : null
@@ -191,7 +239,7 @@ describe("where a tunnel opens", () => {
     const { g, builder, processes, opener } = onDevbox()
     const root = g.roster.roster().entries.find((one) => one.id === g.home)!
     g.roster.put({ ...root, machine: DEVBOX as never })
-    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
+    comesUp(g, processes, 3000, 4242)
     processes.scriptArgs("tunnel", ["stop"], ends(0, "", ""))
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n", ""))
     expect(await builder.call("tunnels.tunnel", { port: 3000 })).toEqual(done("url", "http://localhost:3000"))
@@ -214,8 +262,8 @@ describe("where a tunnel opens", () => {
 
   test("the opener kept is the one the inner tool is handed: the person's own open keeps none, and a Tendy's open keeps that Tendy", async () => {
     const { g, processes } = withRemote()
-    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
-    processes.scriptArgs("tunnel", ["4000"], ends(0, "Tunnel :4000 up (PID 4343)\n", ""))
+    comesUp(g, processes, 3000, 4242)
+    comesUp(g, processes, 4000, 4343)
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 4242\n:4000 PID 4343\n", ""))
     const person = g.press(g.home)
     await person.call("tunnels.openHere", { port: 3000, by: "t-handed" })
@@ -239,9 +287,9 @@ describe("when the Tendy that opened a tunnel ends", () => {
     const { g, builder, processes } = withRemote()
     const other = g.wear("builder")
     const opener = builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : null
-    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 1)\n", ""))
-    processes.scriptArgs("tunnel", ["4000"], ends(0, "Tunnel :4000 up (PID 2)\n", ""))
-    processes.scriptArgs("tunnel", ["5000"], ends(0, "Tunnel :5000 up (PID 3)\n", ""))
+    comesUp(g, processes, 3000, 1)
+    comesUp(g, processes, 4000, 2)
+    comesUp(g, processes, 5000, 3)
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 1\n:4000 PID 2\n:5000 PID 3\n", ""))
     processes.scriptArgs("tunnel", ["stop"], ends(0, "", ""))
     await builder.call("tunnels.tunnel", { port: 3000 })
@@ -257,7 +305,7 @@ describe("when the Tendy that opened a tunnel ends", () => {
     const { g, builder, processes } = withRemote()
     if (builder.caller.who.kind !== "tendy") throw new Error("expected a builder")
     const person = g.press(g.home)
-    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 7)\n", ""))
+    comesUp(g, processes, 3000, 7)
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 7\n", ""))
     await builder.call("tunnels.tunnel", { port: 3000 })
     const before = processes.ran().length
@@ -270,7 +318,7 @@ describe("when the Tendy that opened a tunnel ends", () => {
   test("a different process on the same port is neither claimed nor closed by the old opener", async () => {
     const { g, builder, processes } = withRemote()
     if (builder.caller.who.kind !== "tendy") throw new Error("expected a builder")
-    processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 1)\n", ""))
+    comesUp(g, processes, 3000, 1)
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 1\n", ""))
     await builder.call("tunnels.tunnel", { port: 3000 })
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 2\n", ""))
@@ -297,7 +345,7 @@ describe("when the Tendy that opened a tunnel ends", () => {
 
 describe("its words", () => {
   test("tunnel says when to open one and which address to give, and no tool names a brand of computer", () => {
-    expect(tunnels.tools.tunnel.says).toBe("When the person should open a server you run on the remote machine, forward its port: it answers the http://localhost:<port> that works on the person's computer. Give them that address, never the machine's own.")
+    expect(tunnels.tools.tunnel.says).toBe("When the person should open a server you run on the remote machine, forward its port: it answers the http://localhost:<port> that works on the person's computer once that address answers there. Give them that address, never the machine's own. Call it again before you hand the address out later: it checks the tunnel still answers.")
     expect(Object.values(tunnels.tools).filter((tool) => tool.says.includes("Mac"))).toEqual([])
   })
 })

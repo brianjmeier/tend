@@ -30,7 +30,7 @@ import { dataReader, errorFrame, type Line } from "../../../../packages/client/s
 import { dataContract } from "../../../../packages/view/src/contract"
 import { homeKnownOf } from "../../../../packages/view/src/set-up"
 import { FAKE_START, fakeLines, manualClock, resting, type ManualClock, type Resting } from "../../../../packages/world/src/fake"
-import { parseBranch, parseCommitId, type Branch, type BuiltFrom, type Command, type MachineId, type Clock, type Output, type Sockets, type World } from "../../../../packages/world/src/index"
+import { parseBranch, parseCommitId, type Branch, type BuiltFrom, type Command, type HttpAnswer, type HttpRequest, type MachineId, type Clock, type Output, type Sockets, type World } from "../../../../packages/world/src/index"
 import { installedTendFolders, installForHome, installUnder, type Install, type System } from "../../../../packages/world/src/install"
 import { realWorld } from "../../../../packages/world/src/real"
 import { callOf, compose, GATE_SAFETY, refusedUnder, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "../compose"
@@ -779,7 +779,12 @@ export const tunnelStandIn = (world: World, under: string): World => {
     up.set(first ?? "", up.size + 7)
     return said(`Tunnel :${first} up (PID ${up.get(first ?? "")})\n`)
   }
-  return { ...world, processes: { ...world.processes, run } }
+  const send = async (request: HttpRequest, signal: AbortSignal | null): Promise<HttpAnswer> => {
+    const opened = /^http:\/\/localhost:(\d+)\//.exec(request.url)
+    if (opened === null) return world.http.send(request, signal)
+    return up.has(opened[1] ?? "") ? { kind: "response", status: 200, headers: [], body: new Uint8Array() } : { kind: "unreachable", why: `no stand-in tunnel on :${opened[1]}` }
+  }
+  return { ...world, processes: { ...world.processes, run }, http: { send } }
 }
 export const shaping: { world: (world: World, machine: ThisMachine) => World; secrets: (machine: ThisMachine) => SecretStore } = { world: (world) => world, secrets: () => fakeSecretStore() }
 export const composedWith = async (code: string, build: (under: string) => Build, repoOf: RepoOf, machine: ThisMachine, under: string, reports: string[], clock: Resting) => {

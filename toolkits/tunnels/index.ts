@@ -1,4 +1,4 @@
-import { defineToolkit, done, handedOn, isRecord, placeWordsOf, refused, refusesNothing, succeeded, text, type Answer, type Ending, type Json, type Output, type Tend } from "tend"
+import { defineToolkit, done, handedOn, isRecord, placeWordsOf, refused, refusesNothing, sleep, succeeded, text, thrownWords, type Answer, type Ending, type Json, type Output, type Tend } from "tend"
 
 const PERSON_MACHINE = "local"
 const SCRIPT = "tunnels.script"
@@ -11,6 +11,8 @@ const LIST_HERE = "tunnels.listHere"
 const NOBODY = ""
 const LOWEST = 1024
 const HIGHEST = 65535
+const PROBE_EVERY_MS = 500
+const ANSWER_WITHIN_MS = 15_000
 
 type Tunnel = { readonly port: number; readonly pid: number }
 
@@ -75,6 +77,25 @@ const tunnelsIn = (stdout: string): Tunnel[] =>
     })
     .sort((left, right) => left.port - right.port)
 
+const lastSilence = async (tend: Tend, port: number): Promise<string | null> => {
+  const probe = { method: "GET", url: `${urlOf(port)}/`, socket: null, headers: [], body: new Uint8Array(), redirects: "answer" } as const
+  const late = new AbortController()
+  const timer = tend.world.clock.setTimeout(() => late.abort(new Error("it did not answer in time")), ANSWER_WITHIN_MS)
+  const within = AbortSignal.any([tend.signal, late.signal])
+  let why = "it was never asked"
+  try {
+    while (!within.aborted) {
+      const sent = await tend.world.http.send(probe, within).catch((error: unknown) => ({ kind: "unreachable", why: thrownWords(error) }) as const)
+      if (sent.kind !== "unreachable") return null
+      why = sent.why
+      await sleep(tend.world.clock, PROBE_EVERY_MS, within).catch(() => undefined)
+    }
+    return why
+  } finally {
+    tend.world.clock.clearTimeout(timer)
+  }
+}
+
 const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
   const ran = await runScript(tend, [String(port)])
   if (ran.kind === "refused") return ran.answer
@@ -85,6 +106,12 @@ const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
   if (!succeeded(listed.value)) return refused("unreachable", `tunnel ls failed: ${said(listed.value)}`)
   const found = tunnelsIn(new TextDecoder().decode(listed.value.stdout))
   if (!found.some((one) => one.port === port && one.pid === Number(pid[1]))) return refused("unreachable", `The tunnel on :${port} did not stay up.`)
+  const silent = await lastSilence(tend, port)
+  if (silent !== null) {
+    const stopped = await close(tend, port)
+    const left = stopped.kind === "done" ? "it was stopped" : `it could not be stopped: ${refusalWords(stopped)}`
+    return refused("unreachable", `The tunnel on :${port} started, but nothing answered on ${urlOf(port)} within ${ANSWER_WITHIN_MS / 1000} s (${silent}), so ${left}. Check the server runs on the remote machine and that ${USER} is your user there.`)
+  }
   return keepOpener(tend, port, Number(pid[1]), by)
 }
 
@@ -180,7 +207,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     tunnel: {
-      says: "When the person should open a server you run on the remote machine, forward its port: it answers the http://localhost:<port> that works on the person's computer. Give them that address, never the machine's own.",
+      says: "When the person should open a server you run on the remote machine, forward its port: it answers the http://localhost:<port> that works on the person's computer once that address answers there. Give them that address, never the machine's own. Call it again before you hand the address out later: it checks the tunnel still answers.",
       input: portInput,
       onlyReads: false,
       call: async (tend, input) => portRefusal(input.port) ?? onComputer(tend, OPEN_HERE, { port: input.port, by: openerOf(tend) }),
