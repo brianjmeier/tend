@@ -7,11 +7,12 @@ its questions. It runs your agents on Claude Code, Pi or OpenCode.
 
 [Website](https://tend.brianmeier.dev) · [Docs](https://tend.brianmeier.dev/docs/) · [Interactive demo](https://tend.brianmeier.dev/scenes/index.html#decide)
 
-This is alpha source for Apple silicon Macs and Linux.
+Tend runs on Apple silicon Macs and Linux. It is in alpha, so expect rough
+edges and changes between builds. Adopt it at your own risk.
 
 ## Install
 
-Signed builds aren’t available yet, so build Tend from source. You need
+There are no downloads yet, so build Tend from source. You need
 the Bun version in [mise.toml](mise.toml) and Claude Code, Pi or OpenCode.
 
 ```sh
