@@ -163,6 +163,20 @@
     background-color: color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base));
     box-shadow: 0 0 0 2px color-mix(in srgb, currentColor var(--leaf-halo), var(--leaf-halo-base));
   }
+  :root:is([data-phone], [data-tablet]) &[data-look="waits"] {
+    outline: 1px solid currentColor;
+    outline-offset: 2px;
+  }
+  :root:is([data-phone], [data-tablet]) &[data-look="working"]::after {
+    content: "";
+    position: absolute;
+    right: -2px;
+    bottom: -1px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background-color: currentColor;
+  }
   &[data-palette="role-6"] {
     --rest: var(--leaf-rest-role-6);
   }
