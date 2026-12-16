@@ -222,6 +222,26 @@ test("a head whose name is its first line still rises all the way to stand its n
   expect(head.style.getPropertyValue("--head-lift")).toBe("14px")
 })
 
+test("typing on the page leaves the lifted head where it stands, though the browser rounds what it measures to whole pixels", async () => {
+  const scroll = fakeScroll()
+  const liftOf = (element: Element): number => parseFloat(element.closest<HTMLElement>("[data-garden-strip], [data-page-header]")?.style.getPropertyValue("--head-lift") ?? "") || 0
+  scroll.boxOf = (element) => {
+    if (element.matches("[data-pane-steps]")) return { x: 14, y: 6, width: 58, height: 32 }
+    if (element.matches("h1, [data-page-title]")) return { x: 120, y: Math.round(28.5 - liftOf(element)), width: 200, height: 23 }
+    if (element.matches("[data-garden-strip], [data-page-header]")) return { x: 0, y: 26 - liftOf(element), width: 760, height: 28 }
+    return { x: 0, y: 0, width: 1180, height: 820 }
+  }
+  pageAt("panes", HOME_OPENING, fixture(), scroll, {})
+  await frameShown()
+  const head = await waitFor(() => document.querySelector<HTMLElement>("[data-beside-steps]")!)
+  const lifts: string[] = []
+  for (const _ of [1, 2, 3]) {
+    await act(async () => void head.appendChild(document.createElement("span")))
+    lifts.push(head.style.getPropertyValue("--head-lift"))
+  }
+  expect(lifts).toEqual(["19px", "19px", "19px"])
+})
+
 const stylesheet = await Bun.file(new URL("../design-system.css", import.meta.url)).text()
 
 const PANE_DOWN = 6
