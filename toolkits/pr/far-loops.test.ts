@@ -61,6 +61,28 @@ describe("a wait that closes a loop through another machine is refused like one 
     expect(refusal(unread)[1]).toStartWith("Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, because devbox did not answer")
   })
 
+  test("a wait kept on a linked machine whose setter has ended still closes the loop, and a silent linked machine with no Tendy leaves the wait unwritten", async () => {
+    const g = planted("t0ken")
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    const far = onDevbox(g)
+    doneOf(await blocked(g, far, 2, 1))
+    await g.leave(idOf(far), { kind: "person" })
+    g.link("laptop", { kind: "silent", reach: { kind: "trying" } })
+    const near = g.wear("fixer")
+    const closing = await blocked(g, near, 1, 2)
+    expect(refusal(closing)).toEqual(["refused", "Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, because laptop is not answering: Tend is still reaching it, so nothing was changed"])
+  })
+
+  test("with only answering machines linked, a wait whose setter has ended there is read and refuses the loop with its path", async () => {
+    const g = planted("t0ken")
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    const far = onDevbox(g)
+    doneOf(await blocked(g, far, 2, 1))
+    await g.leave(idOf(far), { kind: "person" })
+    const closing = await blocked(g, g.wear("fixer"), 1, 2)
+    expect(refusal(closing)).toEqual(["refused", "o/r#1 cannot wait for o/r#2: o/r#2 already waits for o/r#1, so that would close a loop"])
+  })
+
   test("a train arrow that would close a loop with a wait kept on the devbox is refused with the path, and a Tendy cannot call the machine read itself", async () => {
     const g = planted("t0ken")
     g.link(DEVBOX, { kind: "answers", held: [] })
