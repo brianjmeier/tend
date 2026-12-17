@@ -1,5 +1,5 @@
 import type { ReadingAt } from "../../world/src/index"
-import { at, decodeWith, dict, empty, flag, isRecord, json, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder, type Json, type Schemed } from "./decode"
+import { at, decodeWith, dict, eitherShape, empty, flag, isRecord, json, list, nullable, refined, shaped, shapedLike, struct, text, union, whole, words, type At, type Decoder, type Json, type Schemed, type Shaped } from "./decode"
 import { readingAt } from "./reading-at"
 import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
@@ -7,7 +7,7 @@ import { letter, mailAbout, pointed, type Letter, type MailAbout, type Pointed }
 import { letterFromCodec, type LetterFrom } from "./letter-from"
 import { pageToldRefusal } from "./page-contract"
 import { filter, boardFilter } from "./filters"
-import { cardPlace, decodeEdit, type CardPlace } from "./garden-board"
+import { boardEdit, cardPlace, type CardPlace } from "./garden-board"
 import type { BoardEdit } from "./garden-template"
 import { AskId, CheckId, Effort, LadderName, ModelId, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId, ToolkitId } from "./ids"
 import { gardenPress } from "./described"
@@ -56,7 +56,7 @@ export type Told = { readonly brief: string | null; readonly said: readonly Said
 
 const toldStruct = struct<Told>({ brief: nullable(text), said: list(typedWhenUnsaid(struct<Said>({ line: text, answered: nullable(text), at, how: howSaid }), () => true)), pressed: list(pressKept) })
 
-const toldWithNonePressed: Decoder<Told> = { decode: (value, where, refuse) => toldStruct.decode(isRecord(value) && !Object.hasOwn(value, "pressed") ? { ...value, pressed: [] } : value, where, refuse) }
+const toldWithNonePressed: Decoder<Told> = shapedLike(toldStruct, (value, where, refuse) => toldStruct.decode(isRecord(value) && !Object.hasOwn(value, "pressed") ? { ...value, pressed: [] } : value, where, refuse))
 
 export type Telling = { readonly kind: "told"; readonly told: Told } | { readonly kind: "refused"; readonly refusal: Refusal }
 export const telling = union<Telling>({
@@ -199,9 +199,7 @@ export type HomeStart = PlacedHome | LocalHome
 
 const placedHome = struct<PlacedHome>({ machine: text })
 const localHome = struct<LocalHome>({ machine: words(["local"]), program: text })
-export const homeStart: Decoder<HomeStart> = {
-  decode: (value, where, refuse) => (isRecord(value) && Object.hasOwn(value, "program") ? localHome : placedHome).decode(value, where, refuse),
-}
+export const homeStart: Decoder<HomeStart> = shaped(eitherShape([localHome, placedHome]), (value, where, refuse) => (isRecord(value) && Object.hasOwn(value, "program") ? localHome : placedHome).decode(value, where, refuse))
 
 export type HomeMove = { readonly machine: string }
 
@@ -238,7 +236,7 @@ export const moveAnswering = struct<MoveAnswering>({ tendy: TendyId, head: Tendy
 const ANSWER_MOVE_SAYS = `Agrees to or refuses a move asked of your garden. tendy is the id of the Tendy asked to move; head is your own id, the side you answer for; words is your reason: a refusal gives one, in one line of at most ${WHY_AT_MOST} characters, and the asker reads it.`
 
 export type Ordering = { readonly tendy: TendyId; readonly after: After }
-const after: Schemed<After> = { decode: (value, where, refuse) => (value === "first" ? "first" : TendyId.decode(value, where, refuse)), schema: { type: "string", description: "first, or the id of a Tendy in the same garden" } }
+const after: Schemed<After> & Shaped<After> = { shape: { either: [{ words: ["first"] }, TendyId.shape] }, decode: (value, where, refuse) => (value === "first" ? "first" : TendyId.decode(value, where, refuse)), schema: { type: "string", description: "first, or the id of a Tendy in the same garden" } }
 export const ordering = struct<Ordering>({ tendy: TendyId, after })
 
 const ORDER_SAYS = "Places a Tendy among the Tendies beside it in its garden: first, or right after the one named. tendy is its id, anywhere on the roster; after is first, or the id of a Tendy in the same garden. `garden.peers` gives the ids of the Tendies beside you and below you. Nobody is asked or told."
@@ -322,7 +320,6 @@ export const toolCall = struct<ToolCall>({ call: text, input: json })
 export type ToolRun = { readonly machine: string; readonly within: ToolkitId; readonly call: string; readonly input: Json }
 export const toolRun = struct<ToolRun>({ machine: text, within: ToolkitId, call: text, input: json })
 
-const boardEdit: Decoder<BoardEdit> = { decode: decodeEdit }
 
 export type Proposing = { readonly board: Subject; readonly edit: BoardEdit }
 export const proposing = struct<Proposing>({ board: subject, edit: boardEdit })

@@ -1,4 +1,4 @@
-import { flag, isRecord, json, list, nullable, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
+import { flag, isRecord, json, list, nullable, shapeNamed, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
 import { ComponentId, ONE_WORD, ProgramName, RoleId, SettingId, TendyId, ToolkitId } from "./ids"
 
 export type SelectOption = { readonly value: string; readonly words: string }
@@ -85,7 +85,7 @@ export const fieldControl = union<FieldControl>({
 
 const applies = struct<Applies>({ path: list(text), is: list(text) })
 
-const itemField: Decoder<ItemField> = struct<ItemField>({ path: list(text), label: text, control: fieldControl, when: nullable(applies) })
+const itemField: Decoder<ItemField> = shapeNamed("itemField", struct<ItemField>({ path: list(text), label: text, control: fieldControl, when: nullable(applies) }))
 
 const LIST = { titledBy: text, shows: list(list(text)), starts: json, fields: list(itemField) }
 
@@ -307,7 +307,7 @@ export type Setting = {
 
 export const settingFields = { id: SettingId, path: list(text), label: text, value: json, control }
 
-export const setting = struct<Setting>(settingFields)
+export const setting = shapeNamed("setting", struct<Setting>(settingFields))
 
 export const writeAt = (now: Json, path: readonly string[], value: Json): Json | null => {
   if (path.length === 0) return value
@@ -327,7 +327,7 @@ export const listItem = struct<ListItem>({ value: json, from })
 
 export type ListedSetting = { readonly setting: Setting; readonly heading: string; readonly chosen: boolean; readonly from: From; readonly above: From; readonly aboveValue: Json; readonly default: Json; readonly items: readonly ListItem[] | null; readonly critical: string | null }
 
-export const listedSetting = struct<ListedSetting>({ setting, heading: text, chosen: flag, from, above: from, aboveValue: json, default: json, items: nullable(list(listItem)), critical: nullable(text) })
+export const listedSetting = shapeNamed("listedSetting", struct<ListedSetting>({ setting, heading: text, chosen: flag, from, above: from, aboveValue: json, default: json, items: nullable(list(listItem)), critical: nullable(text) }))
 
 export type SettingChoice = { readonly tendy: TendyId; readonly id: SettingId; readonly path: readonly string[]; readonly value: Json }
 

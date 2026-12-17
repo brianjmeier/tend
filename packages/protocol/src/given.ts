@@ -1,4 +1,4 @@
-import { at, isRecord, list, nullable, refined, struct, text, union, whole, type At } from "./decode"
+import { at, isRecord, list, nullable, refined, shaped, struct, text, union, whole, type At } from "./decode"
 import { TendyId } from "./ids"
 
 export const GIVE_MOST_BYTES = 1024 * 1024 * 1024
@@ -35,7 +35,7 @@ export const givenListing = struct<GivenListing>({ revision: whole, files: list(
 
 export type GivenAfter = { readonly machine: string; readonly after: number; readonly waitMs: number }
 
-export const givenAfter = struct<GivenAfter>({ machine: text, after: { decode: (value, where, refuse) => (typeof value === "number" && Number.isSafeInteger(value) && value >= -1 ? value : refuse(`${where}: a revision, -1 or above`)) }, waitMs: whole })
+export const givenAfter = struct<GivenAfter>({ machine: text, after: shaped("revision or -1", (value, where, refuse) => (typeof value === "number" && Number.isSafeInteger(value) && value >= -1 ? value : refuse(`${where}: a revision, -1 or above`))), waitMs: whole })
 
 export type GivenRead = { readonly machine: string; readonly id: string; readonly offset: number; readonly length: number }
 

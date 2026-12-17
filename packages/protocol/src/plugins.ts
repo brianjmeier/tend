@@ -1,4 +1,4 @@
-import { decodeWith, expectNonEmptyString, flag, list, refined, struct, text, union, whole, words, type Decoded, type Decoder, type Variants } from "./decode"
+import { decodeWith, expectNonEmptyString, flag, list, refined, shaped, struct, text, union, whole, words, type Decoded, type Decoder, type Variants } from "./decode"
 import { RoleId, ToolkitId } from "./ids"
 import type { PressGlyph } from "./view"
 
@@ -20,7 +20,7 @@ export type PluginLine = { readonly name: string; readonly version: string; read
 
 export const pluginLine = struct<PluginLine>({ name: text, version: text, from: text, state: words<PlacedState>(["as-placed", "changed"]) })
 
-const said: Decoder<string> = { decode: expectNonEmptyString }
+const said: Decoder<string> = shaped("words", expectNonEmptyString)
 
 const COMMIT = /^([0-9a-f]{40}|[0-9a-f]{64})$/
 

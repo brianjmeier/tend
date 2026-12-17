@@ -1,4 +1,4 @@
-import { flag, type Decoder, isRecord, list, nullable, struct, text, union, type Json } from "./decode"
+import { eitherShape, flag, shaped, type Decoder, isRecord, list, nullable, struct, text, union, type Json } from "./decode"
 import type { ListControl } from "./settings"
 
 export const MCP_PROXY_REDIRECT_URL = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in"
@@ -53,9 +53,7 @@ const secretFields = { machine: text, server: text, secret: text }
 const namedSecret = struct<NamedSecret>(secretFields)
 const targetedSecret = struct<TargetedSecret>({ ...secretFields, expected: target })
 
-export const mcpProxyClientSecret: Decoder<McpProxyClientSecret> = {
-  decode: (value, where, refuse) => (isRecord(value) && Object.hasOwn(value, "expected") ? targetedSecret : namedSecret).decode(value, where, refuse),
-}
+export const mcpProxyClientSecret: Decoder<McpProxyClientSecret> = shaped(eitherShape([targetedSecret, namedSecret]), (value, where, refuse) => (isRecord(value) && Object.hasOwn(value, "expected") ? targetedSecret : namedSecret).decode(value, where, refuse))
 
 export const MCP_PROXY_RESULT = "mcpProxyResult"
 

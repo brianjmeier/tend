@@ -1,4 +1,4 @@
-import { refined, struct, text, union, type Decoder, type Json } from "./decode"
+import { refined, shapedLike, struct, text, union, type Decoder, type Json } from "./decode"
 import { Effort, LadderName, ModelId, ProgramName } from "./ids"
 import { shortModel } from "./model-names"
 import type { ModelOffer, PickedCredential } from "./picks"
@@ -83,14 +83,12 @@ const banPattern: Decoder<string> = refined(text, (value) => {
 export const modelBanCodec = <C>(credential: Decoder<C>): Decoder<ModelBan<C>> => {
   const scope = banScopeCodec(credential)
   const full = struct<ModelBan<C>>({ model: banPattern, on: scope })
-  return {
-    decode: (value, where, refuse) => {
-      if (typeof value === "object" && value !== null && !Array.isArray(value) && !("on" in value)) {
-        return full.decode({ ...(value as Record<string, unknown>), on: EVERYWHERE_BAN }, where, refuse)
-      }
-      return full.decode(value, where, refuse)
-    },
-  }
+  return shapedLike(full, (value, where, refuse) => {
+    if (typeof value === "object" && value !== null && !Array.isArray(value) && !("on" in value)) {
+      return full.decode({ ...(value as Record<string, unknown>), on: EVERYWHERE_BAN }, where, refuse)
+    }
+    return full.decode(value, where, refuse)
+  })
 }
 
 const sameCred = (a: PickedCredential, b: PickedCredential): boolean => a.kind === b.kind && (a.kind === "own" || (b.kind !== "own" && a.name === b.name))

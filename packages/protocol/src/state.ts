@@ -1,4 +1,4 @@
-import { at, isRecord, nullable, text, union, whole, type At, type Decoder } from "./decode"
+import { at, isRecord, nullable, shapedLike, text, union, whole, type At, type Decoder } from "./decode"
 import { AskId } from "./ids"
 import { until, type Until } from "./landing"
 
@@ -38,7 +38,7 @@ const quietNow = (state: unknown): unknown => {
   return state.kind === "working" && !Object.hasOwn(state, "silentFor") ? { ...state, silentFor: null } : state
 }
 
-export const workState: Decoder<WorkState> = { decode: (value, where, refuse) => workStateNow.decode(quietNow(value), where, refuse) }
+export const workState: Decoder<WorkState> = shapedLike(workStateNow, (value, where, refuse) => workStateNow.decode(quietNow(value), where, refuse))
 
 // Code that reads states from before a quiet turn read as working, an older phone, machine or listener, reads it stalled, as it did then.
 export const beforeQuiet = (state: unknown): unknown => {

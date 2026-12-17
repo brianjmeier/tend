@@ -1,0 +1,7699 @@
+{
+  "named": {
+    "answer": {
+      "union": {
+        "done": {
+          "done": "done"
+        },
+        "queued": {
+          "condition": {
+            "struct": {
+              "waitsFor": "text",
+              "on": {
+                "union": {
+                  "asks": {
+                    "asks": {
+                      "list": {
+                        "id": "AskId"
+                      }
+                    }
+                  },
+                  "role": {},
+                  "tendy": {},
+                  "delivery": {},
+                  "gate": {},
+                  "automations": {},
+                  "authored": {}
+                }
+              }
+            }
+          }
+        },
+        "refused": {
+          "refusal": {
+            "#": "refusal"
+          }
+        }
+      }
+    },
+    "commentAbout": {
+      "union": {
+        "board": {
+          "x": {
+            "refined": "real"
+          },
+          "y": {
+            "refined": "real"
+          },
+          "on": {
+            "union": {
+              "page": {},
+              "element": {
+                "selector": "text",
+                "quote": "text"
+              },
+              "spot": {
+                "x": {
+                  "refined": "real"
+                },
+                "y": {
+                  "refined": "real"
+                },
+                "words": "text",
+                "heading": "text"
+              }
+            }
+          }
+        },
+        "page": {
+          "page": {
+            "id": "PageId"
+          },
+          "on": {
+            "union": {
+              "page": {},
+              "element": {
+                "selector": "text",
+                "quote": "text"
+              },
+              "spot": {
+                "x": {
+                  "refined": "real"
+                },
+                "y": {
+                  "refined": "real"
+                },
+                "words": "text",
+                "heading": "text"
+              }
+            }
+          }
+        },
+        "region": {
+          "region": {
+            "id": "RegionId"
+          },
+          "on": {
+            "union": {
+              "page": {},
+              "element": {
+                "selector": "text",
+                "quote": "text"
+              },
+              "spot": {
+                "x": {
+                  "refined": "real"
+                },
+                "y": {
+                  "refined": "real"
+                },
+                "words": "text",
+                "heading": "text"
+              }
+            }
+          }
+        },
+        "part": {
+          "name": "text",
+          "on": {
+            "union": {
+              "page": {},
+              "element": {
+                "selector": "text",
+                "quote": "text"
+              },
+              "spot": {
+                "x": {
+                  "refined": "real"
+                },
+                "y": {
+                  "refined": "real"
+                },
+                "words": "text",
+                "heading": "text"
+              }
+            }
+          }
+        },
+        "ask": {
+          "ask": {
+            "id": "AskId"
+          },
+          "on": {
+            "union": {
+              "page": {},
+              "element": {
+                "selector": "text",
+                "quote": "text"
+              },
+              "spot": {
+                "x": {
+                  "refined": "real"
+                },
+                "y": {
+                  "refined": "real"
+                },
+                "words": "text",
+                "heading": "text"
+              }
+            }
+          }
+        }
+      }
+    },
+    "itemField": {
+      "struct": {
+        "path": {
+          "list": "text"
+        },
+        "label": "text",
+        "control": {
+          "union": {
+            "select": {
+              "options": {
+                "list": {
+                  "struct": {
+                    "value": "text",
+                    "words": "text"
+                  }
+                }
+              }
+            },
+            "toggle": {},
+            "text": {
+              "trims": "flag"
+            },
+            "json": {},
+            "folder": {},
+            "repository": {},
+            "count": {
+              "least": "whole",
+              "most": "whole"
+            },
+            "duration": {
+              "least": "whole"
+            },
+            "sshHost": {},
+            "machine": {},
+            "role": {
+              "none": {
+                "nullable": "text"
+              }
+            },
+            "toolkit": {},
+            "component": {},
+            "moment": {},
+            "programKind": {
+              "machine": {
+                "list": "text"
+              }
+            },
+            "programName": {
+              "program": {
+                "list": "text"
+              }
+            },
+            "executable": {
+              "machine": {
+                "list": "text"
+              },
+              "program": {
+                "list": "text"
+              }
+            },
+            "mcpTools": {
+              "server": {
+                "list": "text"
+              }
+            }
+          }
+        },
+        "when": {
+          "nullable": {
+            "struct": {
+              "path": {
+                "list": "text"
+              },
+              "is": {
+                "list": "text"
+              }
+            }
+          }
+        }
+      }
+    },
+    "listedSetting": {
+      "struct": {
+        "setting": {
+          "#": "setting"
+        },
+        "heading": "text",
+        "chosen": "flag",
+        "from": {
+          "union": {
+            "chosen": {
+              "at": {
+                "id": "TendyId"
+              }
+            },
+            "machine": {},
+            "default": {},
+            "unheard": {
+              "at": {
+                "id": "TendyId"
+              }
+            }
+          }
+        },
+        "above": {
+          "union": {
+            "chosen": {
+              "at": {
+                "id": "TendyId"
+              }
+            },
+            "machine": {},
+            "default": {},
+            "unheard": {
+              "at": {
+                "id": "TendyId"
+              }
+            }
+          }
+        },
+        "aboveValue": "json",
+        "default": "json",
+        "items": {
+          "nullable": {
+            "list": {
+              "struct": {
+                "value": "json",
+                "from": {
+                  "union": {
+                    "chosen": {
+                      "at": {
+                        "id": "TendyId"
+                      }
+                    },
+                    "machine": {},
+                    "default": {},
+                    "unheard": {
+                      "at": {
+                        "id": "TendyId"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "critical": {
+          "nullable": "text"
+        }
+      }
+    },
+    "refusal": {
+      "struct": {
+        "kind": {
+          "union": {
+            "unknown": {
+              "closest": {
+                "list": "text"
+              }
+            },
+            "unreachable": {},
+            "resting": {
+              "until": "text"
+            },
+            "gone": {},
+            "denied": {},
+            "invalid": {},
+            "machine": {
+              "fault": {
+                "struct": {
+                  "id": "text",
+                  "procedure": "text",
+                  "reason": {
+                    "union": {
+                      "signedOut": {},
+                      "unreachable": {},
+                      "refused": {
+                        "why": "text"
+                      },
+                      "deadline": {}
+                    }
+                  },
+                  "waited": "whole"
+                }
+              }
+            }
+          }
+        },
+        "why": "text"
+      }
+    },
+    "setting": {
+      "struct": {
+        "id": {
+          "id": "SettingId"
+        },
+        "path": {
+          "list": "text"
+        },
+        "label": "text",
+        "value": "json",
+        "control": {
+          "union": {
+            "select": {
+              "options": {
+                "list": {
+                  "struct": {
+                    "value": "text",
+                    "words": "text"
+                  }
+                }
+              }
+            },
+            "toggle": {},
+            "text": {
+              "trims": "flag"
+            },
+            "json": {},
+            "folder": {},
+            "repository": {},
+            "count": {
+              "least": "whole",
+              "most": "whole"
+            },
+            "duration": {
+              "least": "whole"
+            },
+            "sshHost": {},
+            "machine": {},
+            "role": {
+              "none": {
+                "nullable": "text"
+              }
+            },
+            "toolkit": {},
+            "component": {},
+            "moment": {},
+            "secret": {},
+            "list": {
+              "titledBy": "text",
+              "shows": {
+                "list": {
+                  "list": "text"
+                }
+              },
+              "starts": "json",
+              "fields": {
+                "list": {
+                  "#": "itemField"
+                }
+              }
+            },
+            "programs": {
+              "list": {
+                "union": {
+                  "list": {
+                    "titledBy": "text",
+                    "shows": {
+                      "list": {
+                        "list": "text"
+                      }
+                    },
+                    "starts": "json",
+                    "fields": {
+                      "list": {
+                        "#": "itemField"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "carried": {
+              "list": {
+                "union": {
+                  "list": {
+                    "titledBy": "text",
+                    "shows": {
+                      "list": {
+                        "list": "text"
+                      }
+                    },
+                    "starts": "json",
+                    "fields": {
+                      "list": {
+                        "#": "itemField"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "starts": {
+              "list": {
+                "union": {
+                  "list": {
+                    "titledBy": "text",
+                    "shows": {
+                      "list": {
+                        "list": "text"
+                      }
+                    },
+                    "starts": "json",
+                    "fields": {
+                      "list": {
+                        "#": "itemField"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "fallbacks": {
+              "list": {
+                "union": {
+                  "list": {
+                    "titledBy": "text",
+                    "shows": {
+                      "list": {
+                        "list": "text"
+                      }
+                    },
+                    "starts": "json",
+                    "fields": {
+                      "list": {
+                        "#": "itemField"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "gate": {
+              "options": {
+                "list": {
+                  "struct": {
+                    "value": "text",
+                    "words": "text"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "transcriptRow": {
+      "kindFilledSince": {
+        "kind": "switched",
+        "since": {
+          "why": null,
+          "frees": null,
+          "said": null,
+          "handed": null
+        }
+      },
+      "of": {
+        "kindFilledSince": {
+          "kind": "person",
+          "since": {
+            "pointed": []
+          }
+        },
+        "of": {
+          "union": {
+            "turn": {
+              "edge": {
+                "words": [
+                  "ended",
+                  "opened",
+                  "stopped"
+                ]
+              }
+            },
+            "person": {
+              "words": "text",
+              "id": {
+                "nullable": {
+                  "id": "SayId"
+                }
+              },
+              "files": {
+                "list": {
+                  "struct": {
+                    "name": "text",
+                    "mimeType": "text",
+                    "sizeBytes": "whole"
+                  }
+                }
+              },
+              "pointed": {
+                "list": "text"
+              },
+              "how": {
+                "kindFilledSince": {
+                  "kind": "answered",
+                  "since": {
+                    "words": ""
+                  }
+                },
+                "of": {
+                  "union": {
+                    "typed": {},
+                    "pressed": {
+                      "pressed": {
+                        "struct": {
+                          "label": "text",
+                          "tool": "text",
+                          "input": "json",
+                          "region": {
+                            "id": "RegionId"
+                          },
+                          "drawnBy": {
+                            "union": {
+                              "tendy": {
+                                "tendy": {
+                                  "id": "TendyId"
+                                }
+                              },
+                              "toolkit": {
+                                "toolkit": {
+                                  "id": "ToolkitId"
+                                }
+                              },
+                              "unknown": {}
+                            }
+                          },
+                          "at": "at"
+                        }
+                      }
+                    },
+                    "answered": {
+                      "ask": {
+                        "id": "AskId"
+                      },
+                      "context": "text",
+                      "question": "text",
+                      "options": {
+                        "list": {
+                          "struct": {
+                            "label": "text",
+                            "consequence": "text"
+                          }
+                        }
+                      },
+                      "picked": {
+                        "list": "text"
+                      },
+                      "words": "text",
+                      "page": {
+                        "union": {
+                          "none": {},
+                          "shown": {
+                            "words": "text"
+                          },
+                          "unkept": {
+                            "region": {
+                              "id": "RegionId"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "answer": {
+              "picks": {
+                "list": {
+                  "struct": {
+                    "line": "text",
+                    "how": {
+                      "union": {
+                        "answered": {
+                          "ask": {
+                            "id": "AskId"
+                          },
+                          "context": "text",
+                          "question": "text",
+                          "options": {
+                            "list": {
+                              "struct": {
+                                "label": "text",
+                                "consequence": "text"
+                              }
+                            }
+                          },
+                          "picked": {
+                            "list": "text"
+                          },
+                          "words": "text",
+                          "page": {
+                            "union": {
+                              "none": {},
+                              "shown": {
+                                "words": "text"
+                              },
+                              "unkept": {
+                                "region": {
+                                  "id": "RegionId"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "agent": {
+              "words": "text",
+              "ended": {
+                "union": {
+                  "whole": {},
+                  "stopped": {},
+                  "failed": {
+                    "why": "text"
+                  }
+                }
+              }
+            },
+            "thinking": {
+              "words": "text",
+              "cut": {
+                "union": {
+                  "whole": {},
+                  "cut": {
+                    "bytes": "whole",
+                    "lines": "whole",
+                    "rest": {
+                      "union": {
+                        "kept": {
+                          "bytes": "whole"
+                        },
+                        "lost": {
+                          "why": "text"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "tool": {
+              "tool": "text",
+              "called": {
+                "kindFilledSince": {
+                  "kind": "program",
+                  "since": {
+                    "served": null
+                  }
+                },
+                "of": {
+                  "union": {
+                    "tend": {},
+                    "agent": {},
+                    "asked": {},
+                    "program": {
+                      "does": {
+                        "words": [
+                          "edit",
+                          "mcp",
+                          "other",
+                          "read",
+                          "search",
+                          "shell",
+                          "skill",
+                          "web",
+                          "write"
+                        ]
+                      },
+                      "title": "text",
+                      "gist": "text",
+                      "served": {
+                        "nullable": {
+                          "struct": {
+                            "server": "text",
+                            "tool": "text"
+                          }
+                        }
+                      }
+                    },
+                    "code": {
+                      "code": "text",
+                      "cut": {
+                        "union": {
+                          "whole": {},
+                          "cut": {
+                            "bytes": "whole",
+                            "lines": "whole",
+                            "rest": {
+                              "union": {
+                                "kept": {
+                                  "bytes": "whole"
+                                },
+                                "lost": {
+                                  "why": "text"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "calls": {
+                        "list": {
+                          "struct": {
+                            "tool": "text",
+                            "times": "whole"
+                          }
+                        }
+                      },
+                      "took": {
+                        "union": {
+                          "running": {},
+                          "took": {
+                            "ms": "whole"
+                          }
+                        }
+                      },
+                      "mailed": {
+                        "list": {
+                          "struct": {
+                            "to": "text",
+                            "body": "text"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "input": {
+                "union": {
+                  "unsaid": {},
+                  "said": {
+                    "input": "json"
+                  }
+                }
+              },
+              "output": "text",
+              "outcome": {
+                "union": {
+                  "done": {},
+                  "failed": {
+                    "why": "text"
+                  },
+                  "blocked": {
+                    "why": "text"
+                  },
+                  "stopped": {}
+                }
+              },
+              "cut": {
+                "union": {
+                  "whole": {},
+                  "cut": {
+                    "bytes": "whole",
+                    "lines": "whole",
+                    "rest": {
+                      "union": {
+                        "kept": {
+                          "bytes": "whole"
+                        },
+                        "lost": {
+                          "why": "text"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "edits": {
+                "struct": {
+                  "files": {
+                    "list": {
+                      "union": {
+                        "numbered": {
+                          "path": "text",
+                          "diff": "text"
+                        },
+                        "unnumbered": {
+                          "path": "text",
+                          "diff": "text"
+                        }
+                      }
+                    }
+                  },
+                  "cut": {
+                    "union": {
+                      "whole": {},
+                      "cut": {
+                        "bytes": "whole",
+                        "lines": "whole",
+                        "rest": {
+                          "union": {
+                            "kept": {
+                              "bytes": "whole"
+                            },
+                            "lost": {
+                              "why": "text"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "added": "whole",
+                  "removed": "whole"
+                }
+              }
+            },
+            "mail": {
+              "from": {
+                "union": {
+                  "person": {},
+                  "tendy": {
+                    "tendy": {
+                      "id": "TendyId"
+                    }
+                  },
+                  "tend": {}
+                }
+              },
+              "words": "text",
+              "about": {
+                "union": {
+                  "shared": {
+                    "files": {
+                      "list": {
+                        "struct": {
+                          "name": "text",
+                          "mimeType": "text",
+                          "sizeBytes": "whole"
+                        }
+                      }
+                    }
+                  },
+                  "nothing": {},
+                  "comments": {
+                    "threads": {
+                      "list": {
+                        "struct": {
+                          "id": {
+                            "id": "ThreadId"
+                          },
+                          "about": {
+                            "#": "commentAbout"
+                          },
+                          "body": "text"
+                        }
+                      }
+                    }
+                  },
+                  "reply": {
+                    "thread": {
+                      "struct": {
+                        "id": {
+                          "id": "ThreadId"
+                        },
+                        "about": {
+                          "#": "commentAbout"
+                        },
+                        "body": "text"
+                      }
+                    },
+                    "reply": "text"
+                  },
+                  "page": {
+                    "page": {
+                      "id": "PageId"
+                    },
+                    "region": {
+                      "id": "RegionId"
+                    }
+                  },
+                  "fyi": {},
+                  "answer": {},
+                  "code": {
+                    "code": {
+                      "union": {
+                        "role": {
+                          "role": {
+                            "id": "RoleId"
+                          }
+                        },
+                        "toolkit": {
+                          "toolkit": {
+                            "id": "ToolkitId"
+                          }
+                        },
+                        "written": {}
+                      }
+                    },
+                    "told": {
+                      "words": [
+                        "fyi",
+                        "mail"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "note": {
+              "words": "text",
+              "detail": "json"
+            },
+            "startedOver": {},
+            "wentBack": {
+              "before": "whole"
+            },
+            "switched": {
+              "from": {
+                "filledSince": {
+                  "credential": null
+                },
+                "of": {
+                  "struct": {
+                    "program": {
+                      "id": "ProgramName"
+                    },
+                    "credential": {
+                      "nullable": {
+                        "union": {
+                          "own": {},
+                          "home": {
+                            "name": "text"
+                          },
+                          "tag": {
+                            "name": "text"
+                          }
+                        }
+                      }
+                    },
+                    "model": {
+                      "nullable": "text"
+                    },
+                    "modelShown": {
+                      "nullable": "text"
+                    },
+                    "effort": {
+                      "nullable": "text"
+                    }
+                  }
+                }
+              },
+              "to": {
+                "filledSince": {
+                  "credential": null
+                },
+                "of": {
+                  "struct": {
+                    "program": {
+                      "id": "ProgramName"
+                    },
+                    "credential": {
+                      "nullable": {
+                        "union": {
+                          "own": {},
+                          "home": {
+                            "name": "text"
+                          },
+                          "tag": {
+                            "name": "text"
+                          }
+                        }
+                      }
+                    },
+                    "model": {
+                      "nullable": "text"
+                    },
+                    "modelShown": {
+                      "nullable": "text"
+                    },
+                    "effort": {
+                      "nullable": "text"
+                    }
+                  }
+                }
+              },
+              "why": {
+                "nullable": {
+                  "words": [
+                    "content-refused",
+                    "freed",
+                    "overloaded",
+                    "pinned",
+                    "rate-limited",
+                    "returned",
+                    "server-error",
+                    "signed-out",
+                    "spend-limit",
+                    "spent",
+                    "warned"
+                  ]
+                }
+              },
+              "frees": {
+                "nullable": "at"
+              },
+              "said": {
+                "nullable": "text"
+              },
+              "handed": {
+                "nullable": "text"
+              },
+              "caveats": {
+                "list": "text"
+              }
+            },
+            "compacted": {
+              "summary": {
+                "union": {
+                  "said": {
+                    "words": "text",
+                    "cut": {
+                      "union": {
+                        "whole": {},
+                        "cut": {
+                          "bytes": "whole",
+                          "lines": "whole",
+                          "rest": {
+                            "union": {
+                              "kept": {
+                                "bytes": "whole"
+                              },
+                              "lost": {
+                                "why": "text"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "unsaid": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "view": {
+      "kinds": {
+        "stack": {
+          "struct": {
+            "items": {
+              "list": {
+                "#": "view"
+              }
+            }
+          }
+        },
+        "row": {
+          "struct": {
+            "items": {
+              "list": {
+                "#": "view"
+              }
+            }
+          }
+        },
+        "card": {
+          "struct": {
+            "items": {
+              "list": {
+                "#": "view"
+              }
+            }
+          }
+        },
+        "heading": {
+          "struct": {
+            "text": "text",
+            "level": "whole"
+          }
+        },
+        "prose": {
+          "struct": {
+            "markdown": "text"
+          }
+        },
+        "list": {
+          "struct": {
+            "items": {
+              "list": {
+                "#": "view"
+              }
+            }
+          }
+        },
+        "chip": {
+          "struct": {
+            "state": {
+              "union": {
+                "working": {
+                  "verb": "text",
+                  "silentFor": {
+                    "nullable": "whole"
+                  }
+                },
+                "missed": {
+                  "owes": "text",
+                  "owedTo": {
+                    "nullable": "text"
+                  },
+                  "failure": "text",
+                  "at": "at"
+                },
+                "waitingOnYou": {
+                  "ask": {
+                    "id": "AskId"
+                  },
+                  "since": "at"
+                },
+                "waits": {
+                  "forStep": "text"
+                },
+                "idle": {},
+                "held": {
+                  "until": {
+                    "union": {
+                      "at": {
+                        "at": "at"
+                      },
+                      "checking": {},
+                      "signIn": {
+                        "account": "text"
+                      }
+                    }
+                  }
+                },
+                "stoppedByDaemon": {
+                  "revival": {
+                    "union": {
+                      "untried": {},
+                      "refused": {
+                        "why": "text"
+                      }
+                    }
+                  }
+                },
+                "moving": {
+                  "to": "text"
+                },
+                "chooses": {
+                  "to": "text"
+                }
+              }
+            }
+          }
+        },
+        "face": {
+          "struct": {
+            "tendy": {
+              "id": "TendyId"
+            }
+          }
+        },
+        "grid": {
+          "struct": {
+            "columns": {
+              "list": {
+                "struct": {
+                  "label": "text",
+                  "beside": {
+                    "list": {
+                      "#": "view"
+                    }
+                  }
+                }
+              }
+            },
+            "rows": {
+              "list": {
+                "struct": {
+                  "header": "text",
+                  "beside": {
+                    "list": {
+                      "#": "view"
+                    }
+                  },
+                  "cells": {
+                    "list": {
+                      "#": "view"
+                    }
+                  },
+                  "press": {
+                    "nullable": {
+                      "struct": {
+                        "label": "text",
+                        "tool": "text",
+                        "input": "json",
+                        "open": {
+                          "list": "text"
+                        },
+                        "glyph": {
+                          "nullable": {
+                            "words": [
+                              "off",
+                              "on",
+                              "play",
+                              "trash"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "menu": {
+                    "list": {
+                      "struct": {
+                        "label": "text",
+                        "tool": "text",
+                        "input": "json",
+                        "open": {
+                          "list": "text"
+                        },
+                        "glyph": {
+                          "nullable": {
+                            "words": [
+                              "off",
+                              "on",
+                              "play",
+                              "trash"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ask": {
+          "struct": {
+            "from": {
+              "id": "TendyId"
+            },
+            "ask": {
+              "id": "AskId"
+            }
+          }
+        },
+        "note": {
+          "struct": {
+            "by": "text",
+            "at": "at",
+            "text": "text"
+          }
+        },
+        "progress": {
+          "struct": {
+            "value": "whole",
+            "max": "whole"
+          }
+        },
+        "conversation": {
+          "struct": {
+            "tendy": {
+              "id": "TendyId"
+            }
+          }
+        },
+        "desk": {
+          "struct": {
+            "tendy": {
+              "id": "TendyId"
+            }
+          }
+        },
+        "setting": {
+          "struct": {
+            "id": {
+              "id": "SettingId"
+            },
+            "path": {
+              "list": "text"
+            },
+            "label": "text",
+            "value": "json",
+            "control": {
+              "union": {
+                "select": {
+                  "options": {
+                    "list": {
+                      "struct": {
+                        "value": "text",
+                        "words": "text"
+                      }
+                    }
+                  }
+                },
+                "toggle": {},
+                "text": {
+                  "trims": "flag"
+                },
+                "json": {},
+                "folder": {},
+                "repository": {},
+                "count": {
+                  "least": "whole",
+                  "most": "whole"
+                },
+                "duration": {
+                  "least": "whole"
+                },
+                "sshHost": {},
+                "machine": {},
+                "role": {
+                  "none": {
+                    "nullable": "text"
+                  }
+                },
+                "toolkit": {},
+                "component": {},
+                "moment": {},
+                "secret": {},
+                "list": {
+                  "titledBy": "text",
+                  "shows": {
+                    "list": {
+                      "list": "text"
+                    }
+                  },
+                  "starts": "json",
+                  "fields": {
+                    "list": {
+                      "#": "itemField"
+                    }
+                  }
+                },
+                "programs": {
+                  "list": {
+                    "union": {
+                      "list": {
+                        "titledBy": "text",
+                        "shows": {
+                          "list": {
+                            "list": "text"
+                          }
+                        },
+                        "starts": "json",
+                        "fields": {
+                          "list": {
+                            "#": "itemField"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "carried": {
+                  "list": {
+                    "union": {
+                      "list": {
+                        "titledBy": "text",
+                        "shows": {
+                          "list": {
+                            "list": "text"
+                          }
+                        },
+                        "starts": "json",
+                        "fields": {
+                          "list": {
+                            "#": "itemField"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "starts": {
+                  "list": {
+                    "union": {
+                      "list": {
+                        "titledBy": "text",
+                        "shows": {
+                          "list": {
+                            "list": "text"
+                          }
+                        },
+                        "starts": "json",
+                        "fields": {
+                          "list": {
+                            "#": "itemField"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "fallbacks": {
+                  "list": {
+                    "union": {
+                      "list": {
+                        "titledBy": "text",
+                        "shows": {
+                          "list": {
+                            "list": "text"
+                          }
+                        },
+                        "starts": "json",
+                        "fields": {
+                          "list": {
+                            "#": "itemField"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "gate": {
+                  "options": {
+                    "list": {
+                      "struct": {
+                        "value": "text",
+                        "words": "text"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "press": {
+          "struct": {
+            "label": "text",
+            "tool": "text",
+            "input": "json",
+            "open": {
+              "list": "text"
+            },
+            "glyph": {
+              "nullable": {
+                "words": [
+                  "off",
+                  "on",
+                  "play",
+                  "trash"
+                ]
+              }
+            }
+          }
+        },
+        "timeLeft": {
+          "struct": {
+            "startedAt": "at",
+            "ms": "whole"
+          }
+        },
+        "opens": {
+          "struct": {
+            "label": "text",
+            "subject": {
+              "union": {
+                "home": {},
+                "tendy": {
+                  "tendy": {
+                    "id": "TendyId"
+                  }
+                },
+                "settings": {},
+                "archive": {},
+                "health": {},
+                "kit": {},
+                "terminal": {
+                  "tendy": {
+                    "id": "TendyId"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "page": {
+          "struct": {
+            "tendy": {
+              "id": "TendyId"
+            },
+            "page": {
+              "id": "PageId"
+            }
+          }
+        },
+        "word": {
+          "struct": {
+            "words": "text",
+            "tone": {
+              "words": [
+                "amber",
+                "calm",
+                "red"
+              ]
+            }
+          }
+        },
+        "unknown": {
+          "struct": {
+            "value": "json"
+          }
+        }
+      },
+      "otherwise": "unknown"
+    }
+  },
+  "procedures": {
+    "accounts.add": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "program": {
+            "id": "ProgramName"
+          },
+          "name": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "accounts.list": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "list": {
+          "filledSince": {
+            "signsIn": "afterUpdate",
+            "underWay": []
+          },
+          "of": {
+            "struct": {
+              "program": {
+                "id": "ProgramName"
+              },
+              "shown": "text",
+              "adapter": "text",
+              "takes": {
+                "words": [
+                  "home",
+                  "none",
+                  "tag"
+                ]
+              },
+              "signsIn": {
+                "words": [
+                  "afterUpdate",
+                  "here",
+                  "none"
+                ]
+              },
+              "underWay": {
+                "list": {
+                  "struct": {
+                    "account": {
+                      "union": {
+                        "own": {},
+                        "home": {
+                          "name": "text"
+                        }
+                      }
+                    },
+                    "started": {
+                      "struct": {
+                        "key": "text",
+                        "page": {
+                          "union": {
+                            "anywhere": {
+                              "url": "text"
+                            },
+                            "onItsMachine": {
+                              "url": "text",
+                              "said": {
+                                "list": "text"
+                              }
+                            }
+                          }
+                        },
+                        "code": {
+                          "union": {
+                            "shown": {
+                              "code": "text"
+                            },
+                            "asked": {}
+                          }
+                        }
+                      }
+                    },
+                    "standing": {
+                      "struct": {
+                        "step": "whole",
+                        "status": {
+                          "kindFilledSince": {
+                            "kind": "failed",
+                            "since": {
+                              "said": []
+                            }
+                          },
+                          "of": {
+                            "union": {
+                              "waiting": {},
+                              "checking": {
+                                "startOver": "flag"
+                              },
+                              "signedIn": {},
+                              "failed": {
+                                "why": "text",
+                                "said": {
+                                  "list": "text"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "accounts": {
+                "list": {
+                  "droppedSince": [
+                    "signIn"
+                  ],
+                  "of": {
+                    "union": {
+                      "own": {
+                        "spent": {
+                          "nullable": {
+                            "struct": {
+                              "window": "text",
+                              "until": {
+                                "nullable": "at"
+                              },
+                              "reason": {
+                                "nullable": "text"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "home": {
+                        "name": "text",
+                        "home": "text",
+                        "state": {
+                          "words": [
+                            "signedIn",
+                            "signedOut",
+                            "unknown"
+                          ]
+                        },
+                        "spent": {
+                          "nullable": {
+                            "struct": {
+                              "window": "text",
+                              "until": {
+                                "nullable": "at"
+                              },
+                              "reason": {
+                                "nullable": "text"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "tag": {
+                        "name": "text",
+                        "reset": {
+                          "nullable": {
+                            "struct": {
+                              "at": "text",
+                              "zone": "text"
+                            }
+                          }
+                        },
+                        "spent": {
+                          "nullable": {
+                            "struct": {
+                              "window": "text",
+                              "until": {
+                                "nullable": "at"
+                              },
+                              "reason": {
+                                "nullable": "text"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "accounts.remove": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "program": {
+            "id": "ProgramName"
+          },
+          "name": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "accounts.schedule": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "program": {
+            "id": "ProgramName"
+          },
+          "name": "text",
+          "reset": {
+            "nullable": {
+              "struct": {
+                "at": "text",
+                "zone": "text"
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "accounts.signIn.begin": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "program": {
+            "id": "ProgramName"
+          },
+          "account": {
+            "union": {
+              "own": {},
+              "home": {
+                "name": "text"
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "key": "text",
+          "page": {
+            "union": {
+              "anywhere": {
+                "url": "text"
+              },
+              "onItsMachine": {
+                "url": "text",
+                "said": {
+                  "list": "text"
+                }
+              }
+            }
+          },
+          "code": {
+            "union": {
+              "shown": {
+                "code": "text"
+              },
+              "asked": {}
+            }
+          }
+        }
+      }
+    },
+    "accounts.signIn.cancel": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "key": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "step": "whole",
+          "status": {
+            "kindFilledSince": {
+              "kind": "failed",
+              "since": {
+                "said": []
+              }
+            },
+            "of": {
+              "union": {
+                "waiting": {},
+                "checking": {
+                  "startOver": "flag"
+                },
+                "signedIn": {},
+                "failed": {
+                  "why": "text",
+                  "said": {
+                    "list": "text"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "accounts.signIn.complete": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "key": "text",
+          "code": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "step": "whole",
+          "status": {
+            "kindFilledSince": {
+              "kind": "failed",
+              "since": {
+                "said": []
+              }
+            },
+            "of": {
+              "union": {
+                "waiting": {},
+                "checking": {
+                  "startOver": "flag"
+                },
+                "signedIn": {},
+                "failed": {
+                  "why": "text",
+                  "said": {
+                    "list": "text"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "accounts.signIn.status": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "key": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "step": "whole",
+          "status": {
+            "kindFilledSince": {
+              "kind": "failed",
+              "since": {
+                "said": []
+              }
+            },
+            "of": {
+              "union": {
+                "waiting": {},
+                "checking": {
+                  "startOver": "flag"
+                },
+                "signedIn": {},
+                "failed": {
+                  "why": "text",
+                  "said": {
+                    "list": "text"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "asks.answer": {
+      "input": {
+        "struct": {
+          "ask": {
+            "id": "AskId"
+          },
+          "version": "whole",
+          "replies": {
+            "list": {
+              "union": {
+                "picked": {
+                  "labels": {
+                    "list": "text"
+                  },
+                  "words": "text"
+                },
+                "edited": {
+                  "labels": {
+                    "list": "text"
+                  },
+                  "words": "text",
+                  "edits": {
+                    "list": {
+                      "struct": {
+                        "id": {
+                          "id": "SettingId"
+                        },
+                        "value": "json"
+                      }
+                    }
+                  }
+                },
+                "words": {
+                  "words": "text"
+                },
+                "skipped": {
+                  "words": "text"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "ask": {
+            "id": "AskId"
+          },
+          "by": {
+            "words": [
+              "person",
+              "tendy"
+            ]
+          },
+          "at": "at",
+          "replies": {
+            "list": {
+              "union": {
+                "picked": {
+                  "labels": {
+                    "list": "text"
+                  },
+                  "words": "text"
+                },
+                "edited": {
+                  "labels": {
+                    "list": "text"
+                  },
+                  "words": "text",
+                  "edits": {
+                    "list": {
+                      "struct": {
+                        "id": {
+                          "id": "SettingId"
+                        },
+                        "value": "json"
+                      }
+                    }
+                  }
+                },
+                "words": {
+                  "words": "text"
+                },
+                "skipped": {
+                  "words": "text"
+                },
+                "withheld": {}
+              }
+            }
+          },
+          "undoUntil": "at"
+        }
+      }
+    },
+    "asks.dismiss": {
+      "input": {
+        "struct": {
+          "ask": {
+            "id": "AskId"
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "asks.list": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "filledSince": {
+            "key": null,
+            "holdsUp": null,
+            "version": 1,
+            "changes": [],
+            "overdue": false
+          },
+          "of": {
+            "struct": {
+              "id": {
+                "id": "AskId"
+              },
+              "from": {
+                "id": "TendyId"
+              },
+              "askedBy": {
+                "words": [
+                  "program",
+                  "proposal",
+                  "reminder",
+                  "safety",
+                  "tendy"
+                ]
+              },
+              "key": {
+                "nullable": "text"
+              },
+              "holdsUp": {
+                "nullable": "text"
+              },
+              "version": "whole",
+              "changes": {
+                "list": {
+                  "struct": {
+                    "at": "at",
+                    "why": "text",
+                    "options": {
+                      "words": [
+                        "changed",
+                        "kept"
+                      ]
+                    }
+                  }
+                }
+              },
+              "overdue": "flag",
+              "argument": {
+                "union": {
+                  "none": {},
+                  "page": {
+                    "region": {
+                      "id": "RegionId"
+                    }
+                  }
+                }
+              },
+              "context": "text",
+              "questions": {
+                "list": {
+                  "filledSince": {
+                    "settings": null
+                  },
+                  "of": {
+                    "refined": {
+                      "struct": {
+                        "question": "text",
+                        "options": {
+                          "list": {
+                            "struct": {
+                              "label": "text",
+                              "consequence": "text",
+                              "lean": "flag",
+                              "whole": {
+                                "nullable": {
+                                  "struct": {
+                                    "label": "text",
+                                    "consequence": "text"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "several": "flag",
+                        "ownWords": {
+                          "words": [
+                            "each option",
+                            "masked",
+                            "none",
+                            "shown"
+                          ]
+                        },
+                        "settings": {
+                          "nullable": {
+                            "struct": {
+                              "garden": {
+                                "id": "TendyId"
+                              },
+                              "rows": {
+                                "list": {
+                                  "union": {
+                                    "setting": {
+                                      "id": {
+                                        "id": "SettingId"
+                                      },
+                                      "value": "json",
+                                      "now": "text"
+                                    },
+                                    "secret": {
+                                      "id": {
+                                        "id": "SettingId"
+                                      },
+                                      "label": "text",
+                                      "why": {
+                                        "nullable": "text"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "wait": {
+                "union": {
+                  "blocks": {},
+                  "assumption": {
+                    "assumption": "text"
+                  },
+                  "nothing": {}
+                }
+              },
+              "raisedAt": "at",
+              "answerBy": "at",
+              "field": {
+                "union": {
+                  "choice": {},
+                  "secret": {
+                    "signIn": {
+                      "nullable": "text"
+                    }
+                  },
+                  "signIn": {
+                    "url": "text"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "asks.undo": {
+      "input": {
+        "struct": {
+          "ask": {
+            "id": "AskId"
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "boards.again": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          },
+          "source": {
+            "struct": {
+              "name": "text",
+              "params": {
+                "dict": {
+                  "key": "text",
+                  "value": "text"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "read": {},
+          "resting": {
+            "until": "text"
+          },
+          "soon": {
+            "tried": "text"
+          },
+          "refused": {
+            "words": "text"
+          }
+        }
+      }
+    },
+    "boards.captureAnswer": {
+      "input": {
+        "struct": {
+          "ask": "text",
+          "shot": {
+            "union": {
+              "png": {
+                "png": "text"
+              },
+              "refused": {
+                "why": "text"
+              }
+            }
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "boards.captureListen": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "nullable": {
+          "struct": {
+            "ask": "text"
+          }
+        }
+      }
+    },
+    "boards.discard": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "changed": {},
+          "refused": {
+            "reasons": {
+              "list": "text"
+            }
+          }
+        }
+      }
+    },
+    "boards.drawn": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "dict": {
+          "key": {
+            "id": "RegionId"
+          },
+          "value": {
+            "#": "view"
+          }
+        }
+      }
+    },
+    "boards.drop": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          },
+          "proposal": "text"
+        }
+      },
+      "answer": {
+        "union": {
+          "changed": {},
+          "refused": {
+            "reasons": {
+              "list": "text"
+            }
+          }
+        }
+      }
+    },
+    "boards.erase": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "card": {
+            "union": {
+              "note": {
+                "name": "text"
+              },
+              "drawn": {
+                "region": {
+                  "id": "RegionId"
+                }
+              },
+              "region": {
+                "region": {
+                  "id": "RegionId"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "boards.fields": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          },
+          "tool": "text"
+        }
+      },
+      "answer": {
+        "nullable": {
+          "list": {
+            "struct": {
+              "name": "text",
+              "required": "flag",
+              "says": {
+                "nullable": "text"
+              },
+              "takes": {
+                "union": {
+                  "text": {},
+                  "number": {},
+                  "toggle": {},
+                  "choice": {
+                    "of": {
+                      "list": "json"
+                    }
+                  },
+                  "json": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "boards.filter": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "nullable": {
+          "struct": {
+            "text": "text",
+            "clauses": {
+              "dict": {
+                "key": "text",
+                "value": {
+                  "list": "text"
+                }
+              }
+            },
+            "options": {
+              "dict": {
+                "key": "text",
+                "value": "text"
+              }
+            }
+          }
+        }
+      }
+    },
+    "boards.keep": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          },
+          "proposal": "text"
+        }
+      },
+      "answer": {
+        "union": {
+          "changed": {},
+          "refused": {
+            "reasons": {
+              "list": "text"
+            }
+          }
+        }
+      }
+    },
+    "boards.lock": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "changed": {},
+          "refused": {
+            "reasons": {
+              "list": "text"
+            }
+          }
+        }
+      }
+    },
+    "boards.look": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "boards.page": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "page": {
+            "id": "PageId"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "revision": "whole",
+          "body": {
+            "union": {
+              "html": {
+                "html": "text"
+              },
+              "markdown": {
+                "markdown": "text"
+              },
+              "scripted": {
+                "html": "text",
+                "presses": {
+                  "list": {
+                    "struct": {
+                      "label": "text",
+                      "tool": "text",
+                      "input": "json",
+                      "open": {
+                        "list": "text"
+                      },
+                      "glyph": {
+                        "nullable": {
+                          "words": [
+                            "off",
+                            "on",
+                            "play",
+                            "trash"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "tells": "flag"
+              }
+            }
+          }
+        }
+      }
+    },
+    "boards.phonePage": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "page": {
+            "id": "PageId"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "crossed": {
+            "revision": "whole",
+            "body": {
+              "union": {
+                "html": {
+                  "html": "text"
+                },
+                "markdown": {
+                  "markdown": "text"
+                }
+              }
+            }
+          },
+          "notCrossed": {
+            "revision": "whole"
+          }
+        }
+      }
+    },
+    "boards.place": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "place": {
+            "struct": {
+              "card": {
+                "union": {
+                  "region": {
+                    "region": {
+                      "id": "RegionId"
+                    }
+                  },
+                  "note": {
+                    "name": "text"
+                  }
+                }
+              },
+              "x": "whole",
+              "y": "whole"
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "boards.presence": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "list": {
+          "union": {
+            "person": {},
+            "tendy": {
+              "tendy": {
+                "id": "TendyId"
+              }
+            },
+            "tend": {}
+          }
+        }
+      }
+    },
+    "boards.press": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          },
+          "region": {
+            "id": "RegionId"
+          },
+          "at": "whole",
+          "label": "text",
+          "tool": "text",
+          "input": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "boards.propose": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          },
+          "edit": {
+            "edit": {
+              "add": [
+                "kind",
+                "region"
+              ],
+              "remove": [
+                "kind",
+                "region"
+              ]
+            },
+            "region": {
+              "declared": [
+                "id",
+                "title",
+                "component",
+                "params"
+              ],
+              "sourced": [
+                "id",
+                "title",
+                "component",
+                "source"
+              ],
+              "source": [
+                "name",
+                "params"
+              ]
+            }
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "proposed": {
+            "proposal": "text"
+          },
+          "refused": {
+            "reasons": {
+              "list": "text"
+            }
+          }
+        }
+      }
+    },
+    "boards.saveFilter": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          },
+          "filter": {
+            "struct": {
+              "text": "text",
+              "clauses": {
+                "dict": {
+                  "key": "text",
+                  "value": {
+                    "list": "text"
+                  }
+                }
+              },
+              "options": {
+                "dict": {
+                  "key": "text",
+                  "value": "text"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "boards.tell": {
+      "input": {
+        "struct": {
+          "board": {
+            "union": {
+              "home": {},
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "settings": {},
+              "archive": {},
+              "health": {},
+              "kit": {},
+              "terminal": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          },
+          "region": {
+            "id": "RegionId"
+          },
+          "words": {
+            "refined": "text"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "boards.view": {
+      "input": {
+        "struct": {
+          "garden": {
+            "id": "TendyId"
+          },
+          "view": {
+            "union": {
+              "zoom": {
+                "percent": "whole"
+              },
+              "fit": {},
+              "bring": {
+                "region": {
+                  "id": "RegionId"
+                }
+              },
+              "note": {
+                "note": "text"
+              },
+              "element": {
+                "region": {
+                  "id": "RegionId"
+                },
+                "element": "text"
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "code.yours": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "union": {
+          "unnamed": {
+            "from": {
+              "words": [
+                "handed",
+                "here"
+              ]
+            }
+          },
+          "loading": {
+            "from": {
+              "words": [
+                "handed",
+                "here"
+              ]
+            },
+            "folder": "text"
+          },
+          "current": {
+            "from": {
+              "words": [
+                "handed",
+                "here"
+              ]
+            },
+            "notes": {
+              "list": "text"
+            },
+            "refused": {
+              "list": {
+                "struct": {
+                  "name": "text",
+                  "why": "text"
+                }
+              }
+            },
+            "folder": "text",
+            "roles": {
+              "list": {
+                "id": "RoleId"
+              }
+            },
+            "toolkits": {
+              "list": "text"
+            },
+            "plugins": {
+              "list": {
+                "struct": {
+                  "name": "text",
+                  "version": "text",
+                  "from": "text",
+                  "state": {
+                    "words": [
+                      "as-placed",
+                      "changed"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "refused": {
+            "from": {
+              "words": [
+                "handed",
+                "here"
+              ]
+            },
+            "folder": "text",
+            "why": "text",
+            "roles": {
+              "list": {
+                "id": "RoleId"
+              }
+            },
+            "toolkits": {
+              "list": "text"
+            },
+            "shipped": {
+              "struct": {
+                "roles": {
+                  "list": {
+                    "id": "RoleId"
+                  }
+                },
+                "toolkits": {
+                  "list": "text"
+                }
+              }
+            },
+            "plugins": {
+              "list": {
+                "struct": {
+                  "name": "text",
+                  "version": "text",
+                  "from": "text",
+                  "state": {
+                    "words": [
+                      "as-placed",
+                      "changed"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "comments.clear": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "comments.delete": {
+      "input": {
+        "struct": {
+          "thread": {
+            "id": "ThreadId"
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "comments.reply": {
+      "input": {
+        "struct": {
+          "thread": {
+            "id": "ThreadId"
+          },
+          "body": "text"
+        }
+      },
+      "answer": "done"
+    },
+    "comments.resolve": {
+      "input": {
+        "struct": {
+          "thread": {
+            "id": "ThreadId"
+          },
+          "resolved": "flag"
+        }
+      },
+      "answer": "done"
+    },
+    "comments.send": {
+      "input": {
+        "struct": {
+          "letter": {
+            "union": {
+              "comments": {
+                "to": {
+                  "id": "TendyId"
+                },
+                "comments": {
+                  "list": {
+                    "struct": {
+                      "about": {
+                        "#": "commentAbout"
+                      },
+                      "body": "text"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "key": {
+            "refined": "text"
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "daemon.report": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "build": {
+            "id": "build's name"
+          },
+          "startedAt": "at",
+          "phases": {
+            "list": {
+              "struct": {
+                "name": "text",
+                "ms": "whole"
+              }
+            }
+          },
+          "groups": {
+            "list": {
+              "struct": {
+                "kind": "text",
+                "reason": "text",
+                "subject": "text",
+                "words": "text",
+                "count": "whole",
+                "firstSeen": "at",
+                "lastSeen": "at",
+                "giveUp": {
+                  "nullable": {
+                    "struct": {
+                      "owner": {
+                        "id": "TendyId"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "downloads.again": {
+      "input": {
+        "struct": {
+          "id": "text"
+        }
+      },
+      "answer": {
+        "union": {
+          "downloading": {
+            "id": "text",
+            "give": {
+              "refined": "text"
+            },
+            "machine": "text",
+            "tendy": {
+              "id": "TendyId"
+            },
+            "named": "text",
+            "name": "text",
+            "label": {
+              "nullable": "text"
+            },
+            "bytes": "whole",
+            "at": "at",
+            "doneBytes": "whole"
+          },
+          "done": {
+            "id": "text",
+            "give": {
+              "refined": "text"
+            },
+            "machine": "text",
+            "tendy": {
+              "id": "TendyId"
+            },
+            "named": "text",
+            "name": "text",
+            "label": {
+              "nullable": "text"
+            },
+            "bytes": "whole",
+            "at": "at",
+            "path": "text"
+          },
+          "failed": {
+            "id": "text",
+            "give": {
+              "refined": "text"
+            },
+            "machine": "text",
+            "tendy": {
+              "id": "TendyId"
+            },
+            "named": "text",
+            "name": "text",
+            "label": {
+              "nullable": "text"
+            },
+            "bytes": "whole",
+            "at": "at",
+            "cause": "text"
+          }
+        }
+      }
+    },
+    "downloads.list": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "union": {
+            "downloading": {
+              "id": "text",
+              "give": {
+                "refined": "text"
+              },
+              "machine": "text",
+              "tendy": {
+                "id": "TendyId"
+              },
+              "named": "text",
+              "name": "text",
+              "label": {
+                "nullable": "text"
+              },
+              "bytes": "whole",
+              "at": "at",
+              "doneBytes": "whole"
+            },
+            "done": {
+              "id": "text",
+              "give": {
+                "refined": "text"
+              },
+              "machine": "text",
+              "tendy": {
+                "id": "TendyId"
+              },
+              "named": "text",
+              "name": "text",
+              "label": {
+                "nullable": "text"
+              },
+              "bytes": "whole",
+              "at": "at",
+              "path": "text"
+            },
+            "failed": {
+              "id": "text",
+              "give": {
+                "refined": "text"
+              },
+              "machine": "text",
+              "tendy": {
+                "id": "TendyId"
+              },
+              "named": "text",
+              "name": "text",
+              "label": {
+                "nullable": "text"
+              },
+              "bytes": "whole",
+              "at": "at",
+              "cause": "text"
+            }
+          }
+        }
+      }
+    },
+    "downloads.retry": {
+      "input": {
+        "struct": {
+          "id": "text"
+        }
+      },
+      "answer": {
+        "union": {
+          "downloading": {
+            "id": "text",
+            "give": {
+              "refined": "text"
+            },
+            "machine": "text",
+            "tendy": {
+              "id": "TendyId"
+            },
+            "named": "text",
+            "name": "text",
+            "label": {
+              "nullable": "text"
+            },
+            "bytes": "whole",
+            "at": "at",
+            "doneBytes": "whole"
+          },
+          "done": {
+            "id": "text",
+            "give": {
+              "refined": "text"
+            },
+            "machine": "text",
+            "tendy": {
+              "id": "TendyId"
+            },
+            "named": "text",
+            "name": "text",
+            "label": {
+              "nullable": "text"
+            },
+            "bytes": "whole",
+            "at": "at",
+            "path": "text"
+          },
+          "failed": {
+            "id": "text",
+            "give": {
+              "refined": "text"
+            },
+            "machine": "text",
+            "tendy": {
+              "id": "TendyId"
+            },
+            "named": "text",
+            "name": "text",
+            "label": {
+              "nullable": "text"
+            },
+            "bytes": "whole",
+            "at": "at",
+            "cause": "text"
+          }
+        }
+      }
+    },
+    "files.append": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "upload": {
+            "id": "UploadId"
+          },
+          "offset": "whole",
+          "data": {
+            "refined": "text"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "appended": {
+            "received": "whole"
+          },
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
+        }
+      }
+    },
+    "files.begin": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "name": "text",
+          "mimeType": "text",
+          "sizeBytes": "whole"
+        }
+      },
+      "answer": {
+        "union": {
+          "begun": {
+            "upload": {
+              "id": "UploadId"
+            }
+          },
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
+        }
+      }
+    },
+    "files.complete": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "upload": {
+            "id": "UploadId"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "kept": {
+            "file": {
+              "struct": {
+                "id": {
+                  "id": "FileId"
+                },
+                "name": "text",
+                "mimeType": "text",
+                "sizeBytes": "whole"
+              }
+            }
+          },
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
+        }
+      }
+    },
+    "files.discard": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "file": {
+            "id": "FileId"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "discarded": {},
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
+        }
+      }
+    },
+    "files.given": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "after": "revision or -1",
+          "waitMs": "whole"
+        }
+      },
+      "answer": {
+        "struct": {
+          "revision": "whole",
+          "files": {
+            "list": {
+              "struct": {
+                "id": {
+                  "refined": "text"
+                },
+                "name": "text",
+                "bytes": "whole",
+                "tendy": {
+                  "id": "TendyId"
+                },
+                "named": "text",
+                "label": {
+                  "nullable": "text"
+                },
+                "at": "at"
+              }
+            }
+          }
+        }
+      }
+    },
+    "files.read": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "id": {
+            "refined": "text"
+          },
+          "offset": "whole",
+          "length": "whole"
+        }
+      },
+      "answer": {
+        "struct": {
+          "data": "text"
+        }
+      }
+    },
+    "files.write": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "path": "text",
+          "text": "text"
+        }
+      },
+      "answer": "done"
+    },
+    "folders.list": {
+      "input": {
+        "struct": {
+          "on": {
+            "union": {
+              "machine": {
+                "machine": "text"
+              },
+              "garden": {
+                "garden": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          },
+          "at": {
+            "nullable": "text"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "at": "text",
+          "folders": {
+            "list": "text"
+          },
+          "known": {
+            "list": "text"
+          }
+        }
+      }
+    },
+    "folders.look": {
+      "input": {
+        "struct": {
+          "on": {
+            "union": {
+              "machine": {
+                "machine": "text"
+              },
+              "garden": {
+                "garden": {
+                  "id": "TendyId"
+                }
+              }
+            }
+          },
+          "at": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "at": "text",
+          "kind": {
+            "words": [
+              "plain",
+              "repository"
+            ]
+          }
+        }
+      }
+    },
+    "gardens.press": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "word": "text",
+          "what": "text",
+          "done": {
+            "union": {
+              "pressed": {},
+              "set": {
+                "value": {
+                  "either": [
+                    "text",
+                    "real",
+                    "flag",
+                    {
+                      "list": "text"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "gate.judge": {
+      "input": {
+        "struct": {
+          "tool": "text",
+          "input": "json",
+          "call": {
+            "words": [
+              "command",
+              "edit",
+              "mcp",
+              "other",
+              "read",
+              "web"
+            ]
+          },
+          "subject": {
+            "nullable": "text"
+          },
+          "cwd": "text"
+        }
+      },
+      "answer": {
+        "union": {
+          "allow": {},
+          "refuse": {
+            "reason": "text"
+          }
+        }
+      }
+    },
+    "machines.held": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "machines.hosts": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "struct": {
+          "hosts": {
+            "list": "text"
+          },
+          "notes": {
+            "list": "text"
+          }
+        }
+      }
+    },
+    "machines.links": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "machine": "text",
+            "host": "text",
+            "link": {
+              "union": {
+                "connected": {},
+                "slow": {},
+                "devboxBusy": {},
+                "signedOut": {},
+                "updating": {},
+                "down": {
+                  "since": "at"
+                }
+              }
+            },
+            "seen": {
+              "nullable": "at"
+            },
+            "build": {
+              "nullable": {
+                "id": "build's name"
+              }
+            },
+            "start": {
+              "union": {
+                "steady": {},
+                "asking": {},
+                "placing": {
+                  "build": {
+                    "id": "build's name"
+                  }
+                },
+                "starting": {},
+                "failed": {
+                  "why": "text"
+                },
+                "nothingToPlace": {},
+                "stopping": {},
+                "stillHeld": {
+                  "pid": "whole"
+                }
+              }
+            },
+            "ownHandOff": {
+              "union": {
+                "clear": {},
+                "failed": {
+                  "why": "text"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "machines.press": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "verb": {
+            "words": [
+              "forceStop",
+              "reconnect",
+              "reload",
+              "restart",
+              "start",
+              "stop",
+              "sync"
+            ]
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "machines.programs": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "list": {
+          "union": {
+            "found": {
+              "adapter": "text",
+              "called": "text",
+              "path": "text"
+            },
+            "missing": {
+              "adapter": "text",
+              "called": "text"
+            }
+          }
+        }
+      }
+    },
+    "machines.repositories": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "machines.signIn.begin": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "key": "text",
+          "page": {
+            "union": {
+              "anywhere": {
+                "url": "text"
+              },
+              "onItsMachine": {
+                "url": "text",
+                "said": {
+                  "list": "text"
+                }
+              }
+            }
+          },
+          "code": {
+            "union": {
+              "shown": {
+                "code": "text"
+              },
+              "asked": {}
+            }
+          }
+        }
+      }
+    },
+    "machines.signIn.cancel": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "key": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "step": "whole",
+          "status": {
+            "kindFilledSince": {
+              "kind": "failed",
+              "since": {
+                "said": []
+              }
+            },
+            "of": {
+              "union": {
+                "waiting": {},
+                "checking": {
+                  "startOver": "flag"
+                },
+                "signedIn": {},
+                "failed": {
+                  "why": "text",
+                  "said": {
+                    "list": "text"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "machines.signIn.complete": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "key": "text",
+          "code": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "step": "whole",
+          "status": {
+            "kindFilledSince": {
+              "kind": "failed",
+              "since": {
+                "said": []
+              }
+            },
+            "of": {
+              "union": {
+                "waiting": {},
+                "checking": {
+                  "startOver": "flag"
+                },
+                "signedIn": {},
+                "failed": {
+                  "why": "text",
+                  "said": {
+                    "list": "text"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "machines.signIn.status": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "key": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "step": "whole",
+          "status": {
+            "kindFilledSince": {
+              "kind": "failed",
+              "since": {
+                "said": []
+              }
+            },
+            "of": {
+              "union": {
+                "waiting": {},
+                "checking": {
+                  "startOver": "flag"
+                },
+                "signedIn": {},
+                "failed": {
+                  "why": "text",
+                  "said": {
+                    "list": "text"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "machines.signIn.underWay": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "nullable": {
+          "struct": {
+            "started": {
+              "struct": {
+                "key": "text",
+                "page": {
+                  "union": {
+                    "anywhere": {
+                      "url": "text"
+                    },
+                    "onItsMachine": {
+                      "url": "text",
+                      "said": {
+                        "list": "text"
+                      }
+                    }
+                  }
+                },
+                "code": {
+                  "union": {
+                    "shown": {
+                      "code": "text"
+                    },
+                    "asked": {}
+                  }
+                }
+              }
+            },
+            "standing": {
+              "struct": {
+                "step": "whole",
+                "status": {
+                  "kindFilledSince": {
+                    "kind": "failed",
+                    "since": {
+                      "said": []
+                    }
+                  },
+                  "of": {
+                    "union": {
+                      "waiting": {},
+                      "checking": {
+                        "startOver": "flag"
+                      },
+                      "signedIn": {},
+                      "failed": {
+                        "why": "text",
+                        "said": {
+                          "list": "text"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "mail.deliver": {
+      "input": {
+        "struct": {
+          "to": {
+            "id": "TendyId"
+          },
+          "from": "text",
+          "body": "text",
+          "key": {
+            "nullable": "text"
+          },
+          "about": {
+            "union": {
+              "shared": {
+                "files": {
+                  "list": {
+                    "struct": {
+                      "name": "text",
+                      "mimeType": "text",
+                      "sizeBytes": "whole"
+                    }
+                  }
+                }
+              },
+              "nothing": {},
+              "comments": {
+                "threads": {
+                  "list": {
+                    "struct": {
+                      "id": {
+                        "id": "ThreadId"
+                      },
+                      "about": {
+                        "#": "commentAbout"
+                      },
+                      "body": "text"
+                    }
+                  }
+                }
+              },
+              "reply": {
+                "thread": {
+                  "struct": {
+                    "id": {
+                      "id": "ThreadId"
+                    },
+                    "about": {
+                      "#": "commentAbout"
+                    },
+                    "body": "text"
+                  }
+                },
+                "reply": "text"
+              },
+              "page": {
+                "page": {
+                  "id": "PageId"
+                },
+                "region": {
+                  "id": "RegionId"
+                }
+              },
+              "fyi": {},
+              "answer": {},
+              "code": {
+                "code": {
+                  "union": {
+                    "role": {
+                      "role": {
+                        "id": "RoleId"
+                      }
+                    },
+                    "toolkit": {
+                      "toolkit": {
+                        "id": "ToolkitId"
+                      }
+                    },
+                    "written": {}
+                  }
+                },
+                "told": {
+                  "words": [
+                    "fyi",
+                    "mail"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "mcpProxy.client.keep": {
+      "input": {
+        "either": [
+          {
+            "struct": {
+              "machine": "text",
+              "server": "text",
+              "secret": "text",
+              "expected": {
+                "struct": {
+                  "url": "text",
+                  "signIn": {
+                    "union": {
+                      "registers": {},
+                      "brought": {
+                        "clientId": "text",
+                        "callback": "text"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "struct": {
+              "machine": "text",
+              "server": "text",
+              "secret": "text"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "mcpProxy.list": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "name": "text",
+            "url": "text",
+            "pinned": {
+              "list": "text"
+            },
+            "signIn": {
+              "union": {
+                "registers": {},
+                "brought": {
+                  "clientId": "text",
+                  "callback": "text"
+                }
+              }
+            },
+            "signedIn": "flag",
+            "secret": {
+              "union": {
+                "unasked": {},
+                "missing": {},
+                "kept": {
+                  "sentTo": {
+                    "nullable": "text"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "mcpProxy.signIn.begin": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "server": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "key": "text",
+          "url": "text"
+        }
+      }
+    },
+    "mcpProxy.signIn.complete": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "key": "text",
+          "landing": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "mcpProxy.signOut": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "server": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "mcpProxy.tools": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "server": "text"
+        }
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "name": "text",
+            "description": "text"
+          }
+        }
+      }
+    },
+    "memory.configure": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "floorBytes": {
+            "nullable": "whole"
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "models.askAgain": {
+      "input": {
+        "struct": {
+          "of": {
+            "union": {
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "start": {
+                "parent": {
+                  "id": "TendyId"
+                },
+                "role": {
+                  "id": "RoleId"
+                },
+                "machine": "text"
+              },
+              "garden": {
+                "garden": {
+                  "id": "TendyId"
+                },
+                "machine": "text"
+              }
+            }
+          },
+          "program": {
+            "id": "ProgramName"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "models.recent": {
+      "input": {
+        "struct": {
+          "program": {
+            "id": "ProgramName"
+          },
+          "model": {
+            "id": "ModelId"
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "models.recents": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "program": {
+              "id": "ProgramName"
+            },
+            "model": {
+              "id": "ModelId"
+            }
+          }
+        }
+      }
+    },
+    "models.startsOn": {
+      "input": {
+        "struct": {
+          "parent": {
+            "id": "TendyId"
+          },
+          "role": {
+            "id": "RoleId"
+          },
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "union": {
+          "runs": {
+            "map": {
+              "id": "LadderName"
+            },
+            "program": {
+              "id": "ProgramName"
+            }
+          },
+          "none": {
+            "map": {
+              "id": "LadderName"
+            }
+          },
+          "refused": {
+            "map": {
+              "id": "LadderName"
+            },
+            "why": "text"
+          },
+          "unserved": {}
+        }
+      }
+    },
+    "palette.history": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "struct": {
+          "rows": {
+            "list": {
+              "struct": {
+                "row": {
+                  "refined": "text"
+                },
+                "uses": {
+                  "list": "whole"
+                }
+              }
+            }
+          },
+          "picks": {
+            "list": {
+              "struct": {
+                "query": {
+                  "refined": "text"
+                },
+                "row": {
+                  "refined": "text"
+                },
+                "at": "whole"
+              }
+            }
+          }
+        }
+      }
+    },
+    "palette.record": {
+      "input": {
+        "struct": {
+          "row": {
+            "refined": "text"
+          },
+          "query": {
+            "refined": "text"
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "person.activity": {
+      "input": {
+        "struct": {
+          "kind": {
+            "words": [
+              "check",
+              "phone",
+              "window"
+            ]
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "active": "flag"
+        }
+      }
+    },
+    "phone.devices": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "id": "text",
+            "name": "text",
+            "paired": "at",
+            "seen": "at"
+          }
+        }
+      }
+    },
+    "phone.pair": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "code": "text",
+          "link": "text",
+          "ends": "at"
+        }
+      }
+    },
+    "phone.push": {
+      "input": {
+        "union": {
+          "off": {},
+          "fcm": {
+            "key": {
+              "refined": "text"
+            },
+            "token": {
+              "refined": "text"
+            }
+          },
+          "apns": {
+            "key": {
+              "refined": "text"
+            },
+            "token": {
+              "refined": "text"
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "phone.rekey": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "phone.revoke": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "device": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "phone.state": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "on": "flag",
+          "relay": "text",
+          "line": {
+            "union": {
+              "off": {},
+              "no-relay": {},
+              "unusable-relay": {
+                "why": "text"
+              },
+              "dialling": {
+                "attempt": "whole",
+                "why": {
+                  "nullable": "text"
+                }
+              },
+              "refused": {
+                "why": "text"
+              },
+              "taken": {},
+              "failed": {
+                "why": "text"
+              },
+              "up": {}
+            }
+          },
+          "devices": {
+            "list": {
+              "struct": {
+                "id": "text",
+                "name": "text",
+                "paired": "at",
+                "seen": "at"
+              }
+            }
+          },
+          "pairing": {
+            "nullable": {
+              "struct": {
+                "code": "text",
+                "link": "text",
+                "ends": "at"
+              }
+            }
+          },
+          "ended": {
+            "nullable": {
+              "union": {
+                "used": {
+                  "device": "text"
+                },
+                "spent": {
+                  "tries": "whole"
+                },
+                "expired": {}
+              }
+            }
+          },
+          "relayHere": {
+            "union": {
+              "off": {},
+              "starting": {},
+              "listening": {
+                "url": "text"
+              },
+              "stopped": {
+                "why": "text"
+              }
+            }
+          }
+        }
+      }
+    },
+    "phone.unpair": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "plugins.look": {
+      "input": {
+        "union": {
+          "install": {
+            "wanted": {
+              "union": {
+                "git": {
+                  "address": "words",
+                  "folder": {
+                    "refined": "words"
+                  }
+                },
+                "folder": {
+                  "path": {
+                    "refined": "words"
+                  }
+                }
+              }
+            }
+          },
+          "update": {
+            "name": "words"
+          },
+          "remove": {
+            "name": "words"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "plugins.press": {
+      "input": {
+        "union": {
+          "install": {
+            "source": {
+              "union": {
+                "git": {
+                  "address": "words",
+                  "revision": {
+                    "refined": "words"
+                  },
+                  "folder": {
+                    "refined": "words"
+                  }
+                },
+                "folder": {
+                  "path": {
+                    "refined": "words"
+                  }
+                }
+              }
+            },
+            "sha256": {
+              "refined": "words"
+            }
+          },
+          "update": {
+            "name": "words",
+            "source": {
+              "union": {
+                "git": {
+                  "address": "words",
+                  "revision": {
+                    "refined": "words"
+                  },
+                  "folder": {
+                    "refined": "words"
+                  }
+                },
+                "folder": {
+                  "path": {
+                    "refined": "words"
+                  }
+                }
+              }
+            },
+            "sha256": {
+              "refined": "words"
+            }
+          },
+          "remove": {
+            "name": "words",
+            "sha256": {
+              "refined": "words"
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "refusals.dismiss": {
+      "input": {
+        "struct": {
+          "check": {
+            "id": "CheckId"
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "refusals.list": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "check": {
+              "id": "CheckId"
+            },
+            "tendy": {
+              "id": "TendyId"
+            },
+            "role": {
+              "id": "RoleId"
+            },
+            "kind": {
+              "words": [
+                "command",
+                "tool"
+              ]
+            },
+            "subject": "text",
+            "reason": "text",
+            "at": "at",
+            "dismissed": "flag"
+          }
+        }
+      }
+    },
+    "reports.kept": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "union": {
+            "read": {
+              "machine": "text",
+              "reports": {
+                "list": {
+                  "struct": {
+                    "number": "whole",
+                    "title": "text",
+                    "build": "text",
+                    "fold": {
+                      "nullable": "text"
+                    },
+                    "count": "whole"
+                  }
+                }
+              }
+            },
+            "unread": {
+              "machine": "text",
+              "why": "text"
+            }
+          }
+        }
+      }
+    },
+    "roles.list": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "id": {
+              "id": "RoleId"
+            },
+            "name": "text",
+            "palette": {
+              "words": [
+                "home",
+                "role-1",
+                "role-2",
+                "role-3",
+                "role-4",
+                "role-5",
+                "role-6"
+              ]
+            },
+            "offeredFirst": "flag",
+            "pickable": "flag",
+            "worksIn": {
+              "words": [
+                "folder",
+                "worktree"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "roles.words": {
+      "input": {
+        "struct": {
+          "role": {
+            "id": "RoleId"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "tools": {
+            "list": "text"
+          },
+          "listens": {
+            "list": "text"
+          }
+        }
+      }
+    },
+    "runs.cancel": {
+      "input": {
+        "struct": {
+          "run": "text"
+        }
+      },
+      "answer": "done"
+    },
+    "runs.list": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "run": "text",
+            "what": "text"
+          }
+        }
+      }
+    },
+    "secrets.ask": {
+      "input": {
+        "struct": {
+          "garden": {
+            "id": "TendyId"
+          },
+          "ids": {
+            "list": {
+              "id": "SettingId"
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "settings.add": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "id": {
+            "id": "SettingId"
+          },
+          "item": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "settings.change": {
+      "input": {
+        "struct": {
+          "garden": {
+            "id": "TendyId"
+          },
+          "changes": {
+            "list": {
+              "either": [
+                {
+                  "struct": {
+                    "id": {
+                      "id": "SettingId"
+                    },
+                    "secret": "text"
+                  }
+                },
+                {
+                  "struct": {
+                    "id": {
+                      "id": "SettingId"
+                    },
+                    "value": "json",
+                    "was": "json"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "settings.list": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "#": "listedSetting"
+        }
+      }
+    },
+    "settings.listHere": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "#": "listedSetting"
+        }
+      }
+    },
+    "settings.listOn": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "list": {
+          "#": "listedSetting"
+        }
+      }
+    },
+    "settings.read": {
+      "input": {
+        "struct": {
+          "garden": {
+            "id": "TendyId"
+          },
+          "find": {
+            "nullable": "text"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "settings.removeSecret": {
+      "input": {
+        "struct": {
+          "id": {
+            "id": "SettingId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "settings.secret": {
+      "input": {
+        "struct": {
+          "id": {
+            "id": "SettingId"
+          },
+          "value": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "settings.withdraw": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "settings.write": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "id": {
+            "id": "SettingId"
+          },
+          "path": {
+            "list": "text"
+          },
+          "value": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "settings.writeHere": {
+      "input": {
+        "struct": {
+          "id": {
+            "id": "SettingId"
+          },
+          "path": {
+            "list": "text"
+          },
+          "value": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "settings.writeOn": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "id": {
+            "id": "SettingId"
+          },
+          "path": {
+            "list": "text"
+          },
+          "value": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "shares.append": {
+      "input": {
+        "struct": {
+          "upload": {
+            "id": "UploadId"
+          },
+          "offset": "whole",
+          "data": {
+            "refined": "text"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "appended": {
+            "received": "whole"
+          },
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
+        }
+      }
+    },
+    "shares.begin": {
+      "input": {
+        "struct": {
+          "name": "text",
+          "mimeType": "text",
+          "sizeBytes": {
+            "refined": "whole"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "begun": {
+            "upload": {
+              "id": "UploadId"
+            }
+          },
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
+        }
+      }
+    },
+    "shares.complete": {
+      "input": {
+        "struct": {
+          "upload": {
+            "id": "UploadId"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "kept": {
+            "file": {
+              "struct": {
+                "id": {
+                  "id": "FileId"
+                },
+                "name": "text",
+                "mimeType": "text",
+                "sizeBytes": "whole"
+              }
+            }
+          },
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
+        }
+      }
+    },
+    "shares.media": {
+      "input": {
+        "struct": {
+          "id": {
+            "id": "SayId"
+          },
+          "text": {
+            "refined": "text"
+          },
+          "files": {
+            "refined": {
+              "list": {
+                "id": "FileId"
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "shares.receive": {
+      "input": {
+        "struct": {
+          "id": {
+            "id": "SayId"
+          },
+          "text": {
+            "refined": "text"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "stored.next": {
+      "input": {
+        "struct": {
+          "follower": "text",
+          "held": {
+            "list": {
+              "struct": {
+                "key": "text",
+                "heard": {
+                  "union": {
+                    "heard": {
+                      "value": {
+                        "nullable": "json"
+                      }
+                    },
+                    "nothing": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "changed": {
+            "key": "text",
+            "value": {
+              "nullable": "json"
+            }
+          },
+          "unchanged": {},
+          "replaced": {}
+        }
+      }
+    },
+    "stored.read": {
+      "input": {
+        "struct": {
+          "key": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "value": {
+            "nullable": "json"
+          }
+        }
+      }
+    },
+    "stored.write": {
+      "input": {
+        "struct": {
+          "key": "text",
+          "value": {
+            "nullable": "json"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.above": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "at": {
+            "nullable": {
+              "struct": {
+                "fork": {
+                  "id": "TendyId"
+                },
+                "row": "whole"
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "none": {},
+          "read": {
+            "starter": {
+              "id": "TendyId"
+            },
+            "name": "text",
+            "at": "at",
+            "rows": {
+              "list": {
+                "struct": {
+                  "n": "whole",
+                  "at": "at",
+                  "row": {
+                    "#": "transcriptRow"
+                  }
+                }
+              }
+            },
+            "older": {
+              "nullable": {
+                "struct": {
+                  "fork": {
+                    "id": "TendyId"
+                  },
+                  "row": "whole"
+                }
+              }
+            }
+          },
+          "unreadable": {
+            "why": "text"
+          }
+        }
+      }
+    },
+    "tendies.answerMove": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "head": {
+            "id": "TendyId"
+          },
+          "answer": {
+            "words": [
+              "agree",
+              "refuse"
+            ]
+          },
+          "words": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.archived": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "id": {
+              "id": "TendyId"
+            },
+            "name": "text",
+            "role": {
+              "id": "RoleId"
+            },
+            "parent": {
+              "nullable": {
+                "id": "TendyId"
+              }
+            },
+            "startedAt": "at",
+            "endedAt": "at",
+            "endedBy": {
+              "union": {
+                "person": {},
+                "tendy": {
+                  "tendy": {
+                    "id": "TendyId"
+                  }
+                },
+                "tend": {}
+              }
+            },
+            "why": {
+              "nullable": "text"
+            },
+            "kept": "flag",
+            "machine": "text",
+            "deletion": {
+              "nullable": {
+                "struct": {
+                  "by": {
+                    "id": "TendyId"
+                  },
+                  "why": "text",
+                  "at": "at"
+                }
+              }
+            },
+            "leaves": {
+              "union": {
+                "nothing": {},
+                "commits": {
+                  "ref": "text"
+                },
+                "checkout": {
+                  "at": "text",
+                  "why": "text"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tendies.bringBack": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.carried": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "roles": {
+            "list": {
+              "struct": {
+                "id": {
+                  "id": "RoleId"
+                },
+                "name": "text"
+              }
+            }
+          },
+          "carriable": {
+            "list": {
+              "struct": {
+                "id": {
+                  "id": "ToolkitId"
+                },
+                "name": "text",
+                "from": {
+                  "words": [
+                    "tend",
+                    "yours"
+                  ]
+                }
+              }
+            }
+          },
+          "carried": {
+            "list": {
+              "struct": {
+                "role": {
+                  "id": "RoleId"
+                },
+                "toolkit": {
+                  "id": "ToolkitId"
+                },
+                "name": "text",
+                "from": {
+                  "union": {
+                    "role": {},
+                    "garden": {
+                      "at": {
+                        "id": "TendyId"
+                      },
+                      "also": {
+                        "list": {
+                          "id": "TendyId"
+                        }
+                      }
+                    }
+                  }
+                },
+                "fault": {
+                  "nullable": {
+                    "words": [
+                      "always",
+                      "base",
+                      "role",
+                      "toolkit"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tendies.claimHome": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.compact": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.continue": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.draft": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": "text"
+    },
+    "tendies.end": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "why": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.forget": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.goBack": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "row": "whole"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.holdings": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "fills": "whole",
+          "files": "whole"
+        }
+      }
+    },
+    "tendies.hosting": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "displayName": "text",
+          "alive": "flag",
+          "role": {
+            "id": "RoleId"
+          },
+          "pinned": {
+            "nullable": {
+              "union": {
+                "ladder": {
+                  "ladder": {
+                    "id": "LadderName"
+                  }
+                },
+                "model": {
+                  "pool": {
+                    "nullable": {
+                      "id": "LadderName"
+                    }
+                  },
+                  "model": {
+                    "id": "ModelId"
+                  },
+                  "effort": {
+                    "nullable": {
+                      "id": "Effort"
+                    }
+                  }
+                },
+                "route": {
+                  "route": {
+                    "struct": {
+                      "program": {
+                        "id": "ProgramName"
+                      },
+                      "credential": {
+                        "union": {
+                          "own": {},
+                          "home": {
+                            "name": "text"
+                          },
+                          "tag": {
+                            "name": "text"
+                          }
+                        }
+                      },
+                      "model": {
+                        "nullable": {
+                          "id": "ModelId"
+                        }
+                      },
+                      "effort": {
+                        "nullable": {
+                          "id": "Effort"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "ladders": {
+            "list": {
+              "id": "LadderName"
+            }
+          },
+          "steps": {
+            "list": {
+              "struct": {
+                "program": {
+                  "id": "ProgramName"
+                },
+                "credential": {
+                  "union": {
+                    "own": {},
+                    "home": {
+                      "name": "text"
+                    },
+                    "tag": {
+                      "name": "text"
+                    }
+                  }
+                },
+                "model": {
+                  "nullable": {
+                    "id": "ModelId"
+                  }
+                },
+                "modelShown": {
+                  "nullable": "text"
+                },
+                "effort": {
+                  "nullable": {
+                    "id": "Effort"
+                  }
+                },
+                "state": {
+                  "words": [
+                    "elsewhere",
+                    "free",
+                    "now",
+                    "spent"
+                  ]
+                },
+                "frees": {
+                  "nullable": "at"
+                }
+              }
+            }
+          },
+          "worktree": "flag",
+          "runsOn": {
+            "nullable": {
+              "filledSince": {
+                "credential": null
+              },
+              "of": {
+                "struct": {
+                  "program": {
+                    "id": "ProgramName"
+                  },
+                  "credential": {
+                    "nullable": {
+                      "union": {
+                        "own": {},
+                        "home": {
+                          "name": "text"
+                        },
+                        "tag": {
+                          "name": "text"
+                        }
+                      }
+                    }
+                  },
+                  "model": {
+                    "nullable": "text"
+                  },
+                  "modelShown": {
+                    "nullable": "text"
+                  },
+                  "effort": {
+                    "nullable": "text"
+                  }
+                }
+              }
+            }
+          },
+          "programs": {
+            "list": {
+              "struct": {
+                "name": {
+                  "id": "ProgramName"
+                },
+                "kind": "text",
+                "shown": "text"
+              }
+            }
+          },
+          "facts": {
+            "list": {
+              "struct": {
+                "id": "text",
+                "label": "text",
+                "value": "text",
+                "gauge": {
+                  "nullable": {
+                    "struct": {
+                      "used": {
+                        "nullable": "whole"
+                      },
+                      "size": {
+                        "nullable": "whole"
+                      },
+                      "percent": "whole"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "limit": {
+            "nullable": {
+              "union": {
+                "spent": {
+                  "account": "text",
+                  "limit": "text",
+                  "frees": {
+                    "nullable": "at"
+                  },
+                  "reason": {
+                    "nullable": "text"
+                  },
+                  "then": {
+                    "union": {
+                      "moved": {
+                        "to": "text"
+                      },
+                      "held": {
+                        "until": {
+                          "union": {
+                            "at": {
+                              "at": "at"
+                            },
+                            "checking": {},
+                            "signIn": {
+                              "account": "text"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "warning": {
+                  "window": "text",
+                  "utilization": "real",
+                  "resets": {
+                    "nullable": "at"
+                  }
+                }
+              }
+            }
+          },
+          "can": {
+            "struct": {
+              "steer": "flag",
+              "compact": "flag"
+            }
+          },
+          "commands": {
+            "list": {
+              "struct": {
+                "name": "text",
+                "description": {
+                  "nullable": "text"
+                },
+                "kind": {
+                  "words": [
+                    "command",
+                    "ownSkill",
+                    "tendSkill",
+                    "unsaid"
+                  ]
+                }
+              }
+            }
+          },
+          "widgets": {
+            "list": {
+              "struct": {
+                "key": "text",
+                "placement": {
+                  "words": [
+                    "above",
+                    "below"
+                  ]
+                },
+                "lines": {
+                  "list": "text"
+                }
+              }
+            }
+          },
+          "continues": "flag"
+        }
+      }
+    },
+    "tendies.keepDraft": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "draft": {
+            "refined": "text"
+          }
+        }
+      },
+      "answer": "done"
+    },
+    "tendies.landed": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "requested": {
+            "struct": {
+              "program": {
+                "id": "ProgramName"
+              },
+              "model": {
+                "nullable": {
+                  "id": "ModelId"
+                }
+              }
+            }
+          },
+          "landed": {
+            "struct": {
+              "program": {
+                "id": "ProgramName"
+              },
+              "model": {
+                "nullable": {
+                  "id": "ModelId"
+                }
+              }
+            }
+          },
+          "reason": {
+            "words": [
+              "asAsked",
+              "budgetSpent",
+              "contentRefused",
+              "rateLimited",
+              "signedOut",
+              "unavailable"
+            ]
+          },
+          "until": {
+            "union": {
+              "at": {
+                "at": "at"
+              },
+              "checking": {},
+              "signIn": {
+                "account": "text"
+              }
+            }
+          }
+        }
+      }
+    },
+    "tendies.list": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "id": {
+              "id": "TendyId"
+            },
+            "name": "text",
+            "role": {
+              "id": "RoleId"
+            },
+            "parent": {
+              "nullable": {
+                "id": "TendyId"
+              }
+            },
+            "machine": "text",
+            "helping": {
+              "nullable": {
+                "id": "ToolkitId"
+              }
+            },
+            "state": {
+              "union": {
+                "working": {
+                  "verb": "text",
+                  "silentFor": {
+                    "nullable": "whole"
+                  }
+                },
+                "missed": {
+                  "owes": "text",
+                  "owedTo": {
+                    "nullable": "text"
+                  },
+                  "failure": "text",
+                  "at": "at"
+                },
+                "waitingOnYou": {
+                  "ask": {
+                    "id": "AskId"
+                  },
+                  "since": "at"
+                },
+                "waits": {
+                  "forStep": "text"
+                },
+                "idle": {},
+                "held": {
+                  "until": {
+                    "union": {
+                      "at": {
+                        "at": "at"
+                      },
+                      "checking": {},
+                      "signIn": {
+                        "account": "text"
+                      }
+                    }
+                  }
+                },
+                "stoppedByDaemon": {
+                  "revival": {
+                    "union": {
+                      "untried": {},
+                      "refused": {
+                        "why": "text"
+                      }
+                    }
+                  }
+                },
+                "moving": {
+                  "to": "text"
+                },
+                "chooses": {
+                  "to": "text"
+                }
+              }
+            },
+            "turns": "whole",
+            "result": {
+              "nullable": {
+                "struct": {
+                  "id": {
+                    "id": "ResultId"
+                  },
+                  "outcome": "text",
+                  "at": "at"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tendies.move": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "parent": {
+            "id": "TendyId"
+          },
+          "why": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.moveHome": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.order": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "after": {
+            "either": [
+              {
+                "words": [
+                  "first"
+                ]
+              },
+              {
+                "id": "TendyId"
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.picks": {
+      "input": {
+        "union": {
+          "tendy": {
+            "tendy": {
+              "id": "TendyId"
+            }
+          },
+          "start": {
+            "parent": {
+              "id": "TendyId"
+            },
+            "role": {
+              "id": "RoleId"
+            },
+            "machine": "text"
+          },
+          "garden": {
+            "garden": {
+              "id": "TendyId"
+            },
+            "machine": "text"
+          }
+        }
+      },
+      "answer": {
+        "either": [
+          {
+            "filledSince": {
+              "maps": [],
+              "banned": []
+            },
+            "of": {
+              "struct": {
+                "entries": {
+                  "list": {
+                    "struct": {
+                      "name": {
+                        "id": "ProgramName"
+                      },
+                      "kind": "text",
+                      "shown": "text",
+                      "on": "flag",
+                      "models": {
+                        "nullable": {
+                          "struct": {
+                            "listed": {
+                              "nullable": {
+                                "struct": {
+                                  "models": {
+                                    "list": {
+                                      "struct": {
+                                        "id": {
+                                          "id": "ModelId"
+                                        },
+                                        "name": "text",
+                                        "efforts": {
+                                          "list": {
+                                            "id": "Effort"
+                                          }
+                                        },
+                                        "defaultEffort": {
+                                          "nullable": {
+                                            "id": "Effort"
+                                          }
+                                        },
+                                        "preferred": "flag",
+                                        "route": {
+                                          "nullable": "text"
+                                        },
+                                        "price": {
+                                          "nullable": {
+                                            "struct": {
+                                              "input": {
+                                                "refined": "real"
+                                              },
+                                              "output": {
+                                                "refined": "real"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "context": {
+                                          "nullable": "whole"
+                                        },
+                                        "output": {
+                                          "nullable": "whole"
+                                        },
+                                        "reasoning": {
+                                          "nullable": "flag"
+                                        },
+                                        "images": {
+                                          "nullable": "flag"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "at": "at"
+                                }
+                              }
+                            },
+                            "failed": {
+                              "nullable": {
+                                "struct": {
+                                  "why": "text",
+                                  "at": "at"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "accounts": {
+                        "list": {
+                          "struct": {
+                            "kind": {
+                              "words": [
+                                "home",
+                                "tag"
+                              ]
+                            },
+                            "name": "text"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "ladders": {
+                  "list": {
+                    "id": "LadderName"
+                  }
+                },
+                "maps": {
+                  "list": {
+                    "struct": {
+                      "name": {
+                        "id": "LadderName"
+                      },
+                      "cards": {
+                        "list": {
+                          "struct": {
+                            "program": {
+                              "id": "ProgramName"
+                            },
+                            "credential": {
+                              "union": {
+                                "own": {},
+                                "home": {
+                                  "name": "text"
+                                },
+                                "tag": {
+                                  "name": "text"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "banned": {
+                  "list": {
+                    "id": "ModelId"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "with": {
+              "filledSince": {
+                "maps": [],
+                "banned": []
+              },
+              "of": {
+                "struct": {
+                  "entries": {
+                    "list": {
+                      "struct": {
+                        "name": {
+                          "id": "ProgramName"
+                        },
+                        "kind": "text",
+                        "shown": "text",
+                        "on": "flag",
+                        "models": {
+                          "nullable": {
+                            "struct": {
+                              "listed": {
+                                "nullable": {
+                                  "struct": {
+                                    "models": {
+                                      "list": {
+                                        "struct": {
+                                          "id": {
+                                            "id": "ModelId"
+                                          },
+                                          "name": "text",
+                                          "efforts": {
+                                            "list": {
+                                              "id": "Effort"
+                                            }
+                                          },
+                                          "defaultEffort": {
+                                            "nullable": {
+                                              "id": "Effort"
+                                            }
+                                          },
+                                          "preferred": "flag",
+                                          "route": {
+                                            "nullable": "text"
+                                          },
+                                          "price": {
+                                            "nullable": {
+                                              "struct": {
+                                                "input": {
+                                                  "refined": "real"
+                                                },
+                                                "output": {
+                                                  "refined": "real"
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "context": {
+                                            "nullable": "whole"
+                                          },
+                                          "output": {
+                                            "nullable": "whole"
+                                          },
+                                          "reasoning": {
+                                            "nullable": "flag"
+                                          },
+                                          "images": {
+                                            "nullable": "flag"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "at": "at"
+                                  }
+                                }
+                              },
+                              "failed": {
+                                "nullable": {
+                                  "struct": {
+                                    "why": "text",
+                                    "at": "at"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "accounts": {
+                          "list": {
+                            "struct": {
+                              "kind": {
+                                "words": [
+                                  "home",
+                                  "tag"
+                                ]
+                              },
+                              "name": "text"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "ladders": {
+                    "list": {
+                      "id": "LadderName"
+                    }
+                  },
+                  "maps": {
+                    "list": {
+                      "struct": {
+                        "name": {
+                          "id": "LadderName"
+                        },
+                        "cards": {
+                          "list": {
+                            "struct": {
+                              "program": {
+                                "id": "ProgramName"
+                              },
+                              "credential": {
+                                "union": {
+                                  "own": {},
+                                  "home": {
+                                    "name": "text"
+                                  },
+                                  "tag": {
+                                    "name": "text"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "banned": {
+                    "list": {
+                      "id": "ModelId"
+                    }
+                  }
+                }
+              }
+            },
+            "bans": {
+              "list": {
+                "struct": {
+                  "model": {
+                    "refined": "text"
+                  },
+                  "on": {
+                    "union": {
+                      "everywhere": {},
+                      "pool": {
+                        "pool": {
+                          "id": "LadderName"
+                        }
+                      },
+                      "program": {
+                        "program": {
+                          "id": "ProgramName"
+                        }
+                      },
+                      "account": {
+                        "program": {
+                          "id": "ProgramName"
+                        },
+                        "credential": {
+                          "union": {
+                            "own": {},
+                            "home": {
+                              "name": "text"
+                            },
+                            "tag": {
+                              "name": "text"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "tendies.pin": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "on": {
+            "union": {
+              "ladder": {
+                "ladder": {
+                  "id": "LadderName"
+                }
+              },
+              "model": {
+                "pool": {
+                  "nullable": {
+                    "id": "LadderName"
+                  }
+                },
+                "model": {
+                  "id": "ModelId"
+                },
+                "effort": {
+                  "nullable": {
+                    "id": "Effort"
+                  }
+                }
+              },
+              "route": {
+                "route": {
+                  "struct": {
+                    "program": {
+                      "id": "ProgramName"
+                    },
+                    "credential": {
+                      "union": {
+                        "own": {},
+                        "home": {
+                          "name": "text"
+                        },
+                        "tag": {
+                          "name": "text"
+                        }
+                      }
+                    },
+                    "model": {
+                      "nullable": {
+                        "id": "ModelId"
+                      }
+                    },
+                    "effort": {
+                      "nullable": {
+                        "id": "Effort"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.rename": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "name": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.restore": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.resume": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.say": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "words": "text",
+          "id": {
+            "id": "SayId"
+          },
+          "goes": {
+            "words": [
+              "after",
+              "now"
+            ]
+          },
+          "files": {
+            "list": {
+              "id": "FileId"
+            }
+          },
+          "pointed": {
+            "list": {
+              "struct": {
+                "tendy": {
+                  "id": "TendyId"
+                },
+                "about": {
+                  "#": "commentAbout"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.sent": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "list": "text"
+      }
+    },
+    "tendies.settings": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "list": {
+          "#": "listedSetting"
+        }
+      }
+    },
+    "tendies.snooze": {
+      "input": {
+        "struct": {
+          "of": {
+            "id": "TendyId"
+          },
+          "until": {
+            "union": {
+              "preset": {
+                "preset": {
+                  "words": [
+                    "inAWeek",
+                    "laterToday",
+                    "nextMonday",
+                    "tomorrowMorning"
+                  ]
+                }
+              },
+              "at": {
+                "at": {
+                  "refined": "at"
+                }
+              },
+              "awake": {}
+            }
+          },
+          "why": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.start": {
+      "input": {
+        "struct": {
+          "role": {
+            "id": "RoleId"
+          },
+          "parent": {
+            "id": "TendyId"
+          },
+          "name": {
+            "nullable": "text"
+          },
+          "brief": "text",
+          "machine": {
+            "nullable": "text"
+          },
+          "route": {
+            "nullable": {
+              "struct": {
+                "program": {
+                  "id": "ProgramName"
+                },
+                "credential": {
+                  "union": {
+                    "own": {},
+                    "home": {
+                      "name": "text"
+                    },
+                    "tag": {
+                      "name": "text"
+                    }
+                  }
+                },
+                "model": {
+                  "nullable": {
+                    "id": "ModelId"
+                  }
+                },
+                "effort": {
+                  "nullable": {
+                    "id": "Effort"
+                  }
+                }
+              }
+            }
+          },
+          "works": {
+            "union": {
+              "garden": {},
+              "repository": {
+                "repository": "text"
+              },
+              "folder": {
+                "at": "text"
+              }
+            }
+          },
+          "once": {
+            "nullable": "text"
+          },
+          "reads": {
+            "union": {
+              "tip": {},
+              "commit": {
+                "commit": {
+                  "name": "commit"
+                },
+                "from": {
+                  "union": {
+                    "remote": {
+                      "refs": {
+                        "list": {
+                          "name": "ref"
+                        }
+                      }
+                    },
+                    "clone": {}
+                  }
+                }
+              }
+            }
+          },
+          "tells": {
+            "words": [
+              "nobody",
+              "starter"
+            ]
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.startHome": {
+      "input": {
+        "either": [
+          {
+            "struct": {
+              "machine": {
+                "words": [
+                  "local"
+                ]
+              },
+              "program": "text"
+            }
+          },
+          {
+            "struct": {
+              "machine": "text"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.startOver": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.starts": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "roles": {
+            "list": {
+              "struct": {
+                "id": {
+                  "id": "RoleId"
+                },
+                "name": "text"
+              }
+            }
+          },
+          "kits": {
+            "list": {
+              "struct": {
+                "id": {
+                  "id": "ToolkitId"
+                },
+                "name": "text",
+                "from": {
+                  "words": [
+                    "tend",
+                    "yours"
+                  ]
+                },
+                "components": {
+                  "list": {
+                    "id": "ComponentId"
+                  }
+                }
+              }
+            }
+          },
+          "started": {
+            "list": {
+              "struct": {
+                "role": {
+                  "id": "RoleId"
+                },
+                "component": {
+                  "nullable": {
+                    "id": "ComponentId"
+                  }
+                },
+                "from": {
+                  "union": {
+                    "garden": {
+                      "at": {
+                        "id": "TendyId"
+                      }
+                    },
+                    "role": {}
+                  }
+                },
+                "skipped": {
+                  "list": {
+                    "struct": {
+                      "component": {
+                        "id": "ComponentId"
+                      },
+                      "at": {
+                        "id": "TendyId"
+                      },
+                      "why": "text"
+                    }
+                  }
+                },
+                "kept": {
+                  "list": {
+                    "struct": {
+                      "component": {
+                        "id": "ComponentId"
+                      },
+                      "at": {
+                        "id": "TendyId"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tendies.state": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "working": {
+            "verb": "text",
+            "silentFor": {
+              "nullable": "whole"
+            }
+          },
+          "missed": {
+            "owes": "text",
+            "owedTo": {
+              "nullable": "text"
+            },
+            "failure": "text",
+            "at": "at"
+          },
+          "waitingOnYou": {
+            "ask": {
+              "id": "AskId"
+            },
+            "since": "at"
+          },
+          "waits": {
+            "forStep": "text"
+          },
+          "idle": {},
+          "held": {
+            "until": {
+              "union": {
+                "at": {
+                  "at": "at"
+                },
+                "checking": {},
+                "signIn": {
+                  "account": "text"
+                }
+              }
+            }
+          },
+          "stoppedByDaemon": {
+            "revival": {
+              "union": {
+                "untried": {},
+                "refused": {
+                  "why": "text"
+                }
+              }
+            }
+          },
+          "moving": {
+            "to": "text"
+          },
+          "chooses": {
+            "to": "text"
+          }
+        }
+      }
+    },
+    "tendies.steer": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "id": {
+            "id": "SayId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.stop": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "stopped": {
+            "withdrawn": {
+              "list": {
+                "struct": {
+                  "words": "text",
+                  "files": {
+                    "list": {
+                      "struct": {
+                        "id": {
+                          "id": "FileId"
+                        },
+                        "name": "text",
+                        "mimeType": "text",
+                        "sizeBytes": "whole"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
+        }
+      }
+    },
+    "tendies.stopMove": {
+      "input": {
+        "struct": {
+          "choice": {
+            "words": [
+              "ask",
+              "keep",
+              "leave"
+            ]
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.storage": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "union": {
+            "read": {
+              "machine": "text",
+              "live": "whole",
+              "archived": "whole",
+              "worktrees": "whole",
+              "sizes": {
+                "union": {
+                  "measured": {
+                    "heldBytes": "whole",
+                    "diskBytes": "whole"
+                  },
+                  "unmeasured": {
+                    "why": "text"
+                  }
+                }
+              }
+            },
+            "unread": {
+              "machine": "text",
+              "why": "text"
+            }
+          }
+        }
+      }
+    },
+    "tendies.takeRole": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "role": {
+            "id": "RoleId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.told": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "told": {
+            "told": {
+              "struct": {
+                "brief": {
+                  "nullable": "text"
+                },
+                "said": {
+                  "list": {
+                    "struct": {
+                      "line": "text",
+                      "answered": {
+                        "nullable": "text"
+                      },
+                      "at": "at",
+                      "how": {
+                        "kindFilledSince": {
+                          "kind": "answered",
+                          "since": {
+                            "words": ""
+                          }
+                        },
+                        "of": {
+                          "union": {
+                            "typed": {},
+                            "pressed": {
+                              "pressed": {
+                                "struct": {
+                                  "label": "text",
+                                  "tool": "text",
+                                  "input": "json",
+                                  "region": {
+                                    "id": "RegionId"
+                                  },
+                                  "drawnBy": {
+                                    "union": {
+                                      "tendy": {
+                                        "tendy": {
+                                          "id": "TendyId"
+                                        }
+                                      },
+                                      "toolkit": {
+                                        "toolkit": {
+                                          "id": "ToolkitId"
+                                        }
+                                      },
+                                      "unknown": {}
+                                    }
+                                  },
+                                  "at": "at"
+                                }
+                              }
+                            },
+                            "answered": {
+                              "ask": {
+                                "id": "AskId"
+                              },
+                              "context": "text",
+                              "question": "text",
+                              "options": {
+                                "list": {
+                                  "struct": {
+                                    "label": "text",
+                                    "consequence": "text"
+                                  }
+                                }
+                              },
+                              "picked": {
+                                "list": "text"
+                              },
+                              "words": "text",
+                              "page": {
+                                "union": {
+                                  "none": {},
+                                  "shown": {
+                                    "words": "text"
+                                  },
+                                  "unkept": {
+                                    "region": {
+                                      "id": "RegionId"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "pressed": {
+                  "list": {
+                    "struct": {
+                      "pressed": {
+                        "struct": {
+                          "label": "text",
+                          "tool": "text",
+                          "input": "json",
+                          "region": {
+                            "id": "RegionId"
+                          },
+                          "drawnBy": {
+                            "union": {
+                              "tendy": {
+                                "tendy": {
+                                  "id": "TendyId"
+                                }
+                              },
+                              "toolkit": {
+                                "toolkit": {
+                                  "id": "ToolkitId"
+                                }
+                              },
+                              "unknown": {}
+                            }
+                          },
+                          "at": "at"
+                        }
+                      },
+                      "ended": {
+                        "union": {
+                          "ran": {},
+                          "refused": {
+                            "words": "text"
+                          },
+                          "waits": {
+                            "waitsFor": "text"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
+        }
+      }
+    },
+    "tendies.transcript": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "at": {
+            "nullable": {
+              "union": {
+                "before": {
+                  "row": "whole"
+                },
+                "after": {
+                  "row": "whole"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "rows": {
+            "list": {
+              "struct": {
+                "n": "whole",
+                "at": "at",
+                "row": {
+                  "#": "transcriptRow"
+                }
+              }
+            }
+          },
+          "older": {
+            "nullable": {
+              "union": {
+                "before": {
+                  "row": "whole"
+                },
+                "after": {
+                  "row": "whole"
+                }
+              }
+            }
+          },
+          "newer": {
+            "nullable": {
+              "union": {
+                "before": {
+                  "row": "whole"
+                },
+                "after": {
+                  "row": "whole"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tendies.unpin": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.whole": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "row": "whole",
+          "part": {
+            "words": [
+              "code",
+              "edits",
+              "output",
+              "summary",
+              "words"
+            ]
+          },
+          "from": "whole"
+        }
+      },
+      "answer": {
+        "struct": {
+          "text": "text",
+          "next": {
+            "nullable": "whole"
+          }
+        }
+      }
+    },
+    "tendies.withdraw": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "id": {
+            "id": "SayId"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "taken": {
+            "words": "text",
+            "files": {
+              "list": {
+                "struct": {
+                  "id": {
+                    "id": "FileId"
+                  },
+                  "name": "text",
+                  "mimeType": "text",
+                  "sizeBytes": "whole"
+                }
+              }
+            }
+          },
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
+        }
+      }
+    },
+    "terminals.close": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "lease": "text"
+        }
+      },
+      "answer": "done"
+    },
+    "terminals.open": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "lease": "text",
+          "rows": "real",
+          "cols": "real"
+        }
+      },
+      "answer": {
+        "struct": {
+          "machine": "text"
+        }
+      }
+    },
+    "terminals.read": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "lease": "text"
+        }
+      },
+      "answer": {
+        "union": {
+          "output": {
+            "chunks": {
+              "list": "text"
+            }
+          },
+          "closed": {},
+          "failed": {
+            "why": "text"
+          }
+        }
+      }
+    },
+    "terminals.resize": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "lease": "text",
+          "rows": "real",
+          "cols": "real"
+        }
+      },
+      "answer": "done"
+    },
+    "terminals.write": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "lease": "text",
+          "bytes": "text"
+        }
+      },
+      "answer": "done"
+    },
+    "tools.call": {
+      "input": {
+        "struct": {
+          "call": "text",
+          "input": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tools.published": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "list": {
+          "struct": {
+            "name": "text",
+            "value": "json",
+            "at": "at"
+          }
+        }
+      }
+    },
+    "tools.run": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "within": {
+            "id": "ToolkitId"
+          },
+          "call": "text",
+          "input": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "updates.commit": {
+      "input": {
+        "struct": {
+          "lease": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "waiting.drop": {
+      "input": {
+        "struct": {
+          "id": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "words.find": {
+      "input": {
+        "struct": {
+          "garden": {
+            "id": "TendyId"
+          },
+          "texts": {
+            "list": "text"
+          }
+        }
+      },
+      "answer": {
+        "struct": {
+          "found": {
+            "list": {
+              "struct": {
+                "said": "text",
+                "chip": {
+                  "struct": {
+                    "words": "text",
+                    "tone": {
+                      "words": [
+                        "ok",
+                        "plain",
+                        "waits",
+                        "warn"
+                      ]
+                    }
+                  }
+                },
+                "card": "text"
+              }
+            }
+          },
+          "plain": {
+            "list": "text"
+          }
+        }
+      }
+    },
+    "words.open": {
+      "input": {
+        "struct": {
+          "garden": {
+            "id": "TendyId"
+          },
+          "said": "text"
+        }
+      },
+      "answer": {
+        "union": {
+          "card": {
+            "detail": {
+              "struct": {
+                "provider": "text",
+                "reference": "text",
+                "url": "text",
+                "title": "text",
+                "subtitle": "text",
+                "status": {
+                  "struct": {
+                    "words": "text",
+                    "tone": {
+                      "words": [
+                        "ok",
+                        "plain",
+                        "waits",
+                        "warn"
+                      ]
+                    }
+                  }
+                },
+                "card": "text",
+                "actions": {
+                  "list": {
+                    "struct": {
+                      "label": "text",
+                      "confirm": "text",
+                      "prompt": {
+                        "nullable": "text"
+                      },
+                      "id": "text"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "original": {},
+          "plain": {},
+          "failed": {
+            "why": "text"
+          }
+        }
+      }
+    },
+    "words.press": {
+      "input": {
+        "struct": {
+          "garden": {
+            "id": "TendyId"
+          },
+          "said": "text",
+          "id": "text",
+          "body": {
+            "nullable": "text"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "workflows.run": {
+      "input": {
+        "struct": {
+          "source": "text",
+          "args": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "workflows.view": {
+      "input": {
+        "struct": {
+          "run": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "phases": {
+            "list": {
+              "struct": {
+                "name": "text",
+                "reached": "flag"
+              }
+            }
+          },
+          "nodes": {
+            "list": {
+              "struct": {
+                "step": "whole",
+                "role": {
+                  "id": "RoleId"
+                },
+                "state": {
+                  "union": {
+                    "starting": {},
+                    "started": {
+                      "tendy": {
+                        "id": "TendyId"
+                      }
+                    },
+                    "replayed": {
+                      "tendy": {
+                        "id": "TendyId"
+                      }
+                    },
+                    "refused": {
+                      "answer": {
+                        "#": "answer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "edges": {
+            "list": {
+              "pair": [
+                "whole",
+                "whole"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "worktrees.giveUp": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "owner": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    }
+  }
+}

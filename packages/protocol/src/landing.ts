@@ -1,4 +1,4 @@
-import { at, filledSince, isRecord, nullable, struct, text, union, words, type At, type Decoder } from "./decode"
+import { at, filledSince, isRecord, nullable, shapedLike, struct, text, union, words, type At, type Decoder } from "./decode"
 import { ModelId, ProgramName } from "./ids"
 import { shownModel } from "./model-names"
 import type { ModelOffer } from "./picks"
@@ -21,9 +21,7 @@ const untilShape = union<Until>({ at: { at }, checking: {}, signIn: { account: t
 
 const signInBeforeNamed = filledSince({ account: ACCOUNT_BEFORE_NAMED }, untilShape)
 
-export const until: Decoder<Until> = {
-  decode: (value, where, refuse) => (isRecord(value) && value["kind"] === "signIn" ? signInBeforeNamed : untilShape).decode(value, where, refuse),
-}
+export const until: Decoder<Until> = shapedLike(untilShape, (value, where, refuse) => (isRecord(value) && value["kind"] === "signIn" ? signInBeforeNamed : untilShape).decode(value, where, refuse))
 
 export type Landing = { readonly requested: ModelChoice; readonly landed: ModelChoice; readonly reason: LandingReason; readonly until: Until }
 

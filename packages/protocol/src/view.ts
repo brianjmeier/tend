@@ -1,4 +1,4 @@
-import { at, decodeWith, flag, isRecord, json, lazy, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, decodeWith, flag, isRecord, json, lazy, list, nullable, shaped, shapedLike, shapeNamed, shapeOf, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { AskId, PageId, RegionId, TendyId, ToolkitId } from "./ids"
 import { settingFields, type Setting } from "./settings"
 import { workState, type WorkState } from "./state"
@@ -19,7 +19,7 @@ const keptAsAction = (value: unknown): unknown => {
 
 const keptWithNoneOpen = (value: unknown): unknown => (isRecord(value) && !Object.hasOwn(value, "open") ? { ...value, open: [] } : value)
 
-export const press: Decoder<Press> = { decode: (value, where, refuse) => pressStruct.decode(keptWithNoneOpen(keptAsAction(value)), where, refuse) }
+export const press: Decoder<Press> = shapedLike(pressStruct, (value, where, refuse) => pressStruct.decode(keptWithNoneOpen(keptAsAction(value)), where, refuse))
 
 export type FieldTakes = { readonly kind: "text" } | { readonly kind: "number" } | { readonly kind: "toggle" } | { readonly kind: "choice"; readonly of: readonly Json[] } | { readonly kind: "json" }
 
@@ -39,9 +39,7 @@ const UNKNOWN_MAKER: Maker = { kind: "unknown" }
 
 const keptWithout = (value: unknown, field: string, kept: unknown): unknown => (isRecord(value) && !Object.hasOwn(value, field) ? { ...value, [field]: kept } : value)
 
-export const drawnFromBefore = <T>(codec: Decoder<T>): Decoder<T> => ({
-  decode: (value, where, refuse) => codec.decode(keptWithout(keptWithout(value, "made", UNKNOWN_MAKER), "at", null), where, refuse),
-})
+export const drawnFromBefore = <T>(codec: Decoder<T>): Decoder<T> => shapedLike(codec, (value, where, refuse) => codec.decode(keptWithout(keptWithout(value, "made", UNKNOWN_MAKER), "at", null), where, refuse))
 
 export type Pressed = { readonly label: string; readonly tool: string; readonly input: Json; readonly region: RegionId; readonly drawnBy: Maker; readonly at: At }
 
@@ -102,7 +100,7 @@ export type View =
 
 type Entry<K extends View["kind"]> = Omit<Extract<View, { readonly kind: K }>, "kind">
 
-const views = lazy(() => list(nestedView))
+const views = list(lazy("view", () => nestedView))
 
 const ENTRIES: { readonly [K in View["kind"]]: Decoder<Entry<K>> } = {
   stack: struct({ items: views }),
@@ -166,7 +164,7 @@ const nestedView: Decoder<View> = { decode: (value) => decodeNested(value) }
 
 export const decodeView = (value: unknown): View => (viewTooDeep(value) ? { kind: "unknown", value: DEEPER } : decodeNested(value))
 
-export const view: Decoder<View> = { decode: (value) => decodeView(value) }
+export const view: Decoder<View> = shapeNamed("view", shaped({ kinds: Object.fromEntries(Object.entries(ENTRIES).map(([kind, entry]) => [kind, shapeOf(entry)])), otherwise: "unknown" }, (value) => decodeView(value)))
 
 const within = (drawn: View): readonly View[] => {
   if (drawn.kind === "stack" || drawn.kind === "row" || drawn.kind === "card" || drawn.kind === "list") return drawn.items

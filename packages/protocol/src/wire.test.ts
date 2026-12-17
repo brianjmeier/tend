@@ -1,8 +1,14 @@
 import { expect, test } from "bun:test"
 
+import { list, nullable, shaped, shapeNamed, struct, text, union, UNSHAPED, words, type Decoder } from "./decode"
+import { folderListing, foldersOn } from "./folders"
 import { BuildId } from "./health"
+import { RoleId, TendyId } from "./ids"
 import { PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED } from "./phone"
-import { isWireHealthPath, THIS_WIRE, WIRE_MARK, WIRE_SHAPES, wireHealthPath, wireMarkOf, wireMet, type WireParts } from "./wire"
+import { picked } from "./picks"
+import { PROCEDURES, TELLS } from "./procedures"
+import { readingAt } from "./reading-at"
+import { codecsOf, isWireHealthPath, THIS_WIRE, WIRE_MARK, WIRE_SHAPES, wireHealthPath, wireMarkOf, wireMet, type WireCodecs, type WireParts } from "./wire"
 
 const changed = (parts: WireParts, change: (copy: { -readonly [K in keyof WireParts]: WireParts[K] }) => void): string => {
   const copy = structuredClone(parts) as { -readonly [K in keyof WireParts]: WireParts[K] }
@@ -41,7 +47,7 @@ test("the sentences both ends compare as text are part of the mark, and rewordin
 })
 
 test("the order keys are written in does not move the mark", () => {
-  const turned = { line: THIS_WIRE.line, shapes: THIS_WIRE.shapes, calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).reverse()), streams: THIS_WIRE.streams } as WireParts
+  const turned = { line: THIS_WIRE.line, shapes: THIS_WIRE.shapes, calls: Object.fromEntries(Object.entries(THIS_WIRE.calls).reverse()), streams: THIS_WIRE.streams, codecs: { procedures: Object.fromEntries(Object.entries(THIS_WIRE.codecs.procedures).reverse()), named: THIS_WIRE.codecs.named } } as WireParts
   expect(wireMarkOf(turned)).toBe(WIRE_MARK)
 })
 
@@ -84,4 +90,67 @@ test("anything near the asked health that is not exactly one mark of 13 base32 l
 test("every fixture of a shape is part of the mark, and the procedures' fixtures only through the calls a phone makes", () => {
   const names = [...new Bun.Glob("*.json").scanSync(new URL("../fixtures", import.meta.url).pathname)].map((name) => name.replace(/\.json$/, ""))
   expect(Object.keys(WIRE_SHAPES).sort()).toEqual(names.filter((name) => !name.startsWith("procedure-")).sort())
+})
+
+type Codec = { readonly input: Decoder<unknown>; readonly answer: Decoder<unknown> }
+
+const markWith = (name: string, codec: Codec): string => wireMarkOf({ ...THIS_WIRE, codecs: codecsOf({ ...(PROCEDURES as Readonly<Record<string, Codec>>), [name]: codec }) })
+
+const RECORDED = "packages/protocol/fixtures/procedure-codecs.json"
+
+test(`every procedure's input and answer is recorded as a shape in ${RECORDED}, and the record is today's`, () => {
+  const now = codecsOf(PROCEDURES)
+  const sides = (codecs: WireCodecs): readonly (readonly [string, string])[] => [
+    ...Object.entries(codecs.named).map(([name, shape]) => [`the shape named ${name}`, JSON.stringify(shape)] as const),
+    ...Object.entries(codecs.procedures).flatMap(([name, codec]) => [[`${name} input`, JSON.stringify(codec.input)], [`${name} answer`, JSON.stringify(codec.answer)]] as const),
+  ]
+  const recorded = new Map(sides(THIS_WIRE.codecs))
+  const today = new Map(sides(now))
+  const moved = [...today].filter(([side, shape]) => recorded.get(side) !== shape).map(([side, shape]) => `${side} is now ${shape}: write it in ${RECORDED}, and the wire's mark moves with it`)
+  const gone = [...recorded.keys()].filter((side) => !today.has(side)).map((side) => `${side} is gone: take it out of ${RECORDED}, and the wire's mark moves with it`)
+  expect([...moved, ...gone]).toEqual([])
+  expect(THIS_WIRE.codecs).toEqual(now)
+})
+
+const startFields = { role: RoleId, parent: TendyId, name: nullable(text), brief: text, machine: nullable(text), route: nullable(picked), once: nullable(text), reads: readingAt, tells: words(TELLS) }
+
+const START_ANSWER = PROCEDURES["tendies.start"].answer
+
+test("a request changed without moving the mark is caught: tendies.start taking a repository again, or its works gaining a kind, though no phone calls it", () => {
+  const today = struct({ ...startFields, works: union({ garden: {}, repository: { repository: text }, folder: { at: text } }) })
+  const repositoryAgain = struct({ ...startFields, repository: nullable(text) })
+  const worksGrown = struct({ ...startFields, works: union({ garden: {}, repository: { repository: text }, folder: { at: text }, cloud: { url: text } }) })
+  const marks = [today, repositoryAgain, worksGrown].map((input) => markWith("tendies.start", { input, answer: START_ANSWER }))
+  expect([PHONE_CALLS.has("tendies.start"), marks.map((mark) => mark === WIRE_MARK)]).toEqual([false, [true, false, false]])
+})
+
+test("an answer changed without moving the mark is caught: folders.list answering one more field", () => {
+  const input = struct({ on: foldersOn, at: nullable(text) })
+  const grown = struct({ at: text, folders: list(text), known: list(text), repositories: list(text) })
+  expect([markWith("folders.list", { input, answer: folderListing }) === WIRE_MARK, markWith("folders.list", { input, answer: grown }) === WIRE_MARK]).toEqual([true, false])
+})
+
+test("a word a request takes, a field turning nullable, or a shape named apart changing moves the mark", () => {
+  const input = struct({ on: foldersOn, at: nullable(text) })
+  const marks = [
+    markWith("folders.list", { input: struct({ on: foldersOn, at: text }), answer: folderListing }),
+    markWith("folders.look", { input, answer: struct({ at: text, kind: words(["repository", "plain", "bare"]) }) }),
+    wireMarkOf({ ...THIS_WIRE, codecs: { ...THIS_WIRE.codecs, named: { ...THIS_WIRE.codecs.named, refusal: { struct: { why: "text" } } } } }),
+  ]
+  expect(marks.filter((mark) => mark === WIRE_MARK)).toEqual([])
+})
+
+test("a codec written by hand with no shape is named in the record as unshaped, and no procedure's is", () => {
+  const unshapedIn = (shape: unknown, at: string): readonly string[] => {
+    if (shape === UNSHAPED) return [at]
+    if (typeof shape !== "object" || shape === null) return []
+    return Object.entries(shape).flatMap(([key, inner]) => unshapedIn(inner, `${at}.${key}`))
+  }
+  const byHand: Codec = { input: struct({ at: { decode: (value) => value } }), answer: shaped("text", text.decode) }
+  expect([unshapedIn(codecsOf({ "by.hand": byHand }), "codecs"), unshapedIn(codecsOf(PROCEDURES), "codecs")]).toEqual([["codecs.procedures.by.hand.input.struct.at"], []])
+})
+
+test("two shapes named alike that differ are refused, so one name never hides a change", () => {
+  const twice = { one: { input: shapeNamed("place", text), answer: text }, other: { input: shapeNamed("place", list(text)), answer: text } }
+  expect(() => codecsOf(twice)).toThrow("two shapes go by the name place: name each one apart")
 })

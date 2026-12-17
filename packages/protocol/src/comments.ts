@@ -1,4 +1,4 @@
-import { at, isRecord, list, nullable, real, refined, struct, text, union, type At, type Decoder } from "./decode"
+import { at, isRecord, list, nullable, real, refined, shapedLike, shapeNamed, struct, text, union, type At, type Decoder } from "./decode"
 import { closest, hand, PERSON, type Hand, type Refusal } from "./answer"
 import { letterFromWords, mailOrFyi, ownCode, type OwnCode } from "./letter-from"
 import { andJoined } from "./prose"
@@ -15,7 +15,7 @@ const spotKeptBefore = (value: unknown): unknown => (isRecord(value) && value.ki
 
 const onNow = union<On>({ page: {}, element: { selector: text, quote: text }, spot: { x: percent, y: percent, words: text, heading: text } })
 
-export const on: Decoder<On> = { decode: (value, where, refuse) => onNow.decode(spotKeptBefore(value), where, refuse) }
+export const on: Decoder<On> = shapedLike(onNow, (value, where, refuse) => onNow.decode(spotKeptBefore(value), where, refuse))
 
 export type Reply = { readonly from: Hand; readonly body: string; readonly at: At }
 
@@ -35,9 +35,9 @@ export type CommentAbout = CardAbout & { readonly on: On }
 
 export const WHOLE: On = { kind: "page" }
 
-const aboutNow = union<CommentAbout>({ board: { x: coordinate, y: coordinate, on }, page: { page: PageId, on }, region: { region: RegionId, on }, part: { name: text, on }, ask: { ask: AskId, on } })
+const aboutNow = shapeNamed("commentAbout", union<CommentAbout>({ board: { x: coordinate, y: coordinate, on }, page: { page: PageId, on }, region: { region: RegionId, on }, part: { name: text, on }, ask: { ask: AskId, on } }))
 
-const commentAbout: Decoder<CommentAbout> = { decode: (value, where, refuse) => aboutNow.decode(isRecord(value) && !("on" in value) ? { ...value, on: WHOLE } : value, where, refuse) }
+const commentAbout: Decoder<CommentAbout> = shapedLike(aboutNow, (value, where, refuse) => aboutNow.decode(isRecord(value) && !("on" in value) ? { ...value, on: WHOLE } : value, where, refuse))
 
 export type Pointed = { readonly tendy: TendyId; readonly about: CommentAbout }
 
@@ -77,9 +77,7 @@ const shapedNow = (value: Record<string, unknown>): Record<string, unknown> => {
   return { ...rest, about: { kind: "page", page, on: where } }
 }
 
-const keptBefore = <T>(codec: Decoder<T>): Decoder<T> => ({
-  decode: (value, where, refuse) => codec.decode(isRecord(value) ? shapedNow(value) : value, where, refuse),
-})
+const keptBefore = <T>(codec: Decoder<T>): Decoder<T> => shapedLike(codec, (value, where, refuse) => codec.decode(isRecord(value) ? shapedNow(value) : value, where, refuse))
 
 const threadNow = keptBefore(struct<Thread>({
   id: ThreadId,
@@ -92,7 +90,7 @@ const threadNow = keptBefore(struct<Thread>({
   resolved: nullable(resolved),
 }))
 
-export const thread: Decoder<Thread> = { decode: (value, where, refuse) => threadNow.decode(isRecord(value) && !("from" in value) ? { ...value, from: PERSON } : value, where, refuse) }
+export const thread: Decoder<Thread> = shapedLike(threadNow, (value, where, refuse) => threadNow.decode(isRecord(value) && !("from" in value) ? { ...value, from: PERSON } : value, where, refuse))
 
 export type ThreadAbout = { readonly id: ThreadId; readonly about: CommentAbout; readonly body: string }
 
