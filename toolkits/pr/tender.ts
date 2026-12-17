@@ -356,6 +356,7 @@ const leaveAs = async (tend: Tend, me: TendyId, ref: PrRef, said: string): Promi
   })
   if (changed.kind === "refused") return changed
   if (changed.value.kind === "refused") return changed.value
+  await tend.settled(me, keyOf(ref))
   return changed.value.told === null ? wrote({ left: linkOf(ref) }) : tellTender(tend, me, changed.value.told, ref, said)
 }
 

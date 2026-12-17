@@ -1,4 +1,12 @@
 import { describe, expect, test } from "bun:test"
+import { defineRole, type Assignment, type Json, type ListenerDeclaration, type Tend } from "../../../../packages/tend/src/index"
+import { garden, type Garden } from "../../../../packages/tend/src/testing/index"
+import { answer, detailOf, head, ok, pull, signedIn, startOf, TEND, type Pull } from "../../../../toolkits/github/fixtures"
+import github from "../../../../toolkits/github/index"
+import pr from "../../../../toolkits/pr/index"
+import { WATCH } from "../../../../toolkits/pr/outvoted-plan"
+import { keyOf } from "../../../../toolkits/pr/record"
+import { tenderOwesWords, WATCH_LOOK_MS } from "../../../../toolkits/pr/watch"
 import { GARDENER, ProgramName, type Hand, ResultId, RoleId, TendyId, type Answer, type TendyId as Tendy, type TendyResult } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import type { After, Begun, Route, TurnEvent } from "../../../../packages/programs/src/index"
@@ -125,15 +133,15 @@ const bench = (shape: Shape) => {
       owned.assigned(tendy, ASSIGNER, null)
       await settle()
     },
-    oblige: async (tendy: Tendy, key: string, generation: string, words: string): Promise<"held" | "assigned"> => {
-      const about = { toolkit: CHORES, key, generation, words }
+    oblige: async (tendy: Tendy, key: string, generation: string, words: string, toolkit = CHORES): Promise<"held" | "assigned"> => {
+      const about = { toolkit, key, generation, words }
       const held = owned.again(tendy, about)
       if (!held) owned.assigned(tendy, ASSIGNER, about)
       await settle()
       return held ? "held" : "assigned"
     },
-    clear: async (tendy: Tendy, key: string): Promise<void> => {
-      owned.settled(tendy, { toolkit: CHORES, key })
+    clear: async (tendy: Tendy, key: string, toolkit = CHORES): Promise<void> => {
+      owned.settled(tendy, { toolkit, key })
       await settle()
     },
     turn: async (tendy: Tendy, ...events: readonly TurnEvent[]): Promise<void> => {
@@ -948,5 +956,106 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
     await b.oblige(LONE, "lid", "h1", LID)
     await b.stop()
     expect(b.sent.map((one) => one.key)).toEqual([keyed(LONE, "lid", 1)])
+  })
+})
+
+describe("a tended pull request, as pr's watch records it and the judge holds it: quiet waits record nothing, a failure is held once and reminded after a rest", () => {
+  const PR = ToolkitId.spelled("pr")
+  const ONE = { owner: "o", repo: "r", number: 1 }
+  const KEY = keyOf(ONE)
+  const AT = head(1, 2)
+  const OLDER = head(1, 1)
+  type Called = { readonly kind: "assign"; readonly to: string; readonly words: string; readonly about: Assignment | undefined } | { readonly kind: "settled"; readonly to: string; readonly key: string }
+  const fixer = defineRole({ id: "fixer", tools: [...Object.keys(pr.tools).map((name) => `pr.${name}`), "github.pulls"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+  const review = (id: string, login: string, state: string, at: string, submittedAt: string): Json => ({ id, author: { __typename: "User", login }, authorAssociation: "MEMBER", state, submittedAt, body: "", commit: { oid: at } })
+  const shown = (changes: Pull): Pull => ({ ...pull(1, 2), author: { __typename: "User", login: TEND }, comments: { nodes: [] }, reviewThreads: { nodes: [] }, ...changes })
+  const ci = (state: string): Pull => ({ commits: { nodes: [{ commit: { committedDate: "2026-01-05T08:00:00.000Z", statusCheckRollup: { state } } }] } })
+  const APPROVALS = [review("R1", "ana", "APPROVED", AT, "2026-01-05T08:30:00Z"), review("R2", "lee", "APPROVED", AT, "2026-01-05T08:40:00Z")]
+  const wren = (at: string): Json => review("R0", "wren", "CHANGES_REQUESTED", at, "2026-01-05T07:00:00Z")
+  const REQUESTED = "https://api.github.com/repos/o/r/pulls/1/requested_reviewers"
+
+  const watched = async () => {
+    const calls: Called[] = []
+    const spied = (tend: Tend): Tend => ({
+      ...tend,
+      assign: (to, words, about) => {
+        calls.push({ kind: "assign", to, words, about })
+        return tend.assign(to, words, about)
+      },
+      settled: (to, key) => {
+        calls.push({ kind: "settled", to, key })
+        return tend.settled(to, key)
+      },
+    })
+    const listens = pr.listens.map((one) => (one.id === WATCH ? { ...one, then: (tend: Tend, seen: never) => (one as ListenerDeclaration<never>).then(spied(tend), seen) } : one))
+    const g: Garden = garden({ toolkits: [github, { ...pr, listens } as typeof pr], roles: [fixer] })
+    signedIn(g.world.processes, "t0ken")
+    g.choose("automations", "on")
+    const wearer = g.wear("fixer")
+    await wearer.call("pr.take", ONE)
+    const me = wearer.caller.who.kind === "tendy" ? wearer.caller.who.tendy : null
+    const looked = async (pulled: Pull, reads = 1): Promise<readonly Called[]> => {
+      for (let n = 0; n < reads; n += 1) answer(g.world.http, detailOf(shown(pulled), { login: TEND }))
+      const from = calls.length
+      await g.advance(WATCH_LOOK_MS)
+      await g.acted()
+      return calls.slice(from)
+    }
+    return { g, me, looked }
+  }
+
+  const settledOnly = (me: string | null): readonly Called[] => [{ kind: "settled", to: me ?? "", key: KEY }]
+
+  test("a change request on an older head, with newer approvals at the head, records nothing owed", async () => {
+    const { g, me, looked } = await watched()
+    g.world.http.respond("POST", REQUESTED, ok({}))
+    expect(await looked({ reviewDecision: "CHANGES_REQUESTED", reviews: startOf([wren(OLDER), ...APPROVALS]) }, 2)).toEqual(settledOnly(me))
+  })
+
+  test("control: the same change request at the head is recorded quietly, keyed by the pull request, at the head and that cause", async () => {
+    const { me, looked } = await watched()
+    const calls = await looked({ reviewDecision: "CHANGES_REQUESTED", reviews: startOf([...APPROVALS, wren(AT)]) })
+    expect(calls.map((one) => (one.kind === "assign" ? { to: one.to, about: one.about } : one))).toEqual([{ to: me ?? "", about: { key: KEY, generation: `${AT} change:R0`, quiet: true } }])
+  })
+
+  test("a reviewer asked and not yet reviewing records nothing owed", async () => {
+    const { me, looked } = await watched()
+    expect(await looked({ reviews: startOf([]), reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: "fern" } }] } })).toEqual(settledOnly(me))
+  })
+
+  test("CI pending records nothing; failing is held once however often it is seen; a rest after it is reminded once in pr's words, the next rest stalls under the pull request's key, and green settles it", async () => {
+    const { looked } = await watched()
+    const b = bench({ parts: new Map(), entries: [entry(LONE, null, null, { kind: "idle" })] })
+    const replay = async (calls: readonly Called[]): Promise<readonly string[]> => {
+      const answers: string[] = []
+      for (const one of calls) {
+        if (one.kind === "settled") await b.clear(LONE, one.key, PR)
+        else answers.push(await b.oblige(LONE, one.about?.key ?? "", one.about?.generation ?? "", one.words, PR))
+      }
+      return answers
+    }
+    const pending = await replay(await looked(ci("PENDING")))
+    const opened = await replay(await looked(ci("FAILURE")))
+    const before = [...b.sent]
+    await b.turn(LONE, IDLE)
+    const confirmed = await replay(await looked(ci("FAILURE")))
+    await b.turn(LONE, IDLE)
+    const again = await replay(await looked(ci("FAILURE")))
+    const stall = finishedOf(b.parts.get(LONE) ?? "none").stall
+    await replay(await looked(ci("SUCCESS")))
+    await b.stop()
+    const failing = tenderOwesWords(ONE, [{ owes: "fix", to: "CI", id: `ci:${AT}`, why: "CI fails at the head" }])
+    expect([pending, opened, before, confirmed, again, b.sent, stall?.of, stall?.failure, finishedOf(b.parts.get(LONE) ?? "none").stall, b.parts.get(LONE)?.obligations]).toEqual([
+      [],
+      ["assigned"],
+      [],
+      ["held"],
+      ["held"],
+      [{ to: LONE, words: stillOwedWords(failing), key: `finishing/${LONE}/pr/${KEY}/1/reminder` }],
+      { toolkit: PR, key: KEY },
+      IDLE_AGAIN,
+      null,
+      [],
+    ])
   })
 })
