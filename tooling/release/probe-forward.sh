@@ -32,6 +32,7 @@ made=("$dir"/.cache/tend/build/"$next"+*)
 after=$dir/.cache/next
 mkdir "$after"
 mv "${made[0]}/$app" "$after/"
+bun tooling/release/requests-beside.ts "$PWD" "$after"
 COPYFILE_DISABLE=1 tar -czf "$after/update.tar.gz" -C "$after" "$app"
 probe=(python3 tooling/release/desktop-upgrade.py "$fixture/new" "$after" "$VERSION" "$next" "$dir/.cache/driver")
 if [[ "$TARGET" == macos-arm64 ]]; then
@@ -39,4 +40,4 @@ if [[ "$TARGET" == macos-arm64 ]]; then
 else
   dbus-run-session -- xvfb-run -a "${probe[@]}"
 fi
-bun tooling/release/linked-upgrade.ts "$fixture/new" "$PWD/tooling/release/requests.ts" "$after" --transport ssh
+bun tooling/release/linked-upgrade.ts "$fixture/new" "$after" --transport ssh

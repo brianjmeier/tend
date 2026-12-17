@@ -109,12 +109,14 @@ test("the current desktop supplies the verification key and installer except for
   expect(await script("notarize.sh")).toContain('bash tooling/release/mac-peer.sh')
 })
 
-test("every linked upgrade asks the old Home in the words of the old Home's own source, carried beside its build", async () => {
+test("every gate asks each Home in the words of that Home's own source, rendered beside its build", async () => {
   const script = (name: string) => Bun.file(resolve(import.meta.dir, name)).text()
-  expect(await script("desktop-package.sh")).toContain('bun tooling/release/requests-beside.ts "$previous" "$out/old-requests.ts"')
-  expect(await script("probe-desktop.sh")).toContain('linked-upgrade.ts "$root/old" "$root/old-requests.ts" "$root/new"')
-  expect(await script("remote-upgrade.sh")).toContain('linked-upgrade.ts "$dir/old" "$dir/old-requests.ts" "$dir/signed"')
-  expect(await script("probe-forward.sh")).toContain('linked-upgrade.ts "$fixture/new" "$PWD/tooling/release/requests.ts" "$after"')
+  const pack = await script("desktop-package.sh")
+  expect(pack).toContain('bun tooling/release/requests-beside.ts "$previous" "$out/old"')
+  expect(pack).toContain('bun tooling/release/requests-beside.ts "$PWD" "$out/new"')
+  expect(await script("remote-upgrade.sh")).toContain('bun tooling/release/requests-beside.ts "$PWD" "$dir/signed"')
+  expect(await script("probe-forward.sh")).toContain('bun tooling/release/requests-beside.ts "$PWD" "$after"')
+  expect(await script("linux-runtime.sh")).toContain('"$here/home_requests.py:/probe/home_requests.py:ro"')
 })
 
 test("a version tag can only make a request without credentials or checkout", async () => {

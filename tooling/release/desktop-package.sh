@@ -59,6 +59,8 @@ fi
 new=(.cache/tend/build/"$VERSION"+*)
 [[ ${#new[@]} == 1 && -d "${new[0]}/$app" ]] || exit 1
 mv "${new[0]}/$app" "$out/new/"
+bun tooling/release/requests-beside.ts "$previous" "$out/old"
+bun tooling/release/requests-beside.ts "$PWD" "$out/new"
 if [[ "$TARGET" == linux-* && -f "${new[0]}/$TARGET.tar.gz" ]]; then
   cp "${new[0]}/$TARGET.tar.gz" "$out/new/daemon.tar.gz"
 fi
@@ -82,7 +84,6 @@ elif [[ ! -e "$previous/native/shell/examples/upgrade.rs" ]]; then
 fi
 (cd "$source_dir" && cargo build --release --locked --manifest-path native/shell/Cargo.toml --example upgrade --target-dir .cache/cargo)
 cp "$source_dir/.cache/cargo/release/examples/upgrade" "$out/driver"
-bun tooling/release/requests-beside.ts "$previous" "$out/old-requests.ts"
 # Transport both versions, executable mode bits and test runner together.
 tar -cf "$RUNNER_TEMP/$TARGET.tar" -C "$out" .
 (cd "$RUNNER_TEMP" && shasum -a 256 "$TARGET.tar" > "$TARGET.tar.sha256")

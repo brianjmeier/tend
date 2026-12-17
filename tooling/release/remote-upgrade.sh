@@ -24,6 +24,7 @@ cp "$archive" "$dir/signed/update.tar.gz"
 cp "$archive.sig" "$dir/signed/signature"
 cp "$out/latest.json" "$dir/signed/"
 tar -xzf "$archive" -C "$dir/signed"
+bun tooling/release/requests-beside.ts "$PWD" "$dir/signed"
 runner=(python3 tooling/release/desktop-upgrade.py "$dir/old" "$dir/signed" "$CURRENT" "$VERSION" "$dir/driver")
 if [[ "$TARGET" == macos-arm64 ]]; then
   "${runner[@]}"
@@ -34,4 +35,4 @@ else
   [[ -S "$XDG_RUNTIME_DIR/bus" ]] || exit 1
   xvfb-run -a "${runner[@]}" --systemd
 fi
-bun tooling/release/linked-upgrade.ts "$dir/old" "$dir/old-requests.ts" "$dir/signed" --transport ssh
+bun tooling/release/linked-upgrade.ts "$dir/old" "$dir/signed" --transport ssh
