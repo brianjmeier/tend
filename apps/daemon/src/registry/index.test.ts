@@ -302,6 +302,7 @@ describe("the registry", () => {
       reader: garden,
       reviewer: garden,
       "safety-reviewer": garden,
+      scribe: garden,
     }
     const after = Object.fromEntries(shipped.roles().map((info) => [info.id, componentOf(shipped, boardOfRole(shipped.role(info.id)!)!)]))
     expect(after).toEqual(before as never)
