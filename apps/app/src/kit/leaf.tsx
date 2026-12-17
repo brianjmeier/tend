@@ -1,23 +1,23 @@
-import { useLayoutEffect, useRef, useState, type AnimationEvent } from "react"
+import { useLayoutEffect, useRef, useState, type AnimationEvent, type CSSProperties } from "react"
 
 import type { Palette } from "../../../../packages/view/src/index"
-import { cx, Icon, LEFT_LEAF, RIGHT_LEAF, STEM } from "./icons"
+import { cx, Icon } from "./icons"
+import { imageSetOf } from "./loader"
 import { NAV_GLYPH } from "./primitives"
 
 export type Look = "waits" | "working" | "stuck" | "resting"
 
-type LeafPart = "stem" | "left" | "right"
+const SAGE = [new URL("./assets/worn-sage@1x.png", import.meta.url).href, new URL("./assets/worn-sage@2x.png", import.meta.url).href, new URL("./assets/worn-sage@3x.png", import.meta.url).href] as const
 
-const PATH: Readonly<Record<LeafPart, string>> = { stem: STEM, left: LEFT_LEAF, right: RIGHT_LEAF }
-
-function Part({ part }: { readonly part: LeafPart }) {
-  return (
-    <span data-part={part}>
-      <svg aria-hidden="true" width={NAV_GLYPH} height={NAV_GLYPH} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="block overflow-visible">
-        <path d={PATH[part]} />
-      </svg>
-    </span>
-  )
+const WORN: Readonly<Record<Palette, { readonly sheets: readonly string[]; readonly look: string }>> = {
+  "role-1": { sheets: SAGE, look: "" },
+  "role-2": { sheets: [new URL("./assets/worn-lavender@1x.png", import.meta.url).href, new URL("./assets/worn-lavender@2x.png", import.meta.url).href, new URL("./assets/worn-lavender@3x.png", import.meta.url).href], look: "" },
+  "role-3": { sheets: [new URL("./assets/worn-ochre@1x.png", import.meta.url).href, new URL("./assets/worn-ochre@2x.png", import.meta.url).href, new URL("./assets/worn-ochre@3x.png", import.meta.url).href], look: "" },
+  "role-4": { sheets: [new URL("./assets/worn-rose@1x.png", import.meta.url).href, new URL("./assets/worn-rose@2x.png", import.meta.url).href, new URL("./assets/worn-rose@3x.png", import.meta.url).href], look: "" },
+  "role-5": { sheets: [new URL("./assets/worn-teal@1x.png", import.meta.url).href, new URL("./assets/worn-teal@2x.png", import.meta.url).href, new URL("./assets/worn-teal@3x.png", import.meta.url).href], look: "" },
+  "role-6": { sheets: [new URL("./assets/worn-indigo@1x.png", import.meta.url).href, new URL("./assets/worn-indigo@2x.png", import.meta.url).href, new URL("./assets/worn-indigo@3x.png", import.meta.url).href], look: "" },
+  home: { sheets: [new URL("./assets/worn-blue@1x.png", import.meta.url).href, new URL("./assets/worn-blue@2x.png", import.meta.url).href, new URL("./assets/worn-blue@3x.png", import.meta.url).href], look: "" },
+  unlisted: { sheets: SAGE, look: "grayscale" },
 }
 
 export type LeafProps = { readonly glyph: "sprout" | "home"; readonly look: Look; readonly palette: Palette; readonly ink: string }
@@ -37,8 +37,6 @@ const breezesIn = (leaf: Element): void =>
     }),
   )
 
-const leftOf = (event: AnimationEvent<HTMLSpanElement>): boolean => (event.target as HTMLElement).dataset.part === "left"
-
 export function Leaf({ glyph, look, palette, ink }: LeafProps) {
   const [gusting, setGusting] = useState(false)
   const sways = glyph === "sprout" && look === "working"
@@ -49,10 +47,10 @@ export function Leaf({ glyph, look, palette, ink }: LeafProps) {
   }, [swaying])
   const began = (event: AnimationEvent<HTMLSpanElement>): void => {
     breezesIn(event.currentTarget)
-    if (leftOf(event)) setGusting(sways)
+    setGusting(sways)
   }
-  const settled = (event: AnimationEvent<HTMLSpanElement>): void => {
-    if (!sways && leftOf(event)) setGusting(false)
+  const settled = (): void => {
+    if (!sways) setGusting(false)
   }
   return (
     <span
@@ -71,11 +69,7 @@ export function Leaf({ glyph, look, palette, ink }: LeafProps) {
           <Icon name="home" size={NAV_GLYPH} />
         </span>
       ) : (
-        <>
-          <Part part="stem" />
-          <Part part="left" />
-          <Part part="right" />
-        </>
+        <span data-part="sprout" className={WORN[palette].look} style={{ "--sheet": imageSetOf(WORN[palette].sheets) } as CSSProperties} />
       )}
     </span>
   )
