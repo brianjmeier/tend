@@ -1,4 +1,4 @@
-import { at as atCodec, decodeWith, drawnFromBefore, isRecord, isToolkitCard, list, maker, nullable, PageId, pageBody, pressesOf, RegionId, regionNameOf, shownRegions, struct, view as viewCodec, decodeView, whole, type Answer, type At, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type Titled, type View } from "../../../../packages/protocol/src/index"
+import { at as atCodec, decodeWith, drawnFromBefore, isRecord, isToolkitCard, keptSince, list, maker, nullable, PageId, pageBody, pressesOf, RegionId, regionNameOf, shownRegions, struct, view as viewCodec, decodeView, whole, type Answer, type At, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type Titled, type View } from "../../../../packages/protocol/src/index"
 import { done, drawnAnswer, pagedAnswer, refusal, refused } from "../../../../packages/tend/src/answers"
 import { nothingDrawnWords } from "../../../../packages/tend/src/erase"
 import { fillable, heldPress, pagePresses, regionPresses, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
@@ -58,9 +58,7 @@ type Change = (part: Part) => Part | Answer
 
 const fillCodec = struct<Fill>({ region: RegionId, view: viewCodec, made: maker, at: nullable(atCodec), since: nullable(atCodec) })
 
-const sinceItsTime: Decoder<Fill> = {
-  decode: (value, where, refuse) => fillCodec.decode(isRecord(value) && !Object.hasOwn(value, "since") ? { ...value, since: value.at } : value, where, refuse),
-}
+const sinceItsTime: Decoder<Fill> = keptSince("since read from at", fillCodec, (value, where, refuse) => fillCodec.decode(isRecord(value) && !Object.hasOwn(value, "since") ? { ...value, since: value.at } : value, where, refuse))
 
 const partCodec: Decoder<Part> = struct<Part>({ revision: whole, draws: list(drawnFromBefore(sinceItsTime)), pages: list(struct<Kept>({ page: PageId, body: pageBody, revision: whole })) })
 

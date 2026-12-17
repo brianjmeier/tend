@@ -1,5 +1,5 @@
 import { beforeCommentPanes, withSourceTones } from "../../../../packages/kit/src/language"
-import { answeredAsk, beforeQuiet, beforeStalls, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, tendyHosting, dataLine, declaredIn, decodeWith, health, isRecord, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Called, type Decoder, type Fact, type Grown, type KeptName, type Lists, type LiveChange, type LimitShown, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type RunsOn, type TendyHosting, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { answeredAsk, beforeQuiet, beforeStalls, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, shaped, tendyHosting, dataLine, declaredIn, decodeWith, health, isRecord, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Called, type Decoder, type Fact, type Grown, type KeptName, type Lists, type LiveChange, type LimitShown, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type RunsOn, type TendyHosting, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { replyWords } from "../../../../packages/view/src/asks"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "e6xho2adsluac"
+export const PROVEN_ON = "aurfleb4yasww"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board" | "before-switches"
 
@@ -196,7 +196,7 @@ const stallsThen = (now: Lists): Lists => tendiesThen(now, (item) => stalledThen
 const dataThen = (reader: Reader, now: Lists): Lists =>
   stallsThen(Object.fromEntries(Object.entries(now).filter(([part]) => reader === "before-board" || readThen(part)).map(([part, items]) => [part, itemsThen(reader, part, items)])))
 
-const anything: Decoder<unknown> = { decode: (value) => value }
+const anything: Decoder<unknown> = shaped("anything", (value) => value)
 
 const partsOf = (parts: readonly string[]): Parts<Lists> => Object.fromEntries(parts.map((part) => [part, anything]))
 

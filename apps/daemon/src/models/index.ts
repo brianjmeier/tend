@@ -1,4 +1,5 @@
 import {
+  filledSince,
   accountCardWords,
   at,
   bannedPick,
@@ -8,7 +9,6 @@ import {
   CREDENTIAL_WORDS,
   decodeWith,
   EVERYWHERE_BAN,
-  expectRecord,
   flag,
   hand,
   idRefusalWords,
@@ -212,14 +212,7 @@ type KeptTendy = { readonly pin: Pinned | null; readonly retry: RetryRecord | nu
 
 const wantedCodec = struct<Wanted>({ map: LadderName, target: modelTarget, effort: nullable(Effort), locked: flag })
 
-const keptBefore = struct<Omit<KeptTendy, "wanted">>({ pin: nullable(pinned), retry: nullable(retryRecord), landing: nullable(landingCodec), warnedOff: nullable(warnedOff) })
-
-const keptTendy: Decoder<KeptTendy> = {
-  decode: (value, where, refuse) => {
-    const { wanted, ...before } = expectRecord(value, where, refuse)
-    return { ...keptBefore.decode(before, where, refuse), wanted: wanted === undefined ? null : nullable(wantedCodec).decode(wanted, `${where}.wanted`, refuse) }
-  },
-}
+const keptTendy: Decoder<KeptTendy> = filledSince({ wanted: null }, struct<KeptTendy>({ pin: nullable(pinned), retry: nullable(retryRecord), landing: nullable(landingCodec), warnedOff: nullable(warnedOff), wanted: nullable(wantedCodec) }))
 
 const NOTHING_KEPT: KeptTendy = { pin: null, retry: null, landing: null, warnedOff: null, wanted: null }
 

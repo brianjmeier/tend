@@ -71,6 +71,7 @@ const after = struct<After>({ call: text, outcome: words(TROUBLED) })
 const ranOnly = struct<Ran>({ program: text, model: nullable(text), effort: nullable(text) })
 
 const ran: Decoder<Ran> = {
+  shape: { droppedSince: ["credential"], of: ranOnly.shape },
   decode: (value, where, refuse) => ranOnly.decode(isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== "credential")) : value, where, refuse),
 }
 

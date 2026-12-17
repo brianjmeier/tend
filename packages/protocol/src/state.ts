@@ -1,4 +1,4 @@
-import { at, isRecord, nullable, shapedLike, text, union, whole, type At, type Decoder } from "./decode"
+import { at, isRecord, keptSince, kindFilledSince, nullable, text, union, whole, type At, type Decoder } from "./decode"
 import { AskId } from "./ids"
 import { until, type Until } from "./landing"
 
@@ -19,7 +19,7 @@ export type WorkState =
   | { readonly kind: "moving"; readonly to: string }
   | { readonly kind: "chooses"; readonly to: string }
 
-const workStateNow = union<WorkState>({
+const workStateNow = kindFilledSince("working", { silentFor: null }, union<WorkState>({
   working: { verb: text, silentFor: nullable(whole) },
   missed: { owes: text, owedTo: nullable(text), failure: text, at },
   waitingOnYou: { ask: AskId, since: at },
@@ -29,16 +29,12 @@ const workStateNow = union<WorkState>({
   stoppedByDaemon: { revival },
   moving: { to: text },
   chooses: { to: text },
-})
+}))
 
-// Before a quiet turn read as working it read stalled, and working said no silence: a linked machine, a kept line or an older listener may still say so.
-const quietNow = (state: unknown): unknown => {
-  if (!isRecord(state)) return state
-  if (state.kind === "stalled") return { kind: "working", verb: "working", silentFor: state.silentFor }
-  return state.kind === "working" && !Object.hasOwn(state, "silentFor") ? { ...state, silentFor: null } : state
-}
+// Before a quiet turn read as working it read stalled: a linked machine, a kept line or an older listener may still say so.
+const quietNow = (state: unknown): unknown => (isRecord(state) && state.kind === "stalled" ? { kind: "working", verb: "working", silentFor: state.silentFor } : state)
 
-export const workState: Decoder<WorkState> = shapedLike(workStateNow, (value, where, refuse) => workStateNow.decode(quietNow(value), where, refuse))
+export const workState: Decoder<WorkState> = keptSince("stalled read as working", workStateNow, (value, where, refuse) => workStateNow.decode(quietNow(value), where, refuse))
 
 // Code that reads states from before a quiet turn read as working, an older phone, machine or listener, reads it stalled, as it did then.
 export const beforeQuiet = (state: unknown): unknown => {

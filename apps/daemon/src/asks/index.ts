@@ -1,4 +1,5 @@
 import {
+  keptSince,
   type AskHeld,
   TEND_HAND,
   ABOUT_ANSWER,
@@ -259,13 +260,11 @@ const replyBefore = (value: string, typed: readonly string[]): KeptReply => {
 const repliesBefore = (values: readonly string[], typed: readonly string[]): readonly KeptReply[] =>
   values.map((value, at) => replyBefore(value, typed.slice(values.slice(0, at).filter((one) => one === IN_THEIR_WORDS).length)))
 
-const keptState: Decoder<State> = {
-  decode: (value, where, refuse) => {
-    if (!isRecord(value) || value.kind !== "answered" || !Object.hasOwn(value, "values")) return stateCodec.decode(value, where, refuse)
-    const { values, typed, replies, ...read } = answeredBefore.decode(value, where, refuse)
-    return { ...read, replies: Object.hasOwn(value, "replies") ? replies : repliesBefore(values, typed) }
-  },
-}
+const keptState: Decoder<State> = keptSince("values and typed read as replies", stateCodec, (value, where, refuse) => {
+  if (!isRecord(value) || value.kind !== "answered" || !Object.hasOwn(value, "values")) return stateCodec.decode(value, where, refuse)
+  const { values, typed, replies, ...read } = answeredBefore.decode(value, where, refuse)
+  return { ...read, replies: Object.hasOwn(value, "replies") ? replies : repliesBefore(values, typed) }
+})
 
 const keptAsk = filledSince({ argument: { kind: "none" } }, askCodec)
 
@@ -275,12 +274,10 @@ const picksRun = struct<PicksRun>({ toolkit: ToolkitId, calls: list(nullable(str
 
 const partFields = filledSince({ raisedBy: "code", secrets: null, runs: null }, struct<Part>({ n: whole, asker: text, ask: keptAsk, raisedBy: words<RaisedBy>(["itself", "code"]), programId: nullable(text), secrets: nullable(secretsFor), runs: nullable(picksRun), state: keptState }))
 
-const partCodec: Decoder<Part> = {
-  decode: (value, where, refuse) => {
-    const read = partFields.decode(value, where, refuse)
-    return read.ask.askedBy === "program" || read.secrets !== null ? read : { ...read, ask: { ...read.ask, questions: read.ask.questions.map(statedQuestion) } }
-  },
-}
+const partCodec: Decoder<Part> = keptSince("questions read as stated", partFields, (value, where, refuse) => {
+  const read = partFields.decode(value, where, refuse)
+  return read.ask.askedBy === "program" || read.secrets !== null ? read : { ...read, ask: { ...read.ask, questions: read.ask.questions.map(statedQuestion) } }
+})
 
 const PREFIX = "asks/"
 

@@ -1,4 +1,4 @@
-import { decodeWith, isRecord, mailAbout, flag, goes, hand, keptFile, list, nullable, pressed, SayId, struct, text, words, type Decoder } from "../../../../packages/protocol/src/index"
+import { decodeWith, filledSince, mailAbout, flag, goes, hand, keptFile, list, nullable, pressed, SayId, struct, text, words, type Decoder } from "../../../../packages/protocol/src/index"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 import { NO_NOTICE, notice, type Notice } from "./hand-off"
 import type { Delivery, LetterRow } from "./index"
@@ -13,7 +13,7 @@ const letterRow = struct<LetterRow>({ words: text, about: mailAbout })
 
 const fields = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["kind"]>(["words", "mail", "wake", "fyi"]), id: nullable(SayId), goes, files: list(keptFile), pointed: list(text), letter: nullable(letterRow), pressed: nullable(pressed) })
 
-const delivery: Decoder<Delivery> = { decode: (value, where, refuse) => fields.decode(isRecord(value) ? { pressed: null, pointed: [], ...value } : value, where, refuse) }
+const delivery: Decoder<Delivery> = filledSince({ pressed: null, pointed: [] }, fields)
 
 const putBack = struct<PutBack>({ words: delivery, fyis: list(delivery), notice })
 
@@ -21,7 +21,7 @@ const heldNow = struct<Held>({ stopped: flag, words: list(delivery), notice, kee
 
 const ADDED_SINCE_FIRST: Pick<Held, "keep" | "fyis" | "putBack"> = { keep: null, fyis: [], putBack: null }
 
-const held: Decoder<Held> = { decode: (value, where, refuse) => heldNow.decode(isRecord(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse) }
+const held: Decoder<Held> = filledSince(ADDED_SINCE_FIRST, heldNow)
 
 export type ReadHeld = { readonly kind: "read"; readonly held: Held } | { readonly kind: "unreadable"; readonly why: string }
 

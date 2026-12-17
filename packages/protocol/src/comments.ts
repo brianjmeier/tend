@@ -1,4 +1,4 @@
-import { at, isRecord, list, nullable, real, refined, shapedLike, shapeNamed, struct, text, union, type At, type Decoder } from "./decode"
+import { at, droppedSince, filledSince, isRecord, keptSince, kindFilledSince, list, nullable, real, refined, shapeNamed, struct, text, union, type At, type Decoder } from "./decode"
 import { closest, hand, PERSON, type Hand, type Refusal } from "./answer"
 import { letterFromWords, mailOrFyi, ownCode, type OwnCode } from "./letter-from"
 import { andJoined } from "./prose"
@@ -11,11 +11,7 @@ export type On = { readonly kind: "page" } | { readonly kind: "element"; readonl
 
 const percent = refined(real, (value) => (value >= 0 && value <= 100 ? null : `a spot is 0 to 100 percent of the drawing, across and down from its top left, and this one is ${value}`))
 
-const spotKeptBefore = (value: unknown): unknown => (isRecord(value) && value.kind === "spot" && !("words" in value) ? { ...value, words: "", heading: "" } : value)
-
-const onNow = union<On>({ page: {}, element: { selector: text, quote: text }, spot: { x: percent, y: percent, words: text, heading: text } })
-
-export const on: Decoder<On> = shapedLike(onNow, (value, where, refuse) => onNow.decode(spotKeptBefore(value), where, refuse))
+export const on: Decoder<On> = kindFilledSince("spot", { words: "", heading: "" }, union<On>({ page: {}, element: { selector: text, quote: text }, spot: { x: percent, y: percent, words: text, heading: text } }))
 
 export type Reply = { readonly from: Hand; readonly body: string; readonly at: At }
 
@@ -35,9 +31,7 @@ export type CommentAbout = CardAbout & { readonly on: On }
 
 export const WHOLE: On = { kind: "page" }
 
-const aboutNow = shapeNamed("commentAbout", union<CommentAbout>({ board: { x: coordinate, y: coordinate, on }, page: { page: PageId, on }, region: { region: RegionId, on }, part: { name: text, on }, ask: { ask: AskId, on } }))
-
-const commentAbout: Decoder<CommentAbout> = shapedLike(aboutNow, (value, where, refuse) => aboutNow.decode(isRecord(value) && !("on" in value) ? { ...value, on: WHOLE } : value, where, refuse))
+const commentAbout: Decoder<CommentAbout> = shapeNamed("commentAbout", filledSince({ on: WHOLE }, union<CommentAbout>({ board: { x: coordinate, y: coordinate, on }, page: { page: PageId, on }, region: { region: RegionId, on }, part: { name: text, on }, ask: { ask: AskId, on } })))
 
 export type Pointed = { readonly tendy: TendyId; readonly about: CommentAbout }
 
@@ -70,16 +64,15 @@ export type Thread = {
   readonly resolved: Resolved | null
 }
 
-const shapedNow = (value: Record<string, unknown>): Record<string, unknown> => {
-  const kept = Object.fromEntries(Object.entries(value).filter(([key]) => key !== "mark"))
-  if ("about" in kept || !("page" in kept)) return kept
-  const { page, on: where, ...rest } = kept
+const aboutNow = (value: unknown): unknown => {
+  if (!isRecord(value) || "about" in value || !("page" in value)) return value
+  const { page, on: where, ...rest } = value
   return { ...rest, about: { kind: "page", page, on: where } }
 }
 
-const keptBefore = <T>(codec: Decoder<T>): Decoder<T> => shapedLike(codec, (value, where, refuse) => codec.decode(isRecord(value) ? shapedNow(value) : value, where, refuse))
+const keptBefore = <T>(codec: Decoder<T>): Decoder<T> => droppedSince(["mark"], keptSince("page and on moved into about", codec, (value, where, refuse) => codec.decode(aboutNow(value), where, refuse)))
 
-const threadNow = keptBefore(struct<Thread>({
+export const thread: Decoder<Thread> = filledSince({ from: PERSON }, keptBefore(struct<Thread>({
   id: ThreadId,
   tendy: TendyId,
   from: hand,
@@ -88,9 +81,7 @@ const threadNow = keptBefore(struct<Thread>({
   at,
   replies: list(reply),
   resolved: nullable(resolved),
-}))
-
-export const thread: Decoder<Thread> = shapedLike(threadNow, (value, where, refuse) => threadNow.decode(isRecord(value) && !("from" in value) ? { ...value, from: PERSON } : value, where, refuse))
+})))
 
 export type ThreadAbout = { readonly id: ThreadId; readonly about: CommentAbout; readonly body: string }
 

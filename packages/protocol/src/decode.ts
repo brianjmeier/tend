@@ -19,33 +19,27 @@ export type Refuse = (detail: string) => never
 
 export type Decode<T> = (value: unknown, where: string, refuse: Refuse) => T
 
-export type Decoder<T> = { readonly decode: Decode<T> }
+export type CodecShape = Json
+
+export type Decoder<T> = { readonly decode: Decode<T>; readonly shape: CodecShape }
 
 export type Schemed<T> = Decoder<T> & { readonly schema: Json }
 
-export type CodecShape = Json
+export const shaped = <T>(shape: CodecShape, decode: Decode<T>): Decoder<T> => ({ decode, shape })
 
-export type Shaped<T> = Decoder<T> & { readonly shape: CodecShape }
-
-export const UNSHAPED = "unshaped"
-
-export const shapeOf = (decoder: Decoder<unknown>): CodecShape => ("shape" in decoder ? (decoder as Shaped<unknown>).shape : UNSHAPED)
-
-export const shaped = <T>(shape: CodecShape, decode: Decode<T>): Shaped<T> => ({ decode, shape })
-
-export const shapedLike = <T>(like: Decoder<unknown>, decode: Decode<T>): Shaped<T> => shaped(shapeOf(like), decode)
+export const keptSince = <T>(kept: string, now: Decoder<T>, decode: Decode<T>): Decoder<T> => shaped({ keptSince: kept, of: now.shape }, decode)
 
 export const NAMED = "#"
 
-export const shapeNamed = <D extends Decoder<unknown>>(name: string, decoder: D): D => ({ ...decoder, shape: { [NAMED]: name, is: shapeOf(decoder) } })
+export const shapeNamed = <D extends Decoder<unknown>>(name: string, decoder: D): D => ({ ...decoder, shape: { [NAMED]: name, is: decoder.shape } })
 
-export const eitherShape = (decoders: readonly Decoder<unknown>[]): CodecShape => ({ either: decoders.map(shapeOf) })
+export const eitherShape = (decoders: readonly Decoder<unknown>[]): CodecShape => ({ either: decoders.map((one) => one.shape) })
 
 const schemaOf = (decoder: Decoder<unknown>): Json | null => ("schema" in decoder ? (decoder as Schemed<unknown>).schema : null)
 
-const describedAs = <T>(decoder: Shaped<T>, schema: Json | null): Decoder<T> => {
+const describedAs = <T>(decoder: Decoder<T>, schema: Json | null): Decoder<T> => {
   if (schema === null) return decoder
-  const schemed: Schemed<T> & Shaped<T> = { ...decoder, schema }
+  const schemed: Schemed<T> = { ...decoder, schema }
   return schemed
 }
 
@@ -177,7 +171,7 @@ const isJson = (value: unknown): value is Json => {
 
 export const json: Decoder<Json> = shaped("json", (value, where, refuse) => (isJson(value) ? value : refuse(`${where} must be JSON`)))
 
-export const text: Schemed<string> & Shaped<string> = { decode: expectString, schema: { type: "string" }, shape: "text" }
+export const text: Schemed<string> = { decode: expectString, schema: { type: "string" }, shape: "text" }
 
 export const flag: Decoder<boolean> = shaped("flag", expectBoolean)
 
@@ -197,23 +191,23 @@ export const words = <T extends string>(choices: readonly T[]): Decoder<T> => {
   })
 }
 
-export const list = <T>(decoder: Decoder<T>): Decoder<readonly T[]> => shaped({ list: shapeOf(decoder) }, (value, where, refuse) => expectList(value, where, refuse, decoder.decode))
+export const list = <T>(decoder: Decoder<T>): Decoder<readonly T[]> => shaped({ list: decoder.shape }, (value, where, refuse) => expectList(value, where, refuse, decoder.decode))
 
 type Nullable = { <T>(decoder: Schemed<T>): Schemed<T | null>; <T>(decoder: Decoder<T>): Decoder<T | null> }
 
 const orNull = (schema: Json | null): Json | null => (schema === null ? null : { anyOf: [schema, { type: "null" }] })
 
 export const nullable: Nullable = (<T>(decoder: Decoder<T>): Decoder<T | null> =>
-  describedAs<T | null>(shaped({ nullable: shapeOf(decoder) }, (value, where, refuse) => (value === null ? null : decoder.decode(value, where, refuse))), orNull(schemaOf(decoder)))) as Nullable
+  describedAs<T | null>(shaped({ nullable: decoder.shape }, (value, where, refuse) => (value === null ? null : decoder.decode(value, where, refuse))), orNull(schemaOf(decoder)))) as Nullable
 
 export const pair = <A, B>(first: Decoder<A>, second: Decoder<B>): Decoder<readonly [A, B]> =>
-  shaped({ pair: [shapeOf(first), shapeOf(second)] }, (value: unknown, where: string, refuse: Refuse) => {
+  shaped({ pair: [first.shape, second.shape] }, (value: unknown, where: string, refuse: Refuse) => {
     if (!Array.isArray(value) || value.length !== 2) refuse(`${where} must be a pair`)
     return [first.decode(value[0], `${where}[0]`, refuse), second.decode(value[1], `${where}[1]`, refuse)] as const
   })
 
 export const dict = <K extends string, T>(key: Decoder<K>, decoder: Decoder<T>): Decoder<Readonly<Record<K, T>>> =>
-  shaped({ dict: { key: shapeOf(key), value: shapeOf(decoder) } }, (value, where, refuse) => {
+  shaped({ dict: { key: key.shape, value: decoder.shape } }, (value, where, refuse) => {
     const record = expectRecord(value, where, refuse)
     const out: Record<string, T> = {}
     for (const name in record) {
@@ -234,7 +228,7 @@ const decodeInto = (keys: readonly string[], decoders: readonly Decoder<unknown>
   }
 }
 
-const fieldShapes = (fields: Readonly<Record<string, Decoder<unknown>>>): CodecShape => Object.fromEntries(Object.entries(fields).map(([key, decoder]) => [key, shapeOf(decoder)]))
+const fieldShapes = (fields: Readonly<Record<string, Decoder<unknown>>>): CodecShape => Object.fromEntries(Object.entries(fields).map(([key, decoder]) => [key, decoder.shape]))
 
 export type SchemedFields<T> = { readonly [K in keyof T]-?: Schemed<T[K]> }
 
@@ -257,7 +251,7 @@ export const struct: Struct = (<T>(fields: Fields<T>): Decoder<T> => {
 
 export const filledSince = <T>(since: Readonly<Record<string, unknown>>, decoder: Decoder<T>): Decoder<T> => {
   const keys = Object.keys(since)
-  return shaped({ filledSince: since as Json, of: shapeOf(decoder) }, (value, where, refuse) => {
+  return shaped({ filledSince: since as Json, of: decoder.shape }, (value, where, refuse) => {
       if (!isRecord(value)) return decoder.decode(value, where, refuse)
       let missing = false
       for (let i = 0; i < keys.length; i += 1) {
@@ -281,12 +275,12 @@ export const filledSince = <T>(since: Readonly<Record<string, unknown>>, decoder
 
 export const kindFilledSince = <T>(kind: string, since: Readonly<Record<string, unknown>>, decoder: Decoder<T>): Decoder<T> => {
   const filled = filledSince(since, decoder)
-  return shaped({ kindFilledSince: { kind, since: since as Json }, of: shapeOf(decoder) }, (value, where, refuse) => (isRecord(value) && value.kind === kind ? filled : decoder).decode(value, where, refuse))
+  return shaped({ kindFilledSince: { kind, since: since as Json }, of: decoder.shape }, (value, where, refuse) => (isRecord(value) && value.kind === kind ? filled : decoder).decode(value, where, refuse))
 }
 
 export const droppedSince = <T>(dropped: readonly string[], decoder: Decoder<T>): Decoder<T> => {
   const droppedSet = new Set(dropped)
-  return shaped({ droppedSince: [...dropped], of: shapeOf(decoder) }, (value, where, refuse) => {
+  return shaped({ droppedSince: [...dropped], of: decoder.shape }, (value, where, refuse) => {
       if (!isRecord(value)) return decoder.decode(value, where, refuse)
       let hasDropped = false
       for (let i = 0; i < dropped.length; i += 1) {
@@ -305,7 +299,7 @@ export const droppedSince = <T>(dropped: readonly string[], decoder: Decoder<T>)
 }
 
 export const refined = <T>(decoder: Decoder<T>, check: (value: T) => string | null): Decoder<T> =>
-  shaped({ refined: shapeOf(decoder) }, (value, where, refuse) => {
+  shaped({ refined: decoder.shape }, (value, where, refuse) => {
     const decoded = decoder.decode(value, where, refuse)
     const why = check(decoded)
     return why === null ? decoded : refuse(`${where}: ${why}`)

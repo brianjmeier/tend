@@ -1,4 +1,4 @@
-import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, GARDEN_WORKS, readingAt, startedBy, startWorks, type StartWorks, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type NoteFacts, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, GARDEN_WORKS, readingAt, startedBy, startWorks, type StartWorks, filledSince, hand as handCodec, isRecord, shaped, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type NoteFacts, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
@@ -200,9 +200,9 @@ type Unfinished = { readonly tool: ToolkitId; readonly tendy: TendyId; readonly 
 
 type KeptUnfinished = Omit<Unfinished, "by"> & { readonly by: Hand | null }
 
-const unfinishedOne = struct<KeptUnfinished>({ tool: { decode: (value, where, refuse) => text.decode(value, where, refuse) as ToolkitId }, tendy: TendyIdCodec, garden: TendyIdCodec, by: nullable(handCodec) })
+const unfinishedOne = struct<KeptUnfinished>({ tool: shaped(text.shape, (value, where, refuse) => text.decode(value, where, refuse) as ToolkitId), tendy: TendyIdCodec, garden: TendyIdCodec, by: nullable(handCodec) })
 
-const unfinishedCodec = list<KeptUnfinished>({ decode: (value, where, refuse) => unfinishedOne.decode(isRecord(value) && !Object.hasOwn(value, "by") ? { ...value, by: null } : value, where, refuse) })
+const unfinishedCodec = list<KeptUnfinished>(filledSince({ by: null }, unfinishedOne))
 
 const sameEnding = (one: Unfinished, other: Unfinished): boolean => one.tool === other.tool && one.tendy === other.tendy
 

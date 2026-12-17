@@ -174,6 +174,7 @@ export const find = async (tend: Tend, ref: { readonly owner: string; readonly r
 type File = { readonly path: string; readonly status: string; readonly additions: number; readonly deletions: number; readonly patch: string | null }
 
 const file: Decoder<File> = {
+  shape: "file",
   decode: (value, where, refuse) => {
     const raw = shape<{ readonly filename: string; readonly status: string; readonly additions: number; readonly deletions: number; readonly patch: string | null }>({
       filename: text,

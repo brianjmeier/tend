@@ -4,7 +4,7 @@ import {
   ask,
   bindsSource,
   CORE_SOURCES,
-  decodeGardenBoard,
+  gardenBoard,
   decodeWith,
   GARDENER,
   gardenBackyard,
@@ -19,7 +19,6 @@ import {
   whole,
   workState,
   type Decoder,
-  type GardenBoard,
   type Shape,
   type TendyId,
   type WorkState,
@@ -29,8 +28,6 @@ import type { Data, Tendy } from "./index"
 const LEFT_TO_ITS_TENDY: ReadonlySet<Shape> = new Set<Shape>(["canvas", "drawing"])
 
 const wire = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
-
-const gardenBoard: Decoder<GardenBoard> = { decode: decodeGardenBoard }
 
 const expectDecodes = <T>(decoder: Decoder<T>, value: T): void => {
   expect(decodeWith(decoder, wire(value))).toEqual({ kind: "decoded", value })

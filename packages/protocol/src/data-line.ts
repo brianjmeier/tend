@@ -1,4 +1,4 @@
-import { decodeAt, dict, list, struct, text, union, whole, type Decoder } from "./decode"
+import { decodeAt, dict, list, shaped, struct, text, union, whole, type Decoder } from "./decode"
 
 export type Lists = { readonly [part: string]: readonly unknown[] }
 
@@ -10,7 +10,7 @@ export type DataLine =
   | { readonly kind: "whole"; readonly sequence: number; readonly data: Readonly<Record<string, readonly unknown[]>> }
   | { readonly kind: "changed"; readonly sequence: number; readonly parts: readonly PartChange[] }
 
-const anything: Decoder<unknown> = { decode: (value) => value }
+const anything: Decoder<unknown> = shaped("anything", (value) => value)
 
 const itemChange = struct<ItemChange>({ at: whole, item: anything })
 

@@ -298,3 +298,5 @@ export const decodeGardenBoard = (kept: unknown, where: string, refuse: Refuse):
   if (repeated !== undefined) refuse(`${where}.proposals repeats "${repeated}"`)
   return { template: decodeTemplate(record.template, `${where}.template`, refuse), proposals, places: expectList(record.places, `${where}.places`, refuse, cardPlace.decode) }
 }
+
+export const gardenBoard: Decoder<GardenBoard> = shaped("gardenBoard", decodeGardenBoard)
