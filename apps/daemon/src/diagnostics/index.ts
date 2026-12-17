@@ -3,6 +3,7 @@ import type { Report } from "../scope/task"
 
 const BEAT_MS = 250
 const BLOCKED_MS = 1_000
+const SUBJECT_SHARE = 0.1
 const WINDOW_MS = 60_000
 const BUSY_SHARE = 0.5
 const NAMED = 5
@@ -74,6 +75,11 @@ const longest = (spans: ReadonlyMap<string, number>): readonly (readonly [string
     .slice(0, NAMED)
 
 const spansLine = (spans: readonly (readonly [string, number])[]): string => spans.map(([name, ms]) => `${name} (${ms} ms)`).join(", ")
+
+const blamed = (spans: ReturnType<typeof longest>, blockedMs: number): string | undefined => {
+  const top = spans[0]
+  return top !== undefined && top[1] / blockedMs >= SUBJECT_SHARE ? top[0] : undefined
+}
 
 const blockedLine = (blockedMs: number, holders: ReturnType<typeof longest>, phases: ReturnType<typeof longest>, freedMb: number | null): string => {
   const who = holders.length === 0 ? "no named call" : spansLine(holders)
@@ -217,7 +223,7 @@ export const diagnostics = ({ clock, gauges, write: sink }: DiagnosticsWorld): D
         const freedMb = heap === null || heapBefore === null ? null : Math.max(0, Math.round((heapBefore - heap) / MB))
         const holders = longest(heldSinceBeat)
         const during = phasesWithin(armedAt, now, blockedMs)
-        const subject = holders[0]?.[0] ?? during[0]?.[0] ?? "nothing named"
+        const subject = blamed(holders, blockedMs) ?? blamed(during, blockedMs) ?? "nothing named"
         log({ kind: "blocked", reason: "the main thread", subject, words: blockedLine(blockedMs, holders, during, freedMb) })
       }
       writeDue(clock.now())

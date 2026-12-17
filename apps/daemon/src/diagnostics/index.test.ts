@@ -151,6 +151,17 @@ describe("the beat", () => {
     expect(lines).toEqual(["the main thread was blocked for 1250 ms while no named call ran; garbage collection freed 0 MB meanwhile"])
   })
 
+  test("a tiny named call during a long block is still listed in the words, but the group is about nothing named", () => {
+    const { fake, watch } = watched()
+    watch.watch(new AbortController().signal)
+    watch.held("machines.signIn.underWay", () => { fake.clock.hold(1) })
+    fake.clock.hold(1_500)
+    fake.clock.advance(0)
+    expect(watch.groups().map((group) => [group.subject, group.words])).toEqual([
+      ["nothing named", "the main thread was blocked for 1251 ms while machines.signIn.underWay (1 ms) ran; garbage collection freed 0 MB meanwhile"],
+    ])
+  })
+
   test("with the heap unreadable, a block leaves out what was freed, and says so once an hour", () => {
     const { fake, lines, watch } = watched()
     fake.gauges.heap({ kind: "fails", why: "Failed to get memory usage" })

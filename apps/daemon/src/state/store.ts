@@ -22,8 +22,7 @@ const built = new Kysely<Schema>({
 
 const VERSION_QUERY = sql`pragma user_version`.compile(built)
 const WAL_QUERY = sql`pragma journal_mode = wal`.compile(built)
-const SYNC_QUERY = sql`pragma synchronous = full`.compile(built)
-const FULLFSYNC_QUERY = sql`pragma fullfsync = 1`.compile(built)
+const SYNC_QUERY = sql`pragma synchronous = normal`.compile(built)
 const JOURNAL_LIMIT_QUERY = sql`pragma journal_size_limit = ${sql.lit(WAL_KEPT_BYTES)}`.compile(built)
 const CREATE_PART_QUERY = built.schema.createTable("part").addColumn("key", "text", (column) => column.primaryKey()).addColumn("value", "text", (column) => column.notNull()).compile()
 const CREATE_DOCUMENT_QUERY = built.schema.createTable("document").addColumn("revision", "integer", (column) => column.notNull()).addColumn("build", "text").compile()
@@ -81,7 +80,6 @@ export const inspected = (database: Database): Readied => {
 export const readied = (database: Database): Readied => {
   database.run(WAL_QUERY)
   database.run(SYNC_QUERY)
-  database.run(FULLFSYNC_QUERY)
   database.run(JOURNAL_LIMIT_QUERY)
   if (versionOf(database) === 0) made(database)
   return inspected(database)

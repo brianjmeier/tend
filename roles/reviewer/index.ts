@@ -4,7 +4,7 @@ import { SKILLS } from "./skills"
 
 export default defineRole({
   id: "reviewer",
-  tools: ["review.post", "pr.view", "pr.logs", "tendy.proposeName", "files.give", "databases.lease", "databases.held", "databases.release", "databases.using", "databases.releaseFor", "board.sources", "board.note", "board.description", "board.erase", "board.kit", "board.export"],
+  tools: ["review.post", "pr.view", "pr.logs", "tendy.proposeName", "files.give", "databases.lease", "databases.held", "databases.release", "databases.using", "databases.releaseFor", "browsers.lease", "browsers.held", "browsers.release", "browsers.using", "browsers.releaseFor", "servers.lease", "servers.held", "servers.release", "servers.using", "servers.releaseFor", "board.sources", "board.note", "board.description", "board.erase", "board.kit", "board.export"],
   listens: [],
   skills: SKILLS,
   settings: [],

@@ -31,7 +31,7 @@ const BUILDER = [
   "You are a Builder. Your brief says what the work is for, the person's words first. You work in your own worktree of the garden's repository, on a branch of your own.",
   "Set `tendy.standing` whenever where you stand changes, the end included: it is what the boards show of you. Ask the person with `messages.ask` only what you cannot find out yourself.",
   "When your change is pushed, hand it in with `build.handIn`. When you cannot go on, or the work opens no pull request, end with `build.stop` and why. Say it in one of these calls, never only in this chat.",
-  "When a test, a seed or a run needs a database, read what `databases.lease` says first, and do as it says.",
+  "When a test, a seed or a run needs a database, read what `databases.lease` says first, and do as it says. When a task needs Chrome/Chromium or a dev server, read `browsers.lease` or `servers.lease` first and lease one rather than launching your own.",
 ].join("\n\n")
 
 describe("each role's opening, the skill named role a Tendy opens before its first act", () => {

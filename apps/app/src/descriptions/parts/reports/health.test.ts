@@ -125,16 +125,17 @@ test("a link starting and recovered file reads stay in history, while new or unr
     return { ...group(reason, subject, 1, at, at), kind, reason }
   }
   const started = event("link", "start", "greenhouse", -5000)
+  const looked = event("link", "look", "greenhouse", -4000)
   const down = event("downloads", "unreachable", "greenhouse", -3000)
   const up = event("downloads", "reached", "greenhouse", -1000)
   const again = event("downloads", "unreachable", "greenhouse", 0)
   const offline = event("downloads", "unreachable", "shelf", -2000)
   const blocked = event("blocked", "the main thread", "the roster", -2500)
   const shown = (...events: ReportedGroup[]) => healthView([HERE], [], new Map([["local", read(report(events))]]), named, NOW, BERLIN)[0]!
-  const restored = shown(down, started, up)
+  const restored = shown(down, started, looked, up)
   expect(restored.standing).toEqual({ tone: "fine", words: "Healthy" })
   if (restored.body.kind !== "report") throw new Error("No report")
-  expect(restored.body.history.map((line) => line.words)).toEqual(["reached", "unreachable", "start"])
-  expect(shown(offline, started, up, down, blocked).standing.words).toBe("Needs attention: 2 problems")
-  expect(shown(again, up, started).standing.words).toBe("Needs attention: 1 problem")
+  expect(restored.body.history.map((line) => line.words)).toEqual(["reached", "unreachable", "look", "start"])
+  expect(shown(offline, started, looked, up, down, blocked).standing.words).toBe("Needs attention: 2 problems")
+  expect(shown(again, up, started, looked).standing.words).toBe("Needs attention: 1 problem")
 })

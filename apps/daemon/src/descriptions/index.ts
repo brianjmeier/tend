@@ -34,11 +34,19 @@ export type UnreadTold = { readonly tendy: TendyId; readonly answer: Answer }
 
 const descriptionKey = (tendy: TendyId): PartKey => partKey(["descriptions", tendy])
 
+const decodedDescriptions = new WeakMap<object, Described>()
+
 const describedIn = (doc: Doc, tendy: TendyId): Described => {
   const part = doc.part(descriptionKey(tendy))
   if (part === null) return NOT_DESCRIBED
+  if (typeof part === "object") {
+    const kept = decodedDescriptions.get(part)
+    if (kept !== undefined) return kept
+  }
   const read = decodeWith(describedCodec, part)
-  return read.kind === "decoded" ? read.value : NOT_DESCRIBED
+  const described = read.kind === "decoded" ? read.value : NOT_DESCRIBED
+  if (typeof part === "object") decodedDescriptions.set(part, described)
+  return described
 }
 
 type Placed = { readonly kind: "here"; readonly name: string } | { readonly kind: "refused"; readonly answer: Answer }

@@ -73,11 +73,19 @@ export const pagesInPart = (value: Json): ReadonlyMap<PageId, PageRead> => {
   return new Map(read.kind === "decoded" ? read.value.pages.map((one) => [one.page, { revision: one.revision, body: one.body }]) : [])
 }
 
+const decodedParts = new WeakMap<object, Held>()
+
 const heldAt = (doc: Doc, tendy: TendyId): Held => {
   const part = doc.part(drawsKey(tendy))
   if (part === null) return { kind: "kept", part: EMPTY }
+  if (typeof part === "object") {
+    const kept = decodedParts.get(part)
+    if (kept !== undefined) return kept
+  }
   const read = decodeWith(partCodec, part)
-  return read.kind === "decoded" ? { kind: "kept", part: read.value } : { kind: "unread" }
+  const held: Held = read.kind === "decoded" ? { kind: "kept", part: read.value } : { kind: "unread" }
+  if (typeof part === "object") decodedParts.set(part, held)
+  return held
 }
 
 export const drawnIn = (doc: Doc, tendy: TendyId, region: string): boolean => {
