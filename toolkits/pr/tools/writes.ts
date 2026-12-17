@@ -86,10 +86,10 @@ export const writeTools = {
     call: async (tend, input) => answered(await dismiss(tend, refOf(input), input.review, input.head, input.message)),
   }),
   attach: defineTool({
-    says: "Upload images and videos (png, jpg, gif, webp, svg, mp4, mov, webm; up to 50) from your checkout onto a pull request through gh's own --attach, so both show inline on GitHub and a video plays in place; it writes no branch. files are paths relative to your checkout. With to body, pass the whole description in body with ![](path) alone on its own paragraph where each file goes, or leave body out to add the files to the end of the description as it stands. With to comment, it posts a comment as Tendy saying body (or caption) with the files. caption is the alt text of a single image; a video takes none. A file name with # is refused, and so is a path outside your checkout and a failed upload, in gh's own words.",
-    input: { ...PR, files: { type: "array", items: "string" }, to: { type: "string", enum: ["comment", "body"] }, caption: { type: "string", optional: true }, body: { type: "string", optional: true } },
+    says: "Upload images and videos (png, jpg, gif, webp, svg, mp4, mov, webm) from your checkout for a pull request through gh attach and answer their links; it posts no comment and writes no branch. files are paths relative to your checkout, to says where you will put the links (comment or body), caption is the link text and the upload's title (default the path). Answers files (each file's url) and markdown: images show inline, a video shows as a link, not a player. With to body, put markdown in the description with pr.edit; with comment, post it as a pr.reply with outcome comment. A path outside your checkout is refused, and so is a failed upload, in gh attach's own words.",
+    input: { ...PR, files: { type: "array", items: "string" }, to: { type: "string", enum: ["comment", "body"] }, caption: { type: "string", optional: true } },
     onlyReads: false,
-    call: async (tend, input) => answered(await attach(tend, refOf(input), input.files, input.to, input.caption ?? null, input.body ?? null)),
+    call: async (tend, input) => answered(await attach(tend, refOf(input), input.files, input.to, input.caption ?? null)),
   }),
   progress: defineTool({
     says: "Say where your work on a pull request stands, one plain line at a time: it keeps one comment of yours there, edited in place, and each line that fits in a standing becomes your standing too, as tendy.standing would set it; ended says how the work ended and finishes that comment. Say a line when each step starts.",

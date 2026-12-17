@@ -10,7 +10,7 @@ Paths are from the root of the repository. To use an example, you copy it into y
 Code decides what code can decide; only what needs reading and judgement stays words.
 
 - Something done the same way each time: a tool, as in `tests/own/toolkits/greeting/index.ts`.
-- Something that must happen when a thing changes, whether or not an agent remembers it: a listener, as in `tests/own/toolkits/follow-ups/index.ts`.
+- Something that must happen when a thing changes, whether or not an agent remembers it: a listener, as in `tests/own/toolkits/step-back/index.ts`.
 - A rule no agent may talk its way past: a supervisor, reading a value the person sets, as in `tests/own/toolkits/holds/index.ts`.
 - Something only the person may do: a tool that refuses every other caller, as in `tests/own/toolkits/approval/index.ts`.
 - Rows a board shows: a source, and a component that shows it, as in `tests/own/toolkits/notes/index.ts`.
@@ -154,25 +154,6 @@ Code decides what code can decide; only what needs reading and judgement stays w
 5. When it steps in, the Fixer's pushes wait for its answer. A carry on shows on the Fixer's board. After a step back, once the proposal is in, you are asked, as the Fixer's question, where it should take the advisor's design, with the advisor's words quoted and three answers: Here, Later, Wider.
 
 **Know before you rely on it.** The hold covers `push.push` only: a push from the program's own shell falls to Safety, as every command does. You lift a hold by answering, or by ending the Fixer; once the Fixer stepped back, nothing it can call lifts it; taking step-back off the garden does not lift one already kept. Each held pull request costs four GitHub reads an hour until the Fixer is asked about it, and again while it is carried on. The note is the Fixer's to take off: the answer to carry on tells it to, with `board.erase`, once that pull request is merged or closed. A toolkit's own hand writes on no board, and a mail for it would cost the Fixer a turn. If the Fixer's own agent starts a Tendy under the advisor's key first, the push stays held and each look fails in words that name the key, until you end the Fixer.
-
-## Follow-ups: what an approved pull request leaves behind
-
-**The situation.** An approved pull request leaves follow-ups. A Fixer told in prose to file them somewhere forgets some, or starts a Builder for each one.
-
-**What code decides.**
-- The listener `file` in `tests/own/toolkits/follow-ups/index.ts` runs as the Fixer every fifteen minutes. It files each follow-up `pr.owes` reports, once for the garden's life, into one queue per garden kept in the toolkit's own store.
-- The source `follow-ups.open` lists the queue, and the component `follow-ups.queue` shows it.
-- At ten open, or after a day with no new one, it starts one Builder beside the Fixer on up to thirty. A Builder that ends with its result not done gives its follow-ups back to the front of the queue; one that leaves done takes them with it.
-
-**What an agent still does.** The Builder fixes its batch in one pull request, opened as a draft.
-
-**How to put it on a role of a garden.**
-1. Copy `tests/own/toolkits/follow-ups` into the `toolkits` folder of your folder.
-2. Point Tend at your folder.
-3. In the garden's settings, under "Each role's toolkits here", add "Follow-ups" to the Fixer.
-4. To see the queue, choose `follow-ups.queue` for a role under "The board each role starts from here", or ask a Gardener or a Builder to show it with `board.show`. It reads "Follow-ups waiting for a Builder".
-
-**Know before you rely on it.** The queue is the toolkit's own, and nothing is filed in Linear. A done Builder that fixed part of its batch loses the rest. A quiet day starts a Builder only while a Fixer of that garden still looks, and each machine keeps its own queue.
 
 ## Reviewers: pull requests other people opened
 

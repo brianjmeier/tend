@@ -4,11 +4,37 @@ import { cardRequest, fieldsAt, statusKey } from "./linear"
 
 const KEY = String.raw`[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,9}`
 const LINK = String.raw`https://linear\.app/([a-zA-Z0-9][a-zA-Z0-9_-]*)/issue/(${KEY})(?:/[\p{L}\p{N}_~%-]+(?:\.[\p{L}\p{N}_~%-]+)*)?/?`
-const BARE = String.raw`(?!(?:UTF-(?:8|16|32)|SHA-(?:1|224|256|384|512)|ISO-8601)\b)${KEY}`
+const NOT_TICKETS = String.raw`UTF-(?:8|16|32)|SHA-(?:1|224|256|384|512)|ISO-8601`
+const BARE = String.raw`(?!(?:${NOT_TICKETS})\b)${KEY}`
 const TICKET = new RegExp(`^${BARE}$`, "u")
 const URL_TICKET = new RegExp(`^${LINK}$`, "u")
 
 export const TICKET_WORD = String.raw`(?<![\p{L}\p{N}_@#/=.\-])(?:${LINK}|${BARE})(?![\p{L}\p{N}_/@%=\-]|\.[\p{L}\p{N}_])`
+
+const SAID = new RegExp(TICKET_WORD, "u")
+
+const SAID_ALL = new RegExp(TICKET_WORD, "gu")
+
+const NOT_BRANCH_TICKETS = String.raw`(?:fix|feat|update|upgrade|bump|release|hotfix|add|remove|revert|chore|docs|test|v[0-9]+)-[0-9]+`
+
+const BRANCH = new RegExp(String.raw`(?:^|/)(?!(?:${NOT_TICKETS}|${NOT_BRANCH_TICKETS})(?=[-/.]|$))([a-z][a-z0-9]{1,9}-[1-9][0-9]{0,9})(?=[-/]|$)`, "i")
+
+export type Pulled = { readonly headRef: string; readonly title: string; readonly body: string }
+
+const saidIn = (words: string): string | null => {
+  const found = SAID.exec(words)
+  return found === null ? null : (referenceOf(found[0])?.identifier ?? null)
+}
+
+const onlyOneIn = (words: string): string | null => {
+  const named = new Set([...words.matchAll(SAID_ALL)].flatMap((found) => referenceOf(found[0])?.identifier ?? []))
+  return named.size === 1 ? [...named][0]! : null
+}
+
+export const ticketsOfPull = (pull: Pulled): readonly string[] => {
+  const named = [BRANCH.exec(pull.headRef)?.[1]?.toUpperCase() ?? null, saidIn(pull.title), onlyOneIn(pull.body)]
+  return named.filter((one, at): one is string => one !== null && named.indexOf(one) === at)
+}
 
 type Reference = { readonly identifier: string; readonly workspace: string | null }
 
@@ -151,7 +177,7 @@ export const ticketDetail = async (tend: Tend, said: string): Promise<WordDetail
 }
 
 const COMMENT = `mutation TicketComment($input: CommentCreateInput!) {
-  commentCreate(input: $input) { success comment { id issue { id } } }
+  commentCreate(input: $input) { success comment { id issue { id identifier } } }
 }`
 
 const MOVE = `mutation TicketMove($id: String!, $input: IssueUpdateInput!) {
@@ -163,18 +189,24 @@ const confirmed = (tend: Tend): boolean =>
 
 const denied = () => refused("denied", "Only a person confirming a Linear ticket action can do this.")
 
+const byToolkitCode = (tend: Tend): boolean => tend.madeBy.kind === "listener" || tend.madeBy.kind === "toolkit"
+
+const COMMENT_DENIED = "A Linear comment is posted by a person confirming it on a ticket's card, or by a toolkit's own code: its listener, or what it does when a Tendy ends."
+
+const isOn = (issue: ReturnType<typeof fieldsAt>, issueId: string): boolean => issue !== null && (issue.id === issueId || issue.identifier === issueId)
+
 export const comment = defineTool({
-  says: "Post a comment confirmed on a Linear ticket card.",
+  says: "Posts a comment on a Linear ticket, named by its id or its identifier such as GAR-12: one a person confirmed on the ticket's card, or one a toolkit's own code writes from its listener or when a Tendy ends.",
   input: { issueId: "string", body: "string" },
   onlyReads: false,
   call: async (tend, { issueId, body }) => {
-    if (!confirmed(tend)) return denied()
+    if (!confirmed(tend) && !byToolkitCode(tend)) return refused("denied", COMMENT_DENIED)
     if (!body.trim() || body.length > 10_000) return refused("invalid", "Write a comment of up to 10,000 characters.")
     const read = await cardRequest(tend, COMMENT, { input: { issueId, body } })
     if (read.kind !== "value") return read
     const created = fieldsAt(read.value, "commentCreate")
     const id = fieldsAt(created, "comment")?.id
-    if (created?.success !== true || typeof id !== "string" || !id || fieldsAt(created, "comment", "issue")?.id !== issueId) {
+    if (created?.success !== true || typeof id !== "string" || !id || !isOn(fieldsAt(created, "comment", "issue"), issueId)) {
       return refused("unreachable", "Linear did not confirm this comment. Refresh the ticket before posting again.")
     }
     return done("comment", id)

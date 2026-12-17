@@ -498,16 +498,16 @@ describe("the head and the base", () => {
     expect([facts.headAt, facts.defaultBranch, facts.comments[0]?.at]).toEqual(["2026-01-04T08:00:00Z", "main", "2026-01-04T09:00:00Z"])
   })
 
-  test("a thread carries who opened it, the review state it was opened in, its severity badge, who spoke last, its opening words and the file and line it is on", async () => {
-    const opening = (login: string, typename: string, body: string, state: string | null): Json => ({ author: { __typename: typename, login }, body, pullRequestReview: state === null ? null : { state } })
+  test("a thread carries who opened it and their standing in the repository, the review state it was opened in, its severity badge, who spoke last, its opening words and the file and line it is on", async () => {
+    const opening = (login: string, typename: string, body: string, state: string | null): Json => ({ author: { __typename: typename, login }, ...(typename === "User" ? { authorAssociation: "MEMBER" } : {}), body, pullRequestReview: state === null ? null : { state } })
     const threads = [
       { id: "T1", isResolved: false, path: "src/lock.ts", line: 12, comments: { totalCount: 1, nodes: [opening("review-bot", "Bot", "![P1 Badge] the lock leaks", "CHANGES_REQUESTED")] }, latest: { nodes: [{ author: { __typename: "User", login: "robin" } }] } },
       { id: "T2", isResolved: true, path: "README.md", line: null, comments: { totalCount: 1, nodes: [opening("kim", "User", "nit: P3- spacing", null)] }, latest: { nodes: [] } },
     ]
     const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
     expect(facts.threads).toEqual([
-      { id: "T1", resolved: false, openedBy: { login: "review-bot", bot: true }, openedIn: "CHANGES_REQUESTED", severity: "P1", lastBy: { login: "robin", bot: false }, words: "> ![P1 Badge] the lock leaks", wordsCut: false, replies: 0, path: "src/lock.ts", line: 12 },
-      { id: "T2", resolved: true, openedBy: { login: "kim", bot: false }, openedIn: "COMMENTED", severity: "P3", lastBy: { login: "kim", bot: false }, words: "> nit: P3- spacing", wordsCut: false, replies: 0, path: "README.md", line: null },
+      { id: "T1", resolved: false, openedBy: { login: "review-bot", bot: true }, association: "OTHER", openedIn: "CHANGES_REQUESTED", severity: "P1", lastBy: { login: "robin", bot: false }, words: "> ![P1 Badge] the lock leaks", wordsCut: false, replies: 0, path: "src/lock.ts", line: 12 },
+      { id: "T2", resolved: true, openedBy: { login: "kim", bot: false }, association: "MEMBER", openedIn: "COMMENTED", severity: "P3", lastBy: { login: "kim", bot: false }, words: "> nit: P3- spacing", wordsCut: false, replies: 0, path: "README.md", line: null },
     ])
   })
 
@@ -566,7 +566,7 @@ describe("a long review thread", () => {
     const { facts } = await read([threadAnswer(all)], [])
     const words = facts.threads[0]?.words ?? ""
     expect([words.startsWith("> rename the lock\n\n@olive replied:\n> note 2"), words.endsWith("@robin replied:\n> Done in abc\n\n@moss replied:\n> still broken, also do Y"), words.includes("not shown"), facts.threads[0]?.wordsCut, facts.threads[0]?.lastBy]).toEqual([true, true, false, false, { login: "moss", bot: false }])
-    expect(DETAIL_QUERY).toContain("comments(first: 1) { totalCount nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } }")
+    expect(DETAIL_QUERY).toContain("comments(first: 1) { totalCount nodes { author { __typename login } authorAssociation body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } }")
   })
 
   test("holding more replies than were fetched says how many are not shown, where they would be, and that the words were cut", async () => {

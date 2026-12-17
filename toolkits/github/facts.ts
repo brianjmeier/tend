@@ -52,8 +52,8 @@ query($owner: String!, $name: String!, $number: Int!) {
       reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
-      ${discussion ? `comments(last: 100) { nodes { id author { __typename login } body createdAt } }
-      reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { totalCount nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } } } }` : ""}
+      ${discussion ? `comments(last: 100) { nodes { id author { __typename login } authorAssociation body createdAt } }
+      reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { totalCount nodes { author { __typename login } authorAssociation body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } } } }` : ""}
     }
   }
 }`
@@ -120,7 +120,7 @@ export type Review = { readonly id: string; readonly by: Author | null; readonly
 
 export type Dismissal = { readonly review: string; readonly by: Author | null; readonly was: ReviewState }
 
-export type Comment = { readonly id: string; readonly by: Author; readonly body: string; readonly at: string | null }
+export type Comment = { readonly id: string; readonly by: Author; readonly association: Association; readonly body: string; readonly at: string | null }
 
 export type Severity = "P1" | "P2" | "P3"
 
@@ -128,6 +128,7 @@ export type Thread = {
   readonly id: string
   readonly resolved: boolean
   readonly openedBy: Author
+  readonly association: Association
   readonly openedIn: ReviewState
   readonly severity: Severity | null
   readonly lastBy: Author
@@ -406,8 +407,8 @@ export type RawPull = {
 
 const comment: Decoder<Comment> = {
   decode: (value, where, refuse) => {
-    const raw = shape<{ readonly id: string; readonly author: Author; readonly body: string; readonly createdAt: string | null }>({ id: text, author, body: text, createdAt: absentOr(text, null) }).decode(value, where, refuse)
-    return { id: raw.id, by: raw.author, body: raw.body, at: raw.createdAt }
+    const raw = shape<{ readonly id: string; readonly author: Author; readonly authorAssociation: Association; readonly body: string; readonly createdAt: string | null }>({ id: text, author, authorAssociation: association, body: text, createdAt: absentOr(text, null) }).decode(value, where, refuse)
+    return { id: raw.id, by: raw.author, association: raw.authorAssociation, body: raw.body, at: raw.createdAt }
   },
 }
 
@@ -418,7 +419,7 @@ export const severityOf = (body: string): Severity | null => {
   return badge === null ? null : (`P${badge[1]}` as Severity)
 }
 
-type Opening = { readonly author: Author; readonly body: string; readonly pullRequestReview: { readonly state: ReviewState } | null }
+type Opening = { readonly author: Author; readonly authorAssociation: Association; readonly body: string; readonly pullRequestReview: { readonly state: ReviewState } | null }
 
 type Said = { readonly author: Author; readonly body: string }
 
@@ -456,7 +457,7 @@ const thread: Decoder<Thread> = {
       isResolved: flag,
       path: absentOr(text, null),
       line: absentOr(whole, null),
-      comments: shape<{ readonly totalCount: number; readonly nodes: readonly Opening[] }>({ totalCount: whole, nodes: list(shape<Opening>({ author, body: absentOr(text, ""), pullRequestReview: absentOr(shape<{ readonly state: ReviewState }>({ state: reviewState }), null) })) }),
+      comments: shape<{ readonly totalCount: number; readonly nodes: readonly Opening[] }>({ totalCount: whole, nodes: list(shape<Opening>({ author, authorAssociation: association, body: absentOr(text, ""), pullRequestReview: absentOr(shape<{ readonly state: ReviewState }>({ state: reviewState }), null) })) }),
       latest: nodes(shape<Said>({ author, body: absentOr(text, "") })),
     }).decode(value, where, refuse)
     const opening = raw.comments.nodes[0] ?? null
@@ -467,6 +468,7 @@ const thread: Decoder<Thread> = {
       id: raw.id,
       resolved: raw.isResolved,
       openedBy,
+      association: opening?.authorAssociation ?? "OTHER",
       openedIn: opening?.pullRequestReview?.state ?? "COMMENTED",
       severity: severityOf(opening?.body ?? ""),
       lastBy: raw.latest.at(-1)?.author ?? openedBy,
@@ -745,10 +747,12 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
 
 const keptAuthor = struct<Author>({ login: text, bot: flag })
 
+const keptAssociation = words<Association>(["OWNER", "MEMBER", "COLLABORATOR", "OTHER"])
+
 const keptReviewWhole = struct<Review>({
   id: text,
   by: nullable(keptAuthor),
-  association: words<Association>(["OWNER", "MEMBER", "COLLABORATOR", "OTHER"]),
+  association: keptAssociation,
   state: reviewState,
   submittedAt: nullable(text),
   head: nullable(text),
@@ -761,9 +765,17 @@ const keptReview: Decoder<Review> = {
 
 const severity = words<Severity>(["P1", "P2", "P3"])
 
-const keptThreadWhole = struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor, words: text, wordsCut: flag, replies: whole, path: nullable(text), line: nullable(whole) })
+const keptThreadWhole = struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, association: keptAssociation, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor, words: text, wordsCut: flag, replies: whole, path: nullable(text), line: nullable(whole) })
 
-const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "wordsCut" | "replies" | "path" | "line"> = { words: "", wordsCut: false, replies: 0, path: null, line: null }
+const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "wordsCut" | "replies" | "path" | "line" | "association"> = { words: "", wordsCut: false, replies: 0, path: null, line: null, association: "OTHER" }
+
+const COMMENT_ADDED_SINCE_FIRST: Pick<Comment, "association"> = { association: "OTHER" }
+
+const keptCommentWhole = struct<Comment>({ id: text, by: keptAuthor, association: keptAssociation, body: text, at: nullable(text) })
+
+const keptComment: Decoder<Comment> = {
+  decode: (value, where, refuse) => keptCommentWhole.decode(isRecord(value) ? { ...COMMENT_ADDED_SINCE_FIRST, ...value } : value, where, refuse),
+}
 
 const keptThread: Decoder<Thread> = {
   decode: (value, where, refuse) => keptThreadWhole.decode(isRecord(value) ? { ...THREAD_ADDED_SINCE_FIRST, ...value } : value, where, refuse),
@@ -776,7 +788,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   body: text,
   url: text,
   author: keptAuthor,
-  association: words<Association>(["OWNER", "MEMBER", "COLLABORATOR", "OTHER"]),
+  association: keptAssociation,
   fork: flag,
   labels: list(text),
   head: text,
@@ -806,7 +818,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   dismissals: list(struct<Dismissal>({ review: text, by: nullable(keptAuthor), was: reviewState })),
   tend: nullable(text),
   whole: flag,
-  comments: list(struct<Comment>({ id: text, by: keptAuthor, body: text, at: nullable(text) })),
+  comments: list(keptComment),
   threads: list(keptThread),
 })
 
