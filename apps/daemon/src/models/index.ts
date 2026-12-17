@@ -506,7 +506,9 @@ export const models = (options: ModelsOptions): Models => {
       const routes = orderOnPool(walk, null)
       const first = routes.find((route) => isFree(ledger(), accountOf(route))) ?? routes[0]
       if (first !== undefined) return { kind: "route", route: first }
-      return hold(garden, role, `No account in the fallback pool ${walk.name} can run ${words.role(role)} on ${words.here()}.`)
+      const why = `No account in the fallback pool ${walk.name} can run ${words.role(role)} on ${words.here()}.`
+      hold(garden, role, why)
+      return { kind: "refused", refusal: refusal("invalid", `${why}${routeWay(garden, role, asker)}`) }
     }
     const start = startOf(garden, role, chosen !== null && chosen.on.kind === "ladder" ? chosen.on : null, maps(garden))
     if (start.kind === "unserved") return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
