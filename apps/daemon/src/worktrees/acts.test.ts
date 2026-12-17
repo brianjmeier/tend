@@ -15,7 +15,7 @@ const AT = "/work/tendies/builder-1"
 const BUILDER = TendyId.spelled("t-builder")
 const ref = (text: string): RefName => parseRefName(text) as RefName
 
-const entry = (worktree: string | null): RosterEntry => ({ id: BUILDER, name: "builder 1", role: RoleId.spelled("builder"), parent: null, machine: localMachine(), worktree, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null})
+const entry = (worktree: string | null): RosterEntry => ({ id: BUILDER, name: "builder 1", role: RoleId.spelled("builder"), parent: null, machine: localMachine(), worktree, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null})
 
 type Bench = { readonly repo: FakeRepo; readonly acts: WorktreeActs; readonly put: (one: RosterEntry | null) => void }
 

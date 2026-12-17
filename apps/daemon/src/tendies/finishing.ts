@@ -67,4 +67,4 @@ const owingOf = (finishing: Finishing | "none"): RosterEntry["owing"] => (finish
 const stallOf = (finishing: Finishing | "none"): Stall | null =>
   finishing === "none" || finishing.round.state !== "missed" || finishing.round.miss === null ? null : { ...finishing.round.miss, cause: finishing.round.cause }
 
-export const finishedOf = (finishing: Finishing | "none"): Pick<RosterEntry, "owing" | "stall"> => ({ owing: owingOf(finishing), stall: stallOf(finishing) })
+export const finishedOf = (finishing: Finishing | "none"): Pick<RosterEntry, "owing" | "generation" | "stall"> => ({ owing: owingOf(finishing), generation: finishing === "none" ? 0 : finishing.round.n, stall: stallOf(finishing) })

@@ -128,7 +128,7 @@ describe("garden.about", () => {
     const g = planted()
     const far = "t-far-head" as TendyId
     const here = "t-near-reader" as TendyId
-    g.roster.put({ id: here, name: "Sorrel", role: "builder" as RoleId, parent: far, machine: g.roster.roster().entries[0]!.machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null })
+    g.roster.put({ id: here, name: "Sorrel", role: "builder" as RoleId, parent: far, machine: g.roster.roster().entries[0]!.machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null })
     const lines = aboutOf(await g.tendOf(here).call("garden.about", { word: "you" })).split("\n")
     expect([lines[1], lines[1]!.includes(far)]).toEqual(["You stand in the garden of a Tendy on another machine. Above you, nearest first: a Tendy on another machine.", false])
   })

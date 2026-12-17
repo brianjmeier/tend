@@ -417,7 +417,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       ]),
     ])
   let settings = declaredSettings()
-  const roster = fakeRoster([{ id: HOME, name: "Yarrow", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null }])
+  const roster = fakeRoster([{ id: HOME, name: "Yarrow", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null }])
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
@@ -621,12 +621,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const toolkitOpening = (garden: TendyId, toolkit: ToolkitId, machine: MachineId): Opening => opening(toolkitCaller(garden), { kind: "toolkit", toolkit }, toolkitStore(toolkit, machine), toolkit, machine)
   const startable = (): readonly Startable[] => [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0).sort((a, b) => (a.id < b.id ? -1 : 1)).map(startableOf)
 
-  const owesAt = (role: RoleId, under: RosterEntry | null): RosterEntry["owing"] => (resultsHeld(code, held.starting(role, under)).length > 0 ? "open" : "nothing")
+  const owesAt = (role: RoleId, under: RosterEntry | null): Pick<RosterEntry, "owing" | "generation"> => (resultsHeld(code, held.starting(role, under)).length > 0 ? { owing: "open", generation: 1 } : { owing: "nothing", generation: 0 })
 
   const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null, name: string | null, machine: string | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
-    roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: (machine ?? HOST) as MachineId, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: owesAt(role, getTendy(roster.roster(), parent)), stall: null })
+    roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: (machine ?? HOST) as MachineId, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, ...owesAt(role, getTendy(roster.roster(), parent)), stall: null })
     since.set(`tendy:${tendy}`, ticks())
     return tendy
   }
@@ -1284,7 +1284,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     assign: async (tend, to, words) => {
       const mailed = await host.mail(tend, null, to, words)
-      if (mailed.kind === "done") roster.put({ ...entryOf(to), owing: "open" })
+      if (mailed.kind === "done") roster.put({ ...entryOf(to), owing: "open", generation: entryOf(to).generation + 1 })
       return mailed
     },
     fyi: async (tend, _toolkit, to, body) => {
