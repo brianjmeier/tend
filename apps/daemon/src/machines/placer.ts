@@ -1,6 +1,6 @@
-import { ARCHIVE, MANIFEST, type Archive } from "../../../pack/src/index"
+import { ARCHIVE, filesUnder, localDaemonArchive, MANIFEST, PROGRAM, type Archive } from "../../../pack/src/index"
 import type { LinkFault, Pipe } from "../../../../packages/pipe/src/index"
-import { BuildId, decodeWith, list, refined, struct, text, whole, type MachineStart, type OwnHandOff } from "../../../../packages/protocol/src/index"
+import { BuildId, decodeWith, filledSince, list, nullable, refined, struct, text, whole, type MachineStart, type OwnHandOff } from "../../../../packages/protocol/src/index"
 import { installForHome, programPlace, type ProgramPlace, type System } from "../../../../packages/world/src/install"
 import { shellWord, type Files, type MachineId, type Output } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -12,17 +12,24 @@ import { serially } from "../scope/serial"
 
 export const SHIPS_FLAG = "--ships"
 
-export type Ships = { readonly folder: string; readonly build: BuildId; readonly archives: readonly Archive[] }
+export type Ships = { readonly folder: string; readonly build: BuildId; readonly archives: readonly Archive[]; readonly from?: string }
+
+export type LocalHostArchive = { readonly system: string; readonly daemon: string; readonly code: string }
+
+export type FetchArchive = (url: string, signal: AbortSignal) => Promise<{ readonly kind: "fetched"; readonly bytes: Uint8Array } | { readonly kind: "refused"; readonly why: string }>
 
 export type ReadShips = { readonly kind: "read"; readonly ships: Ships } | { readonly kind: "refused"; readonly why: string }
 
 export type PlacerOptions = {
-  readonly files: Pick<Files, "read">
+  readonly files: Pick<Files, "read" | "kind" | "list" | "writeAtomic">
   readonly ships: Ships
   readonly shell: (alias: string) => Pipe
   readonly lanes: (far: FarFile) => (alias: string) => Pipe
   readonly own: Own
   readonly report: Report
+  readonly local?: LocalHostArchive
+  readonly cache?: string
+  readonly fetchArchive?: FetchArchive
 }
 
 export const PLACED = "placed"
@@ -113,11 +120,15 @@ const sha256 = refined(text, (value) => (/^[0-9a-f]{64}$/.test(value) ? null : "
 
 const shipped = struct<{ readonly path: string; readonly bytes: number; readonly sha256: string }>({ path: text, bytes: whole, sha256 })
 
-const manifestCodec = struct<{ readonly build: BuildId; readonly files: readonly unknown[]; readonly archives: readonly Archive[] }>({
-  build: BuildId,
-  files: list(shipped),
-  archives: list(struct<Archive>({ system: text, path: text, bytes: whole, sha256 })),
-})
+const manifestCodec = filledSince(
+  { from: null },
+  struct<{ readonly build: BuildId; readonly files: readonly unknown[]; readonly archives: readonly Archive[]; readonly from: string | null }>({
+    build: BuildId,
+    files: list(shipped),
+    archives: list(struct<Archive>({ system: text, path: text, bytes: whole, sha256 })),
+    from: nullable(text),
+  }),
+)
 
 const parsed = (bytes: Uint8Array): unknown => {
   try {
@@ -133,8 +144,11 @@ export const readShips = (folder: string, bytes: Uint8Array, build: BuildId): Re
   const { value } = read
   if (value.build !== build) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds Tend ${value.build}, and this daemon is ${build}: the machine you sit at puts its own build on other machines` }
   if (value.archives.length === 0) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds no archive for any system: build it with bun run build` }
-  return { kind: "read", ships: { folder, build, archives: value.archives } }
+  const ships: Ships = value.from === null ? { folder, build, archives: value.archives } : { folder, build, archives: value.archives, from: value.from }
+  return { kind: "read", ships }
 }
+
+const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
 const decoder = new TextDecoder()
 
@@ -152,7 +166,9 @@ type Asked = { readonly kind: "asked"; readonly home: string; readonly system: s
 
 type Placed = { readonly place: ProgramPlace; readonly far: FarFile }
 
-type Handing = { readonly folder: string; readonly handedTo: string; readonly sha256: string; readonly bytes: () => Promise<Uint8Array>; readonly what: string }
+type ResolvedArchive = { readonly kind: "resolved"; readonly bytes: Uint8Array; readonly sha256: string } | { readonly kind: "refused"; readonly why: string }
+
+type Handing = { readonly folder: string; readonly handedTo: string; readonly sha256: string; readonly resolve: () => Promise<ResolvedArchive>; readonly what: string }
 
 const ownPlace = (place: ProgramPlace): string => `${place.folder}/own`
 
@@ -162,7 +178,7 @@ type Where = { readonly kind: "where"; readonly home: string; readonly install: 
 
 const refusal = (why: string): { readonly kind: "refused"; readonly why: string } => ({ kind: "refused", why })
 
-export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOptions) => (machine: MachineId, alias: string): Reached => {
+export const placer = ({ files, ships, shell, lanes, own, report, local, cache, fetchArchive }: PlacerOptions) => (machine: MachineId, alias: string): Reached => {
   const sh = shell(alias)
   let placed: Placed | null = null
   let opens: Pipe | null = null
@@ -187,12 +203,47 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
   const put = async (program: string, handing: Handing, signal: AbortSignal): Promise<string | null> => {
     const held = await ran(scriptOf(HELD, [program, `${handing.folder}/${PLACED}`]), signal)
     if (held.kind === "refused") return held.why
-    if (ranOk(held.output) && decoder.decode(held.output.stdout).trim() === handing.sha256) return null
-    const handed = await sh.hand(machine, await handing.bytes(), handing.handedTo, signal)
+    const current = ranOk(held.output) ? decoder.decode(held.output.stdout).trim() : ""
+    if (current !== "" && current === handing.sha256) return null
+    const resolved = await handing.resolve()
+    if (resolved.kind === "refused") return resolved.why
+    if (current !== "" && current === resolved.sha256) return null
+    const handed = await sh.hand(machine, resolved.bytes, handing.handedTo, signal)
     if (handed.kind !== "handed") return faultWords(machine, handed)
-    const unpacked = await ran(scriptOf(PLACE, [handing.handedTo, handing.sha256, handing.folder]), signal)
+    const unpacked = await ran(scriptOf(PLACE, [handing.handedTo, resolved.sha256, handing.folder]), signal)
     if (unpacked.kind === "refused") return unpacked.why
     return ranOk(unpacked.output) ? null : `${handing.what} could not be put on ${machine}: ${said(unpacked.output)}`
+  }
+
+  const resolveArchive = async (archive: Archive, signal: AbortSignal): Promise<ResolvedArchive> => {
+    const onDisk = `${ships.folder}/${archive.path}`
+    if ((await files.kind(onDisk)).kind === "file") {
+      return { kind: "resolved", bytes: await files.read(onDisk), sha256: archive.sha256 }
+    }
+    if (cache !== undefined) {
+      const cached = `${cache}/${ships.build}/${archive.path}`
+      if ((await files.kind(cached)).kind === "file") {
+        const bytes = await files.read(cached)
+        if (sha256Of(bytes) === archive.sha256) return { kind: "resolved", bytes, sha256: archive.sha256 }
+      }
+    }
+    if (local !== undefined && archive.system === local.system) {
+      const codeParent = local.code.slice(0, local.code.lastIndexOf("/")) || "/"
+      const codePrefix = `${codeParent === "/" ? "" : codeParent}/`
+      const codeFiles = (await filesUnder(files as Files, local.code, () => true)).map((path) => path.slice(codePrefix.length))
+      const packed = await localDaemonArchive(files, local.daemon, PROGRAM, codeParent, codeFiles)
+      return { kind: "resolved", bytes: packed, sha256: sha256Of(packed) }
+    }
+    if (ships.from !== undefined && fetchArchive !== undefined) {
+      const url = `${ships.from}/${archive.path}`
+      const fetched = await fetchArchive(url, signal)
+      if (fetched.kind === "refused") return fetched
+      const got = sha256Of(fetched.bytes)
+      if (got !== archive.sha256) return refusal(`${url} has sha256 ${got}, where ${ships.folder}/${MANIFEST} lists ${archive.sha256}`)
+      if (cache !== undefined) await files.writeAtomic(`${cache}/${ships.build}/${archive.path}`, fetched.bytes)
+      return { kind: "resolved", bytes: fetched.bytes, sha256: archive.sha256 }
+    }
+    return refusal(`${onDisk} is not on this machine and ${ships.folder}/${MANIFEST} names no release address to download ${archive.path} from`)
   }
 
   const handedThere = async (place: ProgramPlace, signal: AbortSignal): Promise<{ readonly kind: "read"; readonly sha256: string } | { readonly kind: "refused"; readonly why: string }> => {
@@ -275,7 +326,7 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
       if (install.kind === "refused") return install
       const place = programPlace(found.home, ships.build)
       doing({ kind: "placing", build: ships.build })
-      const why = await put(place.program, { folder: place.folder, handedTo: `${place.folder}${ARCHIVE}`, sha256: archive.sha256, bytes: () => files.read(`${ships.folder}/${archive.path}`), what: "Tend" }, signal)
+      const why = await put(place.program, { folder: place.folder, handedTo: `${place.folder}${ARCHIVE}`, sha256: archive.sha256, resolve: () => resolveArchive(archive, signal), what: "Tend" }, signal)
       if (why !== null) return refusal(why)
       nothingThere = false
       await putOwn(place, signal)

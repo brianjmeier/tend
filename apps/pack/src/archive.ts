@@ -107,7 +107,7 @@ export const tarOf = (entries: readonly ArchiveEntry[]): Uint8Array => {
 }
 
 export const gzipDeterministic = (bytes: Uint8Array): Uint8Array => {
-  const gz = new Uint8Array(Bun.gzipSync(new Uint8Array(bytes)))
+  const gz = new Uint8Array(Bun.gzipSync(new Uint8Array(bytes), { level: 9 }))
   if (gz.length >= 10) {
     gz[4] = 0
     gz[5] = 0
@@ -149,6 +149,12 @@ const codeEntries = async (files: Pick<Files, "read">, root: string, code: reado
 export const daemonArchive = async (files: Pick<Files, "read">, at: string, system: string, program: string, code: readonly string[]): Promise<Uint8Array> => {
   const binary = await files.read(`${at}/${system}/${program}`)
   const entries: ArchiveEntry[] = [{ kind: "file", path: `./${program}`, mode: 0o755, bytes: binary }, ...(await codeEntries(files, at, code))]
+  return gzipDeterministic(tarOf(entries))
+}
+
+export const localDaemonArchive = async (files: Pick<Files, "read">, daemonPath: string, program: string, codeParent: string, code: readonly string[]): Promise<Uint8Array> => {
+  const binary = await files.read(daemonPath)
+  const entries: ArchiveEntry[] = [{ kind: "file", path: `./${program}`, mode: 0o755, bytes: binary }, ...(await codeEntries(files, codeParent, code))]
   return gzipDeterministic(tarOf(entries))
 }
 
