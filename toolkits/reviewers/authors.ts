@@ -16,7 +16,9 @@ export const isListed = (record: Authors, login: string): boolean => record.list
 
 export const withSeen = (record: Authors, logins: readonly string[]): Authors => ({ ...record, seen: [...record.seen, ...logins.filter((login, at) => !record.seen.some((one) => sameLogin(one, login)) && logins.findIndex((other) => sameLogin(other, login)) === at)].sort() })
 
-export const GROUPS = { listed: "On your list", others: "Others here" } as const
+export const AUTHOR_RULES = "PR approval rules by author"
+
+export const GROUPS = { listed: "You confirm every approval", others: "You confirm only risky approvals" } as const
 
 const openWords = (count: number): string => {
   if (count === 0) return "No pull request open now"
@@ -31,13 +33,13 @@ const rowOf = (record: Authors, open: readonly Facts[], login: string): Json => 
     end: openWords(open.filter((one) => sameLogin(one.author.login, login)).length),
     word: null,
     tone: "plain",
-    press: on ? { label: `Take ${login} off`, tool: "reviewers.removeAuthor", input: { author: login }, open: [], glyph: "off" } : { label: `Add ${login}`, tool: "reviewers.addAuthor", input: { author: login }, open: [], glyph: "on" },
+    press: on ? { label: "Allow routine approvals", tool: "reviewers.removeAuthor", input: { author: login }, open: [], glyph: "off" } : { label: "Ask me every time", tool: "reviewers.addAuthor", input: { author: login }, open: [], glyph: "on" },
     also: null,
     address: null,
     opens: null,
     asks: on
-      ? { question: `Take ${login} off the list?`, says: "Their approvals post by themselves again, unless a Reviewer holds one." }
-      : { question: `Give ${login} the closer look?`, says: "Every approval of their pull requests waits for you, and their Reviewers read each against its ticket and for security more strictly." },
+      ? { question: `Allow routine approvals for PRs by ${login}?`, says: "Routine approvals can post automatically on GitHub. You still confirm risky approvals." }
+      : { question: `Ask before approving every PR by ${login}?`, says: "You’ll confirm every approval before it posts on GitHub. Reviewers will check the ticket and security more closely. Requests for changes can still post automatically." },
     group: on ? GROUPS.listed : GROUPS.others,
     tags: [],
     progress: null,
@@ -45,7 +47,7 @@ const rowOf = (record: Authors, open: readonly Facts[], login: string): Json => 
 }
 
 export const authorsBoard = (record: Authors, open: readonly Facts[]): Json => ({
-  from: "Closer look",
+  from: AUTHOR_RULES,
   groups: [
     { name: GROUPS.listed, waits: false },
     { name: GROUPS.others, waits: false },

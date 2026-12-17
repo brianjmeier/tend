@@ -3,6 +3,7 @@ import type { Json } from "tend"
 import type { Verdict } from "./findings"
 import type { Guard } from "./guardians"
 import { isHeld, reasonWords, type HeldDraft, type Hold } from "./hold"
+import { POSTING } from "./manual"
 import type { Facts, Intake } from "./intake"
 import { askedWords, guardsWords, hereWords, listed, refusedRowWords, STARTS_ON_THE_NEXT_LOOK, wouldGuardWords } from "./words"
 
@@ -12,7 +13,7 @@ type Group = (typeof GROUPS)[keyof typeof GROUPS]
 
 export type Posted = { readonly head: string; readonly verdict: Verdict; readonly by: "reviewer" | "person" }
 
-export type Standing = { readonly facts: Facts; readonly intake: Intake; readonly reading: string | null; readonly posted: Posted | null; readonly told: boolean; readonly hold: Hold | null; readonly covered: boolean; readonly guard: Guard | null; readonly drafted: HeldDraft | null }
+export type Standing = { readonly progress: { done: number; of: number; words: string } | null; readonly facts: Facts; readonly intake: Intake; readonly reading: string | null; readonly reviewer: string | null; readonly posted: Posted | null; readonly told: boolean; readonly hold: Hold | null; readonly covered: boolean; readonly guard: Guard | null; readonly drafted: HeldDraft | null }
 
 const POSTED_WORDS: Readonly<Record<Posted["verdict"], string>> = { approve: "Approved", changes: "Changes asked" }
 
@@ -44,6 +45,11 @@ const START_ASKS = { question: "Start its review?", says: STARTS_ON_THE_NEXT_LOO
 
 type Pressing = { readonly press: Json; readonly asks: Json }
 
+const repeat = (it: Standing): Pressing => ({
+  press: { label: "Re-review", tool: "reviewers.request", input: { pr: it.facts.url }, open: [], glyph: "play" },
+  asks: { question: `Review #${it.facts.number} again?`, says: POSTING },
+})
+
 const START = (link: string): Pressing => ({ press: { label: "Start its review", tool: "reviewers.start", input: { pullRequest: link }, open: [], glyph: "play" }, asks: START_ASKS })
 
 type Placed = { readonly group: Group; readonly word: string | null; readonly tone: "plain" | "ok" | "warn" | "waits"; readonly tags: readonly string[]; readonly pressing: Pressing | null; readonly opens: string | null }
@@ -56,19 +62,19 @@ const placed = (auto: boolean, it: Standing): Placed | null => {
   const opener = openerOf(it)
   if (opener !== null) return { group: GROUPS.reading, word: guardWords(it.guard), tone: "plain", tags: [], pressing: null, opens: opener }
   if (it.told && blocked !== null) return { group: GROUPS.answered, word: `${blocked} The author was told.`, tone: "warn", tags: [], pressing: null, opens: null }
-  if (it.posted !== null) return { group: GROUPS.posted, word: `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`, tone: it.posted.verdict === "approve" ? "ok" : "warn", tags: [], pressing: null, opens: null }
+  if (it.posted !== null) return { group: GROUPS.posted, word: `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`, tone: it.posted.verdict === "approve" ? "ok" : "warn", tags: [], pressing: repeat(it), opens: it.reviewer }
   if (auto || it.intake.kind === "out") return null
   if (it.covered) return { group: GROUPS.notStarted, word: STARTS_ON_THE_NEXT_LOOK, tone: "plain", tags: [], pressing: null, opens: null }
   return { group: GROUPS.notStarted, word: blocked, tone: "plain", tags: [], pressing: null, opens: null }
 }
 
-const rowOf = (auto: boolean, it: Standing): Json | null => {
+const rowOf = (auto: boolean, it: Standing) => {
   const at = placed(auto, it)
   if (at === null) return null
   return {
     id: `#${it.facts.number}`,
     title: it.facts.title,
-    end: `Opened by ${it.facts.author.login}`,
+    end: `Opened by ${it.facts.author.login}${at.opens !== null && at.opens === it.reviewer ? " · Select the title to chat with the Reviewer" : ""}`,
     word: at.word,
     tone: at.tone,
     press: at.pressing?.press ?? null,
@@ -78,17 +84,22 @@ const rowOf = (auto: boolean, it: Standing): Json | null => {
     asks: at.pressing?.asks ?? null,
     group: at.group,
     tags: at.tags.map((word) => ({ word, tone: "warn" })),
-    progress: null,
+    progress: at.group === GROUPS.reading ? it.progress : null,
   }
 }
 
 const GROUPS_ON = [GROUPS.held, GROUPS.answered, GROUPS.reading, GROUPS.posted]
 
-export const boardOf = (repository: string, auto: boolean, standings: readonly Standing[]): Json => ({
-  from: `${repository}, Auto Review ${auto ? "on" : "off"}`,
-  groups: (auto ? GROUPS_ON : [...GROUPS_ON, GROUPS.notStarted]).map((name) => ({ name, waits: name === GROUPS.held })),
-  items: standings.flatMap((it) => {
+export const boardOf = (repository: string, auto: boolean, standings: readonly Standing[]): Json => {
+  const items = standings.flatMap((it) => {
     const row = rowOf(auto, it)
     return row === null ? [] : [row]
-  }),
-})
+  })
+  const occupied = new Set(items.map((item) => item.group))
+  const groups = auto ? GROUPS_ON : [...GROUPS_ON, GROUPS.notStarted]
+  return {
+    from: `${repository}, Auto Review ${auto ? "on" : "off"}`,
+    groups: groups.filter((name) => items.length === 0 || occupied.has(name)).map((name) => ({ name, waits: name === GROUPS.held })),
+    items,
+  }
+}

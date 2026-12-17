@@ -1,0 +1,68 @@
+import { expect, test } from "bun:test"
+import { defineRole, defineToolkit, done, refused, type Json } from "tend"
+import { garden } from "tend/testing"
+import { decisionFor, syncDecision } from "./decision"
+
+const pr = { number: 72, link: "https://github.com/fern/garden/pull/72", title: "Keep files private" }
+const held = { head: "a".repeat(40), reasons: ["critical code"] as const, spots: ["A file might be shared."], words: "The access tests pass." }
+
+const setup = () => {
+  const posted: Json[] = []
+  const toolkit = defineToolkit({
+    id: "reviewers", name: "Reviewers", needs: "Test", settings: [], secrets: [],
+    tools: {
+      check: {
+        says: "Check this decision.", input: { round: "number", waiting: "boolean" }, onlyReads: false,
+        call: (tend, input) => syncDecision(tend, "decision", input.waiting ? decisionFor(pr, held, input.round, tend.world.clock.now()) : null),
+      },
+      approve: {
+        says: "Post the approval.", input: { pullRequest: "string", head: "string" }, onlyReads: false,
+        call: async (tend, input) => {
+          if (tend.caller.kind !== "person" || tend.madeBy.kind !== "offered") return refused("denied", "Choose the approval.")
+          posted.push({ ...input })
+          return done("posted", true)
+        },
+      },
+    },
+    listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {},
+  })
+  const role = defineRole({
+    id: "reviewer", tools: ["reviewers.check"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden",
+    helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false,
+  })
+  const g = garden({ toolkits: [toolkit], roles: [role] })
+  const reviewer = g.wear("reviewer")
+  const check = (round: number, waiting: boolean) => reviewer.call("reviewers.check", { round, waiting })
+  return { g, reviewer, check, posted }
+}
+
+test("one actionable Needs you question per held review, with no post until the person approves", async () => {
+  const { g, reviewer, check, posted } = setup()
+  await check(1, true)
+  await check(1, true)
+  const asks = g.record().asks
+  expect(asks).toHaveLength(1)
+  const first = asks[0]!
+  expect(first).toMatchObject({ wait: { kind: "blocks" }, askedBy: "tendy" })
+  expect(first.questions[0]!.question).toContain("#72")
+  expect(first.context).toContain("Critical code")
+  expect(first.context).toContain(held.spots[0]!)
+  expect(first.context).toContain(held.words)
+  expect(posted).toEqual([])
+  expect((await g.answer(first.id, "Approve on GitHub")).kind).toBe("done")
+  expect(posted).toEqual([{ pullRequest: pr.link, head: held.head }])
+  expect(reviewer.openAsks()).toEqual({ kind: "asks", asks: [] })
+})
+
+test("keeping the hold is quiet until another round and a stale question loses its action", async () => {
+  const { g, check, posted } = setup()
+  await check(1, true)
+  expect((await g.answer(g.record().asks[0]!.id, "Keep on hold")).kind).toBe("done")
+  await check(1, true)
+  expect(g.record().asks).toHaveLength(1)
+  await check(2, true)
+  const next = g.record().asks[1]!
+  await check(2, false)
+  expect((await g.answer(next.id, "Approve on GitHub")).kind).toBe("refused")
+  expect(posted).toEqual([])
+})

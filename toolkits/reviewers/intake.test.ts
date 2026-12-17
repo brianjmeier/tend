@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import type { PrFacts } from "../../../../toolkits/github/facts"
-import { bot, handFacts, HEAD, OLD_HEAD, person, reviewed } from "../../../../toolkits/github/fixtures"
+import type { PrFacts } from "../github/facts"
+import { bot, handFacts, HEAD, OLD_HEAD, person, reviewed } from "../github/fixtures"
 import { intakeOf, type Intake } from "./intake"
 
 const OWNER = "maple-owner"

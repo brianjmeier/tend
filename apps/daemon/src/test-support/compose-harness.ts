@@ -1487,12 +1487,7 @@ export const keeperDaemonOver = async (orphan: TendyId | null, over: (repo: Repo
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return yolo({ under, socket: composed.socket, app, program, remote, bare, root, stop: () => runtime.dispose() })
 }
-export const shedCode = async (): Promise<string> => {
-  const code = await realRolesCode()
-  const kept = (path: string): boolean => !path.endsWith(".test.ts") && !path.endsWith("fixtures.ts")
-  await cp(resolve(ROOT, "tests/own/toolkits/reviewers"), `${code}/toolkits/reviewers`, { recursive: true, filter: kept })
-  return code
-}
+export const shedCode = (): Promise<string> => realRolesCode()
 export type Shed = { readonly daemon: Builders; readonly call: (name: string, input: Json) => Promise<Answer>; readonly shed: TendyId }
 export const SHED = "Shed reviews"
 export const shedSet = (garden: TendyId): Json => ({
@@ -1531,17 +1526,13 @@ export const homeCallerOn = async (code: string, secrets: SecretStore): Promise<
   const token = tendyToken(daemon, daemon.program.launches().length - 1)
   return { daemon, call: (name, input) => rpcAnswer(daemon, "tools.call", token, { call: name, input }) }
 }
-export const ownReviewers = async (): Promise<string> => {
+export const ownNotes = async (): Promise<string> => {
   const own = await scratch()
-  await cp(resolve(ROOT, "tests/own/toolkits/reviewers"), `${own}/toolkits/reviewers`, { recursive: true, filter: (path) => !path.endsWith(".test.ts") && !path.endsWith("fixtures.ts") })
+  await cp(resolve(ROOT, "tests/own/toolkits/notes"), `${own}/toolkits/notes`, { recursive: true, filter: (path) => !path.endsWith(".test.ts") })
   return own
 }
 export const homeTendyWith = async (secrets: SecretStore): Promise<Shed> => {
-  const code = await cachedCode("shed", async (dir) => {
-    await writeRealRolesCode(dir)
-    const kept = (path: string): boolean => !path.endsWith(".test.ts") && !path.endsWith("fixtures.ts")
-    await cp(resolve(ROOT, "tests/own/toolkits/reviewers"), `${dir}/toolkits/reviewers`, { recursive: true, filter: kept })
-  })
+  const code = await staticRealRolesCode()
   const { daemon, call } = await homeCallerOn(code, secrets)
   const shed = startedBy(await call("garden.start", { role: "gardener", parent: daemon.home, name: SHED, brief: "Review the pull requests of o/shed.", machine: null, route: null, works: { kind: "garden" }, once: null }))
   if (shed === null) throw new Error("Shed reviews was not started")

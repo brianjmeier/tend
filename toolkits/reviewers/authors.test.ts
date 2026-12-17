@@ -2,13 +2,18 @@ import { describe, expect, test } from "bun:test"
 
 import type { Answer, Json } from "tend"
 
-import { ok } from "../../../../toolkits/github/fixtures"
-import { commented } from "../../../../toolkits/garden/voice"
-import { RegionId } from "../../../../packages/protocol/src/index"
+import { ok } from "../github/fixtures"
+import { commented } from "../garden/voice"
+import { RegionId } from "../../packages/protocol/src/index"
+import { GROUPS } from "./authors"
 import { leave, asksForChanges, BOT, COMMENTS, headOf, idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, reviewsSent, shownAt } from "./fixtures"
 import { CLOSER_LOOK, heldLine, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON } from "./index"
 
 const BASIL = { __typename: "User", login: "basil" }
+
+const ADD = "Ask me every time"
+
+const TAKE_OFF = "Allow routine approvals"
 
 type Row = { readonly id: string; readonly title: string; readonly end: string; readonly group: string | null; readonly press: { readonly label: string; readonly tool: string; readonly input: Json } | null; readonly asks: Json }
 
@@ -43,29 +48,29 @@ describe("the list of authors who get the closer look", () => {
     const { g, lead } = await seen()
     await g.advance(LOOKED)
     expect(rowsOf(g, lead).map((row) => [row.title, row.group, row.press?.label, row.asks !== null])).toEqual([
-      ["basil", "Others here", "Add basil", true],
-      ["kim-okafor", "Others here", "Add kim-okafor", true],
+      ["basil", GROUPS.others, ADD, true],
+      ["kim-okafor", GROUPS.others, ADD, true],
     ])
   })
 
   test("the person's press adds an author and takes them off again", async () => {
     const { g, lead } = await seen()
     await g.advance(LOOKED)
-    const added = await pressRow(g, lead, "Add basil")
+    const added = await pressRow(g, lead, ADD)
     await g.advance(LOOKED)
     const on = rowsOf(g, lead).map((row) => [row.title, row.group, row.press?.label])
-    const taken = await pressRow(g, lead, "Take basil off")
+    const taken = await pressRow(g, lead, TAKE_OFF)
     await g.advance(LOOKED)
     expect([added.kind, on, taken.kind, rowsOf(g, lead).map((row) => [row.title, row.group])]).toEqual([
       "done",
       [
-        ["basil", "On your list", "Take basil off"],
-        ["kim-okafor", "Others here", "Add kim-okafor"],
+        ["basil", GROUPS.listed, TAKE_OFF],
+        ["kim-okafor", GROUPS.others, ADD],
       ],
       "done",
       [
-        ["basil", "Others here"],
-        ["kim-okafor", "Others here"],
+        ["basil", GROUPS.others],
+        ["kim-okafor", GROUPS.others],
       ],
     ] as never)
   })
@@ -75,7 +80,7 @@ describe("the list of authors who get the closer look", () => {
     const added = await lead.call("reviewers.addAuthor", { author: "Basil" })
     await lead.call("reviewers.addAuthor", { author: "basil" })
     await g.advance(LOOKED)
-    expect([added.kind, rowsOf(g, id).filter((row) => row.group === "On your list").map((row) => row.title)]).toEqual(["done", ["basil"]] as never)
+    expect([added.kind, rowsOf(g, id).filter((row) => row.group === GROUPS.listed).map((row) => row.title)]).toEqual(["done", ["basil"]] as never)
   })
 
   test("the Lookout cannot take an author off: it is refused in words naming the person's press, and the list is unchanged", async () => {
@@ -83,7 +88,7 @@ describe("the list of authors who get the closer look", () => {
     await lead.call("reviewers.addAuthor", { author: "basil" })
     const taken = await lead.call("reviewers.removeAuthor", { author: "basil" })
     await g.advance(LOOKED)
-    expect([refusal(taken), rowsOf(g, id).filter((row) => row.group === "On your list").map((row) => row.title)]).toEqual([`denied: ${TAKEN_OFF_BY_THE_PERSON}`, ["basil"]] as never)
+    expect([refusal(taken), rowsOf(g, id).filter((row) => row.group === GROUPS.listed).map((row) => row.title)]).toEqual([`denied: ${TAKEN_OFF_BY_THE_PERSON}`, ["basil"]] as never)
   })
 
   test("after the Lookout's refused remove, the same author's approval is still held for the person", async () => {
@@ -110,7 +115,7 @@ describe("the list of authors who get the closer look", () => {
     expect(g.carry(idOf(other), "lead", "reviewers").kind).toBe("done")
     const [byReviewer, byOther] = await Promise.all([g.tendOf(reviewer).call("reviewers.removeAuthor", { author: "basil" }), other.call("reviewers.removeAuthor", { author: "basil" })])
     await g.advance(LOOKED)
-    expect([byReviewer.kind, refusal(byOther), rowsOf(g, id).filter((row) => row.group === "On your list").map((row) => row.title)]).toEqual(["refused", `denied: ${TAKEN_OFF_BY_THE_PERSON}`, ["basil"]] as never)
+    expect([byReviewer.kind, refusal(byOther), rowsOf(g, id).filter((row) => row.group === GROUPS.listed).map((row) => row.title)]).toEqual(["refused", `denied: ${TAKEN_OFF_BY_THE_PERSON}`, ["basil"]] as never)
   })
 
   test("a login never seen as an author here, or a bot, is refused, naming who can be picked", async () => {
@@ -143,7 +148,7 @@ describe("the list of authors who get the closer look", () => {
     const asked = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 name the ticket.")
     const card = g.record().draws.filter((one) => one.on === reviewer).at(0)?.view
     const said = g.world.http.sent().filter((one) => one.method === "POST" && one.url === COMMENTS).map((one) => (JSON.parse(new TextDecoder().decode(one.body)) as { readonly body: string }).body)
-    expect([approved.kind, asked.kind, reviewsSent(g).map(([event]) => event), said, JSON.stringify(card).includes("Author on your list")]).toEqual(["done", "done", ["REQUEST_CHANGES"], [commented(heldLine(headOf(g, 7, 1)))], true] as never)
+    expect([approved.kind, asked.kind, reviewsSent(g).map(([event]) => event), said, JSON.stringify(card).includes("You require confirmation for this author")]).toEqual(["done", "done", ["REQUEST_CHANGES"], [commented(heldLine(headOf(g, 7, 1)))], true] as never)
   })
 
   test("an added author's next Reviewer is briefed with the closer look", async () => {

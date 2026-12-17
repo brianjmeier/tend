@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { Json } from "tend"
 
-import { handFacts, ok, person } from "../../../../toolkits/github/fixtures"
+import { handFacts, ok, person } from "../github/fixtures"
 import { boardOf, GROUPS, type Standing } from "./board"
 import { leave, idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, REVIEWS, shownAt, shownWith } from "./fixtures"
 import { reasonWords } from "./hold"
@@ -10,7 +10,7 @@ import { STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK } from "./index"
 
 const OLIVE = handFacts({ number: 11, title: "Fold the towels in thirds", url: "https://github.com/fernway/pantry/pull/11", author: person("olive"), head: "a1b2c3d4e5f6" })
 
-const standing = (changes: Partial<Standing>): Standing => ({ facts: OLIVE, intake: { kind: "review", round: 0, asks: [] }, reading: null, posted: null, told: false, hold: null, covered: false, guard: null, drafted: null, ...changes })
+const standing = (changes: Partial<Standing>): Standing => ({ progress: null, facts: OLIVE, intake: { kind: "review", round: 0, asks: [] }, reading: null, reviewer: null, posted: null, told: false, hold: null, covered: false, guard: null, drafted: null, ...changes })
 
 type Row = { readonly id: string; readonly title: string; readonly word: string | null; readonly group: string | null; readonly tags: readonly { readonly word: string }[]; readonly press: { readonly label: string; readonly glyph: string | null } | null; readonly also: Json; readonly opens: string | null; readonly end: string }
 
@@ -143,7 +143,7 @@ describe("the board of the Lookout's garden", () => {
     const reviewer = starts()[0]?.tendy
     if (reviewer === undefined) throw new Error("no Reviewer started")
     const as = g.tendOf(reviewer)
-    await as.call("reviewers.hold", { reasons: ["deploy step first"], weakSpots: ["1. The backfill order is not written down."] })
+    await as.call("review-approval.hold", { reasons: ["deploy step first"], weakSpots: ["1. The backfill order is not written down."] })
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     g.world.http.respond("POST", "https://api.github.com/repos/o/r/issues/7/comments", ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))

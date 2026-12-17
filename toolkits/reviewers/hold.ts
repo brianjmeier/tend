@@ -14,7 +14,7 @@ export const isHeld = (one: Hold | null): one is Held => one !== null && one.wor
 
 export const hold = struct<Hold>({ head: text, reasons: list(words<Reason>([...REASONS, "author on your list"])), spots: list(text), words: nullable(text) })
 
-const REASON_WORDS: Readonly<Record<Reason, string>> = { "not shown safe": "Not proven safe", "critical code": "Critical code", "deploy step first": "Deploy step first", "author on your list": "Author on your list" }
+const REASON_WORDS: Readonly<Record<Reason, string>> = { "not shown safe": "Not proven safe", "critical code": "Critical code", "deploy step first": "Deploy step first", "author on your list": "You require confirmation for this author" }
 
 export const reasonWords = (reason: Reason): string => REASON_WORDS[reason]
 
@@ -61,18 +61,18 @@ export const CLEARED: View = { kind: "stack", items: [] }
 
 export type HeldDraft = { readonly head: string; readonly why: string }
 
-export type HeldStanding = { readonly kind: "held"; readonly hold: Held } | { readonly kind: "drafted"; readonly draft: HeldDraft } | { readonly kind: "settled"; readonly what: Settled } | { readonly kind: "none" }
+export type HeldStanding = { readonly kind: "checking"; readonly progress: {done:number; of:number; words:string} } | { readonly kind: "held"; readonly hold: Held } | { readonly kind: "drafted"; readonly draft: HeldDraft } | { readonly kind: "settled"; readonly what: Settled } | { readonly kind: "none" }
 
 export type Shown = { readonly number: number; readonly link: string; readonly title: string; readonly author: string }
 
 const HELD_GROUP = "Approval held for you"
 
-const rowOf = (pull: Shown, group: string, word: string, press: Json, asks: Json, tags: readonly string[]): Json => ({
+const rowOf = (pull: Shown, group: string, word: string | null, press: Json, asks: Json, tags: readonly string[], progress: Json = null): Json => ({
   id: `#${pull.number}`,
   title: pull.title,
   end: `Opened by ${pull.author}`,
   word,
-  tone: "plain",
+  tone: group === SETTLED_HEADINGS.approved ? "ok" : "plain",
   press,
   also: null,
   address: null,
@@ -80,10 +80,11 @@ const rowOf = (pull: Shown, group: string, word: string, press: Json, asks: Json
   asks,
   group,
   tags: tags.map((tag) => ({ word: tag, tone: "warn" })),
-  progress: null,
+  progress,
 })
 
 const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
+  if (standing.kind === "checking") return [rowOf(pull, "Being read", null, null, null, [], standing.progress)]
   if (standing.kind === "none") return []
   if (standing.kind === "settled") return [rowOf(pull, SETTLED_HEADINGS[standing.what], settledWords(standing.what), null, null, [])]
   if (standing.kind === "drafted") return [rowOf(pull, DRAFT_HELD_GROUP, standing.draft.why, { label: "Post it", tool: "reviewers.postHeld", input: { pullRequest: pull.link, head: standing.draft.head }, open: [], glyph: "play" }, POST_DRAFT_ASKS, [])]
@@ -92,6 +93,7 @@ const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
 }
 
 const groupsOf = (standing: HeldStanding): readonly Json[] => {
+  if (standing.kind === "checking") return [{ name: "Being read", waits: false }]
   if (standing.kind === "held") return [{ name: HELD_GROUP, waits: true }]
   if (standing.kind === "settled") return [{ name: SETTLED_HEADINGS[standing.what], waits: false }]
   if (standing.kind === "drafted") return [{ name: DRAFT_HELD_GROUP, waits: true }]

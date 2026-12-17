@@ -3,23 +3,23 @@ import { describe, expect, test } from "bun:test"
 import { actsFor, defineRole, getTendy, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import { RegionId, startedBy } from "../../../../packages/protocol/src/index"
-import github from "../../../../toolkits/github/index"
-import { ok, signedIn } from "../../../../toolkits/github/fixtures"
-import memory from "../../../../toolkits/memory/index"
-import pr from "../../../../toolkits/pr/index"
-import review from "../../../../toolkits/review/index"
-import type { Script } from "../../../../packages/world/src/fake"
-import { localSettings, settingsFor, leave, asksForChanges, lettersTo, readerStarts, roundLetter, COMMENTS, FILES, headOf, idOf, KIM, LINK, leadOn, lookerOn, opened, refusal, REPOSITORY, REVIEWS, reviewsSent, ROLES, shownAt } from "./fixtures"
+import { RegionId, startedBy } from "../../packages/protocol/src/index"
+import github from "../github/index"
+import { ok, signedIn } from "../github/fixtures"
+import memory from "../memory/index"
+import pr from "../pr/index"
+import review from "../review/index"
+import type { Script } from "../../packages/world/src/fake"
+import { reviewersIn, reviewsIn, REVIEWING, localSettings, settingsFor, leave, asksForChanges, lettersTo, readerStarts, roundLetter, COMMENTS, FILES, headOf, idOf, KIM, LINK, leadOn, lookerOn, opened, refusal, REPOSITORY, REVIEWS, reviewsSent, ROLES, shownAt } from "./fixtures"
 import reviewers, { AUTO_REVIEW, CLOSED_ENDS, GUARDIANS, LOOK_MS, TAKE_MS, WATCH } from "./index"
-import { askedWords, HELD_FOR_THE_PERSON, POSTED_ENDS, endedFirstWords, guardsWords, hereWords, lostWords, noWorktreeWords, refusedRowWords, refusedStartWords, reviewedAbout, staleWords, LOOKOUT_ENDS, wouldGuardWords } from "./words"
+import { askedWords, HELD_FOR_THE_PERSON, endedFirstWords, guardsWords, hereWords, lostWords, noWorktreeWords, refusedRowWords, refusedStartWords, reviewedAbout, staleWords, LOOKOUT_ENDS, wouldGuardWords } from "./words"
 
 const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-2", offeredFirst: false })
 
 // A Tendy wearing a role that holds none of its program's tools may start only such a role, so its start of a Reviewer is refused.
 const bystander = defineRole({ id: "bystander", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "none", palette: "role-3", offeredFirst: false })
 
-const REFUSED_WHY = "a Tendy wearing bystander holds none of its program's own tools, so it starts, or changes a Tendy to, only a role that also holds none, and lookout-reviewer holds them"
+const REFUSED_WHY = "a Tendy wearing bystander holds none of its program's own tools, so it starts, or changes a Tendy to, only a role that also holds none, and reviewer holds them"
 
 type GuardianRole = "builder" | "bystander"
 
@@ -44,7 +44,7 @@ const scripted = (g: Garden, one: Worktree): void => {
 }
 
 const plantedAs = async (guarding: Guarding, role: GuardianRole, settings = localSettings) => {
-  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory, settings], roles: [leadOn("reviewers.desk"), ...ROLES, builder, bystander] })
+  const g: Garden = garden({ toolkits: [...REVIEWING, github, pr, review, memory, settings], roles: [leadOn("reviewers.desk"), ...ROLES, builder, bystander] })
   signedIn(g.world.processes, "t0ken")
   g.clone(REPOSITORY)
   g.choose(AUTO_REVIEW, true)
@@ -53,10 +53,12 @@ const plantedAs = async (guarding: Guarding, role: GuardianRole, settings = loca
   const keeper = g.wear("lead")
   expect((await keeper.chooseRepository("own", REPOSITORY)).kind).toBe("done")
   const lookout = startedBy(await keeper.start({ role: "lead", parent: actsFor(keeper.caller), name: "Watch", brief: "Watch the pull requests.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
-  for (const toolkit of ["reviewers", "pr", "github"]) expect(g.carry(lookout, "lead", toolkit).kind).toBe("done")
+  reviewsIn(g, lookout, "lead")
+  for (const toolkit of ["pr", "github"]) expect(g.carry(lookout, "lead", toolkit).kind).toBe("done")
   const fern = idOf(g.wear(role))
   g.roster.put({ ...getTendy(g.roster.roster(), fern)!, name: "Fern", worktree: "/w/fern" })
   for (const toolkit of ["reviewers", "pr"]) expect(g.carry(fern, role, toolkit).kind).toBe("done")
+  expect([g.carry(fern, role, "ticking").kind, ...reviewersIn(g, fern)]).toEqual(["done", "done", "done", "done"])
   expect((await g.tendOf(fern).chooseRepository("own", REPOSITORY)).kind).toBe("done")
   scripted(g, { folder: "/w/fern", branch: "fern/kettle", changed: "src/kettle.ts\nsrc/other.ts\n" })
   const looker = lookerOn(g)
@@ -184,9 +186,9 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     expect(kept.map((one) => [one.about, one.words, one.paths, one.by])).toEqual([[reviewedAbout(LINK, "changes"), "abc1234\nsrc/kettle.ts:1 boils dry.", ["src/kettle.ts"], getTendy(g.roster.roster(), reviewer as TendyId)!.name]])
   })
 
-  test("an approval its Reviewer holds is kept for the person, whose press on that Reviewer's board posts it; the guardian's take then ends the Reviewer", async () => {
+  test("an approval its Reviewer holds is kept for the person, whose press on that Reviewer's board posts it; the Reviewer stays for the person to talk to", async () => {
     const { g, as, reviewer, look } = await handedOver()
-    await as.call("reviewers.hold", { reasons: ["critical code"], weakSpots: [] })
+    await as.call("review-approval.hold", { reasons: ["critical code"], weakSpots: [] })
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
@@ -201,7 +203,7 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     const recalled = await as.call("memory.recall", { about: "", touching: [] })
     const memories = recalled.kind === "done" ? (recalled.done["inFull"] as readonly { readonly about: string }[]).map((one) => one.about) : []
     await look([opened(7, 1, KIM)])
-    expect([refusal(kept), refusal(pressed), reviewsSent(g).map(([event]) => event), g.record().ends.filter((one) => one.tendy === reviewer).map((one) => one.why), memories]).toEqual(["done", "done", ["APPROVE"], [POSTED_ENDS], [reviewedAbout(LINK, HELD_FOR_THE_PERSON)]] as never)
+    expect([refusal(kept), refusal(pressed), reviewsSent(g).map(([event]) => event), g.record().ends.filter((one) => one.tendy === reviewer).map((one) => one.why), memories]).toEqual(["done", "done", ["APPROVE"], [], [reviewedAbout(LINK, HELD_FOR_THE_PERSON)]] as never)
   })
 
   test("a moved head goes to the guardian's living Reviewer as its next round, and no Reviewer starts under the Lookout", async () => {

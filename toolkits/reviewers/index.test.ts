@@ -3,15 +3,15 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import github from "../../../../toolkits/github/index"
-import { answer, drive, ends, ok, signedIn, status, TEND } from "../../../../toolkits/github/fixtures"
-import memory from "../../../../toolkits/memory/index"
-import pr from "../../../../toolkits/pr/index"
-import review from "../../../../toolkits/review/index"
-import { otherReviewWords } from "../../../../toolkits/review/index"
-import { commented } from "../../../../toolkits/garden/voice"
+import github from "../github/index"
+import { answer, drive, ends, ok, signedIn, status, TEND } from "../github/fixtures"
+import memory from "../memory/index"
+import pr from "../pr/index"
+import review from "../review/index"
+import { otherReviewWords } from "../review/index"
+import { commented } from "../garden/voice"
 import reviewers, { ALREADY_POSTED, AUTO_REVIEW, briefOf, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, LOOK_MS, NOT_OPEN, REVIEWER_ROLE, UNKEPT, WATCH } from "./index"
-import { localSettings, plantedWith, settingsFor, asksForChanges, BOT, leadOn, leave, lettersTo, lookerOn, roundLetter, failing, headOf, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, refusal, REPOSITORY, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, ROLES, shownAt, shownWith, SIGNED_IN } from "./fixtures"
+import { reviewsIn, REVIEWING, localSettings, plantedWith, settingsFor, asksForChanges, BOT, leadOn, leave, lettersTo, lookerOn, roundLetter, failing, headOf, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, refusal, REPOSITORY, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, ROLES, shownAt, shownWith, SIGNED_IN } from "./fixtures"
 
 const briefAt = (g: Garden, brief: string, version: number, posted: string | null): boolean => [LINK, headOf(g, 7, version), briefOf(posted, false), "review.post"].every((part) => brief.includes(part))
 
@@ -74,7 +74,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.choose("repository", "/source")
     const args = ["-C", "/source", "remote", "get-url", "origin"]
     g.world.processes.scriptOnce("git", args, { kind: "runs" })
-    const { waited } = await drive(g, g.advance(LOOK_MS), 500, 15_000)
+    const { waited } = await drive(g, g.advance(LOOK_MS), 500, 30_000)
     expect(waited).toBeGreaterThan(0)
     expect(living()).toEqual(before)
     g.world.processes.scriptArgs("git", args, ends(0, REPOSITORY))
@@ -92,7 +92,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     const own = await as.call("pr.review", { ...ref, commit: headOf(g, 7, 1), verdict: "approve", body: "Fine.", comments: [] })
     const replied = await as.call("pr.reply", { ...ref, replies: [{ outcome: "comment", body: "Fine." }] })
     const brief = starts()[0]?.brief ?? ""
-    expect([refusal(own), refusal(replied), brief.includes("pr.review"), brief.includes("pr.reply"), brief.includes("review.post")]).toEqual(["denied: lookout-reviewer does not pick pr.review", "denied: lookout-reviewer does not pick pr.reply", false, false, true] as never)
+    expect([refusal(own), refusal(replied), brief.includes("pr.review"), brief.includes("pr.reply"), brief.includes("review.post")]).toEqual(["denied: reviewer does not pick pr.review", "denied: reviewer does not pick pr.reply", false, false, true] as never)
   })
 
   test("with Auto Review on, a pull request nobody asked the owner to review starts none", async () => {
@@ -236,13 +236,13 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
   })
 
   test("a Lookout whose Reviewer of a pull request another assigner also holds has ended counts its next round from its own reviews, not the other's", async () => {
-    const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory, localSettings], roles: [leadOn("board.garden"), defineRole({ id: "other", tools: ["pr.assignReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }), ...ROLES] })
+    const g: Garden = garden({ toolkits: [...REVIEWING, github, pr, review, memory, localSettings], roles: [leadOn("board.garden"), defineRole({ id: "other", tools: ["pr.assignReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }), ...ROLES] })
     signedIn(g.world.processes, "t0ken")
     g.choose("repository", REPOSITORY)
     g.choose(AUTO_REVIEW, true)
     g.choose(WATCH, true)
     const lead = g.wear("lead")
-    expect(g.carry(idOf(lead), "lead", "reviewers").kind).toBe("done")
+    reviewsIn(g, idOf(lead), "lead")
     const { look, lookStarting, detailed, starts } = lookerOn(g)
     detailed(opened(7, 1, KIM))
     expect((await g.wear("other").call("pr.assignReview", { owner: "o", repo: "r", number: 7, role: REVIEWER_ROLE, round: 5, reviewer: null, more: "", then: null })).kind).toBe("done")
