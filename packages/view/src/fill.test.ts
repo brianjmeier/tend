@@ -637,7 +637,7 @@ describe("which Tendies a row started", () => {
 
   test("the count of a garden's Tendies leaves its helpers out", () => {
     expect([opened(FERN), opened(REED), HOME].map((subject) => gardenFactsOf(subject, data, FIXTURE_NOW).header.facts)).toEqual([
-      ["silent 18 min", "in Home", "1 Tendy"],
+      ["working · quiet 18 min", "in Home", "1 Tendy"],
       ["needs you", "in Moss"],
       ["8 Tendies"],
     ])
@@ -867,7 +867,7 @@ describe("calls that wait for a link", () => {
   test("a Tendy whose Safety reviewer asks the person needs you on a board, though the reviewer has no row of its own", () => {
     const asked = { ...data.asks[0]!, id: AskId.spelled("ask-sedge"), from: STILL_SEDGE }
     const shown: Data = { ...data, asks: [asked], tendies: data.tendies.map((tendy) => (tendy.id === FERN ? { ...tendy, state: { kind: "idle" as const } } : tendy)) }
-    expect([rowIn(data, FERN).state, rowIn(shown, FERN).state]).toEqual(["idle", "needs"])
+    expect([rowIn(data, FERN).state, rowIn(shown, FERN).state]).toEqual(["working", "needs"])
   })
 
   test("an ask whose answer waits is marked with the machine it waits for, and not once the answer is refused", () => {
@@ -1456,7 +1456,7 @@ test("the time beside a Tendy's state in its head is how long it has been in tha
     const data: Data = { ...given, tendies: given.tendies.map((one) => (one.id === MOSS ? { ...one, state, startedAt: "2026-11-09T11:30:00.000Z", activeAt: "2026-11-11T11:29:00.000Z" } : one)) }
     return gardenFactsOf(opened(MOSS), data, FIXTURE_NOW).details.state.split(" · ").slice(0, 2).join(" · ")
   }
-  expect([stated({ kind: "idle" }), stated({ kind: "working", verb: "Reading" })]).toEqual(["Idle · 1m", "Working · 1m"])
+  expect([stated({ kind: "idle" }), stated({ kind: "working", verb: "Reading", silentFor: null })]).toEqual(["Idle · 1m", "Working · 1m"])
 })
 
 test("a Tendy started 16 hours ago whose last turn ended a minute ago counts 1m in its head and its tree row", () => {
@@ -1469,11 +1469,11 @@ test("a Tendy started 16 hours ago whose last turn ended a minute ago counts 1m 
   const mossRow = (data: Data) => gardenTreeOf(data, FIXTURE_NOW)!.gardens.find((one) => one.id === MOSS)!
   expect([
     stateWordsOf(aged({ kind: "idle" }), mossOf(aged({ kind: "idle" })), FIXTURE_NOW),
-    stateWordsOf(aged({ kind: "working", verb: "Reading" }), mossOf(aged({ kind: "working", verb: "Reading" })), FIXTURE_NOW),
+    stateWordsOf(aged({ kind: "working", verb: "Reading", silentFor: null }), mossOf(aged({ kind: "working", verb: "Reading", silentFor: null })), FIXTURE_NOW),
     gardenFactsOf(opened(MOSS), aged({ kind: "idle" }), FIXTURE_NOW).details.state.split(" · ").slice(0, 2).join(" · "),
-    gardenFactsOf(opened(MOSS), aged({ kind: "working", verb: "Reading" }), FIXTURE_NOW).details.state.split(" · ").slice(0, 2).join(" · "),
+    gardenFactsOf(opened(MOSS), aged({ kind: "working", verb: "Reading", silentFor: null }), FIXTURE_NOW).details.state.split(" · ").slice(0, 2).join(" · "),
     mossRow(aged({ kind: "idle" })).age,
-    mossRow(aged({ kind: "working", verb: "Reading" })).age,
+    mossRow(aged({ kind: "working", verb: "Reading", silentFor: null })).age,
   ]).toEqual([{ word: "Idle", age: ["1m"] }, { word: "Working", age: ["1m"] }, "Idle · 1m", "Working · 1m", "1m", "1m"])
 })
 
@@ -1532,6 +1532,6 @@ describe("a row reads the data it is drawn from", () => {
     const settled = helperAs(choosing, sedge)
     const fresh = fernIn(structuredClone(settled)).state
     fernIn(choosing)
-    expect([fresh, fernIn(settled).state]).toEqual(["idle", "idle"])
+    expect([fresh, fernIn(settled).state]).toEqual(["working", "working"])
   })
 })

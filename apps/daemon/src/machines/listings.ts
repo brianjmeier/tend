@@ -1,4 +1,4 @@
-import { beforeStalls, NO_NOTE_FACTS, noteFacts, isRecord, gardenSnooze, type GardenBackyard, type GardenSnooze, type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { beforeQuiet, beforeStalls, NO_NOTE_FACTS, noteFacts, isRecord, gardenSnooze, type GardenBackyard, type GardenSnooze, type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { HAND_FLOOR_MS } from "../../../../packages/pipe/src/index"
 import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
@@ -140,15 +140,22 @@ const keptCodec = filledSince(LISTING_SINCE, struct<Kept>({ machine: text, ...li
 
 export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({ ...one, turns: entry.turns, result: entry.result })
 
-// What Home asks with, so a machine knows Home reads a Tendy stalled on its result. A daemon from before stalls asks with nothing.
+// What a daemon from before a quiet turn read as working asked with, so a machine knows it reads a Tendy stalled on its result. A daemon from before stalls asks with nothing.
 export const READS_STALLS: Json = { reads: "stalls" }
 
-const stalledThen = (line: FarTendy): FarTendy => ({ ...line, state: beforeStalls(line.state) as FarTendy["state"] })
+// What Home asks with now: it reads stalls, and a quiet turn as working.
+export const READS: Json = { reads: "stalls", quiet: "working" }
 
-// A machine lists a stalled Tendy as idle to a daemon that does not read stalls, which would refuse the whole listing over that one line.
+const linesThen = (listing: FarListing, then: (state: unknown) => unknown): FarListing => {
+  const lineThen = (line: FarTendy): FarTendy => ({ ...line, state: then(line.state) as FarTendy["state"] })
+  return { ...listing, live: listing.live.map(lineThen), relayed: listing.relayed === null ? null : { ...listing.relayed, line: lineThen(listing.relayed.line) } }
+}
+
+// A machine lists a Tendy as an earlier daemon reads it: a quiet turn stalled, and before stalls a Tendy stalled on its result idle, as it would refuse the whole listing over that one line.
 export const listingFor = (asked: Json, listing: FarListing): FarListing => {
-  if (isRecord(asked) && asked["reads"] === "stalls") return listing
-  return { ...listing, live: listing.live.map(stalledThen), relayed: listing.relayed === null ? null : { ...listing.relayed, line: stalledThen(listing.relayed.line) } }
+  const reads = isRecord(asked) ? asked : {}
+  if (reads["quiet"] === "working") return listing
+  return linesThen(listing, reads["reads"] === "stalls" ? beforeQuiet : (state) => beforeStalls(beforeQuiet(state)))
 }
 
 export const listingOf = (listing: FarListing): FarListing => {
@@ -292,7 +299,7 @@ export const listings = (options: ListingsOptions): Listings => {
       pending -= 1
       if (reply?.kind === "answered" || pending === 0) result.resolve(reply)
     }
-    const ask = async (): Promise<Forwarded | null> => link.request(ids.mint(), HOME_READS, FAR_LISTED, READS_STALLS, reading)
+    const ask = async (): Promise<Forwarded | null> => link.request(ids.mint(), HOME_READS, FAR_LISTED, READS, reading)
     const attempt = () => {
       pending += 1
       void ask().then(finish, () => finish(null))

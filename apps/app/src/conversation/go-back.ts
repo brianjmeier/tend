@@ -26,7 +26,7 @@ export const pointsOf = (rows: readonly Row[]): readonly Point[] => {
   return rows.flatMap((one) => (one.row.kind === "person" && one.n > over && one.row.words.trim() !== "" ? [{ n: one.n, words: one.row.words }] : []))
 }
 
-export const unsettled = (state: WorkState, queued: number): boolean => state.kind === "working" || state.kind === "stalled" || state.kind === "waitingOnYou" || queued > 0
+export const unsettled = (state: WorkState, queued: number): boolean => state.kind === "working" || state.kind === "waitingOnYou" || queued > 0
 
 export const beforeThePoint = (rows: readonly Row[], going: GoingBack | null): readonly Row[] => (going === null ? rows : rows.filter((one) => one.n < going.row))
 

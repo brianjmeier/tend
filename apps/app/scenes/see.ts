@@ -22,9 +22,9 @@ const PLOTMATE_DRAWS = noted(LEAD_DESCRIPTION, { kind: "note", name: "release", 
 
 const SPRIG_DRAWS = noted(GARDEN_DESCRIPTION, { kind: "note", name: "limit", title: "Limit each key", statements: `Markdown(${JSON.stringify("- One limit per key: done\n- 429 with a retry time: done\n- **Tests for the 429 path**: now")})` })
 
-const SPRIG_AT: WorkState = { kind: "working", verb: "adding the 429 tests" }
+const SPRIG_AT: WorkState = { kind: "working", verb: "adding the 429 tests", silentFor: null }
 
-const CHECKING: WorkState = { kind: "working", verb: "checking #41" }
+const CHECKING: WorkState = { kind: "working", verb: "checking #41", silentFor: null }
 
 const ago = (minutes: number): string => stampOf(FIXTURE_NOW - minutes * 60_000)
 

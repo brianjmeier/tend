@@ -25,9 +25,9 @@ const reached = (now: Stand, step: Stand): boolean => STANDS.indexOf(now) >= STA
 
 const IDLE: WorkState = { kind: "idle" }
 
-const mossAt = (stand: Stand): WorkState => (stand === "building" ? { kind: "working", verb: "fixing the login test" } : IDLE)
+const mossAt = (stand: Stand): WorkState => (stand === "building" ? { kind: "working", verb: "fixing the login test", silentFor: null } : IDLE)
 
-const cloverAt = (stand: Stand): WorkState => (stand === "reviewing" ? { kind: "working", verb: "reviewing #42" } : IDLE)
+const cloverAt = (stand: Stand): WorkState => (stand === "reviewing" ? { kind: "working", verb: "reviewing #42", silentFor: null } : IDLE)
 
 const GITHUB_STATE = (stand: Stand, fixer: boolean): string => (stand !== "posted" ? '""' : fixer ? '["changes asked", "warn"]' : '["reviewed", "good"]')
 

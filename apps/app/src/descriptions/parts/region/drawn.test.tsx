@@ -329,7 +329,7 @@ describe("Region of a drawing, a grid in it", () => {
         beside: [{ kind: "word", words: "draft", tone: "amber" }],
         cells: [
           { kind: "word", words: "failed", tone: "red" },
-          { kind: "stack", items: [{ kind: "chip", state: { kind: "working", verb: "reading" } }, { kind: "progress", value: 3, max: 5 }] },
+          { kind: "stack", items: [{ kind: "chip", state: { kind: "working", verb: "reading", silentFor: null } }, { kind: "progress", value: 3, max: 5 }] },
           { kind: "note", by: "Fern", at: STAMP, text: "Seen." },
           prose("It **ships**."),
           { kind: "grid", columns: [], rows: [{ header: "lint", beside: [], cells: [], press: merge("Rerun lint"), menu: [] }] },

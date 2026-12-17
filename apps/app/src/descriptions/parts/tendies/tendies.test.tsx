@@ -89,7 +89,7 @@ test("a card that changes column while its Say… field is open keeps the field,
   const willow = () => within(view.getByRole("heading", { name: "Willow" }).closest("[data-stop]") as HTMLElement)
   fireEvent.click(willow().getByRole("button", { name: "Say…" }))
   fireEvent.change(willow().getByRole("textbox", { name: "Say to Willow" }), { target: { value: "wrap it up" } })
-  const working: Data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WILLOW ? { ...one, state: { kind: "working", verb: "wrapping up" } } : one)) }
+  const working: Data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WILLOW ? { ...one, state: { kind: "working", verb: "wrapping up", silentFor: null } } : one)) }
   act(() => view.redraw(KANBAN, at(working)))
   const field = willow().getByRole("textbox", { name: "Say to Willow" }) as HTMLInputElement
   expect([field.closest("[data-column]")?.getAttribute("data-column"), field.value]).toEqual(["working", "wrap it up"])
@@ -109,7 +109,7 @@ test("a card whose Tendy changes column right after a line is sent to it still s
   fireEvent.change(willow().getByRole("textbox", { name: "Say to Willow" }), { target: { value: "wrap it up" } })
   await act(async () => void fireEvent.keyDown(willow().getByRole("textbox", { name: "Say to Willow" }), { key: "Enter" }))
   await waitFor(() => expect(willow().getByRole("status").textContent).toBe("Sent to Willow."))
-  const working: Data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WILLOW ? { ...one, state: { kind: "working", verb: "wrapping up" } } : one)) }
+  const working: Data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WILLOW ? { ...one, state: { kind: "working", verb: "wrapping up", silentFor: null } } : one)) }
   act(() => view.redraw(KANBAN, at(working)))
   expect([willow().getByRole("status").closest("[data-column]")?.getAttribute("data-column"), willow().getByRole("status").textContent]).toEqual(["working", "Sent to Willow."])
 })
@@ -173,7 +173,7 @@ test("on a board of sleeping gardens each question waits once, in the questions 
     view.container.querySelectorAll("article [data-need]").length,
     rowan.getByText(/2 questions/).textContent,
     fern.getByText(/wakes/).textContent,
-  ]).toEqual([1, 1, 0, "Waits for the wake · 2 questions · wakes Fri 9:00 · 10m · this machine", "Silent 18 min · wakes 25 Nov 9:00 · this machine"])
+  ]).toEqual([1, 1, 0, "Waits for the wake · 2 questions · wakes Fri 9:00 · 10m · this machine", "Working · quiet 18 min · wakes 25 Nov 9:00 · this machine"])
 })
 
 test("a sleeping card is the press into its garden, where its questions wait", () => {

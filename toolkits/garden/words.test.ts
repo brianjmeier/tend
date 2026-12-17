@@ -51,6 +51,11 @@ describe("the texts a Tendy reads about Tend", () => {
     expect([says.includes("Never tell the person to set it by hand."), says.includes("mail the Tendy heading that garden, or Home's Tendy")]).toEqual([true, true])
   })
 
+  test("garden.peers says a quiet turn is still working, with how long it has been quiet, and never calls it stalled", () => {
+    const says = garden.tools.peers.says
+    expect([says.includes("state.kind working"), says.includes("silentFor"), says.includes("working · quiet 18 min"), /silent[^F]/.test(says)]).toEqual([true, true, true, false])
+  })
+
   test("every toolkit.tool they name in backticks is a tool a shipped toolkit has", () => {
     expect(TEXTS.flatMap(named).filter((call) => !TOOLS.has(call))).toEqual([])
   })

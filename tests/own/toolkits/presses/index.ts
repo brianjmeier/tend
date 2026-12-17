@@ -14,7 +14,7 @@ const everyKind = (now: At): View => ({
     {
       kind: "row",
       items: [
-        { kind: "chip", state: { kind: "working", verb: "reading" } },
+        { kind: "chip", state: { kind: "working", verb: "reading", silentFor: null } },
         { kind: "word", words: "on time", tone: "calm" },
         { kind: "word", words: "one review left", tone: "amber" },
         { kind: "word", words: "a check failed", tone: "red" },

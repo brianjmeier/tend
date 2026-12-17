@@ -80,7 +80,7 @@ describe("a Tendy on a machine whose link is down", () => {
     const ember = rows.find((row) => row.id === EMBER)
     expect([moss?.machine, moss?.heard, ember?.machine, ember?.heard]).toEqual([null, "last heard 5m ago", "devbox", null])
     const home = gardenFactsOf(HOME, data, FIXTURE_NOW).header
-    expect([headerOf(data, FERN)?.facts, headerOf(data, FERN)?.heard]).toEqual([["silent 18 min", "in Home", "1 Tendy"], "last heard 5m ago"])
+    expect([headerOf(data, FERN)?.facts, headerOf(data, FERN)?.heard]).toEqual([["working · quiet 18 min", "in Home", "1 Tendy"], "last heard 5m ago"])
     expect([home.facts, home.heard]).toEqual([["8 Tendies"], "last heard 5m ago"])
   })
 

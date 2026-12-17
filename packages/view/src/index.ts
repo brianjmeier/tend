@@ -160,7 +160,6 @@ export const faceOf = (state: WorkState, calls: boolean): Face => {
   switch (state.kind) {
     case "working":
       return { state: "working", dot: "none", pose: "working", word: workWords(state) }
-    case "stalled":
     case "missed":
       return { state: "idle", dot: "stall", pose: "quiet", word: workWords(state) }
     case "waits":
@@ -178,7 +177,7 @@ export const faceOf = (state: WorkState, calls: boolean): Face => {
 
 export type Activity = "working" | "stuck" | "resting"
 
-const STUCK: ReadonlySet<WorkState["kind"]> = new Set(["stalled", "missed", "held", "stoppedByDaemon"])
+const STUCK: ReadonlySet<WorkState["kind"]> = new Set(["missed", "held", "stoppedByDaemon"])
 
 export const activityOf = (data: Pick<Data, "tendies">, id: TendyId): Activity => {
   const own = data.tendies.find((tendy) => tendy.id === id)

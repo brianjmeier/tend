@@ -1,4 +1,4 @@
-import { at, isRecord, nullable, text, union, whole, type At } from "./decode"
+import { at, isRecord, nullable, text, union, whole, type At, type Decoder } from "./decode"
 import { AskId } from "./ids"
 import { until, type Until } from "./landing"
 
@@ -9,8 +9,7 @@ export type Revival = { readonly kind: "untried" } | { readonly kind: "refused";
 export const revival = union<Revival>({ untried: {}, refused: { why: text } })
 
 export type WorkState =
-  | { readonly kind: "working"; readonly verb: string }
-  | { readonly kind: "stalled"; readonly silentFor: number }
+  | { readonly kind: "working"; readonly verb: string; readonly silentFor: number | null }
   | { readonly kind: "missed"; readonly owes: string; readonly owedTo: string | null; readonly failure: string; readonly at: At }
   | { readonly kind: "waitingOnYou"; readonly ask: AskId; readonly since: At }
   | { readonly kind: "waits"; readonly forStep: string }
@@ -20,9 +19,8 @@ export type WorkState =
   | { readonly kind: "moving"; readonly to: string }
   | { readonly kind: "chooses"; readonly to: string }
 
-export const workState = union<WorkState>({
-  working: { verb: text },
-  stalled: { silentFor: whole },
+const workStateNow = union<WorkState>({
+  working: { verb: text, silentFor: nullable(whole) },
   missed: { owes: text, owedTo: nullable(text), failure: text, at },
   waitingOnYou: { ask: AskId, since: at },
   waits: { forStep: text },
@@ -32,6 +30,21 @@ export const workState = union<WorkState>({
   moving: { to: text },
   chooses: { to: text },
 })
+
+// Before a quiet turn read as working it read stalled, and working said no silence: a linked machine, a kept line or an older listener may still say so.
+const quietNow = (state: unknown): unknown => {
+  if (!isRecord(state)) return state
+  if (state.kind === "stalled") return { kind: "working", verb: "working", silentFor: state.silentFor }
+  return state.kind === "working" && !Object.hasOwn(state, "silentFor") ? { ...state, silentFor: null } : state
+}
+
+export const workState: Decoder<WorkState> = { decode: (value, where, refuse) => workStateNow.decode(quietNow(value), where, refuse) }
+
+// Code that reads states from before a quiet turn read as working, an older phone, machine or listener, reads it stalled, as it did then.
+export const beforeQuiet = (state: unknown): unknown => {
+  if (!isRecord(state) || state.kind !== "working") return state
+  return typeof state.silentFor === "number" ? { kind: "stalled", silentFor: state.silentFor } : { kind: "working", verb: state.verb }
+}
 
 export const atRest = (state: WorkState): boolean => state.kind === "idle" || state.kind === "missed"
 

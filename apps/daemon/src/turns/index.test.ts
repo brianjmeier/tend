@@ -219,7 +219,7 @@ describe("what the roster reads", () => {
     await conversation.deliver(person("start"))
     await settle()
     const working = b.touches()
-    expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
+    expect(conversation.state()).toEqual({ kind: "working", verb: "working", silentFor: null })
     b.freeCalls()
     await settle()
     const idle = b.touches()
@@ -276,10 +276,10 @@ describe("deliveries go in the way the program can take them", () => {
     b.program.play([{ kind: "agent", name: "helper" }])
     await conversation.deliver(person("look into it"))
     await settle()
-    expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
+    expect(conversation.state()).toEqual({ kind: "working", verb: "working", silentFor: null })
     expect(await conversation.deliver(person("meanwhile"))).toEqual({ kind: "steered" })
     await settle()
-    expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
+    expect(conversation.state()).toEqual({ kind: "working", verb: "working", silentFor: null })
     b.program.report("helper")
     await settle()
     expect(conversation.state()).toEqual({ kind: "idle" })
@@ -291,7 +291,7 @@ describe("deliveries go in the way the program can take them", () => {
   })
 })
 
-describe("a stalled turn", () => {
+describe("a turn gone quiet", () => {
   test("takes whoever's words reach it, words already waiting first, and a turn the person stopped holds them for the person", async () => {
     const b = bench(NONE, null)
     b.holdCalls()
@@ -309,7 +309,7 @@ describe("a stalled turn", () => {
     await settle()
     b.w.clock.advance(STALL_SILENCE_MS)
     await settle()
-    expect(conversation.state()).toEqual({ kind: "stalled", silentFor: STALL_SILENCE_MS })
+    expect(conversation.state()).toEqual({ kind: "working", verb: "working", silentFor: STALL_SILENCE_MS })
     expect(modes(steering)).toEqual([["prompt", "waiting one"], ["steer", "waiting two"]])
     expect(await conversation.deliver(mail("over to you"))).toEqual({ kind: "steered" })
     const stopped = conversation.stop(PERSON)
@@ -1717,7 +1717,7 @@ describe("a message steered into a live run", () => {
     await settle()
     stop.abort()
     expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf", "and the pears"])
-    expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
+    expect(conversation.state()).toEqual({ kind: "working", verb: "working", silentFor: null })
   })
 
   test("a program that dies before reading it never has it said: it goes first in line, kept on disk, waiting for the program to start again, and runs first when it does", async () => {
@@ -2101,7 +2101,7 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
       await settle()
       states.push([conversation.state(), b.touches() > before])
     }
-    expect(states).toEqual([[{ kind: "working", verb: "compacting" }, true], [{ kind: "idle" }, true], [{ kind: "working", verb: "compacting" }, true], [{ kind: "idle" }, true]])
+    expect(states).toEqual([[{ kind: "working", verb: "compacting", silentFor: null }, true], [{ kind: "idle" }, true], [{ kind: "working", verb: "compacting", silentFor: null }, true], [{ kind: "idle" }, true]])
   })
 
   test("a switch names the route it left and the route it took, as the person listed the program, its model and its effort, why it moved, when the route it left frees, what the provider said, and its caveats; with no hand-off the program keeps its own conversation", async () => {
@@ -2134,7 +2134,7 @@ describe("a compaction the Tendy asks for itself, with a note of what to keep (f
     b.freeCalls()
     await settle()
     await settle()
-    expect([keptNotes(b.program), conversation.state()]).toEqual([[KEEP], { kind: "working", verb: "compacting" }])
+    expect([keptNotes(b.program), conversation.state()]).toEqual([[KEEP], { kind: "working", verb: "compacting", silentFor: null }])
     b.program.carryOn()
     await settle()
     await settle()
@@ -2294,7 +2294,7 @@ describe("a compaction the person asks for (from the old daemon's compact)", () 
     const { conversation } = await b.open(b.program)
     expect(await conversation.compact()).toBeNull()
     expect(b.program.compactions()).toBe(1)
-    expect(conversation.state()).toEqual({ kind: "working", verb: "compacting" })
+    expect(conversation.state()).toEqual({ kind: "working", verb: "compacting", silentFor: null })
     expect(await conversation.deliver(say("and then", "say-then"))).toEqual({ kind: "held", why: "compacting" })
     await settle()
     expect(modes(b.program)).toEqual([])
@@ -2356,7 +2356,7 @@ describe("a compaction the person asks for (from the old daemon's compact)", () 
     const conversation = b.kept.open(BUILDER, fed.running, COMPACTS, FOUR_IMAGES, ON_FAKE)
     await settle()
     await conversation.compact()
-    expect(conversation.state()).toEqual({ kind: "working", verb: "compacting" })
+    expect(conversation.state()).toEqual({ kind: "working", verb: "compacting", silentFor: null })
     fed.feed({ kind: "exited", code: 1 })
     await settle()
     await settle()
@@ -2475,7 +2475,7 @@ describe("words the person says after the run", () => {
     await conversation.deliver(sayAfter("then the honey", "say-honey"))
     b.w.clock.advance(STALL_SILENCE_MS)
     await settle()
-    expect([conversation.state().kind, modes(b.program)]).toEqual(["stalled", [["prompt", "first"]]])
+    expect([conversation.state(), modes(b.program)]).toEqual([{ kind: "working", verb: "working", silentFor: STALL_SILENCE_MS }, [["prompt", "first"]]])
   })
 
   test("are steered in by Steer now", async () => {

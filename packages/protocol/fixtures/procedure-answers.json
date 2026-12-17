@@ -408,7 +408,8 @@
       "helping": null,
       "state": {
         "kind": "working",
-        "verb": "reading"
+        "verb": "reading",
+        "silentFor": null
       },
       "turns": 3,
       "result": {

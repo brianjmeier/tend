@@ -58,7 +58,7 @@ const ran = async (root: string): Promise<Seen> => {
       "the Builder at rest",
       async () => {
         const read = await call("tendies.state", { tendy: builder })
-        return isRefused(read) ? ({ kind: "stalled", silentFor: 0 } as const) : read
+        return isRefused(read) ? ({ kind: "working", verb: "working", silentFor: null } as const) : read
       },
       (state) => state.kind === "idle",
     )

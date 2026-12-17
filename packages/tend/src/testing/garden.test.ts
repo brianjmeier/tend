@@ -603,7 +603,7 @@ describe("what the roster says a Tendy waits for", () => {
       return getTendy(tend.roster(), tendy)?.state.kind
     }
     const stalled = { kind: "missed", owes: "garden.leaveResult", owedTo: null, failure: "it went idle again with no result after its reminder", at: "2026-01-05T09:00:00Z" } as const
-    expect([stateWhen({ kind: "idle" }), stateWhen(stalled), stateWhen({ kind: "working", verb: "reading" })]).toEqual(["waitingOnYou", "waitingOnYou", "working"])
+    expect([stateWhen({ kind: "idle" }), stateWhen(stalled), stateWhen({ kind: "working", verb: "reading", silentFor: null })]).toEqual(["waitingOnYou", "waitingOnYou", "working"])
   })
 })
 

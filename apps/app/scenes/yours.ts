@@ -31,9 +31,9 @@ const AS_COLUMNS = described(LEAD_DESCRIPTION, KANBAN)
 
 const AS_TABLE = described(AS_COLUMNS, REVIEWS)
 
-const REVIEWING: WorkState = { kind: "working", verb: "checking #41" }
+const REVIEWING: WorkState = { kind: "working", verb: "checking #41", silentFor: null }
 
-const REDRAWING: WorkState = { kind: "working", verb: "drawing this screen again" }
+const REDRAWING: WorkState = { kind: "working", verb: "drawing this screen again", silentFor: null }
 
 const IDLE: WorkState = { kind: "idle" }
 

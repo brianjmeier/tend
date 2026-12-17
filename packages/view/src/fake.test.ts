@@ -16,7 +16,7 @@ dataContract("the fixture as devbox shows it, with the link to Home down", fromD
 
 dataContract("the fixture with a garden snoozed in the Backyard", snoozedFixture)
 
-const STATES: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou", "waits", "idle", "stoppedByDaemon"]
+const STATES: readonly WorkState["kind"][] = ["working", "waitingOnYou", "waits", "idle", "stoppedByDaemon"]
 
 describe("the fixture", () => {
   const data = fixture()

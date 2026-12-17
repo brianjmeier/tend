@@ -599,7 +599,7 @@ const capital = (words: string): string => words.charAt(0).toUpperCase() + words
 
 export const stateWordsOf = (data: Data, tendy: Tendy, now: number): { readonly word: string; readonly age: readonly string[] } => {
   const face = faceIn(data, tendy)
-  return { word: capital(face.word), age: tendy.state.kind === "stalled" && face.dot === "stall" ? [] : [ageOf(tendy.activeAt, now)] }
+  return { word: capital(face.word), age: tendy.state.kind === "working" && tendy.state.silentFor !== null && face.state === "working" ? [] : [ageOf(tendy.activeAt, now)] }
 }
 
 export const listWaits = (list: ListView): number => list.items.filter((item) => item.tone === "waits").length

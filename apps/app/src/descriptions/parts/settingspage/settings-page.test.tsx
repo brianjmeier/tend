@@ -848,7 +848,7 @@ describe("each machine is one row", () => {
   test("a machine's row counts the Tendies at work on it in its sub-line, and says nothing of them when none are", async () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]) } })
     const data = dataOn("local", [{ value: "devbox", label: "devbox" }])
-    const working: Data = { ...data, tendies: data.tendies.map((one) => (one.id === HOME ? { ...one, machine: "devbox", state: { kind: "working", verb: "Writing" } } : one)) }
+    const working: Data = { ...data, tendies: data.tendies.map((one) => (one.id === HOME ? { ...one, machine: "devbox", state: { kind: "working", verb: "Writing", silentFor: null } } : one)) }
     await drawnIn(working, client, "signins", null, () => {})
     const sub = (machine: string) => document.querySelector(`[data-machine-row="${machine}"] [data-row-sub]`)?.textContent ?? null
     expect([sub("devbox"), sub("local")]).toEqual(["Home lives here · 1 Tendy at work", null])

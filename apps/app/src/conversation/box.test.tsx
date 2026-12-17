@@ -107,7 +107,7 @@ const NO_BOXES: Boxes = { hold: () => () => {} }
 
 const placeIn = (kept: Map<string, string>, tendy: TendyId): Place => ({ read: () => kept.get(stashKey(tendy)) ?? null, write: (text) => void kept.set(stashKey(tendy), text) })
 
-const working = (tendy: TendyId): Data => ({ ...fixture(), tendies: fixture().tendies.map((each) => (each.id === tendy ? { ...each, state: { kind: "working", verb: "working" } } : each)) })
+const working = (tendy: TendyId): Data => ({ ...fixture(), tendies: fixture().tendies.map((each) => (each.id === tendy ? { ...each, state: { kind: "working", verb: "working", silentFor: null } } : each)) })
 
 type Boxed = { readonly client: FakeClient; readonly clock: ManualClock; readonly notices: Notice[]; readonly seen: FakeVisibility; readonly field: () => HTMLTextAreaElement; readonly leave: () => void }
 

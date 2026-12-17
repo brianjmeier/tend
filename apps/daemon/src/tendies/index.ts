@@ -320,13 +320,13 @@ type Held = { readonly token: string; readonly program: ProgramName; readonly se
 
 export const CONTINUE_WORDS = "Continue the interrupted work."
 
-const AT_WORK: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou"]
+const AT_WORK: readonly WorkState["kind"][] = ["working", "waitingOnYou"]
 
 const IDLE: WorkState = { kind: "idle" }
 
 const PACED: WorkState = { kind: "waits", forStep: A_FREE_TURN }
 
-const OWED: WorkState = { kind: "working", verb: "working" }
+const OWED: WorkState = { kind: "working", verb: "working", silentFor: null }
 
 export const BACKGROUND_WORK = "its background work"
 

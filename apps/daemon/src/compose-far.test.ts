@@ -165,7 +165,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect([offered.can, offered.commands]).toEqual([{ steer: false, compact: true }, [{ name: "reload", description: "Reload the extensions", kind: "command" }]])
     expect([compacted, state, twice, compactions]).toEqual([
       { kind: "done", done: { compacting: far } },
-      { kind: "working", verb: "compacting" },
+      { kind: "working", verb: "compacting", silentFor: null },
       { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Wait for the conversation to settle before compacting it." } },
       [0, 1],
     ])

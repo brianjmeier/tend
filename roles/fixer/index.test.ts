@@ -915,7 +915,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
       await failing(stateOf({ kind: "held", until: { kind: "checking" } })),
       await failing(stateOf({ kind: "stoppedByDaemon", revival: { kind: "untried" } })),
       await failing((g, reader) => g.endTurn(reader)),
-      await failing(stateOf({ kind: "working", verb: "reading" })),
+      await failing(stateOf({ kind: "working", verb: "reading", silentFor: null })),
     ]).toEqual([owedFor("its Reader's model refused it or reached a limit"), owedFor("its Reader was stopped"), owedFor("its Reader ended its turn without answering what it was shown"), []] as never)
   })
 

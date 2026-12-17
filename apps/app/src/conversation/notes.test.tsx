@@ -386,7 +386,7 @@ describe("quoting the chat", () => {
 
   test("Tab with only a quote leaves the field without queuing a message", async () => {
     const data = fixture()
-    const tendies = data.tendies.map(t => t.id === REED ? { ...t, state: { kind: "working" as const, verb: "working" } } : t)
+    const tendies = data.tendies.map(t => t.id === REED ? { ...t, state: { kind: "working" as const, verb: "working", silentFor: null } } : t)
     const { client } = noting({ ...data, tendies }, NOTHING_HELD)
     await said()
     selectIn(log(), "Shelf plan:")

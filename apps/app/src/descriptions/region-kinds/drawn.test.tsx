@@ -514,7 +514,7 @@ describe("a drawn grid", () => {
         beside: [{ kind: "word", words: "draft", tone: "amber" }],
         cells: [
           { kind: "word", words: "failed", tone: "red" },
-          { kind: "stack", items: [{ kind: "chip", state: { kind: "working", verb: "reading" } }, { kind: "progress", value: 3, max: 5 }, { kind: "timeLeft", startedAt: new Date(FAKE_START).toISOString(), ms: 60_000 }] },
+          { kind: "stack", items: [{ kind: "chip", state: { kind: "working", verb: "reading", silentFor: null } }, { kind: "progress", value: 3, max: 5 }, { kind: "timeLeft", startedAt: new Date(FAKE_START).toISOString(), ms: 60_000 }] },
           { kind: "note", by: "Fern", at: STAMP, text: "Seen." },
           prose("It **ships**."),
           { kind: "grid", columns: [], rows: [{ header: "lint", beside: [], cells: [], press: merge("Rerun lint"), menu: [] }] },

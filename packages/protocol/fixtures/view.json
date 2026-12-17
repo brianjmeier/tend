@@ -25,7 +25,8 @@
         "kind": "chip",
         "state": {
           "kind": "working",
-          "verb": "reading"
+          "verb": "reading",
+          "silentFor": null
         }
       }
     ]

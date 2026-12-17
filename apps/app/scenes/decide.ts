@@ -75,9 +75,9 @@ export const MERGE: Ask = {
   field: { kind: "choice" },
 }
 
-const REVIEWING: WorkState = { kind: "working", verb: "checking #41" }
+const REVIEWING: WorkState = { kind: "working", verb: "checking #41", silentFor: null }
 const WAITING: WorkState = { kind: "waitingOnYou", ask: MERGE_ASK, since: at(12) }
-const MERGING: WorkState = { kind: "working", verb: "merging #41" }
+const MERGING: WorkState = { kind: "working", verb: "merging #41", silentFor: null }
 const MERGED: WorkState = { kind: "idle" }
 
 export const MERGED_AFTER_MS = 2500
@@ -96,7 +96,7 @@ const PLANTINGS: readonly Planting[] = [
 const tendies = (fern: WorkState): readonly Tendy[] => [
   tendyOf(HOME, "Birch", GARDENER, null, { kind: "idle" }, ""),
   tendyOf(PLOTMATE, PLOTMATE_NAME, GARDENER, HOME, { kind: "idle" }, "Rate limits: one of four done."),
-  tendyOf(MOSS, "Moss", BUILDER, PLOTMATE, { kind: "working", verb: "writing the 429 page copy" }, "The 429 page copy is next."),
+  tendyOf(MOSS, "Moss", BUILDER, PLOTMATE, { kind: "working", verb: "writing the 429 page copy", silentFor: null }, "The 429 page copy is next."),
   tendyOf(SPRIG, "Sprig", BUILDER, PLOTMATE, { kind: "idle" }, "Limit each key is in review as #41."),
   tendyOf(FERN, "Fern", FIXER, PLOTMATE, fern, "Landing #41."),
 ]

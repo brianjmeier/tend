@@ -100,7 +100,7 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
   test("the Tendies at work are the ones working on that machine, each told apart by its garden's automations", () => {
     const base = fixture()
     const [first, second, third] = base.tendies
-    const working: WorkState = { kind: "working", verb: "Writing" }
+    const working: WorkState = { kind: "working", verb: "Writing", silentFor: null }
     const data: Data = {
       ...base,
       tendies: [{ ...first!, machine: "devbox", state: working }, { ...second!, machine: "devbox", state: { kind: "idle" } }, { ...third!, machine: "local", state: working }],

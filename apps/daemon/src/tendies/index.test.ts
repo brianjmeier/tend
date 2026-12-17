@@ -2167,7 +2167,7 @@ describe("a compaction the person asks of a Tendy (from conversation-host.ts's c
     b.program.carryOn()
     await rested(b, tendy)
     await b.stop()
-    expect([answer, b.program.compactions(), during]).toEqual([{ kind: "done", done: { compacting: tendy } } as never, 1, { kind: "working", verb: "compacting" }])
+    expect([answer, b.program.compactions(), during]).toEqual([{ kind: "done", done: { compacting: tendy } } as never, 1, { kind: "working", verb: "compacting", silentFor: null }])
   })
 
   test("is refused from a Tendy's hand, with an ask open, while a turn runs, while it compacts, for a program that cannot compact, and for a Tendy with no run", async () => {
