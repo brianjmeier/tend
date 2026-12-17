@@ -27,6 +27,7 @@ import {
   type Refusal,
   type Seat,
   CORE_SOURCES,
+  takesIn,
   GARDENER,
   NOT_DESCRIBED,
   kindRefusal,
@@ -113,7 +114,6 @@ import {
   askObserved,
   factWords,
   noteFactsOf,
-  NO_NOTE_FACTS,
   resolvedNoteFacts,
   type NoteFact,
   type NoteFacts,
@@ -1103,16 +1103,17 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const describeOn = async (tendy: TendyId, asked: Describing): Promise<Answer> => {
     const tendies = { standingOf, kept: () => roster.roster().entries }
+    const takes = (name: string) => takesIn(toolSources(), name)
     const wouldWrite = (describing: Describing): Answer | null => {
-      const would = describedBy(describer, keptText(gardenShows(tendy)), describing, tendies)
+      const would = describedBy(describer, keptText(gardenShows(tendy)), describing, tendies, takes)
       return would.described === null ? would.answer : null
     }
     const read = await askedFor(tendy, asked, describer, keptText(gardenShows(tendy)), asksHere, wouldWrite)
     if (read.kind === "refused") return read.answer
-    const written = describedBy(describer, keptText(gardenShows(tendy)), read.describing, tendies)
+    const written = describedBy(describer, keptText(gardenShows(tendy)), read.describing, tendies, takes)
     if (written.described !== null) {
       const declared = describer.factsIn(keptText(written.described))
-      if (declared.kind === "facts") authored.set(tendy, writtenAgainst(authored.get(tendy) ?? {}, declared.facts, declared.cited, read.describing.kind === "note" ? read.describing.name : null, noteObserver(tendy)))
+      authored.set(tendy, writtenAgainst(authored.get(tendy) ?? {}, declared.facts, declared.cited, read.describing.kind === "note" ? read.describing.name : null, noteObserver(tendy)))
       descriptions.set(tendy, written.described)
     }
     return writtenAnswer(written.answer, read.raised)
@@ -1633,7 +1634,6 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const noteFactsOn = (tendy: TendyId): NoteFacts => {
     const declared = describer.factsIn(keptText(gardenShows(tendy)))
-    if (declared.kind === "refused") return NO_NOTE_FACTS
     return resolvedNoteFacts(declared.facts, declared.cited, authored.get(tendy) ?? {}, noteObserver(tendy))
   }
 

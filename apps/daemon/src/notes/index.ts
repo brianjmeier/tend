@@ -1,5 +1,5 @@
-import { askObserved, authoredWords, decodeWith, eachSourceOnce, observedOf, readingOf, resolvedNoteFacts, writtenAgainst, type AskHeld, type AuthoredWords, type Described, type Json, type NoteFact, type NoteFacts, type Observed, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
-import { keptText, NO_FACTS, type FactsDeclared, type Describer, type Describing } from "../../../../packages/tend/src/describe"
+import { askObserved, authoredWords, takenBinding, type SourceTakes, decodeWith, eachSourceOnce, observedOf, readingOf, resolvedNoteFacts, writtenAgainst, type AskHeld, type AuthoredWords, type Described, type Json, type NoteFact, type NoteFacts, type Observed, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
+import { keptText, type Describer, type Describing } from "../../../../packages/tend/src/describe"
 import type { Shown } from "../boards/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
@@ -10,7 +10,7 @@ export type NotesOptions = {
   readonly described: (tendy: TendyId) => Described
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
   readonly ask: (ask: string) => AskHeld | null
-  readonly published: (source: string) => boolean
+  readonly takes: SourceTakes
 }
 
 export type Notes = {
@@ -28,33 +28,34 @@ const authoredIn = (doc: Doc, tendy: TendyId): AuthoredWords => {
   return read.kind === "decoded" ? read.value : {}
 }
 
-const bindingOf = (fact: NoteFact): SourceBinding | null => (fact.source.kind === "source" ? fact.source.binding : null)
-
-export const notes = ({ describer, writer, described, readings, ask, published }: NotesOptions): Notes => {
-  const declaredOf = (text: string): FactsDeclared => {
-    const declared = describer.factsIn(text)
-    return declared.kind === "facts" ? declared : NO_FACTS
+export const notes = ({ describer, writer, described, readings, ask, takes }: NotesOptions): Notes => {
+  const bindingOf = (fact: NoteFact): SourceBinding | null => {
+    if (fact.source.kind !== "source") return null
+    const params = takes(fact.source.binding.name)
+    return params === null ? null : takenBinding(fact.source.binding, params)
   }
 
-  const sourcesIn = (facts: readonly NoteFact[]): readonly SourceBinding[] => eachSourceOnce(facts.flatMap((fact) => bindingOf(fact) ?? [])).filter((binding) => published(binding.name))
+  const sourcesIn = (facts: readonly NoteFact[]): readonly SourceBinding[] => eachSourceOnce(facts.flatMap((fact) => bindingOf(fact) ?? []))
 
   const observer = (tendy: TendyId, facts: readonly NoteFact[]): ((fact: NoteFact) => Observed) => {
     const read = readings(tendy, sourcesIn(facts))
     return (fact) => {
       if (fact.source.kind === "ask") return askObserved(ask(fact.source.ask), fact.source.ask, tendy)
-      if (!published(fact.source.binding.name)) return { kind: "unavailable", why: `no toolkit in use publishes ${fact.source.binding.name}` }
-      return observedOf(readingOf(read, fact.source.binding), fact.source.field)
+      const binding = bindingOf(fact)
+      if (takes(fact.source.binding.name) === null) return { kind: "unavailable", why: `no toolkit in use publishes ${fact.source.binding.name}` }
+      if (binding === null) return { kind: "unavailable", why: `${fact.source.binding.name} is not given all it needs` }
+      return observedOf(readingOf(read, binding), fact.source.field)
     }
   }
 
   return {
-    sources: (tendy) => sourcesIn(declaredOf(keptText(described(tendy))).facts),
+    sources: (tendy) => sourcesIn(describer.factsIn(keptText(described(tendy))).facts),
     facts: (tendy) => {
-      const declared = declaredOf(keptText(described(tendy)))
+      const declared = describer.factsIn(keptText(described(tendy)))
       return resolvedNoteFacts(declared.facts, declared.cited, authoredIn(writer.doc(), tendy), observer(tendy, declared.facts))
     },
     written: (doc, tendy, after, describing) => {
-      const declared = declaredOf(keptText(after))
+      const declared = describer.factsIn(keptText(after))
       const before = authoredIn(doc, tendy)
       const kept = writtenAgainst(before, declared.facts, declared.cited, describing.kind === "note" ? describing.name : null, observer(tendy, declared.facts))
       if (JSON.stringify(kept) === JSON.stringify(before)) return new Map()

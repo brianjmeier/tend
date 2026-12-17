@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith, type Json } from "./decode"
-import { citedOf, factWords, noteFacts, observedOf, writtenAgainst, type NoteCited, type NoteFact, type NoteFacts, type Observed } from "./note-facts"
+import { citedKey, citedOf, factWords, noteFacts, observedOf, writtenAgainst, type AuthoredWords, type NoteCited, type NoteFact, type NoteFacts, type Observed } from "./note-facts"
 
 import type { SourceRead } from "./readings"
 
@@ -43,49 +43,76 @@ const summary = (facts: readonly string[], words = "Waiting for your decision.")
 
 const SEEN: Readonly<Record<string, Observed>> = { release: now("open"), started: now("0"), decision: now("waits on the person") }
 
+const SUMMARY = citedKey(summary([]))
+
+const writtenOf = (words: AuthoredWords) => words[SUMMARY]!
+
 describe("authored words that cite facts", () => {
-  const authored = writtenAgainst({}, [release, started, decision], [summary(["release", "started", "decision"])], null, (fact) => SEEN[fact.id]!).summary!.against
+  const written = writtenOf(writtenAgainst({}, [release, started, decision], [summary(["release", "started", "decision"])], null, (fact) => SEEN[fact.id]!))
+  const authored = written.against
 
   test("the evidence an author wrote against is the value of each fact the words cite, not its read time", () => {
     expect(authored).toEqual({ release: "open", started: "0", decision: "waits on the person" })
     const later = writtenAgainst({}, [release], [summary(["release"])], null, () => ({ kind: "now", value: "open", at: "2026-12-17T10:00:00.000Z" }))
-    expect(later).toEqual({ summary: { words: "Waiting for your decision.", facts: ["release"], against: { release: "open" } } })
+    expect(writtenOf(later).against).toEqual({ release: "open" })
   })
 
   test("words kept as written keep what they were written against; new words, or their note written again, take the values now", () => {
     const before = writtenAgainst({}, [release], [summary(["release"])], null, () => now("open"))
     const closed = (): Observed => now("closed")
     expect([
-      writtenAgainst(before, [release], [summary(["release"])], null, closed).summary!.against,
-      writtenAgainst(before, [release], [summary(["release"])], "other", closed).summary!.against,
-      writtenAgainst(before, [release], [summary(["release"], "The release went out.")], null, closed).summary!.against,
-      writtenAgainst(before, [release], [summary(["release"])], "plan", closed).summary!.against,
+      writtenOf(writtenAgainst(before, [release], [summary(["release"])], null, closed)).against,
+      writtenOf(writtenAgainst(before, [release], [summary(["release"])], "other", closed)).against,
+      writtenOf(writtenAgainst(before, [release], [summary(["release"], "The release went out.")], null, closed)).against,
+      writtenOf(writtenAgainst(before, [release], [summary(["release"])], "plan", closed)).against,
     ]).toEqual([{ release: "open" }, { release: "open" }, { release: "closed" }, { release: "closed" }])
   })
 
   test("current while every cited value is the one written against, though reads come and go", () => {
     const again = (fact: NoteFact): Observed => ({ kind: "now", value: authored[fact.id]!, at: "2026-12-16T11:00:00.000Z" })
-    expect(citedOf(summary(["release", "decision"]), [release, decision], authored, again)).toEqual({ kind: "current" })
+    expect(citedOf(summary(["release", "decision"]), [release, decision], written, again)).toEqual({ kind: "current" })
   })
 
   test("stale once one cited value changes, naming what changed and from what to what", () => {
     const observed = (fact: NoteFact): Observed => (fact.id === "decision" ? now("answered") : now("open"))
-    expect(citedOf(summary(["release", "decision"]), [release, decision], authored, observed)).toEqual({ kind: "stale", changed: [{ fact: "decision", label: "Decision", was: "waits on the person", now: "answered" }] })
+    expect(citedOf(summary(["release", "decision"]), [release, decision], written, observed)).toEqual({ kind: "stale", changed: [{ fact: "decision", label: "Decision", was: "waits on the person", now: "answered" }] })
   })
 
   test("a change to a fact the words do not cite leaves them current", () => {
     const observed = (fact: NoteFact): Observed => (fact.id === "started" ? now("2") : now("open"))
-    expect(citedOf(summary(["release"]), [release, started], authored, observed)).toEqual({ kind: "current" })
+    expect(citedOf(summary(["release"]), [release, started], written, observed)).toEqual({ kind: "current" })
   })
 
   test("words written before a cited fact was read are never certified by a later read", () => {
-    const before = writtenAgainst({}, [release], [summary(["release"])], null, () => ({ kind: "pending" })).summary!.against
+    const before = writtenOf(writtenAgainst({}, [release], [summary(["release"])], null, () => ({ kind: "pending" })))
     expect(citedOf(summary(["release"]), [release], before, () => now("open"))).toEqual({ kind: "unverified", unread: ["Release"] })
+  })
+
+  test("words kept while their cited Fact is bound to another source or field are no longer checked against it", () => {
+    const before = writtenAgainst({}, [release], [summary(["release"])], null, () => now("open"))
+    const rebound = (binding: NoteFact["source"]): NoteFact => ({ ...release, source: binding })
+    const elsewhere = rebound({ kind: "source", binding: { name: "shop.change", params: { change: "99" } }, field: "state" })
+    const otherField = rebound({ kind: "source", binding: { name: "shop.change", params: { change: "41" } }, field: "title" })
+    const kept = writtenAgainst(before, [elsewhere], [summary(["release"])], null, () => now("open"))
+    expect([citedOf(summary(["release"]), [elsewhere], writtenOf(kept), () => now("open")), citedOf(summary(["release"]), [otherField], writtenOf(before), () => now("open"))]).toEqual([
+      { kind: "unverified", unread: ["Release"] },
+      { kind: "unverified", unread: ["Release"] },
+    ])
+  })
+
+  test("words whose cited Fact left the board say which, and a change among the rest still reads stale", () => {
+    expect([citedOf(summary(["release", "decision"]), [decision], written, () => now("waits on the person")), citedOf(summary(["release", "decision"]), [decision], written, () => now("answered")).kind]).toEqual([{ kind: "gone", gone: ["release"] }, "stale"])
+  })
+
+  test("Cited words of one id in two notes are kept apart", () => {
+    const other: NoteCited = { ...summary(["release"]), note: "other" }
+    const kept = writtenAgainst({}, [release], [summary(["release"]), other], null, () => now("open"))
+    expect(Object.keys(kept).sort()).toEqual([citedKey(other), SUMMARY].sort())
   })
 
   test("a value that cannot be read now is not taken as unchanged", () => {
     const failed = (): Observed => ({ kind: "failed", why: "refused", since: "2026-12-16T10:00:00.000Z" })
-    expect(citedOf(summary(["release"]), [release], authored, failed)).toEqual({ kind: "unverified", unread: ["Release"] })
+    expect(citedOf(summary(["release"]), [release], written, failed)).toEqual({ kind: "unverified", unread: ["Release"] })
   })
 })
 
@@ -113,7 +140,7 @@ describe("what Tend keeps on a garden's notes", () => {
       "plan/started, Started: 1, last read 2026-12-16T09:00:00.000Z; reads failing since 2026-12-16T10:00:00.000Z: the network was down",
       "plan/decision, Decision: answered, kept current by Tend",
       "plan/summary may be stale: Release was open when written, now closed",
-      "plan/next not checked against Started, which had no value when written or has none now: write its note again once it has one to check your words against it",
+      "plan/next not checked against Started, which had no value when written, has none now or now reads another source: write its note again once it has one to check your words against it",
     ])
   })
 })

@@ -1,4 +1,4 @@
-import { decodeWith, described as describedCodec, NOT_DESCRIBED, TendyId as TendyIds, type Answer, type Described, type GardenDescription, type GardenPress, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, described as describedCodec, NOT_DESCRIBED, TendyId as TendyIds, type Answer, type Described, type GardenDescription, type GardenPress, type Json, type SourceTakes, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { shownKey } from "../../../../packages/tend/src/shown"
 import { describedBy, keptText, pressFoundIn, type DescribedBy, type Describer, type Describing, type KeptTendy, type TendyKept, type TendiesKept } from "../../../../packages/tend/src/describe"
@@ -18,6 +18,7 @@ export type DescriptionsOptions = {
   readonly template: (tendy: TendyId) => string | null
   readonly kept: () => readonly KeptTendy[]
   readonly asks: AsksHere
+  readonly takes: SourceTakes
   readonly written: (doc: Doc, tendy: TendyId, after: Described, describing: Describing) => ReadonlyMap<PartKey, Json | null>
 }
 
@@ -67,14 +68,14 @@ const unreadWords = (reasons: readonly string[]): string =>
     "Rewrite the named parts with board.describe in the shape shown, or use board.erase to remove a broken note. You can still edit other notes.",
   ].join("\n")
 
-export const descriptions = ({ describer, unread, writer, place, touched, tell, template, kept, asks, written: noted }: DescriptionsOptions): Descriptions => ({
+export const descriptions = ({ describer, unread, writer, place, touched, tell, template, kept, asks, takes, written: noted }: DescriptionsOptions): Descriptions => ({
   write: async (tendy, asked) => {
     const placed = placedOf(place(tendy), tendy, "described")
     if (placed.kind === "refused") return placed.answer
     const shown = shownOf(writer.doc(), tendy, describer, template)
     const tendies: TendiesKept = { standingOf: (id) => standingIn(id, place), kept }
     const wouldWrite = (describing: Describing): Answer | null => {
-      const would = describedBy(describer, keptText(shownOf(writer.doc(), tendy, describer, template)), describing, tendies)
+      const would = describedBy(describer, keptText(shownOf(writer.doc(), tendy, describer, template)), describing, tendies, takes)
       return would.described === null ? would.answer : null
     }
     const written = await askedFor(tendy, asked, describer, shown.kind === "described" ? shown.text : "", asks, wouldWrite)
@@ -83,7 +84,7 @@ export const descriptions = ({ describer, unread, writer, place, touched, tell, 
     const outcome: { written: DescribedBy | null } = { written: null }
     try {
       await writer.commit((doc) => {
-        const written = describedBy(describer, keptText(shownOf(doc, tendy, describer, template)), describing, tendies)
+        const written = describedBy(describer, keptText(shownOf(doc, tendy, describer, template)), describing, tendies, takes)
         outcome.written = written
         return written.described === null ? new Map() : new Map<PartKey, Json | null>([[descriptionKey(tendy), written.described], ...noted(doc, tendy, written.described, describing)])
       })

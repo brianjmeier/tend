@@ -46,6 +46,7 @@ const opened = async (): Promise<{ readonly describing: Descriptions; readonly w
     template: () => FIVE_FIELDS,
     asks: { known: () => null, draw: async () => ({ kind: "refused", answer: refused("invalid", "no asks are drawn in the unread descriptions test") }) },
     kept: () => [],
+    takes: () => null,
   })
   return { describing, writer: answer.writer, told }
 }

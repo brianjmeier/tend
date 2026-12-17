@@ -1,6 +1,6 @@
-import { ASK_FACT, type NoteCited, type NoteFact } from "../../protocol/src/index"
+import { ASK_FACT, citedKey, type NoteCited, type NoteFact } from "../../protocol/src/index"
 import type { DeclaredFacts } from "../../tend/src/describe"
-import { noteNameOf } from "../../tend/src/describe"
+import { noteOfStatement } from "../../tend/src/describe"
 import { KIT_LANGUAGE } from "./kit"
 import { placedIn } from "./language"
 
@@ -10,7 +10,7 @@ const NOTHING: Found = { facts: [], cited: [], reasons: [] }
 
 const joined = (one: Found, other: Found): Found => ({ facts: [...one.facts, ...other.facts], cited: [...one.cited, ...other.cited], reasons: [...one.reasons, ...other.reasons] })
 
-const noteOf = (part: string, statement: string | null, note: string | null): string | null => (part === "Card" && statement !== null && !statement.includes("__") && statement !== "root" ? noteNameOf(statement) : note)
+const noteOf = (part: string, statement: string | null, note: string | null): string | null => (part === "Card" ? (noteOfStatement(statement) ?? note) : note)
 
 const factOf = (props: Readonly<Record<string, unknown>>, note: string | null): Found => {
   const [id, label, source, params, field] = [props.id, props.label, props.source, props.params, props.field].map(String) as [string, string, string, string, string]
@@ -37,11 +37,15 @@ const twiceWords = (facts: readonly NoteFact[]): readonly string[] => {
   return [...new Set(ids.filter((id, at) => ids.indexOf(id) !== at))].map((id) => `two Facts have the id "${id}": give each Fact on your board its own id`)
 }
 
+const citedTwiceWords = (cited: readonly NoteCited[]): readonly string[] => {
+  const keys = cited.map(citedKey)
+  return [...new Set(cited.filter((one, at) => keys.indexOf(citedKey(one)) !== at).map((one) => `two Cited passages ${one.note === null ? "outside your notes" : `in the note ${one.note}`} have the id "${one.id}": give each Cited in a note its own id`))]
+}
+
 const strayWords = (found: Found): readonly string[] =>
   found.cited.flatMap((one) => one.facts.filter((id) => !found.facts.some((fact) => fact.id === id)).map((id) => `Cited "${one.id}" names the Fact "${id}", and no Fact on your board has that id`))
 
 export const factsIn = (text: string): DeclaredFacts => {
   const found = foundIn(KIT_LANGUAGE.parse(text).root, null)
-  const reasons = [...found.reasons, ...twiceWords(found.facts), ...strayWords(found)]
-  return reasons.length > 0 ? { kind: "refused", reasons } : { kind: "facts", facts: found.facts, cited: found.cited }
+  return { facts: found.facts, cited: found.cited, refusals: [...found.reasons, ...twiceWords(found.facts), ...citedTwiceWords(found.cited), ...strayWords(found)] }
 }

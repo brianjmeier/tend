@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { TEND_HAND, coreSourceOf, factWords, noteFactsOf, NO_NOTE_FACTS, type NoteFacts, ABOUT_NOTHING, toldBy, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
+import { TEND_HAND, coreSourceOf, takesIn, factWords, noteFactsOf, NO_NOTE_FACTS, type NoteFacts, ABOUT_NOTHING, toldBy, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram, type Step } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal, type Capabilities } from "../../../../../packages/programs/src/index"
@@ -256,6 +256,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
   let shownReadings: Pick<Listeners, "readings"> | null = null
+  const sourceTakes = (name: string): readonly string[] | null => takesIn(loadedCatalogue(registry.toolkits()).sources, name)
   const asked = (): Asks => {
     if (asking === null) throw new Error("the bench's asks open before any note is written")
     return asking
@@ -263,8 +264,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words, key) => send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: {
     known: (tendy, ask) => asked().known(tendy, ask),
     draw: (tendy, drawn, shown, title) => asked().draw(tendy, drawn, shown, title),
-  }, written: (doc, tendy, after, describing) => noting.written(doc, tendy, after, describing) })
-  const noting = noteFactsOn({ describer: KIT_DESCRIBER, writer, described: (tendy) => describing.read(tendy), readings: (garden, sources) => (shownReadings === null ? [] : shownReadings.readings(garden, sources)), ask: (id) => (asking === null ? null : asking.standing(id)), published: (name) => coreSourceOf(name) === null && Object.hasOwn(loadedCatalogue(registry.toolkits()).sources, name) })
+  }, takes: sourceTakes, written: (doc, tendy, after, describing) => noting.written(doc, tendy, after, describing) })
+  const noting = noteFactsOn({ describer: KIT_DESCRIBER, writer, described: (tendy) => describing.read(tendy), readings: (garden, sources) => (shownReadings === null ? [] : shownReadings.readings(garden, sources)), ask: (id) => (asking === null ? null : asking.standing(id)), takes: sourceTakes })
   const tending = await openTendies({
     world,
     machine,

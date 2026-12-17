@@ -184,3 +184,50 @@ describe("on the daemon, a comment on a note whose facts move before the Tendy r
     expect(b.asks().filter((one) => one.from === me)).toEqual([])
   })
 })
+
+describe("on the daemon, Cited words are kept per note", () => {
+  test("two notes that each cite their own Fact under one Cited id keep their own staleness", async () => {
+    const { shop, b, tend, me } = await planted()
+    const noteOf = (fact: string, change: string) => ['root = Stack("stack", [f, summary])', `f = Fact("${fact}", "${fact}", "shop.change", "change=${change}", "state")`, `summary = Cited("summary", ["${fact}"], "Change ${change} is open.")`].join("\n")
+    const notes = async () => [await tend.call("board.note", { name: "a", title: "A", statements: noteOf("rel", "41") }), await tend.call("board.note", { name: "b", title: "B", statements: noteOf("other", "42") })]
+    await notes()
+    await b.advance(MINUTE)
+    const [a, other] = await notes()
+    shop.states.set("41", "closed")
+    await b.advance(MINUTE)
+    const cited = b.noteFacts(me).cited.map((one) => [one.note, one.id, one.cited.kind]).sort()
+    expect([a?.kind, other?.kind, cited]).toEqual(["done", "done", [["a", "summary", "stale"], ["b", "summary", "current"]]])
+  })
+})
+
+describe("on the daemon, a Fact gives its source only what the source takes", () => {
+  test("a Fact giving a parameter its source does not take, or missing one it needs, is refused, and Facts on one change read it once a cycle", async () => {
+    const { shop, b, tend } = await planted()
+    const noteWith = (params: readonly string[]) => ({ name: "junk", title: "Junk", statements: [`root = Stack("stack", [${params.map((_, at) => `f${at}`).join(", ")}])`, ...params.map((given, at) => `f${at} = Fact("f${at}", "Release", "shop.change", "${given}", "state")`)].join("\n") })
+    const junk = await tend.call("board.note", noteWith(["change=41&x=1", "change=41&x=2"]))
+    const missing = await tend.call("board.note", noteWith(["nothing=1"]))
+    const fine = await tend.call("board.note", noteWith(["change=41", "change=41"]))
+    await b.advance(MINUTE)
+    shop.reads.splice(0)
+    await b.advance(MINUTE)
+    const refusal = (answer: typeof junk) => (answer.kind === "refused" ? answer.refusal.why : "")
+    expect([junk.kind, refusal(junk).includes("Not taken: x"), missing.kind, refusal(missing).includes("Missing: change"), fine.kind, shop.reads]).toEqual(["refused", true, "refused", true, "done", ["41"]])
+  })
+})
+
+describe("on the daemon, erasing a note whose Fact another note cites", () => {
+  test("the Tendy and the person can each erase it, the citing words then say which Fact left, and the board's other facts stay live", async () => {
+    const { shop, b, tend, me } = await planted()
+    const status = { name: "status", title: "Status", statements: ['root = Stack("stack", [one])', 'one = Fact("one", "Release", "shop.change", "change=41", "state")'].join("\n") }
+    const words = { name: "words", title: "Words", statements: ['root = Stack("stack", [other, said])', 'other = Fact("other", "Other", "shop.change", "change=42", "state")', 'said = Cited("said", ["one"], "Release 41 is open.")'].join("\n") }
+    await tend.call("board.note", status)
+    await tend.call("board.note", words)
+    const byTendy = await tend.call("board.erase", { kind: "note", name: "status" })
+    await tend.call("board.note", status)
+    const byPerson = await b.erase(me, { kind: "note", name: "status" })
+    shop.states.set("42", "merged")
+    await b.advance(MINUTE)
+    const left = b.noteFacts(me)
+    expect([byTendy.kind, byPerson.kind, left.cited.map((one) => one.cited), valueOf(left, "other")]).toEqual(["done", "done", [{ kind: "gone", gone: ["one"] }], "merged"])
+  })
+})

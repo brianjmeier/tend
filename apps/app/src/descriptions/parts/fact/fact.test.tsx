@@ -7,6 +7,7 @@ import { homeOf, type Data } from "../../../../../../packages/view/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { NoteFacts } from "../../../../../../packages/protocol/src/index"
 import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+import { noted } from "../../../../scenes/note"
 
 afterEach(cleanup)
 
@@ -92,4 +93,30 @@ test("the same note text shows the new value when Tend's reading moves, with no 
   const was = within(drawn.view.getByRole("group", { name: "Release" })).queryByText("open") !== null
   drawn.movedTo(after, 0)
   expect([was, within(drawn.view.getByRole("group", { name: "Release" })).queryByText("closed") !== null, drawn.view.queryByText("May be stale · Release was open when written, now closed") !== null]).toEqual([true, true, true])
+})
+
+test("two notes with a Cited of the same id each show their own passage's staleness", () => {
+  const passage = (fact: string, change: string) => ['root = Stack("stack", [f, summary])', `f = Fact("${fact}", "${fact}", "shop.change", "change=${change}", "state")`, `summary = Cited("summary", ["${fact}"], "Change ${change} is open.")`].join("\n")
+  const one = noted('root = Stack("stack", [page])\npage = Stack("stack", [])', { kind: "note", name: "a", title: "A", statements: passage("rel", "41") })
+  const both = noted(one, { kind: "note", name: "b", title: "B", statements: passage("other", "42") })
+  const { view } = drawnLive(
+    both,
+    withNotes({
+      facts: [
+        { id: "rel", note: "a", label: "rel", observed: { kind: "now", value: "closed", at: "2026-12-16T10:00:00.000Z" } },
+        { id: "other", note: "b", label: "other", observed: { kind: "now", value: "open", at: "2026-12-16T10:00:00.000Z" } },
+      ],
+      cited: [
+        { id: "summary", note: "b", facts: ["other"], cited: { kind: "current" } },
+        { id: "summary", note: "a", facts: ["rel"], cited: { kind: "stale", changed: [{ fact: "rel", label: "rel", was: "open", now: "closed" }] } },
+      ],
+    }),
+  )
+  expect(within(view.getByRole("group", { name: "Written against rel" })).queryByText("May be stale · rel was open when written, now closed")).toBeTruthy()
+  expect(within(view.getByRole("group", { name: "Written against other" })).queryByText(/May be stale/)).toBeNull()
+})
+
+test("a passage whose cited Fact left the board says so to the person", () => {
+  const { view } = drawnLive(NOTE, withNotes({ facts: [], cited: [{ id: "summary", note: null, facts: ["release", "decision"], cited: { kind: "gone", gone: ["release", "decision"] } }] }))
+  expect(view.getByText("Not checked · release, decision is no longer on this board")).toBeTruthy()
 })

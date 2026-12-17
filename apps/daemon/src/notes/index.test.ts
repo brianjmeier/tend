@@ -20,6 +20,8 @@ const PLAN = [
   'summary = Cited("summary", ["release", "decision"], "Waiting for your decision before the release.")',
 ].join("\n")
 
+const SHOP_TAKES = (name: string): readonly string[] | null => ({ "shop.change": ["change"], "shop.jobs": [] })[name] ?? null
+
 const GARDEN = 'root = Stack("stack", [page])\npage = Stack("stack", [])'
 
 type Bench = {
@@ -27,6 +29,7 @@ type Bench = {
   readonly values: Map<string, SourceRead>
   readonly asks: Map<string, AskHeld>
   readonly reads: () => number
+  readonly shown: Map<TendyId, Described>
   write(tendy: TendyId, describing: Describing): Promise<void>
 }
 
@@ -52,16 +55,17 @@ const bench = async (): Promise<Bench> => {
       })
     },
     ask: (id) => asks.get(id) ?? null,
-    published: (name) => name.startsWith("shop."),
+    takes: SHOP_TAKES,
   })
   return {
     notes: made,
     values,
     asks,
     reads: () => reads,
+    shown,
     write: async (tendy, describing) => {
       await writer.commit((doc) => {
-        const written = describedBy(KIT_DESCRIBER, (shown.get(tendy) as { text: string }).text, describing, { standingOf: () => "here", kept: () => [] })
+        const written = describedBy(KIT_DESCRIBER, (shown.get(tendy) as { text: string }).text, describing, { standingOf: () => "here", kept: () => [] }, SHOP_TAKES)
         if (written.described === null) throw new Error(JSON.stringify(written.answer))
         shown.set(tendy, written.described)
         return made.written(doc, tendy, written.described, describing)
@@ -71,6 +75,10 @@ const bench = async (): Promise<Bench> => {
 }
 
 const read = (value: Record<string, unknown>): SourceRead => ({ kind: "read", value: value as never, at: AT })
+
+const releaseIs = (on: Bench, state: string, change = "41"): void => {
+  on.values.set(keyOf({ name: "shop.change", params: { change } }), read({ state }))
+}
 
 const plan = (statements: string = PLAN): Describing => ({ kind: "note", name: "plan", title: "Plan", statements })
 
@@ -112,6 +120,16 @@ describe("a note's live facts", () => {
     ])
   })
 
+  test("a board kept from before Facts were checked reads each source with only what it takes, and one missing what it needs reads nothing", async () => {
+    const on = await bench()
+    on.shown.set(FERN, { kind: "described", text: ['root = Stack("stack", [a, b, c])', 'a = Fact("a", "A", "shop.change", "change=41&x=1", "state")', 'b = Fact("b", "B", "shop.change", "x=2&change=41", "state")', 'c = Fact("c", "C", "shop.change", "nothing=1", "state")'].join("\n"), kit: 8 })
+    releaseIs(on, "open")
+    expect([on.notes.sources(FERN), on.notes.facts(FERN).facts.map((one) => one.observed)]).toEqual([
+      [{ name: "shop.change", params: { change: "41" } }],
+      [{ kind: "now", value: "open", at: AT }, { kind: "now", value: "open", at: AT }, { kind: "unavailable", why: "shop.change is not given all it needs" }],
+    ])
+  })
+
   test("a source no toolkit publishes is unavailable, never pending forever", async () => {
     const on = await bench()
     await on.write(FERN, plan('root = Fact("gone", "Gone", "old.thing", "", "state")'))
@@ -120,9 +138,6 @@ describe("a note's live facts", () => {
 })
 
 describe("authored words on a note", () => {
-  const releaseIs = (on: Bench, state: string): void => {
-    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), read({ state }))
-  }
 
   test("stay current while what they cite stays, and are marked when a cited value changes, not when an uncited one does", async () => {
     const on = await bench()
@@ -183,6 +198,24 @@ describe("authored words on a note", () => {
     releaseIs(on, "closed")
     await on.write(FERN, { kind: "note", name: "status", title: "Status", statements: 'root = Fact("release", "Release state", "shop.change", "change=41", "state")' })
     expect(on.notes.facts(FERN).cited.map((one) => [one.id, one.cited])).toEqual([["said", { kind: "stale", changed: [{ fact: "release", label: "Release state", was: "open", now: "closed" }] }]])
+  })
+
+  test("words kept while a board edit binds their cited Fact to another source or field are not checked against it", async () => {
+    const on = await bench()
+    on.asks.set("ask-7", { from: FERN, state: "open" })
+    releaseIs(on, "open")
+    releaseIs(on, "open", "99")
+    on.values.set(keyOf({ name: "shop.jobs", params: {} }), read({ counts: { started: 2 } }))
+    await on.write(FERN, plan())
+    await on.write(FERN, { kind: "statements", statements: 'plan__release = Fact("release", "Release", "shop.change", "change=99", "state")' })
+    const elsewhere = on.notes.facts(FERN).cited[0]?.cited
+    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), read({ state: "open", title: "open" }))
+    await on.write(FERN, plan())
+    await on.write(FERN, { kind: "statements", statements: 'plan__release = Fact("release", "Release", "shop.change", "change=41", "title")' })
+    expect([elsewhere, on.notes.facts(FERN).cited[0]?.cited]).toEqual([
+      { kind: "unverified", unread: ["Release"] },
+      { kind: "unverified", unread: ["Release"] },
+    ])
   })
 
   test("an erased note keeps nothing of what it was written against, so the same name written again starts fresh", async () => {

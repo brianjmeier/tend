@@ -1,5 +1,6 @@
 import { dict, filledSince, isRecord, list, nullable, struct, text, union, type Decoder, type Json } from "./decode"
-import type { SourceBinding } from "./garden-template"
+import { coreSourceOf } from "./garden-starter-boards"
+import { paramWords, sourceKey, type SourceBinding, type SourceCatalogue } from "./garden-template"
 import type { TendyId } from "./ids"
 import type { SourceRead } from "./readings"
 
@@ -18,21 +19,39 @@ export type Observed =
 
 export type FactChanged = { readonly fact: string; readonly label: string; readonly was: string; readonly now: string }
 
-export type Cited = { readonly kind: "current" } | { readonly kind: "stale"; readonly changed: readonly FactChanged[] } | { readonly kind: "unverified"; readonly unread: readonly string[] }
+export type Cited = { readonly kind: "current" } | { readonly kind: "stale"; readonly changed: readonly FactChanged[] } | { readonly kind: "gone"; readonly gone: readonly string[] } | { readonly kind: "unverified"; readonly unread: readonly string[] }
 
 export type Authored = Readonly<Record<string, string | null>>
 
-export type WrittenAgainst = { readonly words: string; readonly facts: readonly string[]; readonly against: Authored }
+export type WrittenAgainst = { readonly words: string; readonly facts: readonly string[]; readonly against: Authored; readonly bound: Readonly<Record<string, string>> }
 
 export type AuthoredWords = Readonly<Record<string, WrittenAgainst>>
 
-export const authoredWords: Decoder<AuthoredWords> = dict(text, struct<WrittenAgainst>({ words: text, facts: list(text), against: dict(text, nullable(text)) }))
+export const authoredWords: Decoder<AuthoredWords> = dict(text, struct<WrittenAgainst>({ words: text, facts: list(text), against: dict(text, nullable(text)), bound: dict(text, text) }))
+
+export const citedKey = (one: { readonly id: string; readonly note: string | null }): string => JSON.stringify([one.note, one.id])
+
+const boundOf = (fact: NoteFact): string => JSON.stringify(fact.source.kind === "ask" ? [fact.source.ask] : [sourceKey(fact.source.binding), fact.source.field])
 
 export type ShownFact = { readonly id: string; readonly note: string | null; readonly label: string; readonly observed: Observed }
 
 export type ShownCited = { readonly id: string; readonly note: string | null; readonly facts: readonly string[]; readonly cited: Cited }
 
 export type NoteFacts = { readonly facts: readonly ShownFact[]; readonly cited: readonly ShownCited[] }
+
+export type SourceTakes = (source: string) => readonly string[] | null
+
+export const takesIn = (sources: SourceCatalogue, name: string): readonly string[] | null => (coreSourceOf(name) === null && Object.hasOwn(sources, name) ? sources[name]!.params : null)
+
+export const factParamWords = (facts: readonly NoteFact[], takes: SourceTakes): readonly string[] =>
+  facts.flatMap((fact) => {
+    if (fact.source.kind !== "source") return []
+    const params = takes(fact.source.binding.name)
+    return params === null ? [] : paramWords(fact.source.binding.name, params, fact.source.binding.params).map((words) => `the Fact "${fact.id}" reads ${words} Give them as name=value pairs joined by &`)
+  })
+
+export const takenBinding = (binding: SourceBinding, params: readonly string[]): SourceBinding | null =>
+  params.every((param) => (binding.params[param] ?? "") !== "") ? { name: binding.name, params: Object.fromEntries(params.map((param) => [param, binding.params[param]!])) } : null
 
 export const NO_NOTE_FACTS: NoteFacts = { facts: [], cited: [] }
 
@@ -63,27 +82,35 @@ const sameWords = (was: WrittenAgainst, one: NoteCited): boolean => was.words ==
 export const writtenAgainst = (before: AuthoredWords, facts: readonly NoteFact[], cited: readonly NoteCited[], rewrote: string | null, observe: (fact: NoteFact) => Observed): AuthoredWords =>
   Object.fromEntries(
     cited.map((one): readonly [string, WrittenAgainst] => {
-      const was = before[one.id]
-      if (was !== undefined && sameWords(was, one) && (rewrote === null || one.note !== rewrote)) return [one.id, was]
+      const key = citedKey(one)
+      const was = before[key]
+      if (was !== undefined && sameWords(was, one) && (rewrote === null || one.note !== rewrote)) return [key, was]
+      const named = one.facts.flatMap((id) => facts.find((each) => each.id === id) ?? [])
       const against = Object.fromEntries(
         one.facts.map((id) => {
-          const fact = facts.find((each) => each.id === id)
+          const fact = named.find((each) => each.id === id)
           return [id, fact === undefined ? null : valueOf(observe(fact))]
         }),
       )
-      return [one.id, { words: one.words, facts: one.facts, against }]
+      return [key, { words: one.words, facts: one.facts, against, bound: Object.fromEntries(named.map((fact) => [fact.id, boundOf(fact)])) }]
     }),
   )
 
-export const citedOf = (words: NoteCited, facts: readonly NoteFact[], authored: Authored, observe: (fact: NoteFact) => Observed): Cited => {
+const NOT_WRITTEN: WrittenAgainst = { words: "", facts: [], against: {}, bound: {} }
+
+const againstOf = (written: WrittenAgainst, fact: NoteFact): string | null => (written.bound[fact.id] === boundOf(fact) ? (written.against[fact.id] ?? null) : null)
+
+export const citedOf = (words: NoteCited, facts: readonly NoteFact[], written: WrittenAgainst, observe: (fact: NoteFact) => Observed): Cited => {
   const cited = words.facts.flatMap((id) => facts.find((fact) => fact.id === id) ?? [])
-  const unread = cited.filter((fact) => (authored[fact.id] ?? null) === null || valueOf(observe(fact)) === null)
+  const gone = words.facts.filter((id) => !facts.some((fact) => fact.id === id))
+  const unread = cited.filter((fact) => againstOf(written, fact) === null || valueOf(observe(fact)) === null)
   const changed = cited.flatMap((fact): readonly FactChanged[] => {
-    const was = authored[fact.id] ?? null
+    const was = againstOf(written, fact)
     const now = valueOf(observe(fact))
     return was === null || now === null || was === now ? [] : [{ fact: fact.id, label: fact.label, was, now }]
   })
   if (changed.length > 0) return { kind: "stale", changed }
+  if (gone.length > 0) return { kind: "gone", gone }
   return unread.length > 0 ? { kind: "unverified", unread: unread.map((fact) => fact.label) } : { kind: "current" }
 }
 
@@ -97,7 +124,7 @@ const observed = union<Observed>({
 
 const changed = struct<FactChanged>({ fact: text, label: text, was: text, now: text })
 
-const cited = union<Cited>({ current: {}, stale: { changed: list(changed) }, unverified: { unread: list(text) } })
+const cited = union<Cited>({ current: {}, stale: { changed: list(changed) }, gone: { gone: list(text) }, unverified: { unread: list(text) } })
 
 const shownFact = struct<ShownFact>({ id: text, note: nullable(text), label: text, observed })
 
@@ -123,7 +150,8 @@ export const changedWords = (one: FactChanged): string => `${one.label} was ${on
 export const citedWords = (one: Cited): string | null => {
   if (one.kind === "current") return null
   if (one.kind === "stale") return `may be stale: ${one.changed.map(changedWords).join("; ")}`
-  return `not checked against ${one.unread.join(", ")}, which had no value when written or has none now: write its note again once it has one to check your words against it`
+  if (one.kind === "gone") return `cites ${one.gone.join(", ")}, which no Fact on your board has now: write its note again citing Facts still there, or erase it`
+  return `not checked against ${one.unread.join(", ")}, which had no value when written, has none now or now reads another source: write its note again once it has one to check your words against it`
 }
 
 export const factWords = (facts: NoteFacts): readonly string[] => [
@@ -163,5 +191,5 @@ export const askObserved = (held: AskHeld | null, ask: string, garden: TendyId):
 
 export const resolvedNoteFacts = (facts: readonly NoteFact[], cited: readonly NoteCited[], authored: AuthoredWords, observe: (fact: NoteFact) => Observed): NoteFacts => ({
   facts: facts.map((fact) => ({ id: fact.id, note: fact.note, label: fact.label, observed: observe(fact) })),
-  cited: cited.map((one) => ({ id: one.id, note: one.note, facts: one.facts, cited: citedOf(one, facts, authored[one.id]?.against ?? {}, observe) })),
+  cited: cited.map((one) => ({ id: one.id, note: one.note, facts: one.facts, cited: citedOf(one, facts, authored[citedKey(one)] ?? NOT_WRITTEN, observe) })),
 })

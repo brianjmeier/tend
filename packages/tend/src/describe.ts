@@ -1,4 +1,4 @@
-import { noNoteWords, tidiedStanding, type Answer, type Described, type NoteCited, type NoteFact, type PressDone, type SetValue } from "../../protocol/src/index"
+import { factParamWords, noNoteWords, tidiedStanding, type SourceTakes, type Answer, type Described, type NoteCited, type NoteFact, type PressDone, type SetValue } from "../../protocol/src/index"
 import { doneAll, refused } from "./answers"
 
 export type Describing =
@@ -21,6 +21,8 @@ const HELPER_MARK = "__"
 const helpersOf = (statement: string): string => `${statement}${HELPER_MARK}`
 
 export const noteNameOf = (statement: string): string => statement.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).replace(/_/g, "-")
+
+export const noteOfStatement = (statement: string | null): string | null => (statement === null || statement.includes(HELPER_MARK) || statement === "root" ? null : noteNameOf(statement))
 
 const STATEMENT = /^([A-Za-z_][A-Za-z0-9_]*) = ([A-Za-z]+)\(/
 
@@ -144,11 +146,9 @@ export type DrawnAsks = { readonly kind: "drawn"; readonly asks: readonly DrawnA
 
 export type BoundAsk = { readonly statement: string; readonly ask: string; readonly about: readonly string[] }
 
-export type FactsDeclared = { readonly kind: "facts"; readonly facts: readonly NoteFact[]; readonly cited: readonly NoteCited[] }
+export type DeclaredFacts = { readonly facts: readonly NoteFact[]; readonly cited: readonly NoteCited[]; readonly refusals: readonly string[] }
 
-export type DeclaredFacts = FactsDeclared | { readonly kind: "refused"; readonly reasons: readonly string[] }
-
-export const NO_FACTS: FactsDeclared = { kind: "facts", facts: [], cited: [] }
+export const NO_FACTS: DeclaredFacts = { facts: [], cited: [], refusals: [] }
 
 export type Describer = {
   readonly merged: (kept: string, statements: string) => Merged
@@ -187,10 +187,11 @@ const tendiesChecked = (merged: Merged, describer: Describer, tendies: TendiesKe
   return reasons.length === 0 ? merged : { kind: "refused", reasons }
 }
 
-const factsChecked = (merged: Merged, describer: Describer): Merged => {
-  if (merged.kind === "refused") return merged
+const factsChecked = (merged: Merged, describer: Describer, describing: Describing, takes: SourceTakes): Merged => {
+  if (merged.kind === "refused" || describing.kind === "unnote") return merged
   const declared = describer.factsIn(merged.text)
-  return declared.kind === "refused" ? { kind: "refused", reasons: declared.reasons } : merged
+  const refusals = [...declared.refusals, ...factParamWords(declared.facts, takes)]
+  return refusals.length > 0 ? { kind: "refused", reasons: refusals } : merged
 }
 
 export const describedAnswer = (merged: Merged): Answer =>
@@ -200,10 +201,10 @@ export const describedAnswer = (merged: Merged): Answer =>
 
 export type DescribedBy = { readonly answer: Answer; readonly described: Described | null }
 
-export const describedBy = (describer: Describer, kept: string, describing: Describing, tendies: TendiesKept): DescribedBy => {
+export const describedBy = (describer: Describer, kept: string, describing: Describing, tendies: TendiesKept, takes: SourceTakes): DescribedBy => {
   const statements = statementsFor(kept, describing, describer)
   if (statements.kind === "refused") return { answer: statements.answer, described: null }
-  const merged = factsChecked(tendiesChecked(describer.merged(kept, statements.statements), describer, tendies), describer)
+  const merged = factsChecked(tendiesChecked(describer.merged(kept, statements.statements), describer, tendies), describer, describing, takes)
   return { answer: describedAnswer(merged), described: merged.kind === "described" ? describedFrom(merged) : null }
 }
 

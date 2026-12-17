@@ -9,7 +9,8 @@ import { drawn, Framed, useInColumn, useSizedBy, type Given, type SizedBy } from
 import { Card as Selectable } from "../../card"
 import { PLACED_READING } from "../../region-kinds/frames"
 import { useLive } from "../../live"
-import { noteNameOf } from "../../../../../../packages/tend/src/describe"
+import { noteNameOf, noteOfStatement } from "../../../../../../packages/tend/src/describe"
+import { NoteHere } from "../fact/fact"
 
 const HOLDING_WIDE: Readonly<Record<SizedBy, string>> = {
   "what it holds": "has-[[data-wide]]:w-max",
@@ -74,11 +75,13 @@ export const DrawnNote = drawn(Card, ({ props, held, kept, statement }) => {
       </CardFace>
     )
   const name = noteNameOf(statement)
-  return (
+  const note = noteOfStatement(statement)
+  const drawn = (
     <Note name={name} title={kept(props.children, Title)[0]?.props.words ?? name}>
       <Titled held={held} kept={kept}>
         {props.children}
       </Titled>
     </Note>
   )
+  return note === null ? drawn : <NoteHere.Provider value={note}>{drawn}</NoteHere.Provider>
 })

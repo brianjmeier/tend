@@ -1,3 +1,5 @@
+import { createContext, useContext } from "react"
+
 import { Fact } from "../../../../../../packages/kit/src/parts/fact/fact"
 import { Cited } from "../../../../../../packages/kit/src/parts/cited/cited"
 import { changedWords, failingWords, NO_NOTE_FACTS, type NoteFacts, type Observed } from "../../../../../../packages/protocol/src/index"
@@ -5,6 +7,8 @@ import { Markdown as Shown } from "../../../transcript/markdown"
 import { tendyIn, useLive } from "../../live"
 import { BadgeChip } from "../badge/badge"
 import { drawn, useDrawnIn } from "../drawing"
+
+export const NoteHere = createContext<string | null>(null)
 
 const useNotes = (): NoteFacts => {
   const live = useLive()
@@ -37,11 +41,13 @@ function FactShown({ id, label }: { readonly id: string; readonly label: string 
 function CitedShown({ id, facts, text }: { readonly id: string; readonly facts: readonly string[]; readonly text: string }) {
   const notes = useNotes()
   const drawnIn = useDrawnIn()
-  const cited = notes.cited.find((one) => one.id === id)?.cited ?? null
+  const note = useContext(NoteHere)
+  const cited = notes.cited.find((one) => one.id === id && one.note === note)?.cited ?? null
   const labels = facts.map((fact) => notes.facts.find((one) => one.id === fact)?.label ?? fact)
   return (
     <div role="group" aria-label={`Written against ${labels.join(", ")}`} data-cited={id} className="flex min-w-0 flex-col gap-1.5">
       {cited?.kind === "stale" ? <BadgeChip words={`May be stale · ${cited.changed.map(changedWords).join("; ")}`} tone="warn" /> : null}
+      {cited?.kind === "gone" ? <BadgeChip words={`Not checked · ${cited.gone.join(", ")} is no longer on this board`} tone="warn" /> : null}
       {cited?.kind === "unverified" ? <BadgeChip words={`Not checked against ${cited.unread.join(", ")}`} tone="plain" /> : null}
       <Shown text={text} drawnIn={drawnIn} />
     </div>
