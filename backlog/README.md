@@ -9,5 +9,5 @@ and how to verify it. Give each ticket one row below.
 | --- | --- | --- |
 | [PULL-1 — Follow-ups from an approval are filed in Linear, linked, and the person is asked whether to start them](pull-requests/issues/01-follow-ups-from-an-approval-are-filed-linked-and-asked-about.md) | feature | in-review |
 | [OWN-1 — One owner per toolkit: what is generic ships in Tend, a person's folder only configures it](own-toolkits/issues/01-one-owner-per-toolkit.md) | task | ready-for-agent |
-| [MEET-1 — Meetings are read after they end, sorted by a cheap model, and sent to the gardens they concern](meetings/issues/01-meetings-are-read-sorted-and-sent-to-the-gardens-they-concern.md) | feature | needs-ruling |
+| [MEET-1 — Meetings are read after they end, sorted by a cheap model, and sent to the gardens they concern](meetings/issues/01-meetings-are-read-sorted-and-sent-to-the-gardens-they-concern.md) | feature | in-review |
 | [ROLE-1 — One Reader with generic reading tools, assigned work the way a Reviewer is; the Scribe role is gone](roles/issues/01-one-generic-reader-reads-for-every-toolkit.md) | refactor | in-review |
