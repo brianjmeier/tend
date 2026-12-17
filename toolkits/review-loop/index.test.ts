@@ -22,6 +22,8 @@ const LINK = "https://github.com/o/r/pull/1"
 
 const BASE = pullHead(0, 1)
 
+const receipts: Json[] = []
+
 const SEAM = defineToolkit({
   id: "seam",
   name: "Seam",
@@ -31,7 +33,15 @@ const SEAM = defineToolkit({
   tools: {
     ask: { says: "Calls a tool.", input: { call: "string", input: { type: "schema", schema: {} } }, onlyReads: false, call: async (tend, input) => tend.call(input.call, input.input as Json) },
     take: { says: "Takes a pull request.", input: { owner: "string", repo: "string", number: "number" }, onlyReads: false, call: async (tend, input) => tend.call("pr.take", input as unknown as Json) },
-    receive: { says: "Receives a result.", input: { key: "string", round: "number", result: { type: "schema", schema: {} } }, onlyReads: false, call: async (_tend, input) => done("received", input.round) },
+    receive: {
+      says: "Receives a result.",
+      input: { key: "string", round: "number", result: { type: "schema", schema: {} } },
+      onlyReads: false,
+      call: async (_tend, input) => {
+        receipts.push(input as unknown as Json)
+        return done("received", input.round)
+      },
+    },
   },
   listens: [],
   base: false,
@@ -68,6 +78,7 @@ const FINDING = { path: "src/shelf.ts", line: 4, body: "It drops the lid." }
 type Shown = { readonly state?: string; readonly isDraft?: boolean; readonly ci?: "SUCCESS" | "PENDING"; readonly approved?: boolean; readonly more?: { readonly [field: string]: Json } }
 
 const loopGarden = () => {
+  receipts.length = 0
   const g = garden({ toolkits: [reviewLoop, github, pr, build, review, SEAM], roles: ROLES })
   signedIn(g.world.processes, "t0ken")
   g.choose("repository", REMOTE)
@@ -348,14 +359,52 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect([meanwhile, doneOf(again), opened(loop), reviewers().length, stepOf(await flow(), "shelf"), entry(built)?.owing]).toEqual([["unreachable", 1, "in review", "open", null], { number: 1, url: LINK, opened: true }, 1, 1, "in review", "nothing"] as never)
   })
 
-  test("a Builder assigned through build alone whose result goes to a receiver of its own is not drawn stalled outside this loop, and nothing is read from GitHub for it", async () => {
+  test("a Builder assigned through build alone whose result goes to a receiver of its own is not drawn stalled outside this loop while its release fails, and the same hand-in after a restart leaves it without calling that receiver again or reading GitHub", async () => {
     const loop = loopGarden()
-    const { g, lead, flow, standOf } = loop
+    const { g, lead, entry, look, flow, standOf } = loop
     const builder = String(doneOf(await lead.call("seam.ask", { call: "build.assign", input: { key: "shelf", role: "builder", work: { kind: "brief", brief: "Build the shelf." }, then: "seam.receive" } })).started) as TendyId
     g.worktree(builder, REMOTE)
-    const handed = await g.tendOf(builder).call("build.handIn", { branch: builder, head: g.commitIn(builder), summary: "Build the shelf" })
+    const at = g.commitIn(builder)
+    g.breakOnce("leaveResult", 0)
+    const unreleased = await g.tendOf(builder).call("build.handIn", { branch: builder, head: at, summary: "Build the shelf" })
+    await look()
+    const meanwhile = [refusedAs(unreleased)[0], standOf(await flow(), "shelf"), entry(builder)?.owing]
+    g.restart()
     const sent = g.world.http.sent().length
-    expect([doneOf(handed), standOf(await flow(), "shelf"), g.world.http.sent().length]).toEqual([{ received: 1 }, null, sent] as never)
+    const handed = await g.tendOf(builder).call("build.handIn", { branch: builder, head: at, summary: "Build the shelf" })
+    await look()
+    expect([meanwhile, doneOf(handed), receipts.length, standOf(await flow(), "shelf"), entry(builder)?.owing, g.world.http.sent().length, loop.reviewers().length]).toEqual([["unreachable", null, "open"], { received: 1 }, 1, null, "nothing", sent, 0] as never)
+  })
+
+  test("a later round whose receipt build cannot keep goes to the same Reviewer at its new head once handed in again after a restart, and no second Reviewer starts", async () => {
+    const loop = loopGarden()
+    const { g, entry, start, look, shows, flow, stepOf, reviewers, heads, reviewedRound } = loop
+    const built = await start("shelf", "Build the shelf.")
+    const reviewer = await firstRound(loop, built)
+    await changesAsked(loop, built, reviewer)
+    g.breakOnce({ keep: "build" }, 1)
+    const lost = await loop.handIn(built, "Keep the lid on")
+    shows(built)
+    await look()
+    const meanwhile = [refusedAs(lost)[0], await reviewedRound(built), String(g.standsAt(reviewer)) === heads.get(built), entry(built)?.owing]
+    g.restart()
+    const again = await sameHandIn(loop, built)
+    shows(built)
+    await look()
+    expect([meanwhile, again.kind, await reviewedRound(built), String(g.standsAt(reviewer)), reviewers(), opened(loop), stepOf(await flow(), "shelf"), entry(built)?.owing]).toEqual([["unreachable", 1, false, "open"], "done", 2, heads.get(built), [reviewer], 1, "in review", "nothing"] as never)
+  })
+
+  test("a Builder that ends with its receipt lost is not started again or revived by a look after a restart: its ticket reads stopped and no Reviewer starts", async () => {
+    const loop = loopGarden()
+    const { g, entry, start, look, flow, standOf, reviewers } = loop
+    const built = await start("shelf", "Build the shelf.")
+    g.breakOnce({ keep: "build" }, 1)
+    const lost = await loop.handIn(built, "Build the shelf")
+    await g.leave(built, { kind: "person" })
+    g.restart()
+    await look()
+    await look()
+    expect([refusedAs(lost)[0], entry(built), g.record().starts.filter((one) => String(one.role) === "builder").length, reviewers(), standOf(await flow(), "shelf")]).toEqual(["unreachable", null, 1, [], ["stopped", ENDED_LINE, ""]] as never)
   })
 
   const handedInAgain = async () => {
@@ -1991,23 +2040,38 @@ describe("the plan says what waits on what", () => {
     expect([dropped, recovered, g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief).filter((brief) => brief.includes("jars")), standing(), asked("waits-on-closed-jars").length]).toEqual([[1, "waits on you"], [0, 1, "waiting"], ["Put the jars on the shelf."], 0, 1] as never)
   })
 
-  test("a ticket waiting before any Builder exists stays on the board across a restart, starts nothing meanwhile, and starts once when what it waits on lands", async () => {
+  test("a ticket waiting before any Builder exists stays on the board across restarts while what it waits on ends and starts again: the ask closes, it starts nothing meanwhile, and starts once when that lands", async () => {
     const loop = loopGarden()
-    const { g, lead, start, look, shows, found, flow, stepOf } = loop
+    const { g, lead, start, look, shows, found, asked, flow, stepOf } = loop
     const shelf = await start("shelf", "Build the shelf.")
     doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
     g.restart()
     await look()
-    const meanwhile = [stepOf(await flow(), "jars"), g.record().starts.filter((one) => String(one.role) === "builder").length]
-    doneOf(await loop.handIn(shelf, "Build the shelf"))
+    const before = stepOf(await flow(), "jars")
     await g.leave(shelf, { kind: "person" })
-    found(shelf)
     await look()
     g.restart()
-    shows(shelf, { state: "MERGED" })
+    const dropped = [asked("waits-on-closed-jars").length, stepOf(await flow(), "jars")]
+    const again = await start("shelf", "Build the shelf.")
+    await look()
+    g.restart()
+    const open = lead.openAsks()
+    const recovered = [open.kind === "asks" ? open.asks.filter((one) => one.key === "waits-on-closed-jars").length : -1, stepOf(await flow(), "jars"), g.record().starts.filter((one) => String(one.role) === "builder").length]
+    doneOf(await loop.handIn(again, "Build the shelf"))
+    await g.leave(again, { kind: "person" })
+    found(again)
+    await look()
+    g.restart()
+    shows(again, { state: "MERGED" })
     await look()
     await look()
-    expect([meanwhile, g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief), stepOf(await flow(), "jars")]).toEqual([["waiting", 1], ["Build the shelf.", "Put the jars on the shelf."], "assigned"] as never)
+    expect([before, dropped, recovered, g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief), stepOf(await flow(), "jars")]).toEqual([
+      "waiting",
+      [1, "waits on you"],
+      [0, "waiting", 2],
+      ["Build the shelf.", "Build the shelf.", "Put the jars on the shelf."],
+      "assigned",
+    ] as never)
   })
 
   test("a ticket waited on whose Builder stops before a pull request raises one ask saying so, and the ticket waiting starts nothing", async () => {
@@ -2143,6 +2207,29 @@ describe("the plan says what waits on what", () => {
     expect(replaced).toBe(true)
     expect(g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief)).toEqual(["Build the shelf.", "Build the desk."])
     expect(stepOf(await flow(), "jars")).not.toBeNull()
+  })
+
+  test("a ticket whose brief is replaced while a look reads what it waits on, which landed, starts once and from the new brief; the look starts nothing from the old one", async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, found, shows, flow, stepOf } = loop
+    const shelf = await start("shelf", "Build the shelf.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Old brief.", waitsOn: ["shelf"] }))
+    doneOf(await loop.handIn(shelf, "Build the shelf"))
+    await g.leave(shelf, { kind: "person" })
+    found(shelf)
+    shows(shelf, { state: "MERGED" })
+    const replaced: Answer[] = []
+    const send = g.world.http.send
+    Object.assign(g.world.http, {
+      send: async (request: Parameters<typeof send>[0], signal: Parameters<typeof send>[1]) => {
+        const query = request.url === GRAPHQL ? (JSON.parse(new TextDecoder().decode(request.body)) as { readonly query: string }).query : null
+        if (replaced.length === 0 && query === PULL_HEAD_QUERY) replaced.push(await lead.call("review-loop.drop", { key: "jars" }), await lead.call("review-loop.start", { key: "jars", brief: "New brief.", waitsOn: ["shelf"] }))
+        return send(request, signal)
+      },
+    })
+    await look()
+    await look()
+    expect([replaced.map((one) => one.kind), g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief), stepOf(await flow(), "jars")]).toEqual([["done", "done"], ["Build the shelf.", "New brief."], "assigned"] as never)
   })
 
   test.each(["MERGED", "CLOSED"] as const)("a ticket dropped while a look reads what it waits on, which shows %s, is not started, and the ask that look raised about it closes", async (state) => {
