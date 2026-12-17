@@ -42,7 +42,7 @@ import { yoursOf } from "./loader/yours"
 import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
 import { endedRefusal } from "./machines/forwarded"
-import { FAR_LISTED, farLine, listingOf, listings, type KeptByTendy, type Relayed } from "./machines/listings"
+import { FAR_LISTED, farLine, listingFor, listingOf, listings, type KeptByTendy, type Relayed } from "./machines/listings"
 import { knownByIn, type KnownByOf } from "./tendies/known-by"
 import { farEntriesOf, shown } from "./machines/shown"
 import { askedAgain, forPeers, hostingOf, route, type RouteOptions } from "./machines/route"
@@ -1600,7 +1600,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return { kind: "answered", value: null }
     },
     [FAR_ZONE]: async (_by, input) => ({ kind: "answered", value: await zones.take(input) }),
-    [FAR_LISTED]: async (_by, _input, _signal, from) => {
+    [FAR_LISTED]: async (_by, input, _signal, from) => {
       const listed = listedAt()
       const snapshot = roster.roster().entries
       const entries = new Map(snapshot.map((entry) => [entry.id, entry]))
@@ -1610,7 +1610,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return entry === undefined ? [] : [farLine(one, entry)]
       })
       const values = settings.listing(ids)
-      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(ids), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), backyard: roster.backyard(), snoozes: snoozesShown(roster.snoozes()), listed })
+      const listing = listingFor(input, listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(ids), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), backyard: roster.backyard(), snoozes: snoozesShown(roster.snoozes()), listed }))
       return { kind: "snapshot", value: listing as unknown as Json }
     },
   }
