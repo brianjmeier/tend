@@ -347,31 +347,29 @@ const stopHome = async (home: Home, name: string): Promise<void> => {
 
 const done = (what: string, answer: unknown): void => holds((answer as Answer).kind === "done", `${what} was refused: ${JSON.stringify(answer)}`)
 
-const gardener = async (home: Home): Promise<string> => {
-  const root = ((await home.send(home.requests.tendies())) as readonly TendyLine[]).find((one) => one.parent === null)
-  if (root === undefined) throw new Gate("Home lists no Gardener")
-  return root.id
-}
+const rootOf = async (home: Home): Promise<string | null> => ((await home.send(home.requests.tendies({}))) as readonly TendyLine[]).find((one) => one.parent === null)?.id ?? null
 
 const homeOf = async (home: Home): Promise<string> => {
-  const root = ((await home.send(home.requests.tendies())) as readonly TendyLine[]).find((one) => one.parent === null)
-  if (root !== undefined) return root.id
-  done("Home started on local", await home.send(home.requests.startHome("local")))
-  return gardener(home)
+  const kept = await rootOf(home)
+  if (kept !== null) return kept
+  done("Home started on local", await home.send(home.requests.startHome({ machine: "local" })))
+  const started = await rootOf(home)
+  if (started === null) throw new Gate("Home lists no Gardener")
+  return started
 }
 
-const devbox = (home: Home) => async (): Promise<MachineLink | null> => ((await home.send(home.requests.links())) as readonly MachineLink[]).find((one) => one.machine === "devbox") ?? null
+const devbox = (home: Home) => async (): Promise<MachineLink | null> => ((await home.send(home.requests.links({}))) as readonly MachineLink[]).find((one) => one.machine === "devbox") ?? null
 
 const linkedOn = (build: BuildId) => (one: MachineLink | null): boolean => one?.link.kind === "connected" && one.build === build && one.start.kind === "steady"
 
 type Calls = Pick<Home, "send" | "waits" | "requests">
 
-const rowsOf = async (home: Calls, tendy: string): Promise<readonly TranscriptRow[]> => ((await home.send(home.requests.transcript(tendy))) as TranscriptPage).rows.map((one) => one.row)
+const rowsOf = async (home: Calls, tendy: string): Promise<readonly TranscriptRow[]> => ((await home.send(home.requests.transcript({ tendy }))) as TranscriptPage).rows.map((one) => one.row)
 
 const heard = (words: string) => (rows: readonly TranscriptRow[]): boolean => rows.some((row) => row.kind === "agent" && row.words === `I heard: ${words}`)
 
 const deliver = async (home: Calls, tendy: string, words: string, id: string): Promise<void> => {
-  const answer = await home.waits.until(`"${words}" taken by the far Tendy`, async () => (await home.send(home.requests.say(tendy, words, id))) as Answer, (seen) => seen.kind === "done")
+  const answer = await home.waits.until(`"${words}" taken by the far Tendy`, async () => (await home.send(home.requests.say({ tendy, words, id }))) as Answer, (seen) => seen.kind === "done")
   done(`tendies.say ${words}`, answer)
 }
 
@@ -410,7 +408,7 @@ export const editPersonal = async (files: Pick<Files, "writeAtomic">, folder: st
 
 const loadedPersonal = async (home: Calls, personal: Personal, machine: "local" | "devbox"): Promise<void> => {
   const from = machine === "local" ? "here" : "handed"
-  const report = await until(async () => decodeWith(yourFolder, await home.send(home.requests.yours(machine))), (seen) => seen.kind === "refused" || seen.value.kind !== "loading", SAID_MS)
+  const report = await until(async () => decodeWith(yourFolder, await home.send(home.requests.yours({ machine }))), (seen) => seen.kind === "refused" || seen.value.kind !== "loading", SAID_MS)
   if (report.kind === "refused") throw new Gate(`personal toolkit report on ${machine}: ${report.why}`)
   const current = report.value
   holds(current.kind === "current" && current.from === from && current.folder === personal.folder && current.refused.length === 0 && current.toolkits.includes(personal.label),
@@ -476,14 +474,14 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   progress(`starting the old Home ${old.build} from its ${old.from}`)
   const first = await startHome(bench, old, "old")
   const tendyOfHome = await homeOf(first)
-  done("programs", await first.send(first.requests.programs(tendyOfHome, `${bench.root}/program`)))
-  done("models.ladders", await first.send(first.requests.ladders(tendyOfHome)))
-  done("gate.safety", await first.send(first.requests.write(tendyOfHome, "gate.safety", "yolo")))
-  done("repository", await first.send(first.requests.write(tendyOfHome, "repository", await madeRemote(bench.root))))
+  done("programs", await first.send(first.requests.programs({ tendy: tendyOfHome, executable: `${bench.root}/program` })))
+  done("models.ladders", await first.send(first.requests.ladders({ tendy: tendyOfHome })))
+  done("gate.safety", await first.send(first.requests.write({ tendy: tendyOfHome, id: "gate.safety", value: "yolo" })))
+  done("repository", await first.send(first.requests.write({ tendy: tendyOfHome, id: "repository", value: await madeRemote(bench.root) })))
   const personal = await editPersonal(bench.files, `${bench.near}/personal`, crypto.randomUUID())
-  done("code.own", await first.send(first.requests.writeHere("code.own", personal.folder)))
+  done("code.own", await first.send(first.requests.writeHere({ id: "code.own", value: personal.folder })))
   await loadedPersonal(first, personal, "local")
-  done("machines.linked", await first.send(first.requests.writeHere("machines.linked", { devbox: bench.reach.alias })))
+  done("machines.linked", await first.send(first.requests.writeHere({ id: "machines.linked", value: { devbox: bench.reach.alias } })))
   const oldLink = await first.waits.until(`devbox linked on ${old.build}`, devbox(first), linkedOn(old.build))
   const oldPlace = programPlace(bench.farHome, old.build)
   holds((await readFile(`${oldPlace.folder}/placed`, "utf8")).trim() === old.archive.sha256, `the far ${oldPlace.folder}/placed does not name ${old.archive.sha256}`)
@@ -491,11 +489,11 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   holds(before.length === 1 && before[0]!.command.startsWith(`${oldPlace.program} `) && before[0]!.command.includes(`--under ${farData.install.dataDir} `), `the far home runs ${JSON.stringify(before)}, not one ${oldPlace.program} under ${farData.install.dataDir}`)
   progress(`devbox linked on ${oldLink?.build}, its daemon pid ${before[0]!.pid}`)
 
-  const start = async (): Promise<Answer> => (await first.send(first.requests.start(tendyOfHome, "devbox"))) as Answer
+  const start = async (): Promise<Answer> => (await first.send(first.requests.start({ parent: tendyOfHome, machine: "devbox" }))) as Answer
   const started = await first.waits.until("a Tendy started on devbox", start, (seen) => seen.kind === "done")
   const tendy = startedBy(started)
   if (tendy === null) throw new Gate(`no Tendy started on devbox: ${JSON.stringify(started)}`)
-  await first.waits.until("the far Tendy's safety written", async () => ((await first.send(first.requests.write(tendy, "gate.safety", "yolo"))) as Answer).kind, (kind) => kind === "done")
+  await first.waits.until("the far Tendy's safety written", async () => ((await first.send(first.requests.write({ tendy, id: "gate.safety", value: "yolo" }))) as Answer).kind, (kind) => kind === "done")
   const kept = `kept across the upgrade ${stamp}`
   await say(first, tendy, kept)
   await checkPersonal(first, bench.files, personal, oldPlace.folder, old.build, tendy, crypto.randomUUID())
@@ -516,7 +514,7 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   holds(after.length === 1 && after[0]!.command.startsWith(`${nextPlace.program} `) && after[0]!.command.includes(`--under ${farData.install.dataDir} `), `the far home runs ${JSON.stringify(after)}, not one ${nextPlace.program} under ${farData.install.dataDir}`)
   progress(`devbox linked on ${newLink?.build}, its daemon pid ${after[0]!.pid}`)
 
-  const listed = ((await second.send(second.requests.tendies())) as readonly TendyLine[]).some((one) => one.id === tendy)
+  const listed = ((await second.send(second.requests.tendies({}))) as readonly TendyLine[]).some((one) => one.id === tendy)
   holds(listed, `the new Home does not list the far Tendy ${tendy}`)
   holds(heard(kept)(await rowsOf(second, tendy)), `the far Tendy ${tendy} lost "${kept}" in the upgrade`)
   await say(second, tendy, `answered after the upgrade ${stamp}`)
