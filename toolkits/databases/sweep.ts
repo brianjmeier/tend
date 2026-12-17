@@ -1,47 +1,67 @@
-import { decodedOr, dict, list, struct, text, whole, type Json } from "tend"
+import {
+  isSweepDue,
+  recordedSweeps,
+  sightedOrphans,
+  SWEEP_LOOK_MS,
+  sweepsOf as genericSweepsOf,
+  sweepWatchOf,
+  withSweepWatch,
+  type Json,
+  type Sighted,
+  type Sweeps as GenericSweeps,
+  type Swept as GenericSwept,
+  type SweepWatch,
+} from "tend"
 
-import { MINUTE } from "./lease"
 import { SEED_LIMIT_MS, START_LIMIT_MS } from "./supabase"
 
-export const SWEEP_LOOK_MS = 5 * MINUTE
+export { SWEEP_LOOK_MS }
 
 export const SWEEP_GRACE_MS = START_LIMIT_MS + SEED_LIMIT_MS
 
-const SWEPT_KEPT = 10
-
 export type Swept = { readonly project: string; readonly machine: string; readonly at: number; readonly unnamedFor: number }
 
-export type Watch = { readonly lookedAt: number; readonly unnamed: { readonly [project: string]: number } }
+export type Watch = SweepWatch
 
 export type Sweeps = { readonly machines: { readonly [machine: string]: Watch }; readonly swept: readonly Swept[] }
 
-const NONE: Sweeps = { machines: {}, swept: [] }
+export type { Sighted }
 
-const UNWATCHED: Watch = { lookedAt: 0, unnamed: {} }
+const toGenericSwept = (one: Swept): GenericSwept => ({ id: one.project, machine: one.machine, at: one.at, unnamedFor: one.unnamedFor })
+const fromGenericSwept = (one: GenericSwept): Swept => ({ project: one.id, machine: one.machine, at: one.at, unnamedFor: one.unnamedFor })
+const toGeneric = (sweeps: Sweeps): GenericSweeps => ({ machines: sweeps.machines, swept: sweeps.swept.map(toGenericSwept) })
+const fromGeneric = (sweeps: GenericSweeps): Sweeps => ({ machines: sweeps.machines, swept: sweeps.swept.map(fromGenericSwept) })
 
-const watchCodec = struct<Watch>({ lookedAt: whole, unnamed: dict(text, whole) })
-
-const sweepsCodec = struct<Sweeps>({ machines: dict(text, watchCodec), swept: list(struct<Swept>({ project: text, machine: text, at: whole, unnamedFor: whole })) })
-
-export const sweepsOf = (kept: Json | null): Sweeps => decodedOr(sweepsCodec, kept, NONE)
+export const sweepsOf = (kept: Json | null): Sweeps => {
+  if (kept !== null && typeof kept === "object" && !Array.isArray(kept)) {
+    const obj = kept as Readonly<Record<string, Json>>
+    if (Array.isArray(obj.swept)) {
+      const normalized: Json = {
+        ...obj,
+        swept: obj.swept.map((one: Json) => {
+          if (one !== null && typeof one === "object" && !Array.isArray(one) && "project" in one) {
+            const { project, ...rest } = one as Readonly<Record<string, Json>>
+            return { ...rest, id: project ?? "" }
+          }
+          return one
+        }),
+      }
+      return fromGeneric(genericSweepsOf(normalized))
+    }
+  }
+  return fromGeneric(genericSweepsOf(kept))
+}
 
 export const sweepsJson = (sweeps: Sweeps): Json => JSON.parse(JSON.stringify(sweeps)) as Json
 
-export const watchOf = (sweeps: Sweeps, machine: string): Watch => sweeps.machines[machine] ?? UNWATCHED
+export const watchOf = (sweeps: Sweeps, machine: string): Watch => sweepWatchOf(toGeneric(sweeps), machine)
 
-export const isDue = (watch: Watch, now: number): boolean => now - watch.lookedAt >= SWEEP_LOOK_MS
+export const isDue = isSweepDue
 
-export type Sighted = { readonly unnamed: { readonly [project: string]: number }; readonly due: readonly string[] }
+export const sighted = (listed: readonly string[], named: ReadonlySet<string>, before: Watch["unnamed"], now: number): Sighted =>
+  sightedOrphans(listed, named, before, now, SWEEP_GRACE_MS)
 
-export const sighted = (listed: readonly string[], named: ReadonlySet<string>, before: Watch["unnamed"], now: number): Sighted => {
-  const unnamed = Object.fromEntries([...new Set(listed)].filter((project) => !named.has(project)).map((project) => [project, before[project] ?? now] as const))
-  return { unnamed, due: Object.keys(unnamed).filter((project) => now - unnamed[project]! >= SWEEP_GRACE_MS) }
-}
+export const withWatch = (sweeps: Sweeps, machine: string, watch: Watch): Sweeps => fromGeneric(withSweepWatch(toGeneric(sweeps), machine, watch))
 
-export const withWatch = (sweeps: Sweeps, machine: string, watch: Watch): Sweeps => ({ ...sweeps, machines: { ...sweeps.machines, [machine]: watch } })
-
-export const recorded = (sweeps: Sweeps, machine: string, unnamed: Watch["unnamed"], swept: readonly Swept[]): Sweeps => {
-  const watch = watchOf(sweeps, machine)
-  const left = Object.fromEntries(Object.entries(unnamed).filter(([project]) => !swept.some((one) => one.project === project)))
-  return { machines: { ...sweeps.machines, [machine]: { ...watch, unnamed: left } }, swept: [...swept, ...sweeps.swept].slice(0, SWEPT_KEPT) }
-}
+export const recorded = (sweeps: Sweeps, machine: string, unnamed: Watch["unnamed"], swept: readonly Swept[]): Sweeps =>
+  fromGeneric(recordedSweeps(toGeneric(sweeps), machine, unnamed, swept.map(toGenericSwept)))

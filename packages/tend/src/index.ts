@@ -126,8 +126,8 @@ export type {
   WorkState,
   YourFolder,
 } from "../../protocol/src/index"
-export { branchRef, folderOf, handedOn, hexOf, nameOf, nowAt, parseBranch, parseCommitId, parseRefName, shellWord, sleep, stampOf, succeeded, thrownWords } from "../../world/src/index"
-export type { Branch, BuiltFrom, CommitId, NameRefusal, Output, Push, ReadingAt, ReadingFrom, RefName, World } from "../../world/src/index"
+export { branchRef, command, folderOf, handedOn, hexOf, mintGroupId, nameOf, nowAt, parseBranch, parseCommitId, parseRefName, shellWord, sleep, spawnFaultWords, stampOf, succeeded, thrownWords } from "../../world/src/index"
+export type { Branch, BuiltFrom, Command, CommitId, NameRefusal, Output, Push, ReadingAt, ReadingFrom, RefName, World } from "../../world/src/index"
 export { daemonPlace } from "../../world/src/install"
 export { GITHUB, githubRepositoryOf } from "../../world/src/github"
 export { FETCH_CUT_MS, FETCHED_KEPT_MS } from "./fetched"
@@ -135,3 +135,46 @@ export type { Fetched } from "./fetched"
 export { OPEN_ASKS_OF_ITS_TENDY } from "./open-asks"
 export type { OpenAsk, OpenAsksRead } from "./open-asks"
 export { LANDED_BY_ITS_TENDY } from "./land"
+export {
+  ANSWER_WITHIN_MS,
+  ASK_AFTER_MS,
+  BUILD_LOOK_MS,
+  defineLeasePool,
+  IDLE_LOOK_MS,
+  MINUTE,
+  SPARED_MS,
+  SWEEP_LOOK_MS,
+  askedOfThePerson,
+  decided as decidedRoom,
+  gardenerLetter,
+  holderLetter,
+  isDue as isSweepDue,
+  keptWords,
+  personQuestion,
+  recorded as recordedSweeps,
+  releasedWords,
+  sighted as sightedOrphans,
+  sparedFor,
+  stepFor,
+  watchOf as sweepWatchOf,
+  sweepsOf,
+  withWatch as withSweepWatch,
+  type BringUpResult,
+  type Decided,
+  type DriverContext,
+  type IdlePolicy,
+  type InspectResult,
+  type Lease,
+  type LeasePoolOptions,
+  type Leases,
+  type ProbeResult,
+  type ResourceDriver,
+  type ResourceLabel,
+  type Step as RoomStep,
+  type RoomWords,
+  type Sighted,
+  type Watch as SweepWatch,
+  type Sweeps,
+  type Swept,
+  type VerifyResult,
+} from "./leases/index"
