@@ -775,6 +775,20 @@ describe("the roster", () => {
     expect([calls, starter, reopened]).toEqual([{ ...stalled, owes: "build.handIn or build.stop" }, { kind: "idle" }, { kind: "idle" }])
   })
 
+  test("a Tendy stalled on a round its starter opened names no Tendy once that starter has ended, as no Tendy is told", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const root = b.roster.root()!
+    const lead = await unbriefedUnder(b, root)
+    const child = await unbriefedUnder(b, root, { kind: "tendy", tendy: lead })
+    const at = "2026-12-14T09:00:00.000Z"
+    const failure = "it went idle again with no result after its reminder"
+    await b.roster.keepFinishing(child, { starter: lead, starterRound: null, round: { n: 1, state: "missed", cause: null, miss: { at, owes: [], failure } }, told: { kind: "none" }, sending: [], obligations: [] })
+    await b.roster.end(lead, PERSON, "done with it")
+    const state = b.roster.state(child)
+    await b.stop()
+    expect(state).toEqual({ kind: "missed", owes: "garden.leaveResult", owedTo: null, failure, at })
+  })
+
   test("a Tendy whose obligation a toolkit holds stalls reads stalled with that obligation, owed to no Tendy", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const lead = await unbriefedUnder(b, b.roster.root()!)
