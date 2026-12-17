@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
-import { at, decodeWith, Effort, list, ModelId, nullable, ProgramName, RoleId, struct, TendyId, text, union, type At, type Hand, type PinnedOn, type Refusal } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, Effort, list, ModelId, nullable, poolsOfMaps, ProgramName, RoleId, struct, TendyId, text, union, type At, type Hand, type PinnedOn, type Refusal } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { UNSAID } from "../../../../packages/programs/src/models"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import { openWriter, type Writer } from "../state/index"
-import { ANYTHING, CardId, JITTER_MS, LadderName, itemsOf, models, NO_PROGRAM_CHOSEN, parseReset, REST, type Added, type CredentialSetup, type FallbackItem, type Fence, type Ladder, type Models, type Usable } from "./index"
+import { ANYTHING, CardId, JITTER_MS, LadderName, itemsOf, models, NO_PROGRAM_CHOSEN, parseReset, REST, type Added, type CredentialSetup, type FallbackItem, type Fence, type Ladder, type Models, type Pool, type Usable } from "./index"
 
 const CLAUDE = ProgramName.spelled("claude-code")
 const PI = ProgramName.spelled("pi")
@@ -27,9 +27,11 @@ const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]
 const setupOf = (...credentials: readonly Credential[]): CredentialSetup[] =>
   credentials.map((credential) => ({ account: { program: credential.kind === "home" ? CLAUDE : PI, credential }, resets: [] }))
 
-type Setup = { ladders: readonly (Ladder | FallbackItem)[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[]; refusing: Map<ProgramName, Usable>; cannotRun: Map<ProgramName, string>; listings: readonly Listing[]; offered: readonly Listing[]; shown: (program: ProgramName) => string; banned: readonly ModelId[] }
+type Setup = { ladders: readonly (Ladder | FallbackItem)[]; pools: readonly Pool[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[]; refusing: Map<ProgramName, Usable>; cannotRun: Map<ProgramName, string>; listings: readonly Listing[]; offered: readonly Listing[]; shown: (program: ProgramName) => string; banned: readonly ModelId[] }
 
 const GARDEN = TendyId.spelled("t-home")
+
+const itemsIn = (setup: Setup): readonly FallbackItem[] => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one]))
 
 const DIR = "/state"
 
@@ -42,7 +44,7 @@ const bench = async (setup: Setup) => {
   }
   let writer = await open()
   const make = (): Models =>
-    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, banned: () => setup.banned, credentials: () => setup.credentials, listings: () => setup.listings, offered: (_garden, program) => setup.offered.find((one) => one.program === program)?.models ?? [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => setup.shown(program) } })
+    models({ world: fake.world, writer, ladders: () => itemsIn(setup), pools: () => [...setup.pools, ...poolsOfMaps(itemsIn(setup))], gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, banned: () => setup.banned, credentials: () => setup.credentials, listings: () => setup.listings, offered: (_garden, program) => setup.offered.find((one) => one.program === program)?.models ?? [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => setup.shown(program) } })
   let current = make()
   return {
     fake,
@@ -57,7 +59,7 @@ const bench = async (setup: Setup) => {
   }
 }
 
-const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")), refusing: new Map(), cannotRun: new Map(), listings: [], offered: [], shown: String, banned: [] })
+const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], pools: [], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")), refusing: new Map(), cannotRun: new Map(), listings: [], offered: [], shown: String, banned: [] })
 
 const routeOf = (spawn: ReturnType<Models["resolveSpawn"]>): Route => {
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
@@ -118,6 +120,19 @@ describe("spawn resolution", () => {
       whyOf(models().startSpawn(GARDEN, BUILDER, null, { kind: "tendy", runsOn: null })),
       whyOf(models().startSpawn(GARDEN, BUILDER, null, PERSON)),
     ]).toEqual([`${map} To start it anyway, give garden.start the route {"program":"pi","credential":{"kind":"own"},"model":null,"effort":null}: pi, the program you run on, with its own sign-in.`, `${map}${fitting}`, `${map}${fitting}`, map])
+  })
+
+  test("a start no account of the fallback pool runs here, asked by a Tendy, also tells it to pass route with the program it runs on; the person is told only the pool's words", async () => {
+    const setup: Setup = { ...standard(), ladders: [], pools: [{ kind: "fallbacks", name: LadderName.spelled("shared"), applies: { kind: "everything" }, accounts: [{ program: CLAUDE, credential: { kind: "own" } }], models: [] }] }
+    setup.refusing.set(CLAUDE, { kind: "elsewhere", why: "the program claude-code is listed for devbox, not for the machine you sit at, where this Tendy runs" })
+    const { models } = await bench(setup)
+    const whyOf = (spawn: ReturnType<Models["resolveSpawn"]>): string | null => (spawn.kind === "refused" ? spawn.refusal.why : null)
+    const pool = "No account in the fallback pool shared can run the role builder on birchwood."
+    expect([whyOf(models().startSpawn(GARDEN, BUILDER, null, { kind: "tendy", runsOn: PI })), whyOf(models().startSpawn(GARDEN, BUILDER, null, PERSON)), models().held(GARDEN, BUILDER)]).toEqual([
+      `${pool} To start it anyway, give garden.start the route {"program":"pi","credential":{"kind":"own"},"model":null,"effort":null}: pi, the program you run on, with its own sign-in.`,
+      pool,
+      pool,
+    ])
   })
 
   test("a start passes over a rung whose program cannot run the role, and is refused naming the ladder and why when no rung can; a picked route on such a program is refused", async () => {
