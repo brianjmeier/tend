@@ -1,10 +1,12 @@
 import { isRecord, nullable, refusal, stampOf, text, type Got, type Json, type Refusing, type Tend } from "tend"
 
+import { NOT_READY } from "./kept"
+
 export const FIREFLIES = "https://api.fireflies.ai/graphql"
 
 export const KEY = "meetings.fireflies.key"
 
-export const PAGE = 50
+const PAGE = 50
 
 const PAGES_AT_MOST = 20
 
@@ -14,7 +16,7 @@ export const NO_KEY = `Fireflies needs an API key: set the secret ${KEY}`
 
 export type Listed = { readonly id: string; readonly title: string; readonly date: number }
 
-export type Listing = { readonly meetings: readonly Listed[]; readonly cut: boolean }
+type Listing = { readonly meetings: readonly Listed[]; readonly cut: boolean }
 
 export type Said = { readonly speaker: string; readonly words: string }
 
@@ -144,8 +146,6 @@ const listed = async (tend: Tend, since: number): Promise<Got<Listing>> => {
   }
   return { kind: "value", value: { meetings: found, cut: true } }
 }
-
-const NOT_READY = "Fireflies has no transcript for it yet"
 
 const read = async (tend: Tend, id: string): Promise<Got<Transcript>> => {
   const got = await asked(tend, READ_QUERY, { id })

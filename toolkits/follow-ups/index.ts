@@ -1,4 +1,4 @@
-import { defineTool, defineToolkit, doneAll, own, refused, type Answer, type Ending, type Json, type Tend } from "tend"
+import { answeredByThePerson, defineTool, defineToolkit, doneAll, own, refused, type Answer, type Ending, type Json, type Tend } from "tend"
 
 import { followsIn, overCap, placedOf, placeOf, TICKETS_PER_PULL, type Follow, type Placed } from "./kept"
 import { answered, askedFor, finishedUntended, fromWords, looking, LOOK_MS, lookThen, NO_TICKET, ticketQuoted, type AskedOne } from "./look"
@@ -65,14 +65,12 @@ const briefOf = (link: string, one: Placed): string =>
 
 const BY_THE_PERSON = "only the person answers whether to start a follow-up, with Start now or Later on the question Tend asked them"
 
-const byThePerson = (tend: Tend): boolean => tend.caller.kind === "person" && tend.madeBy.kind === "offered" && String(tend.madeBy.toolkit) === FOLLOW_UPS && tend.madeBy.by === tend.caller.garden
-
 const notWaiting = (ticket: string): Answer => refused("gone", `no follow-up filed as ${ticket} waits for this answer`)
 
 const UNKEPT = refused("unreachable", "the call ended before follow-ups could keep the answer; answer again")
 
 const answering = async (tend: Tend, ticket: string, act: (asked: AskedOne) => Promise<Answer>): Promise<Answer> => {
-  if (!byThePerson(tend)) return refused("denied", BY_THE_PERSON)
+  if (!answeredByThePerson(tend, FOLLOW_UPS)) return refused("denied", BY_THE_PERSON)
   const asked = await askedFor(tend, ticket)
   return asked.kind === "none" ? notWaiting(ticket) : act(asked)
 }

@@ -24,7 +24,7 @@ type Kept = {
 
 const UNDERS: readonly Under[] = ["caller", "garden"]
 
-const READER_ROLE = "reader"
+export const READER_ROLE = "reader"
 
 export const READER_BRIEF = "Read the items waiting for you with `reading.next`, and answer each with `reading.answer`."
 
