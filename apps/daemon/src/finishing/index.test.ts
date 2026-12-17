@@ -56,7 +56,7 @@ const bench = (shape: Shape) => {
   const sent: Sent[] = []
   const tried: string[] = []
   const answers = new Map<Tendy, () => Promise<Answer>>()
-  const failing = { keep: false }
+  const failing: { keep: boolean; send: boolean; keepsBeforeBreak: number | null } = { keep: false, send: false, keepsBeforeBreak: null }
   const reported: string[] = []
   const owed = new Map<Tendy, readonly CallName[]>()
   let snapshots = 0
@@ -71,10 +71,13 @@ const bench = (shape: Shape) => {
       runs: (tendy) => busy.has(tendy),
       kept: (tendy) => parts.get(tendy) ?? "none",
       keep: async (tendy, kept) => {
-        if (failing.keep) throw new Error("the daemon stopped")
+        const broken = failing.keep || (failing.keepsBeforeBreak !== null && failing.keepsBeforeBreak <= 0)
+        if (failing.keepsBeforeBreak !== null) failing.keepsBeforeBreak -= 1
+        if (broken) throw new Error("the daemon stopped")
         parts.set(tendy, kept)
       },
       send: async (to, words, key) => {
+        if (failing.send) throw new Error("the daemon stopped before it sent")
         tried.push(key)
         const answered = answers.get(to)
         if (answered !== undefined) return answered()
@@ -392,7 +395,10 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     expect(b.sent.map((one) => one.key)).toEqual([`finishing/${CHILD}/1/reminder`, `finishing/${CHILD}/1/idle`])
   })
 
-  test("a reminder sent but not kept before a crash goes again under the same key, which the mail takes once, and the next idle end tells the starter", async () => {
+  const REMINDER = `finishing/${CHILD}/1/reminder`
+  const TOLD_IDLE = `finishing/${CHILD}/1/idle`
+
+  test("a reminder judged but never kept is lost with the crash, and the next idle end after the restart is reminded instead", async () => {
     const b = family(null)
     b.failing.keep = true
     await b.turn(CHILD, IDLE)
@@ -401,8 +407,66 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.turn(CHILD, IDLE)
     await b.turn(CHILD, IDLE)
     await b.stop()
-    const reminder = `finishing/${CHILD}/1/reminder`
-    expect([b.tried, b.sent.map((one) => one.key)]).toEqual([[reminder, reminder, `finishing/${CHILD}/1/idle`], [reminder, `finishing/${CHILD}/1/idle`]])
+    expect([b.tried, b.sent.map((one) => one.key)]).toEqual([[REMINDER, TOLD_IDLE], [REMINDER, TOLD_IDLE]])
+  })
+
+  test("a reminder kept before a crash that came before it was sent is sent at start, once, and the next idle end tells the starter", async () => {
+    const b = family(null)
+    b.failing.send = true
+    await b.turn(CHILD, IDLE)
+    const pending = b.parts.get(CHILD)?.sending.map((one) => one.key)
+    b.failing.send = false
+    await b.restart()
+    await b.turn(CHILD, IDLE)
+    await b.stop()
+    expect([pending, b.tried, b.sent.map((one) => one.key), b.parts.get(CHILD)?.sending]).toEqual([[REMINDER], [REMINDER, TOLD_IDLE], [REMINDER, TOLD_IDLE], []])
+  })
+
+  test("a reminder whose send never answered before a crash goes again at start under the same key, which the mail takes once", async () => {
+    const b = family(null)
+    b.answers.set(CHILD, () => new Promise<Answer>(() => {}))
+    await b.turn(CHILD, IDLE)
+    b.answers.delete(CHILD)
+    await b.restart()
+    await b.restart()
+    await b.stop()
+    expect([b.tried, b.sent.map((one) => one.key), b.parts.get(CHILD)?.sending]).toEqual([[REMINDER, REMINDER], [REMINDER], []])
+  })
+
+  test("a reminder the mail took, whose part a crash kept still sending, is sent again at start under the same key, the mail answers from its receipt, and no second letter reaches the Tendy", async () => {
+    const b = family(null)
+    b.failing.keepsBeforeBreak = 1
+    await b.turn(CHILD, IDLE)
+    b.failing.keepsBeforeBreak = null
+    await b.restart()
+    await b.restart()
+    await b.stop()
+    expect([b.tried, b.sent.map((one) => one.key), b.parts.get(CHILD)?.sending, roundOf(b.parts.get(CHILD))]).toEqual([[REMINDER, REMINDER], [REMINDER], [], { n: 1, state: "reminded" }])
+  })
+
+  test("a result whose letter its starter refuses while it is still on the roster stays to send, and goes at the next start under the same key", async () => {
+    const b = family(null)
+    b.answers.set(LEAD, async () => refused("unreachable", "the starter's machine is away"))
+    await b.leave(CHILD, DONE)
+    const pending = b.parts.get(CHILD)?.sending.map((one) => one.key)
+    b.answers.delete(LEAD)
+    await b.restart()
+    await b.restart()
+    await b.stop()
+    expect([pending, b.sent.map((one) => one.key), b.parts.get(CHILD)?.sending]).toEqual([[`finishing/${CHILD}/result/r-1`], [`finishing/${CHILD}/result/r-1`], []])
+  })
+
+  test("a starter that ends while the letter telling it the result is on its way is not mailed again: the letter is dropped and the round stays closed", async () => {
+    const b = family(null)
+    b.answers.set(LEAD, async () => {
+      b.gone(LEAD)
+      return refused("gone", "fern has ended")
+    })
+    await b.leave(CHILD, DONE)
+    b.answers.delete(LEAD)
+    await b.restart()
+    await b.stop()
+    expect([b.tried, b.sent, b.parts.get(CHILD)?.sending, roundOf(b.parts.get(CHILD))]).toEqual([[`finishing/${CHILD}/result/r-1`], [], [], { n: 1, state: "closed" }])
   })
 
   test("a refused reminder is a miss, not a delivery: the round reads stalled with the owed call, the cause, the refusal and when, the starter is told why, and the next idle end sends nothing", async () => {
@@ -550,10 +614,10 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.turn(CHILD, IDLE)
     await b.leave(CHILD, DONE)
     await b.stop()
-    expect([b.sent, b.parts.get(CHILD)]).toEqual([[], { starter: LEAD, starterRound: 1, round: { n: 1, state: "closed", cause: startCause(LEAD), miss: null }, told: { kind: "result", id: DONE.id } }])
+    expect([b.sent, b.parts.get(CHILD)]).toEqual([[], { starter: LEAD, starterRound: 1, round: { n: 1, state: "closed", cause: startCause(LEAD), miss: null }, told: { kind: "result", id: DONE.id }, sending: [] }])
   })
 
-  test("at start, an idle Tendy with a result not yet told is mailed; a send whose part was not kept is sent again under the same key, which the mail takes once", async () => {
+  test("at start, an idle Tendy with a result not yet told is mailed; a judgement a crash kept nothing of is made again at the next start and mailed once", async () => {
     const b = family(null)
     b.leftWhileDown(CHILD, DONE)
     b.failing.keep = true
@@ -563,7 +627,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.restart()
     await b.stop()
     expect([b.tried, b.sent.map((one) => one.key), b.parts.get(CHILD)?.told]).toEqual([
-      [`finishing/${CHILD}/result/r-1`, `finishing/${CHILD}/result/r-1`],
+      [`finishing/${CHILD}/result/r-1`],
       [`finishing/${CHILD}/result/r-1`],
       { kind: "result", id: DONE.id },
     ])

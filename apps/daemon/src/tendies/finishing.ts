@@ -10,17 +10,22 @@ export type Round = { readonly n: number; readonly state: "open" | "reminded" | 
 
 export type Told = { readonly kind: "none" } | { readonly kind: "result"; readonly id: Result }
 
-export type Finishing = { readonly starter: TendyId | null; readonly starterRound: number | null; readonly round: Round; readonly told: Told }
+export type Sending = { readonly to: TendyId; readonly words: string; readonly key: string; readonly kind: "reminder" | "told" }
+
+export type Finishing = { readonly starter: TendyId | null; readonly starterRound: number | null; readonly round: Round; readonly told: Told; readonly sending: readonly Sending[] }
 
 const causeCodec = struct<Cause>({ kind: words<Cause["kind"]>(["start", "assign", "followUp"]), by: hand })
 
 const missCodec = struct<Miss>({ at, owes: list(CallName), failure: text })
 
-const finishingCodec = filledSince({ starterRound: null }, struct<Finishing>({
+const sendingCodec = struct<Sending>({ to: TendyIdCodec, words: text, key: text, kind: words<Sending["kind"]>(["reminder", "told"]) })
+
+const finishingCodec = filledSince({ starterRound: null, sending: [] }, struct<Finishing>({
   starter: nullable(TendyIdCodec),
   starterRound: nullable(whole),
   round: filledSince({ cause: null, miss: null }, struct<Round>({ n: whole, state: words<Round["state"]>(["open", "reminded", "closed", "missed"]), cause: nullable(causeCodec), miss: nullable(missCodec) })),
   told: union<Told>({ none: {}, result: { id: ResultId } }),
+  sending: list(sendingCodec),
 }))
 
 export const finishingKey = (tendy: TendyId): PartKey => partKey(["finishing", tendy])
@@ -42,7 +47,7 @@ export const finishingIn = (doc: Doc, tendy: TendyId): Finishing | "none" => {
 
 export const openRound = (n: number, cause: Cause): Round => ({ n, state: "open", cause, miss: null })
 
-export const firstRound = (starter: TendyId | null, starterRound: number | null, cause: Cause): Finishing => ({ starter, starterRound, round: openRound(1, cause), told: { kind: "none" } })
+export const firstRound = (starter: TendyId | null, starterRound: number | null, cause: Cause): Finishing => ({ starter, starterRound, round: openRound(1, cause), told: { kind: "none" }, sending: [] })
 
 export const finishingPart = (tendy: TendyId, finishing: Finishing): readonly [PartKey, Json] => [finishingKey(tendy), finishing as unknown as Json]
 
