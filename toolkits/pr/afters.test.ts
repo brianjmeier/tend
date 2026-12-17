@@ -554,7 +554,22 @@ describe("every waiting record is read on every look, each wait write is done on
     showsOf(g, 3, DRAFT)
     await look(g)
     const reads = allSent(g).slice(from).map((one) => (one.url === GRAPHQL ? "detail" : one.url.replace(REST, "")))
-    expect([reads, didFrom(g, from)]).toEqual([["/pulls/4", "detail", "/pulls/5", "detail", "/pulls/6", "detail"], []])
+    expect([reads, didFrom(g, from)]).toEqual([["/pulls/4", "/pulls/5", "/pulls/6", "detail", "detail", "detail"], []])
+  })
+
+  test("D3: three pull requests waiting on the same one share one observation of it per look, read once whatever else each waits on", async () => {
+    const g = planted("t0ken")
+    const tender = g.wear("fixer")
+    await waitsIn(g, tender, 1, ["#4"])
+    await waitsIn(g, tender, 2, ["#4", "#5"])
+    await waitsIn(g, tender, 3, ["#4"])
+    const from = allSent(g).length
+    stands(g, 4, "open", 1)
+    stands(g, 5, "open", 1)
+    for (const n of [1, 2, 3]) showsOf(g, n, DRAFT)
+    await look(g)
+    const reads = allSent(g).slice(from).filter((one) => one.url !== GRAPHQL).map((one) => one.url.replace(REST, ""))
+    expect([reads, didFrom(g, from)]).toEqual([["/pulls/4", "/pulls/5"], []])
   })
 
   test("R1: an untyped GraphQL error on auto-merge on is a fault: the look fails, auto-merge is not given up, and the next look sends it again", async () => {

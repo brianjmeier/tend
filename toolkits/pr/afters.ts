@@ -1,4 +1,4 @@
-import { decodeWith, flag, list, refusal, text, type Answer, type ListenerDeclaration, type Outcome, type Tend, type TendyId } from "tend"
+import { decodeWith, factKey, flag, list, refusal, seenOnce, text, type Answer, type Fact, type ListenerDeclaration, type Outcome, type Seen, type Tend, type TendyId } from "tend"
 
 import { client, type Client } from "../github/client"
 import { shape } from "../github/facts"
@@ -37,19 +37,29 @@ const waitingFor = async (tend: Tend): Promise<readonly Looked[] | null> => {
   return looked.length === 0 ? null : looked
 }
 
-type Stands = { readonly kind: "merged" } | { readonly kind: "open" } | { readonly kind: "closed" } | { readonly kind: "missing" } | { readonly kind: "trouble"; readonly why: string }
+type Left = "closed" | "missing"
+
+const LEFT: { readonly [K in Left]: string } = { closed: "closed without merging", missing: "cannot be seen: closed, never existed, or out of reach" }
+
+const leftOf = (seen: Extract<Seen, { readonly kind: "impossible" }>): Left => (seen.why === LEFT.closed ? "closed" : "missing")
 
 const pullState = shape<{ readonly merged: boolean; readonly state: string }>({ merged: flag, state: text })
 
-const standsOf = async (github: Client, pull: PrRef, number: number): Promise<Stands> => {
+const mergedFact = (pull: PrRef, number: number): Fact => ({ source: "github.pull", key: keyOf({ ...pull, number }), generation: "merged" })
+
+// One look at a waited-on pull request is one observation, shared by every wait on it this look.
+const seenOf = async (github: Client, pull: PrRef, number: number, at: number): Promise<Seen> => {
   const read = await github.rest("GET", `${repoPath(pull)}/pulls/${number}`, null)
-  if (read.kind === "fault" && isMissing(read.fault)) return { kind: "missing" }
-  if (read.kind === "fault") return { kind: "trouble", why: `#${number} could not be read: ${faultRefusal(read.fault).why}` }
+  if (read.kind === "fault" && isMissing(read.fault)) return { kind: "impossible", at, why: LEFT.missing }
+  if (read.kind === "fault") return { kind: "unknown", at: null, why: `#${number} could not be read: ${faultRefusal(read.fault).why}` }
   const decoded = decodeWith(pullState, read.value)
-  if (decoded.kind === "refused") return { kind: "trouble", why: `#${number} did not read as a pull request: ${decoded.why}` }
-  if (decoded.value.merged) return { kind: "merged" }
-  return decoded.value.state === "open" ? { kind: "open" } : { kind: "closed" }
+  if (decoded.kind === "refused") return { kind: "unknown", at: null, why: `#${number} did not read as a pull request: ${decoded.why}` }
+  if (decoded.value.merged) return { kind: "met", at }
+  return decoded.value.state === "open" ? { kind: "pending", at, resume: { kind: "look", every: AFTERS_LOOK_MS } } : { kind: "impossible", at, why: LEFT.closed }
 }
+
+const factsOf = (looked: readonly Looked[]): readonly Fact[] =>
+  looked.flatMap((one) => aftersOf(one.book).filter((set) => !one.book.merged.includes(numberOf(set))).map((set) => mergedFact(one.pull, numberOf(set))))
 
 const removersOf = (tend: Tend, set: SetBlock, number: number): string => {
   const unblock = `pr.unblock #${number}`
@@ -58,23 +68,25 @@ const removersOf = (tend: Tend, set: SetBlock, number: number): string => {
   return holders.length === 1 ? `the person or ${holders[0]} removes it with ${unblock}` : `the person removes it with ${unblock}, or ${together(holders)} each lift their own`
 }
 
-const leftWords = (tend: Tend, pull: PrRef, set: SetBlock, number: number, stands: "closed" | "missing"): string => {
-  const what = stands === "closed" ? `#${number} closed without merging, so ${named(pull)} still waits for it` : `#${number} cannot be seen: closed, never existed, or out of reach, so ${named(pull)} may wait for it for good`
+const leftWords = (tend: Tend, pull: PrRef, set: SetBlock, number: number, left: Left): string => {
+  const what = left === "closed" ? `#${number} ${LEFT.closed}, so ${named(pull)} still waits for it` : `#${number} ${LEFT.missing}, so ${named(pull)} may wait for it for good`
   return `${what}, and Tend leaves it as it is: ${removersOf(tend, set, number)}.`
 }
 
 type Read = { readonly merged: readonly number[]; readonly troubles: readonly string[] }
 
-const readAfters = async (tend: Tend, me: TendyId, github: Client, one: Looked): Promise<Read> => {
+const readAfters = async (tend: Tend, me: TendyId, seen: ReadonlyMap<string, Seen>, one: Looked): Promise<Read> => {
   const merged: number[] = [...one.book.merged]
   const troubles: string[] = []
   for (const set of aftersOf(one.book).filter((each) => !one.book.merged.includes(numberOf(each)))) {
     const number = numberOf(set)
-    const stands = await standsOf(github, one.pull, number)
-    if (stands.kind === "merged") merged.push(number)
-    if (stands.kind === "trouble") troubles.push(`${named(one.pull)}: ${stands.why}`)
-    if (stands.kind === "closed" || stands.kind === "missing") {
-      const told = await tellOnceIn(tend, AFTERS_TOLD, me, `${keyOf(one.pull)} after #${number}: ${stands.kind}`, leftWords(tend, one.pull, set, number, stands.kind))
+    const stands = seen.get(factKey(mergedFact(one.pull, number)))
+    if (stands === undefined) continue
+    if (stands.kind === "met") merged.push(number)
+    if (stands.kind === "unknown") troubles.push(`${named(one.pull)}: ${stands.why}`)
+    if (stands.kind === "impossible") {
+      const left = leftOf(stands)
+      const told = await tellOnceIn(tend, AFTERS_TOLD, me, `${keyOf(one.pull)} after #${number}: ${left}`, leftWords(tend, one.pull, set, number, left))
       if (told !== null) troubles.push(told)
     }
   }
@@ -131,8 +143,8 @@ const keptOf = async (tend: Tend, me: TendyId, pull: PrRef, kept: Answer): Promi
   return told === null ? [] : [told]
 }
 
-const lookAt = async (tend: Tend, me: TendyId, github: Client, one: Looked): Promise<readonly string[]> => {
-  const read = await readAfters(tend, me, github, one)
+const lookAt = async (tend: Tend, me: TendyId, github: Client, seen: ReadonlyMap<string, Seen>, one: Looked): Promise<readonly string[]> => {
+  const read = await readAfters(tend, me, seen, one)
   const owed = await owes(tend, me, github, one, read.merged)
   if (owed.kind === "stops") return [...read.troubles, ...owed.troubles]
   if (owed.kind === "owesNothing") return read.troubles
@@ -144,8 +156,10 @@ const keepAll = async (tend: Tend, looked: readonly Looked[]): Promise<Outcome> 
   const me = callerOf(tend)
   if (me === null) return SETTLED
   const github = client(tend)
+  const now = tend.world.clock.now()
+  const seen = await seenOnce(factsOf(looked), new Map(), now, AFTERS_LOOK_MS, (fact) => seenOf(github, refOfKey(fact.key)!, refOfKey(fact.key)!.number, now))
   const troubles: string[] = []
-  for (const one of looked) troubles.push(...(await lookAt(tend, me, github, one)))
+  for (const one of looked) troubles.push(...(await lookAt(tend, me, github, seen, one)))
   return troubles.length === 0 ? SETTLED : { kind: "failed", refusal: refusal("unreachable", troubles.join("; ")) }
 }
 
