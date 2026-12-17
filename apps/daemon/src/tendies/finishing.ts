@@ -16,7 +16,7 @@ export type Obligation = Obligated & { readonly generation: string; readonly wor
 
 export type Finishing = { readonly starter: TendyId | null; readonly starterRound: number | null; readonly round: Round; readonly told: Told; readonly sending: readonly Sending[]; readonly obligations: readonly Obligation[] }
 
-const causeCodec = struct<Cause>({ kind: words<Cause["kind"]>(["start", "assign", "followUp"]), by: hand })
+const causeCodec = struct<Cause>({ kind: words<Cause["kind"]>(["start", "assign", "mailedAgain"]), by: hand })
 
 const missCodec = struct<Miss>({ at, owes: list(CallName), failure: text })
 

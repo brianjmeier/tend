@@ -522,7 +522,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     ])
   })
 
-  test("the work generation rises with each assignment and each follow-up of the starter, and stays put through a reminder, a miss, a refused reminder, a result and a restart", async () => {
+  test("the work generation rises with each assignment and each time the starter mails it again, and stays put through a reminder, a miss, a refused reminder, a result and a restart", async () => {
     const b = family(null)
     const generation = (): number => finishedOf(b.parts.get(CHILD) ?? "none").generation
     const seen = [generation()]
@@ -554,12 +554,12 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     expect(finishedOf(b.parts.get(CHILD) ?? "none").stall?.cause).toEqual({ kind: "assign", by: ASSIGNER })
   })
 
-  test("a starter's follow-up after a result names the starter as the new round's cause", async () => {
+  test("a starter mailing it again after a result names the starter as the new round's cause", async () => {
     const b = family(null)
     await b.leave(CHILD, DONE)
     await b.turn(CHILD, startedBy(BY_STARTER))
     await b.stop()
-    expect(b.parts.get(CHILD)?.round.cause).toEqual({ kind: "followUp", by: BY_STARTER })
+    expect(b.parts.get(CHILD)?.round.cause).toEqual({ kind: "mailedAgain", by: BY_STARTER })
   })
 
   test("a grandchild's result mails its own starter only", async () => {
@@ -617,7 +617,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     expect([b.sent.map((one) => one.key), roundOf(b.parts.get(CHILD))]).toEqual([[`finishing/${CHILD}/result/r-1`], { n: 1, state: "closed" }])
   })
 
-  describe("a follow-up the starter sends after a result", () => {
+  describe("the starter mailing it again after a result", () => {
     const AGAIN = resultOf("r-2", "done again", "The second shelf holds too.")
 
     const followedUp = async () => {

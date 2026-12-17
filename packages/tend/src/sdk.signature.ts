@@ -288,7 +288,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["RoleDeclaration", 23, "9af1ca5a183f799c"],
   ["RoleId", 23, "3d79fb8ac45bbacc"],
   ["Roster", 23, "f118442693fcfd3d"],
-  ["RosterEntry", 47, "641df097aab70782"],
+  ["RosterEntry", 47, "b95fd7f6aebd32c9"],
   ["RowTone", 23, "156f4ecb99370525"],
   ["Ruled", 23, "454e13daae836aff"],
   ["Ruling", 23, "4250b1aec2f2aeb6"],
