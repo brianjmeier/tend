@@ -35,6 +35,7 @@ const entryOn = (machine: MachineId): RosterEntry => ({
   result: null,
   runsOn: null, snooze: { kind: "awake" },
   owing: "nothing",
+  generation: 0,
   stall: null,
 })
 

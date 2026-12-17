@@ -599,7 +599,7 @@ describe("the roster", () => {
   test("Home is started once: asked again it is refused naming the machine it runs on, whether that is this machine or one a peer lists", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const again = await b.roster.startHome("local", PERSON)
-    const told: RosterEntry[] = [{ id: TendyId.spelled("t-home"), name: "home", role: GARDENER, parent: null, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}]
+    const told: RosterEntry[] = [{ id: TendyId.spelled("t-home"), name: "home", role: GARDENER, parent: null, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}]
     const far = await rootless(fakeWorld(FAKE_START), { ...OPEN, elsewhere: told })
     const there = await far.roster.startHome("local", PERSON)
     expect([refusalOf(again), refusalOf(there), far.roster.lines(), far.roster.homeOn()]).toEqual([["invalid", homeRunsWords("local")], ["invalid", homeRunsThereWords("devbox")], [], "devbox"])
@@ -663,7 +663,7 @@ describe("the roster", () => {
     const told: RosterEntry[] = []
     const b = await rootless(fakeWorld(FAKE_START), { ...OPEN, machine: "devbox" as MachineId, elsewhere: told })
     const before = [b.roster.lines(), b.roster.data().tendies, b.roster.root()]
-    const root: RosterEntry = { id: TendyId.spelled("t-home"), name: "home", role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+    const root: RosterEntry = { id: TendyId.spelled("t-home"), name: "home", role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
     told.push({ ...root, id: TendyId.spelled("t-lead"), name: "Sorrel", role: BUILDER, parent: root.id })
     const underUnknown = b.roster.root()
     told.push(root)
@@ -675,13 +675,13 @@ describe("the roster", () => {
     const told: RosterEntry[] = []
     const devbox = "devbox" as MachineId
     const b = await rootless(fakeWorld(FAKE_START), { ...OPEN, machine: devbox, elsewhere: told })
-    const lead: RosterEntry = { id: TendyId.spelled("t-gone"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+    const lead: RosterEntry = { id: TendyId.spelled("t-gone"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
     told.push(lead)
     const tendy = startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: lead.id, brief: "", machine: devbox, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))
     expect(kindOf(await b.roster.end(tendy, PERSON, "done with it"))).toBe("done")
     told.splice(0)
     const unheard = await b.roster.restore(tendy, PERSON)
-    const root: RosterEntry = { id: TendyId.spelled("t-home"), name: "home", role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+    const root: RosterEntry = { id: TendyId.spelled("t-home"), name: "home", role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
     told.push(root)
     const heard = await b.roster.restore(tendy, PERSON)
     expect([refusalOf(unheard), kindOf(heard), recordOf(b, tendy).parent]).toEqual([["unknown", `${nameIn(b, tendy)} grew in a garden this daemon does not hold, and no Home is known to it yet: start Home, or restore it once the machine Home runs on has listed it`], "done", root.id])
@@ -945,7 +945,7 @@ describe("the roster", () => {
 
   test("who may start a Tendy under which parent, judged on the machine that runs it: the person under any live Tendy here or on the other machine, a Tendy in its own garden or beside itself, a supervisor's helper by its tool", async () => {
     const devbox = "devbox" as MachineId
-    const listed = (id: string, name: string, helping: ToolkitId | null): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: TendyId.spelled("t-home"), machine: devbox, worktree: null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null})
+    const listed = (id: string, name: string, helping: ToolkitId | null): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: TendyId.spelled("t-home"), machine: devbox, worktree: null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null})
     const far = listed("t-far", "Sorrel", null)
     const farHelper = listed("t-far-helper", "Alder", SAFETY)
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: helpedBySafety(REGISTRY), elsewhere: [far, farHelper] })
@@ -1354,7 +1354,7 @@ describe("what a Tendy holds is kept with it", () => {
 
     test("a linked parent's carried toolkit reaches the child's first launch here", async () => {
       const id = TendyId.spelled("t-sorrel")
-      const other: RosterEntry = { id, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-far-home"), machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null }
+      const other: RosterEntry = { id, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-far-home"), machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null }
       const carried = [{ role: BUILDER, toolkit: lamp.id, at: id }]
       const b = await bench(fakeWorld(FAKE_START), { ...OWN, registry: withLamp(OWN.registry), carried, elsewhere: [other] })
       const child = await unbriefedUnder(b, id)
@@ -1804,7 +1804,7 @@ describe("ending a Tendy", () => {
     const first = await bench(fake)
     const lead = await builderUnder(first, first.roster.root()!)
     await first.stop()
-    const far: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: lead, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+    const far: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: lead, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
     const b = await bench(fake, { ...OPEN, elsewhere: [far] })
     expect(await b.roster.end(lead, PERSON, "done with it")).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${nameIn(b, lead)} has Tendies under it that have not ended: Sorrel` } })
     await b.stop()
@@ -2847,7 +2847,7 @@ describe("a role whose Tendies work in a worktree", () => {
   })
 
   test("a start under a parent the other machine lists reads its repository up that parent's gardens here, and checks out on a branch named for the Tendy, launched there", async () => {
-    const lead: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+    const lead: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
     const setup = { ...worktreeSetup(), machine: "devbox" as MachineId, elsewhere: [lead] }
     const b = await bench(fakeWorld(FAKE_START), setup)
     choose(setup, lead.id, REMOTE)
@@ -2861,7 +2861,7 @@ describe("a role whose Tendies work in a worktree", () => {
   })
 
   test("a refusal that names a garden on the other machine names it by the name that machine lists", async () => {
-    const lead: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+    const lead: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
     const b = await bench(fakeWorld(FAKE_START), { ...worktreeSetup(), machine: "devbox" as MachineId, elsewhere: [lead] })
     const refused = await b.roster.start({ name: null, role: BUILDER, parent: lead.id, brief: "", machine: "devbox", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null)
     expect([refusalOf(refused), b.program.launches().length]).toEqual([["invalid", "Sorrel has no repository chosen, nor any garden above it, and a builder works in a worktree of one: choose the repository on Sorrel's board, then start it again"], 0])
@@ -3897,7 +3897,7 @@ describe("the person gives a Tendy a new parent", () => {
 
   test("Home's Tendy, a helper, an ended one, one never seen and one still starting are not moved; it goes under no Tendy inside its own garden, no helper, no ended or unknown Tendy and none on another machine; each says where it can go, and nothing is written", async () => {
     const devbox = "devbox" as MachineId
-    const far: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-far-home"), machine: devbox, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+    const far: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-far-home"), machine: devbox, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: helpedBySafety(REGISTRY), elsewhere: [far] })
     const home = b.roster.root()!
     const tendy = await builderUnder(b, home)
@@ -3964,7 +3964,7 @@ describe("any Tendy places a Tendy among those beside it", () => {
     const home = first.roster.root()!
     const lead = await builderUnder(first, home)
     await first.stop()
-    const far: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: home, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null }
+    const far: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: home, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null }
     const b = await bench(fake, { ...OPEN, elsewhere: [far] })
     const revision = b.writer.doc().revision
     const answers = [await b.roster.order({ tendy: far.id, after: "first" }), await b.roster.order({ tendy: lead, after: far.id })]
@@ -4036,7 +4036,7 @@ describe("a new Tendy's name", () => {
     const helper = await helperOf(b, b.roster.root()!)
     await b.stop()
     const devbox = "devbox" as MachineId
-    const onHome: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "home", role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+    const onHome: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "home", role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
     const far = await rootless(fakeWorld(FAKE_START), { ...OPEN, machine: devbox, elsewhere: [onHome] })
     const fromHome = startedTendy(await far.roster.start({ name: null, role: BUILDER, parent: onHome.id, brief: "", machine: devbox, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))
     const names = [nameIn(b, b.roster.root()!), ...[byPerson, byTendy, helper].map((one) => nameIn(b, one)), nameIn(far, fromHome)]
@@ -4051,7 +4051,7 @@ describe("a new Tendy's name", () => {
     const far = await rootless(fake, { ...OPEN, machine: devbox, elsewhere: told })
     const next = upcoming(fake)
     const drawn = nameOf(next, PLANT_NAMES, () => false)
-    told.push({ id: TendyId.spelled("t-on-home"), name: drawn, role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null })
+    told.push({ id: TendyId.spelled("t-on-home"), name: drawn, role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null })
     const started = startedTendy(await far.roster.start({ name: null, role: BUILDER, parent: told[0]!.id, brief: "", machine: devbox, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))
     const name = nameIn(far, started)
     const renamed = await far.roster.rename({ tendy: started, name: drawn.toLowerCase() }, PERSON)
@@ -4579,7 +4579,7 @@ test("whose proposals changed is said when a deletion is proposed, dropped, and 
 describe("a restore and a forget of a Tendy that grew under a Tendy on the other machine", () => {
   const ON_HOME = TendyId.spelled("t-on-home")
   const devbox = "devbox" as MachineId
-  const onHome: RosterEntry = { id: ON_HOME, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+  const onHome: RosterEntry = { id: ON_HOME, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
 
   const underHome = async (b: Bench): Promise<TendyId> => startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: ON_HOME, brief: "", machine: devbox, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))
 
@@ -4777,7 +4777,7 @@ describe("a sweep at start", () => {
     const far = TendyId.spelled("t-1c6d0a7f-3e2b-4d4c-8f9a-8b7c6d5e4f30")
     const farEnded = TendyId.spelled("t-2d7e1b80-4f3c-4e5d-9a0b-9c8d7e6f5a41")
     const farBackyard = TendyId.spelled("t-3e8f2c91-5a4d-4f6e-8b1c-0d9e8f7a6b52")
-    const farEntry: RosterEntry = { id: far, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null }
+    const farEntry: RosterEntry = { id: far, name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null }
     const fake = fakeWorld(FAKE_START)
     let minted = 0
     const uuids = { ...fake, world: { ...fake.world, ids: { mint: () => `00000000-0000-4000-8000-${String((minted += 1)).padStart(12, "0")}` } } }
@@ -4852,7 +4852,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
   })
 
   test("a start under a parent on the other machine names neither that parent nor its id in its first words", async () => {
-    const lead: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+    const lead: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
     const setup = { ...worktreeSetup(), machine: "devbox" as MachineId, elsewhere: [lead] }
     const b = await bench(fakeWorld(FAKE_START), setup)
     choose(setup, lead.id, REMOTE)
@@ -4912,7 +4912,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
 
   test("the person's start under a Tendy on the other machine sends the brief here, in the person's hand", async () => {
     const devbox = "devbox" as MachineId
-    const onHome: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+    const onHome: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, machine: devbox, elsewhere: [onHome] })
     const tendy = startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: onHome.id, brief: BRIEF, machine: devbox, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))
     await rested(b, tendy)
@@ -5868,9 +5868,9 @@ describe("the turns a Tendy has ended", () => {
 
 describe("a Tendy under one on another machine", () => {
   const DEVBOX = "devbox" as MachineId
-  const SORREL: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-far-home"), machine: DEVBOX, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+  const SORREL: RosterEntry = { id: TendyId.spelled("t-far"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-far-home"), machine: DEVBOX, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
   const FAR_BRIEF = "stock the devbox shelf"
-  const ON_HOME: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "home", role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null}
+  const ON_HOME: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "home", role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
   const onDevbox = (setup: Setup): Setup => ({ ...setup, machine: DEVBOX, elsewhere: [ON_HOME] })
   const startHere = (b: Bench, parent: TendyId, by: Hand) => b.roster.start({ name: null, role: BUILDER, parent, brief: FAR_BRIEF, machine: DEVBOX, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, by, null)
 
@@ -5970,7 +5970,7 @@ describe("a Tendy under one on another machine", () => {
 
 describe("a garden that runs through the other machine", () => {
   const DEVBOX = "devbox" as MachineId
-  const farEntry = (id: string, name: string, parent: TendyId): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent, machine: DEVBOX, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null})
+  const farEntry = (id: string, name: string, parent: TendyId): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent, machine: DEVBOX, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null})
   const startUnder = async (b: Bench, parent: TendyId): Promise<TendyId> => startedTendy(await b.roster.start({ name: null, role: BUILDER, parent, brief: "stock the shelf", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))
   const wordsFor = (who: string, parent: string): string => `${who} may be ended by the person or by ${parent}, the Tendy whose garden it grows in`
 

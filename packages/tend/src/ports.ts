@@ -26,6 +26,7 @@ export type RosterEntry = {
   readonly runsOn: RunsOn | null
   readonly snooze: Snooze
   readonly owing: Owing
+  readonly generation: number
   readonly stall: Stall | null
 }
 

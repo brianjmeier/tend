@@ -500,6 +500,26 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
     await ended("leaveResult", 0, true)
   })
 
+  test("findings by letter after a release that failed reach the receiver as round 2 when the same head is handed in again, as they do once the round is released", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    g.breakOnce("leaveResult", 0)
+    const first = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    await lead.call("seam.give", { to: idOf(builder), words: "Check the whistle once more." })
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const replayed = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([kindOf(first), doneOf(again), doneOf(replayed), received.map((one) => (one.input as { readonly round: number }).round), doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result, owingOf(g, builder)]).toEqual([
+      "unreachable",
+      { received: 2 },
+      { received: 2 },
+      [1, 2],
+      { kind: "handedIn", round: 2, branch, head, summary: "Sing." },
+      "nothing",
+    ])
+  })
+
   test("a receipt kept by a version before receipts were marked released reads as released: the same hand-in answers what it answered and receives nothing again", async () => {
     const older = { ...build, tools: { ...build.tools, older: { says: "Keeps work as an older version did.", input: { key: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly key: string }) => {
       const { release: _release, ...was } = (await tend.store.get(`work/${input.key}`)) as { readonly [field: string]: Json }

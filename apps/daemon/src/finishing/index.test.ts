@@ -35,7 +35,7 @@ const IDLE = ended(BY_TEND, "nothing")
 
 const startedBy = (begun: Begun): TurnEvent => ({ kind: "started", begun })
 
-const entry = (id: Tendy, parent: Tendy | null, result: TendyResult | null, state: RosterEntry["state"]): RosterEntry => ({ id, name: NAMES[id]!, role: parent === null ? GARDENER : RoleId.spelled("builder"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state, helping: null, turns: 1, result, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null })
+const entry = (id: Tendy, parent: Tendy | null, result: TendyResult | null, state: RosterEntry["state"]): RosterEntry => ({ id, name: NAMES[id]!, role: parent === null ? GARDENER : RoleId.spelled("builder"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state, helping: null, turns: 1, result, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null })
 
 const resultOf = (id: string, outcome: string, words: string): TendyResult => ({ id: ResultId.spelled(id), outcome, words, at: "2026-12-07T12:00:00.000Z" })
 
@@ -482,7 +482,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
       1,
       [`finishing/${CHILD}/1/reminder`, `finishing/${CHILD}/1/idle`],
       [{ to: LEAD, words: unremindedWords("moss", "the conversation is closed"), key: `finishing/${CHILD}/1/idle` }],
-      { owing: "missed", stall: { owes: [HAND_IN], cause: startCause(LEAD), failure: unremindedFailure("the conversation is closed"), at: "2026-12-07T12:01:00.000Z" } },
+      { owing: "missed", generation: 1, stall: { owes: [HAND_IN], cause: startCause(LEAD), failure: unremindedFailure("the conversation is closed"), at: "2026-12-07T12:01:00.000Z" } },
     ])
   })
 
@@ -495,9 +495,32 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.turn(CHILD, IDLE)
     await b.stop()
     expect([reminded, finishedOf(b.parts.get(CHILD) ?? "none")]).toEqual([
-      { owing: "reminded", stall: null },
-      { owing: "missed", stall: { owes: [HAND_IN], cause: startCause(LEAD), failure: IDLE_AGAIN, at: "2026-12-07T12:05:00.000Z" } },
+      { owing: "reminded", generation: 1, stall: null },
+      { owing: "missed", generation: 1, stall: { owes: [HAND_IN], cause: startCause(LEAD), failure: IDLE_AGAIN, at: "2026-12-07T12:05:00.000Z" } },
     ])
+  })
+
+  test("the work generation rises with each assignment and each follow-up of the starter, and stays put through a reminder, a miss, a refused reminder, a result and a restart", async () => {
+    const b = family(null)
+    const generation = (): number => finishedOf(b.parts.get(CHILD) ?? "none").generation
+    const seen = [generation()]
+    await b.turn(CHILD, IDLE)
+    seen.push(generation())
+    await b.restart()
+    await b.turn(CHILD, IDLE)
+    seen.push(generation())
+    await b.assigned(CHILD)
+    seen.push(generation())
+    b.answers.set(CHILD, async () => refused("unreachable", "the conversation is closed"))
+    await b.turn(CHILD, IDLE)
+    b.answers.delete(CHILD)
+    seen.push(generation())
+    await b.leave(CHILD, DONE)
+    seen.push(generation())
+    await b.turn(CHILD, startedBy(BY_STARTER))
+    seen.push(generation())
+    await b.stop()
+    expect(seen).toEqual([1, 1, 1, 2, 2, 2, 3])
   })
 
   test("work assigned after a miss names who assigned it as the new round's cause, and a later miss carries it", async () => {

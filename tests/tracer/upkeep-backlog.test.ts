@@ -132,7 +132,7 @@ const served = async (built: Built, landed: Landed) => {
   const reading = await kept.read(FERN, remote, TIP, null)
   if (landed !== "whole") await git(["branch", "--quiet", wood.slice(0, 7), frame], reading.at, "2026-01-06T09:00:00Z")
   const here = localMachine()
-  const entry: RosterEntry = { id: FERN, name: "Wren", role: RoleId.spelled("keeper"), parent: null, machine: here, worktree: reading.at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null }
+  const entry: RosterEntry = { id: FERN, name: "Wren", role: RoleId.spelled("keeper"), parent: null, machine: here, worktree: reading.at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null }
   const answers: Partial<Host> = {
     roster: () => ({ entries: [entry] }),
     setting: () => ({ chosen: remote, default: "" }),
