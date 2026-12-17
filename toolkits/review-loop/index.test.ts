@@ -394,6 +394,20 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect([meanwhile, again.kind, await reviewedRound(built), String(g.standsAt(reviewer)), reviewers(), opened(loop), stepOf(await flow(), "shelf"), entry(built)?.owing]).toEqual([["unreachable", 1, false, "open"], "done", 2, heads.get(built), [reviewer], 1, "in review", "nothing"] as never)
   })
 
+  test("a hand-in whose receipt build cannot keep, followed by a new head, goes to one Reviewer at the new head and never at the old one", async () => {
+    const loop = loopGarden()
+    const { g, start, look, shows, reviewers, heads, reviewedRound } = loop
+    const built = await start("shelf", "Build the shelf.")
+    g.breakOnce({ keep: "build" }, 1)
+    const lost = await loop.handIn(built, "Build the shelf")
+    const old = heads.get(built)!
+    const moved = await loop.handIn(built, "Build the shelf")
+    loop.found(built)
+    shows(built)
+    await look()
+    expect([refusedAs(lost)[0], moved.kind, heads.get(built) !== old, reviewers().map((one) => String(g.standsAt(one))), await reviewedRound(built)]).toEqual(["unreachable", "done", true, [heads.get(built)], 1] as never)
+  })
+
   test("a Builder that ends with its receipt lost is not started again or revived by a look after a restart: its ticket reads stopped and no Reviewer starts", async () => {
     const loop = loopGarden()
     const { g, entry, start, look, flow, standOf, reviewers } = loop
