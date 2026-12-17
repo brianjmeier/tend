@@ -195,12 +195,12 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     await rm(root, { recursive: true, force: true })
   })
 
-  test("every toolkit in toolkits/ and the seven roles load together", () => {
-    expect([seen.roles, seen.settings.includes("safety-rules.rules") && seen.settings.includes("safety-rules.decisions")]).toEqual([["builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer", "scribe"], true])
+  test("every toolkit in toolkits/ and the six roles load together", () => {
+    expect([seen.roles, seen.settings.includes("safety-rules.rules") && seen.settings.includes("safety-rules.decisions")]).toEqual([["builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer"], true])
   })
 
-  test("the Builder, the Fixer, the Gardener, the Reader, the Reviewer and the Scribe are the roles a started Tendy can wear", () => {
-    expect(seen.wearable).toEqual(["builder", "fixer", "gardener", "reader", "reviewer", "scribe"])
+  test("the Builder, the Fixer, the Gardener, the Reader and the Reviewer are the roles a started Tendy can wear", () => {
+    expect(seen.wearable).toEqual(["builder", "fixer", "gardener", "reader", "reviewer"])
   })
 
   test("settings list the garden's repository, a folder or a repository's address left empty, and the token the Builder's Linear calls read, and nothing of GitHub's", () => {

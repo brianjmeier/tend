@@ -14,7 +14,7 @@ export type Known = { readonly key: string; readonly record: PrRecord; readonly 
 
 export const linkOf = (ref: PrRef): string => `https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`
 
-const tendedOf = (ref: PrRef): Tended => ({ owner: ref.owner, repo: ref.repo, number: ref.number, link: linkOf(ref) })
+export const tendedOf = (ref: PrRef): Tended => ({ owner: ref.owner, repo: ref.repo, number: ref.number, link: linkOf(ref) })
 
 export const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
 

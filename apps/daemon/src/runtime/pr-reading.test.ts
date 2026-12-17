@@ -9,6 +9,7 @@ import { answer, detailOf, head, pull, signedIn, startOf, TEND, type Answered } 
 import github from "../../../../toolkits/github/index"
 import messages from "../../../../toolkits/messages/index"
 import pr from "../../../../toolkits/pr/index"
+import readingToolkit from "../../../../toolkits/reading/index"
 import { readingDaemon } from "./test-support/bench"
 
 const inAFolder = { kind: "folder" } as const
@@ -36,7 +37,7 @@ const shown = (one: Shown): Answered =>
   )
 
 const reading = async () => {
-  const b = await readingDaemon([github, pr, messages], [gardener, { ...fixer, worksIn: inAFolder }, reader])
+  const b = await readingDaemon([github, pr, readingToolkit, messages], [gardener, { ...fixer, worksIn: inAFolder }, reader])
   signedIn(b.processes, "t0ken")
   b.choose("pr.readFirst", true)
   const fixing = await b.wear("fixer")
@@ -48,24 +49,27 @@ const reading = async () => {
     await b.advance(OWED_LOOK_MS)
     await b.acted()
   }
+  const lookNew = async (now: Shown): Promise<void> => {
+    answer(b.http, shown(now))
+    await look(now)
+  }
   const entries = async () => (await b.tendOf(b.home)).roster().entries
   const readers = async (): Promise<readonly TendyId[]> => (await entries()).filter((one) => one.role === "reader").map((one) => one.id)
   const turnsOf = async (tendy: TendyId): Promise<number> => (await entries()).find((one) => one.id === tendy)?.turns ?? 0
   const judge = async (now: Shown, finding: string, verdict: string, why: string): Promise<void> => {
     const by: Tend = await b.tendOf((await readers())[0]!)
+    await by.call("reading.next", {})
     answer(b.http, shown(now))
-    await by.call("pr.unread", {})
-    answer(b.http, shown(now))
-    const judged = await by.call("pr.judge", { finding, verdict, why })
+    const judged = await by.call("reading.answer", { item: finding, answer: { verdict, why } })
     if (judged.kind !== "done") throw new Error(`the verdict was not kept: ${JSON.stringify(judged)}`)
   }
-  return { b, me, look, readers, turnsOf, judge }
+  return { b, me, look, lookNew, readers, turnsOf, judge }
 }
 
 describe("on the daemon, a Fixer whose garden reads first is woken only for what asks it for work", () => {
   test("a finding read as needing nothing wakes no Fixer and queues one fyi, read once at the head of the turn something else wakes it for", async () => {
-    const { b, me, look, readers, turnsOf, judge } = await reading()
-    await look(QUIET)
+    const { b, me, look, lookNew, readers, turnsOf, judge } = await reading()
+    await lookNew(QUIET)
     await judge(QUIET, "thread:T1", "nothing", "It thanks the author.")
     await look(QUIET)
     await look(QUIET)
@@ -78,8 +82,8 @@ describe("on the daemon, a Fixer whose garden reads first is woken only for what
 
   test("needs-change and needs-answer wake the Fixer with the reader's sentence", async () => {
     const asks = { ...QUIET, comments: [said("C7", "olive", "User", "Could the docs say how?")] }
-    const { b, me, look, judge, turnsOf } = await reading()
-    await look(asks)
+    const { b, me, look, lookNew, judge, turnsOf } = await reading()
+    await lookNew(asks)
     await judge(asks, "comment:C7", "needs-answer", "It asks whether the docs say how.")
     await judge(asks, "thread:T1", "needs-change", "It asks why the loop is there.")
     await look(asks)
@@ -97,12 +101,12 @@ describe("on the daemon, a Fixer whose garden reads first is woken only for what
   })
 
   test("a reader whose model refuses ends its turn with the finding unjudged, and the Fixer is owed it at the next look, saying why it could not be read", async () => {
-    const { b, me, look } = await reading()
+    const { b, me, look, lookNew } = await reading()
     b.play([{ kind: "refused", refusal: { kind: "overloaded" } }])
+    await lookNew(QUIET)
     await look(QUIET)
     await look(QUIET)
-    await look(QUIET)
-    expect(await b.letters(me)).toEqual([`Your pull request ${LINK} at 0000000 owes:\n- answer, owed to @ana: @ana's thread is unresolved; could not be read: its reader ended its turn without judging it`])
+    expect(await b.letters(me)).toEqual([`Your pull request ${LINK} at 0000000 owes:\n- answer, owed to @ana: @ana's thread is unresolved; could not be read: its Reader ended its turn without answering what it was shown`])
   })
 
   test("a review that asks for changes at the head reaches the Fixer at once and is never read", async () => {

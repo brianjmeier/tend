@@ -1,7 +1,7 @@
 import { shownKey } from "tend"
 
-import { isTend, sameLogin, tends, type Association, type PrFacts, type Review, type Thread } from "../github/facts"
-import { approvedByPerson, byAuthor, byPerson, latestOpinions, mention } from "./hands"
+import { isTend, mention, sameLogin, tends, type Association, type PrFacts, type Review, type Thread } from "../github/facts"
+import { approvedByPerson, byAuthor, byPerson, latestOpinions } from "./hands"
 import type { FindingVerdict, Judged, Wait } from "./record"
 import type { Rulings } from "./rulings"
 

@@ -9,7 +9,7 @@ import { realWorld } from "../packages/world/src/real"
 
 const ROOT = resolve(import.meta.dir, "..")
 
-const SHIPPED = ["builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer", "scribe"]
+const SHIPPED = ["builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer"]
 
 test("prints, for each shipped role, the tools it holds and the characters a Tendy wearing it always reads: its tools' descriptions and its first words", async () => {
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], forInspection())

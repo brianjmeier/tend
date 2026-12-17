@@ -11,7 +11,7 @@ import { askOnClock, resolveOnClockFrom, settingOf } from "./nudge"
 import { lapsedOf, owes, type Debt, type Owing } from "./owes"
 import { failedOf, fresh, SETTLED, type PrRef } from "./reads"
 import { keyOf, readRecord, type PrRecord } from "./record"
-import { endStale, staleReadings, type Stale } from "./reading"
+import { endStale, staleReadings } from "./reading"
 import { together } from "./reviewers"
 import { BOT_ASK, rulingsOf, type Rulings } from "./rulings"
 import { named } from "./send"
@@ -79,7 +79,7 @@ const watchAll = async (tend: Tend, tended: readonly Tended[]): Promise<Outcome>
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 
-type Watched = { readonly tended: readonly Tended[]; readonly stale: readonly Stale[] }
+type Watched = { readonly tended: readonly Tended[]; readonly stale: readonly Tended[] }
 
 const watchedNow = async (tend: Tend): Promise<Watched | null> => {
   const tended = await tendedByCaller(tend)

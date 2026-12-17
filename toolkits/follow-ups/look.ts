@@ -6,7 +6,7 @@ import { alive, callerOf } from "../pr/tender"
 import { fresh, SETTLED } from "../pr/reads"
 import { ticketsOfPull } from "../tickets/word"
 import { allDone, allFollows, changed, failedWith, followOf, followsIn, overCap, placedOf, placeOf, pull, unreadable, withSource, withTicket, writtenOf, type Follow, type Placed, type Changed, type Pull, type Source, type Ticket } from "./kept"
-import { SCRIBE_ROLE, scribed, scribingKey } from "./scribe"
+import { toRead, type Read } from "./reading"
 
 export const LOOK_MS = 5 * 60_000
 
@@ -46,7 +46,7 @@ const ownBodies = (facts: PrFacts): readonly string[] => (facts.tend === null ? 
 type Looked = { readonly tended: readonly Pull[] }
 
 export const looking = async (tend: Tend): Promise<Looked | null> => {
-  if (callerOf(tend) === null || tend.caller.role === SCRIBE_ROLE) return null
+  if (callerOf(tend) === null) return null
   const read = valueOf(await tend.call("pr.tended", {}), "tended", list(pull))
   const tended = read.kind === "value" ? read.value : []
   return tended.length > 0 || (await followsIn(tend, tend.caller.garden)).length > 0 ? { tended } : null
@@ -316,15 +316,18 @@ const stepped = async (tend: Tend, held: Pull, facts: PrFacts, run: Run): Promis
   return outcome
 }
 
-const read = async (tend: Tend, held: Pull): Promise<{ readonly kind: "read"; readonly facts: PrFacts } | { readonly kind: "failed"; readonly outcome: Outcome }> => {
+type Reads = Map<string, Read>
+
+const read = async (tend: Tend, held: Pull, reads: Reads): Promise<Read> => {
   const found = await fresh(client(tend), held)
-  if (found.kind === "found") return { kind: "read", facts: found.facts }
-  await changed(tend, held.link, (now) => (now === null || now.waits === unreadable(found.why) ? "same" : { ...now, waits: unreadable(found.why) }))
-  return { kind: "failed", outcome: failedWith(found.why) }
+  const got: Read = found.kind === "found" ? { kind: "read", facts: found.facts } : { kind: "failed", outcome: failedWith(found.why) }
+  reads.set(held.link, got)
+  if (found.kind !== "found") await changed(tend, held.link, (now) => (now === null || now.waits === unreadable(found.why) ? "same" : { ...now, waits: unreadable(found.why) }))
+  return got
 }
 
-const movedTended = async (tend: Tend, held: Pull, run: Run): Promise<Outcome> => {
-  const facts = await read(tend, held)
+const movedTended = async (tend: Tend, held: Pull, run: Run, reads: Reads): Promise<Outcome> => {
+  const facts = await read(tend, held, reads)
   if (facts.kind === "failed") return facts.outcome
   const outcome = await recorded(tend, held, facts.facts)
   return outcome.kind === "settled" ? stepped(tend, held, facts.facts, run) : outcome
@@ -341,8 +344,8 @@ const forgotten = async (tend: Tend, held: Pull): Promise<Outcome> => {
   return kept(await changed(tend, held.link, (was) => (was !== null && allDone(was) ? null : "same")), SETTLED)
 }
 
-const movedUntended = async (tend: Tend, held: Pull, run: Run): Promise<Outcome> => {
-  const facts = await read(tend, held)
+const movedUntended = async (tend: Tend, held: Pull, run: Run, reads: Reads): Promise<Outcome> => {
+  const facts = await read(tend, held, reads)
   if (facts.kind === "failed") return facts.outcome
   const outcome = await seen(tend, held, facts.facts)
   const moved = outcome.kind === "settled" ? await stepped(tend, held, facts.facts, run) : outcome
@@ -370,11 +373,10 @@ export const waitsForAFixer = (why: string): string => `waits for a Fixer: ${why
 
 export const finishedUntended = async (tend: Tend, ended: string): Promise<void> => {
   if (!(await rehomed(tend, ended))) throw new Error(`follow-ups could not hand what ${ended}'s garden kept to the garden it grew in, so this end runs again`)
-  await tend.store.remove(scribingKey(ended))
   const until = tend.world.clock.now() + ENDED_WITHIN_MS
   const ending: Run = { inTime: () => tend.world.clock.now() < until, whenHeld: failedWith(ANOTHER_MOVE) }
   for (const one of await followsIn(tend, tend.caller.garden)) {
-    const outcome = !ending.inTime() ? failedWith(RAN_OUT) : !(await untended(tend, one.pull)) ? SETTLED : owesWork(tend, one) ? await movedUntended(tend, one.pull, ending) : await forgotten(tend, one.pull)
+    const outcome = !ending.inTime() ? failedWith(RAN_OUT) : !(await untended(tend, one.pull)) ? SETTLED : owesWork(tend, one) ? await movedUntended(tend, one.pull, ending, new Map()) : await forgotten(tend, one.pull)
     if (outcome.kind === "failed") await changed(tend, one.pull.link, (now) => (now === null ? "same" : { ...now, waits: waitsForAFixer(outcome.refusal.why) }))
   }
 }
@@ -384,10 +386,11 @@ export const lookThen = async (tend: Tend, looked: Looked): Promise<Outcome> => 
   if (fixer === null) return SETTLED
   const garden = tend.caller.garden
   const outcomes: Outcome[] = []
-  for (const held of looked.tended) outcomes.push(await movedTended(tend, held, LOOKING))
+  const reads: Reads = new Map()
+  for (const held of looked.tended) outcomes.push(await movedTended(tend, held, LOOKING, reads))
   const tended = new Set(looked.tended.map((one) => one.link))
-  for (const one of await followsIn(tend, garden)) if (!tended.has(one.pull.link) && (await untended(tend, one.pull))) outcomes.push(await movedUntended(tend, one.pull, LOOKING))
-  outcomes.push(await scribed(tend, garden))
+  for (const one of await followsIn(tend, garden)) if (!tended.has(one.pull.link) && (await untended(tend, one.pull))) outcomes.push(await movedUntended(tend, one.pull, LOOKING, reads))
+  outcomes.push(await toRead(tend, garden, async (held) => reads.get(held.link) ?? read(tend, held, reads)))
   return outcomes.find((one) => one.kind !== "settled") ?? SETTLED
 }
 
