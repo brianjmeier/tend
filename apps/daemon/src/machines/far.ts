@@ -2,6 +2,7 @@ import { decodeWith, DIALING_MACHINE, isRecord, placeWordsOf, PROCEDURES, type D
 import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import { farLink, type Answer, type Link, type LinkCredential, type ListedAt, type Served } from "../link/index"
+import { unservedWords } from "./forwarded"
 import type { Report } from "../scope/task"
 import { ASKED, doorOf, type Caller, type Handler, type Made } from "../serve/index"
 import type { Claim } from "../state/index"
@@ -62,8 +63,6 @@ export type ListedHere = {
 
 export const unreadWords = (here: MachineId, from: MachineId): string =>
   `${placeWordsOf(here)} had not yet read what ${placeWordsOf(from)} changed before this was sent, so nothing was done: send it again`
-
-export const unservedWords = (procedure: string): string => `this machine serves no ${procedure} over its link`
 
 export const startingWords = (procedure: string): string => `${procedure} did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet`
 

@@ -2636,6 +2636,19 @@ describe("a start given the folder it works in", () => {
     await b.stop()
   })
 
+  test("a bare repository folder on this machine is taken like one with a .git, and a worktree is checked out of it", async () => {
+    const BARE = "/Users/you/shed.git"
+    const setup = worktreeSetup()
+    setup.repo.serve(BARE as Remote)
+    const fake = fakeWorld(FAKE_START)
+    await fake.world.files.createDirAll(`${BARE}/objects`)
+    await fake.world.files.writeAtomic(`${BARE}/HEAD`, new TextEncoder().encode("ref: refs/heads/main"))
+    const b = await bench(fake, setup)
+    const tendy = startedTendy(await startIn(b, { kind: "repository", repository: BARE }))
+    expect([b.program.launches()[0]!.cwd, b.writer.doc().part(gardenPart(tendy))]).toEqual([`${TREES}/${tendy}`, { repository: BARE }] as never)
+    await b.stop()
+  })
+
   test("a Tendy may start one in a folder too, and a restore brings it back to the same folder", async () => {
     const fake = fakeWorld(FAKE_START)
     const b = await bench(fake, worktreeSetup())
