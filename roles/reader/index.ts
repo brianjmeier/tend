@@ -4,7 +4,7 @@ import { SKILLS } from "./skills"
 
 export default defineRole({
   id: "reader",
-  tools: ["pr.unread", "pr.judge", "board.note", "board.description", "board.erase", "board.kit", "board.export"],
+  tools: ["pr.unread", "pr.judge", "board.sources", "board.note", "board.description", "board.erase", "board.kit", "board.export"],
   listens: [],
   skills: SKILLS,
   settings: [],

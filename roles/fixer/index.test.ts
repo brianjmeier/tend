@@ -83,6 +83,7 @@ const PICKS = [
   "pr.merge",
   "pr.close",
   "pr.requestReview",
+  "board.sources",
   "board.note",
   "board.description",
   "board.erase",
