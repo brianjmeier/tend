@@ -5,7 +5,9 @@
 checks as part of delivery. A maintainer can also start a manual rehearsal
 without signing or publishing. Only a new stable version tag starts delivery. The maintainer’s push is the approval.
 No separate GitHub App or second approver is needed for a tagged release.
-The workflow never creates a source tag. Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
+Upgrade and release never creates a source tag. [Cut a release](../.github/workflows/cut-release.yml)
+pushes it with the maintainer's token once the same tree has passed a rehearsal.
+Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
 
 The [tag request](../.github/workflows/request-release.yml) has no token
 permissions, checkout, signing environment or artifacts. Its successful
@@ -181,7 +183,12 @@ before moving to signed builds.
    fixture and leaves the first public build (2001) above the development
    rehearsals (1077 and 1078). Keep a single signing identity for each
    platform and verify that the code exceeds all prior distributed builds.
-5. Restrict `upgrade-macos-arm64`, `upgrade-linux-x64` and
+5. Add the repository secret `RELEASE_TOKEN` for [Cut a release](../.github/workflows/cut-release.yml):
+   a fine-grained personal access token for this repository only, owned by
+   the maintainer the tag ruleset lets create `v*` tags, with Contents,
+   Pull requests and Actions read and write. Its pushes start workflows,
+   which the job token's pushes do not. Without it the cut fails at once.
+6. Restrict `upgrade-macos-arm64`, `upgrade-linux-x64` and
    `upgrade-linux-arm64` to main. These environments require no secrets.
    Each signed upgrade uses a new hosted runner of the target architecture.
    It checks the archive signature, checksum, prior trust root and release
@@ -208,15 +215,61 @@ a signed Debian or RPM repository.
 
 ## Cut a release
 
-Choose the reviewed current tip of main whose three [version pins](../apps/channel/src/pins.ts)
-agree. A maintainer creates and pushes the matching stable source tag.
-Keep main at that commit until delivery completes.
-For example, for a reviewed commit pinned at 0.0.2, the commands would be
+[Cut a release](../.github/workflows/cut-release.yml) runs once a day and can
+be run by hand. When main has commits since the latest published release, it
+
+1. takes the patch after the highest `v*` tag, so a spent tag is never reused,
+2. pins that version on `codex/public/release-X.Y.Z` from main's exact commit
+   and records what its Tendies read (`released.json`), in one commit,
+3. rehearses [Upgrade and release](../.github/workflows/update.yml) on that branch,
+   rerunning only the iPhone and iPad in-place upgrades, at most twice,
+4. opens a pull request, waits for its checks and rebase-merges the tested commit,
+   provided main has not moved,
+5. checks main holds the tested tree, pushes `vX.Y.Z` and watches the trusted
+   release, again rerunning only the flaky phone upgrades at most twice.
+
+Each step that fails stops the cut and names the failing jobs and run in the
+job summary. Until the tag is pushed nothing is released and nothing is spent.
+Do not land on main while a cut runs: delivery requires main to stay at the
+tagged commit.
+
+When the cut stops, its summary says why:
+
+| Summary | What to do |
+| --- | --- |
+| Nothing new since vX.Y.Z | Nothing. |
+| The release branch was already tried on this main | Read the earlier failed run. Once fixed on main, the next daily run cuts again. To retry the same main, run Cut a release by hand with `retry`, which deletes the branch first. |
+| The rehearsal or the pull request's checks failed | The branch and any pull request stay for inspection. Fix on main, or rerun by hand with `retry`. |
+| Main moved during the cut | Nothing. The next run cuts again from the new main and replaces the old branch. |
+| Main does not hold the tested tree | Nothing was tagged. Check what landed on main, then run again. |
+| Main already pins X.Y.Z without its tag | An earlier cut landed but did not tag. Tag main by hand as below. |
+| The trusted release run failed | The tag is spent. Inspect any draft or TestFlight build. The next cut takes the next patch. |
+
+### Tagging by hand
+
+Use this only when the cut cannot. Choose the reviewed current tip of main
+whose three [version pins](../apps/channel/src/pins.ts) agree. A maintainer
+creates and pushes the matching stable source tag. Keep main at that commit
+until delivery completes. For example, for a reviewed commit pinned at 0.0.2,
+the commands would be
 
 ```sh
 git tag -a v0.0.2 <reviewed-commit> -m 'Tend 0.0.2'
 git push origin refs/tags/v0.0.2
 ```
+
+Land the pins with a record of what the release's Tendies read. A Tendy with
+no record of what it read when it started, because it started before Tend
+kept one or its record was lost, is told what changed since this file. Run
+
+```sh
+bun run guidance released 0.0.2 > apps/daemon/src/launched-with/released.json
+```
+
+after setting the pins. A test refuses a file newer than the pinned version.
+The cut does both in its release commit.
+
+### Delivery
 
 After the checks, CD notarizes the Mac app in signed Apple mode.
 Both modes sign each desktop archive
@@ -227,17 +280,6 @@ and waits for TestFlight processing. Both paths check the baseline and
 draft bytes again and publish the
 draft as latest. The release contains three desktop archives with detached
 signatures, `latest.json`, `SHA256SUMS`, the APK and its checksum.
-
-Once the release is published, record what its Tendies read. A Tendy with
-no record of what it read when it started, because it started before Tend
-kept one or its record was lost, is told what changed since this file. At
-the new tag, run
-
-```sh
-bun run guidance released 0.0.2 > apps/daemon/src/launched-with/released.json
-```
-
-and land that file on main. A test refuses a file newer than the pinned version.
 
 A failure blocks subsequent steps. A late failure may leave a draft or
 an already uploaded TestFlight build. Inspect those before retrying.

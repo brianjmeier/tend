@@ -1,0 +1,105 @@
+name: Cut a release
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      retry:
+        description: Delete the release branch already tried on this main and cut again
+        type: boolean
+        required: true
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: tend-cut-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
+  RELEASE_AUTHOR: Brian Meier <129860790+brianjmeier@users.noreply.github.com>
+
+jobs:
+  bump:
+    name: Pin the next version and start its rehearsal
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      state: ${{ steps.bump.outputs.state }}
+      version: ${{ steps.bump.outputs.version }}
+      branch: ${{ steps.bump.outputs.branch }}
+      main: ${{ steps.bump.outputs.main }}
+      head: ${{ steps.bump.outputs.head }}
+      run: ${{ steps.bump.outputs.run }}
+    steps:
+      - name: Require the RELEASE_TOKEN secret
+        env:
+          TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [[ -z "$TOKEN" ]]; then
+            message="Add the repository secret RELEASE_TOKEN: a fine-grained personal access token for this repository, acting as the maintainer who may create v* tags, with Contents, Pull requests and Actions read and write."
+            echo "::error::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, token: '${{ secrets.RELEASE_TOKEN }}' }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: bump
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          RETRY: ${{ github.event_name == 'workflow_dispatch' && inputs.retry }}
+        run: bun tooling/release/cut.ts bump
+
+  land:
+    name: Gate the rehearsal, land and tag
+    needs: [bump]
+    if: needs.bump.outputs.state == 'gating'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    outputs:
+      state: ${{ steps.land.outputs.state }}
+      version: ${{ steps.land.outputs.version }}
+      sha: ${{ steps.land.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, token: '${{ secrets.RELEASE_TOKEN }}' }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: land
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          VERSION: ${{ needs.bump.outputs.version }}
+          BRANCH: ${{ needs.bump.outputs.branch }}
+          MAIN: ${{ needs.bump.outputs.main }}
+          HEAD_SHA: ${{ needs.bump.outputs.head }}
+          RUN: ${{ needs.bump.outputs.run }}
+        run: bun tooling/release/cut.ts land
+
+  watch:
+    name: Watch the trusted release
+    needs: [land]
+    if: needs.land.outputs.state == 'tagged'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          VERSION: ${{ needs.land.outputs.version }}
+          SHA: ${{ needs.land.outputs.sha }}
+        run: bun tooling/release/cut.ts watch
