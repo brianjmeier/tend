@@ -1,6 +1,6 @@
 import { shownKey } from "tend"
 
-import { sameLogin, tends, type Association, type PrFacts, type Review, type Thread } from "../github/facts"
+import { isTend, sameLogin, tends, type Association, type PrFacts, type Review, type Thread } from "../github/facts"
 import { approvedByPerson, byAuthor, byPerson, latestOpinions, mention } from "./hands"
 import type { FindingVerdict, Judged, Wait } from "./record"
 import type { Rulings } from "./rulings"
@@ -135,8 +135,8 @@ const readNothing = (debt: Debt, judged: Judged | null): readonly Finding[] =>
 
 const findingOf = (debt: Debt): Finding => ({ id: debt.id, to: debt.to, why: debt.why })
 
-const nothingWhy = (facts: PrFacts, followUps: readonly Debt[], unread: readonly Finding[]): string => {
-  if (followUps.length > 0) return `it is approved, so the ${followUps.length} things people left on it are follow-ups`
+const nothingWhy = (facts: PrFacts, left: readonly Debt[], unread: readonly Finding[]): string => {
+  if (left.length > 0) return followedUp(facts) ? `it is approved, so the ${left.length} things people left on it are follow-ups` : `it is approved and someone else wrote it, so the ${left.length} things people left on it are for its author`
   if (facts.draft) return "it is a draft, which owes only a conflict with its base, and it has none"
   if (unread.length > 0) return `its ${unread.length} comments and threads wait to be read before they are owed`
   return "the Tendy that tends it owes nothing; what it waits on is in waits"
@@ -149,22 +149,27 @@ type Sorted = { readonly owed: Owed; readonly unread: readonly Finding[]; readon
 
 const unsettled = (facts: PrFacts): readonly string[] => (facts.mergeable === "UNKNOWN" ? [`conflict:${facts.baseHead}`] : [])
 
+const approvedOnce = (facts: PrFacts, rulings: Rulings): boolean => rulings.followUpsOnceApproved && approvedByPerson(facts).length > 0
+
+const followedUp = (facts: PrFacts): boolean => isTend(facts, facts.author)
+
 const sorted = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly Lapsed[]): Sorted => {
   if (facts.state !== "open") {
-    const followUps = facts.state === "merged" && rulings.followUpsOnceApproved && approvedByPerson(facts).length > 0 ? leftAtAnyHead(facts) : []
+    const followUps = facts.state === "merged" && approvedOnce(facts, rulings) && followedUp(facts) ? leftAtAnyHead(facts) : []
     return { owed: { kind: "nothing", why: endedWhy(facts.state, followUps), followUps }, unread: [], readAsNothing: [], standing: [] }
   }
   const owing = always(facts)
   const asked = facts.draft ? [] : feedback(facts)
-  const approved = rulings.followUpsOnceApproved && approvedByPerson(facts).length > 0
+  const approved = approvedOnce(facts, rulings)
   const reading = rulings.readFirst && !approved
   const owedAsked = reading ? asked.flatMap((debt) => judgedDebt(debt, verdictOn(verdicts, facts, debt.id), lapsed)) : asked
   const unread = reading ? asked.filter((debt) => verdictOn(verdicts, facts, debt.id) === null && !lapsed.some((one) => one.finding === debt.id)).map(findingOf) : []
   const readAsNothing = reading ? asked.flatMap((debt) => readNothing(debt, verdictOn(verdicts, facts, debt.id))) : []
   const debts = facts.draft ? owing.filter((debt) => debt.owes === "rebase") : [...owing, ...(approved ? [] : owedAsked)]
-  const followUps = approved && !facts.draft ? leftAtAnyHead(facts) : []
+  const left = approved && !facts.draft ? leftAtAnyHead(facts) : []
+  const followUps = followedUp(facts) ? left : []
   const standing = [...[...owing, ...feedback(facts)].map((debt) => debt.id), ...unsettled(facts)].filter((id) => !debts.some((debt) => debt.id === id))
-  return { owed: debts.length === 0 ? { kind: "nothing", why: nothingWhy(facts, followUps, unread), followUps } : { kind: "owed", debts, followUps }, unread, readAsNothing, standing }
+  return { owed: debts.length === 0 ? { kind: "nothing", why: nothingWhy(facts, left, unread), followUps } : { kind: "owed", debts, followUps }, unread, readAsNothing, standing }
 }
 
 export const findings = sorted
