@@ -1,7 +1,7 @@
 import { actsFor } from "../../../../packages/tend/src/ports"
 import { describe, expect, test } from "bun:test"
 
-import { AskId, BuildId, GARDENER, NOT_DESCRIBED, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type At, type GateAnswer, type Raising, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
+import { AskId, BuildId, GARDENER, NOT_DESCRIBED, NO_NOTE_FACTS, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type At, type GateAnswer, type Raising, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
@@ -285,7 +285,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   state: { kind: "idle" },
   helping: null,
   turns: 0,
-  result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing",
+  result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null,
 })
 
 type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
@@ -417,6 +417,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       mailed.push(`${handWords(from)} assigned ${to}: ${body}`)
       return done("mailed", to)
     },
+    settled: async (_from, to) => done("settled", to),
     fyi: async (_from, to) => done("fyi", to),
     unfyi: async (_by, _to, id) => done("unfyied", id),
     told: async (tendy) => ({ kind: "told", told: { brief: `the brief of ${tendy}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z", how: { kind: "typed" } }], pressed: [] } }),
@@ -460,6 +461,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     place: async () => refused("unreachable", "no card is placed in this test"),
     exportBoard: async () => refused("unreachable", "no board renderer in this test"),
     described: () => NOT_DESCRIBED,
+    noteFacts: () => NO_NOTE_FACTS,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     sources: () => [],
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),

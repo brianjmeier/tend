@@ -442,7 +442,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   }
   const saidOf = (tendy: Tendy): string => [standingOf(tendy.standing, now), tendy.line].find(isWords) ?? ""
   const unrevivedOf = (tendy: Tendy): string | null => callsOf(data, tendy).flatMap((call) => (call.kind === "unrevived" ? [stateCallWords(tendy, call)] : []))[0] ?? null
-  const lineOf = (tendy: Tendy): string => [askedOf(tendy), unrevivedOf(tendy) ?? "", tendy.state.kind === "held" || tendy.state.kind === "waits" ? faceOf(tendy.state, false).word : "", saidOf(tendy)].find(isWords) ?? ""
+  const lineOf = (tendy: Tendy): string => [askedOf(tendy), unrevivedOf(tendy) ?? "", tendy.state.kind === "held" || tendy.state.kind === "waits" || tendy.state.kind === "missed" ? faceOf(tendy.state, false).word : "", saidOf(tendy)].find(isWords) ?? ""
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
     moveRefusal({ tendy, parent: under.id, here: tendy.machine, seatOf: () => ({ name: under.name, machine: under.machine, helping: under.helping, ended: false }), live: data.tendies }) === null
   const maySit = (tendy: Tendy, under: Tendy): boolean => under.id !== homeId && (under.id === tendy.parent || mayHold(tendy, under))
@@ -599,7 +599,7 @@ const capital = (words: string): string => words.charAt(0).toUpperCase() + words
 
 export const stateWordsOf = (data: Data, tendy: Tendy, now: number): { readonly word: string; readonly age: readonly string[] } => {
   const face = faceIn(data, tendy)
-  return { word: capital(face.word), age: face.dot === "stall" ? [] : [ageOf(tendy.activeAt, now)] }
+  return { word: capital(face.word), age: tendy.state.kind === "stalled" && face.dot === "stall" ? [] : [ageOf(tendy.activeAt, now)] }
 }
 
 export const listWaits = (list: ListView): number => list.items.filter((item) => item.tone === "waits").length
@@ -698,7 +698,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const refusedHere = new Set(called.flatMap(({ tendy, call }) => (call.kind === "refused" && ownIds.has(tendy.id) ? [call.call.id] : [])))
   const asks: AsksView = {
     asks: called.flatMap(({ tendy, call }) => (call.kind === "ask" ? [askViewOf(data, tendy, call.ask, now)] : [])),
-    troubles: called.flatMap(({ tendy, call }) => (call.kind === "unrevived" || call.kind === "chooses" ? [{ who: shownNameOf(data, tendy), words: stateCallWords(tendy, call) }] : [])),
+    troubles: called.flatMap(({ tendy, call }) => (call.kind === "unrevived" || call.kind === "chooses" || call.kind === "stalled" ? [{ who: shownNameOf(data, tendy), words: stateCallWords(tendy, call) }] : [])),
     waiting: data.waiting.filter((call) => (call.refused === null ? inGarden(call) : refusedHere.has(call.id))).map(lineOfCall),
   }
   const { header, running, holds } = gardenFactsOf(subject, data, now)

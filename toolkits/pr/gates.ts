@@ -61,20 +61,22 @@ const uncountedDismissal = (facts: PrFacts, review: Review): string => {
 
 const UNREAD_CHANGES = "GitHub still says changes are requested, though no change request Tend can read explains it: it stands until the reviewer who asked approves on GitHub or a person dismisses that review"
 
-const outvotedNote = (facts: PrFacts, standing: readonly Review[], reviewBot: string | null): readonly string[] => {
-  const outvoted = outvotedChangeRequests(facts, reviewBot).filter((review) => review.state === "CHANGES_REQUESTED" && standing.includes(review))
+const outvotedNote = (facts: PrFacts, standing: readonly Review[], rulings: Rulings): readonly string[] => {
+  const outvoted = outvotedChangeRequests(facts, rulings).filter((review) => review.state === "CHANGES_REQUESTED" && standing.includes(review))
   if (outvoted.length === 0) return []
   const asked = [...new Set(outvoted.map((review) => mention(review.by)))]
-  return [`${together(asked)} asked on an older head, and ${outvotedWords(facts, reviewBot)}: pr's watch may dismiss ${asked.length === 1 ? "that change request" : "those change requests"} and land the pull request by itself while nothing else holds it`]
+  const them = asked.length === 1 ? "that change request" : "those change requests"
+  const then = rulings.dismissalListsFindings ? `, listing each reviewer's findings with the commits pushed since, ask ${together(asked)} to review again, and land the pull request once nothing else holds it` : " and land the pull request by itself while nothing else holds it"
+  return [`${together(asked)} asked on an older head, and ${outvotedWords(facts, rulings)}: pr's watch may dismiss ${them}${then}`]
 }
 
-const changesAnswered = (facts: PrFacts, standing: readonly Review[], reviewBot: string | null): Gate => {
+const changesAnswered = (facts: PrFacts, standing: readonly Review[], rulings: Rulings): Gate => {
   if (standing.length === 0 && facts.decision === "CHANGES_REQUESTED") return gate("changesAnswered", false, UNREAD_CHANGES)
   if (standing.length === 0) return gate("changesAnswered", true, "no change request stands")
   const open = [...new Set(standing.filter((review) => review.state === "CHANGES_REQUESTED").map((review) => mention(review.by)))]
   const dismissed = [...new Set(standing.filter((review) => review.state === "DISMISSED").map((review) => uncountedDismissal(facts, review)))]
   const asked = open.length === 0 ? [] : [`${open.join(", ")} requested changes: it stands until they approve or a person dismisses it`]
-  return gate("changesAnswered", false, [...asked, ...dismissed, ...outvotedNote(facts, standing, reviewBot)].join("; "))
+  return gate("changesAnswered", false, [...asked, ...dismissed, ...outvotedNote(facts, standing, rulings)].join("; "))
 }
 
 const ciGreen = (facts: PrFacts): Gate => {
@@ -108,7 +110,7 @@ const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
 export const gates = (facts: PrFacts, rulings: Rulings): GateReport => {
   const asked = askedOfPeople(facts)
   const standing = standingChangeRequests(facts)
-  const all = [readWhole(facts), approved(facts, rulings, asked), changesAnswered(facts, standing, rulings.reviewBot), ciGreen(facts), noConflict(facts), ready(facts), unstacked(facts, rulings), notAdr(facts, rulings)]
+  const all = [readWhole(facts), approved(facts, rulings, asked), changesAnswered(facts, standing, rulings), ciGreen(facts), noConflict(facts), ready(facts), unstacked(facts, rulings), notAdr(facts, rulings)]
   const changes = standing.flatMap((review) => (review.by === null ? [] : [review.by.login])).filter((login, at, logins) => logins.findIndex((other) => sameLogin(other, login)) === at)
   return { lands: all.every((one) => one.passes), gates: all, reviewers: { changes, waiting: asked } }
 }

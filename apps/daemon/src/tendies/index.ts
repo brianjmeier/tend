@@ -8,6 +8,7 @@ import {
   closest,
   DIALING_MACHINE,
   placeWordsOf,
+  type NoteFacts,
   type Reading,
   boardShownOf,
   type BoardShown,
@@ -131,7 +132,7 @@ import { gardenPart, HOME_PART } from "../settings/index"
 import type { FirstHome } from "../settings/first-home"
 import { inFlight, serially, singleFlight } from "../scope/serial"
 import { readsIn, readsKey, readsPart } from "./reads"
-import { finishingIn, finishingKey, finishingPart, firstRound, owingOf, type Finishing } from "./finishing"
+import { excuses, finishedOf, finishingIn, owedWords, finishingKey, finishingPart, firstRound, roundAhead, type Finishing } from "./finishing"
 
 import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
 
@@ -170,6 +171,7 @@ export type TendiesOptions = {
   readonly holding: Pick<Holding, "starting" | "holds">
   readonly owes: (role: RoleId, under: RosterEntry | null) => boolean
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
+  readonly notes: (garden: TendyId) => NoteFacts
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
   readonly names: (garden: TendyId) => RouteNames
   readonly fenced: () => string | null
@@ -245,6 +247,7 @@ export type Tendies = {
   resume(tendy: TendyId, by: Hand): Promise<Answer>
   carryOn(tendy: TendyId, by: Hand): Promise<Answer>
   state(tendy: TendyId): WorkState
+  executing(tendy: TendyId): boolean
   roster(): Roster
   placedOf(tendy: TendyId): Placement
   lines(): readonly TendyLine[]
@@ -318,6 +321,8 @@ type Held = { readonly token: string; readonly program: ProgramName; readonly se
 export const CONTINUE_WORDS = "Continue the interrupted work."
 
 const AT_WORK: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou"]
+
+const IDLE: WorkState = { kind: "idle" }
 
 const PACED: WorkState = { kind: "waits", forStep: A_FREE_TURN }
 
@@ -763,9 +768,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const isLive = (read: Live | Refused): read is Live => read.kind === "live"
 
   const partAtStart = (placed: Live, start: TendyStart, by: Hand): readonly (readonly [PartKey, Json])[] => {
-    if (start.tells === "starter" && by.kind === "tendy") return [finishingPart(placed.id, firstRound(by.tendy))]
+    if (start.tells === "starter" && by.kind === "tendy") return [finishingPart(placed.id, firstRound(by.tendy, roundAhead(finishingIn(writer.doc(), by.tendy)), { kind: "start", by }))]
     const parent = placed.parent === null ? null : live(placed.parent)
-    return options.owes(placed.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null) ? [finishingPart(placed.id, firstRound(null))] : []
+    return options.owes(placed.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null) ? [finishingPart(placed.id, firstRound(null, null, { kind: "start", by }))] : []
   }
 
   const startingHeld = (entry: Live): Worn => {
@@ -872,11 +877,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return turnOwed(tendy) ? OWED : now
   }
 
-  const unfinished = (tendy: TendyId): boolean => {
-    const now = state(tendy).kind
-    return now !== "idle" && now !== "stoppedByDaemon"
-  }
-
   let starters: { readonly doc: Doc; readonly of: ReadonlyMap<TendyId, readonly TendyId[]> } | null = null
 
   const startedBy = (tendy: TendyId): readonly TendyId[] => {
@@ -884,7 +884,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (starters?.doc !== doc) {
       const of = new Map<TendyId, TendyId[]>()
       for (const one of alive()) {
-        const part = finishingIn(doc, one.id)
+        const part = finishingIn(writer.doc(), one.id)
         if (part !== "none" && part.starter !== null) of.set(part.starter, [...(of.get(part.starter) ?? []), one.id])
       }
       starters = { doc, of }
@@ -892,20 +892,35 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return starters.of.get(tendy) ?? []
   }
 
-  const waitsOn = (tendy: TendyId): WorkState | null => {
-    if (conversations.of(tendy)?.background() === "running") return { kind: "waits", forStep: BACKGROUND_WORK }
+  const waitsOnStarted = (tendy: TendyId): WorkState | null => {
+    const kept = finishingIn(writer.doc(), tendy)
     const started = startedBy(tendy).flatMap((id) => {
       const one = find(id)
-      return one !== null && one.kind === "live" && unfinished(id) ? [one.name] : []
+      return one !== null && one.kind === "live" && excuses(finishingIn(writer.doc(), id), state(id), tendy, kept) ? [one.name] : []
     })
     return started.length === 0 ? null : { kind: "waits", forStep: andJoined(started) }
   }
 
-  const state = (tendy: TendyId): WorkState => {
+  const ownWork = (tendy: TendyId): WorkState | null => {
     const now = turnState(tendy)
     if (now.kind !== "idle") return now
-    return conversations.of(tendy)?.pace().kind === "waits" ? PACED : (waitsOn(tendy) ?? now)
+    const open = conversations.of(tendy)
+    if (open?.pace().kind === "waits") return PACED
+    return open?.background() === "running" ? { kind: "waits", forStep: BACKGROUND_WORK } : null
   }
+
+  const executing = (tendy: TendyId): boolean => ownWork(tendy) !== null
+
+  const missedOf = (tendy: TendyId): WorkState | null => {
+    const kept = finishingIn(writer.doc(), tendy)
+    const stall = finishedOf(kept).stall
+    if (kept === "none" || stall === null) return null
+    const starter = stall.of === null && kept.starter !== null ? find(kept.starter) : null
+    const owedTo = starter?.kind === "live" ? starter.name : null
+    return { kind: "missed", owes: owedWords(kept, stall), owedTo, failure: stall.failure, at: stall.at }
+  }
+
+  const state = (tendy: TendyId): WorkState => ownWork(tendy) ?? waitsOnStarted(tendy) ?? missedOf(tendy) ?? IDLE
 
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), turns: entry.turns, result: markOf(entry.result) })
 
@@ -2639,7 +2654,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
-  const rosterEntryWith = (entry: Live, doc: Doc, currentState: WorkState, names: (garden: TendyId) => RouteNames): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: currentState, helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry))), snooze: snoozeOf(entry), owing: owingOf(finishingIn(doc, entry.id)) })
+  const rosterEntryWith = (entry: Live, doc: Doc, currentState: WorkState, names: (garden: TendyId) => RouteNames): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: currentState, helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry))), snooze: snoozeOf(entry), ...finishedOf(finishingIn(doc, entry.id)) })
 
   const rosterEntryOf =
     (names: (garden: TendyId) => RouteNames) =>
@@ -2702,10 +2717,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
+  const activeOf = (state: WorkState, entry: Live): string => {
+    if (state.kind === "waitingOnYou") return state.since
+    if (state.kind === "missed") return state.at
+    return conversations.edge(entry.id)?.at ?? entry.startedAt
+  }
+
   const tendyOf = (knownBy: KnownByOf, names: (garden: TendyId) => RouteNames, code: Registry, doc: Doc, catalogue: ReturnType<typeof loadedCatalogue>) => (entry: Live): Tendy => {
     const currentState = state(entry.id)
     const shown = { id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: currentState }
-    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: currentState.kind === "waitingOnYou" ? currentState.since : (conversations.edge(entry.id)?.at ?? entry.startedAt), ...boardShown(entry, code, doc, catalogue), holds: options.holds(rosterEntryWith(entry, doc, currentState, names)), knownBy: knownBy(entry.id) }
+    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: activeOf(currentState, entry), ...boardShown(entry, code, doc, catalogue), holds: options.holds(rosterEntryWith(entry, doc, currentState, names)), knownBy: knownBy(entry.id), notes: options.notes(entry.id) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {
@@ -2971,6 +2992,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     resume,
     carryOn,
     state,
+    executing,
     roster: rosterNow,
     placedOf: (tendy) => {
       const kept = find(tendy)

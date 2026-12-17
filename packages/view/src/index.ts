@@ -1,6 +1,8 @@
 import type { Drawn as GraphDrawn } from "../../kit/src/parts/graph/graph"
 import {
   A_FREE_TURN,
+  NEEDS_YOU,
+  workWords,
   roleNameOf,
   type ArchivedLine,
   type RowAsks,
@@ -54,8 +56,8 @@ import {
   type View,
   type WaitingCall,
   type WorkState,
-  placeWordsOf,
   type SourceBinding,
+  type NoteFacts,
   type Erased,
   type CardPlace,
 } from "../../protocol/src/index"
@@ -76,6 +78,7 @@ export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly holds: TendyHolds | null
   readonly readings: readonly Reading[] | null
   readonly knownBy: readonly string[]
+  readonly notes: NoteFacts
 }
 
 export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker; readonly at: At | null }
@@ -142,18 +145,9 @@ export type Pose = "quiet" | "attentive" | "working" | "presenting"
 
 export type Face = { readonly state: FaceState; readonly dot: Dot; readonly pose: Pose; readonly word: string }
 
-const MINUTE_MS = 60_000
-
-const span = (ms: number): string => {
-  const minutes = Math.floor(ms / MINUTE_MS)
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`
-}
-
-export const WAITING_FOR_AN_AGENT = "waiting for an agent"
-
 const quiet = (word: string): Face => ({ state: "idle", dot: "none", pose: "quiet", word })
 
-const NEEDS: Face = { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
+const NEEDS: Face = { state: "needs", dot: "you", pose: "attentive", word: NEEDS_YOU }
 
 export const IDLE: Face = quiet("idle")
 
@@ -165,27 +159,26 @@ export const faceOf = (state: WorkState, calls: boolean): Face => {
   if (calls) return NEEDS
   switch (state.kind) {
     case "working":
-      return { state: "working", dot: "none", pose: "working", word: "working" }
+      return { state: "working", dot: "none", pose: "working", word: workWords(state) }
     case "stalled":
-      return { state: "idle", dot: "stall", pose: "quiet", word: `silent ${span(state.silentFor)}` }
+    case "missed":
+      return { state: "idle", dot: "stall", pose: "quiet", word: workWords(state) }
     case "waits":
-      return state.forStep === A_FREE_TURN ? WAITS_FOR_A_FREE_TURN : quiet(`waits for ${state.forStep}`)
+      return state.forStep === A_FREE_TURN ? WAITS_FOR_A_FREE_TURN : quiet(workWords(state))
     case "idle":
     case "waitingOnYou":
     case "chooses":
       return IDLE
     case "held":
-      return quiet(WAITING_FOR_AN_AGENT)
     case "stoppedByDaemon":
-      return quiet(state.revival.kind === "refused" ? "not revived after a restart" : "interrupted by a restart")
     case "moving":
-      return quiet(`moving to ${placeWordsOf(state.to)}`)
+      return quiet(workWords(state))
   }
 }
 
 export type Activity = "working" | "stuck" | "resting"
 
-const STUCK: ReadonlySet<WorkState["kind"]> = new Set(["stalled", "held", "stoppedByDaemon"])
+const STUCK: ReadonlySet<WorkState["kind"]> = new Set(["stalled", "missed", "held", "stoppedByDaemon"])
 
 export const activityOf = (data: Pick<Data, "tendies">, id: TendyId): Activity => {
   const own = data.tendies.find((tendy) => tendy.id === id)

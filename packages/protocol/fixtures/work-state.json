@@ -8,6 +8,20 @@
     "silentFor": 1080000
   },
   {
+    "kind": "missed",
+    "owes": "garden.leaveResult",
+    "owedTo": "Juniper",
+    "failure": "it went idle again with no result after its reminder",
+    "at": "2026-12-17T09:00:00.000Z"
+  },
+  {
+    "kind": "missed",
+    "owes": "review.post",
+    "owedTo": null,
+    "failure": "its reminder could not be delivered: the mail was refused",
+    "at": "2026-12-17T09:00:00.000Z"
+  },
+  {
     "kind": "waitingOnYou",
     "ask": "ask-7",
     "since": "2026-10-28T10:02:00Z"

@@ -42,6 +42,15 @@ const openingOf = (reply: Reply, seed: number): string => {
   return `${OPENING}: that one is ${askedOf(reply.login)} call, so I've asked.`
 }
 
+const FIXED_OPENING = new RegExp(`^${OPENING}: fixed in ([0-9a-f]{7}), (?:${CATCHES.join("|")})\\.`)
+
+export const fixOf = (replied: string): string | null => {
+  const opening = FIXED_OPENING.exec(replied)
+  if (opening === null) return null
+  const words = replied.slice(opening[0].length).replace(/\s+/g, " ").trim()
+  return words === "" ? `fixed in ${opening[1]}` : `fixed in ${opening[1]}: ${words}`
+}
+
 const TAUGHT: readonly string[] = [`${OPENING}:`, `${HERE}`, `${OPENING} here,`]
 
 export const ownWords = (words: string): string => {

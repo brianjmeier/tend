@@ -1,5 +1,6 @@
 import { askedFor, drawnBy, knownOf as knownAskOf, raisingOf as drawnRaising, writtenAnswer, type AsksHere, type KnownAsk } from "../drawn-asks"
 import {
+  atRest,
   AUTOMATIONS_OPTIONS,
   type TendyStart,
   type Tells,
@@ -26,6 +27,7 @@ import {
   type Refusal,
   type Seat,
   CORE_SOURCES,
+  takesIn,
   GARDENER,
   NOT_DESCRIBED,
   kindRefusal,
@@ -109,6 +111,16 @@ import {
   isRecord,
   type WordsFound,
   type WordDetail,
+  askObserved,
+  factWords,
+  noteFactsOf,
+  resolvedNoteFacts,
+  type NoteFact,
+  type NoteFacts,
+  type NoteObserved,
+  type AskStanding,
+  type AuthoredWords,
+  writtenAgainst,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
 import { branchRef, FROM_UNKNOWN, parseBranch, parseCommitId, parseMachineId, stampOf, TIP, type Branch, type BuiltFrom, type CommitId, type MachineId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
@@ -176,13 +188,14 @@ import { ANSWER_UNDER_WAY, raisingOf, type CodeRaising, type Trouble } from "../
 import { sameOffered, type Offered, type OfferedCall } from "../offer"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { describedBy, keptText, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
+import { describedBy, keptText, NO_FACTS, pressFoundIn, type Describer, type Describing, type TendyKept } from "../describe"
 import { pageBodyRefusal } from "../../../protocol/src/page-check"
 import { drawnStaysWords, eraser, nothingDrawnWords } from "../erase"
 import { placer } from "../place"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
+import { memoryStore } from "./store"
 
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody; readonly made: Maker }
@@ -324,44 +337,9 @@ export const withBoards = (toolkits: readonly Toolkit[]): readonly Toolkit[] => 
 
 const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })
 
-const CLOSED: Written = { kind: "closed" }
-
 const BROKE: Answer = refused("unreachable", "the fake garden broke this once, as it was told to")
 
-const memStore = (broken: () => boolean): Store => {
-  const values = new Map<string, Json>()
-  const written: Written = { kind: "written" }
-  return {
-    get: async (key) => values.get(key) ?? null,
-    put: async (key, value) => {
-      if (broken()) return CLOSED
-      values.set(key, value)
-      return written
-    },
-    remove: async (key) => {
-      if (broken()) return CLOSED
-      values.delete(key)
-      return written
-    },
-    keys: async () => [...values.keys()].sort(),
-    update: async (key, change) => {
-      if (broken()) return CLOSED
-      const next = change(values.get(key) ?? null)
-      if (next === null) values.delete(key)
-      else values.set(key, next)
-      return written
-    },
-    transact: async (change) => {
-      if (broken()) return CLOSED
-      const writes = change({ get: (key) => values.get(key) ?? null, keys: () => [...values.keys()].sort() })
-      for (const [key, next] of writes) {
-        if (next === null) values.delete(key)
-        else values.set(key, next)
-      }
-      return written
-    },
-  }
-}
+const memStore = (broken: () => boolean): Store => memoryStore({}, broken)
 
 const emptyRecord = (): Kept => ({
   asks: [],
@@ -418,7 +396,7 @@ const AUTOMATIONS = SettingId.spelled("automations")
 
 export const KEEPS_NO_DESCRIPTION = "this fake garden carries no kit to check a description with, so it keeps none: the daemon checks and keeps a garden's description"
 
-const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), pressesIn: () => [], tendiesIn: () => [], prepareNote: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), drawnAsksIn: () => ({ kind: "drawn", asks: [] }), askedIn: () => [], boundIn: (statements) => statements, valueChars: 0, kit: 0 }
+const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), factsIn: () => NO_FACTS, noteHolding: () => null, pressesIn: () => [], tendiesIn: () => [], prepareNote: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), drawnAsksIn: () => ({ kind: "drawn", asks: [] }), askedIn: () => [], boundIn: (statements) => statements, valueChars: 0, kit: 0 }
 
 export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, NO_KIT)
 
@@ -426,7 +404,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const fake = fakeWorld(FAKE_START)
   const daemonBuilt: { from: BuiltFrom } = { from: FROM_UNKNOWN }
   const starts = startsByTheTool(async (tend, input) => startFrom(tend, input))
-  const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(HOST, links), async (on) => heldAnswer(heldOn(on))))
+  const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async (tend) => machinesHeld(linkedEntries(tend.machine, links, HOST), async (on) => heldAnswer(heldOn(on))))
   const orders = derivedToolkit("tendies.order", "Garden", "anyRole", async (tend, input) => orderNow(tend, input))
   const toolkits = unique("toolkit", withBoards([orders, ...moveToolkits(() => agreed)].reduce(derivedIn, derivedIn(derivedIn(planted.toolkits, starts), machinesRead)))) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
@@ -451,7 +429,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       ]),
     ])
   let settings = declaredSettings()
-  const roster = fakeRoster([{ id: HOME, name: "Yarrow", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing" }])
+  const roster = fakeRoster([{ id: HOME, name: "Yarrow", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null }])
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
@@ -468,6 +446,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const automated = new Map<TendyId, Automations>()
   const automationsIn = (garden: TendyId): Json | null => automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? null
   const openAsks = new Map<AskId, Hand>()
+  const askEnds = new Map<AskId, AskStanding>()
+  const authored = new Map<TendyId, AuthoredWords>()
   const blockingOn = (tendy: TendyId) => {
     const mine = kept.asks.filter((raised) => raised.from === tendy && openAsks.has(raised.id) && raised.wait.kind === "blocks")
     return mine.find((raised) => raised.askedBy === "program") ?? mine[0] ?? null
@@ -475,7 +455,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const waitingIn = (seen: Roster): Roster => ({
     entries: seen.entries.map((entry) => {
       const open = blockingOn(entry.id)
-      const waits = open !== null && (entry.state.kind === "idle" || open.askedBy === "program")
+      const waits = open !== null && (atRest(entry.state) || open.askedBy === "program")
       return waits ? { ...entry, state: { kind: "waitingOnYou", ask: open.id, since: open.raisedAt } } : entry
     }),
   })
@@ -655,12 +635,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const toolkitOpening = (garden: TendyId, toolkit: ToolkitId, machine: MachineId): Opening => opening(toolkitCaller(garden), { kind: "toolkit", toolkit }, toolkitStore(toolkit, machine), toolkit, machine)
   const startable = (): readonly Startable[] => [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0).sort((a, b) => (a.id < b.id ? -1 : 1)).map(startableOf)
 
-  const owesAt = (role: RoleId, under: RosterEntry | null): RosterEntry["owing"] => (resultsHeld(code, held.starting(role, under)).length > 0 ? "open" : "nothing")
+  const owesAt = (role: RoleId, under: RosterEntry | null): Pick<RosterEntry, "owing" | "generation"> => (resultsHeld(code, held.starting(role, under)).length > 0 ? { owing: "open", generation: 1 } : { owing: "nothing", generation: 0 })
 
   const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null, name: string | null, machine: string | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
-    roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: (machine ?? HOST) as MachineId, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: owesAt(role, getTendy(roster.roster(), parent)) })
+    roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: (machine ?? HOST) as MachineId, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, ...owesAt(role, getTendy(roster.roster(), parent)), stall: null })
     since.set(`tendy:${tendy}`, ticks())
     return tendy
   }
@@ -947,6 +927,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const raiser = openAsks.get(ask)
     if (raiser !== undefined && sameHand(raiser, tend.caller.who)) {
       openAsks.delete(ask)
+      askEnds.set(ask, "withdrawn")
       return done("withdrawn", ask)
     }
     if (raiser !== undefined) return refused("denied", `${ask} is its raiser's to withdraw`)
@@ -1122,14 +1103,19 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const describeOn = async (tendy: TendyId, asked: Describing): Promise<Answer> => {
     const tendies = { standingOf, kept: () => roster.roster().entries }
+    const takes = (name: string) => takesIn(toolSources(), name)
     const wouldWrite = (describing: Describing): Answer | null => {
-      const would = describedBy(describer, keptText(gardenShows(tendy)), describing, tendies)
+      const would = describedBy(describer, keptText(gardenShows(tendy)), describing, tendies, takes)
       return would.described === null ? would.answer : null
     }
     const read = await askedFor(tendy, asked, describer, keptText(gardenShows(tendy)), asksHere, wouldWrite)
     if (read.kind === "refused") return read.answer
-    const written = describedBy(describer, keptText(gardenShows(tendy)), read.describing, tendies)
-    if (written.described !== null) descriptions.set(tendy, written.described)
+    const written = describedBy(describer, keptText(gardenShows(tendy)), read.describing, tendies, takes)
+    if (written.described !== null) {
+      const declared = describer.factsIn(keptText(written.described))
+      authored.set(tendy, writtenAgainst(authored.get(tendy) ?? {}, declared.facts, declared.cited, read.describing.kind === "note" ? read.describing.name : null, noteObserver(tendy)))
+      descriptions.set(tendy, written.described)
+    }
     return writtenAnswer(written.answer, read.raised)
   }
 
@@ -1203,6 +1189,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const fetches = fetchesOf(fake.world.clock, fetchOnly)
 
   let proxied = NOTHING_PROXIED
+  const obligations = new Map<string, string>()
   const host: Host = {
     call: async (tend, within, call, input) => {
       const admission = admit({ caller: tend.caller, within, call, input }, roster.roster(), held)
@@ -1219,8 +1206,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     proxied: (_tend, toolkit, tool, input) => proxied(toolkit, tool, input),
     onMachine: async (tend, within, machine, call, input) => {
       if (brokeOnce("onMachine")) return BROKE
-      const tool = toolAt(call)
-      if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, noToolWords(call))
+      const linked = links.get(machine)
+      const lacks = linked?.kind === "answers" ? (linked.lacks ?? []) : []
+      const tool = lacks.includes(call) ? null : toolAt(call)
+      if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls().filter((one) => !lacks.includes(one))) }, noToolWords(call))
       const over = overOf(tend.caller, tend.madeBy)
       const refusal = over.length === 0 ? null : await refusedOver(over, tend.caller, tend.madeBy, call, tool, input, tend.machine)
       if (refusal !== null) return refusal
@@ -1299,6 +1288,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const another = raiser !== undefined && raiser.kind === "tendy" && who.kind !== "tend" && !sameHand(raiser, who)
       if (!another) return withdrawNow(tend, ask)
       openAsks.delete(ask)
+      askEnds.set(ask, "closed")
       kept.closes.push({ ask, why, answeredElsewhere })
       return done("closed", ask)
     },
@@ -1316,10 +1306,22 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.mails.push({ by: tend.caller.who, to, body })
       return done("mailed", to)
     },
-    assign: async (tend, to, words) => {
+    assign: async (tend, toolkit, to, words, about) => {
+      const held = about === null ? null : `${to} ${toolkit} ${about.key}`
+      if (held !== null && about !== null && obligations.get(held) === about.generation) return done("held", { to, key: about.key, generation: about.generation })
+      if (held !== null && about !== null && about.quiet === true) {
+        if (getTendy(roster.roster(), to) === null) return refused("invalid", `no Tendy ${to} is on the roster`)
+        obligations.set(held, about.generation)
+        return done("assigned", { to, key: about.key, generation: about.generation })
+      }
       const mailed = await host.mail(tend, null, to, words)
-      if (mailed.kind === "done") roster.put({ ...entryOf(to), owing: "open" })
+      if (mailed.kind === "done" && held !== null && about !== null) obligations.set(held, about.generation)
+      if (mailed.kind === "done" && about === null) roster.put({ ...entryOf(to), owing: "open", generation: entryOf(to).generation + 1 })
       return mailed
+    },
+    settled: async (_tend, toolkit, to, key) => {
+      obligations.delete(`${to} ${toolkit} ${key}`)
+      return done("settled", { to, key })
     },
     fyi: async (tend, _toolkit, to, body) => {
       if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING)
@@ -1367,6 +1369,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     describe: describeOn,
     exportBoard: async () => refused("unreachable", "The test garden has no board renderer."),
     described: (tendy) => gardenShows(tendy),
+    noteFacts: (tendy) => noteFactsOn(tendy),
     erase: (tendy, card) => erasedBy(tendy, card, { kind: "tendy", tendy }),
     place: placedOn,
     propose: async (_tend, by, edit) => {
@@ -1566,7 +1569,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (wrong !== null) return refused("invalid", wrong)
     const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, from: by, about: one.about, body: one.body, at: at(), replies: [], resolved: null }))
     kept.threads.push(...minted)
-    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), by, nameOf) })
+    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), by, nameOf, (thread) => (thread.about.kind === "part" ? noteSeen(letter.to, thread.about.name) : [])) })
     const answer = done("sent", minted.length)
     sends.set(sent, answer)
     return answer
@@ -1616,6 +1619,27 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const entry = entryOf(tendy)
     const template = templateOf(code, startedFrom(code, entry.role, startsOf(entry, startsOver(tendy))))
     return template === null ? NOT_DESCRIBED : { kind: "described", text: template, kit: describer.kit }
+  }
+
+  const askStanding = (ask: AskId): AskStanding => (openAsks.has(ask) ? "open" : (askEnds.get(ask) ?? "answered"))
+
+  const noteObserver =
+    (tendy: TendyId) =>
+    (fact: NoteFact): NoteObserved => {
+      const source = fact.source
+      if (source.kind === "source") return { kind: "unavailable", why: "the test garden reads no sources for notes" }
+      const asked = kept.asks.find((one) => one.id === source.ask)
+      return askObserved(asked === undefined ? null : { from: asked.from, state: askStanding(asked.id) }, source.ask, tendy)
+    }
+
+  const noteFactsOn = (tendy: TendyId): NoteFacts => {
+    const declared = describer.factsIn(keptText(gardenShows(tendy)))
+    return resolvedNoteFacts(declared.facts, declared.cited, authored.get(tendy) ?? {}, noteObserver(tendy))
+  }
+
+  const noteSeen = (tendy: TendyId, name: string): readonly string[] => {
+    const note = describer.noteHolding(keptText(gardenShows(tendy)), name)
+    return note === null ? [] : factWords(noteFactsOf(noteFactsOn(tendy), note))
   }
 
   const pressDescribed = async ({ tendy, ...pressing }: GardenPress): Promise<Answer> => {

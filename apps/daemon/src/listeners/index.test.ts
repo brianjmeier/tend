@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { BuildId, GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Automations, type Hand, type Json, type RoleInfo, type SourceBinding } from "../../../../packages/protocol/src/index"
+import { BuildId, GARDENER, NOT_DESCRIBED, NO_NOTE_FACTS, RoleId, TendyId, ToolkitId, type Automations, type Hand, type Json, type RoleInfo, type SourceBinding } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
@@ -34,7 +34,7 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const STEP = 100
 
-const named = (id: TendyId, name: string, role: string, parent: TendyId | null, machine: MachineId): RosterEntry => ({ id, name, role: RoleId.spelled(role), parent, machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing"})
+const named = (id: TendyId, name: string, role: string, parent: TendyId | null, machine: MachineId): RosterEntry => ({ id, name, role: RoleId.spelled(role), parent, machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null})
 
 const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => named(id, id, role, parent, localMachine())
 
@@ -230,6 +230,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     items: () => [],
     mail: async (_from, to) => done("mailed", to),
     assign: async (_from, to) => done("mailed", to),
+    settled: async (_from, to) => done("settled", to),
     fyi: async (_from, to) => done("fyi", to),
     unfyi: async (_by, _to, id) => done("unfyied", id),
     told: async () => ({ kind: "told", told: { brief: null, said: [], pressed: [] } }),
@@ -249,6 +250,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     place: async () => refused("unreachable", "no card is placed in this test"),
     exportBoard: async () => refused("unreachable", "no board renderer in this test"),
     described: () => NOT_DESCRIBED,
+    noteFacts: () => NO_NOTE_FACTS,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     sources: () => [],
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),

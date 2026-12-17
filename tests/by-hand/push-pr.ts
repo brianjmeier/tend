@@ -147,6 +147,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Hos
     close: absent("close"),
     mail: absent("mail"),
     assign: absent("assign"),
+    settled: absent("settled"),
     fyi: absent("fyi"),
     unfyi: absent("unfyi"),
     draw: absent("draw"),
@@ -157,6 +158,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Hos
     place: absent("place"),
     exportBoard: absent("exportBoard"),
     described: absent("described"),
+    noteFacts: absent("noteFacts"),
     reply: absent("reply"),
     resolve: absent("resolve"),
     threads: absent("threads"),
@@ -227,7 +229,7 @@ const check = async (given: Given): Promise<number> => {
   }
   const owner = TendyId.spelled(`push-pr-check-${process.pid}`)
   const at = `${tmp}/worktrees/${owner}`
-  const entry: RosterEntry = { id: owner, name: "push pr check", role: RoleId.spelled("push-pr-check"), parent: null, machine: localMachine(), worktree: at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing"}
+  const entry: RosterEntry = { id: owner, name: "push pr check", role: RoleId.spelled("push-pr-check"), parent: null, machine: localMachine(), worktree: at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null}
   const acts = worktreeActs({ get: (id) => (id === owner ? entry : null) }, repo)
   const host = hostFor(entry, acts)
   const opening = (toolkit: Opening["toolkit"], store: Store): Opening => ({ host, caller: tendyCaller(entry), madeBy: { kind: "caller" }, machine: entry.machine, build: BuildId.spelled("by-hand.1"), builtFrom: FROM_UNKNOWN, world, folders: `${tmp}/toolkits`, store, toolkit })

@@ -128,7 +128,7 @@ describe("garden.about", () => {
     const g = planted()
     const far = "t-far-head" as TendyId
     const here = "t-near-reader" as TendyId
-    g.roster.put({ id: here, name: "Sorrel", role: "builder" as RoleId, parent: far, machine: g.roster.roster().entries[0]!.machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing" })
+    g.roster.put({ id: here, name: "Sorrel", role: "builder" as RoleId, parent: far, machine: g.roster.roster().entries[0]!.machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null })
     const lines = aboutOf(await g.tendOf(here).call("garden.about", { word: "you" })).split("\n")
     expect([lines[1], lines[1]!.includes(far)]).toEqual(["You stand in the garden of a Tendy on another machine. Above you, nearest first: a Tendy on another machine.", false])
   })
@@ -388,11 +388,26 @@ describe("garden.peers", () => {
     const answer = await builder.call("garden.peers", {})
     expect(answer).toEqual(
       done("peers", [
-        { id: tendyOf(builder), name: "sprout 1", role: "builder", parent: g.home, state: { kind: "idle" }, result: null },
-        { id: other, name: "sprout 2", role: "bare", parent: g.home, state: { kind: "idle" }, result: null },
-        { id: "t-below", name: "below", role: "bare", parent: tendyOf(builder), state: { kind: "idle" }, result: null },
+        { id: tendyOf(builder), name: "sprout 1", role: "builder", parent: g.home, state: { kind: "idle" }, status: "idle", result: null },
+        { id: other, name: "sprout 2", role: "bare", parent: g.home, state: { kind: "idle" }, status: "idle", result: null },
+        { id: "t-below", name: "below", role: "bare", parent: tendyOf(builder), state: { kind: "idle" }, status: "idle", result: null },
       ]),
     )
+  })
+
+  test("each peer's status is its state in words: a wait, a stall and a question, and reading them writes, arms and wakes nothing", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const home = g.roster.roster().entries[0]!
+    g.roster.put({ ...home, id: "t-waits" as TendyId, name: "Fern", role: "bare" as RoleId, parent: tendyOf(builder), state: { kind: "waits", forStep: "Sorrel" } })
+    g.roster.put({ ...home, id: "t-missed" as TendyId, name: "Sorrel", role: "bare" as RoleId, parent: tendyOf(builder), state: { kind: "missed", owes: "garden.leaveResult", owedTo: "sprout 1", failure: "it went idle again with no result after its reminder", at: "2026-12-14T09:00:00.000Z" as never } })
+    g.roster.put({ ...home, id: "t-asks" as TendyId, name: "Reed", role: "bare" as RoleId, parent: tendyOf(builder), state: { kind: "waitingOnYou", ask: "ask-1" as never, since: "2026-12-14T09:00:00.000Z" as never } })
+    const before = [JSON.stringify(g.record()), g.clock.pending()]
+    const answer = await builder.call("garden.peers", {})
+    await builder.call("garden.peers", {})
+    expect([JSON.stringify(g.record()), g.clock.pending()]).toEqual(before)
+    const listed = answer.kind === "done" ? (answer.done.peers as readonly { readonly id: string; readonly status: string }[]) : []
+    expect(["t-waits", "t-missed", "t-asks"].map((id) => listed.find((one) => one.id === id)?.status)).toEqual(["waits for Sorrel", "Stalled · owes garden.leaveResult to sprout 1 · it went idle again with no result after its reminder", "needs you"])
   })
 
   test("a garden sleeping in the Backyard is listed with the garden it grew in as its parent, never the Backyard", async () => {

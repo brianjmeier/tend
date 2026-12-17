@@ -8,7 +8,7 @@ const EDGE_END = { type: "object", properties: PR } as const
 
 export const trainTools = {
   train: defineTool({
-    says: "This garden's train: the pull requests on it, who added each and whether it waits for the person to merge it, and its edges, each with its kind, its steps and who drew it.",
+    says: "This garden's train: the pull requests on it, who added each and whether it waits for the person to merge it, and its edges, each with its kind, its steps and who drew it. When what pr keeps for a pull request on it does not read, unread says which, since no arrow into it can be shown.",
     input: {},
     onlyReads: true,
     call: async (tend) => answered(await trainRead(tend)),
@@ -30,7 +30,7 @@ export const trainTools = {
     call: async (tend, input) => answered(await trainEdge(tend, refOf(input.from), refOf(input.to), input.kind, input.steps)),
   }),
   trainUnedge: defineTool({
-    says: "Remove an edge from this garden's train. An after edge's wait goes with it unless another reason holds it: a pr.block, a wait kept from before Tend recorded why, or the same arrow on another train; then stillWaits says who holds it. Only the person, the one that drew it, or the Tendy that started that one removes it.",
+    says: "Remove an edge from this garden's train. An after edge's wait goes with it unless another reason holds it: a pr.block or a wait kept from before Tend recorded why; then stillWaits says who holds it. Only the person, the one that drew it, or the Tendy that started that one removes it.",
     input: { from: EDGE_END, to: EDGE_END },
     onlyReads: false,
     call: async (tend, input) => answered(await trainUnedge(tend, refOf(input.from), refOf(input.to))),

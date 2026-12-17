@@ -1,4 +1,5 @@
 import {
+  type AskHeld,
   TEND_HAND,
   ABOUT_ANSWER,
   ABOUT_NOTHING,
@@ -184,6 +185,7 @@ export type Asks = {
   answered(): readonly AnsweredAsk[]
   belongsTo(ask: AskId): TendyId | null
   kept(ask: AskId): AskKept | null
+  standing(ask: string): AskHeld | null
   waiting(tendy: TendyId): Waiting | null
   keysOf(tendy: TendyId): readonly PartKey[]
   took(tendy: TendyId): void
@@ -1079,6 +1081,10 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       kept: (id) => {
         const part = parts.get(id)
         return part === undefined ? null : askKeptOf(part.ask, part.state.kind === "open")
+      },
+      standing: (id) => {
+        const part = parts.get(id as AskId)
+        return part === undefined ? null : { from: part.ask.from, state: part.state.kind }
       },
       waiting: (tendy) => waiting.get(tendy) ?? null,
       keysOf: (tendy) => [...parts.values()].filter((part) => part.ask.from === tendy).map((part) => keyOf(part.ask.id)),

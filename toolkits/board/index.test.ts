@@ -16,6 +16,7 @@ import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards
 import builder from "../../roles/builder/index"
 import gardener from "../../roles/gardener/index"
 import databases from "../databases/index"
+import messages from "../messages/index"
 import board, { componentText, DATA_EXAMPLES, DATABASES, DRAWN_BY_A_TENDY, SAFETY_ON, SETTINGS_EXAMPLE } from "./index"
 import { VISUAL_KIT_RECIPES } from "./visual-kit"
 
@@ -33,6 +34,23 @@ const refusedListed = defineToolkit({
   tools: {},
   listens: [],
   words: {}, publishes: { refused: { shape: "list", every: 60_000, params: [], read: async () => ({ from: "Safety", items: [] }) } },
+  base: false,
+  supervises: null,
+  skills: [],
+  components: {},
+  results: [],
+  ended: async () => {},
+})
+
+const shopListed = defineToolkit({
+  id: "shop",
+  name: "Shop",
+  needs: "Needs nothing beside it.",
+  settings: [],
+  secrets: [],
+  tools: {},
+  listens: [],
+  words: {}, publishes: { change: { shape: "list", every: 60_000, params: ["change"], read: async () => ({ from: "Shop", items: [] }) } },
   base: false,
   supervises: null,
   skills: [],
@@ -816,7 +834,7 @@ describe("board.note", () => {
   })
 
   const noting = () => {
-    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed], roles: [roleOn("noter", ["board.note", "board.erase"], "board.garden")] }, KIT_DESCRIBER)
+    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed, shopListed], roles: [roleOn("noter", ["board.note", "board.erase"], "board.garden")] }, KIT_DESCRIBER)
     const noter = g.wear("noter")
     const tendy = tendyOf(noter.caller.who)
     const text = (): string => {
@@ -893,6 +911,37 @@ describe("board.note", () => {
     const before = text()
     const digit = await noter.call("board.note", { ...PLAN, name: "482-reads" })
     expect([kindOf(digit), digit.kind === "refused" && digit.refusal.why, text()]).toEqual(["invalid", 'the name "482-reads" is not a note\'s name: name a note with small letters and digits, its words joined by - and the first begun with a letter, as plan or pr-482-reads', before] as never)
+  })
+
+  test("refuses a note whose Fact takes an id another note's Fact has, or whose Cited names no Fact, and the board keeps what it showed", async () => {
+    const { noter, text } = noting()
+    const first = await noter.call("board.note", { ...PLAN, statements: 'Fact("release", "Release", "shop.change", "change=41", "state")' })
+    const before = text()
+    const twice = await noter.call("board.note", { ...PLAN, name: "other", statements: 'Fact("release", "Again", "shop.change", "change=42", "state")' })
+    const stray = await noter.call("board.note", { ...PLAN, name: "other", statements: 'Cited("summary", ["shipped"], "Shipped.")' })
+    expect([first.kind, kindOf(twice), kindOf(stray), text()]).toEqual(["done", "invalid", "invalid", before] as never)
+    expect(twice.kind === "refused" && twice.refusal.why).toContain('two Facts have the id "release"')
+    expect(stray.kind === "refused" && stray.refusal.why).toContain('Cited "summary" names the Fact "shipped"')
+  })
+
+  test("refuses a Fact naming a source no toolkit publishes, pointing to board.sources, as board.add refuses a region's, and the board keeps what it showed", async () => {
+    const { noter, text } = noting()
+    const before = text()
+    const unknown = await noter.call("board.note", { ...PLAN, statements: 'Fact("gone", "Gone", "old.thing", "", "state")' })
+    expect([kindOf(unknown), text()]).toEqual(["invalid", before])
+    expect(whyOf(unknown)).toContain('the Fact "gone" reads old.thing, which no toolkit in use publishes: board.sources lists the sources a Fact can read, with what each takes')
+  })
+
+  test("in the test garden, a Fact on an Ask says withdrawn once it is withdrawn, and words cited against it are marked as written while it waited", async () => {
+    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed, messages], roles: [roleOn("noter", ["board.note", "board.description", "messages.ask", "messages.withdraw"], "board.garden")] }, KIT_DESCRIBER)
+    const noter = g.wear("noter")
+    const asked = await noter.call("messages.ask", { key: "start", holdsUp: "the tickets", answerWithinMinutes: 45, argument: { kind: "none" }, context: "deciding whether the tickets start", questions: [{ question: "Start them?", options: [{ label: "Start", consequence: "they start", lean: true }, { label: "Wait", consequence: "nothing starts", lean: false }] }], wait: { kind: "assumption", assumption: "they start" } })
+    const ask = asked.kind === "queued" && asked.condition.on.kind === "asks" ? asked.condition.on.asks[0]! : "none"
+    await noter.call("board.note", { ...PLAN, statements: `root = Stack("stack", [decision, summary])\ndecision = Fact("decision", "Decision", "garden.ask", "ask=${ask}", "state")\nsummary = Cited("summary", ["decision"], "Waiting for your decision.")` })
+    await noter.call("messages.withdraw", { ask, why: "settled elsewhere" })
+    const described = await noter.call("board.description", {})
+    const live = described.kind === "done" ? ((described.done as { readonly live?: readonly string[] }).live ?? []) : []
+    expect(live).toEqual(["plan/decision, Decision: withdrawn, kept current by Tend", "plan/summary may be stale: Decision was unanswered when written, now withdrawn"])
   })
 
   const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", "", ""], ["page", "Event page", "", "", "", ""]], [["rule", "page", "used by"]])'

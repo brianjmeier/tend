@@ -1,4 +1,4 @@
-import { list, nullable, struct, text, union, whole, words, type WorkState } from "tend"
+import { atRest, list, nullable, struct, text, union, whole, words, type WorkState } from "tend"
 
 import { commentsOf, VERDICTS, type Finding, type Typed, type Verdict } from "./findings"
 import { notJudgedWithin, READER_ENDED, READER_IDLE, READER_REFUSED, READER_STOPPED } from "./words"
@@ -65,7 +65,7 @@ const failedWhy = (reader: Reader): string | null => {
   if (reader.kind === "gone") return READER_ENDED
   if (reader.state.kind === "held") return READER_REFUSED
   if (reader.state.kind === "stoppedByDaemon") return READER_STOPPED
-  return reader.state.kind === "idle" && reader.turns > 0 ? READER_IDLE : null
+  return atRest(reader.state) && reader.turns > 0 ? READER_IDLE : null
 }
 
 // Whatever fails, the draft is held for the person: it is never posted unchecked, and a failed check never becomes an approval.

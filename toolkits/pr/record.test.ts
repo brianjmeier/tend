@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Json, Store } from "tend"
+import { memoryStore } from "tend/testing"
 
 import { change, decodeRecord, EMPTY, keyOf, readRecord } from "./record"
 
@@ -8,36 +9,8 @@ const ONE = { owner: "Acme", repo: "Kettle", number: 7 }
 const KEY = "pr:acme/kettle#7"
 
 const storeHolding = (kept: Json | null): { readonly store: Store; readonly now: () => Json | null } => {
-  const values = new Map<string, Json>(kept === null ? [] : [[KEY, kept]])
-  const written = { kind: "written" } as const
-  return {
-    now: () => values.get(KEY) ?? null,
-    store: {
-      get: async (key) => values.get(key) ?? null,
-      put: async (key, value) => {
-        values.set(key, value)
-        return written
-      },
-      remove: async (key) => {
-        values.delete(key)
-        return written
-      },
-      keys: async () => [...values.keys()],
-      transact: async (change) => {
-        for (const [key, next] of change({ get: (key) => values.get(key) ?? null, keys: () => [...values.keys()] })) {
-          if (next === null) values.delete(key)
-          else values.set(key, next)
-        }
-        return written
-      },
-      update: async (key, move) => {
-        const next = move(values.get(key) ?? null)
-        if (next === null) values.delete(key)
-        else values.set(key, next)
-        return written
-      },
-    },
-  }
+  const store = memoryStore(kept === null ? {} : { [KEY]: kept }, () => false)
+  return { store, now: () => store.values.get(KEY) ?? null }
 }
 
 describe("the record pr keeps per pull request", () => {
@@ -179,7 +152,7 @@ describe("a wait kept before Tend recorded why it stands", () => {
     return read.kind === "kept" ? (read.record.blocked?.blocks.map((set) => set.reasons) as unknown as Json) : read.why
   }
 
-  test("a 0.0.7 wait reads as one earlier reason by its author, and one of this version's branch reads as the reasons it named", () => {
+  test("a 0.0.7 wait reads as one earlier reason by its author, and one of the branch before reads as the reasons it named, a train's with no steps", () => {
     const sets: readonly Json[] = [
       { block, by: "tendy:t-1", at: 10 },
       { block: { kind: "pr", pr: 2 }, by: "tendy:t-1", at: 11, reason: "set" },
@@ -189,10 +162,10 @@ describe("a wait kept before Tend recorded why it stands", () => {
     expect(reasonsOf(blockedWith(sets))).toEqual([
       [{ kind: "earlier", by: "tendy:t-1", at: 10 }],
       [{ kind: "hand", by: "tendy:t-1", at: 11 }],
-      [{ kind: "train", by: "tendy:t-2", at: 12 }],
+      [{ kind: "train", by: "tendy:t-2", at: 12, steps: [] }],
       [
         { kind: "hand", by: "person", at: 13 },
-        { kind: "train", by: "person", at: 13 },
+        { kind: "train", by: "person", at: 13, steps: [] },
       ],
     ])
   })

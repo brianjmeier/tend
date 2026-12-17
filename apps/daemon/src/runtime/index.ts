@@ -1,4 +1,4 @@
-import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, readingAt, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, readingAt, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type NoteFacts, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
@@ -30,12 +30,13 @@ import {
   type Over,
   type RosterEntry,
   type ArchivedEntry,
+  type Obligated,
   type TendyLookup,
   type Telling,
   tendyAbove,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, noToolWords, notItsOwnWords, ONLY_A_TENDY_LISTENS, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, hear, nobodyRuled, noToolWords, notItsOwnWords, ONLY_A_TENDY_LISTENS, openTend, refusedBy, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, notPinnedWords, notReadWords, pinnedByWords, type ReadingHere, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Assignment, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, stampOf, TIP, type BuiltFrom, type MachineId, type ReadingAt, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -64,7 +65,10 @@ import { partKey, partKeyIn, storeOver } from "./stores"
 import type { Fate } from "../worktrees/index"
 import { serially } from "../scope/serial"
 import { openRecentCalls } from "./calls"
+import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
+
+export type Assigned = Obligated & { readonly generation: Assignment["generation"]; readonly quiet: boolean }
 
 export type RuntimeOptions = {
   readonly world: World
@@ -109,7 +113,8 @@ export type RuntimeOptions = {
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly items: (garden: TendyId, id: SettingId) => readonly ListItem[]
   readonly mail: (from: Hand, to: TendyId, body: string, code: OwnCode | null) => Promise<Answer>
-  readonly assign: (from: Hand, to: TendyId, words: string) => Promise<Answer>
+  readonly assign: (from: Hand, to: TendyId, words: string, about: Assigned | null) => Promise<Answer>
+  readonly settled: (from: Hand, to: TendyId, obligation: Obligated) => Promise<Answer>
   readonly fyi: (from: Hand, to: TendyId, body: string, code: OwnCode | null) => Promise<Answer>
   readonly unfyi: (by: Hand, to: TendyId, fyi: SayId) => Promise<Answer>
   readonly told: (tendy: TendyId) => Promise<Telling>
@@ -131,6 +136,7 @@ export type RuntimeOptions = {
   readonly place: (tendy: TendyId, place: CardPlace) => Promise<Answer>
   readonly exportBoard: Host["exportBoard"]
   readonly described: (tendy: TendyId) => Described
+  readonly noteFacts: (tendy: TendyId) => NoteFacts
   readonly board: (tendy: TendyId) => BoardRead
   readonly sources: () => readonly PublishedSource[]
   readonly code: () => Promise<CodeHere>
@@ -235,7 +241,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, fate, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, assign, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks, troubleOpen } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, fate, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, assign, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks, settled, troubleOpen, noteFacts } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -424,7 +430,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     let answer = automations(tendy) === "on" ? doneAll({ listening: source.id, firstLook: stampOf(written + source.every) }) : doneAll({ kept: source.id, looks: AUTOMATIONS_OFF })
     await writer.commit((doc) => {
       const own = writtenBy(doc, tendy)
-      if (own.length < LISTENERS_AT_MOST || own.some((one) => one.id === source.id)) return new Map<PartKey, Json | null>([[writtenPart(tendy, source.id), { every: source.every, when: source.when, then: source.then }], [lookPart(tendy, source.id), written]])
+      if (own.length < LISTENERS_AT_MOST || own.some((one) => one.id === source.id)) return new Map<PartKey, Json | null>([[writtenPart(tendy, source.id), { every: source.every, when: source.when, then: source.then, sdk: SDK_INTERFACE }], [lookPart(tendy, source.id), written]])
       answer = refused("invalid", `a Tendy holds at most ${LISTENERS_AT_MOST} listeners, and you hold ${own.length}: remove one with unlisten before you add ${source.id}`)
       return new Map()
     })
@@ -527,7 +533,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, toolkit, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(tend.caller.who, to, body, ownCodeOf(tend, toolkit, to)))),
-    assign: async (tend, to, words) => unheard(tend.caller, to) ?? assign(tend.caller.who, to, words),
+    assign: async (tend, toolkit, to, words, about) => unheard(tend.caller, to) ?? assign(tend.caller.who, to, words, about === null ? null : { toolkit, key: about.key, generation: about.generation, quiet: about.quiet === true }),
+    settled: (tend, toolkit, to, key) => settled(tend.caller.who, to, { toolkit, key }),
     fyi: async (tend, toolkit, to, body) => unheard(tend.caller, to) ?? fyi(tend.caller.who, to, body, ownCodeOf(tend, toolkit, to)),
     unfyi: async (tend, to, id) => {
       const parsed = SayId.parse(id)
@@ -551,6 +558,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     erase: (tendy, card) => erase(tendy, card, { kind: "tendy", tendy }),
     place,
     described,
+    noteFacts,
     comment: (by, letter) => comments.deliver(by, letter, `tool-${world.ids.mint()}`),
     reply: comments.reply,
     resolve: comments.resolve,

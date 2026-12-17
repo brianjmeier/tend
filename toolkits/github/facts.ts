@@ -137,7 +137,10 @@ export type Thread = {
   readonly replies: number
   readonly path: string | null
   readonly line: number | null
+  readonly tendSaid: string | null
 }
+
+type RawThread = Omit<Thread, "tendSaid"> & { readonly said: readonly Said[] }
 
 export const MERGE_METHODS = ["MERGE", "SQUASH", "REBASE"] as const
 
@@ -207,7 +210,9 @@ export const identityKey = (who: Author): string => `${who.bot ? "bot" : "user"}
 
 export const sameIdentity = (one: Author, other: Author): boolean => identityKey(one) === identityKey(other)
 
-export const isTend = (facts: PrFacts, who: Author): boolean => facts.tend !== null && sameIdentity(who, { login: facts.tend, bot: false })
+const signedInAs = (tend: string | null, who: Author): boolean => tend !== null && sameIdentity(who, { login: tend, bot: false })
+
+export const isTend = (facts: PrFacts, who: Author): boolean => signedInAs(facts.tend, who)
 
 export const tends = (facts: PrFacts, who: Author): boolean => facts.tend === null || isTend(facts, who)
 
@@ -402,7 +407,7 @@ export type RawPull = {
   readonly reviews: Paged<Review>
   readonly timelineItems: Paged<Dismissal | null> | null
   readonly comments: readonly Comment[]
-  readonly reviewThreads: readonly Thread[]
+  readonly reviewThreads: readonly RawThread[]
 }
 
 const comment: Decoder<Comment> = {
@@ -450,7 +455,7 @@ const threadWords = (opening: string, replies: readonly Said[], unfetched: numbe
   return { words: [...start.slice(0, THREAD_WORDS_AT_MOST - after.length), ...after].join(""), cut: true }
 }
 
-const thread: Decoder<Thread> = {
+const thread: Decoder<RawThread> = {
   decode: (value, where, refuse) => {
     const raw = shape<{ readonly id: string; readonly isResolved: boolean; readonly path: string | null; readonly line: number | null; readonly comments: { readonly totalCount: number; readonly nodes: readonly Opening[] }; readonly latest: readonly Said[] }>({
       id: text,
@@ -477,6 +482,7 @@ const thread: Decoder<Thread> = {
       replies: Math.max(0, raw.comments.totalCount - 1),
       path: raw.path,
       line: raw.line,
+      said: replies,
     }
   },
 }
@@ -741,7 +747,7 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     tend,
     whole: tend !== null && isWhole(raw.reviews) && raw.timelineItems !== null && isWhole(raw.timelineItems) && raw.reviewRequests.pageInfo?.hasNextPage !== true && !requested.includes(null),
     comments: raw.comments,
-    threads: raw.reviewThreads,
+    threads: raw.reviewThreads.map(({ said, ...one }) => ({ ...one, tendSaid: said.filter((reply) => signedInAs(tend, reply.author)).at(-1)?.body ?? null })),
   }
 }
 
@@ -765,9 +771,9 @@ const keptReview: Decoder<Review> = {
 
 const severity = words<Severity>(["P1", "P2", "P3"])
 
-const keptThreadWhole = struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, association: keptAssociation, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor, words: text, wordsCut: flag, replies: whole, path: nullable(text), line: nullable(whole) })
+const keptThreadWhole = struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, association: keptAssociation, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor, words: text, wordsCut: flag, replies: whole, path: nullable(text), line: nullable(whole), tendSaid: nullable(text) })
 
-const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "wordsCut" | "replies" | "path" | "line" | "association"> = { words: "", wordsCut: false, replies: 0, path: null, line: null, association: "OTHER" }
+const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "wordsCut" | "replies" | "path" | "line" | "association" | "tendSaid"> = { words: "", wordsCut: false, replies: 0, path: null, line: null, association: "OTHER", tendSaid: null }
 
 const COMMENT_ADDED_SINCE_FIRST: Pick<Comment, "association"> = { association: "OTHER" }
 

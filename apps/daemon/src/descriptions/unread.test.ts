@@ -35,6 +35,7 @@ const opened = async (): Promise<{ readonly describing: Descriptions; readonly w
   const describing = descriptions({
     describer: KIT_DESCRIBER,
     unread: refusedIn,
+    written: () => new Map(),
     writer: answer.writer,
     place: placeOf,
     touched: () => {},
@@ -45,6 +46,7 @@ const opened = async (): Promise<{ readonly describing: Descriptions; readonly w
     template: () => FIVE_FIELDS,
     asks: { known: () => null, draw: async () => ({ kind: "refused", answer: refused("invalid", "no asks are drawn in the unread descriptions test") }) },
     kept: () => [],
+    takes: () => null,
   })
   return { describing, writer: answer.writer, told }
 }

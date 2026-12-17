@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { TEND_HAND, ABOUT_NOTHING, toldBy, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
+import { TEND_HAND, takesIn, factWords, NO_NOTE_FACTS, type NoteFacts, ABOUT_NOTHING, toldBy, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram, type Step } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal, type Capabilities } from "../../../../../packages/programs/src/index"
@@ -29,6 +29,7 @@ import { movesKept, movesOn } from "../../tendies/moves"
 import { machinesHeld } from "../../../../../packages/tend/src/machines"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { KIT_DESCRIBER, refusedIn } from "../../../../../packages/kit/src/index"
+import { notes as noteFactsOn, withNoteSources } from "../../notes/index"
 import { descriptions } from "../../descriptions/index"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
@@ -47,7 +48,7 @@ import { comments } from "../../comments/index"
 import { draws, drawnIn, forgotten } from "../../draws/index"
 import { eraser } from "../../../../../packages/tend/src/erase"
 import { placer } from "../../../../../packages/tend/src/place"
-import { listeners } from "../../listeners/index"
+import { listeners, type Listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
 import { ANYTHING, itemsOf, LadderName, models, REST, type Ladder } from "../../models/index"
 import { loadedCatalogue, toolkitsInUse, type Registry } from "../../registry/index"
@@ -189,6 +190,7 @@ type DaemonBench = {
   tell(tendy: TendyId, words: string): Promise<Answer>
   delivered(): readonly string[]
   play(turn: readonly Step[]): void
+  noteFacts(tendy: TendyId): NoteFacts
 } & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & Pick<contract.ErasingBench, "filled" | "erase" | "place"> & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble"> & contract.MachinesBench & contract.BranchingBench & Pick<contract.PinningBench, "offer" | "standsAt">
 
 const stops: (() => Promise<void>)[] = []
@@ -253,6 +255,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const trees = worktrees(working, world.files, `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
+  let shownReadings: Pick<Listeners, "readings"> | null = null
+  const sourceTakes = (name: string): readonly string[] | null => takesIn(loadedCatalogue(registry.toolkits()).sources, name)
   const asked = (): Asks => {
     if (asking === null) throw new Error("the bench's asks open before any note is written")
     return asking
@@ -260,7 +264,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words, key) => send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: {
     known: (tendy, ask) => asked().known(tendy, ask),
     draw: (tendy, drawn, shown, title) => asked().draw(tendy, drawn, shown, title),
-  } })
+  }, takes: sourceTakes, written: (doc, tendy, after, describing) => noting.written(doc, tendy, after, describing) })
+  const noting = noteFactsOn({ describer: KIT_DESCRIBER, writer, described: (tendy) => describing.read(tendy), readings: (garden, sources) => (shownReadings === null ? [] : shownReadings.readings(garden, sources)), ask: (id) => (asking === null ? null : asking.standing(id)), takes: sourceTakes })
   const tending = await openTendies({
     world,
     machine,
@@ -292,6 +297,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     holding: held,
     owes: (role, under) => resultsHeld(registry, held.starting(role, under)).length > 0,
     readings: () => [],
+    notes: (garden) => noting.facts(garden),
     knownBy: () => () => [],
     repositoriesHeld: async () => ({ kind: "held", held: [] }),
     keptPrograms: () => [{ name: program.name, kind: program.kind, shown: shownNamesOf(fakeAdapters(() => program), [fakeEntry(program, machine)])(program.name) }],
@@ -364,7 +370,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   }
   const erasing = eraser({ describe: describing.write, boards: layouts, draws: drawing, roster: roster.roster, note: noted })
   const placing = placer({ boards: layouts, described: describing.read })
-  const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => asks.kept(ask), mail: send, touched: changes.touch, report })
+  const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => asks.kept(ask), mail: send, touched: changes.touch, report, seen: (tendy, name) => factWords(noting.about(tendy, name)) })
   const lit = (): Automations => "on"
   const litFor = (tendy: TendyId): Automations => {
     const entry = getTendy(roster.roster(), tendy)
@@ -431,6 +437,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     },
     mail: (from, to, body, code) => send(from, to, body, null, toldBy(code, "mail")),
     assign: (from, to, body) => send(from, to, body, null, ABOUT_NOTHING),
+    settled: async (_from, to, obligation) => done("settled", { to, key: obligation.key }),
     fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
     told: (tendy) => roster.told(tendy),
@@ -456,6 +463,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     erase: erasing,
     place: placing,
     described: describing.read,
+    noteFacts: (tendy) => noting.facts(tendy),
     board: (tendy) => layouts.read(tendy),
     sources: () => publishedSources(toolkitsInUse(registry, held, roster.roster().entries).flatMap((id) => registry.toolkit(id) ?? [])),
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),
@@ -476,7 +484,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     troubleOpen: (toolkit) => asks.troubleOpen(toolkit),
   })
   const looking = listeners({
-    shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry.toolkits())),
+    shows: () => withNoteSources(boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry.toolkits())), noting),
     world,
     root: roster.root,
     registry: () => registry,
@@ -493,6 +501,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     isolate: watchedIsolate(taught, w),
     automations: litFor,
   })
+  shownReadings = looking
   const refusals = refusalAsks({
     world,
     told: (call) => toolWordsIn(registry, call),
@@ -515,7 +524,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     await scopes.dispose()
     await writer.close()
   }
-  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, layouts, describing, erasing, placing, send, stop, program, agreed }
+  return { roster, home, talks, asks, calls, looking, noting, writer, held, settings, writeSetting, commenting, drawing, layouts, describing, erasing, placing, send, stop, program, agreed }
   }
   let up = await boot()
   stops.push(() => up.stop())
@@ -669,6 +678,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     answered: () => up.asks.answered(),
     journal: () => up.calls.journal(),
     delivered: () => up.program.deliveries().map((one) => `${one.mode}: ${one.text}`),
+    noteFacts: (tendy) => up.roster.data().tendies.find((one) => one.id === tendy)?.notes ?? NO_NOTE_FACTS,
     play: (turn) => up.program.play(turn),
     tell: (tendy, words) => up.roster.say({ tendy, words, id: SayId.spelled(`said-${fake.world.ids.mint()}`), goes: "now", files: [], pointed: [] }, []),
     press: (call, input) => up.calls.press(up.home, call, input, null),

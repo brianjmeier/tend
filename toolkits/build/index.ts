@@ -1,4 +1,4 @@
-import { actsFor, decodeWith, defineToolkit, done, doneAll, getTendy, json, list, nullable, parseCommitId, refused, resultRefusal, struct, text, TOOL_DEADLINE_MS, union, valueOf, whole, type Answer, type Json, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, decodeWith, defineToolkit, done, doneAll, filledSince, getTendy, json, list, nullable, parseCommitId, refused, resultRefusal, struct, text, TOOL_DEADLINE_MS, union, valueOf, whole, type Answer, type Json, type RosterEntry, type Tend, type TendyId } from "tend"
 
 type Finding = { readonly path: string; readonly line: number; readonly body: string }
 
@@ -7,6 +7,10 @@ type Work = { readonly kind: "brief"; readonly brief: string } | { readonly kind
 export type Result = { readonly kind: "handedIn"; readonly round: number; readonly branch: string; readonly head: string; readonly summary: string } | { readonly kind: "stopped"; readonly round: number; readonly why: string }
 
 type Claim = { readonly result: Result; readonly at: number }
+
+type Release = { readonly kind: "released" } | { readonly kind: "leaving"; readonly over: string | null }
+
+const RELEASED: Release = { kind: "released" }
 
 type Kept = {
   readonly key: string
@@ -20,6 +24,8 @@ type Kept = {
   readonly answered: Json
   readonly claim: Claim | null
   readonly sent: readonly Finding[]
+  readonly release: Release
+  readonly generation: number | null
 }
 
 const finding = struct<Finding>({ path: text, line: whole, body: text })
@@ -30,11 +36,13 @@ export const resultCodec = union<Result>({ handedIn: { round: whole, branch: tex
 
 const claimCodec = struct<Claim>({ result: resultCodec, at: whole })
 
+const releaseCodec = union<Release>({ released: {}, leaving: { over: nullable(text) } })
+
 type Builder = { readonly key: string; readonly result: Result | null }
 
 const builderCodec = struct<Builder>({ key: text, result: nullable(resultCodec) })
 
-const keptCodec = struct<Kept>({ key: text, role: text, brief: text, builder: nullable(text), starts: whole, round: whole, then: nullable(text), result: nullable(resultCodec), answered: json, claim: nullable(claimCodec), sent: list(finding) })
+const keptCodec = filledSince({ release: RELEASED, generation: null }, struct<Kept>({ key: text, role: text, brief: text, builder: nullable(text), starts: whole, round: whole, then: nullable(text), result: nullable(resultCodec), answered: json, claim: nullable(claimCodec), sent: list(finding), release: releaseCodec, generation: nullable(whole) }))
 
 const WORK = "work/"
 
@@ -72,6 +80,8 @@ export const BUILT_BY_A_TENDY = `only a Builder hands in or stops, in its own ca
 
 export const KEPT_NOTHING = "build could not keep the result, so nothing changed: hand it in again"
 
+export const UNKEPT_RECEIPT = "your result reached what receives it, but build could not keep that it did, so your work is not left: hand it in again"
+
 export const notYourBranchWords = (branch: string, held: string): string => `your worktree holds ${held}, not ${branch}: hand in the branch your worktree holds`
 
 export const NO_WORKTREE = "you have no worktree, so there is no branch to hand in: stop with build.stop and say why"
@@ -108,7 +118,7 @@ const UNKEPT_START = "build could not keep the work's key, so nothing started: a
 
 export const UNKEPT_BUILDER = "build started the Builder but could not keep it under the key: assign it again, and the same Builder answers"
 
-const fresh = (key: string, role: string, brief: string, then: string | null): Kept => ({ key, role, brief, builder: null, starts: 0, round: 1, then, result: null, answered: null, claim: null, sent: [] })
+const fresh = (key: string, role: string, brief: string, then: string | null): Kept => ({ key, role, brief, builder: null, starts: 0, round: 1, then, result: null, answered: null, claim: null, sent: [], release: RELEASED, generation: null })
 
 type Claimed = { readonly kind: "claimed"; readonly kept: Kept } | { readonly kind: "refused"; readonly answer: Answer }
 
@@ -125,7 +135,7 @@ const claimStart = async (tend: Tend, key: string, role: string, brief: string, 
       return raw
     }
     const starting = now.builder === null && now.starts > 0
-    const next: Kept = starting ? now : { ...now, role, brief, then, builder: null, starts: now.starts + 1, round: now.starts === 0 ? now.round : now.round + 1, result: null, answered: null, claim: null, sent: [] }
+    const next: Kept = starting ? now : { ...now, role, brief, then, builder: null, starts: now.starts + 1, round: now.starts === 0 ? now.round : now.round + 1, result: null, answered: null, claim: null, sent: [], release: RELEASED }
     claimed.kept = next
     return next as unknown as Json
   })
@@ -199,45 +209,53 @@ type Owing = RosterEntry["owing"]
 
 const newWork = (kept: Result, asked: Result, owing: Owing): boolean => owing !== "nothing" || !sameResult(kept, asked)
 
-type Judged = { readonly kind: "claim"; readonly kept: Kept; readonly result: Result } | { readonly kind: "answer"; readonly answer: Answer }
+type Done = Extract<Answer, { readonly kind: "done" }>
 
-const judged = (kept: Kept, made: (round: number) => Result, owing: Owing, now: number): Judged => {
+type Judged = { readonly kind: "claim"; readonly kept: Kept; readonly result: Result; readonly receipt: Done | null; readonly generation: number } | { readonly kind: "answer"; readonly answer: Answer }
+
+const receiptOf = (kept: Kept): Done => ({ kind: "done", done: kept.answered as Done["done"] })
+
+const judged = (kept: Kept, made: (round: number) => Result, owing: Owing, left: string | null, generation: number, now: number): Judged => {
   const last = kept.result !== null && kept.result.round === kept.round ? kept.result : null
-  const opens = last !== null && newWork(last, made(kept.round), owing)
-  if (last !== null && !opens) return { kind: "answer", answer: { kind: "done", done: kept.answered as Extract<Answer, { readonly kind: "done" }>["done"] } }
+  const assignedSince = kept.generation !== null && kept.generation !== generation
+  const unreleased = last !== null && !assignedSince && kept.release.kind === "leaving" && kept.release.over === left && sameResult(last, made(kept.round))
+  const opens = last !== null && !unreleased && newWork(last, made(kept.round), owing)
+  if (last !== null && !opens && !unreleased) return { kind: "answer", answer: receiptOf(kept) }
   const round = opens ? kept.round + 1 : kept.round
   const result = made(round)
   const held = kept.claim !== null && kept.claim.result.round === round && now - kept.claim.at < CLAIM_LOST_MS ? kept.claim : null
   if (held !== null) return { kind: "answer", answer: refused("invalid", receivingWords(round)) }
-  return { kind: "claim", kept: { ...kept, round, claim: { result, at: now } }, result }
+  return { kind: "claim", kept: { ...kept, round, claim: { result, at: now } }, result, receipt: unreleased ? receiptOf(kept) : null, generation }
 }
 
 const claimRound = async (tend: Tend, builder: TendyId, made: (round: number) => Result): Promise<Judged> => {
   const base = await ownWork(tend, builder)
-  const owing = getTendy(tend.roster(), builder)?.owing ?? "nothing"
+  const entry = getTendy(tend.roster(), builder)
+  const owing = entry?.owing ?? "nothing"
   const now = tend.world.clock.now()
   const seen: { judged: Judged } = { judged: { kind: "answer", answer: refused("unreachable", KEPT_NOTHING) } }
   const written = await tend.store.update(workKey(base.key), (raw) => {
-    seen.judged = judged(keptIn(raw) ?? base, made, owing, now)
+    seen.judged = judged(keptIn(raw) ?? base, made, owing, entry?.result?.id ?? null, entry?.generation ?? 0, now)
     return seen.judged.kind === "claim" ? (seen.judged.kept as unknown as Json) : raw
   })
   return written.kind === "written" ? seen.judged : { kind: "answer", answer: refused("unreachable", KEPT_NOTHING) }
 }
 
-const release = async (tend: Tend, kept: Kept): Promise<void> => {
+const unclaim = async (tend: Tend, kept: Kept): Promise<void> => {
   await tend.store.update(workKey(kept.key), (raw) => {
     const now = keptIn(raw)
     return now === null || now.claim === null || now.claim.at !== kept.claim?.at ? raw : ({ ...now, claim: null } as unknown as Json)
   })
 }
 
-const keep = async (tend: Tend, builder: TendyId, kept: Kept, result: Result, answered: Json): Promise<boolean> => {
-  const indexed = await tend.store.put(builderKey(builder), builderIs(kept.key, result))
-  const written = await tend.store.update(workKey(kept.key), (raw) => {
-    const now = keptIn(raw) ?? kept
-    return { ...now, round: Math.max(now.round, kept.round), result, answered, claim: null } as unknown as Json
+const keepReceipt = async (tend: Tend, builder: TendyId, kept: Kept, result: Result, answered: Json, generation: number): Promise<boolean> => {
+  const written = await tend.store.transact((now) => {
+    const was = keptIn(now.get(workKey(kept.key))) ?? kept
+    const over = getTendy(tend.roster(), builder)?.result?.id ?? null
+    const receipt: Kept = { ...was, round: Math.max(was.round, kept.round), result, answered, claim: null, release: { kind: "leaving", over }, generation }
+    return new Map([[builderKey(builder), builderIs(kept.key, result)], [workKey(kept.key), receipt as unknown as Json]])
   })
-  return indexed.kind === "written" && written.kind === "written"
+  return written.kind === "written"
 }
 
 const leave = async (tend: Tend, made: (round: number) => Result): Promise<Answer> => {
@@ -245,18 +263,18 @@ const leave = async (tend: Tend, made: (round: number) => Result): Promise<Answe
   if (builder === null) return refused("denied", BUILT_BY_A_TENDY)
   const claimed = await claimRound(tend, builder, made)
   if (claimed.kind === "answer") return claimed.answer
-  const { kept, result } = claimed
-  const answer = await received(tend, kept, result)
+  const { kept, result, receipt, generation } = claimed
+  const answer = receipt ?? (await received(tend, kept, result))
   if (answer.kind !== "done") {
-    await release(tend, kept)
+    await unclaim(tend, kept)
     return answer
   }
-  const left = await tend.leaveResult(result.kind === "handedIn" ? HANDED_IN : STOPPED, result.kind === "handedIn" ? result.summary : result.why)
-  if (left.kind === "refused") {
-    await release(tend, kept)
-    return left
+  if (!(await keepReceipt(tend, builder, kept, result, answer.done as unknown as Json, generation))) {
+    await unclaim(tend, kept)
+    return refused("unreachable", UNKEPT_RECEIPT)
   }
-  return (await keep(tend, builder, kept, result, answer.done as unknown as Json)) ? answer : refused("unreachable", KEPT_NOTHING)
+  const left = await tend.leaveResult(result.kind === "handedIn" ? HANDED_IN : STOPPED, result.kind === "handedIn" ? result.summary : result.why)
+  return left.kind === "refused" ? left : answer
 }
 
 const handIn = async (tend: Tend, input: { readonly branch: string; readonly head: string; readonly summary: string }): Promise<Answer> => {
@@ -303,12 +321,12 @@ export default defineToolkit({
   secrets: [],
   tools: {
     assign: {
-      says: "Gives a Builder its work under a key. A brief starts one Builder in the role named, under you, telling nobody; the same key and brief again answer the same Builder. Findings wake the key's live Builder with them and open its next round. then names the tool that receives each result as { key, round, result }, or null for the default, which opens a draft pull request from the Builder's branch.",
+      says: "Gives a Builder its work under a key. A brief starts one Builder in the role named, under you, telling nobody; the same key and brief again answer the same Builder. Findings wake the key's live Builder with them and open its next round. then names the tool that receives each result as { key, round, result }, or null for the default, which opens a draft pull request from the Builder's branch. A result reaches then at least once: when build could not keep that then answered, the Builder's next hand-in calls it again with the same key, round and result, so then must answer a repeat as it answered the first and act on it only once.",
       input: {
         key: "string",
         role: "string",
         work: { type: "schema", schema: { type: "object" }, description: '{ kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }] }' },
-        then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the result, or null" },
+        then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the result at least once per key and round, or null" },
       },
       onlyReads: false,
       call: assign,

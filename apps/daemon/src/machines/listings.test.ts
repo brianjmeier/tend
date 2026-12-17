@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { AskId, HOLDS_NOTHING, PageId, ProgramName, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, at, decodeGardenBoard, decodeWith, list, listed, listedComponent, nullable, pressesIn, reading, regionTrouble, standing, struct, tendyHolds, tendyResult, text, whole, workState, type Ask, type Decoder, type GardenBoard, type GardenDescription, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { AskId, NO_NOTE_FACTS, noteFacts, HOLDS_NOTHING, PageId, ProgramName, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, at, decodeGardenBoard, decodeWith, list, listed, listedComponent, nullable, pressesIn, reading, regionTrouble, standing, struct, tendyHolds, tendyResult, text, whole, workState, type Ask, type Decoder, type GardenBoard, type GardenDescription, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
@@ -12,7 +12,7 @@ import { openWriter, type Writer } from "../state/index"
 import { ticksOf } from "./far"
 import { partKey } from "../runtime/stores"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
-import { FAR_LISTED, LISTED_WAIT_MS, farLine, farListing, listings, READ_AGAIN_MS, type FarArchived, type FarListing, type FarTendy, type Listings } from "./listings"
+import { FAR_LISTED, LISTED_WAIT_MS, farLine, farListing, listingFor, listings, READ_AGAIN_MS, READS_STALLS, type FarArchived, type FarListing, type FarTendy, type Listings } from "./listings"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -50,6 +50,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   holds: HOLDS_NOTHING,
   readings: [],
   knownBy: [],
+  notes: NO_NOTE_FACTS,
 })
 
 const ENDED_AT = new Date(FAKE_START + 60_000).toISOString()
@@ -97,7 +98,7 @@ const threadOf = (id: string, tendy: string): Thread => ({ id: ThreadId.spelled(
 
 const keptOn = (listed: Listings) => ({ asks: listed.asks(), answered: listed.answered(), drawn: listed.drawn(), pages: listed.pages(), threads: listed.threads(), descriptions: listed.descriptions() })
 
-type Far = { listed: FarListing | Json; serving: boolean; held: Promise<void>; readonly asked: Hand[]; readonly moved: Pulse }
+type Far = { listed: FarListing | Json; serving: boolean; held: Promise<void>; readonly asked: Hand[]; readonly inputs: Json[]; readonly moved: Pulse }
 
 type Bench = { readonly clock: ManualClock; readonly far: Far; readonly pipe: ReturnType<typeof fakePipe>; readonly writer: Writer; readonly link: Link; readonly life: AbortController; readonly stopping: AbortController; readonly touches: () => number; listings: Listings }
 
@@ -112,10 +113,11 @@ const benchHolding = async (holdsRoot: () => boolean): Promise<Bench> => {
   const credential = mintLinkCredential({ random: seededRandom(5n) })
   const pipe = fakePipe()
   const life = new AbortController()
-  const far: Far = { listed: [], serving: true, held: Promise.resolve(), asked: [], moved: pulse() }
+  const far: Far = { listed: [], serving: true, held: Promise.resolve(), asked: [], inputs: [], moved: pulse() }
   void serveLink(pipe.serve(devbox), home, credential, {
-    call: async (_id, by, procedure) => {
+    call: async (_id, by, procedure, input) => {
       far.asked.push(by)
+      far.inputs.push(input)
       if (procedure !== FAR_LISTED || !far.serving) return { kind: "failed", why: `${procedure} is not served now` }
       const listed = far.listed
       await far.held
@@ -313,9 +315,9 @@ describe("Home keeps the last listing of each linked machine", () => {
   })
 
   test("a line this daemon sends for a Tendy that runs on a program is read by a daemon on main, which reads exactly its own fields", () => {
-    const onMain = struct<Tendy & { readonly turns: number; readonly result: TendyResult | null }>({ id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), machine: text, helping: nullable(ToolkitId), state: workState, turns: whole, result: nullable(tendyResult), line: text, standing, startedAt: at, activeAt: at, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text) })
+    const onMain = struct<Tendy & { readonly turns: number; readonly result: TendyResult | null }>({ id: TendyId, name: text, role: RoleId, parent: nullable(TendyId), machine: text, helping: nullable(ToolkitId), state: workState, turns: whole, result: nullable(tendyResult), line: text, standing, startedAt: at, activeAt: at, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: nullable(tendyHolds), readings: nullable(list(reading)), knownBy: list(text), notes: noteFacts })
     const shown = Object.fromEntries(Object.entries(tendy("t-a")).filter(([key]) => !["turns", "result"].includes(key))) as unknown as Tendy
-    const entry: RosterEntry = { id: shown.id, name: shown.name, role: shown.role, parent: shown.parent, machine: devbox, worktree: null, state: shown.state, helping: null, turns: 3, result: null, runsOn: { program: ProgramName.spelled("stand-in"), credential: null, model: "a-model", modelShown: "a-model", effort: "high" }, snooze: { kind: "awake" }, owing: "nothing" }
+    const entry: RosterEntry = { id: shown.id, name: shown.name, role: shown.role, parent: shown.parent, machine: devbox, worktree: null, state: shown.state, helping: null, turns: 3, result: null, runsOn: { program: ProgramName.spelled("stand-in"), credential: null, model: "a-model", modelShown: "a-model", effort: "high" }, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null }
     expect(decodeWith(onMain, JSON.parse(JSON.stringify(farLine(shown, entry))))).toEqual({ kind: "decoded", value: { ...shown, turns: 3, result: null } })
   })
 
@@ -336,6 +338,23 @@ describe("Home keeps the last listing of each linked machine", () => {
     await settle()
     b.life.abort()
     expect(b.listings.tendies().map((one) => [one.startedAt, one.activeAt])).toEqual([[new Date(FAKE_START).toISOString(), since]])
+  })
+
+  test("a machine serves a Tendy stalled on its result as idle to a daemon that does not say it reads stalls, so an earlier daemon still reads the whole listing, and as stalled to one that does", () => {
+    const stalled = { kind: "missed", owes: "garden.leaveResult", owedTo: "Juniper", failure: "it went idle again with no result after its reminder", at: new Date(FAKE_START).toISOString() } as const
+    const listing = { ...liveOnly([{ ...tendy("t-a"), state: stalled }, tendy("t-b")]), relayed: { line: { ...tendy("t-root"), parent: null, state: stalled }, settings: [] } }
+    const states = (served: FarListing): readonly string[] => [...served.live, ...(served.relayed === null ? [] : [served.relayed.line])].map((one) => one.state.kind)
+    const earlier = listingFor({}, listing)
+    expect([states(earlier), states(listingFor(READS_STALLS, listing)), decodeWith(farListing, JSON.parse(JSON.stringify(earlier))).kind]).toEqual([["idle", "idle", "idle"], ["missed", "idle", "missed"], "decoded"])
+  })
+
+  test("Home asks each linked machine for its listing saying it reads stalls", async () => {
+    const b = await bench()
+    b.far.listed = liveOnly([tendy("t-a")])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([b.far.inputs.length > 0, b.far.inputs.every((one) => JSON.stringify(one) === JSON.stringify(READS_STALLS))]).toEqual([true, true])
   })
 
   test("a line the machine says runs elsewhere is not kept: a machine lists only what it runs", async () => {

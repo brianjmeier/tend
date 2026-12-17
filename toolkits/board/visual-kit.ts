@@ -68,6 +68,16 @@ export const VISUAL_KIT_RECIPES = {
       'tickets = Table("Tickets", ["Ticket", "Owner", "State"], [["Blocked", [["TND-41", "Alder", ["red check", "warn"]]]], ["Queued", [["TND-44", "Birch", "Waits on #412"]]]], true)',
     ].join("\n"),
   },
+  facts: {
+    title: "Live facts and the words written against them",
+    statements: [
+      'root = Stack("stack", [values, summary])',
+      'values = Stack("cards", [release, decision])',
+      'release = Fact("release", "Release", "shop.change", "change=41", "state")',
+      'decision = Fact("decision", "Decision", "garden.ask", "ask=ask-7", "state")',
+      'summary = Cited("summary", ["release", "decision"], "Release 41 waits on your decision.")',
+    ].join("\n"),
+  },
 } as const satisfies Readonly<Record<string, KitRecipe>>
 
 const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
@@ -108,9 +118,13 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
   ].join("\n"),
   work: [
     "Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Graph(name, nodes, edges), Explain(8 fields).",
+    'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a source board.sources lists and keeps current with no turn of yours. params is one string of name=value pairs joined by &, giving exactly the parameters the source takes, as "change=41". To cite where one of your asks stands, name it in Fact(id, label, "garden.ask", "ask=<the ask\'s id>", "state"); to ask the person something, draw an Ask. Cited(id, [fact ids], "text") marks your words as written against those facts, and shows when they may be stale; give each Cited in a note its own id.',
     "",
     "Example:",
     VISUAL_KIT_RECIPES.work.statements,
+    "",
+    "Live facts example:",
+    VISUAL_KIT_RECIPES.facts.statements,
   ].join("\n"),
 }
 
@@ -128,7 +142,7 @@ const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 - **"Walk me through the code / diff" / pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
 - **"Before and after" / comparing two concrete states of one system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
 - **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, **not \`Explain\` or a plain \`Table\`**. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and when the person must choose, one \`Ask(..., [optA, optB])\` about the branches, never a question written as text.
-- **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
+- **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Put a value that changes without you (a check, a state, where one of your asks stands) in a \`Fact\`, never in your own words. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
 
 ## Readability rules (enforced by code)
 

@@ -1,5 +1,6 @@
-import { dismissalOf, sameIdentity, sameLogin, type PrFacts, type Review } from "../github/facts"
+import { dismissalOf, sameIdentity, sameLogin, type Author, type PrFacts, type Review } from "../github/facts"
 import { approvedByPerson, byAuthor, latestOpinions, mention, type Voted } from "./hands"
+import type { Rulings } from "./rulings"
 
 export const OUTVOTING = 2
 
@@ -22,26 +23,31 @@ const submittedAfter = (later: Review, earlier: Review): boolean => {
   return one !== null && other !== null && one > other
 }
 
+const countedBot = (rulings: Rulings): string | null => (rulings.reviewBotOutvotes ? rulings.reviewBot : null)
+
 const byReviewBot = (facts: PrFacts, reviewBot: string | null, review: Voted): boolean =>
   reviewBot !== null && facts.tend !== null && review.by.bot && !byAuthor(facts, review.by) && !sameLogin(review.by.login, facts.tend) && sameLogin(review.by.login, reviewBot)
 
-export const approvalsAtHead = (facts: PrFacts, reviewBot: string | null): readonly Voted[] => {
+export const approvalsAtHead = (facts: PrFacts, rulings: Rulings): readonly Voted[] => {
   const people = approvedByPerson(facts)
-  const bot = latestOpinions(facts).filter((review) => review.state === "APPROVED" && byReviewBot(facts, reviewBot, review))
+  const bot = latestOpinions(facts).filter((review) => review.state === "APPROVED" && byReviewBot(facts, countedBot(rulings), review))
   return [...people, ...bot].filter((review) => review.head === facts.head)
 }
 
-const outvotes = (facts: PrFacts, reviewBot: string | null, review: Review): boolean =>
+const isProtected = (rulings: Rulings, who: Author): boolean => rulings.protectedReviewers.some((login) => sameLogin(login, who.login))
+
+const outvotes = (facts: PrFacts, rulings: Rulings, review: Review): boolean =>
   review.by !== null &&
+  !isProtected(rulings, review.by) &&
   review.head !== null &&
   review.head !== facts.head &&
   !approvedLater(facts, review) &&
-  approvalsAtHead(facts, reviewBot).filter((approval) => submittedAfter(approval, review)).length >= OUTVOTING
+  approvalsAtHead(facts, rulings).filter((approval) => submittedAfter(approval, review)).length >= OUTVOTING
 
-export const outvotedChangeRequests = (facts: PrFacts, reviewBot: string | null): readonly Review[] =>
-  facts.reviews.filter((review) => wasChangeRequest(facts, review) && outvotes(facts, reviewBot, review))
+export const outvotedChangeRequests = (facts: PrFacts, rulings: Rulings): readonly Review[] =>
+  facts.reviews.filter((review) => wasChangeRequest(facts, review) && outvotes(facts, rulings, review))
 
-export const outvotedWords = (facts: PrFacts, reviewBot: string | null): string => {
-  const approvals = approvalsAtHead(facts, reviewBot)
+export const outvotedWords = (facts: PrFacts, rulings: Rulings): string => {
+  const approvals = approvalsAtHead(facts, rulings)
   return `${approvals.length} approvals stand on ${facts.head.slice(0, 7)}, by ${approvals.map((review) => mention(review.by)).join(", ")}`
 }

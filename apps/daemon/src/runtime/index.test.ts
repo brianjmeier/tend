@@ -2,7 +2,7 @@ import { actsFor } from "../../../../packages/tend/src/ports"
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { BuildId, GARDENER, NOT_DESCRIBED, ProgramName, RoleId, TendyId, ToolkitId, type Answer, type Picked, type Json, type ReportedGroup, isRecord } from "../../../../packages/protocol/src/index"
+import { BuildId, GARDENER, NOT_DESCRIBED, NO_NOTE_FACTS, ProgramName, RoleId, TendyId, ToolkitId, type Answer, type Picked, type Json, type ReportedGroup, isRecord } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
@@ -27,7 +27,7 @@ const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
 
-const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing"})
+const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => ({ id, name: id, role: RoleId.spelled(role), parent, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null})
 
 
 const asOpened = (writer: Writer): Writer => writer
@@ -112,6 +112,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     items: () => [],
     mail: async (from, to) => done("mailed", { from: from.kind, to }),
     assign: async (from, to) => done("mailed", { from: from.kind, to }),
+    settled: async (from, to) => done("settled", { from: from.kind, to }),
     fyi: async (from, to) => done("fyi", { from: from.kind, to }),
     unfyi: async (_by, _to, id) => done("unfyied", id),
     told: async () => ({ kind: "told", told: { brief: null, said: [], pressed: [] } }),
@@ -131,6 +132,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     place: async () => refused("unreachable", "no card is placed in this test"),
     exportBoard: async () => refused("unreachable", "no board renderer in this test"),
     described: () => NOT_DESCRIBED,
+    noteFacts: () => NO_NOTE_FACTS,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
     sources: () => [],
     code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),

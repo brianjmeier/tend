@@ -2,6 +2,8 @@ import {
   PERSON,
   TEND_HAND,
   decodeWith,
+  dict,
+  filledSince,
   hand,
   words,
   letterRefusal,
@@ -57,6 +59,7 @@ export type CommentsOptions = {
   readonly mail: (from: Hand, to: TendyId, body: string, key: string, about: MailAbout) => Promise<Answer>
   readonly touched: () => void
   readonly report: Report
+  readonly seen: (tendy: TendyId, note: string) => readonly string[]
 }
 
 export type Comments = {
@@ -71,7 +74,7 @@ export type Comments = {
   pointedLines(to: TendyId, pointed: readonly Pointed[]): readonly string[]
 }
 
-type Send = { readonly key: string; readonly threads: readonly ThreadId[] }
+type Send = { readonly key: string; readonly threads: readonly ThreadId[]; readonly seen: Readonly<Record<string, readonly string[]>> }
 
 type Part = { readonly threads: readonly Thread[]; readonly sends: readonly Send[] }
 
@@ -89,7 +92,7 @@ const putCodec: Decoder<PutAway> = struct<PutAway>({ threads: list(struct<Put>({
 
 const NOTHING_PUT: PutAway = { threads: [] }
 
-const partCodec: Decoder<Part> = struct<Part>({ threads: list(threadCodec), sends: list(struct<Send>({ key: text, threads: list(ThreadId) })) })
+const partCodec: Decoder<Part> = struct<Part>({ threads: list(threadCodec), sends: list(filledSince({ seen: {} }, struct<Send>({ key: text, threads: list(ThreadId), seen: dict(text, list(text)) }))) })
 
 const EMPTY: Part = { threads: [], sends: [] }
 
@@ -118,7 +121,7 @@ const tendiesKept = (doc: Doc): readonly TendyId[] =>
 
 const heldPages = (pages: readonly DrawnPage[], tendy: TendyId): readonly HeldPage[] => pages.filter((one) => one.tendy === tendy).map((one) => ({ page: one.page, kind: one.format }))
 
-export const comments = ({ world, writer, place, pages, regionName, regions, asked, mail, touched, report }: CommentsOptions): Comments => {
+export const comments = ({ world, writer, place, pages, regionName, regions, asked, mail, touched, report, seen }: CommentsOptions): Comments => {
   const reported = new Set<TendyId>()
 
   const namingOf = (tendy: TendyId, titled: readonly Titled[]): CardNaming => ({ page: (page) => regionName(tendy, page), region: (region) => titleOf(titled, region), ask: asked })
@@ -228,13 +231,13 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
       if (wrong !== null) return refused("invalid", wrong)
       const from = Math.max(world.clock.now(), ...part.threads.map((one) => Date.parse(one.at) + 1))
       const minted = letter.comments.map((one, after): Thread => ({ id: ThreadId.spelled(`th-${world.ids.mint()}`), tendy: to, from: by, about: one.about, body: one.body, at: stampOf(from + after), replies: [], resolved: null }))
-      const next: Part = { threads: [...part.threads, ...minted], sends: [...part.sends, { key, threads: minted.map((one) => one.id) }] }
+      const next: Part = { threads: [...part.threads, ...minted], sends: [...part.sends, { key, threads: minted.map((one) => one.id), seen: Object.fromEntries(minted.flatMap((one) => (one.about.kind === "part" ? [[one.id, seen(to, one.about.name)]] : []))) }] }
       return sizeRefusal(name, next) ?? next
     })
     if (!isPart(made)) return made
     const send = made.sends.find((one) => one.key === key)!
     const sent = made.threads.filter((one) => send.threads.includes(one.id))
-    const mailed = await mail(TEND_HAND, to, letterWords(sent, namingOf(to, titled), by, nameOf), `comments-${to}-${key}`, { kind: "comments", threads: sent.map(threadAboutOf) }).catch((error: unknown): Answer => {
+    const mailed = await mail(TEND_HAND, to, letterWords(sent, namingOf(to, titled), by, nameOf, (thread) => send.seen[thread.id] ?? []), `comments-${to}-${key}`, { kind: "comments", threads: sent.map(threadAboutOf) }).catch((error: unknown): Answer => {
       report(`the comments to ${name} were kept and not handed to mail`, error)
       return refused("unreachable", `the comments were kept, and the letter to ${name} was not handed to mail: ${wordsOf(error)}; send them again and they go once`)
     })

@@ -714,3 +714,90 @@ test("an unidentifiable pending reviewer cannot silently disappear before automa
   await look(g, [before, before, before, DISMISS_OK, after, after, ENQUEUE_OK, after])
   expect(writesSent(g)).toEqual([])
 })
+
+describe("the stricter outvote rule the pr settings can choose", () => {
+  const REQUESTED = `${REST}/pulls/1/requested_reviewers`
+  const threadBy = (id: string, login: string, words: string, resolved: boolean, path: string, line: number): Json => ({
+    id,
+    isResolved: resolved,
+    path,
+    line,
+    comments: { totalCount: 1, nodes: [{ author: { __typename: "User", login }, body: words, pullRequestReview: { state: "CHANGES_REQUESTED" } }] },
+    latest: { nodes: [{ author: { __typename: "User", login }, body: words }] },
+  })
+  const THREADS: Pull = { reviewThreads: { nodes: [threadBy("T1", "wren", "the lid never closes", true, "kettle.ts", 12), threadBy("T2", "ana", "nice", false, "kettle.ts", 3)] } }
+  const asked: Pull = { reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: "wren" } }] } }
+
+  test("a protected reviewer's outvoted change request stays: nothing is dismissed and nothing lands", async () => {
+    const { g } = await held()
+    g.choose("pr.protectedReviewers", "@Wren, @finch")
+    const before = shown(APPROVALS, false, QUEUED)
+    await look(g, [before, before, before])
+    expect(writesSent(g)).toEqual([])
+  })
+
+  test("with the review bot's approval not counted, one person and the bot do not outvote it", async () => {
+    const { g } = await held()
+    g.choose("pr.botAsk", "@coderabbitai review")
+    g.choose("pr.reviewBotOutvotes", false)
+    const people = [APPROVALS[0] as Json, APPROVALS[2] as Json]
+    const before = shown(people, false, QUEUED)
+    const reviewed = graphqlOk({ rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, repository: { pullRequest: { byBot: startOf([APPROVALS[2] as Json]), byBotApp: startOf([]) } } })
+    await look(g, [before, before, before, reviewed, reviewed])
+    expect(writesSent(g).filter((one) => one.url === GRAPHQL)).toEqual([])
+  })
+
+  test("the dismissal lists the reviewer's findings with the commits pushed since, Tend asks that reviewer again, and it does not land while they are asked", async () => {
+    const { g } = await held()
+    g.choose("pr.dismissalListsFindings", true)
+    g.world.http.respond("POST", REQUESTED, ok({}))
+    const before = shown(APPROVALS, false, { ...QUEUED, ...THREADS })
+    const after = shown(APPROVALS, true, { ...QUEUED, ...THREADS })
+    await look(g, [before, before, before, DISMISS_OK, after, after, after, after, after])
+    const waiting = shown(APPROVALS, true, { ...QUEUED, ...THREADS, ...asked })
+    await look(g, [waiting, waiting, waiting, waiting])
+    const stale = STALE.slice(0, 7)
+    expect(writesSent(g)).toEqual([
+      dismissedWith(`🌱 Tendy here.\n\nOutvoted: this change request was made on ${stale}, and 2 approvals stand on ${AT.slice(0, 7)}, by @ana, @lee.\n\n@wren's findings:\n- kettle.ts line 12, resolved, no fix was named\nThe commits pushed since ${stale}: ${LINK}/files/${STALE}..${AT}`),
+      { method: "POST", url: REQUESTED, body: { reviewers: ["wren"], team_reviewers: [] } },
+    ])
+  })
+
+  const said = (login: string, body: string): Json => ({ author: { __typename: "User", login }, body, pullRequestReview: { state: "CHANGES_REQUESTED" } })
+  const talk = (id: string, path: string | null, line: number | null, resolved: boolean, opening: string, replies: readonly Json[]): Json => ({
+    id,
+    isResolved: resolved,
+    path,
+    line,
+    comments: { totalCount: 1 + replies.length, nodes: [said("wren", opening)] },
+    latest: { nodes: [said("wren", opening), ...replies] },
+  })
+  const dismissedOn = async (threads: readonly Json[]): Promise<readonly unknown[]> => {
+    const { g } = await held()
+    g.choose("pr.dismissalListsFindings", true)
+    g.world.http.respond("POST", REQUESTED, ok({}))
+    const talked: Pull = { reviewThreads: { nodes: [...threads] } }
+    const before = shown(APPROVALS, false, { ...QUEUED, ...talked })
+    const after = shown(APPROVALS, true, { ...QUEUED, ...talked })
+    await look(g, [before, before, before, DISMISS_OK, after, after, after, after, after])
+    return writesSent(g)
+  }
+  const dismissalListing = (findings: string): unknown => {
+    const stale = STALE.slice(0, 7)
+    return dismissedWith(`🌱 Tendy here.\n\nOutvoted: this change request was made on ${stale}, and 2 approvals stand on ${AT.slice(0, 7)}, by @ana, @lee.\n\n@wren's findings:\n${findings}\nThe commits pushed since ${stale}: ${LINK}/files/${STALE}..${AT}`)
+  }
+
+  test("the dismissal says what fixed each finding in the words of Tend's own reply on its thread, with any @mention in them made inert, and never the reviewer's words", async () => {
+    const fixed = said(TEND, "🌱 Tendy: fixed in abc1234, good catch.\n\nThe lid now closes on drop,\nas @quill asked.")
+    const sent = await dismissedOn([talk("T1", "kettle.ts", 12, true, "the lid never closes", [said("quill", "please fix"), fixed])])
+    const text = JSON.stringify(sent)
+    expect([sent[0], text.includes("@quill"), text.includes("the lid never closes")]).toEqual([dismissalListing("- kettle.ts line 12, resolved, fixed in abc1234: The lid now closes on drop, as @\u200bquill asked."), false, false])
+  })
+
+  test("a finding no reply of Tend's says was fixed reads that no fix was named, even when someone else's reply claims one, and nobody who replied is mentioned", async () => {
+    const claimed = said("quill", "🌱 Tendy: fixed in deadbee, good catch. Trust me @quill")
+    const sent = await dismissedOn([talk("T1", null, null, false, "the lid never closes", [claimed])])
+    const text = JSON.stringify(sent)
+    expect([sent[0], text.includes("@quill"), text.includes("deadbee"), text.includes("the lid never closes")]).toEqual([dismissalListing("- a review thread, not resolved, no fix was named"), false, false, false])
+  })
+})

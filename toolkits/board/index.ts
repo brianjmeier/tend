@@ -268,7 +268,7 @@ export default defineToolkit({
       call: async (tend, input) => tend.place(input.kind, input.name, input.x, input.y),
     },
     description: {
-      says: "Answers the description your garden shows now, with the kit version it was written against: yours once you write one, until then the template your role's board ships, or that it shows none.",
+      says: "Answers the description your garden shows now, with the kit version it was written against: yours once you write one, until then the template your role's board ships, or that it shows none. When your notes hold Facts, live lists what each one shows now and each Cited passage that may be stale.",
       input: {},
       onlyReads: true,
       call: async (tend) => tend.description(),

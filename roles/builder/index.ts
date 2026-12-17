@@ -65,6 +65,7 @@ export default defineRole({
     "board.sources",
     "board.show",
     "board.note",
+    "board.description",
     "board.erase",
     "board.kit",
     "board.export",

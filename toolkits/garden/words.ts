@@ -8,7 +8,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "Tendy",
-    says: "An agent in Tend: one conversation, with a name, a role, a folder to work in and a board. You are one. `garden.peers` lists you, the Tendies beside you and those below you, each with its state and the last result it left.",
+    says: "An agent in Tend: one conversation, with a name, a role, a folder to work in and a board. You are one. `garden.peers` lists you, the Tendies beside you and those below you, each with its state, that state in words and the last result it left.",
   },
   {
     word: "garden",

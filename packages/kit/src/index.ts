@@ -8,3 +8,4 @@ export { problemPieces, problemsGrouped, problemWords, type Grouped, type Piece 
 export { KIT_VERSION } from "./version"
 export { LAYOUTS } from "./parts/stack/stack"
 export { diagramOf } from "./parts/diagram/diagram"
+export { askOfFact } from "./facts"

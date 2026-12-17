@@ -1,12 +1,13 @@
-import { loopThrough, loopWords, tendyAbove, type Json, type Tend, type WaitsFor } from "tend"
+import { loopThrough, loopWords, tendyAbove, type Json, type Store, type Stored, type Tend, type WaitsFor } from "tend"
 
 import { client } from "../github/client"
-import { sameBlock, withReason, withTrainReasons, type Names } from "./blocks"
-import { afterEdgesInto, commitWaits, decodeTrain, edgeReason, loopRefusal, recordOf, trainOf, trainsUnread, same, sameRepository, TRAIN_PREFIX, unedited, type Edge, type EdgeKind, type Edited, type Member, type Merges, type Repo, type Rewritten, type Step, type Train, type TrainRead } from "./depends"
+import { sameBlock, withReason, withSet, type Names } from "./blocks"
+import { arrowsIn, arrowsOf, commitWaits, decodeTrain, loopRefusal, NO_FAR, prBlock, recordAtOf, recordOf, trainOf, trainReason, trainsUnread, same, sameRepository, TRAIN_PREFIX, unedited, type Edge, type EdgeKind, type Edited, type Member, type Merges, type RecordAt, type Repo, type Rewritten, type Step, type Train, type TrainRead, type Far } from "./depends"
+import { keptChecked, stillChecking } from "./far"
 import { callerOf, tenderOf, linkOf, nameOf } from "./tender"
 import { actingHand, namesOf, settleMoved, startedBy, stillWaitsWords, thePerson } from "./landing"
 import { fresh, type PrRef, type Refused } from "./reads"
-import { keyOf, NOT_BLOCKED, type Block, type PrRecord } from "./record"
+import { decodeRecord, isTrain, keyOf, NOT_BLOCKED, type PrRecord } from "./record"
 import { UNDRAWN_WORDS } from "./acting"
 import { denied, named, wrote, type Wrote } from "./send"
 
@@ -36,23 +37,52 @@ type Read = { readonly kind: "train"; readonly train: Train } | Refused
 
 export const readTrain = async (tend: Tend): Promise<Read> => decodeTrain(trainKey(tend), await tend.store.get(trainKey(tend)))
 
+export type Drawn = { readonly kind: "drawn"; readonly train: Train; readonly arrows: readonly Edge[]; readonly recordAt: RecordAt; readonly unread: readonly PrRef[] } | Refused
+
+const drawnIn = (stored: Stored, key: string): Drawn => {
+  const read = decodeTrain(key, stored.get(key))
+  if (read.kind === "refused") return read
+  const kept = new Map(read.train.members.map((one) => [keyOf(one.pull), decodeRecord(keyOf(one.pull), stored.get(keyOf(one.pull)))] as const))
+  const elsewhere = recordAtOf(stored)
+  const recordAt: RecordAt = (pull) => {
+    const one = kept.get(keyOf(pull))
+    return one === undefined ? elsewhere(pull) : one.kind === "kept" ? one.record : null
+  }
+  const unread = read.train.members.map((one) => one.pull).filter((pull) => kept.get(keyOf(pull))?.kind === "refused")
+  return { kind: "drawn", train: read.train, arrows: arrowsOf(read.train, recordAt), recordAt, unread }
+}
+
+export const drawnAt = async (store: Pick<Store, "transact">, key: string): Promise<Drawn> => {
+  const outcome: { drawn: Drawn | null } = { drawn: null }
+  const read = await store.transact((stored) => {
+    outcome.drawn = drawnIn(stored, key)
+    return new Map()
+  })
+  return read.kind === "closed" || outcome.drawn === null ? unreachable(`the call ended before pr could read ${key}`) : outcome.drawn
+}
+
+export const drawnTrain = (tend: Tend): Promise<Drawn> => drawnAt(tend.store, trainKey(tend))
+
 const isMember = (now: Train, ref: PrRef): boolean => now.members.some((one) => same(one.pull, ref))
 
 const arrow = (edge: { readonly from: PrRef; readonly to: PrRef }): string => `${named(edge.from)}→${named(edge.to)}`
 
 const MERGES_WORDS: { readonly [K in Merges["kind"]]: string } = { waitsForPerson: "waits for you" }
 
-export const trainView = (tend: Tend, now: Train) => {
+export const unreadWords = (pull: PrRef): string => `what pr keeps for ${named(pull)} does not read as this version's record, so the arrows into it cannot be shown`
+
+export const trainView = (tend: Tend, now: Train, arrows: readonly Edge[], unread: readonly PrRef[]) => {
   const names = namesOf(tend)
-  return {
+  const shown = {
     members: now.members.map((one) => ({ pull: named(one.pull), link: linkOf(one.pull), addedBy: names(one.by), merges: MERGES_WORDS[one.merges.kind] })),
-    edges: now.edges.map((one) => ({ from: named(one.from), to: named(one.to), kind: one.kind, steps: one.steps as unknown as Json, drawnBy: names(one.by) })),
+    edges: arrows.map((one) => ({ from: named(one.from), to: named(one.to), kind: one.kind, steps: one.steps as unknown as Json, drawnBy: names(one.by) })),
   }
+  return unread.length === 0 ? shown : { ...shown, unread: unread.map(unreadWords).join("; ") }
 }
 
 const answer = async (tend: Tend): Promise<Wrote> => {
-  const read = await readTrain(tend)
-  return read.kind === "train" ? wrote(trainView(tend, read.train)) : read
+  const read = await drawnTrain(tend)
+  return read.kind === "drawn" ? wrote(trainView(tend, read.train, read.arrows, read.unread)) : read
 }
 
 const actorRefusal = (tend: Tend): Refused | null => (tend.caller.kind === "person" || tend.caller.kind === "tendy" ? null : denied("only the person or a Tendy changes the train"))
@@ -124,25 +154,24 @@ const stepsRefusal = (steps: readonly Step[]): string | null => {
 
 const dependency = (edge: Edge): WaitsFor<PrRef> => ({ waits: edge.to, on: edge.from })
 
-const shapeRefusal = (now: Train, edge: Edge): string | null => {
+const shapeRefusal = (now: Train, arrows: readonly Edge[], edge: Edge): string | null => {
   if (same(edge.from, edge.to)) return `an edge from ${named(edge.from)} to ${named(edge.to)} waits on itself`
   const missingOne = [edge.from, edge.to].find((one) => !isMember(now, one))
   if (missingOne !== undefined) return `${named(missingOne)} is not on this garden's train: add it with pr.trainAdd first`
   if (!sameRepository(edge.from, edge.to)) return `an edge joins pull requests of one repository: ${named(edge.from)} and ${named(edge.to)} are not`
-  if (now.edges.some((one) => same(one.from, edge.from) && same(one.to, edge.to))) return `${arrow(edge)} is drawn already`
-  if (now.edges.length >= MOST_EDGES) return `the train holds ${MOST_EDGES} edges, the most a graph draws`
+  if (arrows.some((one) => same(one.from, edge.from) && same(one.to, edge.to))) return `${arrow(edge)} is drawn already`
+  if (arrows.length >= MOST_EDGES) return `the train holds ${MOST_EDGES} edges, the most a graph draws`
   return null
 }
 
-const drawnLoop = (now: Train, edge: Edge): string | null => {
-  const path = loopThrough(now.edges.map(dependency), dependency(edge), keyOf)
+const drawnLoop = (arrows: readonly Edge[], edge: Edge): string | null => {
+  const path = loopThrough(arrows.map(dependency), dependency(edge), keyOf)
   return path === null ? null : loopWords(dependency(edge), path, named)
 }
 
-const waitLoop = (now: Train, edge: Edge, repo: Repo): string | null =>
-  edge.kind === "after" ? loopRefusal(repo, dependency(edge), now.edges.filter((one) => one.kind === "after").map(dependency)) : null
+const waitLoop = (edge: Edge, repo: Repo, far: Far): string | null => (edge.kind === "after" ? loopRefusal(repo, dependency(edge), far) : null)
 
-const drawRefusal = (now: Train, edge: Edge, repo: Repo): string | null => shapeRefusal(now, edge) ?? drawnLoop(now, edge) ?? waitLoop(now, edge, repo)
+const drawRefusal = (now: Train, arrows: readonly Edge[], edge: Edge, repo: Repo, far: Far): string | null => shapeRefusal(now, arrows, edge) ?? drawnLoop(arrows, edge) ?? waitLoop(edge, repo, far)
 
 const githubRefusal = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKind, steps: readonly Step[]): Promise<Refused | null> => {
   if (kind === "after" && steps.length === 0) return null
@@ -167,33 +196,24 @@ const recordIn = (repo: Repo, records: Records, pull: PrRef): { readonly kind: "
   return read.kind === "refused" ? read : { kind: "record", record: read.record, before: read.record }
 }
 
-const prBlock = (from: PrRef): Block => ({ kind: "pr", pr: from.number })
-
 const drawAfter = (repo: Repo, records: Records, edge: Edge): Refused | null => {
   const read = recordIn(repo, records, edge.to)
   if (read.kind === "refused") return read
-  const blocked = withReason(read.record.blocked ?? NOT_BLOCKED, prBlock(edge.from), edgeReason(edge))
+  const blocked = withReason(read.record.blocked ?? NOT_BLOCKED, prBlock(edge.from), trainReason(edge))
   records.set(keyOf(edge.to), { pull: edge.to, before: read.before, after: { ...read.record, blocked } })
   return null
 }
 
 type Undrawing = { readonly records: Records; readonly still: string[] }
 
-const undrawAfter = (repo: Repo, undrawing: Undrawing, key: string, edge: Edge, names: Names): Refused | null => {
+const undrawAfter = (repo: Repo, undrawing: Undrawing, edge: Edge, names: Names): Refused | null => {
   const read = recordIn(repo, undrawing.records, edge.to)
   if (read.kind === "refused") return read
   const book = read.record.blocked ?? NOT_BLOCKED
   const block = prBlock(edge.from)
   const existing = book.blocks.find((set) => sameBlock(set.block, block))
   if (existing === undefined) return null
-  if (!existing.reasons.some((one) => one.kind === "train")) {
-    undrawing.still.push(stillWaitsWords(edge.to, existing, names))
-    return null
-  }
-  const unread = trainsUnread(repo)
-  if (unread !== null) return unread
-  const elsewhere = afterEdgesInto(repo, edge.to, edge.from.number).filter((one) => !(repo.trains.get(key)?.edges.includes(one) ?? false))
-  const blocked = withTrainReasons(book, block, elsewhere.map(edgeReason))
+  const blocked = withSet(book, block, existing.reasons.filter((one) => !isTrain(one)))
   const left = blocked.blocks.find((set) => sameBlock(set.block, block))
   if (left !== undefined) undrawing.still.push(stillWaitsWords(edge.to, left, names))
   undrawing.records.set(keyOf(edge.to), { pull: edge.to, before: read.before, after: { ...read.record, blocked } })
@@ -215,6 +235,16 @@ const settledAll = async (tend: Tend, moved: readonly Rewritten[], by: string, a
   return failed
 }
 
+export const edgeIn = (repo: Repo, key: string, edge: Edge, far: Far): Edited<null> | Refused => {
+  const read = arrowsIn(repo, key)
+  if (read.kind === "refused") return read
+  const drawing = drawRefusal(read.train, read.arrows, edge, repo, far)
+  if (drawing !== null) return refusedWith(drawing)
+  if (edge.kind === "stacked") return edited(new Map(), key, { ...read.train, edges: [...read.train.edges, edge] }, null)
+  const records: Records = new Map()
+  return drawAfter(repo, records, edge) ?? { ...unedited(null), records: [...records.values()] }
+}
+
 export const trainEdge = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKind, steps: readonly Step[]): Promise<Wrote> => {
   const actor = actorRefusal(tend)
   if (actor !== null) return actor
@@ -224,25 +254,16 @@ export const trainEdge = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKi
   if (stepping !== null) return denied(stepping)
   const key = trainKey(tend)
   const edge: Edge = { from, to, kind, steps, by, at: tend.world.clock.now() }
-  const read = await readTrain(tend)
+  const read = await drawnTrain(tend)
   if (read.kind === "refused") return read
-  const shape = shapeRefusal(read.train, edge)
+  const shape = shapeRefusal(read.train, read.arrows, edge)
   if (shape !== null) return refusedWith(shape)
   const seen = await githubRefusal(tend, from, to, kind, steps)
   if (seen !== null) return seen
-  const committed = await commitWaits(tend, to, (repo) => {
-    const read = trainOf(repo, key)
-    if (read.kind === "refused") return read
-    const now = read.train
-    const drawing = drawRefusal(now, edge, repo)
-    if (drawing !== null) return refusedWith(drawing)
-    const records: Records = new Map()
-    const blocked = kind === "after" ? drawAfter(repo, records, edge) : null
-    return blocked ?? edited(records, key, { ...now, edges: [...now.edges, edge] }, null)
-  })
+  const committed = kind === "after" ? await keptChecked(tend, dependency(edge), (repo, far) => edgeIn(repo, key, edge, far)) : await commitWaits(tend, to, (repo) => edgeIn(repo, key, edge, NO_FAR))
   if (committed.kind === "refused") return committed
-  const failed = await settledAll(tend, committed.moved, by, edge.at, (_pull, why) => `${arrow(edge)} is drawn and ${named(to)} waits on ${named(from)}, but ${why}`)
-  return failed.length === 0 ? answer(tend) : unreachable(failed.join("; "))
+  const settled = await settledAll(tend, committed.moved, by, edge.at, (_pull, why) => `${arrow(edge)} is drawn and ${named(to)} waits on ${named(from)}, but ${why}`)
+  return settled.length === 0 ? stillChecking(await answer(tend), committed) : unreachable([...settled, ...(committed.kind === "unchecked" ? [committed.why] : [])].join("; "))
 }
 
 export type Speaking = { readonly speaksFor: (by: string) => boolean; readonly names: Names }
@@ -251,14 +272,15 @@ const speakingOf = (tend: Tend): Speaking => ({ speaksFor: (by) => speaksFor(ten
 
 const undrawn = (repo: Repo, key: string, now: Train, edges: readonly Edge[], off: PrRef | null, names: Names): Edited<readonly string[]> | Refused => {
   const undrawing: Undrawing = { records: new Map(), still: [] }
-  for (const edge of edges) {
-    if (!now.edges.some((one) => same(one.from, edge.from) && same(one.to, edge.to))) continue
-    const refused = edge.kind === "after" ? undrawAfter(repo, undrawing, key, edge, names) : null
+  for (const edge of edges.filter((one) => one.kind === "after")) {
+    const refused = undrawAfter(repo, undrawing, edge, names)
     if (refused !== null) return refused
   }
   const gone = (one: Edge): boolean => edges.some((edge) => same(one.from, edge.from) && same(one.to, edge.to))
   const members = off === null ? now.members : now.members.filter((one) => !same(one.pull, off))
-  return edited(undrawing.records, key, { members, edges: now.edges.filter((one) => !gone(one)) }, undrawing.still)
+  const train = { members, edges: now.edges.filter((one) => !gone(one)) }
+  const moved = train.members.length !== now.members.length || train.edges.length !== now.edges.length
+  return moved ? edited(undrawing.records, key, train, undrawing.still) : { ...unedited(undrawing.still), records: [...undrawing.records.values()] }
 }
 
 const undrawnAnswer = async (tend: Tend, committed: Awaited<ReturnType<typeof commitWaits<readonly string[]>>>, by: string, at: number, done: string): Promise<Wrote> => {
@@ -270,9 +292,9 @@ const undrawnAnswer = async (tend: Tend, committed: Awaited<ReturnType<typeof co
 }
 
 export const unedgeIn = (repo: Repo, key: string, from: PrRef, to: PrRef, speaking: Speaking): Edited<readonly string[]> | Refused => {
-  const read = trainOf(repo, key)
+  const read = arrowsIn(repo, key)
   if (read.kind === "refused") return read
-  const edge = read.train.edges.find((one) => same(one.from, from) && same(one.to, to))
+  const edge = read.arrows.find((one) => same(one.from, from) && same(one.to, to))
   if (edge === undefined) return refusedWith(`${arrow({ from, to })} is not drawn on this garden's train`)
   if (!speaking.speaksFor(edge.by)) return denied(`${speaking.names(edge.by)} drew ${arrow(edge)}: keep it, or ask the person`)
   return undrawn(repo, key, read.train, [edge], null, speaking.names)
@@ -289,9 +311,22 @@ export const trainUnedge = async (tend: Tend, from: PrRef, to: PrRef): Promise<W
   return undrawnAnswer(tend, committed, by, at, `${arrow({ from, to })} is off the train`)
 }
 
-const othersEdge = (tend: Tend, edge: Edge): boolean => !speaksFor(tend, edge.by) && (edge.kind === "after" || edge.steps.length > 0)
+const othersEdge = (speaking: Speaking, edge: Edge): boolean => !speaking.speaksFor(edge.by) && (edge.kind === "after" || edge.steps.length > 0)
 
 const memberOf = (now: Train, ref: PrRef): Member | null => now.members.find((one) => same(one.pull, ref)) ?? null
+
+export const offIn = (repo: Repo, key: string, ref: PrRef, speaking: Speaking): Edited<readonly string[]> | Refused => {
+  const read = arrowsIn(repo, key)
+  if (read.kind === "refused") return read
+  const now = read.train
+  const member = memberOf(now, ref)
+  if (member === null) return refusedWith(`${named(ref)} is not on this garden's train`)
+  const touching = read.arrows.filter((one) => same(one.from, ref) || same(one.to, ref))
+  const others = touching.find((one) => othersEdge(speaking, one))
+  if (others !== undefined) return denied(`taking ${named(ref)} off removes ${arrow(others)}, which ${speaking.names(others.by)} drew: ask the person`)
+  if (!speaking.speaksFor(member.by)) return denied(`${speaking.names(member.by)} put ${named(ref)} on the train: keep it, or ask the person`)
+  return undrawn(repo, key, now, touching, ref, speaking.names)
+}
 
 export const trainOff = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const actor = actorRefusal(tend)
@@ -300,17 +335,6 @@ export const trainOff = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   if (by === null) return denied(UNDRAWN_WORDS)
   const key = trainKey(tend)
   const at = tend.world.clock.now()
-  const committed = await commitWaits(tend, ref, (repo) => {
-    const read = trainOf(repo, key)
-    if (read.kind === "refused") return read
-    const now = read.train
-    const member = memberOf(now, ref)
-    if (member === null) return refusedWith(`${named(ref)} is not on this garden's train`)
-    const touching = now.edges.filter((one) => same(one.from, ref) || same(one.to, ref))
-    const others = touching.find((one) => othersEdge(tend, one))
-    if (others !== undefined) return denied(`taking ${named(ref)} off removes ${arrow(others)}, which ${namesOf(tend)(others.by)} drew: ask the person`)
-    if (!speaksFor(tend, member.by)) return denied(`${namesOf(tend)(member.by)} put ${named(ref)} on the train: keep it, or ask the person`)
-    return undrawn(repo, key, now, touching, ref, namesOf(tend))
-  })
+  const committed = await commitWaits(tend, ref, (repo) => offIn(repo, key, ref, speakingOf(tend)))
   return undrawnAnswer(tend, committed, by, at, `${named(ref)} is off the train`)
 }

@@ -3,6 +3,7 @@ export { resting } from "./source-reads"
 export { shownKey } from "./shown"
 export { tellOnce, type ToldOnce } from "./told"
 export { loopThrough, loopWords, type WaitsFor } from "./loops"
+export { factKey, reasonWords, seenOnce, standingOf, standingWords, type Fact, type Need, type Reason, type Resume, type Seen, type Standing, type Unmet } from "./standing"
 export { askedOn, FAR_READ_MS, type AskedFar } from "./far"
 export { refusesNothing } from "./declare"
 export { defineRole, startableLines } from "./role"
@@ -19,6 +20,7 @@ export type { ToolInputSchema, InferToolInput, SchemaNode, ToolJsonSchema } from
 export { expandToJsonSchema } from "./tool-schema"
 export type { Trouble, TroubleIn } from "./trouble"
 export type { Offered, OfferedCall, OfferedOption } from "./offer"
+export type { Assignment } from "./tend"
 export type { BoardRead, CallsRead, ItsTendyWords, PublishedSource, CodeHere, DrawnWords, Host, ListenerText, Look, Opening, Opened, Place, ReadingHere, RefusedRead, SettingRead, StartAsked, SettingValue, Store, Stored, Tend, TroublesRead, WorktreeHere, WorktreeLeaving, WorktreeMove, Written } from "./tend"
 export { asItsTendy, BESIDE_NEEDS_A_TENDY, GIVEN_BY_A_TENDY, hear, HOME_STANDS_IN_NO_GARDEN, openTend, parsePlace, PLACES, placeWords, OUTCOME_AT_MOST, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, resultRefusal, unseenBoardWords, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, RUN_BY_A_TOOLKIT, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
 export { runTool } from "./run"
@@ -73,7 +75,7 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { BOARD_COMPONENTS, CANVAS_REGION, closest, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, own, aboutOnWords, commentAboutWords, onWords, markSelector, othersAboutWords, decodeWith, decodedOr, dict, DRAWN_KINDS, filledSince, flag, INLINE_BYTES, isRecord, MCP_PROXY_RESULT, json, KNOWN_BY, kindRefusal, list, nullable, NOTE_PART_CALLS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, placeWordsOf, press, real, struct, text, decodeView, PRESS_LABEL_CHARS, REPOSITORY, unreadIn, unseenEscaped, versionOfBuild, union, VIEW_DEPTH, viewTooDeep, whole, words } from "../../protocol/src/index"
+export { BOARD_COMPONENTS, CANVAS_REGION, closest, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, own, aboutOnWords, commentAboutWords, onWords, markSelector, othersAboutWords, decodeWith, decodedOr, dict, DRAWN_KINDS, filledSince, flag, INLINE_BYTES, isRecord, MCP_PROXY_RESULT, json, KNOWN_BY, kindRefusal, list, nullable, NOTE_PART_CALLS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, placeWordsOf, press, real, struct, text, decodeView, PRESS_LABEL_CHARS, REPOSITORY, unreadIn, unseenEscaped, versionOfBuild, union, VIEW_DEPTH, viewTooDeep, whole, words, atRest, workWords } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,

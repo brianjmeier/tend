@@ -17,7 +17,7 @@ const entry = (id: string, name: string): RosterEntry => ({
   state: { kind: "idle" },
   helping: null,
   turns: 0,
-  result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing",
+  result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null,
 })
 
 const tendy = (id: string): TendyId => id as TendyId

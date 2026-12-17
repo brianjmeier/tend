@@ -944,6 +944,41 @@ describe("the build", () => {
     expect(await read(g, `${workdirOf(ids[2]!)}/supabase/config.toml`)).toContain("port = 35022")
   })
 
+  test("D2: a database waiting for room is the shipped toolkit's own standing: its row says what it waits for from the leases as kept, it builds once room frees, a failed build is named, and the waiter's letters and asks go out as before", async () => {
+    const run = async (failing: boolean) => {
+      const g = garden({ toolkits: [databases, board, PR_BOARD], roles: [roleWith("builder", CALLS)] })
+      scriptUp(g)
+      g.choose("databases.maxRunning", 2)
+      const tends = [g.wear("builder"), g.wear("builder"), g.wear("builder")]
+      const ids: TendyId[] = []
+      for (const tend of tends) ids.push(await placed(g, tend, PROJECT))
+      serve(g, ids[1]!, 35122)
+      for (const tend of tends.slice(0, 2)) {
+        notUpOnce(g, idOf(tend))
+        await tend.call("databases.lease", { needs: "db" })
+      }
+      await look(g, BUILD_LOOK_MS)
+      await tends[2]!.call("databases.lease", { needs: "db" })
+      await look(g, BUILD_LOOK_MS)
+      const word = (): Json => ((rowsOn(g, g.home) ?? []).find((one) => rowId(one) === ids[2]) as { readonly word?: Json } | undefined)?.word ?? null
+      await look(g, IDLE_LOOK_MS)
+      const waiting = [word(), stateOf(await tends[2]!.call("databases.held", {}))]
+      await look(g, ASK_AFTER_MS + 2 * MINUTE)
+      const asked = g.record().mails.some((one) => ids.indexOf(one.to) !== 2 && one.body.includes("is waiting for a database"))
+      await tends[0]!.call("databases.release", {})
+      notUpOnce(g, ids[2]!)
+      if (failing) g.world.processes.scriptOnce("supabase", ["start"], ends(1, "", "Applying migration 1.sql...\nERROR: the shelf table is missing\n"))
+      await look(g, BUILD_LOOK_MS)
+      await look(g, BUILD_LOOK_MS)
+      await look(g, IDLE_LOOK_MS)
+      return [waiting, asked, word()]
+    }
+    expect([await run(false), await run(true)]).toEqual([
+      [["Waiting for room: 2 of 2 are running", "building"], true, "ready"],
+      [["Waiting for room: 2 of 2 are running", "building"], true, "Applying migration 1.sql...\nERROR: the shelf table is missing"],
+    ] as never)
+  })
+
   test("a port clash moves it to another block and builds there", async () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
     serve(g, tendy, 35122)
@@ -1104,6 +1139,15 @@ describe("taken back when unused", () => {
     const held = leaseOf(await tend.call("databases.held", {})) as { readonly kind: string; readonly unusedFor: number }
     expect([held.kind, held.unusedFor >= IDLE_LIMIT, held.unusedFor < IDLE_LIMIT + IDLE_LOOK_MS]).toEqual(["stopped", true, true])
     expect(mailsTo(g, tendy).length).toBe(1)
+  })
+
+  test("a Tendy that stalled owing its result is at rest, so counters still for the limit stop its database", async () => {
+    const { g, tend, tendy } = await idleReady()
+    g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
+    const entry = g.roster.roster().entries.find((one) => one.id === tendy)!
+    g.roster.put({ ...entry, state: { kind: "missed", owes: "garden.leaveResult", owedTo: "Yarrow", failure: "it went idle again with no result after its reminder", at: "2026-12-14T09:00:00.000Z" as never } })
+    await look(g, IDLE_LIMIT + IDLE_LOOK_MS)
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("stopped")
   })
 
   test("counters that moved, open connections, a working Tendy or a failed read keep it", async () => {
@@ -1293,7 +1337,7 @@ describe("databases.leases", () => {
     await other.call("databases.lease", { needs: "auth" })
     await look(g, IDLE_LOOK_MS)
     const name = g.roster.roster().entries.find((one) => one.id === waiting)!.name
-    expect(itemOf(waiting)).toEqual({ id: waiting, title: name, end: "database, API and sign-in", word: "waiting for room: 1 of 1 are running", tone: "waits", address: null, opens: waiting, asks: askedOf(name), press: releaseOf(waiting), also: null, group: "Databases", tags: [], progress: null })
+    expect(itemOf(waiting)).toEqual({ id: waiting, title: name, end: "database, API and sign-in", word: "Waiting for room: 1 of 1 are running", tone: "waits", address: null, opens: waiting, asks: askedOf(name), press: releaseOf(waiting), also: null, group: "Databases", tags: [], progress: null })
     await other.call("databases.release", {})
     g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
     await look(g, 2 * 3_600_000 + 2 * IDLE_LOOK_MS)
@@ -1406,7 +1450,7 @@ describe("databases.keep", () => {
     const waiting = await placed(g, other, PROJECT)
     await other.call("databases.lease", { needs: "db" })
     await look(g, IDLE_LOOK_MS)
-    expect((rowOf(g, waiting) as { readonly word: string }).word).toBe("waiting for room: 1 of 1 are running, 1 of them kept")
+    expect((rowOf(g, waiting) as { readonly word: string }).word).toBe("Waiting for room: 1 of 1 are running, 1 of them kept")
   })
 })
 

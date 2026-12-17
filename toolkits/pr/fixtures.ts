@@ -1,4 +1,4 @@
-import { defineRole, defineToolkit, done, isRecord, type Answer, type GatedCall, type Json, type Ruling, type Tend, type Toolkit } from "tend"
+import { defineRole, defineToolkit, done, doneAll, isRecord, refused, type Answer, type GatedCall, type Json, type Ruling, type Tend, type Toolkit } from "tend"
 import { garden, type contract, type Garden } from "tend/testing"
 
 import github from "../github/index"
@@ -11,6 +11,23 @@ import { ORPHAN_LOOK_MS } from "./orphans"
 export const REST = "https://api.github.com/repos/o/r"
 
 export const ONE = { owner: "o", repo: "r", number: 1 }
+
+export const keeping = {
+  ...pr,
+  tools: {
+    ...pr.tools,
+    plant: {
+      says: "Keeps a value as pr kept it before.",
+      input: { key: "string", value: "string" },
+      onlyReads: false,
+      call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => {
+        const kept = await tend.store.put(input.key, JSON.parse(input.value) as Json)
+        return kept.kind === "written" ? doneAll({ kept: input.key }) : refused("unreachable", "not kept")
+      },
+    },
+    peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, call: async (tend: Tend, input: { readonly key: string }) => doneAll({ value: await tend.store.get(input.key) }) },
+  },
+} as typeof pr
 
 const CALLS = [...Object.keys(pr.tools).map((name) => `pr.${name}`), "github.pulls"]
 

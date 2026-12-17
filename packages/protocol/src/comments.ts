@@ -354,14 +354,19 @@ export const toldOfReply = (thread: Thread, by: Hand, body: string, naming: Card
     .filter((tendy) => by.kind !== "tendy" || by.tendy !== tendy)
     .map((to) => ({ to, words: replyWords(thread, body, naming, letterFromWords(by, { person: "The person", tendy: nameOf }), to === thread.tendy ? "your" : `${nameOf(thread.tendy)}'s`) }))
 
-export const letterWords = (threads: readonly Thread[], naming: CardNaming, from: Hand, nameOf: (tendy: TendyId) => string): string => {
+export type SeenOn = (thread: Thread) => readonly string[]
+
+const seenWords = (seen: readonly string[]): readonly string[] =>
+  seen.length === 0 ? [] : ["When Tend took the comment, the note showed:", ...seen.map((line) => `- ${line}`), "Tend keeps these current with no turn of yours: board.description reads what they show now."]
+
+export const letterWords = (threads: readonly Thread[], naming: CardNaming, from: Hand, nameOf: (tendy: TendyId) => string, seenOn: SeenOn): string => {
   const by = letterFromWords(from, { person: "The person", tendy: nameOf })
   const places = [...new Set(threads.map((one) => commentAboutWords(one.about)))]
   const head =
     places.length > 1
       ? `${by} left ${threads.length} comments: ${andJoined(places.map((place) => `${threads.filter((one) => commentAboutWords(one.about) === place).length} on ${place}`))}.`
       : `${by} left ${counted(threads.length)} on ${places[0]}.`
-  const entries = threads.map((one) => `Thread ${one.id}, on ${commentAboutWords(one.about)}:\n${commentSentence(one.about, naming, one.body)}`)
+  const entries = threads.map((one) => [`Thread ${one.id}, on ${commentAboutWords(one.about)}:`, commentSentence(one.about, naming, one.body), ...seenWords(seenOn(one))].join("\n"))
   return [head, ...entries, ANSWERING].join("\n\n")
 }
 

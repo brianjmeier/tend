@@ -1,7 +1,7 @@
-import { asItsTendy, defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, tendyAbove, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Hand, type ItsTendyWords, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
+import { asItsTendy, atRest, defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, tendyAbove, text, ToolkitId, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Hand, type ItsTendyWords, type Json, type Offered, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
-import { aheadOf, asJson, asked, claimedToLeave, dueToLeave, durationWords, failedLetter, freeBlock, hasRoom, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, released, sameBuild, unremoved, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
+import { aheadOf, asJson, asked, claimedToLeave, dueToLeave, durationWords, failedLetter, freeBlock, heldOf, heldWords, isWaiting, leasesOf, MINUTE, missingWords, needsWords, readyLetter, released, roomLine, roomOf, sameBuild, unremoved, withLease, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
 import { isDue, recorded, sighted, sweepsJson, sweepsOf, SWEEP_GRACE_MS, SWEEP_LOOK_MS, watchOf, withWatch, type Swept, type Watch } from "./sweep"
 import { ASK_AFTER_MS, askedOfThePerson, decided, gardenerLetter, holderLetter, keptWords, personQuestion, releasedWords, sparedFor } from "./room"
 import { activity, admitLease, belongsTo, confirmsLegacyLogin, confirmsLogin, leaseLogin, leaseUrl, BLOCKS, bringUp, heldBlocks, inspect, ourStacks, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, serving, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
@@ -306,7 +306,7 @@ type Claimed = { readonly lease: Lease; readonly block: number; readonly built: 
 const claim = (tendy: string, most: number, at: number) => (leases: Leases): readonly [Leases, Claimed | null] => {
   const now = leases[tendy] ?? null
   if (now === null || now.state.kind !== "asked") return [leases, null]
-  if (!now.state.building && !hasRoom(leases, now, most, at)) return [withLease(leases, tendy, { ...now, state: { ...now.state, lookedAt: at } }), null]
+  if (roomOf(leases, now, most, at).standing.kind === "waits") return [withLease(leases, tendy, { ...now, state: { ...now.state, lookedAt: at } }), null]
   const block = now.block ?? freeBlock(leases, tendy, [])
   if (block === null) return [leases, null]
   const built: Built = now.built !== null && sameBuild(now.built, now) ? now.built : { admission: null, apiSeed: null, login: null, digest: now.wanted, needs: now.needs, seeded: null }
@@ -544,11 +544,16 @@ const sameReady = (held: Lease | null, seen: Lease): held is Lease => held !== n
 
 const watch = (tend: Tend, seen: Lease): Promise<Outcome> => withProject<Outcome>(tend, projectOf(seen.tendy), SETTLED, () => watchReady(tend, seen))
 
+const restsNow = (tend: Tend, tendy: string): boolean => {
+  const entry = entryOf(tend, tendy)
+  return entry !== null && atRest(entry.state)
+}
+
 const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   if (seen.state.kind !== "ready" || !sameReady((await leasesIn(tend))[seen.tendy] ?? null, seen)) return SETTLED
   const driver = driverOf(tend)
   const counted = seen.state.counted
-  const atRest = entryOf(tend, seen.tendy)?.state.kind === "idle"
+  const resting = restsNow(tend, seen.tendy)
   const read = await activity(driver, projectOf(seen.tendy), seen.state.connect)
   const live = await serving(driver, projectOf(seen.tendy), seen.state.connect)
   if (live.kind === "unknown") return SETTLED
@@ -563,13 +568,13 @@ const watchReady = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   }
   const now = tend.world.clock.now()
   const touched = typeof read !== "string" && (read.connections > 0 || (counted !== null && read.transactions !== counted))
-  const used = typeof read === "string" || touched || !atRest
+  const used = typeof read === "string" || touched || !resting
   const nowCounted = typeof read === "string" ? counted : read.transactions
   const usedAt = used ? now : seen.usedAt
   const touchedAt = touched ? now : seen.touchedAt
   if (!seen.kept && now - usedAt >= settingOf(tend, IDLE, whole)) {
     const current = (await leasesIn(tend))[seen.tendy] ?? null
-    if (!sameReady(current, seen) || current.kept || current.usedAt !== seen.usedAt || entryOf(tend, seen.tendy)?.state.kind !== "idle") return SETTLED
+    if (!sameReady(current, seen) || current.kept || current.usedAt !== seen.usedAt || !restsNow(tend, seen.tendy)) return SETTLED
     await stopKeeping(driver, seen.workdir)
     await change(tend, (leases) => {
       const held = leases[seen.tendy] ?? null
@@ -590,7 +595,7 @@ const toFree = async (tend: Tend): Promise<Lease | null> => {
   const own = ownIn(tend, leases)
   const now = tend.world.clock.now()
   if (own === null || !isWaiting(own) || now - own.state.since < ASK_AFTER_MS) return null
-  return aheadOf(leases, own, now) === 0 && !hasRoom(leases, own, settingOf(tend, MOST, whole), now) ? own : null
+  return aheadOf(leases, own, now) === 0 && roomOf(leases, own, settingOf(tend, MOST, whole), now).standing.kind === "waits" ? own : null
 }
 
 const releasesFor = (tend: Tend, entry: RosterEntry): boolean => tend.startable().some((one) => one.role === entry.role && one.picks.some((pick) => pick === "databases.releaseFor"))
@@ -765,13 +770,14 @@ const published = async (tend: Tend): Promise<Json> => {
     .filter((one) => inTree(one.tendy))
     .sort((left, right) => left.tendy.localeCompare(right.tendy))
     .map((one) => {
-      const held = heldOf(one, leases, most, tend.world.clock.now())
+      const now = tend.world.clock.now()
+      const held = heldOf(one, leases, most, now)
       const name = nameIn(tend, one.tendy)
       return {
         id: one.tendy,
         title: name,
         end: one.kept ? `${needsWords(one.needs)}; ${KEPT_WORDS}` : needsWords(one.needs),
-        word: heldWords(held),
+        word: heldWords(held, roomLine(roomOf(leases, one, most, now), now)),
         tone: toneOf(held),
         address: addressOf(held),
         opens: one.tendy,

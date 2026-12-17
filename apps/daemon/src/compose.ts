@@ -1,4 +1,4 @@
-import { TEND_HAND, PERSON_ZONE, zoneOr, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn, TEND_SERVER } from "../../../packages/protocol/src/index"
+import { TEND_HAND, takesIn, factWords, PERSON_ZONE, zoneOr, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn, TEND_SERVER } from "../../../packages/protocol/src/index"
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { NO_SIGNS } from "../../../packages/programs/src/spent"
@@ -33,6 +33,7 @@ import { isStartPhase, reportedGroupsOf, reportOf, stepsOf, type Steps } from ".
 import { draws, drawnIn, forgotten } from "./draws/index"
 import { KIT_DESCRIBER, refusedIn } from "../../../packages/kit/src/index"
 import { descriptions } from "./descriptions/index"
+import { notes, withNoteSources } from "./notes/index"
 import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
 import { reachedAgain, type Link, type ListedAt, type Served } from "./link/index"
@@ -42,7 +43,7 @@ import { yoursOf } from "./loader/yours"
 import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
 import { endedRefusal } from "./machines/forwarded"
-import { FAR_LISTED, farLine, listingOf, listings, type KeptByTendy, type Relayed } from "./machines/listings"
+import { FAR_LISTED, farLine, listingFor, listingOf, listings, type KeptByTendy, type Relayed } from "./machines/listings"
 import { knownByIn, type KnownByOf } from "./tendies/known-by"
 import { farEntriesOf, shown } from "./machines/shown"
 import { askedAgain, forPeers, hostingOf, route, type RouteOptions } from "./machines/route"
@@ -521,7 +522,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     noSignIn: (route) => accountsHere.noSignIn(accountOf(route)),
   })
   await steps.next("the Tendies")
-  const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words, key) => letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: { known: (tendy, ask) => asks.known(tendy, ask), draw: (tendy, drawn, shown, title) => asks.draw(tendy, drawn, shown, title) } })
+  const sourceTakes = (name: string): readonly string[] | null => takesIn(loadedCatalogue(registry().toolkits()).sources, name)
+  const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words, key) => letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: { known: (tendy, ask) => asks.known(tendy, ask), draw: (tendy, drawn, shown, title) => asks.draw(tendy, drawn, shown, title) }, takes: sourceTakes, written: (doc, tendy, after, describing) => noting.written(doc, tendy, after, describing) })
+  const noting = notes({ describer: KIT_DESCRIBER, writer, described: (tendy) => describing.read(tendy), readings: readingsFor, ask: (id) => (asking === null ? null : asking.standing(id)), takes: sourceTakes })
   const opening = await openTendies({
     world,
     machine,
@@ -542,6 +545,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     forget: async (tendy) => {
       following.forget(tendy)
       releaser.forget(tendy)
+      finished.forget(tendy)
       await choices.forget(tendy)
       await settings.forget(tendy)
     },
@@ -570,6 +574,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     owes: (role, under) => resultsHeld(registry(), held.starting(role, under)).length > 0,
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
+    notes: (garden) => noting.facts(garden),
     knownBy: knownByNow,
     repositoriesHeld: () => heldHere(),
     keptPrograms: (garden) => {
@@ -643,7 +648,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch, forget: forgotten, drawnIn, proposed: (tendies) => tendies.forEach(proposals.later) })
   const erasing = eraser({ describe: describing.write, boards: layouts, draws: drawing, roster: roster.roster, note: talks.note })
   const placing = placer({ boards: layouts, described: describing.read })
-  const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => (asking === null ? null : asking.kept(ask)), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
+  const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => (asking === null ? null : asking.kept(ask)), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report, seen: (tendy, name) => factWords(noting.about(tendy, name)) })
   const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report, life.signal)
   const letters = mail({
     world,
@@ -763,12 +768,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const finished = finishing({
     turns: talks.events,
     roster: () => ({ entries: [...roster.roster().entries, ...farEntries()] }),
-    busy: (tendy) => roster.state(tendy).kind !== "idle",
+    runs: (tendy) => roster.executing(tendy),
     kept: (tendy) => roster.finishing(tendy),
     keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
     send: (to, words, key) => letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
     owes: (entry) => resultsHeld(registry(), held.holds(entry)),
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
+    now: () => world.clock.now(),
     report,
   })
   const releaser = releasing({
@@ -840,10 +846,21 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     items: (garden, id) => settings.items(garden, id),
     mail: (from, to, body, code) => letters.send(from, to, body, null, toldBy(code, "mail")),
-    assign: async (from, to, words) => {
+    assign: async (from, to, words, about) => {
+      const assigning = about === null ? null : { toolkit: about.toolkit, key: about.key, generation: about.generation, words }
+      if (assigning !== null && finished.again(to, assigning)) return done("held", { to, key: assigning.key, generation: assigning.generation })
+      if (assigning !== null && about?.quiet === true) {
+        if (getTendy(roster.roster(), to) === null) return refused("invalid", `no Tendy ${to} is on the roster`)
+        finished.assigned(to, from, assigning)
+        return done("assigned", { to, key: assigning.key, generation: assigning.generation })
+      }
       const sent = await letters.send(from, to, words, null, ABOUT_NOTHING)
-      if (sent.kind !== "refused") finished.assigned(to)
+      if (sent.kind !== "refused") finished.assigned(to, from, assigning)
       return sent
+    },
+    settled: async (_from, to, obligation) => {
+      finished.settled(to, obligation)
+      return done("settled", { to, key: obligation.key })
     },
     fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
@@ -867,6 +884,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     erase: erasing,
     place: placing,
     described: describing.read,
+    noteFacts: (tendy) => noting.facts(tendy),
     board: (tendy) => layouts.read(tendy),
     sources: () => publishedSources(toolkitsInUse(registry(), held, roster.roster().entries).flatMap((id) => registry().toolkit(id) ?? [])),
     code: async () => ({ sdk, yours: await yoursHere() }),
@@ -903,7 +921,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     hand: toolkit => running.toolkitHand(garden, toolkit),
     report,
   })
-  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())) })
+  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => withNoteSources(boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())), noting) })
   schedule = looking
   ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => looking.boardsChanged(), signal))
   loaded.code.watch(() => looking.reload(), loading.signal)
@@ -1587,7 +1605,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return { kind: "answered", value: null }
     },
     [FAR_ZONE]: async (_by, input) => ({ kind: "answered", value: await zones.take(input) }),
-    [FAR_LISTED]: async (_by, _input, _signal, from) => {
+    [FAR_LISTED]: async (_by, input, _signal, from) => {
       const listed = listedAt()
       const snapshot = roster.roster().entries
       const entries = new Map(snapshot.map((entry) => [entry.id, entry]))
@@ -1597,7 +1615,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return entry === undefined ? [] : [farLine(one, entry)]
       })
       const values = settings.listing(ids)
-      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(ids), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), backyard: roster.backyard(), snoozes: snoozesShown(roster.snoozes()), listed })
+      const listing = listingFor(input, listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(ids), views: viewing.asked(), roles: registry().roles(), offered: offeredIn(registry()), relayed: relayedTo(from), backyard: roster.backyard(), snoozes: snoozesShown(roster.snoozes()), listed }))
       return { kind: "snapshot", value: listing as unknown as Json }
     },
   }
@@ -1670,7 +1688,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("serve"), "starting snoozed turns as turns come free", report, (signal) => paced.follow(changes, signal))
   ownTask(runtime.scope("serve"), "giving the Backyard the role its setting chooses", report, (signal) => eachChange(changes, () => snoozing.roleFollows(), signal))
   ownTask(runtime.scope("serve"), "dropping the parts no Tendy holds", report, () => roster.sweep())
-  ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
+  ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut({ cut: () => roster.cut(), revive: async (tendy) => {
+    const revived = await roster.revive(tendy)
+    if (revived.kind === "refused") finished.unrevived(tendy)
+    return revived
+  } }, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "waking the Tendies whose words wait on a signed-out account", report, () => roster.wakeHeldForSignIn())
   ownTask(runtime.scope("serve"), "telling the Tendies whose kept description no longer reads", report, async () => {
     for (const told of await describing.unreadTold(heldIds())) if (told.answer.kind === "refused") report(`${told.tendy} was not told its description no longer reads`, new Error(told.answer.refusal.why))

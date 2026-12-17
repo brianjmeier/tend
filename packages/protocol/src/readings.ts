@@ -52,9 +52,10 @@ const boundIn = (regions: readonly Region[], given: Params, catalogue: Catalogue
 export const readsOf = (board: GardenBoard, catalogue: Catalogue): readonly SourceBinding[] => {
   const troubled = new Set(troublesOf(board, catalogue).map((one) => one.region))
   const drawn = expandedBoard(shownRegions(board), catalogue.components).regions.flatMap(({ region }) => (troubled.has(region.id) ? [] : [region]))
-  const bound = boundIn(drawn, {}, catalogue, [])
-  return bound.filter((binding, index) => bound.findIndex((other) => sourceKey(other) === sourceKey(binding)) === index)
+  return eachSourceOnce(boundIn(drawn, {}, catalogue, []))
 }
+
+export const eachSourceOnce = (bound: readonly SourceBinding[]): readonly SourceBinding[] => bound.filter((binding, index) => bound.findIndex((other) => sourceKey(other) === sourceKey(binding)) === index)
 
 export const readingOf = (readings: readonly Reading[], source: SourceBinding): SourceRead | null => readings.find((one) => sourceKey(one.source) === sourceKey(source))?.read ?? null
 

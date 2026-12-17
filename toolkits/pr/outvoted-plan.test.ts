@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { bot, handFacts, HEAD, OLD_HEAD, person, reviewed, TEND } from "../github/fixtures"
 import type { Author, Dismissal, PrFacts } from "../github/facts"
+import { NONE } from "./asked"
 import { plan, type Attempt, type Evidence, type Plan } from "./outvoted-plan"
 import { EMPTY, NOT_BLOCKED, setOf } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
@@ -22,7 +23,7 @@ const byTend = (changes: Partial<PrFacts>): PrFacts => handFacts({ mergeQueue: t
 
 const OURS: readonly Attempt[] = [{ review: "R0", head: HEAD, at: 1 }]
 
-const evidence = (facts: PrFacts, more: Partial<Evidence>): Evidence => ({ facts, record: EMPTY, riding: "free", attempts: [], rulings: DEFAULT_RULINGS, tender: true, ...more })
+const evidence = (facts: PrFacts, more: Partial<Evidence>): Evidence => ({ facts, record: EMPTY, riding: "free", attempts: [], rulings: DEFAULT_RULINGS, tender: true, asked: NONE, ...more })
 
 const kindOf = (shown: Plan): string => (shown.kind === "wait" ? `wait ${shown.on}` : shown.kind)
 
@@ -98,5 +99,30 @@ describe("the one decision of what the watch does by itself", () => {
 
   test("no merge method known holds the dismissal too, so nothing is dismissed that Tend could not then land", () => {
     expect(plan(evidence(pending({ mergeQueue: false, mergeMethods: null }), {})).kind).toBe("wait")
+  })
+})
+
+describe("the outvote rule the pr settings choose", () => {
+  const STRICT = { ...DEFAULT_RULINGS, reviewBot: "lint-owl[bot]", reviewBotOutvotes: false, protectedReviewers: ["Wren"], dismissalListsFindings: true }
+  const owl = reviewed("R3", bot("lint-owl"), "APPROVED", HEAD)
+
+  test("by default one person and the review bot outvote a change request; with the bot's approval not counted they do not", () => {
+    const withBot = pending({ reviews: [asked, approvals[0]!, owl] })
+    expect([kindOf(plan(evidence(withBot, { rulings: { ...DEFAULT_RULINGS, reviewBot: "lint-owl[bot]" } }))), kindOf(plan(evidence(withBot, { rulings: { ...DEFAULT_RULINGS, reviewBot: "lint-owl[bot]", reviewBotOutvotes: false } })))]).toEqual(["dismiss", "none"])
+  })
+
+  test("a protected reviewer's change request is never Tend's to dismiss, however many approvals stand, while another reviewer's still is", () => {
+    const other = reviewed("R0", person("finch"), "CHANGES_REQUESTED", OLD_HEAD)
+    expect([kindOf(plan(evidence(pending({}), { rulings: STRICT }))), kindOf(plan(evidence(pending({ reviews: [other, ...approvals] }), { rulings: STRICT })))]).toEqual(["none", "dismiss"])
+  })
+
+  test("once Tend dismissed a change request it asks that reviewer again before it lands, and lands once they were asked", () => {
+    const strict = { ...STRICT, protectedReviewers: [] }
+    const asking = plan(evidence(byTend({}), { attempts: OURS, rulings: strict }))
+    const askedNow = plan(evidence(byTend({}), { attempts: OURS, rulings: strict, asked: { asked: [{ login: "wren", reviews: ["R0"] }], refused: [] } }))
+    expect([asking, askedNow]).toEqual([
+      { kind: "wait", on: "asks", why: "Tend asks @wren to review #7 again before it lands" },
+      { kind: "land", head: HEAD, how: "queue" },
+    ])
   })
 })

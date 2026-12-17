@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, getTendy, refused, RESULT_WORDS_AT_MOST, type Answer, type Json, type Tend, type TendyId, type Toolkit } from "tend"
+import { defineRole, defineToolkit, done, getTendy, refused, RESULT_WORDS_AT_MOST, TOOL_DEADLINE_MS, type Answer, type Json, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
 import { answer, kindOf, ok, signedIn, why } from "../github/fixtures"
 import pr from "../pr/index"
-import build, { EMPTY_SUMMARY, endedWords, HANDED_IN, notYourBranchWords, receivingWords, STOPPED, UNKEPT_BUILDER } from "./index"
+import build, { EMPTY_SUMMARY, endedWords, HANDED_IN, notYourBranchWords, receivingWords, STOPPED, UNKEPT_BUILDER, UNKEPT_RECEIPT } from "./index"
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -17,6 +17,8 @@ const received: { readonly input: Json; readonly by: Json }[] = []
 const refusing = { now: false }
 
 const findingFirst = { now: false }
+
+const stalling: { now: boolean; reached: () => void } = { now: false, reached: () => {} }
 
 const SEAM = defineToolkit({
   id: "seam",
@@ -45,6 +47,10 @@ const SEAM = defineToolkit({
           if (sent.kind !== "done") return sent
         }
         received.push({ input: input as unknown as Json, by: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null })
+        if (stalling.now) {
+          stalling.reached()
+          return new Promise<Answer>(() => {})
+        }
         return done("received", input.round)
       },
     },
@@ -64,11 +70,12 @@ const ALL: readonly Toolkit[] = [github, pr, build, SEAM]
 
 const role = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const planted = (toolkits: readonly Toolkit[]): Garden => {
+const planted = (toolkits: readonly Toolkit[], leads: readonly string[] = []): Garden => {
   received.length = 0
   refusing.now = false
   findingFirst.now = false
-  const g = garden({ toolkits, roles: [role("builder", ["build.handIn", "build.stop", ...(toolkits.includes(pr) ? ["pr.tended"] : [])]), role("lead", ["seam.go", "seam.give", "build.handedIn"])] })
+  stalling.now = false
+  const g = garden({ toolkits, roles: [role("builder", ["build.handIn", "build.stop", ...(toolkits.includes(pr) ? ["pr.tended"] : [])]), role("lead", ["seam.go", "seam.give", "build.handedIn", ...leads])] })
   signedIn(g.world.processes, "t0ken")
   return g
 }
@@ -308,6 +315,225 @@ describe("a named then receives the result inside the Builder's call", () => {
     refusing.now = false
     const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
     expect([why(refusedNow), keptMeanwhile, kindOf(again), getTendy(lead.roster(), idOf(builder))?.result?.outcome]).toEqual(["the seam is not ready", null, "done", HANDED_IN])
+  })
+})
+
+describe("a receiver's receipt is kept before the Builder's round is released", () => {
+  const owingOf = (g: Garden, builder: Tend) => getTendy(g.roster.roster(), idOf(builder))?.owing
+
+  test("a release that fails after a named then received the hand-in keeps the receipt across a restart: the Builder still owes, build.handedIn reads it, and the same hand-in then leaves it without a second receipt", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    g.breakOnce("leaveResult", 0)
+    const first = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const meanwhile = [kindOf(first), doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result, owingOf(g, builder), getTendy(g.roster.roster(), idOf(builder))?.result ?? null]
+    g.restart()
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([meanwhile, doneOf(again), received.length, getTendy(g.roster.roster(), idOf(builder))?.result?.outcome, owingOf(g, builder)]).toEqual([
+      ["unreachable", { kind: "handedIn", round: 1, branch, head, summary: "Sing." }, "open", null],
+      { received: 1 },
+      1,
+      HANDED_IN,
+      "nothing",
+    ])
+  })
+
+  test("a receipt that cannot be kept leaves the round with the Builder: nothing is released, and the same hand-in again opens no second pull request and is left", async () => {
+    const g = planted(ALL)
+    const builder = g.wear("builder")
+    const { branch, head } = working(g, builder)
+    scriptHandIn(g, branch, head, 7)
+    g.breakOnce({ keep: "build" }, 1)
+    const first = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const meanwhile = [kindOf(first), owingOf(g, builder), getTendy(g.roster.roster(), idOf(builder))?.result ?? null]
+    g.restart()
+    answer(g.world.http, ok({ data: { repository: { defaultBranchRef: { name: "main" }, branch: { target: { oid: head } }, pullRequests: { nodes: [{ number: 7, url: "https://github.com/o/r/pull/7", isCrossRepository: false }] } } } }))
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([meanwhile, doneOf(again), posts(g).length, doneOf(await g.wear("lead").call("build.handedIn", { of: idOf(builder) })).pull, owingOf(g, builder)]).toEqual([
+      ["unreachable", "open", null],
+      { number: 7, url: "https://github.com/o/r/pull/7", opened: false },
+      1,
+      "https://github.com/o/r/pull/7",
+      "nothing",
+    ])
+  })
+
+  test("a receipt kept just before the daemon stopped, with its call's claim still written, is left by the Builder handing in again after a restart, not refused as still being received for five minutes", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    g.breakOnce("leaveResult", 0)
+    g.breakOnce({ keep: "build" }, 2)
+    const first = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    g.restart()
+    await g.advance(30_000)
+    await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([kindOf(first), doneOf(again), received.length, owingOf(g, builder)]).toEqual(["unreachable", { received: 1 }, 1, "nothing"])
+  })
+
+  test("a store write that fails once the round is released never turns later hand-ins into replays: findings by letter and the same head again reach the receiver as round 2", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    g.breakOnce({ keep: "build" }, 2)
+    const first = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    await lead.call("seam.give", { to: idOf(builder), words: "Check the whistle once more." })
+    await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([doneOf(first), kindOf(again), received.map((one) => (one.input as { readonly round: number }).round), owingOf(g, builder)]).toEqual([{ received: 1 }, "done", [1, 2], "nothing"])
+  })
+
+  const rounds = (): readonly Json[] => received.map((one) => (one.input as { readonly round: number }).round)
+
+  const secondRound = async (g: Garden, lead: Tend, builder: Tend, branch: string): Promise<string> => {
+    doneOf(await assigned(g, lead, "kettle", { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }] }, "seam.receive"))
+    return g.commitIn(idOf(builder))
+  }
+
+  test("a later round whose release fails is left across a restart by the same hand-in, which reaches the receiver once as that round and starts no Builder", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    doneOf(await builder.call("build.handIn", { branch, head, summary: "Sing." }))
+    const next = await secondRound(g, lead, builder, branch)
+    g.breakOnce("leaveResult", 0)
+    const unreleased = await builder.call("build.handIn", { branch, head: next, summary: "Sing in tune." })
+    const meanwhile = [kindOf(unreleased), doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result, owingOf(g, builder)]
+    g.restart()
+    const again = await builder.call("build.handIn", { branch, head: next, summary: "Sing in tune." })
+    expect([meanwhile, doneOf(again), rounds(), owingOf(g, builder), g.record().starts.length]).toEqual([
+      ["unreachable", { kind: "handedIn", round: 2, branch, head: next, summary: "Sing in tune." }, "open"],
+      { received: 2 },
+      [1, 2],
+      "nothing",
+      1,
+    ])
+  })
+
+  test("a later round whose receipt cannot be kept stays owed across a restart, and the same hand-in reaches the receiver again with the same key, round and result", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    doneOf(await builder.call("build.handIn", { branch, head, summary: "Sing." }))
+    const next = await secondRound(g, lead, builder, branch)
+    g.breakOnce({ keep: "build" }, 1)
+    const lost = await builder.call("build.handIn", { branch, head: next, summary: "Sing in tune." })
+    const meanwhile = [kindOf(lost), doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result, owingOf(g, builder)]
+    g.restart()
+    const again = await builder.call("build.handIn", { branch, head: next, summary: "Sing in tune." })
+    const deliveries = received.slice(1).map((one) => one.input)
+    expect([meanwhile, doneOf(again), deliveries, doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result, owingOf(g, builder), g.record().starts.length]).toEqual([
+      ["unreachable", { kind: "handedIn", round: 1, branch, head, summary: "Sing." }, "open"],
+      { received: 2 },
+      [0, 1].map(() => ({ key: "kettle", round: 2, result: { kind: "handedIn", round: 2, branch, head: next, summary: "Sing in tune." } })),
+      { kind: "handedIn", round: 2, branch, head: next, summary: "Sing in tune." },
+      "nothing",
+      1,
+    ])
+  })
+
+  test("a named then whose answer build could not keep is called again with the same key, round and result when the Builder hands in again: delivery is at least once", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    g.breakOnce({ keep: "build" }, 1)
+    const lost = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    g.restart()
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const once = { key: "kettle", round: 1, result: { kind: "handedIn", round: 1, branch, head, summary: "Sing." } }
+    expect([why(lost), doneOf(again), received.map((one) => one.input), owingOf(g, builder)]).toEqual([UNKEPT_RECEIPT, { received: 1 }, [once, once], "nothing"])
+  })
+
+  test("a named then that answered just before the daemon stopped, its claim still written, is not called again while the claim holds, and once it lapses is called again with the same key, round and result", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    stalling.now = true
+    const reached = new Promise<void>((resolve) => {
+      stalling.reached = resolve
+    })
+    const interrupted = builder.call("build.handIn", { branch, head, summary: "Sing." })
+    await reached
+    stalling.now = false
+    g.restart()
+    const held = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    await g.advance(TOOL_DEADLINE_MS)
+    const cut = await interrupted
+    const stillHeld = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    await g.advance(5 * TOOL_DEADLINE_MS)
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const once = { key: "kettle", round: 1, result: { kind: "handedIn", round: 1, branch, head, summary: "Sing." } }
+    expect([why(held), kindOf(cut), why(stillHeld), doneOf(again), received.map((one) => one.input), owingOf(g, builder)]).toEqual([receivingWords(1), "unreachable", receivingWords(1), { received: 1 }, [once, once], "nothing"])
+  })
+
+  test("a Builder that ends with its receipt lost or its round unreleased is not started again or revived after a restart: its findings are refused as ended, and build.handedIn reads what was kept", async () => {
+    const ended = async (broken: Parameters<Garden["breakOnce"]>[0], at: number, kept: boolean) => {
+      const g = planted(ALL)
+      const lead = g.wear("lead")
+      const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+      const { branch, head } = working(g, builder)
+      g.breakOnce(broken, at)
+      const first = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+      await g.leave(idOf(builder), { kind: "person" })
+      g.restart()
+      const findings = await assigned(g, lead, "kettle", { kind: "findings", findings: [{ path: "kettle.ts", line: 3, body: "Off." }] }, "seam.receive")
+      expect([kindOf(first), kindOf(findings), why(findings), doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result, getTendy(g.roster.roster(), idOf(builder)), g.record().starts.length, rounds()]).toEqual([
+        "unreachable",
+        "gone",
+        endedWords("kettle"),
+        kept ? { kind: "handedIn", round: 1, branch, head, summary: "Sing." } : null,
+        null,
+        1,
+        [1],
+      ])
+    }
+    await ended({ keep: "build" }, 1, false)
+    await ended("leaveResult", 0, true)
+  })
+
+  test("findings by letter after a release that failed reach the receiver as round 2 when the same head is handed in again, as they do once the round is released", async () => {
+    const g = planted(ALL)
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    g.breakOnce("leaveResult", 0)
+    const first = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    await lead.call("seam.give", { to: idOf(builder), words: "Check the whistle once more." })
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    const replayed = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([kindOf(first), doneOf(again), doneOf(replayed), received.map((one) => (one.input as { readonly round: number }).round), doneOf(await lead.call("build.handedIn", { of: idOf(builder) })).result, owingOf(g, builder)]).toEqual([
+      "unreachable",
+      { received: 2 },
+      { received: 2 },
+      [1, 2],
+      { kind: "handedIn", round: 2, branch, head, summary: "Sing." },
+      "nothing",
+    ])
+  })
+
+  test("a receipt kept by a version before receipts were marked released reads as released: the same hand-in answers what it answered and receives nothing again", async () => {
+    const older = { ...build, tools: { ...build.tools, older: { says: "Keeps work as an older version did.", input: { key: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly key: string }) => {
+      const { release: _release, ...was } = (await tend.store.get(`work/${input.key}`)) as { readonly [field: string]: Json }
+      await tend.store.put(`work/${input.key}`, was as Json)
+      return done("kept", Object.keys(was).includes("release"))
+    } } } } as typeof build
+    const g = planted([github, pr, older, SEAM], ["build.older"])
+    const lead = g.wear("lead")
+    const builder = builderOf(g, await assigned(g, lead, "kettle", BRIEF, "seam.receive"))
+    const { branch, head } = working(g, builder)
+    doneOf(await builder.call("build.handIn", { branch, head, summary: "Sing." }))
+    const rewritten = doneOf(await lead.call("build.older", { key: "kettle" }))
+    const again = await builder.call("build.handIn", { branch, head, summary: "Sing." })
+    expect([rewritten, doneOf(again), received.length]).toEqual([{ kept: false }, { received: 1 }, 1])
   })
 })
 

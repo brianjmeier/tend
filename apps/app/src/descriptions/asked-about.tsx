@@ -13,7 +13,7 @@ export const DRAWN_ASK = "data-drawn-ask"
 
 type Standing = { readonly words: string; readonly tone: "waits" | "good" | "plain" }
 
-const standingOf = (live: Live, ask: string): Standing => {
+export const askStandingIn = (live: Live, ask: string): Standing => {
   if (askIn(live, ask) !== null) return { words: "Waits on your answer", tone: "waits" }
   const settled = settledIn(live, ask)
   if (settled === null) return { words: "Question withdrawn", tone: "plain" }
@@ -27,7 +27,7 @@ export const showAsk = (ask: string): void => {
 }
 
 function AskMark({ ask }: { readonly ask: string }) {
-  const standing = standingOf(useLive(), ask)
+  const standing = askStandingIn(useLive(), ask)
   return (
     <button type="button" data-asked-about={ask} className={`${chipLook(standing.tone)} cursor-pointer border-0`} onClick={() => showAsk(ask)}>
       {standing.words}
