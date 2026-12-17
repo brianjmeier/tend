@@ -14,10 +14,12 @@ export const MODEL_FACT = "model"
 
 export const ranModelOf = (facts: readonly Fact[]): string | null => facts.find((one) => one.id === MODEL_FACT)?.value ?? null
 
+const scaled = (size: number): number => (size >= 100 ? Math.round(size) : Number(size.toFixed(1)))
+
 export const tokensOf = (count: number): string => {
   if (count < 1000) return String(count)
-  const [size, unit] = count < 1_000_000 ? [count / 1000, "k"] : [count / 1_000_000, "M"]
-  return `${size >= 100 ? Math.round(size) : Number(size.toFixed(1))}${unit}`
+  const thousands = scaled(count / 1000)
+  return thousands < 1000 ? `${thousands}k` : `${scaled(count / 1_000_000)}M`
 }
 
 export type LimitShown =
