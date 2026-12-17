@@ -4,7 +4,7 @@ import type { PullState } from "../github/facts"
 
 export type Pull = { readonly owner: string; readonly repo: string; readonly number: number; readonly link: string }
 
-export type Answered =
+type Answered =
   | { readonly kind: "unasked" }
   | { readonly kind: "asking"; readonly by: string }
   | { readonly kind: "asked"; readonly by: string; readonly ask: string }
@@ -13,11 +13,11 @@ export type Answered =
 
 export type Ticket = { readonly title: string; readonly description: string; readonly filed: string | null; readonly replied: boolean; readonly noted: boolean; readonly answered: Answered }
 
-export type From = { readonly by: string; readonly where: string }
+type From = { readonly by: string; readonly where: string }
 
-export type Written = { readonly kind: "written"; readonly from: From; readonly follows: string | null; readonly tickets: readonly Ticket[] }
+type Written = { readonly kind: "written"; readonly from: From; readonly follows: string | null; readonly tickets: readonly Ticket[] }
 
-export type Stage = { readonly kind: "words" } | Written
+type Stage = { readonly kind: "words" } | Written
 
 export type Source = { readonly source: string; readonly stage: Stage; readonly waits: string | null }
 
@@ -25,7 +25,7 @@ export const failedWith = (why: string): Outcome => ({ kind: "failed", refusal: 
 
 export const unreadable = (why: string): string => `GitHub did not show its pull request, so nothing more is done for it until it does: ${why}`
 
-export type Mover = { readonly holder: string; readonly until: number }
+type Mover = { readonly holder: string; readonly until: number }
 
 export type Follow = {
   readonly pull: Pull
@@ -52,7 +52,7 @@ const follow = struct<Follow>({ pull, garden: text, state: words(STATES), source
 
 const FOLLOW_UPS = "follow-ups "
 
-export const keyOf = (link: string): string => `${FOLLOW_UPS}${link}`
+const keyOf = (link: string): string => `${FOLLOW_UPS}${link}`
 
 const followIn = (raw: Json | null): Follow | null => {
   const read = decodeWith(follow, raw)
@@ -122,7 +122,7 @@ const settled = (was: Follow): Follow => {
 
 export const allDone = (one: Follow): boolean => one.state !== "open" && one.sources.length === 0
 
-export type Change = Follow | null | "same"
+type Change = Follow | null | "same"
 
 export type Changed = "changed" | "unchanged" | "unkept"
 

@@ -140,7 +140,7 @@ type Place = { readonly where: string; readonly words: string; readonly cut: boo
 
 type ReviewKind = "comment-review" | "approval"
 
-export type ReviewPlaces = { readonly [K in ReviewKind]: string }
+type ReviewPlaces = { readonly [K in ReviewKind]: string }
 
 const AT_THE_HEAD: ReviewPlaces = { "comment-review": "the review it left at the head", approval: "the review that approved it" }
 

@@ -19,7 +19,7 @@ const NOT_BRANCH_TICKETS = String.raw`(?:fix|feat|update|upgrade|bump|release|ho
 
 const BRANCH = new RegExp(String.raw`(?:^|/)(?!(?:${NOT_TICKETS}|${NOT_BRANCH_TICKETS})(?=[-/.]|$))([a-z][a-z0-9]{1,9}-[1-9][0-9]{0,9})(?=[-/]|$)`, "i")
 
-export type Pulled = { readonly headRef: string; readonly title: string; readonly body: string }
+type Pulled = { readonly headRef: string; readonly title: string; readonly body: string }
 
 const saidIn = (words: string): string | null => {
   const found = SAID.exec(words)

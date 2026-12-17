@@ -1,4 +1,4 @@
-import { flag, isRecord, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
+import { filledSince, flag, isRecord, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
 
 export const LIST_QUERY = `
 query($owner: String!, $name: String!, $after: String) {
@@ -771,11 +771,7 @@ const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "wordsCut" | "replies" | 
 
 const COMMENT_ADDED_SINCE_FIRST: Pick<Comment, "association"> = { association: "OTHER" }
 
-const keptCommentWhole = struct<Comment>({ id: text, by: keptAuthor, association: keptAssociation, body: text, at: nullable(text) })
-
-const keptComment: Decoder<Comment> = {
-  decode: (value, where, refuse) => keptCommentWhole.decode(isRecord(value) ? { ...COMMENT_ADDED_SINCE_FIRST, ...value } : value, where, refuse),
-}
+const keptComment = filledSince(COMMENT_ADDED_SINCE_FIRST, struct<Comment>({ id: text, by: keptAuthor, association: keptAssociation, body: text, at: nullable(text) }))
 
 const keptThread: Decoder<Thread> = {
   decode: (value, where, refuse) => keptThreadWhole.decode(isRecord(value) ? { ...THREAD_ADDED_SINCE_FIRST, ...value } : value, where, refuse),

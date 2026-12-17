@@ -1,4 +1,4 @@
-import { decodeWith, defineTool, doneAll, list, nullable, refusal, refused, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { decodeWith, defineTool, doneAll, list, nullable, outcomeOf, refusal, refused, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import { alive, callerOf } from "../pr/tender"
@@ -9,13 +9,13 @@ import { allFollows, changed, failedWith, unreadable, withSource, type Follow, t
 
 export const SCRIBE_ROLE = "scribe"
 
-export const SCRIBE_CLAIM_MS = 60_000
+const SCRIBE_CLAIM_MS = 60_000
 
-export const TICKETS_AT_MOST = 10
+const TICKETS_AT_MOST = 10
 
-export const SCRIBE_BRIEF = "Write the tickets for the follow-ups people left on pull requests, one source at a time: read the next with `follow-ups.next`, and keep what you write with `follow-ups.write`."
+const SCRIBE_BRIEF = "Write the tickets for the follow-ups people left on pull requests, one source at a time: read the next with `follow-ups.next`, and keep what you write with `follow-ups.write`."
 
-export const moreLetter = (count: number): string => `${count === 1 ? "One more source waits" : `${count} more sources wait`} for tickets. Read each with \`follow-ups.next\`, and keep its tickets with \`follow-ups.write\`.`
+const moreLetter = (count: number): string => `${count === 1 ? "One more source waits" : `${count} more sources wait`} for tickets. Read each with \`follow-ups.next\`, and keep its tickets with \`follow-ups.write\`.`
 
 const SCRIBING = "scribe "
 
@@ -71,7 +71,7 @@ const UNKEPT = refused("unreachable", "the call ended before follow-ups could ke
 
 type Waiting = { readonly follow: Follow; readonly source: string }
 
-export const waitingIn = (all: readonly Follow[], garden: string): readonly Waiting[] =>
+const waitingIn = (all: readonly Follow[], garden: string): readonly Waiting[] =>
   all.filter((one) => one.garden === garden).flatMap((follow) => follow.sources.filter((one) => one.stage.kind === "words").map((one) => ({ follow, source: one.source })))
 
 type Next = { readonly kind: "next"; readonly one: Waiting; readonly shown: FindingShown; readonly follows: string | null } | { readonly kind: "none" } | { readonly kind: "refused"; readonly answer: Answer }
@@ -151,7 +151,7 @@ const told = async (tend: Tend, key: string, scribe: TendyId, waiting: readonly 
   const untold = waiting.filter((one) => !kept.told.includes(one))
   if (untold.length === 0) return SETTLED
   const mailed = await tend.mail(scribe, moreLetter(untold.length))
-  if (mailed.kind === "refused") return { kind: "failed", refusal: mailed.refusal }
+  if (mailed.kind === "refused") return outcomeOf(mailed)
   return (await keptAt(tend, key, (now) => ({ ...now, told: [...now.told.filter((one) => waiting.includes(one)), ...untold] }))) ? SETTLED : failedWith("follow-ups could not keep which sources its Scribe was told of")
 }
 
@@ -162,9 +162,9 @@ const started = async (tend: Tend, key: string, garden: TendyId, starting: numbe
   return (await keptAt(tend, key, (now) => ({ ...now, scribe: scribe.value, starting: null, told: [...waiting] }))) ? SETTLED : failedWith(`a Scribe started, and follow-ups could not keep that it did: it is taken up again ${SCRIBE_CLAIM_MS / 1000} seconds after it started`)
 }
 
-export const scribed = async (tend: Tend, garden: TendyId, all: readonly Follow[]): Promise<Outcome> => {
+export const scribed = async (tend: Tend, garden: TendyId): Promise<Outcome> => {
   const key = scribingKey(garden)
-  const waiting = waitingIn(all, garden).map((one) => `${one.follow.pull.link} ${one.source}`)
+  const waiting = waitingIn(await allFollows(tend), garden).map((one) => `${one.follow.pull.link} ${one.source}`)
   if (waiting.length === 0) return SETTLED
   const now = tend.world.clock.now()
   const claim: { taken: Claim; kept: Scribing } = { taken: "wait", kept: FRESH }
