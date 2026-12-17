@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { BuildId } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
+import { VERSION_PIN } from "../../../packages/world/src/install"
 import type { Command, Output, Processes } from "../../../packages/world/src/index"
 import { appBuildMetadata, appBundleName, appName, BUILD_FILE, BUILD_KEY, infoPlist, packApp, packAppFor, plistValue, SIGN, VERIFY, windowBuild, type AppAsked, type AppPacked, type Built, type Updates } from "./app"
 import type { Manifest, PackWorld } from "./index"
@@ -100,8 +101,8 @@ describe("the app the build command makes", () => {
     expect(await bench.files.isProgram(`${contents}/MacOS/tend-daemon`)).toBe(true)
     expect(await bench.files.read(`${contents}/Resources/code/roles/builder/index.ts`)).toEqual(ROLE)
     expect(await bench.files.read(`${contents}/Resources/code/apps/relay/src/main.ts`)).toEqual(RELAY)
-    expect(await bench.files.kind(`${contents}/Resources/ships/linux-x64.tar.gz`)).toEqual({ kind: "missing" })
-    expect(await bench.files.kind(`${contents}/Resources/ships/macos-arm64.tar.gz`)).toEqual({ kind: "missing" })
+    expect(await bench.files.read(`${contents}/Resources/ships/linux-x64.tar.gz`)).toEqual(LINUX_ARCHIVE)
+    expect(await bench.files.read(`${contents}/Resources/ships/macos-arm64.tar.gz`)).toEqual(MAC_ARCHIVE)
     expect(JSON.parse(await read(bench, `${contents}/Resources/ships/manifest.json`))).toEqual({
       build: "abc1234",
       files: [],
@@ -111,6 +112,15 @@ describe("the app the build command makes", () => {
     expect(await read(bench, `${contents}/Resources/icon.icns`)).toBe("an icon")
     const plist = await read(bench, `${contents}/Info.plist`)
     expect([plistValue(plist, "CFBundleIdentifier"), plistValue(plist, "CFBundleExecutable"), plistValue(plist, "CFBundleName"), plistValue(plist, BUILD_KEY)]).toEqual(["dev.tend.window", "tend-window", "Tend", "abc1234"])
+  })
+
+  test("a release Tend.app ships no archives, only their manifest naming the release to download them from", async () => {
+    const { bench, world } = await benched()
+    expect((await packAppFor(world, BUILT, { ...ASKED, updates: RELEASE })).kind).toBe("packed")
+    const ships = `${APP}/Contents/Resources/ships`
+    expect(await bench.files.kind(`${ships}/linux-x64.tar.gz`)).toEqual({ kind: "missing" })
+    expect(await bench.files.kind(`${ships}/macos-arm64.tar.gz`)).toEqual({ kind: "missing" })
+    expect(JSON.parse(await read(bench, `${ships}/manifest.json`)).from).toBe(`https://github.com/someone/tend/releases/download/v${VERSION_PIN}`)
   })
 
   test("the window is built by cargo in release from the shell's crate into the cache, then the app is signed ad hoc and verified deep and strict", async () => {
@@ -161,6 +171,8 @@ describe("the app the build command makes", () => {
       "Tend.app/Contents/Resources/code/roles/builder/index.ts",
       "Tend.app/Contents/Resources/icon.icns",
       "Tend.app/Contents/Resources/place.json",
+      "Tend.app/Contents/Resources/ships/linux-x64.tar.gz",
+      "Tend.app/Contents/Resources/ships/macos-arm64.tar.gz",
       "Tend.app/Contents/Resources/ships/manifest.json",
     ])
     expect(inApp.find((file) => file.path.endsWith("MacOS/tend-daemon"))).toEqual(shipped("Tend.app/Contents/MacOS/tend-daemon", MAC_DAEMON))
@@ -195,7 +207,7 @@ describe("the app the build command makes", () => {
     expect(await appBuildMetadata(bench.files, linuxApp)).toEqual({ name: "Tend", identifier: "dev.tend.window", version: expect.any(String), build: "abc1234" })
     expect(await read(bench, `${linuxApp}/share/tend/icon.png`)).toBe("a linux icon")
     expect(await read(bench, `${linuxApp}/share/tend/code/roles/builder/index.ts`)).toBe("export default 1\n")
-    expect(await bench.files.kind(`${linuxApp}/share/tend/ships/linux-x64.tar.gz`)).toEqual({ kind: "missing" })
+    expect(await bench.files.read(`${linuxApp}/share/tend/ships/linux-x64.tar.gz`)).toEqual(LINUX_ARCHIVE)
     expect(JSON.parse(await read(bench, `${linuxApp}/share/tend/ships/manifest.json`))).toEqual({
       build: "abc1234",
       files: [],
@@ -241,7 +253,7 @@ describe("what stops the build command from making the app", () => {
     expect((await packApp(world, withArm, ASKED)).kind).toBe("packed")
     const ships = JSON.parse(await read(bench, `${APP}/Contents/Resources/ships/manifest.json`)) as Manifest
     expect(ships.archives.map((archive) => archive.system)).toEqual(["linux-x64", "macos-arm64", "linux-arm64"])
-    expect(await bench.files.kind(`${APP}/Contents/Resources/ships/linux-arm64.tar.gz`)).toEqual({ kind: "missing" })
+    expect(await bench.files.read(`${APP}/Contents/Resources/ships/linux-arm64.tar.gz`)).toEqual(arm)
   })
 
   test("a window that does not build is refused with cargo's words, and no app is made", async () => {
