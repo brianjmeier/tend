@@ -39,7 +39,7 @@ const rowsOf = (bed: GroundBed, kind: "row" | "hovered" | "selected"): readonly 
 
 const wordsOf = (row: Element): Element => row.querySelector("span.flex-1")!
 
-const leafOf = (row: Element): Element => row.querySelector('[data-leaf] > :is([data-part="left"], [data-part="house"])')!
+const leafOf = (row: Element): Element => row.querySelector('[data-leaf] > :is([data-part="sprout"], [data-part="house"])')!
 
 describe("what is drawn on the chrome ground", () => {
   test("in the light appearance every keyboard chip on the chrome reads at 4.5:1 on what it draws", async () => {
@@ -67,7 +67,7 @@ describe("what is drawn on the chrome ground", () => {
     expect(short).toEqual([])
   })
 
-  test("a leaf at full strength stands out at 3:1 from what it sits on, a waiting one from its own halo, a resting one fades but keeps 2:1 in light and 3:1 in dark, and the focus colour stands out from the chrome, in both appearances", async () => {
+  test("a leaf's colour, which draws its waiting ring and its working dot, stands out at 3:1 from what it sits on at full strength, a waiting one from its own halo, a resting one fades but keeps 2:1 in light and 3:1 in dark, and the focus colour stands out from the chrome, in both appearances", async () => {
     const html = await drawnFrame()
     const FLOOR: Readonly<Record<Appearance, number>> = { light: 2, dark: 3 }
     const short = APPEARANCES.flatMap((appearance) => {

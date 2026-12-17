@@ -39,7 +39,6 @@
   --turn-from: -90deg;
   --turn-scale: 0.5;
   --ease-breeze: cubic-bezier(0.37, 0, 0.63, 1);
-  --duration-lift: 320ms;
   --duration-rise: 340ms;
   --duration-rappel: 900ms;
   --duration-reel: 280ms;
@@ -52,9 +51,8 @@
   --duration-hop: 233ms;
   --duration-z: 3000ms;
   --delay-rest: 2000ms;
-  --leaf-period: 7s;
-  --leaf-lift: 20deg;
-  --leaf-lean: 10deg;
+  --blow-period: 1600ms;
+  --blow-lead: -4ms;
   --leaf-rest: 0.75;
   --leaf-rest-role-6: 0.75;
   --leaf-halo: 2%;
@@ -165,31 +163,20 @@
   }
 }
 
-@keyframes tend-leaf-breeze {
-  0% {
-    transform: rotate(0deg);
-    animation-timing-function: var(--ease-breeze);
+@utility blowing {
+  animation-name: tend-blowing;
+  animation-duration: var(--blow-period);
+  animation-timing-function: steps(48, jump-none);
+  animation-delay: var(--blow-lead);
+  animation-iteration-count: infinite;
+}
+
+@keyframes tend-blowing {
+  from {
+    background-position-x: 0%;
   }
-  8% {
-    transform: rotate(calc(10deg * var(--sway)));
-    animation-timing-function: var(--ease-breeze);
-  }
-  14% {
-    transform: rotate(calc(-3deg * var(--sway)));
-    animation-timing-function: var(--ease-breeze);
-  }
-  20%,
-  50% {
-    transform: rotate(0deg);
-    animation-timing-function: var(--ease-breeze);
-  }
-  55% {
-    transform: rotate(calc(4deg * var(--sway)));
-    animation-timing-function: var(--ease-breeze);
-  }
-  60%,
-  100% {
-    transform: rotate(0deg);
+  to {
+    background-position-x: 100%;
   }
 }
 
@@ -230,75 +217,53 @@
     inset: 0;
     display: flex;
     opacity: var(--rest);
-    rotate: 0deg;
-    transition-property: opacity, rotate;
-    transition-duration: var(--duration-rest), var(--duration-lift);
-    transition-delay: var(--delay-rest), 0s;
-    transition-timing-function: var(--ease-in-out), var(--ease-out);
+    transition-property: opacity;
+    transition-duration: var(--duration-rest);
+    transition-delay: var(--delay-rest);
+    transition-timing-function: var(--ease-in-out);
   }
-  & > [data-part="left"] {
-    --sway: 1;
-    transform-origin: 50% 50%;
-  }
-  & > [data-part="right"] {
-    --sway: 0.8;
-    transform-origin: 50% 59.375%;
-  }
-  & > [data-part] path {
-    fill: transparent;
-    transition-property: fill;
-    transition-duration: var(--duration-fade);
-    transition-timing-function: var(--ease-out);
+  & > [data-part="sprout"] {
+    background-image: var(--sheet);
+    background-repeat: no-repeat;
+    background-size: 4800% 100%;
+    background-position: 0% 0%;
   }
   &:is([data-look="working"], [data-look="waits"], [data-look="stuck"]) > [data-part] {
     opacity: 1;
   }
   &[data-look="working"] > [data-part] {
-    transition-duration: var(--duration-wake), var(--duration-lift);
-    transition-delay: var(--delay-wake), 0s;
+    transition-duration: var(--duration-wake);
+    transition-delay: var(--delay-wake);
   }
   &:is([data-look="waits"], [data-look="stuck"]) > [data-part] {
-    transition-delay: 0s, 0s;
+    transition-delay: 0s;
   }
-  &[data-swaying] > :is([data-part="left"], [data-part="right"]) {
-    animation-name: tend-leaf-breeze;
-    animation-duration: var(--leaf-period);
-    animation-iteration-count: infinite;
-  }
-  &[data-swaying] > [data-part="right"] {
-    animation-delay: calc(var(--leaf-period) * 0.04);
-  }
-  &[data-look="waits"] > [data-part="left"] {
-    rotate: var(--leaf-lift);
-  }
-  &[data-look="waits"] > [data-part="right"] {
-    rotate: calc(var(--leaf-lift) * -1);
-  }
-  &[data-look="waits"] > :is([data-part="left"], [data-part="right"]) path {
-    fill: currentColor;
+  &[data-swaying] > [data-part="sprout"] {
+    @apply blowing;
   }
   &[data-look="waits"] > [data-part="house"] svg {
     stroke-width: 2.25;
   }
   @media (prefers-reduced-motion: reduce) {
-    &[data-swaying] > :is([data-part="left"], [data-part="right"]) {
+    &[data-swaying] > [data-part="sprout"] {
       animation-name: none;
     }
-    &[data-look="working"] > [data-part="left"] {
-      rotate: var(--leaf-lean);
-    }
-    &[data-look="working"] > [data-part="right"] {
-      rotate: calc(var(--leaf-lean) * 0.8);
+    &[data-look="working"] > [data-part="sprout"] {
+      background-position-x: calc(800% / 47);
     }
   }
   @media (forced-colors: active) {
-    &[data-look="waits"] > :not([data-part="stem"]) {
+    &[data-look="waits"] {
       forced-color-adjust: none;
-      color: Highlight;
+      background-color: Highlight;
+      box-shadow: 0 0 0 2px Highlight;
     }
   }
   @media (prefers-contrast: more) {
-    &[data-look="stuck"] > [data-part] svg {
+    &[data-look="stuck"] > [data-part="sprout"] {
+      filter: drop-shadow(0 0 1px currentColor);
+    }
+    &[data-look="stuck"] > [data-part="house"] svg {
       stroke-width: 2.25;
     }
   }
@@ -568,12 +533,6 @@
       transform: scaleX(0);
     }
   }
-  --animate-blowing: tend-blowing 1600ms steps(48) -4ms infinite;
-  @keyframes tend-blowing {
-    to {
-      background-position-x: -768px;
-    }
-  }
   --animate-sprout-turn: tend-sprout-turn 6400ms infinite;
   @keyframes tend-sprout-turn {
     0%,
@@ -814,7 +773,6 @@
     }
   }
   :root[data-moved-by="keys"] {
-    --duration-lift: 0ms;
     --duration-press: 0ms;
     --duration-pop: 0ms;
     --duration-cover: 0ms;
@@ -833,7 +791,6 @@
       --duration-leave: 0ms;
       --duration-sheet: 0ms;
       --duration-theme: 0ms;
-      --duration-lift: 0ms;
       --duration-rise: 0ms;
       --duration-rappel: 0ms;
       --duration-reel: 0ms;

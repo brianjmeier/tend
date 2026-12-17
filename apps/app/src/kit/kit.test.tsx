@@ -52,7 +52,7 @@ describe("the kit pieces the conversation draws with", () => {
   test("the loader is a 20px box where Tendy's sprout and scarf take turns in the wind, hidden from a reader", () => {
     const view = render(<Loader />)
     const loader = view.container.querySelector<HTMLElement>("[data-loader]")!
-    const turns = [...loader.querySelectorAll<HTMLElement>("[data-blows]")].map((blown) => [blown.dataset.blows, blown.className.match(/animate-\w+-turn/)?.[0], blown.firstElementChild!.className.includes("motion-safe:animate-blowing")])
+    const turns = [...loader.querySelectorAll<HTMLElement>("[data-blows]")].map((blown) => [blown.dataset.blows, blown.className.match(/animate-\w+-turn/)?.[0], blown.firstElementChild!.className.includes("motion-safe:blowing")])
     expect([loader.getAttribute("aria-hidden"), loader.style.width, turns]).toEqual([
       "true",
       "20px",

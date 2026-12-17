@@ -18,14 +18,14 @@ const TURN: Readonly<Record<Blown, string>> = {
   scarf: "opacity-0 motion-safe:animate-scarf-turn motion-reduce:hidden",
 }
 
-const sheetOf = (blown: Blown): string => SHEETS[blown].map((sheet, at) => `url("${sheet}") ${at + 1}x`).join(", ")
+export const imageSetOf = (sheets: readonly string[]): string => `image-set(${sheets.map((sheet, at) => `url("${sheet}") ${at + 1}x`).join(", ")})`
 
 function InTheWind({ blown }: { readonly blown: Blown }) {
   return (
     <span data-blows={blown} className={cx("absolute inset-0", TURN[blown])}>
       <span
-        className="block size-full bg-no-repeat motion-safe:animate-blowing"
-        style={{ backgroundImage: `image-set(${sheetOf(blown)})`, backgroundSize: `${CELL * FRAMES}px ${CELL}px`, backgroundPosition: "0 0" }}
+        className="block size-full bg-no-repeat motion-safe:blowing"
+        style={{ backgroundImage: imageSetOf(SHEETS[blown]), backgroundSize: `${CELL * FRAMES}px ${CELL}px`, backgroundPosition: "0 0" }}
       />
     </span>
   )

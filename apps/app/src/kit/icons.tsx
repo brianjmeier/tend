@@ -77,11 +77,11 @@ import {
 
 export const cx = (...parts: ReadonlyArray<string | false | null | undefined>): string => parts.filter(Boolean).join(" ")
 
-export const STEM = "M8 13.5V8"
+const STEM = "M8 13.5V8"
 
-export const LEFT_LEAF = "M8 8c0-2.5-1.8-4-4.5-4C3.5 6.7 5.3 8 8 8z"
+const LEFT_LEAF = "M8 8c0-2.5-1.8-4-4.5-4C3.5 6.7 5.3 8 8 8z"
 
-export const RIGHT_LEAF = "M8 9.5c0-2 1.6-3.5 4.5-3.5 0 2.4-1.8 3.5-4.5 3.5z"
+const RIGHT_LEAF = "M8 9.5c0-2 1.6-3.5 4.5-3.5 0 2.4-1.8 3.5-4.5 3.5z"
 
 export const SPROUT = `${STEM}${LEFT_LEAF}${RIGHT_LEAF}`
 
