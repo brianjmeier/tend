@@ -411,9 +411,10 @@ describe("the route line's states", () => {
 
   test("a route with no fallbacks spent: the alert line and the press say this route is spent, not every fallback", () => {
     const { view } = composing(false, GEMINI, NOT_STOPPING, NO_FILES, NO_PRINT_LINE, { waiting: null, stuck: { program: "Pi", back: "16:30", fallbacks: false }, moved: { kind: "still" } })
-    expect([view.getByRole("alert").textContent, pressOf(view).getAttribute("aria-label")]).toEqual([
+    expect([view.getByRole("alert").textContent, pressOf(view).querySelector("[data-route-stuck]")?.textContent, pressOf(view).getAttribute("aria-label")]).toEqual([
       "This route is spent. Nothing runs until 16:30.Pick another model",
-      "Choose the program and model. Runs on Pi · work-key · Gemini 4 Neon · high. This route is spent; nothing can run until 16:30. Open the fallbacks to wait or pick another model.",
+      "·spent until16:30",
+      "Choose the program and model. Runs on Pi · work-key · Gemini 4 Neon · high. This route is spent; nothing can run until 16:30. Open the picker to pick another model.",
     ])
   })
 })
