@@ -842,8 +842,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     items: (garden, id) => settings.items(garden, id),
     mail: (from, to, body, code) => letters.send(from, to, body, null, toldBy(code, "mail")),
     assign: async (from, to, words, about) => {
-      const assigning = about === null ? null : { ...about, words }
+      const assigning = about === null ? null : { toolkit: about.toolkit, key: about.key, generation: about.generation, words }
       if (assigning !== null && finished.again(to, assigning)) return done("held", { to, key: assigning.key, generation: assigning.generation })
+      if (assigning !== null && about?.quiet === true) {
+        if (getTendy(roster.roster(), to) === null) return refused("invalid", `no Tendy ${to} is on the roster`)
+        finished.assigned(to, from, assigning)
+        return done("assigned", { to, key: assigning.key, generation: assigning.generation })
+      }
       const sent = await letters.send(from, to, words, null, ABOUT_NOTHING)
       if (sent.kind !== "refused") finished.assigned(to, from, assigning)
       return sent
