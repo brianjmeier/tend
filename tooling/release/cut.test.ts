@@ -116,7 +116,7 @@ const trees = (left: string, right: string): Step => [["git", "rev-parse", `${LA
 const tagCreated: Step = [["git", ...AUTHOR, "tag", "-a", "v0.0.12", LANDED, "-m", "Tend 0.0.12"], ok("")]
 const tagPush: readonly string[] = ["git", "push", "origin", "refs/tags/v0.0.12"]
 const throughMerge: Step[] = [mainAt(MAIN), opened, [ciList, ok("[]")], ciFound, view(CI, CI_URL, 1, "in_progress", "", []), passed(CI, CI_URL, 1), mainAt(MAIN), ...merged(LANDED)]
-const landing: Step[] = [...throughMerge, trees("aaaa", "aaaa"), tagCreated, [tagPush, ok("")]]
+const landing: Step[] = [...throughMerge, trees("aaaa", "aaaa"), mainAt(LANDED), tagCreated, [tagPush, ok("")]]
 const trustedList: readonly string[] = ["gh", "run", "list", "--workflow", "update.yml", "--event", "workflow_run", "--commit", LANDED, "--json", "databaseId,url", "--limit", "1"]
 const trustedRun: Step = [trustedList, ok(JSON.stringify([{ databaseId: 222, url: TRUSTED_URL }]))]
 const looks = (minutes: number, step: Step): Step[] => Array.from({ length: minutes + 1 }, () => step)
@@ -145,9 +145,10 @@ test("a tag above the published release fails the run, naming the spent tag, so 
 
 test("a retry past a spent tag cuts the patch after it", async () => {
   const held = fake([...decide(`${TAGS}v0.0.12\n`), noBranch("0.0.13"), ...commit("0.0.13")], "0.0.12")
-  expect(await bump(held.io, setup, "retry")).toEqual({ kind: "gating", ...cut, version: "0.0.13", branch: branchOf("0.0.13") })
+  expect(await bump(held.io, setup, "retry")).toEqual({ kind: "gating", overrode: ["the spent tag v0.0.12, above the latest published release v0.0.11"], ...cut, version: "0.0.13", branch: branchOf("0.0.13") })
   expect(held.calls).toEqual(held.expected)
   for (const [path, text] of Object.entries(PIN_FILES)) expect(held.files.get(path)).toBe(text("0.0.13"))
+  expect(held.summary()).toContain("This retry overrode:\n\n- the spent tag v0.0.12, above the latest published release v0.0.11")
 })
 
 test("main pinned past every tag fails the run and asks for a re-cut with retry, not a hand tag", async () => {
@@ -163,6 +164,7 @@ test("a retry over main's untagged pin re-pins on top of main and rehearses, nev
   const held = fake([...decide(TAGS), noBranch("0.0.13"), ...commit("0.0.13")], "0.0.12")
   expect((await bump(held.io, setup, "retry")).kind).toBe("gating")
   expect(held.calls).toEqual(held.expected)
+  expect(held.summary()).toContain("This retry overrode:\n\n- main's untagged pin 0.0.12")
   for (const [path, text] of Object.entries(PIN_FILES)) expect(held.files.get(path)).toBe(text("0.0.13"))
 })
 
@@ -178,16 +180,18 @@ test("a scheduled run finds this main's release branch already tried and fails w
 
 test("a retry deletes the tried branch, pins the next patch, records what its Tendies read and starts the rehearsal", async () => {
   const held = fake([...decide(TAGS), ...triedBranch(MAIN), deleted("0.0.12"), ...commit("0.0.12")], "0.0.11")
-  expect(await bump(held.io, setup, "retry")).toEqual({ kind: "gating", ...cut })
+  expect(await bump(held.io, setup, "retry")).toEqual({ kind: "gating", overrode: [`the release branch ${BRANCH} already tried on main ${MAIN}, now deleted`], ...cut })
   expect(held.calls).toEqual(held.expected)
   for (const [path, text] of Object.entries(PIN_FILES)) expect(held.files.get(path)).toBe(text("0.0.12"))
+  expect(held.summary()).toContain(`This retry overrode:\n\n- the release branch ${BRANCH} already tried on main ${MAIN}, now deleted`)
   expect(held.files.get(RELEASED)).toBe(`{ "release": "0.0.12" }\n`)
   expect(held.outputs).toEqual({ state: "gating", version: "0.0.12", branch: BRANCH, main: MAIN, head: HEAD, run: RUN })
 })
 
 test("a release branch left from an older main is replaced even by a scheduled run", async () => {
   const held = fake([...decide(TAGS), ...triedBranch(MOVED), deleted("0.0.12"), ...commit("0.0.12")], "0.0.11")
-  expect(await bump(held.io, setup, "first")).toEqual({ kind: "gating", ...cut })
+  expect(await bump(held.io, setup, "first")).toEqual({ kind: "gating", overrode: [], ...cut })
+  expect(held.summary()).not.toContain("overrode")
   expect(held.calls).toEqual(held.expected)
 })
 
@@ -214,7 +218,7 @@ test("flaky phone upgrades that still fail after two reruns fail the cut", async
 })
 
 test("the rehearsal's own checks on the PR head never stand in for CI: the merge waits for CI's pull request run to exist and pass", async () => {
-  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, [ciList, ok("[]")], [ciList, ok("[]")], ciFound, view(CI, CI_URL, 1, "queued", "", []), passed(CI, CI_URL, 1), mainAt(MAIN), ...merged(LANDED), trees("aaaa", "aaaa"), tagCreated, [tagPush, ok("")]], "0.0.11")
+  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, [ciList, ok("[]")], [ciList, ok("[]")], ciFound, view(CI, CI_URL, 1, "queued", "", []), passed(CI, CI_URL, 1), mainAt(MAIN), ...merged(LANDED), trees("aaaa", "aaaa"), mainAt(LANDED), tagCreated, [tagPush, ok("")]], "0.0.11")
   expect((await land(held.io, setup, cut)).kind).toBe("tagged")
   expect(held.calls).toEqual(held.expected)
   expect(held.calls.findIndex((one) => one[0] === "gh" && one[2] === "merge")).toBeGreaterThan(held.calls.findIndex((one) => one.join(" ") === passed(CI, CI_URL, 1)[0].join(" ")))
@@ -256,11 +260,18 @@ test("a merge refused because main moved says the next run re-cuts", async () =>
   expect(held.summary()).toContain("the next run re-cuts")
 })
 
-test("main moving between the merge and the fetch still tags the PR's own merge commit, never main's tip", async () => {
+test("main moving past the merge commit before the tag pushes no tag, since the trusted release needs its tag on main's tip", async () => {
+  const held = fake([passed(RUN, RUN_URL, 1), ...throughMerge, trees("aaaa", "aaaa"), mainAt(MOVED)], "0.0.11")
+  expect((await land(held.io, setup, cut)).kind).toBe("failed")
+  expect(held.calls).toEqual(held.expected)
+  for (const part of [`main moved on to ${MOVED} before the tag`, "No tag was pushed", "main now pins 0.0.12 untagged", "retry to re-cut on top of main"]) expect(held.summary()).toContain(part)
+  expect(held.outputs).toEqual({ state: "failed" })
+})
+
+test("an unmoved main tags the pull request's own merge commit at its tip", async () => {
   const held = fake([passed(RUN, RUN_URL, 1), ...landing], "0.0.11")
   expect(await land(held.io, setup, cut)).toEqual({ kind: "tagged", version: "0.0.12", sha: LANDED })
   expect(held.calls).toEqual(held.expected)
-  expect(held.calls.some((one) => one.join(" ") === "git rev-parse refs/remotes/origin/main")).toBe(false)
 })
 
 test("a merge commit whose tree differs from the tested head fails before the tag and asks for a re-cut", async () => {
@@ -271,7 +282,7 @@ test("a merge commit whose tree differs from the tested head fails before the ta
 })
 
 test("a tag push refused after the merge fails the run, saying main is pinned untagged and needs a re-cut", async () => {
-  const held = fake([passed(RUN, RUN_URL, 1), ...throughMerge, trees("aaaa", "aaaa"), tagCreated, [tagPush, refused("remote rejected")]], "0.0.11")
+  const held = fake([passed(RUN, RUN_URL, 1), ...throughMerge, trees("aaaa", "aaaa"), mainAt(LANDED), tagCreated, [tagPush, refused("remote rejected")]], "0.0.11")
   expect((await land(held.io, setup, cut)).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   for (const part of ["pushing v0.0.12 failed: remote rejected", "main now pins 0.0.12 untagged", "retry"]) expect(held.summary()).toContain(part)
@@ -280,7 +291,7 @@ test("a tag push refused after the merge fails the run, saying main is pinned un
 
 test("the happy path bumps, gates, lands, tags and watches the trusted release in the order of calls", async () => {
   const held = fake([...decide(TAGS), noBranch("0.0.12"), ...commit("0.0.12"), passed(RUN, RUN_URL, 1), ...landing, trustedRun, view(TRUSTED, TRUSTED_URL, 1, "in_progress", "", []), passed(TRUSTED, TRUSTED_URL, 1), [["gh", "release", "view", "v0.0.12", "--repo", DIST, "--json", "url", "--jq", ".url"], ok("https://github.com/owner/tend/releases/tag/v0.0.12\n")]], "0.0.11")
-  expect(await bump(held.io, setup, "first")).toEqual({ kind: "gating", ...cut })
+  expect(await bump(held.io, setup, "first")).toEqual({ kind: "gating", overrode: [], ...cut })
   expect(await land(held.io, setup, cut)).toEqual({ kind: "tagged", version: "0.0.12", sha: LANDED })
   expect(await watch(held.io, setup, { version: "0.0.12", sha: LANDED })).toEqual({ kind: "released", url: "https://github.com/owner/tend/releases/tag/v0.0.12" })
   expect(held.calls).toEqual(held.expected)

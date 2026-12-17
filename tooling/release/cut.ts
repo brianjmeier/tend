@@ -18,7 +18,7 @@ export type Cut = { readonly version: string; readonly branch: string; readonly 
 export type Tagged = { readonly version: string; readonly sha: string }
 type Stopped = { readonly kind: "stopped"; readonly why: string }
 type Failed = { readonly kind: "failed"; readonly why: string }
-export type Bumped = Stopped | Failed | ({ readonly kind: "gating" } & Cut)
+export type Bumped = Stopped | Failed | ({ readonly kind: "gating"; readonly overrode: readonly string[] } & Cut)
 export type Landed = Stopped | Failed | ({ readonly kind: "tagged" } & Tagged)
 export type Watched = { readonly kind: "released"; readonly url: string } | Failed
 
@@ -123,14 +123,20 @@ const decided = async (io: Io, setup: Setup, attempt: Attempt): Promise<Bumped> 
   await must(io, ["git", "checkout", "--quiet", "--detach", main])
   const pinned = pinnedOnMain(io)
   const version = nextVersion(later(highest, pinned))
-  if (attempt === "first" && mobileCode(highest) > mobileCode(published.slice(1))) return { kind: "failed", why: `${releaseTag(highest)} is above the latest published release ${published}: its release never published, so that tag is spent. A person must look at its run, any draft release and any TestFlight build, then run Cut a release by hand with retry to cut ${version}.` }
-  if (attempt === "first" && mobileCode(pinned) > mobileCode(highest)) return { kind: "failed", why: `main pins ${pinned} with no ${releaseTag(pinned)} tag: an earlier cut landed it untagged. A person must look, then ${RECUT} as ${version}; its rehearsal tests that tree before any tag.` }
+  const overrode: string[] = []
+  const spent = mobileCode(highest) > mobileCode(published.slice(1))
+  const untagged = mobileCode(pinned) > mobileCode(highest)
+  if (attempt === "retry" && spent) overrode.push(`the spent tag ${releaseTag(highest)}, above the latest published release ${published}`)
+  if (attempt === "retry" && untagged) overrode.push(`main's untagged pin ${pinned}`)
+  if (attempt === "first" && spent) return { kind: "failed", why: `${releaseTag(highest)} is above the latest published release ${published}: its release never published, so that tag is spent. A person must look at its run, any draft release and any TestFlight build, then run Cut a release by hand with retry to cut ${version}.` }
+  if (attempt === "first" && untagged) return { kind: "failed", why: `main pins ${pinned} with no ${releaseTag(pinned)} tag: an earlier cut landed it untagged. A person must look, then ${RECUT} as ${version}; its rehearsal tests that tree before any tag.` }
   const branch = branchOf(version)
   const tried = (await must(io, ["git", "ls-remote", "--heads", "origin", `refs/heads/${branch}`])).split("\t")[0]!
   if (tried !== "") {
     await must(io, ["git", "fetch", "origin", `refs/heads/${branch}`])
     const parent = await must(io, ["git", "rev-parse", `${tried}^`])
     if (parent === main && attempt === "first") return { kind: "failed", why: `${branch} was already tried on main ${main} and did not land. A person must look at its run, then run Cut a release by hand with retry to delete it and cut again.` }
+    if (parent === main) overrode.push(`the release branch ${branch} already tried on main ${main}, now deleted`)
     await must(io, ["git", "push", "origin", "--delete", branch])
   }
   await must(io, ["git", "checkout", "-B", branch, main])
@@ -147,7 +153,7 @@ const decided = async (io: Io, setup: Setup, attempt: Attempt): Promise<Bumped> 
   await must(io, ["gh", "workflow", "run", UPDATE, "--ref", branch])
   const run = await found(io, ends, UPDATE, ["--branch", branch, "--commit", head, "--event", "workflow_dispatch"])
   if (run === null) return late("bump", `waiting for the ${UPDATE} rehearsal to start on ${branch}`, `The branch stays; ${RECUT}.`)
-  return { kind: "gating", version, branch, main, head, run: run.id }
+  return { kind: "gating", overrode, version, branch, main, head, run: run.id }
 }
 
 const titled = (result: Stopped | Failed): string => `## ${result.kind === "stopped" ? "No release cut" : "Release cut failed"}\n\n${result.why}`
@@ -159,9 +165,10 @@ export const bump = async (io: Io, setup: Setup, attempt: Attempt): Promise<Bump
     io.report.summary(titled(result))
     return result
   }
-  const { kind, ...cut } = result
+  const { kind, overrode, ...cut } = result
   for (const [key, value] of Object.entries(cut)) io.report.output(key, value)
-  io.report.summary(`## Cutting Tend ${cut.version}\n\nRehearsing ${cut.branch} (${cut.head}) on main ${cut.main}.`)
+  const overrides = attempt === "first" ? "" : `\n\nThis retry overrode${overrode.length === 0 ? " nothing." : `:\n\n${overrode.map((one) => `- ${one}`).join("\n")}`}`
+  io.report.summary(`## Cutting Tend ${cut.version}\n\nRehearsing ${cut.branch} (${cut.head}) on main ${cut.main}.${overrides}`)
   return result
 }
 
@@ -191,6 +198,8 @@ const landed = async (io: Io, setup: Setup, cut: Cut): Promise<Landed> => {
   const untagged = `Nothing was tagged or released; main now pins ${cut.version} untagged, so ${RECUT}.`
   const [mergedTree, headTree] = (await must(io, ["git", "rev-parse", `${sha}^{tree}`, `${cut.head}^{tree}`])).split("\n")
   if (mergedTree !== headTree) return { kind: "failed", why: `${url} merged as ${sha}, which does not hold the tree tested at ${cut.head}, as main moved during the merge. ${untagged}` }
+  const tip = await mainNow(io)
+  if (tip !== sha) return { kind: "failed", why: `${url} merged as ${sha}, but main moved on to ${tip} before the tag, and the trusted release requires its tag on main's tip. No tag was pushed. ${untagged}` }
   const tag = releaseTag(cut.version)
   await must(io, ["git", ...as(setup.author), "tag", "-a", tag, sha, "-m", `Tend ${cut.version}`])
   const pushed = await io.run(["git", "push", "origin", `refs/tags/${tag}`])
