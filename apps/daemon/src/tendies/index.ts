@@ -1036,7 +1036,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const refusing = startRefusal(start, by, asked)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
     const chooser = chooserOf(by, asked.pressed)
-    const choosing = start.repository === null || chooser.kind !== "tendy" || asked.beside ? null : chooserRefusal(rosterNow(), chooser.tendy, start.parent)
+    const choosing = start.repository === null || chooser.kind !== "tendy" || besideOf(start, chooser) ? null : chooserRefusal(rosterNow(), chooser.tendy, start.parent)
     if (choosing !== null) return refused("denied", choosing)
     const given = start.name === null ? null : tidiedName(start.name)
     const misnamed = given === null ? null : refusedName(given, "the new Tendy", null)
