@@ -10,7 +10,7 @@ Paths are from the root of the repository. To use an example, you copy it into y
 Code decides what code can decide; only what needs reading and judgement stays words.
 
 - Something done the same way each time: a tool, as in `tests/own/toolkits/greeting/index.ts`.
-- Something that must happen when a thing changes, whether or not an agent remembers it: a listener, as in `tests/own/toolkits/step-back/index.ts`.
+- Something that must happen when a thing changes, whether or not an agent remembers it: a listener, as in `toolkits/step-back/index.ts`, which ships in Tend.
 - A rule no agent may talk its way past: a supervisor, reading a value the person sets, as in `tests/own/toolkits/holds/index.ts`.
 - Something only the person may do: a tool that refuses every other caller, as in `tests/own/toolkits/approval/index.ts`.
 - Rows a board shows: a source, and a component that shows it, as in `tests/own/toolkits/notes/index.ts`.
@@ -138,22 +138,20 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **The situation.** A pull request's review asks for changes commit after commit, each finding of one kind, and the Fixer patches each one. Told in prose to step back when it sees a pattern, an agent in the middle of a review rarely does. A count alone cannot tell one kind of finding from several, so code asks and the Fixer judges.
 
 **What code decides.**
-- The listener `look` in `tests/own/toolkits/step-back/index.ts` runs as the Fixer every fifteen minutes and counts, for each pull request it holds, the commits that drew a blocking review. It counts commits: two reviews of one commit are one round.
+- Step back ships in Tend. The listener `look` in `toolkits/step-back/index.ts` runs as the Fixer every fifteen minutes and counts, for each pull request it holds, the commits that drew a blocking review. It counts commits: two reviews of one commit are one round.
 - At the number in the setting `step-back.rounds`, it keeps a hold and mails the Fixer once: what was counted, and that it answers with `step-back.consider`, step back or carry on, with its reason. An empty reason is refused; code judges nothing else of it.
-- Step back starts one advisor inside the Fixer's own garden, once by a key, that tells the Fixer when it finishes. Its proposal is the result it leaves with `garden.leaveResult`; a result with no words is none. The Fixer's look takes it, and ends the advisor once it is put to you.
+- Step back starts one Agent, `roles/agent`, inside the Fixer's own garden, once by a key, that tells the Fixer when it finishes. Its proposal is the result it leaves with `garden.leaveResult`; a result with no words is none. The Fixer's look takes it, and ends the Agent once it is put to you.
 - Carry on lets the pushes through and puts the Fixer's reason as a note on its own board, with the pull request and the count. It is asked again only at the count it answered at plus the setting's number.
 - A supervisor refuses the Fixer's `push.push` while it has not answered, and after a step back until the proposal is in and put to you. The Fixer's next look puts it to you once, as the Fixer's question: here, later, or wider.
 
-**What an agent still does.** The Fixer reads the findings and answers step back or carry on. The advisor, `tests/own/roles/advisor.ts`, reads the pull request with `pr.view` and `pr.diff`, changes nothing, and leaves the design it proposes as its result. You answer where it goes.
+**What an agent still does.** The Fixer reads the findings and answers step back or carry on. The Agent follows the garden toolkit's skill `advising`, which every role holds: it reads the pull request with `pr.view` and `pr.diff`, changes nothing, and leaves the design it proposes as its result. You answer where it goes.
 
 **How to put it on a role of a garden.**
-1. Copy `tests/own/toolkits/step-back` into the `toolkits` folder of your folder, and `tests/own/roles/advisor.ts` into its `roles` folder.
-2. Point Tend at your folder.
-3. In the garden's settings, under "Each role's toolkits here", add "Step back" to the Fixer.
-4. To change how many commits it takes, set "Ask the Fixer whether to step back once this many commits of a pull request drew a blocking review" in the garden's settings. It is 3 until you change it.
-5. When it steps in, the Fixer's pushes wait for its answer. A carry on shows on the Fixer's board. After a step back, once the proposal is in, you are asked, as the Fixer's question, where it should take the advisor's design, with the advisor's words quoted and three answers: Here, Later, Wider.
+1. In the garden's settings, under "Each role's toolkits here", add "Step back" to the Fixer.
+2. To change how many commits it takes, set "Ask the Fixer whether to step back once this many commits of a pull request drew a blocking review" in the garden's settings. It is 3 until you change it.
+3. When it steps in, the Fixer's pushes wait for its answer. A carry on shows on the Fixer's board. After a step back, once the proposal is in, you are asked, as the Fixer's question, where it should take the advisor's design, with the advisor's words quoted and three answers: Here, Later, Wider.
 
-**Know before you rely on it.** The hold covers `push.push` only: a push from the program's own shell falls to Safety, as every command does. You lift a hold by answering, or by ending the Fixer; once the Fixer stepped back, nothing it can call lifts it; taking step-back off the garden does not lift one already kept. Each held pull request costs four GitHub reads an hour until the Fixer is asked about it, and again while it is carried on. The note is the Fixer's to take off: the answer to carry on tells it to, with `board.erase`, once that pull request is merged or closed. A toolkit's own hand writes on no board, and a mail for it would cost the Fixer a turn. If the Fixer's own agent starts a Tendy under the advisor's key first, the push stays held and each look fails in words that name the key, until you end the Fixer.
+**Know before you rely on it.** The hold covers `push.push` only: a push from the program's own shell falls to Safety, as every command does. You lift a hold by answering, or by ending the Fixer; once the Fixer stepped back, nothing it can call lifts it; taking step-back off the garden does not lift one already kept. Each held pull request costs four GitHub reads an hour until the Fixer is asked about it, and again while it is carried on. The note is the Fixer's to take off: the answer to carry on tells it to, with `board.erase`, once that pull request is merged or closed. A toolkit's own hand writes on no board, and a mail for it would cost the Fixer a turn. If the Fixer's own agent starts a Tendy under the Agent's key first, the push stays held and each look fails in words that name the key, until you end the Fixer.
 
 ## Reviewers: pull requests other people opened
 

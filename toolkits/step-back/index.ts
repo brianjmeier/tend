@@ -28,7 +28,7 @@ export const noteNameOf = (pulled: Pull): string => ["carried", "on", ...`${pull
 
 export const carriedWords = (link: string, again: number, note: string): string => `your pushes go through, and you are asked again if ${again} commits of ${link} draw a blocking review; take the note \`${note}\` off with \`board.erase\` once ${link} is merged or closed.`
 
-const briefOf = (link: string): string => `The review of ${link} keeps asking for changes, commit after commit. Step back from it and propose a better design.`
+const briefOf = (link: string): string => `The review of ${link} keeps asking for changes, commit after commit. Use the advising skill to propose a design that prevents the repeated findings.`
 
 const quoted = (words: string): string => words.split("\n").map((line) => `> ${line}`).join("\n")
 
@@ -189,7 +189,7 @@ const unstarted = (answer: Answer, link: string, key: string): Outcome => {
 
 const advised = async (tend: Tend, at: KeptAs<Advising>): Promise<Outcome> => {
   const key = startKey(at.kept)
-  const answer = await tend.start({ role: "advisor", parent: actsFor(tend.caller), name: null, brief: briefOf(at.kept.pull.link), machine: null, route: null, works: { kind: "garden" }, once: key, reads: { kind: "tip" }, tells: "starter" })
+  const answer = await tend.start({ role: "agent", parent: actsFor(tend.caller), name: null, brief: briefOf(at.kept.pull.link), machine: null, route: null, works: { kind: "garden" }, once: key, reads: { kind: "tip" }, tells: "starter" })
   const started = valueOf(answer, "started", text)
   if (started.kind !== "value") return unstarted(answer, at.kept.pull.link, key)
   const before = at.kept.advisor
@@ -323,7 +323,7 @@ const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
 export default defineToolkit({
   id: "step-back",
   name: "Step back",
-  needs: "Carried by the role Fixers start as: fixer.",
+  needs: "Carried by the Fixer, in a garden's settings. It starts an agent, which advises with the garden toolkit's advising skill.",
   settings: [{ id: ROUNDS, label: "Ask the Fixer whether to step back once this many commits of a pull request drew a blocking review", default: 3, control: { kind: "count", least: 1, most: 20 }, refuses: refusesNothing, critical: null }],
   secrets: [],
   tools: {

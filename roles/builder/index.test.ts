@@ -72,6 +72,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
   test("through the real registry the Builder and the Fixer work in a worktree, and every other role, the Reviewer now among them, in a folder", async () => {
     const code = await registry()
     expect(code.roles().map((info) => [String(info.id), info.worksIn]).sort()).toEqual([
+      ["agent", "folder"],
       ["builder", "worktree"],
       ["fixer", "worktree"],
       ["gardener", "folder"],

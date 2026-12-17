@@ -31,8 +31,9 @@ test("tools and skills name only tools in the shipped registry", async () => {
 })
 
 test("every role a person talks to can compose and export its board. Safety's reviewer holds no board tools", async () => {
-  const roles = await Promise.all(["builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer"].map(async (id) => (await import(`./${id}/index`)).default as { readonly id: string; readonly tools: readonly string[] }))
+  const roles = await Promise.all(["agent", "builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer"].map(async (id) => (await import(`./${id}/index`)).default as { readonly id: string; readonly tools: readonly string[] }))
   expect(roles.map((role) => [role.id, ["board.note", "board.erase", "board.kit", "board.export"].filter((call) => role.tools.includes(call))])).toEqual([
+    ["agent", ["board.note", "board.erase", "board.kit", "board.export"]],
     ["builder", ["board.note", "board.erase", "board.kit", "board.export"]],
     ["fixer", ["board.note", "board.erase", "board.kit", "board.export"]],
     ["gardener", ["board.note", "board.erase", "board.kit", "board.export"]],

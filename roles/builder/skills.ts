@@ -10,7 +10,7 @@ const SAVING = `When the person asks you to save something that worked, it becom
 
 1. Call \`saving.where\`. If it refuses, tell the person its words and stop. Otherwise open the \`readme\` it names under \`examples\`: it says what each part of what worked becomes, a tool, a listener, a supervisor, a part, a component or words, and what each example is for.
 
-2. Generalise first. Each name, repository, pull request, path, person and number of this garden becomes a tool's input, a setting, as in \`toolkits/step-back/index.ts\`, or a value. What cannot become one is left out, and you will name it to the person.
+2. Generalise first. Each name, repository, pull request, path, person and number of this garden becomes a tool's input, a setting, or a value. What cannot become one is left out, and you will name it to the person.
 
 3. Write the toolkit in \`toolkits\` and any role in \`roles\` of the \`folder\` it answers. Beside each toolkit write \`index.test.ts\`: it replays what happened in a fake garden, \`garden\` from \`tend/testing\`, with other names and numbers than this garden's, as \`toolkits/notes/index.test.ts\` does.
 

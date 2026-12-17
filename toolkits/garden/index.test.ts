@@ -5,6 +5,7 @@ import { contract, garden as planting } from "tend/testing"
 
 import { PROCEDURES } from "../../packages/protocol/src/index"
 import { NAMED_BY_A_TENDY } from "../../packages/tend/src/starting"
+import { ADVISING } from "./advising"
 import { SPEAKING } from "./voice"
 import gardenToolkit from "./index"
 import { WORDS } from "./words"
@@ -46,8 +47,8 @@ const beside = (tend: Tend, role: string, brief: string): Json => startUnder(ten
 const ROUTE_SAYS = "route is null to run on what the garden's settings choose, or what it runs on instead: a program kept and turned on in that garden that fits its role, a credential of kind own for the program's own sign-in, or of kind home or tag with the name of an account or key the person added on the machine it runs on, and a model and an effort, each null for the program's own. The same check as the start form's refuses any other pick."
 
 describe("a base toolkit", () => {
-  test("its one skill is how Tendy words what it writes itself on GitHub and in Slack, so every role holds it (AFTER-220)", () => {
-    expect(gardenToolkit.skills.map((skill) => [String(skill.name), skill.body.endsWith(`\n\n${SPEAKING.body}`)])).toEqual([["speaking-as-tendy", true]])
+  test("its skills, how Tendy words what it writes itself on GitHub and in Slack and how to advise on a design, are held by every role (AFTER-220)", () => {
+    expect(gardenToolkit.skills.map((skill) => [String(skill.name), skill.body.endsWith(`\n\n${SPEAKING.body}`) || skill.body.endsWith(`\n\n${ADVISING.body}`)])).toEqual([["speaking-as-tendy", true], ["advising", true]])
   })
 
   test("a role that picks nothing holds all of the garden’s tools, garden.machines and those Tend derives among them, and one that picks garden.start does not load", () => {

@@ -2,6 +2,7 @@ import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getT
 
 import { source } from "./source"
 import { TOPICS } from "./topics"
+import { ADVISING } from "./advising"
 import { SPEAKING } from "./voice"
 import { WORDS } from "./words"
 
@@ -258,7 +259,7 @@ export default defineToolkit({
   words: {}, publishes: { topics: { shape: "list", every: TOPICS_EVERY_MS, params: [], read: topics } },
   base: true,
   supervises: null,
-  skills: [SPEAKING],
+  skills: [SPEAKING, ADVISING],
   components: {},
   results: [],
   ended: async () => {},

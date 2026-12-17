@@ -855,7 +855,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const toldWords = told(daemon)
     await daemon.stop()
     expect([taken, listed, lines.find((one) => one.id === tendy)?.parent, lines.filter((one) => one.parent === tendy).map((one) => one.id)]).toEqual([done("role", "fixer"), "fixer", home, [child]])
-    expect([agentSaid("built")(rows), plan.skills.map((skill) => String(skill.name)), plan.resume?.kind as string | undefined, toldWords]).toEqual([true, ["fixing", "speaking-as-tendy"], "continue", [`${OWN}\n\nfix it`]])
+    expect([agentSaid("built")(rows), plan.skills.map((skill) => String(skill.name)), plan.resume?.kind as string | undefined, toldWords]).toEqual([true, ["fixing", "speaking-as-tendy", "advising"], "continue", [`${OWN}\n\nfix it`]])
     expect([count, put]).toEqual([done("count", 0), refused("denied", "fixer does not pick shelf.put")])
   })
 
@@ -876,7 +876,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     await daemon.stop()
     expect(turn.filter((row) => row.kind === "tool")).toEqual([{ kind: "tool", tool: "tendy.takeRole", called: { kind: "tend" }, input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" }, added: 0, removed: 0 } }])
     expect([afterTurn, ended]).toEqual([{ launches: 1, role: "fixer" }, 401])
-    expect([plans.length, plans[0]!.skills.map((skill) => String(skill.name)), plans[1]!.skills.map((skill) => String(skill.name)), plans[1]!.resume?.kind as string | undefined]).toEqual([2, ["building", "speaking-as-tendy"], ["fixing", "speaking-as-tendy"], "continue"])
+    expect([plans.length, plans[0]!.skills.map((skill) => String(skill.name)), plans[1]!.skills.map((skill) => String(skill.name)), plans[1]!.resume?.kind as string | undefined]).toEqual([2, ["building", "speaking-as-tendy", "advising"], ["fixing", "speaking-as-tendy", "advising"], "continue"])
     expect(delivered).toEqual(["take the fixer's role", `${OWN}\n\nfix it`])
   })
 
