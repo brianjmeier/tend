@@ -2,7 +2,8 @@ import type { Answer, MachineEntry, MachineReach } from "../../../protocol/src/i
 import { done, refused } from "../answers"
 import { reachWords } from "../machines"
 
-export type Linked = { readonly kind: "answers"; readonly held: readonly string[] } | { readonly kind: "silent"; readonly reach: MachineReach }
+// lacks names the calls a linked machine on an older Tend does not know, so it answers them as unknown tools.
+export type Linked = { readonly kind: "answers"; readonly held: readonly string[]; readonly lacks?: readonly string[] } | { readonly kind: "silent"; readonly reach: MachineReach }
 
 export const linkedEntries = (here: string, links: ReadonlyMap<string, Linked>): readonly MachineEntry[] => [
   { kind: "here", machine: here, newHome: { kind: "offered" }, unreached: null },

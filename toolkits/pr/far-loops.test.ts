@@ -165,6 +165,24 @@ describe("a wait that closes a loop through another machine is refused like one 
     expect([refusal(person)[1]!.startsWith("Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, so nothing was changed"), refusal(closing)]).toEqual([true, ["refused", "o/r#2 cannot wait for o/r#1: o/r#1 already waits for o/r#2, so that would close a loop"]])
   })
 
+  test("a train arrow onto a wait a Tendy already set, whose second look cannot read the devbox, takes back only the arrow: the Tendy's wait stays and the train draws nothing", async () => {
+    const g = planted("t0ken")
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    onDevbox(g)
+    const near = g.wear("fixer")
+    for (const n of [1, 2]) {
+      await near.call("pr.take", { owner: "o", repo: "r", number: n })
+      shows(g, n)
+      doneOf(await near.call("pr.trainAdd", { owner: "o", repo: "r", number: n }))
+    }
+    doneOf(await blocked(g, near, 1, 2))
+    g.breakOnce("onMachine", 1)
+    const drawn = await near.call("pr.trainEdge", { from: B, to: A, kind: "after", steps: [] })
+    const train = doneOf(await near.call("pr.train", {}))
+    const closing = await blocked(g, near, 2, 1)
+    expect([refusal(drawn)[1]!.startsWith("Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, so nothing was changed"), train.edges, refusal(closing)]).toEqual([true, [], ["refused", LOOPS_BACK]])
+  })
+
   test("a train arrow that would close a loop with a wait kept on the devbox is refused with the path, and a Tendy cannot call the machine read itself", async () => {
     const g = planted("t0ken")
     g.link(DEVBOX, { kind: "answers", held: [] })
@@ -229,5 +247,41 @@ describe("the second read of the linked machines is owed until it is kept", () =
     await g.acted()
     const told = g.record().mails.filter((one) => one.to === idOf(near)).map((one) => one.body)
     expect([reasonsOn(await peeked(near, keyOf(A))), await owedKeys(g), told]).toEqual([[], [], ["o/r#1 no longer waits for o/r#2: Tend read the linked machines again after it was kept, and o/r#1 cannot wait for o/r#2: o/r#2 already waits for o/r#1, so that would close a loop, so Tend took it back off."]])
+  })
+})
+
+describe("a linked machine on an older Tend, which has no pr.waitsHere", () => {
+  test("a pull request wait or after arrow is refused, naming that machine and to update Tend there, and a wait kept before it was linked still comes off", async () => {
+    const g = planted("t0ken")
+    const near = g.wear("fixer")
+    doneOf(await blocked(g, near, 3, 4))
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: ["pr.waitsHere"] })
+    const older = "devbox runs an older Tend, which reads no pull request waits for another machine: update Tend there"
+    const waiting = await blocked(g, near, 1, 2)
+    for (const n of [1, 2]) {
+      await near.call("pr.take", { owner: "o", repo: "r", number: n })
+      shows(g, n)
+      doneOf(await near.call("pr.trainAdd", { owner: "o", repo: "r", number: n }))
+    }
+    const after = await near.call("pr.trainEdge", { from: B, to: A, kind: "after", steps: [] })
+    shows(g, 3)
+    comments(g, 3)
+    const off = await near.call("pr.unblock", { owner: "o", repo: "r", number: 3, by: "#4" })
+    expect([refusal(waiting), refusal(after), off.kind]).toEqual([
+      ["refused", `Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, so nothing was changed: ${older}`],
+      ["refused", `Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, so nothing was changed: ${older}`],
+      "done",
+    ])
+  })
+
+  test("with a silent machine linked as well, the refusal names each machine it could not read and what to do for each", async () => {
+    const g = planted("t0ken")
+    g.link(DEVBOX, { kind: "answers", held: [], lacks: ["pr.waitsHere"] })
+    g.link("laptop", { kind: "silent", reach: { kind: "trying" } })
+    const waiting = await blocked(g, g.wear("fixer"), 1, 2)
+    expect(refusal(waiting)).toEqual([
+      "refused",
+      "Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, so nothing was changed: devbox runs an older Tend, which reads no pull request waits for another machine: update Tend there; laptop is not answering (Tend is still reaching it), so the pull request waits it keeps cannot be read: try again once it answers",
+    ])
   })
 })
