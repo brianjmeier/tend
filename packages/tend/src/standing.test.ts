@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { factKey, seenOnce, standingOf, standingWords, type Fact, type Need, type Seen } from "./standing"
+import { factKey, reasonWords, seenOnce, standingOf, standingWords, type Fact, type Need, type Seen } from "./standing"
 
 const MINUTE = 60_000
 
@@ -44,6 +44,12 @@ describe("an action stands free only while every fact it needs is freshly met", 
     const before = standingOf(needs, seenFrom([[reply("c1"), followUp]]), MINUTE, Number.POSITIVE_INFINITY)
     const after = standingOf(needs, seenFrom([[reply("c1"), followUp]]), 4 * 60 * MINUTE, Number.POSITIVE_INFINITY)
     expect([standingWords(before, MINUTE), standingWords(after, 4 * 60 * MINUTE), after.kind]).toEqual([["Waiting for Maya’s reply in #launch · Follow up in 3 h"], ["Waiting for Maya’s reply in #launch · Follow up due"], "waits"])
+  })
+
+  test("a follow-up just under an hour away rounds before it picks its unit, so it reads as an hour, never as 60 min", () => {
+    const now = 10 * MINUTE
+    const words = reasonWords({ need: need(reply("c1"), "Maya’s reply in #launch"), seen: { kind: "pending", at: now, resume: { kind: "at", at: now + 59.6 * MINUTE } } }, now)
+    expect(words).toBe("Waiting for Maya’s reply in #launch · Follow up in 1 h")
   })
 
   test("a release names who can give it; an unknown observation says why it cannot be read; equal reasons keep one order whatever order they were needed in", () => {
