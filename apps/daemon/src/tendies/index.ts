@@ -115,7 +115,7 @@ import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { Cut, Revived } from "../boot/revive"
 import { shownBoardOr, type Place as BoardPlace } from "../boards/index"
 import { FileError, nowAt, parseBranch, parseRefName, sleep, thrownWords, TIP, type Branch, type CommitId, type MachineId, type ReadingAt, type RefName, type World } from "../../../../packages/world/src/index"
-import { accountOf, type Chosen, type Models, type Spawn } from "../models/index"
+import { accountOf, type Asker, type Chosen, type Models, type Spawn } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import { opensRole, type History, type Launched, type Launching, type RunRecord, type Runs } from "../runs/index"
 import { cannotCarryWords, cannotForkWords, deletedWords, forkedFromIn, forkedFromKey, forkedWords, openAgainWords, forkIn, forkKey, unreadableWords, type ForkedFrom, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unbegunWords } from "./forks"
@@ -146,7 +146,7 @@ export type TendiesOptions = {
   readonly writer: Writer
   readonly own: Writer
   readonly registry: () => Registry
-  readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "steps" | "startedAnew" | "signedOut">
+  readonly models: Pick<Models, "resolveSpawn" | "startSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "steps" | "startedAnew" | "signedOut">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "launching" | "over" | "all" | "forks" | "accepting">
   readonly conversations: Pick<Conversations, "of" | "resume" | "said" | "events" | "pages" | "edge" | "readEdges" | "marked" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
@@ -1045,7 +1045,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const place = start.repository === null ? placeIn(role, start.parent, readerOf(by, start.parent)) : givenPlace(role, start.repository, await options.repositoriesHeld())
     if (place.kind === "refused") return place
     const picked: PinnedOn | null = start.route === null ? null : { kind: "route", route: start.route }
-    const spawn = models.resolveSpawn(start.parent, start.role, picked === null ? null : { on: picked, by: chooserOf(by, asked.pressed) })
+    const spawn = models.startSpawn(start.parent, start.role, picked === null ? null : { on: picked, by: chooserOf(by, asked.pressed) }, askerOf(by))
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
     const forking = asked.fork === null ? null : forkRefusal(asked.fork.starter, spawn.route, start.role)
     if (forking !== null) return forking
@@ -1125,6 +1125,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null, goes: "now", files: [], pointed: [], letter: null, pressed })
     if (delivered.kind !== "refused") return
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
+  }
+
+  const askerOf = (by: Hand): Asker => {
+    if (by.kind !== "tendy") return { kind: "person" }
+    const own = find(by.tendy)
+    return { kind: "tendy", runsOn: own?.kind === "live" ? (own.conversation?.program ?? own.routes?.on.program ?? null) : null }
   }
 
   const startWith = (start: TendyStart, by: Hand, helping: ToolkitId | null, pressed: Pressed | null, claim: Claim | null, fork: Forking): Promise<Answer> =>
