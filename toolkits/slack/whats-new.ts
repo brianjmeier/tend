@@ -51,16 +51,16 @@ const atSearchCap = (hits: Map<string, Hit>, until: Temporal.Instant, resume: Re
   if (beforeSecond(earlier) >= beforeSecond(until)) {
     return { coverage: "incomplete", next: null, problem: "Slack capped the search and a narrower time range could skip messages." }
   }
-  // Slack timestamps are unique within a conversation. Keep ties together in the next window.
   for (const [key, hit] of hits) if (hit.ts === oldest) hits.delete(key)
   return { coverage: "more", next: { ...resume, until: earlier.toString() } }
 }
 
+const SLACK_ZONE_SLACK_HOURS = 48
+
 type SearchForm = "filters" | "query"
 
 const search = (tend: Tend, { since, until }: Window, cursor: string | null, form: SearchForm) => {
-  // Slack requires a date filter even with exact bounds. Leave room for Slack's time zone.
-  const filters = `after:${since.subtract({ hours: 48 }).toString().slice(0, 10)}`
+  const filters = `after:${since.subtract({ hours: SLACK_ZONE_SLACK_HOURS }).toString().slice(0, 10)}`
   return ask(tend, SEARCH, {
     ...(form === "query" ? { query: filters } : { filters, keywords: [], natural_language_query: "" }),
     after: String(Math.floor(since.epochMilliseconds / 1000)),
