@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
 import { ModalLayer, ModalPanel } from "./modal-layer"
 import type { Call, Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { folderPathOf, type FolderListing, type FoldersAsked, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { folderPathOf, type FolderListing, type FolderLooked, type FoldersAsked, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderAnswer, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
 import { cx, Icon } from "./icons"
 import { Breakable, BREAKABLE_WORDS, UNDERLINE_FOCUS_RING, Kbd, Press } from "./primitives"
@@ -23,6 +23,21 @@ export const foldersListed = (call: Call, on: FoldersAsked["on"], at: string | n
     () => call("folders.list", { on, at }),
     (called) => folderAnswerOf(at, called),
     (why): FolderAnswer => ({ kind: "refused", at, why: `The folders ${at === null ? "here" : `in ${at}`} could not be listed: ${FAILED}: ${why}` }),
+  )
+
+export type FolderLook = { readonly kind: "looked"; readonly folder: FolderLooked } | { readonly kind: "refused"; readonly why: string }
+
+const folderLookOf = (where: string, at: string, called: FolderLooked | Refused | Waits): FolderLook => {
+  const outcome = outcomeOf(called)
+  if (outcome.kind === "answer") return { kind: "looked", folder: outcome.answer }
+  return { kind: "refused", why: outcome.kind === "refused" && outcome.cause === "unknown" ? `${where} runs an older Tend, so it cannot tell whether ${at} is a repository: update Tend there` : outcome.why }
+}
+
+export const folderLookedOn = (call: Call, machine: string, where: string, at: string): Promise<FolderLook> =>
+  asked(
+    () => call("folders.look", { on: { kind: "machine", machine }, at }),
+    (called) => folderLookOf(where, at, called),
+    (why): FolderLook => ({ kind: "refused", why: `${at} could not be read: ${FAILED}: ${why}` }),
   )
 
 export type FolderPlace = { readonly kind: "none" } | { readonly kind: "on"; readonly where: string; readonly browse: Browse }

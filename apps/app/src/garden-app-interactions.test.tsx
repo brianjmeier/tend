@@ -1362,7 +1362,7 @@ describe("a press on a garden's board reaches the daemon through the page", () =
   test("taking, on the repository line of a garden that holds its own, the repository Home gives writes null as settings.write, and a refusal is told on the line", async () => {
     const data = fixture()
     const own = { ...data, repositories: data.repositories.map((one) => (one.garden === MOSS ? { ...one, repository: "git@github.com:you/tend.git", from: { kind: "chosen", at: MOSS } as const } : one)) }
-    const folders = (asked: { readonly at: string | null }) => answered({ at: asked.at ?? "/Users/you", folders: asked.at === "/Users/you/code" ? ["shelf"] : [], known: [], repository: false })
+    const folders = (asked: { readonly at: string | null }) => answered({ at: asked.at ?? "/Users/you", folders: asked.at === "/Users/you/code" ? ["shelf"] : [], known: [] })
     const { client } = mountedIn(MOSS, { stream: [own], script: { ...NO_TRANSCRIPT, "folders.list": folders, "settings.write": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "the shelf is gone" } }) } })
     const line = await waitFor(() => document.querySelector("[data-repository-line]") as HTMLElement)
     fireEvent.click(within(line).getByRole("button", { name: /^Repository: tend/ }))
@@ -1374,7 +1374,7 @@ describe("a press on a garden's board reaches the daemon through the page", () =
   })
 
   test("the repository chip at the head's end browses the garden's own machine as folders.list", async () => {
-    const { client } = mountedIn(MOSS, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "folders.list": () => answered({ at: "/Users/you", folders: ["code"], known: [], repository: false }) } })
+    const { client } = mountedIn(MOSS, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "folders.list": () => answered({ at: "/Users/you", folders: ["code"], known: [] }) } })
     const line = await waitFor(() => document.querySelector("[data-head-cluster] [data-repository-line]") as HTMLElement)
     fireEvent.click(within(line).getByRole("button", { name: /^Repository: shelf/ }))
     await waitFor(() => body().getByRole("option", { name: "code" }))
@@ -2325,11 +2325,12 @@ describe("a Tendy on a linked machine", () => {
     const listed = (input: unknown) => {
       const asked = input as { readonly on: { readonly machine: string }; readonly at: string | null }
       const far = asked.on.machine === "devbox"
-      return answered({ at: asked.at ?? (far ? "/home/you" : "/Users/you"), folders: [far ? "burrow" : "meadow"], known: [], repository: asked.at !== null })
+      return answered({ at: asked.at ?? (far ? "/home/you" : "/Users/you"), folders: [far ? "burrow" : "meadow"], known: [] })
     }
+    const looked = (input: unknown) => answered({ at: (input as { readonly at: string }).at, kind: "repository" })
     const { client } = mountedIn(BRACKEN, {
       stream: [{ ...held, machineRoles: held.machineRoles.map((one) => ({ ...one, roles: [...one.roles, DIGGER] })) }],
-      script: { ...NO_TRANSCRIPT, "folders.list": listed, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) },
+      script: { ...NO_TRANSCRIPT, "folders.list": listed, "folders.look": looked, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) },
     })
     await waitFor(() => expect(headChip()).not.toBeNull())
     startTendy()
@@ -2358,7 +2359,7 @@ describe("a Tendy on a linked machine", () => {
     await waitFor(() => expect(callsTo(client, "tendies.start")).toHaveLength(1))
     const browsed = callsTo(client, "folders.list").map((one) => (one as { readonly on: unknown }).on)
     const sent = callsTo(client, "tendies.start")[0] as { readonly machine: string; readonly works: unknown }
-    expect([first, here, cleared, then, browsed.at(-1), callsTo(client, "settings.write"), sent.machine, sent.works]).toEqual(["meadow", true, [false, true], "burrow", { kind: "machine", machine: "devbox" }, [], "devbox", { kind: "repository", repository: "/home/you/burrow" }])
+    expect([first, here, cleared, then, browsed.at(-1), callsTo(client, "folders.look").at(-1), callsTo(client, "settings.write"), sent.machine, sent.works]).toEqual(["meadow", true, [false, true], "burrow", { kind: "machine", machine: "devbox" }, { on: { kind: "machine", machine: "devbox" }, at: "/home/you/burrow" }, [], "devbox", { kind: "repository", repository: "/home/you/burrow" }])
   })
 })
 

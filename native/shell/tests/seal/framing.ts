@@ -93,7 +93,7 @@ const WINDOW = windowOf({
 const FOLDERS: FoldersOn = {
   kind: "on",
   where: "the seal bed",
-  browse: async (at) => ({ kind: "read", listing: { at: at ?? "/Users/reed", folders: ["notes", "shop", "work"], known: ["/Users/reed/work/shop"], repository: false } }),
+  browse: async (at) => ({ kind: "read", listing: { at: at ?? "/Users/reed", folders: ["notes", "shop", "work"], known: ["/Users/reed/work/shop"] } }),
 }
 
 const ROUTES: RoutesOffered = {

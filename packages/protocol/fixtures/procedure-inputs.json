@@ -690,6 +690,13 @@
     },
     "at": "/Users/you"
   },
+  "folders.look": {
+    "on": {
+      "kind": "machine",
+      "machine": "mac"
+    },
+    "at": "/Users/you/tend-code"
+  },
   "settings.listOn": {
     "machine": "devbox"
   },

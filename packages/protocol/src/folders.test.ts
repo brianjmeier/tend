@@ -19,7 +19,7 @@ describe("the folders directly under a path, as the app asks a machine for them"
     expect([
       decodeWith(reading.input, { on: { kind: "machine", machine: "mac" }, at: null }).kind,
       decodeWith(reading.input, { on: { kind: "machine", machine: "mac" } }).kind,
-      decodeWith(reading.answer, { at: "/Users/you", folders: ["code", ".config"], known: ["/Users/you/tend-code"], repository: false }).kind,
+      decodeWith(reading.answer, { at: "/Users/you", folders: ["code", ".config"], known: ["/Users/you/tend-code"] }).kind,
       decodeWith(reading.answer, { at: "/Users/you", folders: ["code"] }).kind,
     ]).toEqual(["decoded", "refused", "decoded", "refused"])
   })

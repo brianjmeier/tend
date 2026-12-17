@@ -50,10 +50,11 @@ export const placeOf = (
 
 export type HeldRepositories = { readonly kind: "held"; readonly held: readonly string[] } | { readonly kind: "refused"; readonly why: string }
 
-export const givenPlace = (role: Pick<Role, "worksIn">, repository: string, held: HeldRepositories): Placing => {
+export const givenPlace = async (role: Pick<Role, "worksIn">, repository: string, held: HeldRepositories, check: FolderCheck, lead: string): Promise<Placing> => {
   const parsed = parseRemote(repository)
   if (typeof parsed !== "string") return { kind: "refused", refusal: refusal("invalid", `${JSON.stringify(repository)} is not a repository git can fetch: name one garden.machines lists as held`) }
-  if (folderPathOf(repository) !== null) return placed(role, parsed)
+  const path = folderPathOf(repository)
+  if (path !== null) return repositoryFolderPlace(role, parsed, path, check, lead)
   if (held.kind === "refused") return { kind: "refused", refusal: refusal("unreachable", held.why) }
   const unheld = heldRefusal(repository, held.held, HERE)
   if (unheld !== null) return { kind: "refused", refusal: refusal("invalid", unheld) }
@@ -61,6 +62,13 @@ export const givenPlace = (role: Pick<Role, "worksIn">, repository: string, held
 }
 
 export type FolderCheck = { readonly standing: (at: string) => Promise<boolean>; readonly holds: (at: string) => boolean }
+
+const repositoryFolderPlace = async (role: Pick<Role, "worksIn">, remote: Remote, path: string, check: FolderCheck, lead: string): Promise<Placing> => {
+  const folder = await folderPlace(path, check, lead)
+  if (folder.kind === "refused") return folder
+  if (await check.standing(`${path === "/" ? "" : path}/.git`)) return placed(role, remote)
+  return { kind: "refused", refusal: refusal("invalid", `${lead}, as ${path} is not a git repository: choose a folder that is one, or start it in the folder as it is`) }
+}
 
 export const folderPlace = async (at: string, check: FolderCheck, lead: string): Promise<Placing> => {
   const path = folderPathOf(at)

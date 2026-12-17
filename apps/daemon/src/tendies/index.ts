@@ -1035,8 +1035,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (released.kind !== "removed" && released.kind !== "missing") report(`giving back the worktree ${entry.worktree} of ${entry.name}`, new Error(released.kind === "unpushed" ? "it has commits" : faultWords(released)))
   }
 
+  const NOT_STARTED = "The new Tendy was not started"
+
   const placeGiven = async (role: Role, works: Exclude<StartWorks, { readonly kind: "garden" }>): Promise<Placing> =>
-    works.kind === "folder" ? folderPlace(works.at, worktrees, "The new Tendy was not started") : givenPlace(role, works.repository, await options.repositoriesHeld())
+    works.kind === "folder" ? folderPlace(works.at, worktrees, NOT_STARTED) : givenPlace(role, works.repository, await options.repositoriesHeld(), worktrees, NOT_STARTED)
 
   const started = async (start: TendyStart, by: Hand, asked: Asked): Promise<Answer> => {
     const fence = fenced()

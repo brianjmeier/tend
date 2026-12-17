@@ -42,7 +42,7 @@ const drawn = (here: TendyId, writes: readonly Writes[], lists: readonly (() => 
     if (next !== undefined) return next()
     const at = input.at ?? ME
     const held = TREE[at]
-    return held === undefined ? failed(400, "invalid", `${at} is not there`) : answered({ at, folders: held, known: [], repository: false })
+    return held === undefined ? failed(400, "invalid", `${at} is not there`) : answered({ at, folders: held, known: [] })
   }
   const write = (choice: SettingChoice): Frame => {
     written.push(choice)
@@ -82,7 +82,7 @@ describe("The head's repository chip", () => {
 
   for (const [garden, machine] of [[FERN, "the machine you sit at"], [EMBER, "devbox"]] as const) {
     test(`the picker's known repositories are headed with the machine ${machine === "devbox" ? "a garden is hosted on" : "Home runs on"}, as the strip names it, never with the garden's name`, async () => {
-      const { view } = drawn(garden, [DONE], [() => answered({ at: `${ME}/code/shelf`, folders: [], known: [`${ME}/code/tend`], repository: false })], fixture())
+      const { view } = drawn(garden, [DONE], [() => answered({ at: `${ME}/code/shelf`, folders: [], known: [`${ME}/code/tend`] })], fixture())
       fireEvent.click(within(lineOn()).getByRole("button", { name: CHIP }))
       const picker = await waitFor(() => view.getByRole("dialog"))
       await waitFor(() => within(picker).getByRole("option", { name: `${ME}/code/tend` }))

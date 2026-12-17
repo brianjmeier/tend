@@ -1,4 +1,4 @@
-import { folderPathOf, type FolderListing, type ListedSetting, type TendyId } from "../../../../packages/protocol/src/index"
+import { folderPathOf, type FolderListing, type FolderLooked, type ListedSetting, type TendyId } from "../../../../packages/protocol/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { nameOf, thrownWords, type Files, type MachineId } from "../../../../packages/world/src/index"
 
@@ -28,19 +28,33 @@ const namesIn = async (files: FolderReading["files"], at: string): Promise<reado
   return folders.flat().sort()
 }
 
+type Found = { readonly kind: "folder"; readonly at: string } | { readonly kind: "refused"; readonly why: string }
+
+const folderFound = async (files: FolderReading["files"], named: string): Promise<Found> => {
+  const at = folderPathOf(named)
+  if (at === null) return { kind: "refused", why: `a folder is read from the root, like /Users/you, and ${named} does not start at /` }
+  if (await leadsToFolder(files, at)) return { kind: "folder", at }
+  const found = await files.kind(at).catch(() => ({ kind: "missing" }) as const)
+  return { kind: "refused", why: found.kind === "missing" ? `${at} is not there` : `${at} is a file, not a folder` }
+}
+
 export const foldersUnder = async (reading: FolderReading, asked: string | null): Promise<FolderRead> => {
   const named = asked ?? reading.home
   if (named === null) return refusedWith(NO_HOME)
-  const at = folderPathOf(named)
-  if (at === null) return refusedWith(`a folder is read from the root, like /Users/you, and ${named} does not start at /`)
-  if (!(await leadsToFolder(reading.files, at))) {
-    const found = await reading.files.kind(at).catch(() => ({ kind: "missing" }) as const)
-    return refusedWith(found.kind === "missing" ? `${at} is not there` : `${at} is a file, not a folder`)
-  }
-  const folders = await namesIn(reading.files, at)
+  const found = await folderFound(reading.files, named)
+  if (found.kind === "refused") return found
+  const folders = await namesIn(reading.files, found.at)
   if (typeof folders === "string") return refusedWith(folders)
-  const git = await reading.files.kind(`${at === "/" ? "" : at}/.git`).catch(() => ({ kind: "missing" }) as const)
-  return { kind: "listed", listing: { at, folders, known: reading.known(), repository: git.kind !== "missing" } }
+  return { kind: "listed", listing: { at: found.at, folders, known: reading.known() } }
+}
+
+export type FolderLook = { readonly kind: "looked"; readonly folder: FolderLooked } | { readonly kind: "refused"; readonly why: string }
+
+export const folderLooked = async (files: FolderReading["files"], named: string): Promise<FolderLook> => {
+  const found = await folderFound(files, named)
+  if (found.kind === "refused") return found
+  const git = await files.kind(`${found.at === "/" ? "" : found.at}/.git`).catch(() => ({ kind: "missing" }) as const)
+  return { kind: "looked", folder: { at: found.at, kind: git.kind === "missing" ? "plain" : "repository" } }
 }
 
 const namedFolder = (listed: ListedSetting): readonly string[] => {

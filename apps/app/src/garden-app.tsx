@@ -65,7 +65,7 @@ import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances, Face } from "./settings/appearance"
 import { JumpPalette, useSettingsWhileOpen, type Opens } from "./palette/palette"
 import { HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
-import { foldersOnMachine } from "./kit/folder-picker"
+import { folderLookedOn, foldersOnMachine } from "./kit/folder-picker"
 import { FirstPage } from "./first-page"
 import { AboveTheFrame, WindowRoom } from "./window-room"
 import { FirstHome, FirstWindow, NewHome, OpenTour, useFirstHome } from "./first-home"
@@ -1198,6 +1198,7 @@ function Shell(props: ShellProps) {
         host={pickerHostOf(client.call)}
         repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
         foldersOn={(machine) => foldersOnMachine(client.call, machine, machineWords(machine))}
+        lookFolder={(machine, at) => folderLookedOn(client.call, machine, machineWords(machine), at)}
         onSettings={() => {
           hideDraft()
           programsOf(startingIn.id)

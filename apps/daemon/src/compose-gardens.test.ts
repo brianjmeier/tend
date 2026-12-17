@@ -1202,7 +1202,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     const tendy = await startUnder(daemon, "keeper", home)
     const listed = await rpc(daemon, "folders.list", daemon.app, { on: { kind: "machine", machine: "local" }, at: daemon.root })
     await daemon.stop()
-    expect([listed.status, listed.body]).toEqual([200, { at: daemon.root, folders: [tendy], known: [daemon.bare], repository: false }])
+    expect([listed.status, listed.body]).toEqual([200, { at: daemon.root, folders: [tendy], known: [daemon.bare] }])
   })
 })
 

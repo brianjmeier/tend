@@ -693,9 +693,10 @@ describe("the garden shell on the daemon's data", () => {
       const none = { ...data, repositories: data.repositories.map((one) => ({ ...one, repository: "", from: { kind: "default" }, above: { kind: "default" } }) as const) }
       const listed = (input: unknown) => {
         const at = (input as { readonly at: string | null }).at
-        return answered({ at: at ?? "/Users/you", folders: [], known: [], repository: at !== null })
+        return answered({ at: at ?? "/Users/you", folders: [], known: [] })
       }
-      const { client, view } = mounted({ stream: [none], script: { ...NO_TRANSCRIPT, "folders.list": listed, "tendies.start": start } })
+      const looked = (input: unknown) => answered({ at: (input as { readonly at: string }).at, kind: "repository" })
+      const { client, view } = mounted({ stream: [none], script: { ...NO_TRANSCRIPT, "folders.list": listed, "folders.look": looked, "tendies.start": start } })
       await waitFor(() => gardenLine(MOSS))
       startTendy()
       const dialog = body().getByRole("region", { name: "New Tendy in Home" })

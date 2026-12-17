@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { SettingId, type Control, type Json, type ListedSetting, type TendyId } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files, type MachineId } from "../../../../packages/world/src/index"
-import { foldersUnder, knownFoldersOf, type FolderReading } from "./index"
+import { folderLooked, foldersUnder, knownFoldersOf, type FolderReading } from "./index"
 
 const HOME = "/Users/you"
 
@@ -24,29 +24,42 @@ describe("the folders directly under a path, read by the daemon of the machine a
   test("answers the names of the folders under the path asked, a folder a link leads to among them, and never a file's name or contents", async () => {
     const files = await bench()
     const read = await foldersUnder(reading(files, HOME, []), HOME)
-    expect(read).toEqual({ kind: "listed", listing: { at: HOME, folders: [".config", "Music", "code", "work"], known: [], repository: false } })
+    expect(read).toEqual({ kind: "listed", listing: { at: HOME, folders: [".config", "Music", "code", "work"], known: [] } })
     expect(JSON.stringify(read).includes("notes") || JSON.stringify(read).includes("plans")).toBe(false)
   })
 
   test("asked at no path, answers the machine's home; a path asked is read from the root with its dots taken out", async () => {
     const files = await bench()
     expect([await foldersUnder(reading(files, HOME, []), null), await foldersUnder(reading(files, HOME, []), `${HOME}/code/tend/../`)]).toEqual([
-      { kind: "listed", listing: { at: HOME, folders: [".config", "Music", "code", "work"], known: [], repository: false } },
-      { kind: "listed", listing: { at: `${HOME}/code`, folders: ["shelf", "tend"], known: [], repository: false } },
+      { kind: "listed", listing: { at: HOME, folders: [".config", "Music", "code", "work"], known: [] } },
+      { kind: "listed", listing: { at: `${HOME}/code`, folders: ["shelf", "tend"], known: [] } },
     ])
   })
 
   test("an empty folder answers no names, and the folders Tend knows on the machine come with every answer", async () => {
     const files = await bench()
-    expect(await foldersUnder(reading(files, HOME, [`${HOME}/code/tend`]), `${HOME}/Music`)).toEqual({ kind: "listed", listing: { at: `${HOME}/Music`, folders: [], known: [`${HOME}/code/tend`], repository: false } })
+    expect(await foldersUnder(reading(files, HOME, [`${HOME}/code/tend`]), `${HOME}/Music`)).toEqual({ kind: "listed", listing: { at: `${HOME}/Music`, folders: [], known: [`${HOME}/code/tend`] } })
   })
 
-  test("says whether the folder read is a git repository, a worktree's .git file counting as one, so a new Tendy can be offered a worktree of it", async () => {
+  test("a folder looked at says whether it is a git repository, a worktree's .git file counting as one, so a new Tendy can be offered a worktree of it", async () => {
     const files = await bench()
     await files.createDirAll(`${HOME}/code/tend/.git`)
     await files.writeAtomic(`${HOME}/code/shelf/.git`, new TextEncoder().encode("gitdir: /Users/you/code/tend/.git/worktrees/shelf"))
-    const read = await Promise.all([`${HOME}/code/tend`, `${HOME}/code/shelf`, `${HOME}/code`].map((at) => foldersUnder(reading(files, HOME, []), at)))
-    expect(read.map((one) => (one.kind === "listed" ? one.listing.repository : one.why))).toEqual([true, true, false])
+    expect(await Promise.all([`${HOME}/code/tend/`, `${HOME}/code/shelf`, `${HOME}/code`, `${HOME}/work`].map((at) => folderLooked(files, at)))).toEqual([
+      { kind: "looked", folder: { at: `${HOME}/code/tend`, kind: "repository" } },
+      { kind: "looked", folder: { at: `${HOME}/code/shelf`, kind: "repository" } },
+      { kind: "looked", folder: { at: `${HOME}/code`, kind: "plain" } },
+      { kind: "looked", folder: { at: `${HOME}/work`, kind: "plain" } },
+    ])
+  })
+
+  test("a folder looked at that is not from the root, not there or a file is refused in words", async () => {
+    const files = await bench()
+    expect(await Promise.all(["code", `${HOME}/gone`, `${HOME}/notes.txt`].map((at) => folderLooked(files, at)))).toEqual([
+      { kind: "refused", why: "a folder is read from the root, like /Users/you, and code does not start at /" },
+      { kind: "refused", why: `${HOME}/gone is not there` },
+      { kind: "refused", why: `${HOME}/notes.txt is a file, not a folder` },
+    ])
   })
 
   test("a path not from the root, a folder that is not there, a file and a daemon started with no home are refused in words", async () => {
