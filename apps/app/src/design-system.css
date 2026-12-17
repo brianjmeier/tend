@@ -568,114 +568,36 @@
       transform: scaleX(0);
     }
   }
-  --animate-leaf-gust: tend-leaf-gust 5.2s infinite;
-  @keyframes tend-leaf-gust {
-    0% {
-      transform: rotate(-4deg);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
-    }
-    8.97% {
-      transform: rotate(14deg);
-      animation-timing-function: cubic-bezier(0.7, 0, 0.8, 1);
-    }
-    16.03% {
-      transform: rotate(-7deg);
-      animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
-    }
-    23.08% {
-      transform: rotate(3deg);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
-    }
-    30.13% {
-      transform: rotate(-4deg);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.4, 1);
-    }
-    44.23% {
-      transform: rotate(-3deg);
-      animation-timing-function: linear;
-    }
-    50% {
-      transform: rotate(-5deg);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
-    }
-    60.26% {
-      transform: rotate(8deg);
-      animation-timing-function: cubic-bezier(0.7, 0, 0.67, 1);
-    }
-    67.95% {
-      transform: rotate(-3deg);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
-    }
-    76.28% {
-      transform: rotate(1deg);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
-    }
-    83.97% {
-      transform: rotate(-4deg);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.4, 1);
-    }
-    100% {
-      transform: rotate(-4deg);
+  --animate-blowing: tend-blowing 1600ms steps(48) -4ms infinite;
+  @keyframes tend-blowing {
+    to {
+      background-position-x: -768px;
     }
   }
-  --animate-leaf-bend: tend-leaf-bend 5.2s infinite;
-  @keyframes tend-leaf-bend {
-    0% {
-      transform: skewX(0deg) scaleX(1);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+  --animate-sprout-turn: tend-sprout-turn 6400ms infinite;
+  @keyframes tend-sprout-turn {
+    0%,
+    46.875% {
+      opacity: 1;
     }
-    10.9% {
-      transform: skewX(-7deg) scaleX(0.96);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
-    }
-    17.95% {
-      transform: skewX(3deg) scaleX(1);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
-    }
-    25% {
-      transform: skewX(-1deg) scaleX(0.997);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
-    }
-    32.05% {
-      transform: skewX(0deg) scaleX(0.994);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
-    }
-    62.18% {
-      transform: skewX(-4deg) scaleX(0.98);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
-    }
-    69.87% {
-      transform: skewX(1deg) scaleX(1);
-      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
-    }
-    100% {
-      transform: skewX(0deg) scaleX(1);
+    50%,
+    96.875% {
+      opacity: 0;
     }
   }
-  --animate-leaf-drift: tend-leaf-drift 9s infinite;
-  @keyframes tend-leaf-drift {
-    0% {
-      transform: translate(0px, 0px);
-      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+  --animate-scarf-turn: tend-scarf-turn 6400ms infinite;
+  @keyframes tend-scarf-turn {
+    0%,
+    46.875% {
+      opacity: 0;
     }
-    28.15% {
-      transform: translate(1.6px, -0.8px);
-      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
-    }
-    54.81% {
-      transform: translate(-0.6px, 0.5px);
-      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
-    }
-    77.78% {
-      transform: translate(1px, 0.2px);
-      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
-    }
-    100% {
-      transform: translate(0px, 0px);
+    50%,
+    96.875% {
+      opacity: 1;
     }
   }
-  --animate-leaf-breathe: tend-leaf-breathe 3.6s ease-in-out infinite alternate;
-  @keyframes tend-leaf-breathe {
+  --animate-sprout-breathe: tend-sprout-breathe 3.6s ease-in-out infinite alternate;
+  @keyframes tend-sprout-breathe {
     to {
       opacity: 0.35;
     }

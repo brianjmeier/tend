@@ -49,12 +49,18 @@ describe("the kit pieces the conversation draws with", () => {
     expect(view.container.querySelector("svg")!.dataset.glyph).toBe("leaf")
   })
 
-  test("the quiet leaf is a 20px box in the wind, hidden from a reader", () => {
+  test("the loader is a 20px box where Tendy's sprout and scarf take turns in the wind, hidden from a reader", () => {
     const view = render(<Loader />)
-    const leaf = view.container.querySelector<HTMLElement>("[data-loader]")!
-    expect(leaf.getAttribute("aria-hidden")).toBe("true")
-    expect(leaf.style.width).toBe("20px")
-    expect(leaf.querySelector("[data-leaf-part=drift]")!.getAttribute("class")).toContain("motion-safe:animate-leaf-drift")
+    const loader = view.container.querySelector<HTMLElement>("[data-loader]")!
+    const turns = [...loader.querySelectorAll<HTMLElement>("[data-blows]")].map((blown) => [blown.dataset.blows, blown.className.match(/animate-\w+-turn/)?.[0], blown.firstElementChild!.className.includes("motion-safe:animate-blowing")])
+    expect([loader.getAttribute("aria-hidden"), loader.style.width, turns]).toEqual([
+      "true",
+      "20px",
+      [
+        ["sprout", "animate-sprout-turn", true],
+        ["scarf", "animate-scarf-turn", true],
+      ],
+    ])
   })
 
   test("the strip under the board says a refusal in red and a plain notice faint", () => {
