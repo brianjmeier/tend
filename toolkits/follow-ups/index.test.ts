@@ -33,6 +33,7 @@ const ana = { __typename: "User", login: "ana" }
 
 const factsOf = (changes: Pull): Json => ({
   ...pull(1, 1),
+  author: { __typename: "User", login: TEND },
   headRefName: "robin/gar-12-kettle",
   reviews: startOf([{ id: "R1", author: ana, authorAssociation: "MEMBER", state: "APPROVED", body: TWO_ASKS, commit: { oid: head(1, 1) } }]),
   comments: { nodes: [] },
@@ -187,6 +188,13 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
       [["Waiting for words", `approval:R1 on ${LINK}`, null]],
       { pull: LINK, ticket: "GAR-12", source: { id: "approval:R1", by: "@ana", where: "the review that approved it", words: TWO_ASKS, cut: null }, waiting: 1 },
     ])
+  })
+
+  test("a pull request someone else wrote, tended in the garden, gives no follow-ups: no Scribe starts, nothing is filed and the board stays empty", async () => {
+    const { look, scribes, named, replies, shownBoard } = await planted(factsOf({ author: { __typename: "User", login: "robin" } }))
+    await look()
+    await look()
+    expect([scribes(), named("TicketFile"), replies(), await shownBoard()]).toEqual([[], [], [], []])
   })
 
   test("two tickets written from one approval are filed once each, under ids made from the workspace and key, in the team of the pull request's ticket, with one marked reply on the pull request and one note on its ticket", async () => {

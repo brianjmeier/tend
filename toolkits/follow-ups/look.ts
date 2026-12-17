@@ -43,6 +43,8 @@ const namedIn = (bodies: readonly string[], marker: RegExp): ReadonlySet<string>
 
 const ownBodies = (facts: PrFacts): readonly string[] => (facts.tend === null ? [] : facts.comments.filter((one) => sameLogin(one.by.login, facts.tend!)).map((one) => one.body))
 
+const writtenByTend = (facts: PrFacts): boolean => facts.tend !== null && sameLogin(facts.author.login, facts.tend)
+
 type Looked = { readonly tended: readonly Pull[] }
 
 export const looking = async (tend: Tend): Promise<Looked | null> => {
@@ -55,7 +57,7 @@ export const looking = async (tend: Tend): Promise<Looked | null> => {
 const recorded = async (tend: Tend, held: Pull, facts: PrFacts): Promise<Outcome> => {
   const owed = valueOf(await tend.call("pr.owes", { owner: held.owner, repo: held.repo, number: held.number }), "owed", json)
   if (owed.kind !== "value") return owed.kind === "refused" ? { kind: "failed", refusal: owed.refusal } : SETTLED
-  const named = followUpsIn(owed.value)
+  const named = writtenByTend(facts) ? followUpsIn(owed.value) : []
   const own = ownBodies(facts)
   const markedSources = namedIn(own, SOURCES_MARKER)
   const garden = tend.caller.garden
