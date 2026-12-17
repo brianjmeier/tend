@@ -97,7 +97,7 @@ export type Far = { readonly kind: "read"; readonly waits: readonly WaitsFor<PrR
 export const NO_FAR: Far = { kind: "read", waits: [] }
 
 export const loopRefusal = (repo: Repo, added: WaitsFor<PrRef>, far: Far): string | null => {
-  if (far.kind === "unread") return `Tend cannot tell whether ${named(added.waits)} waiting for ${named(added.on)} closes a loop, because ${far.why}, so nothing was changed`
+  if (far.kind === "unread") return `Tend cannot tell whether ${named(added.waits)} waiting for ${named(added.on)} closes a loop, so nothing was changed: ${far.why}`
   if (repo.unreadable.length > 0) return `Tend cannot tell whether ${named(added.waits)} waiting for ${named(added.on)} closes a loop, because what pr keeps for ${repo.unreadable.join(", ")} does not read, so nothing was changed`
   const path = loopThrough([...waitsIn(repo), ...far.waits], added, keyOf)
   return path === null ? null : loopWords(added, path, named)
@@ -186,7 +186,7 @@ const converted = (stored: Stored): Converted => {
 const writesOf = <T>(edited: Edited<T>): ReadonlyMap<string, Json | null> =>
   new Map<string, Json | null>([...edited.records.map((one) => [keyOf(one.pull), storedRecord(one.after)] as const), ...[...edited.trains].map(([key, train]) => [key, trainValue(train)] as const), ...edited.others])
 
-export const commitWaits = async <T>(tend: Pick<Tend, "store">, pull: PrRef, edit: (repo: Repo) => Edited<T> | Refused): Promise<Committed<T>> => {
+export const commitWaits = async <T>(tend: Pick<Tend, "store">, pull: PrRef, edit: (repo: Repo) => Edited<T> | Refused, closed = `the call ended before pr could keep ${named(pull)}; nothing was kept`): Promise<Committed<T>> => {
   const outcome: { committed: Committed<T> | null } = { committed: null }
   const written = await tend.store.transact((stored) => {
     const unfolding = converted(stored)
@@ -199,6 +199,6 @@ export const commitWaits = async <T>(tend: Pick<Tend, "store">, pull: PrRef, edi
     const writes = writesOf(edited)
     return writes.size === 0 ? writes : new Map([...unfolding.writes, ...writes])
   })
-  if (written.kind === "closed") return { kind: "refused", refusing: "unreachable", why: `the call ended before pr could keep ${named(pull)}; nothing was kept` }
+  if (written.kind === "closed") return { kind: "refused", refusing: "unreachable", why: closed }
   return outcome.committed ?? { kind: "refused", refusing: "unreachable", why: `the store did not change ${named(pull)}` }
 }
