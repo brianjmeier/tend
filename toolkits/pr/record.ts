@@ -103,6 +103,7 @@ const BLOCK: { readonly [K in Block["kind"]]: Decoder<Block> } = {
   pr: struct<Extract<Block, { readonly kind: "pr" }>>({ kind: words(["pr"]), pr: whole }),
   ticket: struct<Extract<Block, { readonly kind: "ticket" }>>({ kind: words(["ticket"]), ticket: text }),
   action: {
+    shape: { filledSince: { startedBy: null }, of: actionWhole.shape },
     decode: (value, where, refuse) => actionWhole.decode(isRecord(value) ? { startedBy: null, ...value } : value, where, refuse),
   },
   check: struct<Extract<Block, { readonly kind: "check" }>>({ kind: words(["check"]), check: text }),
@@ -112,6 +113,7 @@ const BLOCK: { readonly [K in Block["kind"]]: Decoder<Block> } = {
 }
 
 const block: Decoder<Block> = {
+  shape: "block",
   decode: (value, where, refuse) => {
     const tagged = isRecord(value) ? value.kind : undefined
     if (typeof tagged !== "string" || !Object.hasOwn(BLOCK, tagged)) return refuse(`${where}.kind is not a block this version knows`)
@@ -128,6 +130,7 @@ export const steps: Decoder<readonly Step[]> = list(struct<Step>({ call: text, i
 const trainReason = struct<TrainReason>({ kind: words(["train"]), by: text, at: whole, steps })
 
 export const reasonOf: Decoder<Reason> = {
+  shape: "reason",
   decode: (value, where, refuse) => (isRecord(value) && value.kind === "train" ? trainReason.decode({ steps: [], ...value }, where, refuse) : handReason.decode(value, where, refuse)),
 }
 
@@ -150,6 +153,7 @@ const withReasons = (value: unknown): unknown => {
 }
 
 const setBlock: Decoder<SetBlock> = {
+  shape: "setBlock",
   decode: (value, where, refuse) => {
     const read = storedSet.decode(withReasons(value), where, refuse)
     const [first, ...more] = read.reasons
@@ -173,6 +177,7 @@ const blockedWhole: Decoder<Blocked> = struct<Blocked>({
 const BLOCKED_ADDED: Pick<Blocked, "requeueMethod" | "answeredNo"> = { requeueMethod: null, answeredNo: [] }
 
 const blocked: Decoder<Blocked> = {
+  shape: "blocked",
   decode: (value, where, refuse) => blockedWhole.decode(isRecord(value) ? { ...BLOCKED_ADDED, ...value } : value, where, refuse),
 }
 

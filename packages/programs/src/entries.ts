@@ -1,4 +1,4 @@
-import { decodeWith, flag, isRecord, ProgramName, struct, text, type Decoder, type Json, type ListControl } from "../../protocol/src/index"
+import { decodeWith, flag, isRecord, ProgramName, shaped, struct, text, type Decoder, type Json, type ListControl } from "../../protocol/src/index"
 import { parseMachineId, type MachineId } from "../../world/src/index"
 import type { AdapterKind } from "./index"
 
@@ -11,12 +11,10 @@ type Listed = {
 
 export type ProgramEntry = { readonly kind: AdapterKind } & Listed
 
-const machine: Decoder<MachineId> = {
-  decode: (value, where, refuse) => {
-    const parsed = typeof value === "string" ? parseMachineId(value) : null
-    return typeof parsed === "string" ? parsed : refuse(`${where} must be a machine's name: letters, digits, dots and dashes, at most 64`)
-  },
-}
+const machine: Decoder<MachineId> = shaped("machineId", (value, where, refuse) => {
+  const parsed = typeof value === "string" ? parseMachineId(value) : null
+  return typeof parsed === "string" ? parsed : refuse(`${where} must be a machine's name: letters, digits, dots and dashes, at most 64`)
+})
 
 const LISTED: Decoder<Listed> = struct({ name: ProgramName, machine, executable: text, on: flag })
 

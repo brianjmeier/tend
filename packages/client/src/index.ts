@@ -11,7 +11,7 @@ import {
   machineAppearance,
   PROCEDURES,
   at,
-  decodeGardenBoard,
+  gardenBoard,
   regionTrouble,
   reading,
   listedComponent,
@@ -55,7 +55,6 @@ import {
   type LiveAsk,
   type LiveLine,
   type Decoder,
-  type GardenBoard,
   type InputOf,
   type ProcedureName,
   type TerminalLease,
@@ -113,8 +112,6 @@ export const errorFrame = struct<ErrorFrame>({ error: wireError })
 export type WaitsFrame = { readonly waits: { readonly id: string; readonly machine: string } }
 
 export const waitsFrame = struct<WaitsFrame>({ waits: struct({ id: text, machine: text }) })
-
-const gardenBoard: Decoder<GardenBoard> = { decode: decodeGardenBoard }
 
 export const tendy = filledSince({ notes: NO_NOTE_FACTS }, struct<Tendy>({
   id: TendyId,

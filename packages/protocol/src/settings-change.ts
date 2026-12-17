@@ -1,4 +1,4 @@
-import { eitherShape, isRecord, json, list, nullable, shapeOf, struct, text, type Decoder, type Json, type Schemed, type Shaped } from "./decode"
+import { eitherShape, isRecord, json, list, nullable, struct, text, type Decoder, type Json, type Schemed } from "./decode"
 import { SettingId, TendyId } from "./ids"
 
 export type SettingChange = { readonly id: SettingId; readonly value: Json; readonly was: Json }
@@ -32,13 +32,13 @@ const secretChange = struct<SecretChange>({
   secret: said(text, "The handle the person's answer to your secrets.ask gave for it."),
 })
 
-const proposedChange: Schemed<ProposedChange> & Shaped<ProposedChange> = {
+const proposedChange: Schemed<ProposedChange> = {
   shape: eitherShape([secretChange, settingChange]),
   decode: (value, where, refuse) => (isRecord(value) && Object.hasOwn(value, "secret") ? secretChange.decode(value, where, refuse) : settingChange.decode(value, where, refuse)),
   schema: { anyOf: [settingChange.schema, secretChange.schema] },
 }
 
-const changesOf: Schemed<readonly ProposedChange[]> & Shaped<readonly ProposedChange[]> = {
+const changesOf: Schemed<readonly ProposedChange[]> = {
   shape: { list: proposedChange.shape },
   decode: (value, where, refuse) => (Array.isArray(value) ? value.map((one, at) => proposedChange.decode(one, `${where}[${at}]`, refuse)) : refuse(`${where} must be a list`)),
   schema: { type: "array", items: proposedChange.schema, description: "Every change of the set, each setting named once." },
@@ -50,8 +50,8 @@ const FIND = said(nullable(text), "Words to search for, as the person said them,
 
 export const settingsAsked = struct<SettingsAsked>({ garden: said(TendyId, GARDEN), find: FIND })
 
-const secretIds: Schemed<readonly SettingId[]> & Shaped<readonly SettingId[]> = {
-  shape: shapeOf(list(SettingId)),
+const secretIds: Schemed<readonly SettingId[]> = {
+  shape: list(SettingId).shape,
   decode: (value, where, refuse) => list(SettingId).decode(value, where, refuse),
   schema: { type: "array", items: { type: "string" }, description: "The id of each secret to ask for, as settings.read lists it under secrets." },
 }

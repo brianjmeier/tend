@@ -48,7 +48,7 @@ const mergedEnd = struct<Extract<Ended, { readonly kind: "merged" }>>({ kind: wo
 
 const closedEnd = struct<Extract<Ended, { readonly kind: "closed" }>>({ kind: words(["closed"]), at: nullable(text), toldByItsBlocks: flag })
 
-const ended: Decoder<Ended | null> = nullable({ decode: (value, where, refuse) => (isRecord(value) && value.kind === "closed" ? closedEnd.decode(value, where, refuse) : mergedEnd.decode(value, where, refuse)) })
+const ended: Decoder<Ended | null> = nullable({ shape: { either: [closedEnd.shape, mergedEnd.shape] }, decode: (value, where, refuse) => (isRecord(value) && value.kind === "closed" ? closedEnd.decode(value, where, refuse) : mergedEnd.decode(value, where, refuse)) })
 
 type Landing = { readonly kind: "lands" } | { readonly kind: "decision"; readonly why: string }
 
@@ -56,7 +56,7 @@ const landsNow = struct<Extract<Landing, { readonly kind: "lands" }>>({ kind: wo
 
 const decisionNow = struct<Extract<Landing, { readonly kind: "decision" }>>({ kind: words(["decision"]), why: text })
 
-const landing: Decoder<Landing | null> = nullable({ decode: (value, where, refuse) => (isRecord(value) && value.kind === "decision" ? decisionNow.decode(value, where, refuse) : landsNow.decode(value, where, refuse)) })
+const landing: Decoder<Landing | null> = nullable({ shape: { either: [decisionNow.shape, landsNow.shape] }, decode: (value, where, refuse) => (isRecord(value) && value.kind === "decision" ? decisionNow.decode(value, where, refuse) : landsNow.decode(value, where, refuse)) })
 
 type Approval = { readonly by: string; readonly head: string }
 

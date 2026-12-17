@@ -1,6 +1,7 @@
 import {
   type Above,
   type AboveAt,
+  boardEdit,
   cardPlace,
   closest,
   decodeEdit,
@@ -470,7 +471,7 @@ const descriptionAnswer = (described: Described, facts: () => NoteFacts): Answer
 
 export const PROPOSED_BY_ITS_TENDY = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a toolkit's own hand propose none"
 
-const editCodec: Decoder<BoardEdit> = { decode: (value, _where, refuse) => decodeEdit(value, "edit", refuse) }
+const editCodec: Decoder<BoardEdit> = { shape: boardEdit.shape, decode: (value, _where, refuse) => decodeEdit(value, "edit", refuse) }
 
 const closedStore = (store: Store, ended: AbortSignal): Store => {
   const closed: Promise<Written> = Promise.resolve({ kind: "closed" })

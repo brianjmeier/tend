@@ -1,4 +1,4 @@
-import type { Schemed, Shaped } from "./decode"
+import type { Schemed } from "./decode"
 
 declare const ID: unique symbol
 
@@ -8,7 +8,7 @@ export type IdRefusal = { readonly kind: string; readonly text: string; readonly
 
 export type ParsedId<T> = { readonly kind: "id"; readonly id: T } | { readonly kind: "refused"; readonly refusal: IdRefusal }
 
-export type IdKind<T> = Schemed<T> & Shaped<T> & {
+export type IdKind<T> = Schemed<T> & {
   readonly name: string
   readonly grammar: string
   readonly parse: (text: string) => ParsedId<T>

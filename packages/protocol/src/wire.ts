@@ -41,8 +41,8 @@ import view from "../fixtures/view.json"
 import workState from "../fixtures/work-state.json"
 import workflowShape from "../fixtures/workflow-shape.json"
 import sealCases from "./seal-framing-cases.json"
-import { NAMED, shapeOf, type Decoder, type CodecShape } from "./decode"
-import { base32Of } from "./keys"
+import { NAMED, type Decoder, type CodecShape } from "./decode"
+import { MARK_LETTERS, markOf } from "./marked"
 import { HEALTH_PATH, newerVersion, versionOfBuild, type BuildId } from "./health"
 import { LINE_ID_LIMIT, LINE_PATH_BOUND, LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, pairMessage, PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_STREAMS, PHONE_UNPAIRED, proveMessage } from "./phone"
 import { SEAL_FRAME_BOUND, SEAL_VERSION } from "./seal"
@@ -51,28 +51,35 @@ export type WireCall = { readonly input: unknown; readonly answer: unknown }
 
 export type WireCodecs = { readonly named: Readonly<Record<string, unknown>>; readonly procedures: Readonly<Record<string, WireCall>> }
 
-type Lifted = Map<string, CodecShape>
+type Lifted = { readonly named: Map<string, CodecShape>; readonly asked: Set<string> }
 
-const isNamedShape = (shape: CodecShape): shape is { readonly [NAMED]: string; readonly is: CodecShape } => typeof shape === "object" && shape !== null && !Array.isArray(shape) && typeof (shape as Record<string, CodecShape>)[NAMED] === "string" && Object.hasOwn(shape, "is")
+const namedIn = (shape: { readonly [key: string]: CodecShape }): string | null => (typeof shape[NAMED] === "string" ? shape[NAMED] : null)
 
 const lifted = (shape: CodecShape, into: Lifted): CodecShape => {
   if (Array.isArray(shape)) return shape.map((one) => lifted(one, into))
   if (typeof shape !== "object" || shape === null) return shape
-  if (!isNamedShape(shape)) return Object.fromEntries(Object.entries(shape).map(([key, one]) => [key, lifted(one, into)]))
-  const name = shape[NAMED]
-  const is = lifted(shape.is, into)
-  const held = into.get(name)
+  const fields = shape as { readonly [key: string]: CodecShape }
+  const name = namedIn(fields)
+  if (name === null) return Object.fromEntries(Object.entries(fields).map(([key, one]) => [key, lifted(one, into)]))
+  if (!Object.hasOwn(fields, "is")) {
+    into.asked.add(name)
+    return fields
+  }
+  const is = lifted(fields.is!, into)
+  const held = into.named.get(name)
   if (held !== undefined && JSON.stringify(held) !== JSON.stringify(is)) throw new Error(`two shapes go by the name ${name}: name each one apart`)
-  into.set(name, is)
+  into.named.set(name, is)
   return { [NAMED]: name }
 }
 
 const sortedRecord = <T>(entries: readonly (readonly [string, T])[]): Readonly<Record<string, T>> => Object.fromEntries([...entries].sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0)))
 
 export const codecsOf = (procedures: Readonly<Record<string, { readonly input: Decoder<unknown>; readonly answer: Decoder<unknown> }>>): WireCodecs => {
-  const into: Lifted = new Map()
-  const each = Object.entries(procedures).map(([name, procedure]) => [name, { input: lifted(shapeOf(procedure.input), into), answer: lifted(shapeOf(procedure.answer), into) }] as const)
-  return { named: sortedRecord([...into]), procedures: sortedRecord(each) }
+  const into: Lifted = { named: new Map(), asked: new Set() }
+  const each = Object.entries(procedures).map(([name, procedure]) => [name, { input: lifted(procedure.input.shape, into), answer: lifted(procedure.answer.shape, into) }] as const)
+  const unnamed = [...into.asked].filter((name) => !into.named.has(name)).sort()
+  if (unnamed.length > 0) throw new Error(`a lazy codec reads the shape named ${unnamed.join(", ")}, which no procedure's codec names: name it with shapeNamed where it is defined`)
+  return { named: sortedRecord([...into.named]), procedures: sortedRecord(each) }
 }
 
 export type WireParts = {
@@ -143,32 +150,7 @@ export const THIS_WIRE: WireParts = {
   },
 }
 
-const canonical = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(canonical)
-  if (typeof value !== "object" || value === null) return value
-  return Object.fromEntries(
-    Object.keys(value)
-      .sort()
-      .map((key) => [key, canonical((value as Record<string, unknown>)[key])]),
-  )
-}
-
-const FNV_OFFSET = 0xcbf29ce484222325n
-const FNV_PRIME = 0x100000001b3n
-const LOW_64 = (1n << 64n) - 1n
-const MARK_LETTERS = 13
-
-const fnv = (bytes: Uint8Array): Uint8Array => {
-  let hash = FNV_OFFSET
-  for (const byte of bytes) hash = ((hash ^ BigInt(byte)) * FNV_PRIME) & LOW_64
-  const out = new Uint8Array(8)
-  new DataView(out.buffer).setBigUint64(0, hash)
-  return out
-}
-
-export type WireBeforeCodecs = Omit<WireParts, "codecs">
-
-export const wireMarkOf = (parts: WireParts | WireBeforeCodecs): string => base32Of(fnv(new TextEncoder().encode(JSON.stringify(canonical(parts))))).slice(0, MARK_LETTERS)
+export const wireMarkOf = (parts: WireParts): string => markOf(parts)
 
 export const WIRE_MARK = wireMarkOf(THIS_WIRE)
 

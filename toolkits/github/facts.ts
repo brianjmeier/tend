@@ -226,6 +226,7 @@ export const dismissedByPerson = (facts: PrFacts, review: string): boolean => {
 type Fields<T> = { readonly [K in keyof T]-?: Decoder<T[K]> }
 
 export const shape = <T>(fields: Fields<T>): Decoder<T> => ({
+  shape: { fields: Object.fromEntries(Object.entries(fields).map(([name, decoder]) => [name, (decoder as Decoder<unknown>).shape])) },
   decode: (value, where, refuse) => {
     if (!isRecord(value)) return refuse(`${where} must be an object`)
     return Object.fromEntries(Object.entries(fields).map(([name, decoder]) => [name, (decoder as Decoder<unknown>).decode(value[name], `${where}.${name}`, refuse)])) as T
@@ -233,6 +234,7 @@ export const shape = <T>(fields: Fields<T>): Decoder<T> => ({
 })
 
 export const absentOr = <T>(decoder: Decoder<T>, otherwise: T): Decoder<T> => ({
+  shape: { absentOr: decoder.shape },
   decode: (value, where, refuse) => (value === undefined || value === null ? otherwise : decoder.decode(value, where, refuse)),
 })
 
@@ -244,10 +246,11 @@ export const allowedFields = {
 
 const nodes = <T>(decoder: Decoder<T>): Decoder<readonly T[]> => {
   const page = shape<{ readonly nodes: readonly T[] }>({ nodes: list(decoder) })
-  return { decode: (value, where, refuse) => page.decode(value, where, refuse).nodes }
+  return { shape: { nodes: page.shape }, decode: (value, where, refuse) => page.decode(value, where, refuse).nodes }
 }
 
 const oneOf = <T extends string>(choices: readonly T[], otherwise: T): Decoder<T> => ({
+  shape: { oneOf: [...choices] },
   decode: (value, where, refuse) => {
     const named = text.decode(value, where, refuse)
     return (choices as readonly string[]).includes(named) ? (named as T) : otherwise
@@ -261,9 +264,10 @@ const rawAuthor = shape<{ readonly __typename: string; readonly login: string }>
 const authorOf = (raw: { readonly __typename: string; readonly login: string } | null): Author =>
   raw === null ? { login: "ghost", bot: false } : { login: raw.login, bot: raw.__typename === "Bot" }
 
-const author: Decoder<Author> = { decode: (value, where, refuse) => authorOf(absentOr(rawAuthor, null).decode(value, where, refuse)) }
+const author: Decoder<Author> = { shape: "author", decode: (value, where, refuse) => authorOf(absentOr(rawAuthor, null).decode(value, where, refuse)) }
 
 const knownAuthor: Decoder<Author | null> = {
+  shape: "knownAuthor",
   decode: (value, where, refuse) => {
     const raw = absentOr(rawAuthor, null).decode(value, where, refuse)
     return raw === null ? null : authorOf(raw)
@@ -287,6 +291,7 @@ export const isWhole = <T>(list: Paged<T>): boolean => list.pageInfo !== null &&
 const association = absentOr(oneOf<Association>(["OWNER", "MEMBER", "COLLABORATOR"], "OTHER"), "OTHER")
 
 export const review: Decoder<Review> = {
+  shape: "review",
   decode: (value, where, refuse) => {
     const raw = shape<{ readonly id: string; readonly author: Author | null; readonly authorAssociation: Association; readonly state: ReviewState; readonly submittedAt: string | null; readonly body: string; readonly commit: { readonly oid: string } | null }>({
       id: text,
@@ -302,6 +307,7 @@ export const review: Decoder<Review> = {
 }
 
 export const dismissal: Decoder<Dismissal | null> = {
+  shape: "dismissal",
   decode: (value, where, refuse) => {
     const raw = shape<{ readonly actor: Author | null; readonly previousReviewState: ReviewState; readonly review: { readonly id: string } | null }>({
       actor: knownAuthor,
@@ -331,6 +337,7 @@ const rawSuite = shape<RawSuite>({
 const workflowRunOf = (raw: RawWorkflowRun | null): WorkflowRun | null => (raw === null || raw.workflow === null ? null : { workflow: raw.workflow.id, event: raw.event, number: raw.runNumber })
 
 const check: Decoder<Check> = {
+  shape: "check",
   decode: (value, where, refuse) => {
     const typed = shape<{ readonly __typename: string }>({ __typename: text }).decode(value, where, refuse)
     if (typed.__typename === "StatusContext") {
@@ -355,6 +362,7 @@ export type Rollup = { readonly state: string; readonly contexts: { readonly cut
 type PageEnd = { readonly hasNextPage: boolean; readonly endCursor: string | null }
 
 const rollup: Decoder<Rollup> = {
+  shape: "rollup",
   decode: (value, where, refuse) => {
     const raw = shape<{ readonly state: string; readonly contexts: { readonly pageInfo: PageEnd; readonly totalCount: number | null; readonly nodes: readonly Check[] } | null }>({
       state: text,
@@ -369,6 +377,7 @@ const rollup: Decoder<Rollup> = {
 export type HeadCommit = { readonly oid: string | null; readonly at: string | null; readonly rollup: Rollup | null }
 
 export const headCommit: Decoder<HeadCommit> = {
+  shape: "headCommit",
   decode: (value, where, refuse) => {
     const commits = nodes(
       shape<{ readonly commit: { readonly oid: string | null; readonly committedDate: string | null; readonly statusCheckRollup: Rollup | null } }>({ commit: shape({ oid: absentOr(text, null), committedDate: absentOr(text, null), statusCheckRollup: absentOr(rollup, null) }) }),
@@ -411,6 +420,7 @@ export type RawPull = {
 }
 
 const comment: Decoder<Comment> = {
+  shape: "comment",
   decode: (value, where, refuse) => {
     const raw = shape<{ readonly id: string; readonly author: Author; readonly authorAssociation: Association; readonly body: string; readonly createdAt: string | null }>({ id: text, author, authorAssociation: association, body: text, createdAt: absentOr(text, null) }).decode(value, where, refuse)
     return { id: raw.id, by: raw.author, association: raw.authorAssociation, body: raw.body, at: raw.createdAt }
@@ -452,6 +462,7 @@ const threadWords = (opening: string, replies: readonly Said[], unfetched: numbe
 }
 
 const thread: Decoder<RawThread> = {
+  shape: "thread",
   decode: (value, where, refuse) => {
     const raw = shape<{ readonly id: string; readonly isResolved: boolean; readonly path: string | null; readonly line: number | null; readonly comments: { readonly totalCount: number; readonly nodes: readonly Opening[] }; readonly latest: readonly Said[] }>({
       id: text,
@@ -529,6 +540,7 @@ const labelPage = shape<{ readonly nodes: RawPull["labels"]; readonly pageInfo: 
 })
 
 const allLabels: Decoder<RawPull["labels"]> = {
+  shape: "labels",
   decode: (value, where, refuse) => {
     const page = labelPage.decode(value, where, refuse)
     return page.pageInfo?.hasNextPage ? refuse("GitHub returned only part of the labels. Tend cannot verify whether this is an ADR.") : page.nodes
@@ -555,17 +567,18 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> => shape<RawPull>
   mergedBy: absentOr(shape<{ readonly login: string }>({ login: text }), null),
   closedAt: absentOr(text, null),
   reviewDecision: absentOr(words<Decision>(DECISIONS), null),
-  autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
+  autoMergeRequest: absentOr({ shape: "json", decode: (value) => value as Json }, null),
   reviewRequests: requests,
   reviews: paged(review),
   timelineItems: absentOr(paged(dismissal), null),
-  comments: discussion ? nodes(comment) : { decode: () => [] },
-  reviewThreads: discussion ? nodes(thread) : { decode: () => [] },
+  comments: discussion ? nodes(comment) : { shape: "none", decode: () => [] },
+  reviewThreads: discussion ? nodes(thread) : { shape: "none", decode: () => [] },
 })
 
-export const compared: Decoder<number> = { decode: (value, where, refuse) => shape<{ readonly behind_by: number }>({ behind_by: whole }).decode(value, where, refuse).behind_by }
+export const compared: Decoder<number> = { shape: "compared", decode: (value, where, refuse) => shape<{ readonly behind_by: number }>({ behind_by: whole }).decode(value, where, refuse).behind_by }
 
 export const restRuns: Decoder<{ readonly total: number | null; readonly runs: readonly Check[] }> = {
+  shape: "restRuns",
   decode: (value, where, refuse) => {
     type RestRun = { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly started_at: string | null; readonly completed_at: string | null; readonly app: { readonly slug: string } | null; readonly check_suite: { readonly id: number } | null }
     const raw = shape<{ readonly total_count: number | null; readonly check_runs: readonly RestRun[] }>({
@@ -762,6 +775,7 @@ const keptReviewWhole = struct<Review>({
 })
 
 const keptReview: Decoder<Review> = {
+  shape: "keptReview",
   decode: (value, where, refuse) => keptReviewWhole.decode(isRecord(value) ? { submittedAt: null, ...value } : value, where, refuse),
 }
 
@@ -776,6 +790,7 @@ const COMMENT_ADDED_SINCE_FIRST: Pick<Comment, "association"> = { association: "
 const keptComment = filledSince(COMMENT_ADDED_SINCE_FIRST, struct<Comment>({ id: text, by: keptAuthor, association: keptAssociation, body: text, at: nullable(text) }))
 
 const keptThread: Decoder<Thread> = {
+  shape: "keptThread",
   decode: (value, where, refuse) => keptThreadWhole.decode(isRecord(value) ? { ...THREAD_ADDED_SINCE_FIRST, ...value } : value, where, refuse),
 }
 
@@ -823,6 +838,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
 const ADDED_SINCE_FIRST: Pick<PrFacts, "body" | "behindBase" | "decision" | "failedChecks" | "checks" | "autoMergeMethod" | "mergeMethods" | "endedAt" | "mergedBy" | "mergeQueue"> = { body: "", behindBase: null, decision: null, failedChecks: [], checks: null, autoMergeMethod: null, mergeMethods: null, endedAt: null, mergedBy: null, mergeQueue: false }
 
 export const keptFacts: Decoder<PrFacts> = {
+  shape: "keptFacts",
   decode: (value, where, refuse) => keptWhole.decode(isRecord(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),
 }
 

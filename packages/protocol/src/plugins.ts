@@ -103,7 +103,7 @@ const readAs =
   (text: string): Decoded<T> => {
     const json = parsed(text)
     if (json === null) return { kind: "refused", why: `${name} is not JSON: write it as one JSON object, as ${example}` }
-    const read = decodeWith({ decode: (value, _where, refuse) => decoder.decode(value, name, refuse) }, json.value)
+    const read = decodeWith(shaped(decoder.shape, (value, _where, refuse) => decoder.decode(value, name, refuse)), json.value)
     if (read.kind === "refused") return read
     const why = wrong(read.value)
     return why === null ? read : { kind: "refused", why: `${name} ${why}` }

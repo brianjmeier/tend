@@ -1,5 +1,5 @@
 import type { ReadingAt } from "../../world/src/index"
-import { at, decodeWith, dict, eitherShape, empty, flag, isRecord, json, list, nullable, refined, shaped, shapedLike, struct, text, union, whole, words, type At, type Decoder, type Json, type Schemed, type Shaped } from "./decode"
+import { at, decodeWith, dict, eitherShape, empty, filledSince, flag, isRecord, json, list, nullable, refined, shaped, struct, text, union, whole, words, type At, type Decoder, type Json, type Schemed } from "./decode"
 import { readingAt } from "./reading-at"
 import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
@@ -31,7 +31,7 @@ import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { ASK_MODELS_AGAIN_SAYS, modelsAskedAgain, picked, pickable, pickedCredential, picksOf, pinnedOn, recentModel, startsAsked, startsOn, type ModelsAskedAgain, type Picked, type PickedCredential, type PicksOf, type PinnedOn } from "./picks"
 import { inputField, pageBody, pressKept, subject, view, wordsBody, type PageBody, type PressKept, type Subject, type WordsBody } from "./view"
-import { above, aboveRead, howSaid, runsOn, transcriptAt, transcriptPage, typedWhenUnsaid, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
+import { above, aboveRead, howSaid, runsOn, transcriptAt, transcriptPage, TYPED, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
 import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, returned, shareStart, sharePiece, shareUpload, type KeptFile, uploadOf, uploadPiece, uploadStart, type Returned } from "./files"
 import { DRAFT_BYTES, isLongMessage } from "./long-message"
@@ -54,9 +54,7 @@ export type Said = { readonly line: string; readonly answered: string | null; re
 
 export type Told = { readonly brief: string | null; readonly said: readonly Said[]; readonly pressed: readonly PressKept[] }
 
-const toldStruct = struct<Told>({ brief: nullable(text), said: list(typedWhenUnsaid(struct<Said>({ line: text, answered: nullable(text), at, how: howSaid }), () => true)), pressed: list(pressKept) })
-
-const toldWithNonePressed: Decoder<Told> = shapedLike(toldStruct, (value, where, refuse) => toldStruct.decode(isRecord(value) && !Object.hasOwn(value, "pressed") ? { ...value, pressed: [] } : value, where, refuse))
+const toldWithNonePressed: Decoder<Told> = filledSince({ pressed: [] }, struct<Told>({ brief: nullable(text), said: list(filledSince({ how: TYPED }, struct<Said>({ line: text, answered: nullable(text), at, how: howSaid }))), pressed: list(pressKept) }))
 
 export type Telling = { readonly kind: "told"; readonly told: Told } | { readonly kind: "refused"; readonly refusal: Refusal }
 export const telling = union<Telling>({
@@ -236,7 +234,7 @@ export const moveAnswering = struct<MoveAnswering>({ tendy: TendyId, head: Tendy
 const ANSWER_MOVE_SAYS = `Agrees to or refuses a move asked of your garden. tendy is the id of the Tendy asked to move; head is your own id, the side you answer for; words is your reason: a refusal gives one, in one line of at most ${WHY_AT_MOST} characters, and the asker reads it.`
 
 export type Ordering = { readonly tendy: TendyId; readonly after: After }
-const after: Schemed<After> & Shaped<After> = { shape: { either: [{ words: ["first"] }, TendyId.shape] }, decode: (value, where, refuse) => (value === "first" ? "first" : TendyId.decode(value, where, refuse)), schema: { type: "string", description: "first, or the id of a Tendy in the same garden" } }
+const after: Schemed<After> = { shape: { either: [{ words: ["first"] }, TendyId.shape] }, decode: (value, where, refuse) => (value === "first" ? "first" : TendyId.decode(value, where, refuse)), schema: { type: "string", description: "first, or the id of a Tendy in the same garden" } }
 export const ordering = struct<Ordering>({ tendy: TendyId, after })
 
 const ORDER_SAYS = "Places a Tendy among the Tendies beside it in its garden: first, or right after the one named. tendy is its id, anywhere on the roster; after is first, or the id of a Tendy in the same garden. `garden.peers` gives the ids of the Tendies beside you and below you. Nobody is asked or told."
@@ -319,7 +317,6 @@ export const toolCall = struct<ToolCall>({ call: text, input: json })
 
 export type ToolRun = { readonly machine: string; readonly within: ToolkitId; readonly call: string; readonly input: Json }
 export const toolRun = struct<ToolRun>({ machine: text, within: ToolkitId, call: text, input: json })
-
 
 export type Proposing = { readonly board: Subject; readonly edit: BoardEdit }
 export const proposing = struct<Proposing>({ board: subject, edit: boardEdit })

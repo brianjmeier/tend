@@ -1,4 +1,4 @@
-import { dict, filledSince, flag, isRecord, json, list, nullable, refined, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
+import { dict, eitherShape, filledSince, flag, isRecord, json, keptSince, kindFilledSince, list, nullable, refined, shaped, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
 import { shownRegions, troublesOf, type GardenBoard } from "./garden-board"
 import { coreSourceOf } from "./garden-starter-boards"
 import { TendyId } from "./ids"
@@ -34,11 +34,7 @@ const timesIn = union<SourceRead>({
   failed: { why: text, since: nullable(text), rests: nullable(text) },
 })
 
-const UNTIMED: Readonly<Record<string, Readonly<Record<string, null>>>> = { read: { at: null }, kept: { at: null, since: null, rests: null }, failed: { since: null, rests: null } }
-
-const sourceRead: Decoder<SourceRead> = {
-  decode: (value, where, refuse) => timesIn.decode(isRecord(value) && typeof value.kind === "string" && Object.hasOwn(UNTIMED, value.kind) ? { ...UNTIMED[value.kind], ...value } : value, where, refuse),
-}
+const sourceRead: Decoder<SourceRead> = kindFilledSince("read", { at: null }, kindFilledSince("kept", { at: null, since: null, rests: null }, kindFilledSince("failed", { since: null, rests: null }, timesIn)))
 
 export const reading = filledSince({ every: null }, struct<Reading>({ source: sourceBinding, every: nullable(whole), read: sourceRead }))
 
@@ -109,9 +105,8 @@ const LEFT_OUT = { press: null, also: null, address: null, opens: null, asks: nu
 
 const BEFORE_ROW = { group: null, tags: [], progress: null } as const
 
-const referencedSince = (decoder: Decoder<ListedRow>): Decoder<ListedRow> => ({
-  decode: (value, where, refuse) => decoder.decode(isRecord(value) && !Object.hasOwn(value, "reference") ? { ...value, reference: value.id } : value, where, refuse),
-})
+const referencedSince = (decoder: Decoder<ListedRow>): Decoder<ListedRow> =>
+  keptSince("reference read from id", decoder, (value, where, refuse) => decoder.decode(isRecord(value) && !Object.hasOwn(value, "reference") ? { ...value, reference: value.id } : value, where, refuse))
 
 const listedRow: Decoder<ListedRow> = referencedSince(filledSince(LEFT_OUT, rowStruct))
 
@@ -139,12 +134,10 @@ const beforeListedRows = filledSince({ groups: [] }, refined(struct<ListedRows>(
 
 const notHere = struct<Extract<Listed, { readonly kind: "not here" }>>({ from: text, kind: words(["not here"]) })
 
-export const listed: Decoder<Listed> = {
-  decode: (value, where, refuse) => {
-    if (isRecord(value) && value.kind === "not here") return notHere.decode(value, where, refuse)
-    if (isRecord(value) && !Object.hasOwn(value, "groups")) return beforeListedRows.decode(value, where, refuse)
-    return listedRows.decode(value, where, refuse)
-  },
-}
+export const listed: Decoder<Listed> = shaped(eitherShape([notHere, beforeListedRows, listedRows]), (value, where, refuse) => {
+  if (isRecord(value) && value.kind === "not here") return notHere.decode(value, where, refuse)
+  if (isRecord(value) && !Object.hasOwn(value, "groups")) return beforeListedRows.decode(value, where, refuse)
+  return listedRows.decode(value, where, refuse)
+})
 
 export const rowsOf = (value: Listed): readonly ListedRow[] | null => ("items" in value ? value.items : null)

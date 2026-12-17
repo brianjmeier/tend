@@ -1,4 +1,4 @@
-import { decodeWith, empty, flag, isRecord, list, nullable, refined, struct, text, union, words, type Decoder } from "../../../../packages/protocol/src/decode"
+import { decodeWith, eitherShape, empty, flag, isRecord, list, nullable, refined, shaped, struct, text, union, words, type Decoder } from "../../../../packages/protocol/src/decode"
 import { fileFacts, SHARED_BYTES, type FileFacts } from "../../../../packages/protocol/src/files"
 import { SHARED_FILES_LIMIT, SHARED_TEXT_LIMIT } from "../../../../packages/protocol/src/procedures"
 import { TendyId } from "../../../../packages/protocol/src/ids"
@@ -71,9 +71,7 @@ const withMedia = struct({
   files: refined(list(mediaFile), (files) => files.length >= 1 && files.length <= SHARED_FILES_LIMIT && files.reduce((sum, file) => sum + file.sizeBytes, 0) <= SHARED_BYTES ? null : "share 1 to 8 files up to 64 MiB in all"),
 })
 
-const share: Decoder<Share> = {
-  decode: (value, at, refuse) => (isRecord(value) && "files" in value ? withMedia : textOnly).decode(value, at, refuse),
-}
+const share: Decoder<Share> = shaped(eitherShape([withMedia, textOnly]), (value, at, refuse) => (isRecord(value) && "files" in value ? withMedia : textOnly).decode(value, at, refuse))
 
 const push: Decoder<PushState> = union<PushState>({ off: {}, pending: {}, unavailable: {}, denied: {}, fcm: { token: text }, apns: { token: text } })
 

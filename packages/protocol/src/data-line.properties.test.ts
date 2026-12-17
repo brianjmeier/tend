@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { seededRandom } from "../../world/src/fake"
 import type { Random } from "../../world/src/index"
 import { appliedTo, dataLine, lineBetween, textsOf, type Lists, type Parts, type Texts } from "./data-line"
-import { decodeWith, type Decoder } from "./decode"
+import { decodeWith, shaped, type Decoder } from "./decode"
 
 const CASES = 1_500
 const SEED = 20261204n
@@ -23,7 +23,7 @@ const PART_NAMES = ["jams", "labels", "constructor", "a part"] as const
 const WORDS = ["", "plum", '"', "\\", "\n", "é", "😀", "\ud800", "__proto__", "},{"] as const
 const KEYS = ["name", "jars", "__proto__", "", "a.b"] as const
 
-const anything: Decoder<unknown> = { decode: (value) => value }
+const anything: Decoder<unknown> = shaped("anything", (value) => value)
 const PARTS: Parts<Lists> = Object.fromEntries(PART_NAMES.map((part) => [part, anything]))
 
 const jsonDrawn = (draw: Draw, depth: number): unknown => {

@@ -73,6 +73,7 @@ export const recipeRefuses = (value: unknown): string | null => {
 }
 
 export const recipeDecoder: Decoder<Recipe> = {
+  shape: "recipe",
   decode: (value, where, refuse) => {
     const why = recipeRefuses(value)
     if (why !== null) return refuse(`${where}: ${why}`)

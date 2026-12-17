@@ -1,4 +1,4 @@
-import { decodeWith, isRecord, list, nullable, refined, sameJson, struct, union, words, type Decoded, type Decoder, type Json } from "./decode"
+import { decodeWith, droppedSince, isRecord, list, nullable, refined, sameJson, struct, union, words, type Decoded, type Decoder, type Json } from "./decode"
 import {
   accountCardWords,
   fallbackItemCodec,
@@ -69,33 +69,15 @@ const appliesCodec = union<MapApplies>({
 })
 
 export const fallbackPoolCodec = <C>(credential: Decoder<C>, same: SameRoute<C>, shown: (step: PoolAccount<C>) => string): Decoder<FallbackPool<C>> => {
-  const rawAccount = struct<PoolAccount<C>>({ program: ProgramName, credential })
-  const account: Decoder<PoolAccount<C>> = {
-    decode: (value, where, refuse) => {
-      if (isRecord(value) && "serves" in value) {
-        const { serves: _, ...rest } = value
-        return rawAccount.decode(rest, where, refuse)
-      }
-      return rawAccount.decode(value, where, refuse)
-    },
-  }
+  const account = droppedSince(["serves"], struct<PoolAccount<C>>({ program: ProgramName, credential }))
   const model = struct<ModelStep>({ target: modelTarget, effort: nullable(Effort) })
-  const rawPool = struct<FallbackPool<C>>({
+  const pool = droppedSince(["comeBack", "nearlySpent"], struct<FallbackPool<C>>({
     kind: words(["fallbacks"] as const),
     name: LadderName,
     applies: appliesCodec,
     accounts: list(account),
     models: list(model),
-  })
-  const pool: Decoder<FallbackPool<C>> = {
-    decode: (value, where, refuse) => {
-      if (isRecord(value) && ("comeBack" in value || "nearlySpent" in value)) {
-        const { comeBack: _c, nearlySpent: _n, ...rest } = value
-        return rawPool.decode(rest, where, refuse)
-      }
-      return rawPool.decode(value, where, refuse)
-    },
-  }
+  }))
   return refined(pool, poolRefusal(same, shown))
 }
 

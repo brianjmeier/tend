@@ -1,4 +1,4 @@
-import { at, filledSince, flag, list, nullable, real, refined, shaped, shapeOf, struct, text, union, whole, words, type At, type Decoder } from "./decode"
+import { at, filledSince, flag, list, nullable, real, refined, shaped, struct, text, union, whole, words, type At, type Decoder } from "./decode"
 import { Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { modelBanCodec, type ModelBan } from "./model-match"
 
@@ -103,7 +103,7 @@ export const pickMap = struct<PickMap>({ name: LadderName, cards: list(mapCard) 
 export type Pickable = { readonly entries: readonly PickEntry[]; readonly ladders: readonly LadderName[]; readonly maps: readonly PickMap[]; readonly banned: readonly ModelId[]; readonly bans?: readonly ModelBan[] }
 const BEFORE_BANS: Pick<Pickable, "maps" | "banned"> = { maps: [], banned: [] }
 const basePickable = filledSince(BEFORE_BANS, struct<Omit<Pickable, "bans">>({ entries: list(pickEntry), ladders: list(LadderName), maps: list(pickMap), banned: list(ModelId) }))
-export const pickable: Decoder<Pickable> = shaped({ either: [shapeOf(basePickable), { with: shapeOf(basePickable), bans: shapeOf(list(pickedModelBan)) }] }, (value, where, refuse) => {
+export const pickable: Decoder<Pickable> = shaped({ either: [basePickable.shape, { with: basePickable.shape, bans: list(pickedModelBan).shape }] }, (value, where, refuse) => {
   if (typeof value === "object" && value !== null && !Array.isArray(value) && "bans" in value) {
     const { bans, ...rest } = value as Record<string, unknown>
     const base = basePickable.decode(rest, where, refuse)

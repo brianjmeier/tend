@@ -34,7 +34,8 @@
     "check-types": "bun check --no-script",
     "check-deps": "bun run tooling/check-deps.ts",
     "check-tree": "bun run tooling/check-tree.ts && bun run tooling/check-boundaries.ts",
-    "check-runtime": "bun run tooling/check-runtime-ownership.ts"
+    "check-runtime": "bun run tooling/check-runtime-ownership.ts",
+    "write:codecs": "bun tooling/write-procedure-codecs.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

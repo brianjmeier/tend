@@ -1,4 +1,5 @@
 import {
+  shaped,
   TEND_HAND,
   factsOf,
   PERSON,
@@ -427,12 +428,10 @@ const runsOnOf = (on: Route | null, names: RouteNames): RunsOn | null => (on ===
 
 const held = filledSince({ server: null }, struct<Held>({ token: text, program: ProgramName, server: nullable(text) }))
 
-const refName: Decoder<RefName> = {
-  decode: (value, where, refuse) => {
-    const parsed = typeof value === "string" ? parseRefName(value) : null
-    return typeof parsed === "string" ? parsed : refuse(`${where} must be a ref name`)
-  },
-}
+const refName: Decoder<RefName> = shaped("refName", (value, where, refuse) => {
+  const parsed = typeof value === "string" ? parseRefName(value) : null
+  return typeof parsed === "string" ? parsed : refuse(`${where} must be a ref name`)
+})
 
 const givenUp = union<GivenUp>({ removed: {}, archived: { ref: refName }, kept: { at: text, why: text } })
 

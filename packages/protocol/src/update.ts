@@ -1,4 +1,4 @@
-import { decodeWith, isRecord, struct, text, type Decoder } from "./decode"
+import { decodeWith, eitherShape, isRecord, shaped, struct, text, type Decoder } from "./decode"
 import { BuildId } from "./health"
 
 export const HOLD_PATHS = { whenIdle: "/v1/update/hold-when-idle", forced: "/v1/update/force-hold", now: "/v1/update/hold" } as const
@@ -61,12 +61,7 @@ export const updateManifest: Decoder<UpdateManifest> = struct<UpdateManifest>({
   notes: text,
   pub_date: text,
   commit: text,
-  platforms: {
-    decode: (value, where, refuse) => {
-      const shape = isRecord(value) && "linux-x86_64" in value ? published : local
-      return shape.decode(value, where, refuse)
-    },
-  },
+  platforms: shaped(eitherShape([published, local]), (value, where, refuse) => (isRecord(value) && "linux-x86_64" in value ? published : local).decode(value, where, refuse)),
 })
 
 export const manifestOf = (bytes: Uint8Array): UpdateManifest | null => {
