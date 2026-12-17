@@ -171,9 +171,9 @@ pre.hl { outline: 2px solid var(--waits-text); outline-offset: 1px; }
 .doc { display: inline-flex; align-items: center; gap: 8px; color: var(--accent-text); font-weight: 600; text-decoration: none; }
 .doc:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-.get { margin: 20px 0 0; padding: 30px; border: 1px solid var(--line); border-radius: 24px; background: var(--node); box-shadow: var(--shadow); }
-.get h2 { margin: 0 0 8px; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.025em; font-weight: 560; }
-.get p { margin: 0 0 18px; color: var(--muted); max-width: 56ch; }
+.greeting .get-it { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 18px 0 0; }
+.greeting .get-it .cta { margin: 0; }
+.greeting .for { margin-top: 10px; font-size: 14px; color: var(--faint); }
 .wordmark:has(+ .alpha) { margin-right: 0; }
 .alpha { margin-right: auto; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .greeting .risk { margin-top: 10px; font-size: 15px; color: var(--muted); }
@@ -223,6 +223,11 @@ footer { padding: 34px 0 48px; color: var(--faint); font-size: 14px; }
     <h1>Hi, I’m Tendy.</h1>
     <p>I <span class="t">tend</span> your agents. Each one has a <span class="t">garden</span> to work in, and the calls stay yours.</p>
     <p class="risk">Tend is in alpha, so expect rough edges. Adopt it at your own risk.</p>
+    <div class="get-it">
+      <a class="cta lead" href="https://github.com/brianjmeier/tend/releases/latest"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>Download Tend</a>
+      <a class="cta" href="https://github.com/brianjmeier/tend"><svg class="g" viewBox="0 0 16 16"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></svg>View the source</a>
+    </div>
+    <p class="for">For Apple silicon Macs and Linux. Runs your agents on Claude Code, Pi and OpenCode.</p>
   </div>
 
   <section class="tale wrap" id="tale">
@@ -290,14 +295,6 @@ footer { padding: 34px 0 48px; color: var(--faint); font-size: 14px; }
     </div>
   </section>
 
-  <section class="wrap">
-    <div class="get">
-      <h2>Bring the program you already use.</h2>
-      <p>Tend runs your agents on Claude Code, Pi and OpenCode. It is open source under the MIT license and in alpha. There are no downloads yet, so you build it from source.</p>
-      <a class="cta lead" href="https://github.com/brianjmeier/tend"><svg class="g" viewBox="0 0 16 16"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></svg>View the source</a>
-      <a class="cta" href="docs/install.html#build"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>Build it</a>
-    </div>
-  </section>
 </main>
 <footer class="wrap">MIT · Every scene on this page is scripted with sample data.</footer>
 
