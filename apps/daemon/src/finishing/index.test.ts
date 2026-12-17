@@ -6,7 +6,7 @@ import github from "../../../../toolkits/github/index"
 import pr from "../../../../toolkits/pr/index"
 import { WATCH } from "../../../../toolkits/pr/outvoted-plan"
 import { keyOf } from "../../../../toolkits/pr/record"
-import { tenderOwesWords, WATCH_LOOK_MS } from "../../../../toolkits/pr/watch"
+import { WATCH_LOOK_MS } from "../../../../toolkits/pr/watch"
 import { GARDENER, ProgramName, type Hand, ResultId, RoleId, TendyId, type Answer, type TendyId as Tendy, type TendyResult } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import type { After, Begun, Route, TurnEvent } from "../../../../packages/programs/src/index"
@@ -1044,7 +1044,7 @@ describe("a tended pull request, as pr's watch records it and the judge holds it
     const stall = finishedOf(b.parts.get(LONE) ?? "none").stall
     await replay(await looked(ci("SUCCESS")))
     await b.stop()
-    const failing = tenderOwesWords(ONE, [{ owes: "fix", to: "CI", id: `ci:${AT}`, why: "CI fails at the head" }])
+    const failing = "the fixes o/r#1 still needs: CI fails at the head. Read what it owes at https://github.com/o/r/pull/1 with `pr.owes` and do it."
     expect([pending, opened, before, confirmed, again, b.sent, stall?.of, stall?.failure, finishedOf(b.parts.get(LONE) ?? "none").stall, b.parts.get(LONE)?.obligations]).toEqual([
       [],
       ["assigned"],
