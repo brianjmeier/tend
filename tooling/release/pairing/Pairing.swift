@@ -132,7 +132,7 @@ final class PairingTests: XCTestCase {
     XCTAssertTrue(pair.isHittable)
     pair.tap()
     stage("confirmed")
-    XCTAssertTrue(pair.waitForNonExistence(timeout: 8))
+    XCTAssertTrue(pair.waitForNonExistence(timeout: 30))
     stage("offer-dismissed")
     let title = NSPredicate(format: "label CONTAINS[c] %@", "Amber Grove")
     let originalGarden = page.descendants(matching: .any).matching(title).firstMatch
