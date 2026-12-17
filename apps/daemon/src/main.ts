@@ -19,8 +19,8 @@ import { handedLinkCredential } from "./link/index"
 import { FAR_FLAG, reachOver, readFarFile, shellOver } from "./machines/far-file"
 import { machineOf, type ThisMachine } from "./machines/here"
 import { OWN_FLAG } from "./machines/own"
-import { readShips, SHIPS_FLAG } from "./machines/placer"
-import { MANIFEST } from "../../pack/src/index"
+import { readShips, SHIPS_FLAG, type FetchArchive } from "./machines/placer"
+import { hostTarget, MANIFEST } from "../../pack/src/index"
 import { CREDENTIAL_FLAG, MACHINE_FLAG } from "./machines/start"
 import { realBuild } from "./loader/real"
 import { pointsAt, type HeldSdk } from "./loader/sdk"
@@ -170,7 +170,30 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       const bytes = await world.files.read(`${folder}/${MANIFEST}`).catch((error: unknown) => ended(`${SHIPS_FLAG} ${folder}/${MANIFEST} could not be read: ${String(error)}`))
       const read = readShips(folder, bytes, flags.build)
       if (read.kind === "refused") return ended(read.why)
-      return { kind: "dialing", far: { kind: "ships", ships: read.ships, shell: shellOver(launchWorld, ssh), lanes: (far) => reachOver(launchWorld, ssh, far) } }
+      const host = hostTarget(process.platform, process.arch)
+      const local = itself.kind === "compiled" && host !== null ? { system: host.folder, daemon: itself.file, code: resolve(flags.code) } : undefined
+      const fetchArchive: FetchArchive = async (url, signal) => {
+        if (!url.startsWith("https://")) return { kind: "refused", why: `refusing to download ${url}: only HTTPS addresses are allowed` }
+        try {
+          const response = await fetch(url, { signal })
+          if (!response.ok) return { kind: "refused", why: `${url} answered HTTP ${response.status}` }
+          return { kind: "fetched", bytes: new Uint8Array(await response.arrayBuffer()) }
+        } catch (error) {
+          return { kind: "refused", why: `${url} could not be downloaded: ${String(error)}` }
+        }
+      }
+      return {
+        kind: "dialing",
+        far: {
+          kind: "ships",
+          ships: read.ships,
+          shell: shellOver(launchWorld, ssh),
+          lanes: (far) => reachOver(launchWorld, ssh, far),
+          local,
+          cache: `${resolve(flags.under)}/ships`,
+          fetchArchive,
+        },
+      }
     }
     const read = readFarFile(await world.files.read(resolve(told.file)).catch((error: unknown) => ended(`${FAR_FLAG} ${told.file} could not be read: ${String(error)}`)))
     if (read.kind === "refused") return ended(read.why)

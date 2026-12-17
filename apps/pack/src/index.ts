@@ -1,11 +1,11 @@
 import { BuildId, BUILD_GRAMMAR, buildOf } from "../../../packages/protocol/src/index"
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { handedOn, outputWords, parseCommitId, succeeded, thrownWords, type CommitId, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
-import { daemonArchive, folderArchive } from "./archive"
+import { daemonArchive, folderArchive, localDaemonArchive } from "./archive"
 import { sourceDigest } from "./digest"
 import { relayFilesIn } from "./relay"
 
-export { daemonArchive, folderArchive } from "./archive"
+export { daemonArchive, folderArchive, localDaemonArchive } from "./archive"
 
 export type PackWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
 
@@ -23,7 +23,7 @@ export type Shipped = { readonly path: string; readonly bytes: number; readonly 
 
 export type Archive = Shipped & { readonly system: string }
 
-export type Manifest = { readonly build: BuildId; readonly files: readonly Shipped[]; readonly archives: readonly Archive[] }
+export type Manifest = { readonly build: BuildId; readonly files: readonly Shipped[]; readonly archives: readonly Archive[]; readonly from?: string }
 
 export type Failed = { readonly folder: string; readonly why: string }
 
@@ -191,7 +191,7 @@ export const headOf = async (processes: Processes, env: readonly (readonly [stri
 
 export const daemonCompile = (repo: string, bun: string, env: readonly (readonly [string, string])[], build: string, sdk: string, commit: CommitId, target: string, outfile: string): Command => ({
   program: bun,
-  args: ["build", "--compile", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--define", `TEND_SDK_AS=${JSON.stringify(sdk)}`, "--define", `TEND_FROM_AS=${JSON.stringify(commit)}`, "--outfile", outfile, `${repo}/${ENTRY}`],
+  args: ["build", "--compile", "--minify", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--define", `TEND_SDK_AS=${JSON.stringify(sdk)}`, "--define", `TEND_FROM_AS=${JSON.stringify(commit)}`, "--outfile", outfile, `${repo}/${ENTRY}`],
   cwd: repo,
   env,
   stdin: new Uint8Array(),

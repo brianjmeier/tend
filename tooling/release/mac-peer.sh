@@ -4,8 +4,10 @@ set -euo pipefail
 app=${1:?}
 resources="$app/Contents/Resources"
 ships="$resources/ships"
-archive="$ships/macos-arm64.tar.gz"
-[[ -f "$archive" && ! -L "$archive" && -d "$resources/code" ]] || exit 1
+[[ -f "$ships/manifest.json" && ! -L "$ships/manifest.json" && -d "$resources/code" ]] || exit 1
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+archive="$tmp/macos-arm64.tar.gz"
 tar -czf "$archive" --no-mac-metadata -C "$app/Contents/MacOS" ./tend-daemon -C "$resources" ./code
 tar -xOzf "$archive" ./tend-daemon | cmp "$app/Contents/MacOS/tend-daemon" -
 digest=$(shasum -a 256 "$archive" | cut -d' ' -f1)

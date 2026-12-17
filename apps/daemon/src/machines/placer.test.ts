@@ -168,6 +168,70 @@ describe("placing Tend on a machine before it is started", () => {
     expect([...b.far.pipe.landed(devbox).values()]).toEqual([MAC])
   })
 
+  test("when the host archive is not on disk in ships/, Home packs its own daemon and code on the fly for offline same-system linking", async () => {
+    const { files } = fakeWorld(FAKE_START)
+    await files.writeProgram("/app/tend-daemon", encoded("signed-mac-daemon"))
+    await files.writeAtomic("/app/code/roles/builder/index.ts", encoded("export default 1\n"))
+    const far = machine()
+    far.uname = "Darwin arm64"
+    const reached = placer({
+      files,
+      ships: SHIPS,
+      shell: () => far.pipe,
+      lanes: () => () => far.pipe,
+      own: async () => ({ kind: "none" }),
+      report: () => {},
+      local: { system: "macos-arm64", daemon: "/app/tend-daemon", code: "/app/code" },
+    })(devbox, "tend-mac")
+    const ready = await reached.ready(() => {}, new AbortController().signal)
+    expect(ready.kind).toBe("ready")
+    const landed = [...far.pipe.landed(devbox).values()]
+    expect(landed.length).toBe(1)
+    expect(landed[0]!.length).toBeGreaterThan(0)
+  })
+
+  test("when a remote target archive is not on disk in ships/, Home downloads it from the release URL, verifies sha256, and caches it locally", async () => {
+    const { files } = fakeWorld(FAKE_START)
+    const far = machine()
+    const fetchedUrls: string[] = []
+    const reached = placer({
+      files,
+      ships: { ...SHIPS, from: "https://github.com/owner/tend/releases/download/v0.0.8" },
+      shell: () => far.pipe,
+      lanes: () => () => far.pipe,
+      own: async () => ({ kind: "none" }),
+      report: () => {},
+      cache: "/cache/ships",
+      fetchArchive: async (url) => {
+        fetchedUrls.push(url)
+        return { kind: "fetched", bytes: LINUX }
+      },
+    })(devbox, "tend-devbox")
+    const first = await reached.ready(() => {}, new AbortController().signal)
+    expect([first.kind, fetchedUrls, [...far.pipe.landed(devbox).values()]]).toEqual(["ready", ["https://github.com/owner/tend/releases/download/v0.0.8/linux-x64.tar.gz"], [LINUX]])
+    expect(await files.read(`/cache/ships/${BUILD}/linux-x64.tar.gz`)).toEqual(LINUX)
+    const second = await reached.ready(() => {}, new AbortController().signal)
+    expect([second.kind, fetchedUrls.length]).toEqual(["ready", 1])
+  })
+
+  test("a downloaded archive whose sha256 does not match ships/manifest.json is refused and never handed or cached", async () => {
+    const { files } = fakeWorld(FAKE_START)
+    const far = machine()
+    const reached = placer({
+      files,
+      ships: { ...SHIPS, from: "https://github.com/owner/tend/releases/download/v0.0.8" },
+      shell: () => far.pipe,
+      lanes: () => () => far.pipe,
+      own: async () => ({ kind: "none" }),
+      report: () => {},
+      cache: "/cache/ships",
+      fetchArchive: async () => ({ kind: "fetched", bytes: encoded("tampered") }),
+    })(devbox, "tend-devbox")
+    const refused = await reached.ready(() => {}, new AbortController().signal)
+    expect(refused.kind === "refused" ? refused.why : refused).toContain("has sha256")
+    expect([far.pipe.landed(devbox).size, (await files.kind(`/cache/ships/${BUILD}/linux-x64.tar.gz`)).kind]).toEqual([0, "missing"])
+  })
+
   test("a system Home has no archive for is refused naming it, and nothing is handed", async () => {
     const b = await bench()
     b.far.uname = "Linux aarch64"

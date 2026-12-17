@@ -83,7 +83,7 @@ const RELAY_PATHS = RELAY_CARRIED.map(([path]) => path)
 
 const compileOf = (target: string, folder: string, build: string, sdk: string): Command => ({
   program: BUN,
-  args: ["build", "--compile", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--define", `TEND_SDK_AS=${JSON.stringify(sdk)}`, "--define", `TEND_FROM_AS=${JSON.stringify(HEAD)}`, "--outfile", `${OUT}/${build}/${folder}/tend-daemon`, `${REPO}/apps/daemon/src/tend-daemon.ts`],
+  args: ["build", "--compile", "--minify", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--define", `TEND_SDK_AS=${JSON.stringify(sdk)}`, "--define", `TEND_FROM_AS=${JSON.stringify(HEAD)}`, "--outfile", `${OUT}/${build}/${folder}/tend-daemon`, `${REPO}/apps/daemon/src/tend-daemon.ts`],
   cwd: REPO,
   env: ENV,
   stdin: new Uint8Array(),
@@ -126,7 +126,7 @@ describe("the build command's plan", () => {
   test("with --dirty the same tree builds, and its name ends -dirty", async () => {
     const bench = await benched(" M apps/daemon/src/main.ts\n")
     const answer = await planOf(bench.world, { ...ASKED, dirty: true })
-    expect(answer.kind === "planned" ? [answer.plan.build, answer.plan.at, answer.plan.compiles[0]!.command.args[4]] : answer).toEqual([`${NAME}-dirty`, `${OUT}/${NAME}-dirty`, `TEND_BUILT_AS="${NAME}-dirty"`])
+    expect(answer.kind === "planned" ? [answer.plan.build, answer.plan.at, answer.plan.compiles[0]!.command.args[5]] : answer).toEqual([`${NAME}-dirty`, `${OUT}/${NAME}-dirty`, `TEND_BUILT_AS="${NAME}-dirty"`])
   })
 
   test("the SDK your folder tests against is carried in the code folder laid out as in the tree: its sources without their tests, the tsconfig, the declarations and licences of the type packages, the least of TypeScript that type-checks, and the examples with their own tests but not the tests of the folder or one that reaches into the daemon; the digest of what is carried is compiled into each daemon", async () => {

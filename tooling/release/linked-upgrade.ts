@@ -94,9 +94,12 @@ const laidFrom = async (files: Readable, candidate: Candidate, system: TargetFol
   const archive = ships.ships.archives.find((one) => one.system === system)
   if (archive === undefined) return refused(`${manifest} ships Tend ${build} for ${ships.ships.archives.map((one) => one.system).join(", ")} only, and this machine is ${system}: give the full build folder of that tag`)
   const path = `${candidate.ships}/${archive.path}`
-  if ((await files.kind(path)).kind !== "file") return refused(`${manifest} lists ${archive.path}, and ${path} is not there`)
-  const sha256 = sha256Of(await files.read(path))
-  if (sha256 !== archive.sha256) return refused(`${path} has sha256 ${sha256}, where ${manifest} lists ${archive.sha256}`)
+  if ((await files.kind(path)).kind === "file") {
+    const sha256 = sha256Of(await files.read(path))
+    if (sha256 !== archive.sha256) return refused(`${path} has sha256 ${sha256}, where ${manifest} lists ${archive.sha256}`)
+  } else if (candidate.from === "build folder") {
+    return refused(`${manifest} lists ${archive.path}, and ${path} is not there`)
+  }
   return { kind: "laid", layout: { ...candidate, build, archive } }
 }
 

@@ -27,14 +27,14 @@ describe("a Tendy's sprite", () => {
     expect(sprite.getAttribute("data-pose")).toBe("presenting")
     expect(sprite.style.width).toBe("30px")
     expect(sprite.style.height).toBe("32px")
-    expect(cell(container).style.backgroundImage).toContain("tendy-sage.png")
+    expect(cell(container).style.backgroundImage).toContain("tendy-sage.webp")
     expect(cell(container).style.backgroundPosition).toBe("-120px -1152px")
     expect(cell(container).hasAttribute("data-plays")).toBe(false)
   })
 
   test("a Tendy whose role is not listed is drawn greyed and faded, the kit's disabled look, from no sheet of Home's", () => {
     const { container } = render(<Sprite palette="unlisted" size="mini" pose="quiet" ahead={null} />)
-    expect([cell(container).className.split(" ").filter((one) => one === "grayscale" || one === "opacity-40"), cell(container).style.backgroundImage.includes("tendy-blue.png")]).toEqual([["grayscale", "opacity-40"], false])
+    expect([cell(container).className.split(" ").filter((one) => one === "grayscale" || one === "opacity-40"), cell(container).style.backgroundImage.includes("tendy-blue.webp")]).toEqual([["grayscale", "opacity-40"], false])
   })
 
   test("playing, it names the pose it plays and starts as far into the cycle as it is told, so a row of Tendies does not move as one", () => {

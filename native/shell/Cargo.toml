@@ -69,3 +69,10 @@ unwrap_used = "deny"
 expect_used = "warn"
 let_underscore_must_use = "deny"
 let_underscore_future = "deny"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
