@@ -307,7 +307,7 @@ function RoutePress({ route, fallen, refused, ...given }: { readonly route: Rout
   const { words, kind, drawn } = pressedOf(route, fallen)
   const red = refused || fallen.stuck !== null
   const ink = red ? "text-red" : "text-ink"
-  const quiet = red ? "text-red/70" : "text-faint"
+  const quiet = red ? "text-red" : "text-faint"
   const moved = fallen.moved.kind === "just" ? fallen.moved : null
   return (
     <Tip detail={null} keys={null} text={words} {...given}>
