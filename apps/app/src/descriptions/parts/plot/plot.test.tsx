@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
-import { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { CallId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { drawnLive, drawnLiveAt, drawnLiveCalling } from "../../../../test-support/descriptions/seen-live"
@@ -39,7 +39,7 @@ test("a Plot has one line for each ask waiting anywhere inside its garden, namin
 test("past two waiting questions a Plot says how many more wait inside", () => {
   const data = fixture()
   const [cap] = data.asks
-  const more: Data = { ...data, asks: [...data.asks, { ...cap!, id: AskId.spelled("ask-more"), from: TendyId.spelled("t-dusk-otter") }], tendies: data.tendies, waiting: [] }
+  const more: Data = { ...data, asks: [...data.asks, { ...cap!, id: CallId.spelled("ask-more"), from: TendyId.spelled("t-dusk-otter") }], tendies: data.tendies, waiting: [] }
   const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', more)
   expect(view.getAllByRole("button", { name: / asks: / })).toHaveLength(2)
   expect(view.getByText("and 1 more inside")).toBeTruthy()
@@ -48,7 +48,7 @@ test("past two waiting questions a Plot says how many more wait inside", () => {
 test("a Plot lists a Tendy's own questions before the asks Tend raised in its name, so the question that matters is never behind the count of more", () => {
   const data = fixture()
   const cap = data.asks.find((ask) => ask.id === "ask-cap")!
-  const safety = (id: string, question: string) => ({ ...cap, id: AskId.spelled(id), key: id, askedBy: "safety" as const, questions: [{ ...cap.questions[0]!, question }] })
+  const safety = (id: string, question: string) => ({ ...cap, id: CallId.spelled(id), key: id, askedBy: "safety" as const, questions: [{ ...cap.questions[0]!, question }] })
   const asks = [safety("ask-jam", "Let the jam run?"), safety("ask-fig", "Let the fig run?"), ...data.asks]
   const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks, tendies: data.tendies, waiting: [] })
   expect(view.getAllByRole("button", { name: / asks: / }).map((line) => line.textContent)).toEqual(["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?"])

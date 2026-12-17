@@ -10,13 +10,13 @@ import {
   type RowProgress,
   type RowTag,
   type At,
-  type Ask,
-  type AnsweredAsk,
-  type AskReply,
+  type Call,
+  type AnsweredCall,
+  type CallReply,
   type ProposedSettings,
   type OwnWords,
   type Asides,
-  type AskId,
+  type CallId,
   type GardenAutomations,
   type GardenBackyard,
   type GardenSnooze,
@@ -88,8 +88,8 @@ export type DrawnPage = { readonly tendy: TendyId; readonly page: PageId; readon
 export type Data = {
   readonly roles: readonly RoleInfo[]
   readonly tendies: readonly Tendy[]
-  readonly asks: readonly Ask[]
-  readonly answered: readonly AnsweredAsk[]
+  readonly asks: readonly Call[]
+  readonly answered: readonly AnsweredCall[]
   readonly drawn: readonly Drawn[]
   readonly pages: readonly DrawnPage[]
   readonly threads: readonly Thread[]
@@ -243,7 +243,7 @@ export type ShownPage = { readonly show: Extract<Act, { readonly kind: "show" }>
 
 export type AskView = {
   readonly key: string
-  readonly ask: AskId
+  readonly ask: CallId
   readonly who: AskWho
   readonly at: string
   readonly version: number
@@ -272,7 +272,7 @@ export type ClearOne = { readonly act: Act; readonly says: string; readonly asks
 
 export type ClearAll = { readonly press: string; readonly named: string; readonly title: string; readonly body: string; readonly acts: readonly Act[] }
 
-export type BoxAnswer = { readonly ask: AskId; readonly version: number; readonly placeholder: string }
+export type BoxAnswer = { readonly ask: CallId; readonly version: number; readonly placeholder: string }
 
 export type Trouble = { readonly who: string; readonly words: string }
 
@@ -393,8 +393,8 @@ export type Act =
   | { readonly kind: "show"; readonly tendy: TendyId; readonly region: RegionId }
   | { readonly kind: "readEnded"; readonly tendy: TendyId; readonly name: string }
   | { readonly kind: "close"; readonly subject: Subject }
-  | { readonly kind: "answer"; readonly ask: AskId; readonly version: number; readonly replies: readonly AskReply[] }
-  | { readonly kind: "dismiss"; readonly ask: AskId }
+  | { readonly kind: "answer"; readonly ask: CallId; readonly version: number; readonly replies: readonly CallReply[] }
+  | { readonly kind: "dismiss"; readonly ask: CallId }
   | { readonly kind: "rename"; readonly tendy: TendyId; readonly spot: string }
   | { readonly kind: "name"; readonly tendy: TendyId; readonly name: string }
   | { readonly kind: "forget"; readonly tendy: TendyId }

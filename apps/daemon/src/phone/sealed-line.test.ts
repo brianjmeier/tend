@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { generateKeyPairSync } from "node:crypto"
 import inputs from "../../../../packages/protocol/fixtures/procedure-inputs.json"
 import { openTicket, pushKey } from "../../../../packages/protocol/src/notifications"
-import { AskId, BuildId, TendyId, type DaemonHealth, type Row } from "../../../../packages/protocol/src/index"
+import { CallId, BuildId, TendyId, type DaemonHealth, type Row } from "../../../../packages/protocol/src/index"
 import { base64UrlOf } from "../../../../packages/protocol/src/keys"
 import { proveMessage } from "../../../../packages/protocol/src/phone"
 import { phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
@@ -534,7 +534,7 @@ test("a sleeping phone gets a sealed route for the asking Tendy after disconnect
   const notify = owner.notifyWhenIdle(() => false)
   const running: Promise<void>[] = []
   notify(() => DATA, () => { throw new Error("nothing was open") })
-  notify(() => ({ ...DATA, asks: [{ ...fixture().asks[0]!, from, id: AskId.spelled("ask-123"), changes: [], overdue: false }] }), (job) => running.push(job(new AbortController().signal)))
+  notify(() => ({ ...DATA, asks: [{ ...fixture().asks[0]!, from, id: CallId.spelled("ask-123"), changes: [], overdue: false }] }), (job) => running.push(job(new AbortController().signal)))
   fake.clock.advance(2000)
   await Promise.all(running)
   const request = fake.http.sent().find((one) => one.url === url)

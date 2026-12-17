@@ -1,10 +1,10 @@
-import type { AskOption, RaisedQuestion, Raising } from "../../protocol/src/index"
+import type { CallOption, RaisedQuestion, Raising } from "../../protocol/src/index"
 import { stampOf } from "../../world/src/index"
 import type { OfferedCall } from "./offer"
 
 export type CodeRaising = Omit<Raising, "argument">
 
-export type TroubleOption = AskOption & { readonly call: OfferedCall | null }
+export type TroubleOption = CallOption & { readonly call: OfferedCall | null }
 
 export type TroubleQuestion = Omit<RaisedQuestion, "options"> & { readonly options: readonly TroubleOption[] }
 

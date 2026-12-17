@@ -1,4 +1,4 @@
-import { TEND_HAND, takesIn, factWords, PERSON_ZONE, zoneOr, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn, TEND_SERVER } from "../../../packages/protocol/src/index"
+import { TEND_HAND, takesIn, factWords, PERSON_ZONE, zoneOr, type YourFolder, type PluginLine, ABOUT_NOTHING, toldBy, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type Answering, type CallId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type Refusal, type GateAnswer, PERSON, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ModelId, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type PicksOf, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn, TEND_SERVER } from "../../../packages/protocol/src/index"
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal"
 import { programOf, programsFound, shownNamesOf, type Adapters, type Made } from "../../../packages/programs/src/adapters"
 import { NO_SIGNS } from "../../../packages/programs/src/spent"
@@ -1249,7 +1249,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     }),
   ]
 
-  const keptHere = (what: KeptByTendy, id: string): TendyId | null => (what === "ask" ? asks.belongsTo(id as AskId) : commenting.belongsTo(id as ThreadId))
+  const keptHere = (what: KeptByTendy, id: string): TendyId | null => (what === "ask" ? asks.belongsTo(id as CallId) : commenting.belongsTo(id as ThreadId))
   const keeps = (what: KeptByTendy, id: string): MachineId | null => (keptHere(what, id) === null ? farListings.keeping(what, id) : machine)
 
   strayed = showing.followStrays(changes, unrouting.signal)

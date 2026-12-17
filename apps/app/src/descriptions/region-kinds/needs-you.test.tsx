@@ -3,7 +3,7 @@ import "../../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { AskId, TendyId } from "../../../../../packages/protocol/src/index"
+import { CallId, TendyId } from "../../../../../packages/protocol/src/index"
 import type { Act as Acted } from "../acts"
 import type { Act, AskQuestionView, AsksView, AskView, WaitingLine } from "../../../../../packages/view/src/index"
 import { drawnWith } from "../../../test-support/boards"
@@ -15,8 +15,8 @@ afterEach(cleanup)
 
 const TIDAL_WREN = TendyId.spelled("tidal-wren")
 const CALM_MOTH = TendyId.spelled("calm-moth")
-const CAP = AskId.spelled("ask-cap")
-const SPLIT = AskId.spelled("ask-split")
+const CAP = CallId.spelled("ask-cap")
+const SPLIT = CallId.spelled("ask-split")
 
 const opened = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "tendy", tendy } })
 
@@ -71,7 +71,7 @@ const SPLIT_ASK: AskView = {
   wentAheadOn: null,
 }
 
-const picked = (ask: AskId, ...labels: readonly string[]): Act => ({ kind: "answer", ask, version: 1, replies: labels.map((label) => ({ kind: "picked", labels: [label], words: "" })) })
+const picked = (ask: CallId, ...labels: readonly string[]): Act => ({ kind: "answer", ask, version: 1, replies: labels.map((label) => ({ kind: "picked", labels: [label], words: "" })) })
 
 const labelOf = (each: Acted): string => (each.kind === "answer" && each.replies[0]?.kind === "picked" ? each.replies[0].labels.join(", ") : each.kind)
 

@@ -1,4 +1,4 @@
-import { isRecord, mcpProxyHost, SettingId, type Ask, type Json, type McpProxyServer, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, mcpProxyHost, SettingId, type Call, type Json, type McpProxyServer, type TendyId } from "../../../../packages/protocol/src/index"
 import { ADAPTERS, type Adapters } from "../../../../packages/programs/src/adapters"
 import { KINDS, type ProgramEntry } from "../../../../packages/programs/src/entries"
 import type { AdapterKind } from "../../../../packages/programs/src/index"
@@ -54,7 +54,7 @@ type Duplicate = Selection & { readonly place: McpPlace | null }
 const PREFIX = "mcp-duplicate/"
 const USE_TEND = "Use Tend only"
 const BOTH = "Keep both"
-const isOurs = (ask: Ask) => ask.askedBy === "reminder" && ask.key?.startsWith(PREFIX) === true
+const isOurs = (ask: Call) => ask.askedBy === "reminder" && ask.key?.startsWith(PREFIX) === true
 
 export const programMcps = ({ world, machine, adapters, settings, programs, servers }: Options) => {
   const changes = pulse()

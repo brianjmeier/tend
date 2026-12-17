@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
-import { AskId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
+import { CallId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
 import { asksCalling } from "../../../../packages/view/src/calls"
 import { callsReach } from "../../../../packages/view/src/snooze"
 import { ASK_PACE, BACKYARD, FIXTURE_NOW, backyardsFixture, fixture, pacedIn, snoozedFixture } from "../../../../packages/view/src/fake"
@@ -121,7 +121,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
 
   test("an ask from a Tendy the page does not know yet is still noticed, so no question goes unheard while its Tendy is on its way", () => {
     const data = fixture()
-    const stray = { ...data.asks[0]!, id: AskId.spelled("ask-stray"), from: at("t-not-here-yet") }
+    const stray = { ...data.asks[0]!, id: CallId.spelled("ask-stray"), from: at("t-not-here-yet") }
     expect(asksCalling({ ...data, asks: [...data.asks, stray] }).map((ask) => ask.id)).toContain(stray.id)
   })
 
@@ -136,8 +136,8 @@ const MOSS = at("t-moss")
 const TIDAL_WREN = at("t-tidal-wren")
 const QUIET_HERON = at("t-quiet-heron")
 const CALM_MOTH = at("t-calm-moth")
-const ASK_CAP = AskId.spelled("ask-cap")
-const ASK_GATE = AskId.spelled("ask-gate")
+const ASK_CAP = CallId.spelled("ask-cap")
+const ASK_GATE = CallId.spelled("ask-gate")
 
 const woken = (data: Data): Data => ({ ...data, snoozes: [], tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, parent: MOSS } : one)) })
 
@@ -226,7 +226,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
   test("a sleeper's question that blocks comes before one that went ahead on the Backyard's board, even from a garden snoozed later", () => {
     const data = snoozedFixture()
     const went = data.asks.map((ask) => (ask.id === ASK_PACE ? { ...ask, wait: { kind: "assumption" as const, assumption: "with the release" } } : ask))
-    const reedAsk = { ...data.asks.find((ask) => ask.id === ASK_PACE)!, id: AskId.spelled("ask-reed"), from: REED, questions: [{ ...data.asks.find((ask) => ask.id === ASK_PACE)!.questions[0]!, question: "Keep the old shelf?" }] }
+    const reedAsk = { ...data.asks.find((ask) => ask.id === ASK_PACE)!, id: CallId.spelled("ask-reed"), from: REED, questions: [{ ...data.asks.find((ask) => ask.id === ASK_PACE)!.questions[0]!, question: "Keep the old shelf?" }] }
     const reed = data.tendies.find((one) => one.id === REED)!
     const later: Data = { ...data, waiting: [], asks: [...went, reedAsk], snoozes: [...data.snoozes, { garden: REED, until: data.snoozes[0]!.until }], tendies: [...data.tendies.filter((one) => one.id !== REED), { ...reed, parent: BACKYARD, state: { kind: "idle" } }] }
     const { view } = drawnLiveAt(later.descriptions.find((one) => one.tendy === BACKYARD)!.text, later, BACKYARD)

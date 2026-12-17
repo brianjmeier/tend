@@ -2,7 +2,7 @@ import { useId, useRef, useState } from "react"
 
 import { QuestionDetails } from "../../../asks/question-details"
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
-import { askPage, type AskReply } from "../../../../../../packages/protocol/src/index"
+import { askPage, type CallReply } from "../../../../../../packages/protocol/src/index"
 import { answeredBy, answeredWords, heldWords, NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskOptionView, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { useAnswering, type Answering } from "../../../asks/answering"
@@ -101,9 +101,9 @@ const written = (view: AskView): boolean => view.questions.every((question) => q
 
 const unreadyOf = (view: AskView, chosen: readonly Chosen[]): string => (written(view) || chosen.some((one) => one.aside === "own" && one.words.trim() === "") ? WORDS.unwritten : WORDS.unpicked)
 
-const answeredOf = (view: AskView, replies: readonly AskReply[]): Answered => ({ heading: "Answered", question: view.title, said: `You answered: ${answeredWords(view, replies)}.` })
+const answeredOf = (view: AskView, replies: readonly CallReply[]): Answered => ({ heading: "Answered", question: view.title, said: `You answered: ${answeredWords(view, replies)}.` })
 
-const goneOf = (view: AskView, replies: readonly AskReply[]): Answered => {
+const goneOf = (view: AskView, replies: readonly CallReply[]): Answered => {
   const answered = answeredOf(view, replies)
   return { ...answered, said: `${answered.said} It has gone to ${view.who.name}.` }
 }

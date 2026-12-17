@@ -4,7 +4,7 @@ import { WINDOW_REACH } from "./kit/offered"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
-import { AskId, GIVE_CALL, NO_EDITS, ProgramName, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { CallId, GIVE_CALL, NO_EDITS, ProgramName, RoleId, TendyId, type ArchivedLine, type NewHome, type Row, type SignInOpen, type SignInStarted, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data } from "../../../packages/view/src/index"
 import { archivedFixture, backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, planted, fromDevboxFixture, linkDownFixture, snoozedFixture, wokenIn } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -2004,7 +2004,7 @@ describe("a question from a Tendy you are not looking at", () => {
   const EMBER = TendyId.spelled("t-ember")
   const askFrom = (data: Data, from: TendyId, id: string, words: string): Data => ({
     ...data,
-    asks: [...data.asks, { ...data.asks[0]!, id: AskId.spelled(id), from, questions: [{ question: words, options: [], several: false, ownWords: "shown", settings: null }] }],
+    asks: [...data.asks, { ...data.asks[0]!, id: CallId.spelled(id), from, questions: [{ question: words, options: [], several: false, ownWords: "shown", settings: null }] }],
   })
 
   const alerted = (opening: Opening, alerts: (world: Alerted) => Alerts) => {
@@ -2058,7 +2058,7 @@ describe("a question from a Tendy you are not looking at", () => {
     const refused = (data: Data): Data => ({
       ...data,
       waiting: [],
-      asks: [{ ...fixture().asks[0]!, id: AskId.spelled("ask-refused"), from: EMBER, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: ["Allow once", "Always allow", "Refuse"].map((label) => ({ label, consequence: label, lean: false, whole: null })), several: false, ownWords: "none", settings: null }], wait: { kind: "assumption", assumption: "it did not run" } }],
+      asks: [{ ...fixture().asks[0]!, id: CallId.spelled("ask-refused"), from: EMBER, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: ["Allow once", "Always allow", "Refuse"].map((label) => ({ label, consequence: label, lean: false, whole: null })), several: false, ownWords: "none", settings: null }], wait: { kind: "assumption", assumption: "it did not run" } }],
     })
     const { show } = alerted(HOME_OPENING, mainAlerts)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())

@@ -1,14 +1,14 @@
 import { at, filledSince, flag, json, list, nullable, refined, struct, text, union, whole, words, type At, type Shaped, type Json } from "./decode"
 import type { Hand } from "./answer"
-import { AskId, RegionId, SettingId, TendyId } from "./ids"
+import { CallId, RegionId, SettingId, TendyId } from "./ids"
 
 export const askerOf = (by: Hand): TendyId | null => (by.kind === "tendy" ? by.tendy : null)
 
 export type Whole = { readonly label: string; readonly consequence: string }
 
-export type AskOption = { readonly label: string; readonly consequence: string; readonly lean: boolean; readonly whole: Whole | null }
+export type CallOption = { readonly label: string; readonly consequence: string; readonly lean: boolean; readonly whole: Whole | null }
 
-const askOption = struct<AskOption>({ label: text, consequence: text, lean: flag, whole: nullable(struct<Whole>({ label: text, consequence: text })) })
+const askOption = struct<CallOption>({ label: text, consequence: text, lean: flag, whole: nullable(struct<Whole>({ label: text, consequence: text })) })
 
 export type OwnWords = "none" | "shown" | "masked" | "each option"
 
@@ -26,7 +26,7 @@ export type SettingEdit = { readonly id: SettingId; readonly value: Json }
 
 const settingEdit = struct<SettingEdit>({ id: SettingId, value: json })
 
-export type Question = { readonly question: string; readonly options: readonly AskOption[]; readonly several: boolean; readonly ownWords: OwnWords; readonly settings: ProposedSettings | null }
+export type Question = { readonly question: string; readonly options: readonly CallOption[]; readonly several: boolean; readonly ownWords: OwnWords; readonly settings: ProposedSettings | null }
 
 export const question = filledSince(
   { settings: null },
@@ -75,27 +75,27 @@ export type RaisedAs = Exclude<AskedBy, "program">
 
 export type OptionsChanged = "changed" | "kept"
 
-export type AskChange = { readonly at: At; readonly why: string; readonly options: OptionsChanged }
+export type CallChange = { readonly at: At; readonly why: string; readonly options: OptionsChanged }
 
-const askChange = struct<AskChange>({ at, why: text, options: words<OptionsChanged>(["changed", "kept"]) })
+const askChange = struct<CallChange>({ at, why: text, options: words<OptionsChanged>(["changed", "kept"]) })
 
-export type AskArgument = { readonly kind: "none" } | { readonly kind: "page"; readonly region: RegionId }
+export type CallArgument = { readonly kind: "none" } | { readonly kind: "page"; readonly region: RegionId }
 
-export const askArgument = union<AskArgument>({ none: {}, page: { region: RegionId } })
+export const askArgument = union<CallArgument>({ none: {}, page: { region: RegionId } })
 
 export const ARGUMENT_WITHOUT_PAGE = (region: string): string =>
   `the argument names the region ${JSON.stringify(region)} of your board, which holds no page of yours: put the page up there with board.page first, or give the argument kind none`
 
-export type Ask = {
-  readonly id: AskId
+export type Call = {
+  readonly id: CallId
   readonly from: TendyId
   readonly askedBy: AskedBy
   readonly key: string | null
   readonly holdsUp: string | null
   readonly version: number
-  readonly changes: readonly AskChange[]
+  readonly changes: readonly CallChange[]
   readonly overdue: boolean
-  readonly argument: AskArgument
+  readonly argument: CallArgument
   readonly context: string
   readonly questions: readonly Question[]
   readonly wait: Wait
@@ -104,9 +104,9 @@ export type Ask = {
   readonly field: AskField
 }
 
-const askFields = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, argument: askArgument, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
+const askFields = struct<Call>({ id: CallId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, argument: askArgument, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
 
-export const ask: Shaped<Ask> = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false }, askFields)
+export const ask: Shaped<Call> = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false }, askFields)
 
 export type StatedQuestion = Omit<Question, "ownWords">
 
@@ -116,7 +116,7 @@ export type RaisedQuestion = Omit<StatedQuestion, "settings">
 
 export const raisedQuestion = (one: RaisedQuestion): Question => statedQuestion({ ...one, settings: null })
 
-export type Raising = Pick<Ask, "context" | "holdsUp" | "wait" | "answerBy" | "argument" | "field"> & { readonly key: string; readonly questions: readonly RaisedQuestion[] }
+export type Raising = Pick<Call, "context" | "holdsUp" | "wait" | "answerBy" | "argument" | "field"> & { readonly key: string; readonly questions: readonly RaisedQuestion[] }
 
 export type Revision = Omit<Raising, "field"> & { readonly change: string }
 
@@ -126,47 +126,47 @@ export const lacksOptions = (questions: readonly RaisedQuestion[]): boolean => q
 
 export type AnsweredBy = "person" | "tendy"
 
-export type AskReply =
+export type CallReply =
   | { readonly kind: "picked"; readonly labels: readonly string[]; readonly words: string }
   | { readonly kind: "edited"; readonly labels: readonly string[]; readonly words: string; readonly edits: readonly SettingEdit[] }
   | { readonly kind: "words"; readonly words: string }
   | { readonly kind: "skipped"; readonly words: string }
 
-export const askReply = union<AskReply>({ picked: { labels: list(text), words: text }, edited: { labels: list(text), words: text, edits: list(settingEdit) }, words: { words: text }, skipped: { words: text } })
+export const askReply = union<CallReply>({ picked: { labels: list(text), words: text }, edited: { labels: list(text), words: text, edits: list(settingEdit) }, words: { words: text }, skipped: { words: text } })
 
 export type Asides = "offered" | "none"
 
 export const asidesOf = (askedBy: AskedBy, question: Question): Asides => (raisedInName(askedBy) === null && question.ownWords === "each option" && question.options.length > 0 ? "offered" : "none")
 
-export type KeptReply = AskReply | { readonly kind: "withheld" }
+export type KeptReply = CallReply | { readonly kind: "withheld" }
 
 export const keptReply = union<KeptReply>({ picked: { labels: list(text), words: text }, edited: { labels: list(text), words: text, edits: list(settingEdit) }, words: { words: text }, skipped: { words: text }, withheld: {} })
 
-export const keptReplyOf = (ownWords: OwnWords, reply: AskReply): KeptReply => (ownWords === "masked" && reply.kind === "words" ? { kind: "withheld" } : reply)
+export const keptReplyOf = (ownWords: OwnWords, reply: CallReply): KeptReply => (ownWords === "masked" && reply.kind === "words" ? { kind: "withheld" } : reply)
 
-export const pickedReply = (label: string, words: string): AskReply => ({ kind: "picked", labels: [label], words })
+export const pickedReply = (label: string, words: string): CallReply => ({ kind: "picked", labels: [label], words })
 
-export type Answered = { readonly ask: AskId; readonly by: AnsweredBy; readonly at: At; readonly replies: readonly KeptReply[]; readonly undoUntil: At }
+export type Answered = { readonly ask: CallId; readonly by: AnsweredBy; readonly at: At; readonly replies: readonly KeptReply[]; readonly undoUntil: At }
 
-export const answered = struct<Answered>({ ask: AskId, by: words<AnsweredBy>(["person", "tendy"]), at, replies: list(keptReply), undoUntil: at })
+export const answered = struct<Answered>({ ask: CallId, by: words<AnsweredBy>(["person", "tendy"]), at, replies: list(keptReply), undoUntil: at })
 
-export type AskClosed = "answered" | "cleared" | "wrote" | "ran"
+export type CallClosed = "answered" | "cleared" | "wrote" | "ran"
 
-export const askClosed = words<AskClosed>(["answered", "cleared", "wrote", "ran"])
+export const askClosed = words<CallClosed>(["answered", "cleared", "wrote", "ran"])
 
-export type AnsweredAsk = { readonly ask: Ask; readonly at: At; readonly replies: readonly KeptReply[]; readonly closed: AskClosed }
+export type AnsweredCall = { readonly ask: Call; readonly at: At; readonly replies: readonly KeptReply[]; readonly closed: CallClosed }
 
-export const answeredAsk: Shaped<AnsweredAsk> = filledSince({ closed: "answered" }, struct<AnsweredAsk>({ ask, at, replies: list(keptReply), closed: askClosed }))
+export const answeredAsk: Shaped<AnsweredCall> = filledSince({ closed: "answered" }, struct<AnsweredCall>({ ask, at, replies: list(keptReply), closed: askClosed }))
 
-export type Answering = { readonly ask: AskId; readonly version: number; readonly replies: readonly AskReply[] }
+export type Answering = { readonly ask: CallId; readonly version: number; readonly replies: readonly CallReply[] }
 
-export const answering = struct<Answering>({ ask: AskId, version: whole, replies: list(askReply) })
+export const answering = struct<Answering>({ ask: CallId, version: whole, replies: list(askReply) })
 
-export type Dismissing = { readonly ask: AskId }
+export type Dismissing = { readonly ask: CallId }
 
-export const dismissing = struct<Dismissing>({ ask: AskId })
+export const dismissing = struct<Dismissing>({ ask: CallId })
 
-export const REVISE_THE_ASK = (key: string, id: AskId): string =>
+export const REVISE_THE_ASK = (key: string, id: CallId): string =>
   `you already have an open ask keyed ${JSON.stringify(key)}, ${id}: change it in place with messages.revise, giving what changed and why, or withdraw it before you ask again`
 
 export const NO_ASK_KEYED = (key: string): string => `you have no open ask keyed ${JSON.stringify(key)} to change: raise it with messages.ask, or revise one of your own open asks by its key`
@@ -175,9 +175,9 @@ const labelsOf = (questions: readonly Pick<Question, "options">[]): string => JS
 
 export type Restating = Omit<Revision, "questions"> & { readonly questions: readonly Question[] }
 
-export const revised = (ask: Ask, revision: Revision, at: At): Ask => restated(ask, { ...revision, questions: revision.questions.map(raisedQuestion) }, at)
+export const revised = (ask: Call, revision: Revision, at: At): Call => restated(ask, { ...revision, questions: revision.questions.map(raisedQuestion) }, at)
 
-export const restated = (ask: Ask, revision: Restating, at: At): Ask => ({
+export const restated = (ask: Call, revision: Restating, at: At): Call => ({
   ...ask,
   context: revision.context,
   questions: revision.questions,

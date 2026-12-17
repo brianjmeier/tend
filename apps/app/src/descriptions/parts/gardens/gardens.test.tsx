@@ -3,7 +3,7 @@ import { frame, openMenu } from "../../../../test-support/dom"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { AskId, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
+import { CallId, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
 import { backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../../../packages/view/src/fake"
 import { GARDEN_IN_VIEW } from "../../live"
 import { portsFor, UNSCRIPTED, drawnWith, windowFactsOn } from "../../../../test-support/descriptions/ports"
@@ -96,7 +96,7 @@ test("a folded garden says what it does itself and what is under it, so a screen
   const quiet = (state: WorkState) => ({ ...base, asks: base.asks.filter((ask) => ask.from !== MAPLE), tendies: base.tendies.map((tendy) => (tendy.id === MAPLE ? { ...tendy, state } : tendy)) })
   const gate = base.asks.find((ask) => ask.from === MAPLE)!
   expect([
-    foldedRowan({ ...base, asks: [...base.asks, { ...gate, id: AskId.spelled("ask-rowan"), from: ROWAN }] }),
+    foldedRowan({ ...base, asks: [...base.asks, { ...gate, id: CallId.spelled("ask-rowan"), from: ROWAN }] }),
     foldedRowan(quiet({ kind: "working", verb: "reading", silentFor: null })),
     foldedRowan(quiet({ kind: "working", verb: "working", silentFor: 18 * 60_000 })),
     foldedRowan(quiet({ kind: "held", until: { kind: "checking" } })),

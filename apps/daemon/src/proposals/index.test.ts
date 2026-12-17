@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { pickedReply, RoleId, SettingId, TendyId, type Ask, type ProposedSettings, type SettingEdit } from "../../../../packages/protocol/src/index"
+import { pickedReply, RoleId, SettingId, TendyId, type Call, type ProposedSettings, type SettingEdit } from "../../../../packages/protocol/src/index"
 import { done, refusal } from "../../../../packages/tend/src/answers"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
@@ -104,7 +104,7 @@ const settle = async (): Promise<void> => {
   for (let tick = 0; tick < 20; tick += 1) await new Promise((resolve) => setImmediate(resolve))
 }
 
-const shown = (b: Bench): readonly Ask[] => b.asks.open().filter((ask) => ask.key === PROPOSALS_KEY)
+const shown = (b: Bench): readonly Call[] => b.asks.open().filter((ask) => ask.key === PROPOSALS_KEY)
 
 const questionsOf = (b: Bench): readonly string[] => shown(b).flatMap((ask) => ask.questions.map((one) => one.question))
 

@@ -1,9 +1,9 @@
-import type { AskId, BoardView, TendyId } from "../../../../packages/protocol/src/index"
+import type { CallId, BoardView, TendyId } from "../../../../packages/protocol/src/index"
 import type { Ask } from "./acts"
 
 export type Wish = { readonly tendy: TendyId; readonly view: BoardView }
 
-type RequestedView = BoardView | { readonly kind: "question"; readonly ask: AskId }
+type RequestedView = BoardView | { readonly kind: "question"; readonly ask: CallId }
 
 export type Shows = {
   readonly want: (wish: { readonly tendy: TendyId; readonly view: RequestedView }) => void

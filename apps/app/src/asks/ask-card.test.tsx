@@ -3,7 +3,7 @@ import { ringOf } from "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { AskId, PageId, RegionId, TendyId } from "../../../../packages/protocol/src/index"
+import { CallId, PageId, RegionId, TendyId } from "../../../../packages/protocol/src/index"
 import { askViewOf, tendyAsks } from "../../../../packages/view/src/asks"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act, AskView } from "../../../../packages/view/src/index"
@@ -14,7 +14,7 @@ import { manualClock } from "../../../../packages/world/src/fake"
 afterEach(cleanup)
 
 const WREN = TendyId.spelled("t-tidal-wren")
-const CAP = AskId.spelled("ask-cap")
+const CAP = CallId.spelled("ask-cap")
 
 const CARD: AskView = {
   key: CAP,
@@ -198,13 +198,13 @@ test("an ask naming a page offers Show and the page's name with a glyph, reached
 test("a card offers Clear with a glyph and never a press clearing several, which sits with the list the cards are in", async () => {
   const data = fixture()
   const own = data.asks.find((one) => one.id === CAP)!
-  const safety = (id: string) => ({ ...own, id: AskId.spelled(id), key: id, askedBy: "safety" as const })
+  const safety = (id: string) => ({ ...own, id: CallId.spelled(id), key: id, askedBy: "safety" as const })
   const [first, second] = tendyAsks({ ...data, asks: [safety("ask-jam"), safety("ask-fig")] }, WREN, FIXTURE_NOW)
   const acts: Act[] = []
   const view = render(<AskCard ask={first!} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
   const clear = view.getByRole("button", { name: "Clear without answering: the call stays refused and Linden is not told" })
   fireEvent.click(clear)
-  await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: AskId.spelled("ask-jam") }]))
+  await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: CallId.spelled("ask-jam") }]))
   expect([first!.clearAll === null, second!.clearAll, view.queryByRole("button", { name: /Safety asks/ }), clear.querySelectorAll("svg").length]).toEqual([false, null, null, 1])
 })
 

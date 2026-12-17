@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, NEW_HOME_UNSAID, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead, type MoveWaiting } from "../../protocol/src/index"
+import { addRegion, CallId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, NEW_HOME_UNSAID, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead, type MoveWaiting } from "../../protocol/src/index"
 import { BACKYARD, backyardsFixture, CATALOGUE, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, stateWordsOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
@@ -85,7 +85,7 @@ describe("the board filled for Home", () => {
       asks: [
         {
           key: "ask-cap",
-          ask: AskId.spelled("ask-cap"),
+          ask: CallId.spelled("ask-cap"),
           who: { id: TIDAL_WREN, name: "Linden", role: "Fixer", palette: "role-2", garden: "Moss" },
           at: "41m",
           version: 2,
@@ -111,7 +111,7 @@ describe("the board filled for Home", () => {
           ],
           sendsOnPick: true,
           raisedBy: "itself",
-          clear: { act: { kind: "dismiss", ask: AskId.spelled("ask-cap") }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
+          clear: { act: { kind: "dismiss", ask: CallId.spelled("ask-cap") }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
           clearAll: null,
           open: { kind: "open", subject: opened(TIDAL_WREN) },
           argument: null,
@@ -859,13 +859,13 @@ describe("calls that wait for a link", () => {
   })
 
   test("a Tendy whose own ask waits only as an assumption, as a Safety refusal does, still needs you, and its row says the ask", () => {
-    const asked = { ...data.asks[0]!, id: AskId.spelled("ask-refused"), from: MOSS, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: [], several: false, ownWords: "shown" as const, settings: null }], wait: { kind: "assumption" as const, assumption: "it did not run" } }
+    const asked = { ...data.asks[0]!, id: CallId.spelled("ask-refused"), from: MOSS, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: [], several: false, ownWords: "shown" as const, settings: null }], wait: { kind: "assumption" as const, assumption: "it did not run" } }
     const shown: Data = { ...data, asks: [asked], tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "idle" as const } } : tendy)) }
     expect([rowIn(shown, MOSS).state, rowIn(shown, MOSS).line]).toEqual(["needs", 'Safety refused "make deploy-docs": let it run?'])
   })
 
   test("a Tendy whose Safety reviewer asks the person needs you on a board, though the reviewer has no row of its own", () => {
-    const asked = { ...data.asks[0]!, id: AskId.spelled("ask-sedge"), from: STILL_SEDGE }
+    const asked = { ...data.asks[0]!, id: CallId.spelled("ask-sedge"), from: STILL_SEDGE }
     const shown: Data = { ...data, asks: [asked], tendies: data.tendies.map((tendy) => (tendy.id === FERN ? { ...tendy, state: { kind: "idle" as const } } : tendy)) }
     expect([rowIn(data, FERN).state, rowIn(shown, FERN).state]).toEqual(["working", "needs"])
   })

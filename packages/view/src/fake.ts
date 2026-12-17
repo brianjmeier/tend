@@ -1,4 +1,4 @@
-import { type At, NO_NOTE_FACTS, A_FREE_TURN, addRegion, AskId, SettingId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, wokeKey, wokeQuestion, type AnsweredAsk, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type ListedSetting, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, NO_NOTE_FACTS, A_FREE_TURN, addRegion, CallId, SettingId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, wokeKey, wokeQuestion, type AnsweredCall, type ArchivedLine, type Call, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type ListedSetting, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 import { KIT_VERSION } from "../../kit/src/version"
 
@@ -50,8 +50,8 @@ const leaseRow = (tendy: TendyId, name: string, end: string, word: string, tone:
 
 const SAFETY_RULES = ToolkitId.spelled("safety-rules")
 
-const ASK_CAP = AskId.spelled("ask-cap")
-const ASK_GATE = AskId.spelled("ask-gate")
+const ASK_CAP = CallId.spelled("ask-cap")
+const ASK_GATE = CallId.spelled("ask-gate")
 
 const NOTES = PageId.spelled("rounding-notes")
 const PLAN_REGION = RegionId.spelled("plan")
@@ -249,8 +249,8 @@ const tendies = (): readonly Tendy[] =>
     { ...plant(PALE_RUSH, SAFETY_REVIEWER, REED, { kind: "idle" }), helping: SAFETY_RULES },
   ].map(tendyOf)
 
-const settledAsk = (id: string, from: TendyId, context: string, question: Ask["questions"][number], raisedAt: At): Ask => ({
-  id: AskId.spelled(id),
+const settledAsk = (id: string, from: TendyId, context: string, question: Call["questions"][number], raisedAt: At): Call => ({
+  id: CallId.spelled(id),
   from,
   askedBy: "tendy",
   key: id,
@@ -267,7 +267,7 @@ const settledAsk = (id: string, from: TendyId, context: string, question: Ask["q
   field: question.ownWords === "masked" ? { kind: "secret", signIn: null } : { kind: "choice" },
 })
 
-const answeredAsks = (): readonly AnsweredAsk[] => [
+const answeredAsks = (): readonly AnsweredCall[] => [
   {
     ask: settledAsk("ask-staging-password", FERN, "The staging database needs a password before the sign-in tests can run against it.", { question: "The staging database's password?", options: [], several: false, ownWords: "masked", settings: null }, "2026-11-11T11:15:00Z"),
     at: "2026-11-11T11:24:00Z",
@@ -303,7 +303,7 @@ const answeredAsks = (): readonly AnsweredAsk[] => [
   },
 ]
 
-const asks = (): readonly Ask[] => [
+const asks = (): readonly Call[] => [
   {
     id: ASK_CAP,
     from: TIDAL_WREN,
@@ -540,11 +540,11 @@ export const waitsBehindDetailsFixture = (): Data => {
 
 export const HAZEL = TendyId.spelled("t-hazel")
 
-export const ASK_PACE = AskId.spelled("ask-pace")
+export const ASK_PACE = CallId.spelled("ask-pace")
 
 const SNOOZE_ENDS: At = "2026-11-13T09:00:00.000Z" as At
 
-const paceAsk = (): Ask => ({
+const paceAsk = (): Call => ({
   id: ASK_PACE,
   from: QUIET_HERON,
   askedBy: "tendy",
@@ -581,9 +581,9 @@ export const snoozedIn = (data: Data): Data => {
 
 export const snoozedFixture = (): Data => snoozedIn(fixture())
 
-const ASK_WOKE = AskId.spelled("ask-woke")
+const ASK_WOKE = CallId.spelled("ask-woke")
 
-const wokeAsk = (): Ask => ({
+const wokeAsk = (): Call => ({
   id: ASK_WOKE,
   from: QUIET_HERON,
   askedBy: "reminder",

@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent } from "@testing-library/react"
 
-import { addRegion, AskId, lockedBoard, PageId, RegionId, type Json } from "../../../../../../packages/protocol/src/index"
+import { addRegion, CallId, lockedBoard, PageId, RegionId, type Json } from "../../../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../../../packages/world/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { CATALOGUE, FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
@@ -528,7 +528,7 @@ test("while the bubble covers the whole canvas nothing counts as seen, not even 
 
 const ASKED = 'root = Stack("stack", [Conversation("Talk", [Asks("inside"), Regions()])])'
 
-const askedBy = (data: Data): Data => ({ ...data, asks: [{ ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS_GARDEN }] })
+const askedBy = (data: Data): Data => ({ ...data, asks: [{ ...fixture().asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS_GARDEN }] })
 
 test("an open ask out of view gets its own arrow in the colour that waits on you, beside a changed drawing's on the same edge, and its press brings the ask into the open part", async () => {
   const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })

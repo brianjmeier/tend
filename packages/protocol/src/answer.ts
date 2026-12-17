@@ -1,5 +1,5 @@
 import { at, expectRecord, flag, json, list, shaped, shapeNamed, struct, text, union, whole, words, type At, type Shaped, type Json } from "./decode"
-import { AskId, CheckId, RoleId, TendyId } from "./ids"
+import { CallId, CheckId, RoleId, TendyId } from "./ids"
 import { placeWordsOf } from "./machines"
 
 declare const DONE: unique symbol
@@ -36,7 +36,7 @@ export const handKey = (hand: Hand): string => (hand.kind === "tendy" ? `tendy:$
 export const sameHand = (a: Hand, b: Hand): boolean => handKey(a) === handKey(b)
 
 export type Waits =
-  | { readonly kind: "asks"; readonly asks: readonly AskId[] }
+  | { readonly kind: "asks"; readonly asks: readonly CallId[] }
   | { readonly kind: "role" }
   | { readonly kind: "tendy" }
   | { readonly kind: "delivery" }
@@ -45,7 +45,7 @@ export type Waits =
   | { readonly kind: "authored" }
 
 export const waits = union<Waits>({
-  asks: { asks: list(AskId) },
+  asks: { asks: list(CallId) },
   role: {},
   tendy: {},
   delivery: {},

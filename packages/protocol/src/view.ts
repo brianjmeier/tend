@@ -1,5 +1,5 @@
 import { at, decodeWith, filledSince, flag, isRecord, json, keptSince, lazy, list, NAMED, nullable, shaped, shapeNamed, struct, text, union, whole, words, type At, type Decoder, type Shaped, type Json } from "./decode"
-import { AskId, PageId, RegionId, TendyId, ToolkitId } from "./ids"
+import { CallId, PageId, RegionId, TendyId, ToolkitId } from "./ids"
 import { settingFields, type Setting } from "./settings"
 import { workState, type WorkState } from "./state"
 
@@ -83,7 +83,7 @@ export type View =
   | { readonly kind: "chip"; readonly state: WorkState }
   | { readonly kind: "face"; readonly tendy: TendyId }
   | { readonly kind: "grid"; readonly columns: readonly GridColumn[]; readonly rows: readonly GridRow[] }
-  | { readonly kind: "ask"; readonly from: TendyId; readonly ask: AskId }
+  | { readonly kind: "ask"; readonly from: TendyId; readonly ask: CallId }
   | { readonly kind: "note"; readonly by: string; readonly at: At; readonly text: string }
   | { readonly kind: "progress"; readonly value: number; readonly max: number }
   | { readonly kind: "conversation"; readonly tendy: TendyId }
@@ -113,7 +113,7 @@ const ENTRIES: { readonly [K in View["kind"]]: Shaped<Entry<K>> } = {
     columns: list(struct<GridColumn>({ label: text, beside: views })),
     rows: list(struct<GridRow>({ header: text, beside: views, cells: views, press: nullable(press), menu: list(press) })),
   }),
-  ask: struct({ from: TendyId, ask: AskId }),
+  ask: struct({ from: TendyId, ask: CallId }),
   note: struct({ by: text, at, text }),
   progress: struct({ value: whole, max: whole }),
   conversation: struct({ tendy: TendyId }),

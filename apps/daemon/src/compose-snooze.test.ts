@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { A_FREE_TURN, json, PERSON_ZONE, RoleId, untilOf, wokeKey, type Ask, type At, type Json, type TendyId, type TendyLine } from "../../../packages/protocol/src/index"
+import { A_FREE_TURN, json, PERSON_ZONE, RoleId, untilOf, wokeKey, type Call, type At, type Json, type TendyId, type TendyLine } from "../../../packages/protocol/src/index"
 import { realWorld } from "../../../packages/world/src/real"
 import { openWriter } from "./state/index"
 import { WOKEN, wokenPart } from "./tendies/snoozes"
@@ -482,9 +482,9 @@ const ALONE = { kind: "assumption", assumption: "it ships tonight" } as const
 
 const BLOCKS = { kind: "blocks" } as const
 
-const noticesOf = async (daemon: Daemon, garden: TendyId): Promise<readonly Ask[]> => (await firstData(daemon)).data.asks.filter((one) => one.from === garden && one.key?.startsWith("snooze-") === true)
+const noticesOf = async (daemon: Daemon, garden: TendyId): Promise<readonly Call[]> => (await firstData(daemon)).data.asks.filter((one) => one.from === garden && one.key?.startsWith("snooze-") === true)
 
-const noticed = (daemon: Daemon, garden: TendyId, count: number): Promise<readonly Ask[]> => until(() => noticesOf(daemon, garden), (seen) => seen.length >= count)
+const noticed = (daemon: Daemon, garden: TendyId, count: number): Promise<readonly Call[]> => until(() => noticesOf(daemon, garden), (seen) => seen.length >= count)
 
 const keptWoken = async (daemon: Posted, g: TendyId, m: TendyId, id: string): Promise<void> => {
   const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test")

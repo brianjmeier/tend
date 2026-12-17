@@ -5,7 +5,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { fakeClient } from "../../../../packages/client/src/fake"
-import { AskId, TendyId } from "../../../../packages/protocol/src/index"
+import { CallId, TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -33,7 +33,7 @@ const MOSS_STRIPS = ["shelf"]
 
 const undescribed = (data: Data, gone: (tendy: TendyId) => boolean): Data => ({ ...data, descriptions: data.descriptions.filter((one) => !gone(one.tendy)) })
 
-const askedBy = (data: Data, tendy: TendyId, id: string): Data => ({ ...data, asks: [...data.asks, { ...fixture().asks[0]!, id: AskId.spelled(id), from: tendy }] })
+const askedBy = (data: Data, tendy: TendyId, id: string): Data => ({ ...data, asks: [...data.asks, { ...fixture().asks[0]!, id: CallId.spelled(id), from: tendy }] })
 
 const mossUndescribed = (): Data => undescribed(askedBy(fixture(), MOSS, "ask-moss"), (tendy) => tendy === MOSS)
 

@@ -71,7 +71,7 @@ const common = <T extends string>(name: string): IdKind<T> => idKind<T>(name, GR
 export type ComponentId = Id<"ComponentId">
 export type RegionId = Id<"RegionId">
 export type TendyId = Id<"TendyId">
-export type AskId = Id<"AskId">
+export type CallId = Id<"AskId">
 export type RoleId = Id<"RoleId">
 export type ProgramName = Id<"ProgramName">
 export type CheckId = Id<"CheckId">
@@ -100,7 +100,7 @@ export const nameOfComponent = (component: ComponentId): string => component.sli
 
 export const RegionId = common<RegionId>("RegionId")
 export const TendyId = common<TendyId>("TendyId")
-export const AskId = common<AskId>("AskId")
+export const CallId = common<CallId>("AskId")
 export const RoleId = common<RoleId>("RoleId")
 export const ProgramName = common<ProgramName>("ProgramName")
 export const CheckId = common<CheckId>("CheckId")

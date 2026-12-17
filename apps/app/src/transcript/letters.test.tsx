@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { AskId, PageId, RegionId, RoleId, TendyId, ThreadId, ToolkitId, type Hand, type MailAbout, type ThreadAbout, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { CallId, PageId, RegionId, RoleId, TendyId, ThreadId, ToolkitId, type Hand, type MailAbout, type ThreadAbout, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Transcript } from "../conversation/transcript"
 import { fakeScroll } from "../../test-support/scroll"
 import { DetailContext } from "./detail-context"
@@ -153,7 +153,7 @@ describe("a letter about comments", () => {
     const cards: readonly ThreadAbout[] = [
       { id: ThreadId.spelled("th-part"), about: { kind: "part", name: "Working here", on: { kind: "page" } }, body: "Still needed?" },
       { id: ThreadId.spelled("th-region"), about: { kind: "region", region: RegionId.spelled("databases"), on: { kind: "page" } }, body: "Drop one." },
-      { id: ThreadId.spelled("th-ask"), about: { kind: "ask", ask: AskId.spelled("ask-7"), on: { kind: "page" } }, body: "Not yet." },
+      { id: ThreadId.spelled("th-ask"), about: { kind: "ask", ask: CallId.spelled("ask-7"), on: { kind: "page" } }, body: "Not yet." },
     ]
     const view = held(<Entry above={null} n={0} row={comments(cards)} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} took={null} />, placesSeeing([PLAN]).places)
     expect(headings(view.container)).toEqual(["3 comments onWorking here, Bean rows, Dig the east end deeper?Still needed?"])

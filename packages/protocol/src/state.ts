@@ -1,5 +1,5 @@
 import { at, isRecord, keptSince, kindFilledSince, nullable, text, union, whole, type At, type Shaped } from "./decode"
-import { AskId } from "./ids"
+import { CallId } from "./ids"
 import { until, type Until } from "./landing"
 
 export const COMPACTING = "compacting"
@@ -11,7 +11,7 @@ export const revival = union<Revival>({ untried: {}, refused: { why: text } })
 export type WorkState =
   | { readonly kind: "working"; readonly verb: string; readonly silentFor: number | null }
   | { readonly kind: "missed"; readonly owes: string; readonly owedTo: string | null; readonly failure: string; readonly at: At }
-  | { readonly kind: "waitingOnYou"; readonly ask: AskId; readonly since: At }
+  | { readonly kind: "waitingOnYou"; readonly ask: CallId; readonly since: At }
   | { readonly kind: "waits"; readonly forStep: string }
   | { readonly kind: "idle" }
   | { readonly kind: "held"; readonly until: Until }
@@ -22,7 +22,7 @@ export type WorkState =
 const workStateNow = kindFilledSince("working", { silentFor: null }, union<WorkState>({
   working: { verb: text, silentFor: nullable(whole) },
   missed: { owes: text, owedTo: nullable(text), failure: text, at },
-  waitingOnYou: { ask: AskId, since: at },
+  waitingOnYou: { ask: CallId, since: at },
   waits: { forStep: text },
   idle: {},
   held: { until },

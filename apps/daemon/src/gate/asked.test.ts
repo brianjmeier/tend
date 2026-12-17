@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, CheckId, raisedQuestion, RegionId, RoleId, TendyId, type Answer, type Ask, type Json, type View, type Wait } from "../../../../packages/protocol/src/index"
+import { CallId, CheckId, raisedQuestion, RegionId, RoleId, TendyId, type Answer, type Call, type Json, type View, type Wait } from "../../../../packages/protocol/src/index"
 import { doneAll, queued } from "../../../../packages/tend/src/answers"
 import { defineRole } from "../../../../packages/tend/src/role"
 import type { Tend } from "../../../../packages/tend/src/tend"
@@ -60,7 +60,7 @@ const planted = async () => {
   return { b, tend, tendy, name }
 }
 
-const asksOn = async (b: Awaited<ReturnType<typeof planted>>["b"]): Promise<readonly Ask[]> => {
+const asksOn = async (b: Awaited<ReturnType<typeof planted>>["b"]): Promise<readonly Call[]> => {
   await b.acted()
   return b.asks()
 }
@@ -78,7 +78,7 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
 
-const said = (ask: Ask) => ({ from: ask.from, context: ask.context, questions: ask.questions.map((one) => [one.question, one.options.map((option) => option.label)]) })
+const said = (ask: Call) => ({ from: ask.from, context: ask.context, questions: ask.questions.map((one) => [one.question, one.options.map((option) => option.label)]) })
 
 const decisionsOf = (answer: Answer): Json => (answer.kind === "done" ? (answer.done.decisions ?? null) : null)
 
@@ -417,7 +417,7 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
   }
 
   const asking = () => {
-    const opened: Ask[] = []
+    const opened: Call[] = []
     const closed: (readonly [string, string])[] = []
     let made = 0
     const asks = refusalAsks({
@@ -426,7 +426,7 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
       entry: (tendy) => getTendy(ROSTER.roster(), tendy),
       raise: async (tendy, trouble) => {
         made += 1
-        const id = AskId.spelled(`ask-${made}`)
+        const id = CallId.spelled(`ask-${made}`)
         opened.push({ ...trouble, questions: trouble.questions.map(raisedQuestion), argument: { kind: "none" }, id, from: tendy, askedBy: "safety", version: 1, changes: [], overdue: false, raisedAt: "2026-01-05T09:00:00.000Z" })
         return queued("the person to answer", { kind: "asks", asks: [id] })
       },

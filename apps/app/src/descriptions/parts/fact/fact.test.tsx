@@ -5,7 +5,7 @@ import { cleanup, within } from "@testing-library/react"
 
 import { homeOf, type Data } from "../../../../../../packages/view/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
-import { AskId, type NoteFacts } from "../../../../../../packages/protocol/src/index"
+import { CallId, type NoteFacts } from "../../../../../../packages/protocol/src/index"
 import { drawnLive, drawnLiveAt, WREN } from "../../../../test-support/descriptions/seen-live"
 import { noted } from "../../../../scenes/note"
 
@@ -127,7 +127,7 @@ test("a passage whose cited Facts left the board says so to the person, in one s
 })
 
 test("an Ask's Fact reads the ask's standing from the same live asks, in the same words, as the parts the Ask is about", () => {
-  const CAP = AskId.spelled("ask-cap")
+  const CAP = CallId.spelled("ask-cap")
   const note = ['root = Stack("stack", [decision, endpoint, pick])', 'decision = Fact("decision", "Decision", "garden.ask", "ask=ask-cap", "state")', 'endpoint = Branch("Per endpoint", "Each call has its own cap.", "trade-off", [])', 'pick = Decision("ask-cap", [endpoint])'].join("\n")
   const daemonSaid = (value: string): NoteFacts => ({ facts: [{ id: "decision", note: null, label: "Decision", observed: { kind: "now", value, at: null } }], cited: [] })
   const atWren = (data: Data, value: string): Data => ({ ...data, tendies: data.tendies.map((one) => (one.id === WREN ? { ...one, notes: daemonSaid(value) } : one)) })

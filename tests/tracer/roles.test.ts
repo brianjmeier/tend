@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
-import { startedBy, type Answer, type Ask, type ListedSetting, type RoleInfo, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
+import { startedBy, type Answer, type Call, type ListedSetting, type RoleInfo, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, withoutGitHubSignIn, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -120,7 +120,7 @@ const ran = async (root: string): Promise<Seen> => {
     const unmatchedSaid = await turn("run `touch unmatched`")
     const before = await agentRows()
     await rpc("tendies.say", app, { tendy: home.id, words: 'ask the person "Shall I go on?"', id: nextSay(), goes: "now", files: [], pointed: [] })
-    const programAsks = async (): Promise<readonly Ask[]> => ((await rpc("asks.list", app, {})).body as readonly Ask[]).filter((ask) => ask.askedBy === "program")
+    const programAsks = async (): Promise<readonly Call[]> => ((await rpc("asks.list", app, {})).body as readonly Call[]).filter((ask) => ask.askedBy === "program")
     const raised = (await waits.until("the program's ask", programAsks, (seen) => seen.length > 0))[0]
     await rpc("asks.answer", app, { ask: raised?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"], words: "" }] })
     const asked = lastWords(await waits.until("the answer after the ask", rows, (seen) => seen.filter((row) => row.kind === "agent").length !== before))

@@ -19,7 +19,7 @@ import { useWindowPorts, type WindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { AskId, BuildId, LadderName, type Ask, type Json, PageId, ProgramName, SettingId, TendyId, ToolkitId, type DaemonReport, type FoundWord, type WordsFound, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
+import { CallId, BuildId, LadderName, type Call, type Json, PageId, ProgramName, SettingId, TendyId, ToolkitId, type DaemonReport, type FoundWord, type WordsFound, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { fakeStored } from "../stored/fake"
@@ -151,7 +151,7 @@ const KIT_ROUTES: RoutesOffered = {
 
 const HOLDING = TendyId.spelled("t-fern")
 
-const yesOrNo = (question: string, yes: string, consequence: string, no: string, stays: string): Ask["questions"][number] => ({
+const yesOrNo = (question: string, yes: string, consequence: string, no: string, stays: string): Call["questions"][number] => ({
   question,
   options: [
     { label: yes, consequence, lean: false, whole: null },
@@ -166,8 +166,8 @@ const modelCard = (id: string, model: string, y: number): Json => ({ id, target:
 
 const KIT_PROPOSED_MAPS: Json = [{ kind: "models", name: "Builder", applies: { kind: "roles", roles: ["builder"] }, start: "model-1", cards: [modelCard("model-1", "lamp-small", 0), modelCard("model-2", "lamp-large", 160)], lines: [{ from: "model-1", on: "security-blocker", to: "model-2" }] }]
 
-const KIT_PROPOSES: Ask = {
-  id: AskId.spelled("ask-kit-proposals"),
+const KIT_PROPOSES: Call = {
+  id: CallId.spelled("ask-kit-proposals"),
   from: KIT_HERE,
   askedBy: "proposal",
   key: "proposals",
@@ -217,9 +217,9 @@ const KIT_MOVE: MoveWaiting = {
   waiting: [KIT_MOSS, HOLDING],
 }
 
-const KIT_LANDS: Ask = {
+const KIT_LANDS: Call = {
   ...KIT_PROPOSES,
-  id: AskId.spelled("ask-kit-lands"),
+  id: CallId.spelled("ask-kit-lands"),
   key: "lands",
   context: "#479 waits on CI red at its head; #482 is ready once it lands.",
   questions: [yesOrNo("Merge #479 without its CI?", "Merge", "It lands as it stands.", "Wait", "It waits for CI.")],

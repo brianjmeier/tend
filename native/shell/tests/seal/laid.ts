@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { createRoot } from "react-dom/client"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { AskId, RegionId, TendyId, ThreadId, type LiveLine, type Thread, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { CallId, RegionId, TendyId, ThreadId, type LiveLine, type Thread, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies, type FixtureBody } from "../../../../packages/view/src/fake"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
@@ -166,14 +166,14 @@ const mossWithCards = (): Data => {
   const notes = fixtureBodies().find((one) => one.tendy === MOSS)!
   return {
     ...given,
-    asks: [...given.asks, { ...given.asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }],
+    asks: [...given.asks, { ...given.asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS }],
     drawn: [...given.drawn, { by: MOSS, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: MOSS, page: notes.page }, made: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:19:00.000Z" }],
   }
 }
 
 const mossAskingAlone = (): Data => {
   const given = fixture()
-  return { ...given, asks: [{ ...given.asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }], drawn: given.drawn.filter((one) => one.by !== MOSS) }
+  return { ...given, asks: [{ ...given.asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS }], drawn: given.drawn.filter((one) => one.by !== MOSS) }
 }
 
 const SHOWING: Scene = {

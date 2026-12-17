@@ -5,7 +5,7 @@ import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
-import { NO_STANDING, NO_NOTE_FACTS, TEND_HAND, AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type StartWorks, type Until, SayId } from "../../../../packages/protocol/src/index"
+import { NO_STANDING, NO_NOTE_FACTS, TEND_HAND, CallId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Above, type AboveAt, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type StartWorks, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type Delivered, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, foldered, type FakeRepo } from "../../../../packages/repo/src/fake"
@@ -113,7 +113,7 @@ type Bench = {
   readonly repinned: readonly TendyId[]
   readonly trees: Worktrees
   readonly asked: readonly (readonly [TendyId, SettingId])[]
-  readonly waits: Map<TendyId, { readonly ask: AskId; readonly since: string; readonly program: boolean }>
+  readonly waits: Map<TendyId, { readonly ask: CallId; readonly since: string; readonly program: boolean }>
   readonly holds: Map<TendyId, Until>
   readonly dismissed: TendyId[]
   readonly asides: readonly (readonly [TendyId, Stamp, "running" | "ended"])[]
@@ -340,7 +340,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const proposed: TendyId[] = []
   const repinned: TendyId[] = []
   const asked: (readonly [TendyId, SettingId])[] = []
-  const waits = new Map<TendyId, { readonly ask: AskId; readonly since: string; readonly program: boolean }>()
+  const waits = new Map<TendyId, { readonly ask: CallId; readonly since: string; readonly program: boolean }>()
   const holds = new Map<TendyId, Until>()
   const dismissed: TendyId[] = []
   const asides: (readonly [TendyId, Stamp, "running" | "ended"])[] = []
@@ -1088,7 +1088,7 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START))
     b.fake.processes.script("/bun", { kind: "runs" })
     const tendy = await unbriefedUnder(b, b.roster.root()!)
-    const waiting = { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString() }
+    const waiting = { ask: CallId.spelled("ask-1"), since: new Date(FAKE_START).toISOString() }
     const before = b.roster.state(tendy)
     b.waits.set(tendy, { ...waiting, program: false })
     const idle = [b.roster.state(tendy), b.roster.lines().find((one) => one.id === tendy)!.state, b.roster.data().tendies.find((one) => one.id === tendy)!.state]
@@ -1122,7 +1122,7 @@ describe("the roster", () => {
     await rested(b, tendy)
     const ended = activeIn(b)
     fake.clock.advance(60_000)
-    b.waits.set(tendy, { ask: AskId.spelled("ask-1"), since: minutes(66), program: false })
+    b.waits.set(tendy, { ask: CallId.spelled("ask-1"), since: minutes(66), program: false })
     const waiting = activeIn(b)
     b.waits.delete(tendy)
     await b.stop()
@@ -1156,7 +1156,7 @@ describe("the roster", () => {
     b.holds.set(tendy, until)
     const held = [b.roster.state(tendy), b.roster.lines().find((one) => one.id === tendy)!.state, b.roster.roster().entries.find((one) => one.id === tendy)!.state]
     executes.push(b.roster.executing(tendy))
-    b.waits.set(tendy, { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
+    b.waits.set(tendy, { ask: CallId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
     const asked = b.roster.state(tendy).kind
     b.holds.delete(tendy)
     executes.push(b.roster.executing(tendy))
@@ -1184,7 +1184,7 @@ describe("the roster", () => {
     b.program.play([{ kind: "call", tool: "shelf_peek" }])
     await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [], pointed: [] }, [])
     await working(b.roster, tendy)
-    const asked = { ask: AskId.spelled("ask-2"), since: new Date(FAKE_START).toISOString() }
+    const asked = { ask: CallId.spelled("ask-2"), since: new Date(FAKE_START).toISOString() }
     b.waits.set(tendy, { ...asked, program: true })
     const waitingMidTurn = b.roster.state(tendy)
     b.waits.delete(tendy)
@@ -1632,7 +1632,7 @@ describe("words relaunch a Tendy with no live run", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.root()!)
     const token = await named(b, tendy)
-    b.waits.set(tendy, { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
+    b.waits.set(tendy, { ask: CallId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
     await b.roster.release(tendy)
     const asked = b.ran.live(tendy) !== null
     b.waits.delete(tendy)
@@ -2107,7 +2107,7 @@ describe("the person takes a Tendy back to an earlier message (from session-host
     const home = b.roster.root()!
     const { tendy, second, answer } = await talked(b)
     const fromTendy = await b.roster.goBack(tendy, second, { kind: "tendy", tendy: home })
-    b.waits.set(tendy, { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
+    b.waits.set(tendy, { ask: CallId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
     const asking = await b.roster.goBack(tendy, second, PERSON)
     b.waits.delete(tendy)
     const notYours = await b.roster.goBack(tendy, answer, PERSON)
@@ -2191,7 +2191,7 @@ describe("a compaction the person asks of a Tendy (from conversation-host.ts's c
     const tendy = await unbriefedUnder(b, home)
     await rested(b, tendy)
     const fromTendy = await b.roster.compact(tendy, { kind: "tendy", tendy: home })
-    b.waits.set(tendy, { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
+    b.waits.set(tendy, { ask: CallId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
     const asking = await b.roster.compact(tendy, PERSON)
     b.waits.delete(tendy)
     b.fake.processes.script("/bun", { kind: "runs" })
@@ -5866,7 +5866,7 @@ describe("an interrupted turn, offered and carried on (from conversation-host.ts
     await rested(b, fresh)
     const byTendy = await b.roster.carryOn(tendy, { kind: "tendy", tendy: b.roster.root()! })
     const nothing = await b.roster.carryOn(fresh, PERSON)
-    b.waits.set(tendy, { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
+    b.waits.set(tendy, { ask: CallId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
     const asked = await b.roster.carryOn(tendy, PERSON)
     b.waits.delete(tendy)
     b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }])
@@ -7140,7 +7140,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     setup.repo.stall(REMOTE)
     const calling = forkUnder(b, starter, starter)
     await settle()
-    b.waits.set(starter, { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
+    b.waits.set(starter, { ask: CallId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
     await b.roster.stop(starter, PERSON)
     await until(() => b.roster.state(starter).kind === "waitingOnYou")
     setup.repo.mend(REMOTE)

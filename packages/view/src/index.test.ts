@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
+import { CallId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
 import { alertsCalling, asksCalling, callsOnYouAt, faceIn } from "./calls"
 import { fixture } from "./fake"
 import { activityOf, boardOf, faceOf, offeredFirstOf, type Activity, type Face } from "./index"
@@ -13,8 +13,8 @@ describe("a face", () => {
   const NEEDS: Face = { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
   const cases: readonly (readonly [string, WorkState, boolean, Face])[] = [
     ["working", { kind: "working", verb: "reading", silentFor: null }, false, { state: "working", dot: "none", pose: "working", word: "working" }],
-    ["waiting on the person, with a call on them", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, true, NEEDS],
-    ["waiting on the person, its ask gone", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, false, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
+    ["waiting on the person, with a call on them", { kind: "waitingOnYou", ask: CallId.spelled("ask-1"), since: SINCE }, true, NEEDS],
+    ["waiting on the person, its ask gone", { kind: "waitingOnYou", ask: CallId.spelled("ask-1"), since: SINCE }, false, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
     ["choosing a machine, with a call on the person", { kind: "chooses", to: "devbox" }, true, NEEDS],
     ["working but quiet under an hour", { kind: "working", verb: "working", silentFor: 18 * 60_000 }, false, { state: "working", dot: "none", pose: "working", word: "working · quiet 18 min" }],
     ["working but quiet for hours", { kind: "working", verb: "working", silentFor: 150 * 60_000 }, false, { state: "working", dot: "none", pose: "working", word: "working · quiet 2 h" }],

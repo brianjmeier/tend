@@ -3,7 +3,7 @@ import { namingIn } from "./comments/naming"
 import { TouchSheets, useTouchBack } from "./screen/back"
 
 import { type Client, type Refused, type Waits } from "../../../packages/client/src/index"
-import { DIALING_MACHINE, SayId, shownRegions, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type StartWorks, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
+import { DIALING_MACHINE, SayId, shownRegions, startedBy, whenWords, type Answer, type At, type CallId, type Picked, type StartWorks, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
 import { movableRow } from "../../../packages/view/src/fill"
 import { asksCalling } from "../../../packages/view/src/calls"
@@ -769,7 +769,7 @@ function Shell(props: ShellProps) {
     })
   }
 
-  const answeredWithUndo = (ask: AskId, called: Answered | Refused | Waits): void => {
+  const answeredWithUndo = (ask: CallId, called: Answered | Refused | Waits): void => {
     answeredOrRefused(called)
     const found = data.asks.find((one) => one.id === ask)
     if (found === undefined || outcomeOf(called).kind !== "answer") return

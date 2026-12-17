@@ -7,7 +7,7 @@ import { answered, failed, waiting, type Scene, type Script } from "../../../pac
 import { lines } from "../../../packages/kit/src/part"
 import { KIT_VERSION } from "../../../packages/kit/src/version"
 import { DATABASES, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { addRegion, AskId, shippedBoard, ToolkitId, lockedBoard, PageId, RegionId, RoleId, TendyId, type Row, type TranscriptRow, type ViewAsked } from "../../../packages/protocol/src/index"
+import { addRegion, CallId, shippedBoard, ToolkitId, lockedBoard, PageId, RegionId, RoleId, TendyId, type Row, type TranscriptRow, type ViewAsked } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { BACKYARD, CATALOGUE, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture, snoozedFixture } from "../../../packages/view/src/fake"
 import { HOME_OPENING } from "./garden-app"
@@ -1746,7 +1746,7 @@ describe("an ask Safety's refusal raised", () => {
   const CONTEXT = 'moss made a call, and Safety refused it: Its reviewer did not answer within 40 s, so the call is refused.\n\nThe call, as made: "make deploy-docs" in "/work/moss"'
   const refusalAsk = () => ({
     ...fixture().asks[0]!,
-    id: AskId.spelled("ask-refused"),
+    id: CallId.spelled("ask-refused"),
     version: 1,
     changes: [],
     from: MOSS,
@@ -1898,7 +1898,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   })
 
   test("a canvas that holds a card does not say nothing is drawn on it, an ask's card or another drawing's alike, wide and narrow", async () => {
-    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    const asked = { ...fixture().asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS }
     const unpaged = (data: Data, kept: (one: Data["drawn"][number]) => boolean): Data => ({ ...data, drawn: data.drawn.filter(kept) })
     const askOnly = (): Data => unpaged({ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }, (one) => one.by !== MOSS)
     const planOnly = (): Data => unpaged({ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [] }, (one) => one.by !== MOSS || one.region === "plan")
@@ -2003,7 +2003,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   })
 
   test("with the bubble open at a wide width, a question its Tendy asks is drawn once, where the garden's asks are, and not again in the bubble", async () => {
-    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    const asked = { ...fixture().asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS }
     const { scroll } = mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })
     await wide(scroll)
     const opened = await bubbleOpened(main())
@@ -2012,7 +2012,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   })
 
   test("with the bubble open beside a garden that draws its asks, the bubble names the ask on one line that leads to the card, and answering from the card works", async () => {
-    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    const asked = { ...fixture().asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS }
     const answering = { ...NO_TRANSCRIPT, "asks.answer": (input: { readonly ask: string; readonly replies: unknown }) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) }
     const { client, scroll } = mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: answering })
     await wide(scroll)
@@ -2035,7 +2035,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   })
 
   test("in comment mode, the bubble's line to an ask brings its card in without selecting it, so leaving the mode finds nothing selected; out of comment mode the same line selects it", async () => {
-    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    const asked = { ...fixture().asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS }
     const { scroll } = mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })
     await wide(scroll)
     const opened = await bubbleOpened(main())
@@ -2055,7 +2055,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   })
 
   test("at a wide width what waits on the person comes first in the board column, and the open bubble is not part of that column", async () => {
-    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    const asked = { ...fixture().asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS }
     const { scroll } = mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })
     await wide(scroll)
     const opened = await bubbleOpened(main())
@@ -2089,7 +2089,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   })
 
   test("at a narrow width what waits on the person still sits on top of the board", async () => {
-    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    const asked = { ...fixture().asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS }
     mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })
     await waitFor(() => expect(main().querySelector('[data-region-part="plan"]')).not.toBeNull())
     const asks = main().querySelector("[data-asks]")!
@@ -2364,7 +2364,7 @@ describe("a Tendy on a linked machine", () => {
 })
 
 describe("an ask that names a page", () => {
-  const CAP = AskId.spelled("ask-cap")
+  const CAP = CallId.spelled("ask-cap")
   const CANVAS = RegionId.spelled("canvas")
   const namingNotes = (data: Data): Data => ({
     ...data,

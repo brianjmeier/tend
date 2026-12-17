@@ -3,7 +3,7 @@ import { frame, openMenu } from "../../../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within, type RenderResult } from "@testing-library/react"
 
-import { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { CallId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { homeOf, type Data } from "../../../../../../packages/view/src/index"
 import { phoneWordsFor } from "../../../../../../packages/view/src/phone-line"
@@ -22,8 +22,8 @@ afterEach(cleanup)
 
 const TEXT = 'root = Stack("stack", [Plots("Growing here", "cards")])'
 const RELAY = relayReach({ name: "iPhone", relay: "https://relay.test", words: phoneWordsFor("phone"), forget: async () => {} })
-const ASK_CAP = AskId.spelled("ask-cap")
-const ASK_GATE = AskId.spelled("ask-gate")
+const ASK_CAP = CallId.spelled("ask-cap")
+const ASK_GATE = CallId.spelled("ask-gate")
 
 type OnPhone = { readonly view: RenderResult; readonly acts: Pressed[]; readonly moved: (next: Data) => void }
 

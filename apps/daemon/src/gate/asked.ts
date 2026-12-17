@@ -1,4 +1,4 @@
-import { isRecord, type Answer, type Ask, type AskId, type CheckId, PERSON, type Hand, type Json, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, type Answer, type Call, type CallId, type CheckId, PERSON, type Hand, type Json, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { CodeRaising } from "../../../../packages/tend/src/trouble"
 import { toolkitOf, toolOf, type CallName } from "../../../../packages/tend/src/ids"
@@ -21,7 +21,7 @@ const RESTARTED = "Tend restarted since this call was refused, so it cannot be a
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
-type Raised = { readonly ask: AskId; readonly check: CheckId; readonly tendy: TendyId; readonly key: string; readonly call: GatedCall }
+type Raised = { readonly ask: CallId; readonly check: CheckId; readonly tendy: TendyId; readonly key: string; readonly call: GatedCall }
 
 export type ToolWords = { readonly kind: "told"; readonly toolkit: string; readonly says: string; readonly fields: readonly string[] } | { readonly kind: "untold" }
 
@@ -36,10 +36,10 @@ export type RefusalAsksOptions = {
   readonly told: (call: CallName) => ToolWords
   readonly entry: (tendy: TendyId) => RosterEntry | null
   readonly raise: (tendy: TendyId, trouble: CodeRaising) => Promise<Answer>
-  readonly open: () => readonly Ask[]
+  readonly open: () => readonly Call[]
   readonly allowOnce: (check: CheckId, by: Hand) => Answer
   readonly dismiss: (check: CheckId, by: Hand) => Answer
-  readonly clear: (ask: AskId, how: ClearedByCode) => Promise<void>
+  readonly clear: (ask: CallId, how: ClearedByCode) => Promise<void>
   readonly alwaysAllow: (call: GatedCall) => Promise<Answer>
   readonly report: Report
 }
@@ -47,8 +47,8 @@ export type RefusalAsksOptions = {
 export type RefusalAsks = {
   refused(refused: Refusing): Asking
   heard(heard: Heard): void
-  answering(ask: Ask, values: readonly string[]): Promise<Refusal | null>
-  cleared(ask: Ask): void
+  answering(ask: Call, values: readonly string[]): Promise<Refusal | null>
+  cleared(ask: Call): void
 }
 
 const UNSEEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2028\u2029\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu
@@ -175,17 +175,17 @@ export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, r
   field: { kind: "choice" },
 })
 
-const raisedAsk = (answer: Answer): AskId | null => {
+const raisedAsk = (answer: Answer): CallId | null => {
   if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") return null
   return answer.condition.on.asks[0] ?? null
 }
 
-const safetyRaised = (ask: Ask): boolean => ask.questions.length === 1 && JSON.stringify(ask.questions[0]?.options.map((option) => option.label)) === JSON.stringify(ANSWERS)
+const safetyRaised = (ask: Call): boolean => ask.questions.length === 1 && JSON.stringify(ask.questions[0]?.options.map((option) => option.label)) === JSON.stringify(ANSWERS)
 
 const refusalOf = (answer: Answer): Refusal | null => (answer.kind === "refused" ? answer.refusal : null)
 
 export const refusalAsks = ({ world, told, entry, raise, open, allowOnce, dismiss, clear, alwaysAllow, report }: RefusalAsksOptions): RefusalAsks => {
-  const raised = new Map<AskId, Raised>()
+  const raised = new Map<CallId, Raised>()
   const raising = new Set<string>()
 
   const waiting = (tendy: TendyId, key: string): boolean => {

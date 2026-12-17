@@ -1,4 +1,4 @@
-import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, GARDEN_WORKS, readingAt, startedBy, startWorks, type StartWorks, filledSince, hand as handCodec, isRecord, shaped, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type NoteFacts, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, GARDEN_WORKS, readingAt, startedBy, startWorks, type StartWorks, filledSince, hand as handCodec, isRecord, shaped, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Call, type Raising, type Revision, type Automations, type CallId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type NoteFacts, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
@@ -119,11 +119,11 @@ export type RuntimeOptions = {
   readonly unfyi: (by: Hand, to: TendyId, fyi: SayId) => Promise<Answer>
   readonly told: (tendy: TendyId) => Promise<Telling>
   readonly ask: (by: Hand, raising: Raising) => Promise<Answer>
-  readonly openAsks: () => readonly Ask[]
-  readonly troubleOpen: (toolkit: ToolkitId) => readonly Ask[]
+  readonly openAsks: () => readonly Call[]
+  readonly troubleOpen: (toolkit: ToolkitId) => readonly Call[]
   readonly revise: (by: Hand, revision: Revision) => Promise<Answer>
-  readonly withdraw: (by: Hand, ask: AskId, why: string) => Promise<Answer>
-  readonly close: (by: Hand, ask: AskId, why: string, answeredElsewhere: string | null) => Promise<Answer>
+  readonly withdraw: (by: Hand, ask: CallId, why: string) => Promise<Answer>
+  readonly close: (by: Hand, ask: CallId, why: string, answeredElsewhere: string | null) => Promise<Answer>
   readonly draw: (tendy: TendyId, region: RegionId, view: View, made: Maker) => Promise<Answer>
   readonly pressHeld: (tendy: TendyId, sent: Sent, inputOf: InputOf) => PressHeld
   readonly pageTell: (tendy: TendyId, region: RegionId, words: string) => Promise<Answer>

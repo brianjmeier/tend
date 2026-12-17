@@ -1,4 +1,4 @@
-import { at, decodeWith, growsFrom, list, nullable, PERSON, struct, text, TendyId, untilOf, whenWords, wokeKey, wokeQuestion, SNOOZE_LONGEST_MS, type Answer, type Ask, type At, type Hand, type Json, type RoleId, type Snoozing } from "../../../../packages/protocol/src/index"
+import { at, decodeWith, growsFrom, list, nullable, PERSON, struct, text, TendyId, untilOf, whenWords, wokeKey, wokeQuestion, SNOOZE_LONGEST_MS, type Answer, type Call, type At, type Hand, type Json, type RoleId, type Snoozing } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { ItsTendyWords } from "../../../../packages/tend/src/tend"
@@ -19,7 +19,7 @@ export type SnoozesOptions = {
   readonly roster: Pick<Tendies, "snoozeInto" | "wakeOut" | "woken" | "wokenTold" | "snoozes" | "backyard" | "backyardTakes">
   readonly joined: () => Roster
   readonly named: (tendy: TendyId) => string
-  readonly asks: () => readonly Ask[]
+  readonly asks: () => readonly Call[]
   readonly raise: (tendy: TendyId, notice: CodeRaising) => Promise<Answer>
   readonly grownAbove: (garden: TendyId) => readonly TendyId[]
   readonly zone: () => string
@@ -188,7 +188,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     const inside = new Set(inGarden(garden).map((entry) => entry.id))
     const open = options.asks().filter((ask) => inside.has(ask.from))
     const since = Date.parse(one.at)
-    const madeSince = (ask: Ask): boolean => [ask.raisedAt, ...ask.changes.map((change) => change.at)].some((moment) => Date.parse(moment) >= since)
+    const madeSince = (ask: Call): boolean => [ask.raisedAt, ...ask.changes.map((change) => change.at)].some((moment) => Date.parse(moment) >= since)
     return { why, alone: open.filter((ask) => ask.wait.kind === "assumption" && madeSince(ask)).length, waiting: open.filter((ask) => ask.wait.kind === "blocks").length }
   }
 

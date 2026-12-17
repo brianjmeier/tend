@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { PERSON, TEND_HAND, AskId, pickedReply, RegionId, RoleId, SettingId, TendyId, ToolkitId, type Answer, type AnswerPick, type AskOption, type Answering, type Ask, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
+import { PERSON, TEND_HAND, CallId, pickedReply, RegionId, RoleId, SettingId, TendyId, ToolkitId, type Answer, type AnswerPick, type CallOption, type Answering, type Call, type Hand, type Json, type KeptReply, type Revision } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
 import { askedId, type AskAnswer, type Asked, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, refusal, refused } from "../../../../packages/tend/src/answers"
@@ -129,8 +129,8 @@ const settle = async (): Promise<void> => {
 
 let keys = 0
 
-const askOf = (from: RosterEntry, wait: Ask["wait"]): Ask & { readonly key: string; readonly holdsUp: string } => ({
-  id: AskId.spelled("ask-named-by-the-tool"),
+const askOf = (from: RosterEntry, wait: Call["wait"]): Call & { readonly key: string; readonly holdsUp: string } => ({
+  id: CallId.spelled("ask-named-by-the-tool"),
   from: from.id,
   askedBy: "tendy",
   key: `refunds-${(keys += 1)}`,
@@ -147,18 +147,18 @@ const askOf = (from: RosterEntry, wait: Ask["wait"]): Ask & { readonly key: stri
   field: { kind: "choice" },
 })
 
-const BLOCKS: Ask["wait"] = { kind: "blocks" }
+const BLOCKS: Call["wait"] = { kind: "blocks" }
 
-const idOf = (answer: Answer): AskId => {
+const idOf = (answer: Answer): CallId => {
   if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`not queued on an ask: ${JSON.stringify(answer)}`)
   return answer.condition.on.asks[0]!
 }
 
-const raised = async (b: Bench, by: RosterEntry, wait: Ask["wait"]): Promise<AskId> => idOf(await b.asks.raise(handOf(by), askOf(by, wait)))
+const raised = async (b: Bench, by: RosterEntry, wait: Call["wait"]): Promise<CallId> => idOf(await b.asks.raise(handOf(by), askOf(by, wait)))
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
-const partOf = (writer: Writer, id: AskId): Json | null => writer.doc().part(parsePartKey(`asks/${id}`) as PartKey)
+const partOf = (writer: Writer, id: CallId): Json | null => writer.doc().part(parsePartKey(`asks/${id}`) as PartKey)
 
 const NOW = new Date(FAKE_START).toISOString()
 
@@ -198,7 +198,7 @@ describe("raising an ask", () => {
     const answer = await b.asks.raise(handOf(FERN), asked)
     const id = idOf(answer)
     expect(answer).toEqual({ kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "asks", asks: [id] } } })
-    expect(id).not.toBe("ask-named-by-the-tool" as AskId)
+    expect(id).not.toBe("ask-named-by-the-tool" as CallId)
     expect(partOf(b.writer, id)).not.toBeNull()
     expect(b.asks.open()).toEqual([{ ...asked, questions: asked.questions.map((one) => ({ ...one, ownWords: "each option" })), id, from: FERN.id, raisedAt: new Date(FAKE_START + 60_000).toISOString() }])
   })
@@ -232,7 +232,7 @@ describe("raising an ask", () => {
     const id = await raised(b, FERN, BLOCKS)
     const waiting = b.asks.kept(id)
     await b.asks.withdraw(handOf(FERN), id, "found it")
-    expect([waiting, b.asks.kept(id), b.asks.kept(AskId.spelled("ask-none"))]).toEqual([{ from: FERN.id, question: "Ship the refunds page nightly?", waiting: true }, { from: FERN.id, question: "Ship the refunds page nightly?", waiting: false }, null])
+    expect([waiting, b.asks.kept(id), b.asks.kept(CallId.spelled("ask-none"))]).toEqual([{ from: FERN.id, question: "Ship the refunds page nightly?", waiting: true }, { from: FERN.id, question: "Ship the refunds page nightly?", waiting: false }, null])
   })
 
   test("a hand that is not a Tendy raises nothing", async () => {
@@ -304,7 +304,7 @@ describe("answering an ask", () => {
     const id = await raised(b, FERN, BLOCKS)
     await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
     const again = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly", "")] })
-    const never = await b.asks.answer({ ask: AskId.spelled("ask-never"), version: 1, replies: [pickedReply("Hourly", "")] })
+    const never = await b.asks.answer({ ask: CallId.spelled("ask-never"), version: 1, replies: [pickedReply("Hourly", "")] })
     expect(again).toEqual({ kind: "refused", refusal: { kind: { kind: "gone" }, why: `${id} was answered at ${NOW}, and the answer has gone to quiet fern` } })
     expect(never.kind === "refused" ? never.refusal.kind.kind : never.kind).toBe("unknown")
   })
@@ -319,7 +319,7 @@ describe("answering an ask", () => {
   })
 })
 
-const revisionOf = (asked: Ask & { readonly key: string; readonly holdsUp: string }, change: string, labels: readonly string[]): Revision => ({
+const revisionOf = (asked: Call & { readonly key: string; readonly holdsUp: string }, change: string, labels: readonly string[]): Revision => ({
   key: asked.key,
   holdsUp: "the refunds page and the payouts page",
   context: asked.context,
@@ -331,7 +331,7 @@ const revisionOf = (asked: Ask & { readonly key: string; readonly holdsUp: strin
 })
 
 describe("words the person writes under an option of a Tendy's question", () => {
-  const threeQuestions = (from: RosterEntry): Ask & { readonly key: string; readonly holdsUp: string } => {
+  const threeQuestions = (from: RosterEntry): Call & { readonly key: string; readonly holdsUp: string } => {
     const asked = askOf(from, BLOCKS)
     const more = (question: string, labels: readonly string[]) => ({ question, options: labels.map((label, at) => ({ label, consequence: `it is ${label.toLowerCase()}`, lean: at === 0, whole: null })), several: false, ownWords: "each option" as const, settings: null })
     return { ...asked, questions: [asked.questions[0]!, more("Anything else for the payouts page?", ["No", "Yes"]), more("Who reviews it?", ["Fern", "Moss"])] }
@@ -408,7 +408,7 @@ describe("words the person writes under an option of a Tendy's question", () => 
 })
 
 describe("an ask past the time its asker gave", () => {
-  const due = (from: RosterEntry, minutes: number): Ask & { readonly key: string; readonly holdsUp: string } => ({ ...askOf(from, BLOCKS), answerBy: new Date(FAKE_START + minutes * 60_000).toISOString() })
+  const due = (from: RosterEntry, minutes: number): Call & { readonly key: string; readonly holdsUp: string } => ({ ...askOf(from, BLOCKS), answerBy: new Date(FAKE_START + minutes * 60_000).toISOString() })
 
   test("is marked overdue by the daemon's clock once its time passes, and its asker is not woken", async () => {
     const mail = recording()
@@ -646,7 +646,7 @@ describe("withdrawing and closing an ask", () => {
 
   test("an ask never raised is unknown to withdraw and to close", async () => {
     const b = await bench(recording().send)
-    const never = AskId.spelled("ask-never")
+    const never = CallId.spelled("ask-never")
     expect([kindOf(await b.asks.withdraw(handOf(FERN), never, "x")), kindOf(await b.asks.close(handOf(MOSS), never, "x", null))]).toEqual(["unknown", "unknown"])
   })
 })
@@ -694,7 +694,7 @@ describe("the person clearing an ask without answering it", () => {
 
 describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
   const PROPOSALS = "proposals"
-  const stated = (questions: Ask["questions"]) => ({ ...askOf(FERN, BLOCKS), key: PROPOSALS, questions })
+  const stated = (questions: Call["questions"]) => ({ ...askOf(FERN, BLOCKS), key: PROPOSALS, questions })
   const DELETE = askOf(FERN, BLOCKS).questions[0]!
   const KEEP = { ...DELETE, question: "Keep the refunds page?" }
 
@@ -754,7 +754,7 @@ describe("when the asker ends", () => {
 describe("what is kept", () => {
   test(`the newest ${ASKS_KEPT} settled asks are kept, and older ones are dropped when one settles`, async () => {
     const b = await bench(recording().send)
-    const ids: AskId[] = []
+    const ids: CallId[] = []
     for (let n = 0; n <= ASKS_KEPT; n += 1) {
       const id = await raised(b, FERN, BLOCKS)
       await b.asks.withdraw(handOf(FERN), id, "not needed")
@@ -836,7 +836,7 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     const stillOpen = second.asks.open().map((ask) => ask.id)
     const hourly = await second.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly", "")] })
     await settle()
-    const expected: [readonly (readonly AskOption[])[], AnswerRead, readonly AskId[], AnswerRead["kind"], Bench["picked"], readonly TendyId[]] = [
+    const expected: [readonly (readonly CallOption[])[], AnswerRead, readonly CallId[], AnswerRead["kind"], Bench["picked"], readonly TendyId[]] = [
       [askOf(FERN, BLOCKS).questions[0]!.options],
       { kind: "refused", refusal: refusal("invalid", "the shelf is jammed") },
       [id],
@@ -853,7 +853,7 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     const id = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN), "tendy"))
     const other = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN), "tendy"))
     const meanwhile: (AnswerRead | Answer)[] = []
-    const blocking: (AskId | undefined)[] = []
+    const blocking: (CallId | undefined)[] = []
     b.runs.push(async () => {
       blocking.push(b.asks.waiting(FERN.id)?.ask)
       meanwhile.push(await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Hourly", "")] }))
@@ -944,7 +944,7 @@ const programAsked = (id: string, deadlineMs: number | null): Asked => ({
 
 const FITS: AskAnswer = { kind: "replies", replies: [{ kind: "picked", labels: ["Yes"] }, { kind: "picked", labels: ["Unit", "Browser"] }, { kind: "words", words: "npm_s3cret_token" }] }
 
-const fromProgram = async (b: Bench, by: RosterEntry, asked: Asked): Promise<AskId> => {
+const fromProgram = async (b: Bench, by: RosterEntry, asked: Asked): Promise<CallId> => {
   const before = new Set(b.asks.open().map((ask) => ask.id))
   b.programs.feed(by, { kind: "asked", asked })
   for (let tick = 0; tick < 100; tick += 1) {
@@ -1148,8 +1148,8 @@ describe("a question a Tendy's program asks", () => {
 
 describe("an answer that holds hidden words", () => {
   const at = new Date(FAKE_START).toISOString()
-  const asked: Ask = {
-    id: AskId.spelled("ask-far"),
+  const asked: Call = {
+    id: CallId.spelled("ask-far"),
     from: FERN.id,
     askedBy: "program",
     key: null,
@@ -1170,7 +1170,7 @@ describe("an answer that holds hidden words", () => {
   }
 
   test("is one with words for a masked question; picks, words for a shown question and an ask not listed are not", () => {
-    const answering = (ask: string, replies: Answering["replies"]): Answering => ({ ask: AskId.spelled(ask), version: 1, replies })
+    const answering = (ask: string, replies: Answering["replies"]): Answering => ({ ask: CallId.spelled(ask), version: 1, replies })
     expect([
       hiddenAnswer([asked], answering("ask-far", [pickedReply("Yes", ""), { kind: "words", words: "npm_x" }])),
       hiddenAnswer([asked], answering("ask-far", [{ kind: "words", words: "go" }, { kind: "picked", labels: [], words: "" }])),
@@ -1228,7 +1228,7 @@ describe("the asks the person answered", () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([FERN, MOSS])
     const first = await opened(fake, roster, recording().send)
-    const id = AskId.spelled("ask-0112")
+    const id = CallId.spelled("ask-0112")
     const ask = {
       id,
       from: FERN.id,
@@ -1271,7 +1271,7 @@ describe("the asks the person answered", () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([FERN, MOSS])
     const first = await opened(fake, roster, recording().send)
-    const id = AskId.spelled("ask-0113")
+    const id = CallId.spelled("ask-0113")
     const words = { question: "What else?", options: [], several: false, ownWords: "shown" }
     const ask = {
       id,

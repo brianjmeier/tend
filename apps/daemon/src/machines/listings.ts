@@ -1,4 +1,4 @@
-import { beforeQuiet, beforeStalls, NO_NOTE_FACTS, noteFacts, isRecord, gardenSnooze, type GardenBackyard, type GardenSnooze, type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, gardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { beforeQuiet, beforeStalls, NO_NOTE_FACTS, noteFacts, isRecord, gardenSnooze, type GardenBackyard, type GardenSnooze, type GardenDescription, type ViewAsked, viewAsked, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, gardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredCall, type ArchivedLine, type Call, type Decoder, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { HAND_FLOOR_MS } from "../../../../packages/pipe/src/index"
 import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
@@ -29,8 +29,8 @@ export type FarListing = {
   readonly live: readonly FarTendy[]
   readonly archived: readonly FarArchived[]
   readonly settings: readonly GardenValues[]
-  readonly asks: readonly Ask[]
-  readonly answered: readonly AnsweredAsk[]
+  readonly asks: readonly Call[]
+  readonly answered: readonly AnsweredCall[]
   readonly drawn: readonly Drawn[]
   readonly pages: readonly DrawnPage[]
   readonly threads: readonly Thread[]
@@ -56,8 +56,8 @@ export type Listed = {
   ended(tendy: TendyId): FarEnded | null
   endedNamed(ref: string): boolean
   settings(garden: TendyId): readonly GardenValue[] | null
-  asks(): readonly Ask[]
-  answered(): readonly AnsweredAsk[]
+  asks(): readonly Call[]
+  answered(): readonly AnsweredCall[]
   drawn(): readonly Drawn[]
   pages(): readonly DrawnPage[]
   threads(): readonly Thread[]

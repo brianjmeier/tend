@@ -31,7 +31,7 @@ import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import type { FramedBody } from "../../../../apps/app/src/descriptions/region-kinds/page-frame"
 import { CanvasShown, RENDERS } from "../../../../apps/app/src/descriptions/region-kinds/regions"
 import { PressesIn } from "../../../../apps/app/src/descriptions/presses"
-import { AskId, PageId, ProgramName as Program, RegionId, RoleId, TendyId, type LiveLine, type Subject, type ProgramWidget, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { CallId, PageId, ProgramName as Program, RegionId, RoleId, TendyId, type LiveLine, type Subject, type ProgramWidget, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/seq-ids"
 import { split, steppedFrom, type Leaf } from "../../../../apps/app/src/shell/layout"
@@ -272,7 +272,7 @@ const WIDGETED: readonly ProgramWidget[] = Array.from({ length: 3 }, (_, n) => (
 const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
   const given = fixture()
   const tendy = given.tendies[0]!
-  const data = above === "nothing" ? given : { ...given, asks: [0, 1, 2].map((n) => ({ ...given.asks[0]!, id: AskId.spelled(`ask-seal-${n}`), from: tendy.id })) }
+  const data = above === "nothing" ? given : { ...given, asks: [0, 1, 2].map((n) => ({ ...given.asks[0]!, id: CallId.spelled(`ask-seal-${n}`), from: tendy.id })) }
   const crowded = above === "three asks, review notes and widgets"
   const stand: LiveLine = { kind: "stand", epoch: "e-seal", n: TALKED.length, page: { rows: TALKED.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
   const hosting: TendyHosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], steps: [], worktree: false, facts: [], limit: null, runsOn: { program: Program.spelled(LONGEST_ROUTE.program), credential: null, model: LONGEST_ROUTE.model, modelShown: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: true }, commands: [], widgets: crowded ? WIDGETED : [], continues: false }

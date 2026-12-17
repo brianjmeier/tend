@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { YES_OR_NO } from "../../../packages/programs/src/fake"
 import { NONE } from "../../../packages/programs/src/index"
-import type { Ask } from "../../../packages/protocol/src/index"
+import type { Call } from "../../../packages/protocol/src/index"
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
 import { BEAT_MS } from "./loader/index"
 import { fakeSecretStore } from "./settings/fake"
@@ -30,11 +30,11 @@ const personal = async () => {
 }
 
 const notices = async (daemon: Daemon) => (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter((one) => one.askedBy === "reminder")
-const changed = (daemon: Restarting, ready: (asks: readonly Ask[]) => boolean) => until(async () => {
+const changed = (daemon: Restarting, ready: (asks: readonly Call[]) => boolean) => until(async () => {
   daemon.clock.advance(BEAT_MS)
   return notices(daemon)
 }, ready)
-const choose = (daemon: Restarting, ask: Ask) => rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Ask Home"], words: "" }] })
+const choose = (daemon: Restarting, ask: Call) => rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Ask Home"], words: "" }] })
 
 test("a personal toolkit refusal offers one nonblocking request, sends only on Ask Home and stays answered across restart", async () => {
   const kit = await personal()

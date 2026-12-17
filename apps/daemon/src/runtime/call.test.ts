@@ -1,7 +1,7 @@
 import { actsFor } from "../../../../packages/tend/src/ports"
 import { describe, expect, test } from "bun:test"
 
-import { AskId, BuildId, GARDENER, NOT_DESCRIBED, NO_NOTE_FACTS, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type At, type GateAnswer, type Raising, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
+import { CallId, BuildId, GARDENER, NOT_DESCRIBED, NO_NOTE_FACTS, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Call, type At, type GateAnswer, type Raising, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
@@ -178,8 +178,8 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
       },
       mail: { says: "Mails a Tendy.", input: { to: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(TendyId.spelled(input.to), input.body) },
       ask: { says: "Asks the person.", input: {}, onlyReads: false, call: async (tend) => tend.ask(askBy(tend)) },
-      withdraw: { says: "Withdraws an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.withdraw(AskId.spelled(input.ask), "found it") },
-      close: { says: "Closes an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.close(AskId.spelled(input.ask), "answered in the thread", "hourly") },
+      withdraw: { says: "Withdraws an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.withdraw(CallId.spelled(input.ask), "found it") },
+      close: { says: "Closes an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.close(CallId.spelled(input.ask), "answered in the thread", "hourly") },
       page: { says: "Pages into a region.", input: { region: "string", page: "string" }, onlyReads: false, call: async (tend, input) => tend.page(input.region, input.page, { kind: "markdown", markdown: "# Plan" }) },
       draw: { says: "Draws into a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(input.region, { kind: "prose", markdown: "drawn" }, "own") },
       propose: { says: "Proposes removing a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }) },
@@ -290,8 +290,8 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
 
 type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
 
-const askBy = (tend: Tend): Ask & Raising => ({
-  id: AskId.spelled("ask-named"),
+const askBy = (tend: Tend): Call & Raising => ({
+  id: CallId.spelled("ask-named"),
   from: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : TendyId.spelled("t-nobody"),
   askedBy: "tendy",
   key: "the-shelf",

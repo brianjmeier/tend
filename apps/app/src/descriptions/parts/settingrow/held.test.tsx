@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
-import { AskId, SettingId, TendyId, type Ask, type Json, type ListedSetting, type ProposedRow } from "../../../../../../packages/protocol/src/index"
+import { CallId, SettingId, TendyId, type Call, type Json, type ListedSetting, type ProposedRow } from "../../../../../../packages/protocol/src/index"
 import { fallbacksFixture, fixture, settingsFixture } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { RESTING_APPEARANCE } from "../../../../test-support/appearance"
@@ -30,8 +30,8 @@ const QUESTION = "Change 2 settings in Moss"
 
 const MODELS_LINE = "Builder's models: Lamp large → Lamp small"
 
-const proposalsOf = (from: TendyId, rows: readonly ProposedRow[]): Ask => ({
-  id: AskId.spelled("ask-proposals"),
+const proposalsOf = (from: TendyId, rows: readonly ProposedRow[]): Call => ({
+  id: CallId.spelled("ask-proposals"),
   from,
   askedBy: "proposal",
   key: "proposals",
@@ -61,7 +61,7 @@ const proposalsOf = (from: TendyId, rows: readonly ProposedRow[]): Ask => ({
 
 const proposals = proposalsOf(MOSS, [{ kind: "setting", id: SOUND, value: true, now: "Off" }])
 
-const withAsk = (ask: Ask): Data => {
+const withAsk = (ask: Call): Data => {
   const data = fixture()
   return { ...data, asks: [ask, ...data.asks.filter((one) => one.from !== ask.from)] }
 }
@@ -91,7 +91,7 @@ const mossDaemon = () => daemon(settingsFixture("home"), settingsFixture(MOSS))
 
 type Client = ReturnType<typeof daemon>
 
-const onBoard = (client: Client, ask: Ask) => drawnOnBoard('root = Stack("stack", [Asks("own")])', withAsk(ask), ask.from, client.call, boardOf(client.call, ask.from, RESTING_APPEARANCE, null))
+const onBoard = (client: Client, ask: Call) => drawnOnBoard('root = Stack("stack", [Asks("own")])', withAsk(ask), ask.from, client.call, boardOf(client.call, ask.from, RESTING_APPEARANCE, null))
 
 type View = ReturnType<typeof onBoard>["view"]
 

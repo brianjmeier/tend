@@ -1,7 +1,7 @@
-import type { Ask, AskId, TendyId } from "../../protocol/src/index"
+import type { Call, CallId, TendyId } from "../../protocol/src/index"
 import type { Caller } from "./ports"
 
-export type OpenAsk = { readonly key: string; readonly ask: AskId }
+export type OpenAsk = { readonly key: string; readonly ask: CallId }
 
 export type OpenAsksRead = { readonly kind: "asks"; readonly asks: readonly OpenAsk[] } | { readonly kind: "refused"; readonly why: string }
 
@@ -13,9 +13,9 @@ const readerOf = (caller: Caller): TendyId | null => {
   return null
 }
 
-const isOpenOf = (tendy: TendyId) => (ask: Ask): ask is Ask & { readonly key: string } => ask.from === tendy && ask.askedBy === "tendy" && ask.key !== null
+const isOpenOf = (tendy: TendyId) => (ask: Call): ask is Call & { readonly key: string } => ask.from === tendy && ask.askedBy === "tendy" && ask.key !== null
 
-export const openAsksOf = (caller: Caller, open: readonly Ask[]): OpenAsksRead => {
+export const openAsksOf = (caller: Caller, open: readonly Call[]): OpenAsksRead => {
   const tendy = readerOf(caller)
   if (tendy === null) return { kind: "refused", why: OPEN_ASKS_OF_ITS_TENDY }
   return { kind: "asks", asks: open.filter(isOpenOf(tendy)).map((ask) => ({ key: ask.key, ask: ask.id })) }
@@ -23,8 +23,8 @@ export const openAsksOf = (caller: Caller, open: readonly Ask[]): OpenAsksRead =
 
 export const ASKS_OPEN_READ_BY_A_TOOLKIT = "the open questions a toolkit's trouble raised are read by that toolkit's own code: a Tendy reads its own with openAsks"
 
-export type TroubleOpen = { readonly key: string; readonly ask: AskId; readonly from: TendyId }
+export type TroubleOpen = { readonly key: string; readonly ask: CallId; readonly from: TendyId }
 
 export type TroublesOpenRead = { readonly kind: "asks"; readonly asks: readonly TroubleOpen[] } | { readonly kind: "refused"; readonly why: string }
 
-export const troublesOpen = (open: readonly Ask[]): TroublesOpenRead => ({ kind: "asks", asks: open.filter((ask): ask is Ask & { readonly key: string } => ask.key !== null).map((ask) => ({ key: ask.key, ask: ask.id, from: ask.from })) })
+export const troublesOpen = (open: readonly Call[]): TroublesOpenRead => ({ kind: "asks", asks: open.filter((ask): ask is Call & { readonly key: string } => ask.key !== null).map((ask) => ({ key: ask.key, ask: ask.id, from: ask.from })) })

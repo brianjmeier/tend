@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, RoleId, TendyId, ToolkitId, type Ask } from "../../protocol/src/index"
+import { CallId, RoleId, TendyId, ToolkitId, type Call } from "../../protocol/src/index"
 import { OPEN_ASKS_OF_ITS_TENDY, openAsksOf, type OpenAsksRead } from "./open-asks"
 import { personCaller, toolkitCaller, type Caller } from "./ports"
 
 const FERN = TendyId.spelled("t-fern")
 const MOSS = TendyId.spelled("t-moss")
 
-const askOf = (id: string, from: TendyId, key: string | null, askedBy: Ask["askedBy"]): Ask => ({
-  id: AskId.spelled(id),
+const askOf = (id: string, from: TendyId, key: string | null, askedBy: Call["askedBy"]): Call => ({
+  id: CallId.spelled(id),
   from,
   askedBy,
   key,
@@ -25,9 +25,9 @@ const askOf = (id: string, from: TendyId, key: string | null, askedBy: Ask["aske
   field: { kind: "choice" },
 })
 
-const OPEN: readonly Ask[] = [askOf("ask-1", FERN, "shed", "tendy"), askOf("ask-2", MOSS, "moss", "tendy"), askOf("ask-3", FERN, null, "program"), askOf("ask-4", FERN, "safe", "safety"), askOf("ask-5", FERN, "lamp", "tendy")]
+const OPEN: readonly Call[] = [askOf("ask-1", FERN, "shed", "tendy"), askOf("ask-2", MOSS, "moss", "tendy"), askOf("ask-3", FERN, null, "program"), askOf("ask-4", FERN, "safe", "safety"), askOf("ask-5", FERN, "lamp", "tendy")]
 
-const FERNS: OpenAsksRead = { kind: "asks", asks: [{ key: "shed", ask: AskId.spelled("ask-1") }, { key: "lamp", ask: AskId.spelled("ask-5") }] }
+const FERNS: OpenAsksRead = { kind: "asks", asks: [{ key: "shed", ask: CallId.spelled("ask-1") }, { key: "lamp", ask: CallId.spelled("ask-5") }] }
 
 const fern: Caller = { kind: "tendy", who: { kind: "tendy", tendy: FERN }, role: RoleId.spelled("keeper"), garden: FERN }
 

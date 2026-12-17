@@ -4,7 +4,7 @@ import { existsSync, rmSync } from "node:fs"
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { type Ask, shownRegions, BuildId, isRecord, placeWordsOf, type MoveChoice, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type MoveWaiting, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting, type Skill } from "../../../../packages/protocol/src/index"
+import { type Call, shownRegions, BuildId, isRecord, placeWordsOf, type MoveChoice, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type MoveWaiting, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting, type Skill } from "../../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { decoded } from "../../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
@@ -1550,7 +1550,7 @@ export const shedChosen = async (daemon: Daemon, garden: TendyId): Promise<reado
   listedOf(await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: garden }) as unknown as Json).filter(([id]) => SHED_IDS.includes(id))
 export type CardPress = { readonly label: string }
 export type Card = { readonly words: readonly string[]; readonly presses: readonly CardPress[] }
-export const proposalsOf = async (daemon: Daemon, tendy: TendyId): Promise<Ask | null> => (await firstData(daemon)).data.asks.find((one) => one.from === tendy && one.askedBy === "proposal") ?? null
+export const proposalsOf = async (daemon: Daemon, tendy: TendyId): Promise<Call | null> => (await firstData(daemon)).data.asks.find((one) => one.from === tendy && one.askedBy === "proposal") ?? null
 export const settingsCard = async (daemon: Daemon, tendy: TendyId): Promise<Card> => {
   const question = (await proposalsOf(daemon, tendy))?.questions.find((one) => one.question.startsWith("Change "))
   if (question === undefined) return { words: [], presses: [] }

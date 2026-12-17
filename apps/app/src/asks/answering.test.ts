@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, renderHook } from "@testing-library/react"
 
-import { AskId } from "../../../../packages/protocol/src/index"
+import { CallId } from "../../../../packages/protocol/src/index"
 import { askViewOf } from "../../../../packages/view/src/asks"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act, AskView } from "../../../../packages/view/src/index"
@@ -11,7 +11,7 @@ import { useAnswering } from "./answering"
 
 afterEach(cleanup)
 
-const CAP = AskId.spelled("ask-cap")
+const CAP = CallId.spelled("ask-cap")
 
 const capView = (): AskView => {
   const data = fixture()

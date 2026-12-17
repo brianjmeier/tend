@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { AskId, RegionId, TendyId, type Ask, type AskField, type AskReply, type Question } from "../../../../../../packages/protocol/src/index"
+import { CallId, RegionId, TendyId, type Call, type AskField, type CallReply, type Question } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
@@ -19,8 +19,8 @@ const CHOICES = [
   { label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false, whole: null },
 ]
 
-const asked = (id: string, words: string, change: Partial<Question>, field: AskField, askedBy: Ask["askedBy"]): Ask => ({
-  id: AskId.spelled(id),
+const asked = (id: string, words: string, change: Partial<Question>, field: AskField, askedBy: Call["askedBy"]): Call => ({
+  id: CallId.spelled(id),
   from: WREN,
   askedBy,
   key: null,
@@ -39,7 +39,7 @@ const asked = (id: string, words: string, change: Partial<Question>, field: AskF
 
 const CHOICE: AskField = { kind: "choice" }
 
-const EVERY_KIND: readonly Ask[] = [
+const EVERY_KIND: readonly Call[] = [
   asked("ask-one", "One cap?", {}, CHOICE, "tendy"),
   asked("ask-several", "Which caps?", { several: true }, CHOICE, "tendy"),
   asked("ask-own", "Which cap, in your words?", { ownWords: "shown" }, CHOICE, "tendy"),
@@ -48,12 +48,12 @@ const EVERY_KIND: readonly Ask[] = [
   asked("ask-program", "Let the tool run?", {}, CHOICE, "program"),
 ]
 
-const withAsks = (asks: readonly Ask[]): Data => {
+const withAsks = (asks: readonly Call[]): Data => {
   const data = fixture()
   return { ...data, asks: [...asks, ...data.asks.filter((ask) => ask.from !== WREN)] }
 }
 
-const answering = (id: string, replies: readonly AskReply[]): Act => ({ kind: "answer", ask: AskId.spelled(id), version: 1, replies })
+const answering = (id: string, replies: readonly CallReply[]): Act => ({ kind: "answer", ask: CallId.spelled(id), version: 1, replies })
 
 test("a worker's template draws each of its own questions as a kit Decision, and every kind of answer reaches the asks call", () => {
   const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks(EVERY_KIND), WREN)
@@ -86,7 +86,7 @@ test("a worker's template draws each of its own questions as a kit Decision, and
     answering("ask-own", [{ kind: "words", words: "Per plan, doubled" }]),
     answering("ask-free", [{ kind: "words", words: "Ten" }]),
     answering("ask-secret", [{ kind: "words", words: "sk-1" }]),
-    { kind: "dismiss", ask: AskId.spelled("ask-program") },
+    { kind: "dismiss", ask: CallId.spelled("ask-program") },
   ])
 })
 
@@ -100,7 +100,7 @@ test("a question waiting as a line offers Clear beside Open, and the open card, 
   const confirm = within(view.getByRole("alertdialog", { name: "Clear these 2 Safety asks?" }))
   expect(confirm.getByText(/without an answer/)).toBeTruthy()
   fireEvent.click(confirm.getByRole("button", { name: "Clear the 2 Safety asks" }))
-  await waitFor(() => expect(seen.acts).toEqual([{ kind: "dismiss", ask: AskId.spelled("ask-several") }, { kind: "dismiss", ask: AskId.spelled("ask-one") }, { kind: "dismiss", ask: AskId.spelled("ask-several") }]))
+  await waitFor(() => expect(seen.acts).toEqual([{ kind: "dismiss", ask: CallId.spelled("ask-several") }, { kind: "dismiss", ask: CallId.spelled("ask-one") }, { kind: "dismiss", ask: CallId.spelled("ask-several") }]))
 })
 
 test("on a phone a question waiting as a line keeps room for its words, so its presses wrap under it", () => {
@@ -167,7 +167,7 @@ test("a card a toolkit drew in the region named for it stands with the asks on a
 })
 
 test("a Tendy's ask for two secrets is titled by the garden that needs them, takes each hidden as it is typed beside its name, says the Tendy never hears the words, and sends them only in the one answer Keep gives", () => {
-  const secrets: Ask = {
+  const secrets: Call = {
     ...asked("ask-secrets", "Linear API key", { options: [], ownWords: "masked" }, { kind: "secret", signIn: null }, "tendy"),
     context: "Shed needs 2 secrets",
     questions: [

@@ -3,9 +3,9 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { AskId, PageId, RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { CallId, PageId, RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
-import type { Ask, Question } from "../../../../../../packages/protocol/src/index"
+import type { Call, Question } from "../../../../../../packages/protocol/src/index"
 import type { Data } from "../../../../../../packages/view/src/index"
 import type { Act } from "../../acts"
 import { Surface } from "../../description"
@@ -20,14 +20,14 @@ import { CanvasSeatContext } from "../../selection"
 
 afterEach(cleanup)
 
-const CAP = AskId.spelled("ask-cap")
+const CAP = CallId.spelled("ask-cap")
 const answer = (label: string): Act => ({ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: [label], words: "" }] })
 const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, WREN)
 const DECIDES = 'root = Stack("stack", [Decision("ask-cap", [])])'
 
-const asking = (change: (ask: Ask) => Ask, data: Data = fixture()): Data => ({ ...data, asks: data.asks.map((one) => (one.id === CAP ? change(one) : one)) })
-const capQuestion = (ask: Ask): Question => ask.questions[0]!
-const reshaped = (change: Partial<Question>) => (ask: Ask): Ask => ({ ...ask, questions: [{ ...capQuestion(ask), ...change }] })
+const asking = (change: (ask: Call) => Call, data: Data = fixture()): Data => ({ ...data, asks: data.asks.map((one) => (one.id === CAP ? change(one) : one)) })
+const capQuestion = (ask: Call): Question => ask.questions[0]!
+const reshaped = (change: Partial<Question>) => (ask: Call): Call => ({ ...ask, questions: [{ ...capQuestion(ask), ...change }] })
 const withOwnWords = reshaped({ ownWords: "shown" })
 const typed = (field: HTMLElement, words: string) => fireEvent.change(field, { target: { value: words } })
 
@@ -115,7 +115,7 @@ test("arrows reach Skip and My own answer after a question's options, and wrap b
 })
 
 test("with several questions, the letter keys pick in the question that holds the focus", () => {
-  const two = (ask: Ask): Ask => ({ ...ask, questions: [{ ...capQuestion(ask), several: true }, { ...capQuestion(ask), question: "And for the free tier?", several: true }] })
+  const two = (ask: Call): Call => ({ ...ask, questions: [{ ...capQuestion(ask), several: true }, { ...capQuestion(ask), question: "And for the free tier?", several: true }] })
   const { view } = drawnLive(DECIDES, asking(two))
   const second = view.getByRole("group", { name: "And for the free tier?" })
   const [, plan] = within(second).getAllByRole("checkbox")
@@ -298,7 +298,7 @@ test("free text is written and sent, with no option to pick", () => {
 })
 
 test("a secret is typed into a masked field beside its name, and where to sign in is shown in full", () => {
-  const secret = (ask: Ask): Ask => ({ ...reshaped({ options: [], ownWords: "masked" })(ask), field: { kind: "secret", signIn: "https://accounts.example.test/keys/new?scope=rate-limiter" } })
+  const secret = (ask: Call): Call => ({ ...reshaped({ options: [], ownWords: "masked" })(ask), field: { kind: "secret", signIn: "https://accounts.example.test/keys/new?scope=rate-limiter" } })
   const { view, seen } = drawnLive(DECIDES, asking(secret))
   const field = view.getByLabelText("Cap per endpoint, or per plan?")
   expect(field.getAttribute("type")).toBe("password")
@@ -309,7 +309,7 @@ test("a secret is typed into a masked field beside its name, and where to sign i
 })
 
 test("a sign-in ask shows its address in full and offers nothing to send, since signing in there answers it", () => {
-  const signIn = (ask: Ask): Ask => ({ ...reshaped({ options: [], ownWords: "none" })(ask), field: { kind: "signIn", url: "https://login.example.test/device?code=WREN-42" } })
+  const signIn = (ask: Call): Call => ({ ...reshaped({ options: [], ownWords: "none" })(ask), field: { kind: "signIn", url: "https://login.example.test/device?code=WREN-42" } })
   const { view } = drawnLive(DECIDES, asking(signIn))
   expect([view.getByText("https://login.example.test/device?code=WREN-42") !== null, view.queryByRole("radio"), view.queryByRole("textbox"), view.queryByRole("button", { name: /Answer|Write/ })]).toEqual([true, null, null, null])
 })
@@ -361,7 +361,7 @@ const named = (text: string | null): number => (text ?? "").split("Linden").leng
 const reviewerNamed = (text: string | null): number => (text ?? "").split("Safety reviewer for Moss").length - 1
 
 test("a program's ask and a helper's own ask are headed by the first question and name the Tendy that asks once, open and answered", async () => {
-  const unleaned = (ask: Ask): Ask => ({ ...ask, questions: ask.questions.map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) })) })
+  const unleaned = (ask: Call): Call => ({ ...ask, questions: ask.questions.map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) })) })
   const seen = []
   for (const askedBy of ["program", "tendy"] as const) {
     const { view } = drawnLiveAt(DECIDES, asking((ask) => ({ ...unleaned(ask), askedBy, context: askedBy === "program" ? "Quill asks" : ask.context }), wrenHelpsMoss(fixture())), MOSS_GARDEN)

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { PHONE_CALLS } from "../../protocol/src/phone"
-import { AskId, RegionId, TendyId, type Subject, type View } from "../../protocol/src/index"
+import { CallId, RegionId, TendyId, type Subject, type View } from "../../protocol/src/index"
 import { FIXTURE_NOW, fixture } from "./fake"
 import { fillBoard } from "./fill"
 import { boardOf, type Act, type Board, type Drawing } from "./index"
@@ -99,7 +99,7 @@ test("an act is let through only when what it needs is offered; opening, answeri
   const tendy = TendyId.spelled("t-moss")
   const acts: readonly Act[] = [
     { kind: "open", subject: { kind: "tendy", tendy } },
-    { kind: "answer", ask: AskId.spelled("a-1"), version: 1, replies: [] },
+    { kind: "answer", ask: CallId.spelled("a-1"), version: 1, replies: [] },
     { kind: "jump", tendy },
     { kind: "spawn", parent: tendy },
     { kind: "rename", tendy, spot: "head" },

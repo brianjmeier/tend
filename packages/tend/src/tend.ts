@@ -13,8 +13,8 @@ import {
   RoleId,
   SettingId,
   type Answer,
-  type Ask,
-  type AskId,
+  type Call,
+  type CallId,
   type Raising,
   type Revision,
   type BuildId,
@@ -207,8 +207,8 @@ export type Tend = {
   gardenTrouble(trouble: Trouble): Promise<Answer>
   offer(choices: readonly Offered[]): Promise<Answer>
   offered(): readonly Offered[]
-  withdraw(ask: AskId, why: string): Promise<Answer>
-  close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
+  withdraw(ask: CallId, why: string): Promise<Answer>
+  close(ask: CallId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(to: TendyId, body: string): Promise<Answer>
   assign(to: TendyId, words: string, about?: Assignment): Promise<Answer>
   settled(to: TendyId, key: string): Promise<Answer>
@@ -285,8 +285,8 @@ export type Host = {
   trouble(tend: Tend, toolkit: ToolkitId, by: TendyId, trouble: Trouble, named: TroubleIn): Promise<Answer>
   offer(tend: Tend, toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]): Promise<Answer>
   offered(tend: Tend, toolkit: ToolkitId, by: TendyId): readonly Offered[]
-  withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
-  close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
+  withdraw(tend: Tend, ask: CallId, why: string): Promise<Answer>
+  close(tend: Tend, ask: CallId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(tend: Tend, toolkit: ToolkitId | null, to: TendyId, body: string): Promise<Answer>
   assign(tend: Tend, toolkit: ToolkitId, to: TendyId, words: string, about: Assignment | null): Promise<Answer>
   settled(tend: Tend, toolkit: ToolkitId, to: TendyId, key: string): Promise<Answer>
@@ -335,8 +335,8 @@ export type Host = {
   declares(call: CallName): boolean
   calls(tend: Tend, tendy: TendyId): CallsRead
   troubles(tend: Tend): readonly ReportedGroup[]
-  openAsks(tend: Tend): readonly Ask[]
-  troubleOpen(tend: Tend, toolkit: ToolkitId): readonly Ask[]
+  openAsks(tend: Tend): readonly Call[]
+  troubleOpen(tend: Tend, toolkit: ToolkitId): readonly Call[]
 }
 
 export type Opening = {

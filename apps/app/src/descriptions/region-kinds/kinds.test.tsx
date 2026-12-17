@@ -4,7 +4,7 @@ import { setScreenWidth } from "../../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { AskId, bindsSource, ComponentId, RegionId, RoleId, TendyId, type Download, type Region, type Template } from "../../../../../packages/protocol/src/index"
+import { CallId, bindsSource, ComponentId, RegionId, RoleId, TendyId, type Download, type Region, type Template } from "../../../../../packages/protocol/src/index"
 import type { Act, AskView, Board, SourceView, TendyRowView } from "../../../../../packages/view/src/index"
 import type { Act as Acted, Presses } from "../acts"
 import {
@@ -84,14 +84,14 @@ const ASK: AskView = {
   holdsUp: "the rate limiter",
   changed: null,
   overdue: null,
-  ask: AskId.spelled("ask-cap"),
+  ask: CallId.spelled("ask-cap"),
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
   questions: [],
   sendsOnPick: false,
   raisedBy: "itself",
-  clear: { act: { kind: "dismiss", ask: AskId.spelled("ask-cap") }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
+  clear: { act: { kind: "dismiss", ask: CallId.spelled("ask-cap") }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
   clearAll: null,
   open: opened(TIDAL_WREN),
   argument: null,

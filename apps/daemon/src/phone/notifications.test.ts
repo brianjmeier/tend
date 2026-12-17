@@ -1,18 +1,18 @@
 import { expect, test } from "bun:test"
 
-import { AskId, TendyId } from "../../../../packages/protocol/src/index"
+import { CallId, TendyId } from "../../../../packages/protocol/src/index"
 import { ACTIVE_FOR_MS, openTicket } from "../../../../packages/protocol/src/notifications"
 import { fixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { base64UrlOf } from "../../../../packages/protocol/src/keys"
 import { devices } from "./devices"
-import type { Ask } from "../../../../packages/protocol/src/index"
+import type { Call } from "../../../../packages/protocol/src/index"
 import { activity, notifications } from "./notifications"
 import type { Providers } from "./providers"
 
-const moss = { id: AskId.spelled("ask-one"), from: TendyId.spelled("t-moss"), changes: [], overdue: false }
-const wren = { ...moss, id: AskId.spelled("ask-two"), from: TendyId.spelled("t-wren") }
+const moss = { id: CallId.spelled("ask-one"), from: TendyId.spelled("t-moss"), changes: [], overdue: false }
+const wren = { ...moss, id: CallId.spelled("ask-two"), from: TendyId.spelled("t-wren") }
 const key = "A".repeat(43)
 
 const scene = async () => {
@@ -32,7 +32,7 @@ const scene = async () => {
   const tasks: Array<(signal: AbortSignal) => Promise<void>> = []
   const shown = (data: Data) => dispatch(() => data, (job) => tasks.push(job))
   const data = fixture()
-  const changed = (asks: Pick<Ask, "id" | "from" | "changes" | "overdue">[]) => shown({ ...data, asks: asks.map((ask) => ({ ...data.asks[0]!, ...ask })) })
+  const changed = (asks: Pick<Call, "id" | "from" | "changes" | "overdue">[]) => shown({ ...data, asks: asks.map((ask) => ({ ...data.asks[0]!, ...ask })) })
   const start = () => Promise.all(tasks.splice(0).map((job) => job(new AbortController().signal)))
   const drain = async () => {
     const work = start()

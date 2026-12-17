@@ -1,4 +1,4 @@
-import { PLUGINS_LOCK, SayId, pluginsLockOf, type Answer, type Ask, type LockLine, type Saying, type TendyId } from "../../../../packages/protocol/src/index"
+import { PLUGINS_LOCK, SayId, pluginsLockOf, type Answer, type Call, type LockLine, type Saying, type TendyId } from "../../../../packages/protocol/src/index"
 import { toolkitHelp } from "../../../../packages/protocol/src/toolkit-help"
 import { refusal } from "../../../../packages/tend/src/answers"
 import { noticeRaising } from "../../../../packages/tend/src/trouble"
@@ -10,7 +10,7 @@ import { KEPT, type Code, type LoadReport } from "./index"
 const PREFIX = "personal-code-"
 const ACTIVE = parsePartKey("code/refusals") as PartKey
 const ASK = "Ask Home"
-const isPersonal = (ask: Ask): boolean => ask.askedBy === "reminder" && ask.key?.startsWith(PREFIX) === true
+const isPersonal = (ask: Call): boolean => ask.askedBy === "reminder" && ask.key?.startsWith(PREFIX) === true
 
 type Options = {
   readonly world: Pick<World, "clock" | "files" | "crypto">

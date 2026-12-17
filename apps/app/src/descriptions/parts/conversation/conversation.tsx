@@ -6,7 +6,7 @@ import { placedIn } from "../../../../../../packages/kit/src/index"
 import { COMMENTS_ON_OLDER_BOARDS } from "../../../shipped/garden"
 import { Comments } from "../../../../../../packages/kit/src/parts/comments/comments"
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
-import { samePlaced, type BoardPoint, type AskId, type TendyId } from "../../../../../../packages/protocol/src/index"
+import { samePlaced, type BoardPoint, type CallId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import type { Board } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
@@ -589,7 +589,7 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
     moveTo(broughtIn(box, from, open))
     focusOn(element, region)
   }
-  const goToAsk = (ask: AskId, from: Camera): void => {
+  const goToAsk = (ask: CallId, from: Camera): void => {
     const found = measured.asks.find((one) => one.region === ask)
     const element = world.current === null ? null : world.current.querySelector<HTMLElement>(`[data-ask="${ask}"]`) ?? world.current.querySelector<HTMLElement>("[data-asks]")
     const card = element === null ? null : element.closest<HTMLElement>("[data-card]")

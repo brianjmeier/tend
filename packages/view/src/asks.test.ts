@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, PageId, RegionId, RoleId, SettingId, TendyId, type Ask, type ProposedRow, type Question, type WaitingCall } from "../../protocol/src/index"
+import { CallId, PageId, RegionId, RoleId, SettingId, TendyId, type Call, type ProposedRow, type Question, type WaitingCall } from "../../protocol/src/index"
 import { answeredBy, askLineOf, askWhoOf, boxAnswerOf, chose, editsKept, heldTo, NOTHING_CHOSEN, replyWords, repliesOf, tendyAsks, tookAside, wroteAside, wroteUnder } from "./asks"
 import type { AskQuestionView } from "./index"
 import { FIXTURE_NOW, fixture } from "./fake"
@@ -14,8 +14,8 @@ const option = (label: string, lean: boolean) => ({ label, consequence: "", lean
 
 const question = (words: string, options: readonly string[], several: boolean, ownWords: Question["ownWords"]): Question => ({ question: words, options: options.map((label, at) => option(label, at === 0)), several, ownWords, settings: null })
 
-const programAsk = (id: string, title: string, questions: readonly Question[]): Ask => ({
-  id: AskId.spelled(id),
+const programAsk = (id: string, title: string, questions: readonly Question[]): Call => ({
+  id: CallId.spelled(id),
   from: WREN,
   askedBy: "program",
   key: null,
@@ -38,7 +38,7 @@ const WORDS = programAsk("ask-words", "Pi asks", [question("Name the branch", []
 
 const NOTHING = programAsk("ask-nothing", 'OpenCode raised "session/elicitation", which Tend cannot show. Dismiss it here; OpenCode hears that you declined.', [])
 
-const holding = (asks: readonly Ask[]): Data => ({ ...data, asks: [...data.asks.filter((ask) => ask.from !== WREN), ...asks] })
+const holding = (asks: readonly Call[]): Data => ({ ...data, asks: [...data.asks.filter((ask) => ask.from !== WREN), ...asks] })
 
 const viewsOf = (shown: Data, tendy: TendyId) => tendyAsks(shown, tendy, FIXTURE_NOW)
 
@@ -47,7 +47,7 @@ describe("a program's question, seen as an ask", () => {
     const [view] = viewsOf(holding([GROUP]), WREN)
     expect(view).toEqual({
       key: "ask-group",
-      ask: AskId.spelled("ask-group"),
+      ask: CallId.spelled("ask-group"),
       who: expect.objectContaining({ id: WREN, name: "Linden" }),
       at: "2m",
       version: 1,
@@ -75,7 +75,7 @@ describe("a program's question, seen as an ask", () => {
       ],
       sendsOnPick: false,
       raisedBy: "itself",
-      clear: { act: { kind: "dismiss", ask: AskId.spelled("ask-group") }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
+      clear: { act: { kind: "dismiss", ask: CallId.spelled("ask-group") }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
       clearAll: null,
       open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
       argument: null,
@@ -99,8 +99,8 @@ describe("clearing a question without answering it", () => {
   const OWN = data.asks.find((ask) => ask.id === "ask-cap")!
 
   test("every ask offers Clear, and only asks Tend raised in a Tendy's name are cleared together, by their kind, on the oldest of each kind once there are two; a Tendy's own questions never are", () => {
-    const dismissal = (ask: Ask) => ({ kind: "dismiss", ask: ask.id })
-    const raised = (id: string, askedBy: Ask["askedBy"]): Ask => ({ ...OWN, id: AskId.spelled(id), key: id, askedBy })
+    const dismissal = (ask: Call) => ({ kind: "dismiss", ask: ask.id })
+    const raised = (id: string, askedBy: Call["askedBy"]): Call => ({ ...OWN, id: CallId.spelled(id), key: id, askedBy })
     const [jam, fig, owed, late] = [raised("ask-jam", "safety"), raised("ask-fig", "safety"), raised("ask-owed", "reminder"), raised("ask-late", "reminder")]
     const several = viewsOf(holding([OWN, jam!, GROUP, fig!, owed!, late!]), WREN)
     expect<unknown>(several.map((one) => [one.clear.act, one.clearAll])).toEqual([
@@ -124,7 +124,7 @@ describe("clearing a question without answering it", () => {
   })
 
   test("a single Clear states its whole message; on a Tendy's own or its program's question it asks first, and on an ask Tend raised it clears at once", () => {
-    const raised = (id: string, askedBy: Ask["askedBy"]): Ask => ({ ...OWN, id: AskId.spelled(id), key: id, askedBy })
+    const raised = (id: string, askedBy: Call["askedBy"]): Call => ({ ...OWN, id: CallId.spelled(id), key: id, askedBy })
     const views = viewsOf(holding([OWN, raised("ask-jam", "safety"), raised("ask-owed", "reminder"), GROUP]), WREN)
     const OWN_CLEAR = { says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } }
     expect(views.map((one) => [one.raisedBy, one.clear.says, one.clear.asks])).toEqual([
@@ -137,7 +137,7 @@ describe("clearing a question without answering it", () => {
 
   test("one the person cleared is listed with the answered ones, saying how it closed, and one he answered says what he answered", () => {
     const at = new Date(FIXTURE_NOW - 120_000).toISOString()
-    const closing = (closed: "answered" | "cleared" | "wrote" | "ran", ask: Ask) => ({ ask, at, replies: closed === "answered" ? [{ kind: "picked" as const, labels: ["Per plan"], words: "" }] : [], closed })
+    const closing = (closed: "answered" | "cleared" | "wrote" | "ran", ask: Call) => ({ ask, at, replies: closed === "answered" ? [{ kind: "picked" as const, labels: ["Per plan"], words: "" }] : [], closed })
     const shown: Data = { ...data, answered: [closing("answered", OWN), closing("cleared", GROUP), closing("wrote", WORDS), closing("ran", NOTHING)] }
     expect(answeredBy(shown, [WREN], FIXTURE_NOW)).toMatchObject([
       { said: "You answered: Per plan", at: "answered 2m ago" },

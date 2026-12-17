@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { AskId, TendyId, type Ask } from "../../../../packages/protocol/src/index"
+import { CallId, TendyId, type Call } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/tip"
 import { SUGGESTION_LEAVE_MS, SUGGESTION_MS } from "../kit/suggestion"
@@ -18,8 +18,8 @@ const LEAD = TendyId.spelled("t-lead")
 
 const NAMES: Readonly<Record<string, string>> = { [FIXER]: "Fixer", [REVIEWER]: "Reviewer", [LEAD]: "Backlog lead" }
 
-const ask = (id: string, from: TendyId, change: Partial<Ask> = {}): Ask => ({
-  id: AskId.spelled(id),
+const ask = (id: string, from: TendyId, change: Partial<Call> = {}): Call => ({
+  id: CallId.spelled(id),
   from,
   askedBy: "tendy",
   key: null,
@@ -72,7 +72,7 @@ const worldOf = (): World => {
 
 const clock = manualClock(0)
 
-type Shown = { readonly asks: readonly Ask[]; readonly connected: boolean; readonly inView: readonly TendyId[]; readonly asleep: ReadonlySet<TendyId> }
+type Shown = { readonly asks: readonly Call[]; readonly connected: boolean; readonly inView: readonly TendyId[]; readonly asleep: ReadonlySet<TendyId> }
 
 const shown = (world: World, { asks, connected, inView, asleep }: Shown) => (
   <TimersContext.Provider value={clock}>
@@ -93,10 +93,10 @@ const shown = (world: World, { asks, connected, inView, asleep }: Shown) => (
   </TimersContext.Provider>
 )
 
-const mount = (world: World, first: readonly Ask[], inView: readonly TendyId[] = []) => {
+const mount = (world: World, first: readonly Call[], inView: readonly TendyId[] = []) => {
   let asleep: ReadonlySet<TendyId> = new Set()
   const view = render(shown(world, { asks: first, connected: true, inView, asleep }))
-  const frame = async (asks: readonly Ask[], connected = true) => {
+  const frame = async (asks: readonly Call[], connected = true) => {
     await act(async () => {
       view.rerender(shown(world, { asks, connected, inView, asleep }))
     })

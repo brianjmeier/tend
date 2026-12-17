@@ -3,14 +3,14 @@ import "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup } from "@testing-library/react"
 
-import { AskId } from "../../../../packages/protocol/src/index"
+import { CallId } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { drawnLiveAt, WREN } from "../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
-const CAP = AskId.spelled("ask-cap")
+const CAP = CallId.spelled("ask-cap")
 
 const ABOUT = [
   'root = Stack("stack", [options, pick])',

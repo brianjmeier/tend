@@ -9,7 +9,7 @@ import { pageToldRefusal } from "./page-contract"
 import { filter, boardFilter } from "./filters"
 import { boardEdit, cardPlace, type CardPlace } from "./garden-board"
 import type { BoardEdit } from "./garden-template"
-import { AskId, CheckId, Effort, LadderName, ModelId, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId, ToolkitId } from "./ids"
+import { CallId, CheckId, Effort, LadderName, ModelId, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId, ToolkitId } from "./ids"
 import { gardenPress } from "./described"
 import { WHY_AT_MOST, type After } from "./garden-tree"
 import { SNOOZE_SAYS, snoozing } from "./snooze"
@@ -71,8 +71,8 @@ export const roleOf = struct<RoleOf>({ role: RoleId })
 export type CheckOf = { readonly check: CheckId }
 export const checkOf = struct<CheckOf>({ check: CheckId })
 
-export type UndoOf = { readonly ask: AskId }
-export const undoOf = struct<UndoOf>({ ask: AskId })
+export type UndoOf = { readonly ask: CallId }
+export const undoOf = struct<UndoOf>({ ask: CallId })
 
 export type PageAsked = { readonly tendy: TendyId; readonly page: PageId }
 export const pageAsked = struct<PageAsked>({ tendy: TendyId, page: PageId })

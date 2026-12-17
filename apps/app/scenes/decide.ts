@@ -1,7 +1,7 @@
 import { KIT_DESCRIBER } from "../../../packages/kit/src/describer"
 import { noted } from "./note"
 import { answered } from "../../../packages/client/src/fake"
-import { addRegion, AskId, GARDENER, lockedBoard, ProgramName, RegionId, RoleId, SettingId, shippedBoard, TendyId, type Ask, type GardenBoard, type Json, type ListedSetting, type LiveLine, type TendyHosting, type TranscriptRow, type WorkState } from "../../../packages/protocol/src/index"
+import { addRegion, CallId, GARDENER, lockedBoard, ProgramName, RegionId, RoleId, SettingId, shippedBoard, TendyId, type Call, type GardenBoard, type Json, type ListedSetting, type LiveLine, type TendyHosting, type TranscriptRow, type WorkState } from "../../../packages/protocol/src/index"
 import { NO_PALETTE_HISTORY } from "../../../packages/protocol/src/palette-history"
 import { CATALOGUE, fixture, FIXTURE_NOW, GARDEN_DESCRIPTION, plant } from "../../../packages/view/src/fake"
 import type { Data, Drawn, Tendy } from "../../../packages/view/src/index"
@@ -24,7 +24,7 @@ export const SPRIG = TendyId.spelled("t-sprig")
 export const FERN = TendyId.spelled("t-fern")
 export const CLOVER = TendyId.spelled("t-clover")
 
-export const MERGE_ASK = AskId.spelled("ask-merge-41")
+export const MERGE_ASK = CallId.spelled("ask-merge-41")
 
 const PLAN = RegionId.spelled("plan")
 
@@ -53,7 +53,7 @@ export const tendyOf = (id: TendyId, name: string, role: RoleId, parent: TendyId
 
 const option = (label: string, consequence: string, lean: boolean) => ({ label, consequence, lean, whole: null })
 
-export const MERGE: Ask = {
+export const MERGE: Call = {
   id: MERGE_ASK,
   from: FERN,
   askedBy: "tendy",
@@ -103,7 +103,7 @@ const tendies = (fern: WorkState): readonly Tendy[] => [
 
 const base = fixture()
 
-export const dataOf = (fern: WorkState, asks: readonly Ask[]): Data => {
+export const dataOf = (fern: WorkState, asks: readonly Call[]): Data => {
   const planted = tendies(fern)
   return {
     ...base,
@@ -177,7 +177,7 @@ export const talked = (said: Said, stage: Stage, clock: Clock): Telling => {
   }
 }
 
-export type Look = (fern: WorkState, asks: readonly Ask[]) => Data
+export type Look = (fern: WorkState, asks: readonly Call[]) => Data
 
 export const heardFrom =
   (said: Said) =>

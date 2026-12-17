@@ -25,8 +25,8 @@ import {
   struct,
   text,
   words,
-  type Ask,
-  type AskId,
+  type Call,
+  type CallId,
   type At,
   type Decoder,
   type Maker,
@@ -145,7 +145,7 @@ const bubbleOf = (calling: number): string | null => {
   return calling === 1 ? "1 Tendy waits on you." : `${calling} Tendies wait on you.`
 }
 
-const askIdOf = (state: WorkState): AskId | null => (state.kind === "waitingOnYou" ? state.ask : null)
+const askIdOf = (state: WorkState): CallId | null => (state.kind === "waitingOnYou" ? state.ask : null)
 
 const layoutOf = (board: GardenBoard): Board["layout"] => (board.proposals.length === 0 ? { kind: "locked" } : { kind: "changes", count: board.proposals.length })
 
@@ -227,8 +227,8 @@ type DataIndex = {
   readonly yardByMachine: ReadonlyMap<string, TendyId>
   readonly untils: ReadonlyMap<TendyId, At>
   readonly waits: ReadonlyMap<string, readonly string[]>
-  readonly asksById: ReadonlyMap<AskId, Ask>
-  readonly asksByFrom: ReadonlyMap<TendyId, Ask>
+  readonly asksById: ReadonlyMap<CallId, Call>
+  readonly asksByFrom: ReadonlyMap<TendyId, Call>
   readonly movesByTendy: ReadonlyMap<TendyId, Data["moves"][number]>
   readonly movesWaitingByTendy: ReadonlyMap<TendyId, readonly Data["moves"][number][]>
   readonly homeChoice: readonly GardenChoice[]
@@ -290,8 +290,8 @@ const dataIndexOf = (data: Data): DataIndex => {
       list.push(waitsWords(waitingWords(data, call), call.machine))
     }
   }
-  const asksById = new Map<AskId, Ask>()
-  const asksByFrom = new Map<TendyId, Ask>()
+  const asksById = new Map<CallId, Call>()
+  const asksByFrom = new Map<TendyId, Call>()
   for (const ask of data.asks) {
     asksById.set(ask.id, ask)
     if (!asksByFrom.has(ask.from)) asksByFrom.set(ask.from, ask)
@@ -432,7 +432,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     return machine === undefined || home === null || machine === home.machine ? tendy.name : `${tendy.name} · ${machineWords(machine)}`
   }
   const heardOf = (tendy: Tendy): string | null => heardWords(data, tendy.machine, now)
-  const askOf = (tendy: Tendy): Ask | undefined => {
+  const askOf = (tendy: Tendy): Call | undefined => {
     const waiting = askIdOf(tendy.state)
     return waiting === null ? asksByFrom.get(tendy.id) : asksById.get(waiting)
   }

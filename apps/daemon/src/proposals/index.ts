@@ -1,11 +1,11 @@
-import type { Answer, Ask, AskOption, ProposedSettings, Refusal, SettingEdit, StatedQuestion, TendyId } from "../../../../packages/protocol/src/index"
+import type { Answer, Call, CallOption, ProposedSettings, Refusal, SettingEdit, StatedQuestion, TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import { stampOf, type Clock } from "../../../../packages/world/src/index"
 import { statedSame, type Asks, type Chose, type Stated, type Taken } from "../asks/index"
 import type { Report } from "../scope/task"
 import { serially } from "../scope/serial"
 
-export type Offer = Omit<AskOption, "lean" | "whole">
+export type Offer = Omit<CallOption, "lean" | "whole">
 
 export type Decided = { readonly kind: "decided"; readonly said: readonly string[] } | { readonly kind: "refused"; readonly refusal: Refusal }
 
@@ -28,9 +28,9 @@ export type Proposals = {
   changed(tendy: TendyId): Promise<void>
   later(tendy: TendyId): void
   resume(): Promise<void>
-  answering(ask: Ask, chose: readonly Chose[]): Promise<Taken>
-  clearing(ask: Ask): void
-  ended(ask: Ask): void
+  answering(ask: Call, chose: readonly Chose[]): Promise<Taken>
+  clearing(ask: Call): void
+  ended(ask: Call): void
 }
 
 export const PROPOSALS_KEY = "proposals"
@@ -51,7 +51,7 @@ export const DONE_BEFORE_REFUSED = (done: readonly string[], why: string): strin
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
-const optionOf = (offer: Offer): AskOption => ({ ...offer, lean: false, whole: null })
+const optionOf = (offer: Offer): CallOption => ({ ...offer, lean: false, whole: null })
 
 const questionOf = (choice: Choice): StatedQuestion => ({ question: choice.question, options: [optionOf(choice.yes), optionOf(choice.no)], several: false, settings: choice.settings })
 
@@ -114,7 +114,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     return { done, under, refusal: null }
   }
 
-  const answering = async (ask: Ask, chose: readonly Chose[]): Promise<Taken> => {
+  const answering = async (ask: Call, chose: readonly Chose[]): Promise<Taken> => {
     const choices = await choicesOf(ask.from)
     if (!matches(ask.from, generations(choices)) || !statedSame(ask, statedOf(choices))) {
       later(ask.from)
@@ -140,17 +140,17 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     return { dropped, kept }
   }
 
-  const dropped = async (ask: Ask): Promise<void> => {
+  const dropped = async (ask: Call): Promise<void> => {
     const { dropped, kept } = await dropEach(ask.from)
     if (dropped.length + kept.length > 0) await options.tell(ask.from, CLEARED_TOLD(dropped, kept))
     await changed(ask.from)
   }
 
-  const clearing = (ask: Ask): void => {
+  const clearing = (ask: Call): void => {
     void dropped(ask).catch((error: unknown) => report(`the proposals of ${ask.from} were not dropped when the person cleared them`, error))
   }
 
-  const ended = (ask: Ask): void => {
+  const ended = (ask: Call): void => {
     const drop = async (): Promise<void> => {
       const { kept } = await dropEach(ask.from)
       if (kept.length > 0) throw new Error(kept.join("; "))
