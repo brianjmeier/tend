@@ -24,6 +24,20 @@ const openUi: BunPlugin = {
   },
 }
 
+const ASSET = /new URL\("(\.\/[^"]+\.(png|webp))", import\.meta\.url\)/g
+
+const inlineAssets: BunPlugin = {
+  name: "tend-inline-assets",
+  setup: (build) => {
+    build.onLoad({ filter: /\/apps\/app\/src\/kit\/.*\.tsx$/ }, async ({ path }) => {
+      const source = await readFile(path, "utf8")
+      const assets = [...source.matchAll(ASSET)]
+      const encoded = await Promise.all(assets.map(async ([, asset, kind]) => `new URL("data:image/${kind};base64,${(await readFile(resolve(dirname(path), asset!))).toString("base64")}")`))
+      return { contents: assets.reduce((inlined, [whole], at) => inlined.replace(whole, encoded[at]!), source), loader: "tsx" }
+    })
+  },
+}
+
 const root = resolve(import.meta.dir, "../../../..")
 
 const built = await Bun.build({
@@ -33,7 +47,7 @@ const built = await Bun.build({
   format: "iife",
   target: "browser",
   define: { "process.env.NODE_ENV": '"production"', "process.env": '{"NODE_ENV":"production"}', "import.meta.url": '"https://seal.invalid/"' },
-  plugins: [asText, openUi],
+  plugins: [asText, openUi, inlineAssets],
 })
 
 if (!built.success) {
