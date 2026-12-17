@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { baselineRef, followingPatch, mobileCode, plan, previousRelease, publicManifest, type Input, type ReleaseFeed } from "./upgrade"
+import { baselineRef, followingPatch, mobileCode, nextVersion, plan, previousRelease, publicManifest, tagOnMain, type Input, type ReleaseFeed } from "./upgrade"
 
 test("the first rehearsal uses the reviewed snapshot and later ones require published tags", () => {
   expect(baselineRef("v0.0.0", false)).toMatch(/^[a-f0-9]{40}$/)
@@ -62,4 +62,14 @@ test("only consistent candidate pins advance to a disposable next build", () => 
   for (const pins of [["0.1.78"], ["0.1.78", "0.1.78", "0.1.79"], ["0.1.77", "0.1.77", "0.1.77"]]) {
     expect(() => followingPatch(pins, "0.1.78")).toThrow()
   }
+})
+
+test("a release tag must name its commit, which may sit below main's tip so landing during delivery spends nothing", () => {
+  const TAGGED = "c".repeat(40)
+  const refs = (tagAt: string, onMain: boolean) => ({ commitOf: (ref: string) => (ref === "refs/tags/v0.2.1^{commit}" ? tagAt : "none"), contains: (ancestor: string, ref: string) => onMain && ancestor === TAGGED && ref === "origin/main" })
+  expect(() => tagOnMain(refs(TAGGED, true), "v0.2.1", TAGGED)).not.toThrow()
+  expect(() => tagOnMain(refs(TAGGED, false), "v0.2.1", TAGGED)).toThrow("on main")
+  expect(() => tagOnMain(refs(base, true), "v0.2.1", TAGGED)).toThrow()
+  expect(nextVersion("0.0.11")).toBe("0.0.12")
+  expect(nextVersion("0.0.999")).toBe("0.1.0")
 })

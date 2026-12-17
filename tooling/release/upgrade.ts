@@ -40,6 +40,10 @@ export const mobileCode = (version: string): number => {
 
 export const followingPatch = (pins: readonly string[], current: string) => {
   if (pins.length !== PINS.length || pins.some(each => each !== current)) throw new Error("Candidate version pins disagree")
+  return nextVersion(current)
+}
+
+export const nextVersion = (current: string): string => {
   const next = mobileCode(current) + 1
   const ordinal = next - PHONE_BUILD_BASE
   const version = [Math.floor(ordinal / 1000000), Math.floor(ordinal / 1000) % 1000, ordinal % 1000].join(".")
@@ -59,6 +63,12 @@ export const plan = ({ tag, current, pinned, sha, onMain, baseline }: Input) => 
   const previous = mobileCode(current)
   if (number <= previous) throw new Error("Upgrade must advance past the current release")
   return { current, baseline, sha, version, number: String(number), previous: String(previous), repin, release }
+}
+
+export type Refs = { readonly commitOf: (ref: string) => string; readonly contains: (ancestor: string, ref: string) => boolean }
+
+export const tagOnMain = (refs: Refs, tag: string, sha: string): void => {
+  if (refs.commitOf(`refs/tags/${tag}^{commit}`) !== sha || !refs.contains(sha, "origin/main")) throw new Error("Release requires a pushed tag at this commit, and the commit on main")
 }
 
 type Release = { readonly prerelease: boolean; readonly draft: boolean; readonly tag_name: string }
@@ -132,14 +142,13 @@ const workflowPlan = async () => {
   const tag = trusted ? requestedVersion(JSON.parse(readFileSync(needed("GITHUB_EVENT_PATH"), "utf8")).workflow_run, needed("GITHUB_REPOSITORY"), needed("GITHUB_SHA")) : null
   const sha = git("rev-parse", "HEAD")
   if (sha !== needed("GITHUB_SHA")) throw new Error("Checkout differs from the requested commit")
-  if (tag && (git("rev-parse", "origin/main") !== sha || git("rev-parse", "--verify", `refs/tags/${tag}^{commit}`) !== sha)) throw new Error("Release requires a pushed tag at this commit")
+  if (tag) tagOnMain({ commitOf: (ref) => git("rev-parse", "--verify", ref), contains: (ancestor, ref) => Bun.spawnSync(["git", "merge-base", "--is-ancestor", ancestor, ref], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exitCode === 0 }, tag, sha)
   const distribution = tag ? needed("DISTRIBUTION") : process.env.DISTRIBUTION ?? ""
   const { current, published } = await fromChannel(distribution)
   const ref = baselineRef(current, published)
   const baseline = git("rev-parse", "--verify", `${ref}^{commit}`)
   if (!published && baseline !== ref) throw new Error("The bootstrap must be a commit")
   if (published) git("merge-base", "--is-ancestor", baseline, sha)
-  if (tag) git("merge-base", "--is-ancestor", sha, "origin/main")
   const request = plan({ tag, current: current.slice(1), pinned: pinTexts(), sha, baseline, onMain: tag !== null })
   if (tag && process.env.EXPECT_CURRENT && process.env.EXPECT_CURRENT !== current) throw new Error("Release channel advanced during checks")
   const fields = { ...request, published, tag: tag ?? "" }

@@ -13,9 +13,10 @@ The [tag request](../.github/workflows/request-release.yml) has no token
 permissions, checkout, signing environment or artifacts. Its successful
 completion starts the [default branch workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
 That workflow verifies the request came from this repository, the workflow
-path, the event and the tag. The tag must resolve to the exact protected
-main commit being checked out. A request for an older or unrelated commit
-fails. Every build and artifact transfer takes place in the trusted run.
+path, the event and the tag. The tag must resolve to the commit being
+checked out, which was main's tip when the request completed. A request for
+an older or unrelated commit fails. Later jobs only require that commit to
+stay on main, so landing on main during delivery spends nothing. Every build and artifact transfer takes place in the trusted run.
 
 ## Using a desktop update
 
@@ -218,39 +219,45 @@ a signed Debian or RPM repository.
 [Cut a release](../.github/workflows/cut-release.yml) runs once a day and can
 be run by hand. When main has commits since the latest published release, it
 
-1. takes the patch after the highest `v*` tag, so a spent tag is never reused,
+1. takes the patch after the highest `v*` tag or main's pins, whichever is later,
+   so a spent tag is never reused and a version never goes backwards,
 2. pins that version on `codex/public/release-X.Y.Z` from main's exact commit
    and records what its Tendies read (`released.json`), in one commit,
 3. rehearses [Upgrade and release](../.github/workflows/update.yml) on that branch,
    rerunning only the iPhone and iPad in-place upgrades, at most twice,
-4. opens a pull request, waits for its checks and rebase-merges the tested commit,
-   provided main has not moved,
-5. checks main holds the tested tree, pushes `vX.Y.Z` and watches the trusted
+4. opens a pull request, waits for CI's own pull request run to pass and
+   rebase-merges the tested commit, provided main has not moved,
+5. checks the merge commit holds the tested tree, pushes `vX.Y.Z` on it and watches the trusted
    release, again rerunning only the flaky phone upgrades at most twice.
 
 Each step that fails stops the cut and names the failing jobs and run in the
 job summary. Until the tag is pushed nothing is released and nothing is spent.
-Do not land on main while a cut runs: delivery requires main to stay at the
-tagged commit.
+Each job has one time budget shared by all its waits, inside its timeout; when
+it runs out, the summary says what was still pending. Landing on main while a
+cut runs is safe: before the tag the cut stops and the next run cuts again,
+and after it delivery only needs the tag to stay on main.
 
-When the cut stops, its summary says why:
+When the cut stops, its summary says why. Rows marked failed turn the run red:
 
 | Summary | What to do |
 | --- | --- |
 | Nothing new since vX.Y.Z | Nothing. |
-| The release branch was already tried on this main | Read the earlier failed run. Once fixed on main, the next daily run cuts again. To retry the same main, run Cut a release by hand with `retry`, which deletes the branch first. |
-| The rehearsal or the pull request's checks failed | The branch and any pull request stay for inspection. Fix on main, or rerun by hand with `retry`. |
-| Main moved during the cut | Nothing. The next run cuts again from the new main and replaces the old branch. |
-| Main does not hold the tested tree | Nothing was tagged. Check what landed on main, then run again. |
-| Main already pins X.Y.Z without its tag | An earlier cut landed but did not tag. Tag main by hand as below. |
-| The trusted release run failed | The tag is spent. Inspect any draft or TestFlight build. The next cut takes the next patch. |
+| A release is still running | Nothing. The next run cuts once it ends. |
+| Failed: the release branch was already tried on this main | Read the earlier failed run. Once fixed on main, the next daily run cuts again. To retry the same main, run Cut a release by hand with `retry`, which deletes the branch first. |
+| Failed: the rehearsal or CI on the pull request failed | The branch and any pull request stay for inspection. Fix on main, or rerun by hand with `retry`. |
+| Main moved during the cut, or while merging | Nothing. The next run cuts again from the new main and replaces the old branch. |
+| Failed: the merge does not hold the tested tree, or the tag push failed | Nothing was tagged, and main now pins the version untagged. Run Cut a release by hand with `retry`: it pins the next patch on top of main and rehearses it. Never tag the untested tree by hand. |
+| Failed: main pins X.Y.Z without its tag | As above: run by hand with `retry`. |
+| Failed: vX.Y.Z is above the latest published release | That tag is spent: its trusted run failed. Each daily run fails the same way until a person looks at the run, any draft release and any TestFlight build, then runs by hand with `retry` to cut the next patch. |
+| Failed: the trusted release run failed | The tag is spent. Inspect any draft or TestFlight build, then run by hand with `retry`. |
+| Failed: out of time | The summary names what was still pending. A trusted run may still publish; follow its link. |
 
 ### Tagging by hand
 
 Use this only when the cut cannot. Choose the reviewed current tip of main
 whose three [version pins](../apps/channel/src/pins.ts) agree. A maintainer
-creates and pushes the matching stable source tag. Keep main at that commit
-until delivery completes. For example, for a reviewed commit pinned at 0.0.2,
+creates and pushes the matching stable source tag while that commit is
+still main's tip. For example, for a reviewed commit pinned at 0.0.2,
 the commands would be
 
 ```sh

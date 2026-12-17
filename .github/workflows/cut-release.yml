@@ -9,7 +9,6 @@ on:
         description: Delete the release branch already tried on this main and cut again
         type: boolean
         required: true
-        default: false
 
 permissions: {}
 
