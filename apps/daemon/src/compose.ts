@@ -59,7 +59,7 @@ import { FAR_LIVE, farLive, liveFollow } from "./machines/live"
 import type { CallOf } from "./turns/assembler"
 import type { LiveNext } from "./turns/live"
 import { sshHostsOf } from "./machines/ssh-hosts"
-import { foldersUnder, knownFoldersOf } from "./folders/index"
+import { folderLooked, foldersUnder, knownFoldersOf } from "./folders/index"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail } from "./mail/index"
@@ -1387,6 +1387,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         const known = () => knownFoldersOf({ machine, worktrees: composition.worktrees, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })
         const read = await foldersUnder({ files: world.files, home: world.env.var("HOME"), known }, input.at)
         return read.kind === "listed" ? answered(read.listing) : { kind: "refused", error: "invalid", why: read.why }
+      }),
+      reading("folders.look", "app", async (input) => {
+        const look = await folderLooked(world.files, input.at)
+        return look.kind === "looked" ? answered(look.folder) : { kind: "refused", error: "invalid", why: look.why }
       }),
       procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit, { kind: "person" })),
       procedure("boards.drop", "app", (input) => layouts.drop(input.board, input.proposal)),

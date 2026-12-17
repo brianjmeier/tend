@@ -42,6 +42,7 @@ export const OFFERS = {
     "accounts.signIn.cancel",
     "code.yours",
     "folders.list",
+    "folders.look",
     "mcpProxy.list",
     "mcpProxy.tools",
     "mcpProxy.signIn.begin",

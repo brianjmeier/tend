@@ -139,7 +139,7 @@ export const KIT_SEATS: Seats = {
 const KIT_FOLDERS: FoldersOn = {
   kind: "on",
   where: "the kit page",
-  browse: async (at) => ({ kind: "read", listing: { at: at ?? "/Users/reed", folders: ["notes", "shop", "work"], known: ["/Users/reed/work/shop"], repository: false } }),
+  browse: async (at) => ({ kind: "read", listing: { at: at ?? "/Users/reed", folders: ["notes", "shop", "work"], known: ["/Users/reed/work/shop"] } }),
 }
 
 const KIT_ROUTES: RoutesOffered = {

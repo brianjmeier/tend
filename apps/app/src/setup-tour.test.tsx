@@ -28,7 +28,7 @@ const withFern: Data = { ...whole, tendies: whole.tendies.filter((one) => one.id
 const folders = (input: FoldersAsked): Frame => {
   const at = input.at ?? ME
   const held = TREE[at]
-  return held === undefined ? failed(400, "invalid", `${at} is not there`) : answered({ at, folders: held, known: [], repository: false })
+  return held === undefined ? failed(400, "invalid", `${at} is not there`) : answered({ at, folders: held, known: [] })
 }
 const done = (): Frame => answered({ kind: "done", done: { started: FERN } })
 const refusing = (why: string) => (): Frame => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } })

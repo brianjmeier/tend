@@ -117,7 +117,7 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
       "tendies.settings": ({ tendy }) => answered(listed(tendy)),
       "tendies.picks": picks,
       "models.startsOn": starts,
-      "folders.list": ({ at }) => answered({ at: at ?? "/srv", folders: [], known: ["/srv/shelf"], repository: false }),
+      "folders.list": ({ at }) => answered({ at: at ?? "/srv", folders: [], known: ["/srv/shelf"] }),
       "settings.write": write,
       "settings.change": changedThrough(write),
       "settings.secret": (giving) => {

@@ -431,6 +431,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "stored.write": DAEMON,
   "stored.next": DAEMON,
   "folders.list": machine("mac"),
+  "folders.look": machine("mac"),
   "memory.configure": machine("mac"),
   "boards.saveFilter": ROOT,
   "boards.filter": tendy("t-quiet-heron"),

@@ -2608,10 +2608,28 @@ describe("a start given the folder it works in", () => {
     await b.stop()
   })
 
+  test("a repository folder that is not there, a folder that is no repository and one Tend keeps for its own checkouts are refused in words that name it, for a role that works in a worktree and one that works in a folder, and nothing is launched or kept", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, worktreeSetup())
+    await fake.world.files.createDirAll(NOTES)
+    await fake.world.files.createDirAll(`${TREES}/.git`)
+    const given = ["/home/you/monorepo", NOTES, TREES]
+    const answers = await Promise.all([BUILDER, GARDENER].flatMap((role) => given.map((repository) => b.roster.start({ name: null, role, parent: b.roster.root()!, brief: "", machine: "local", route: null, works: { kind: "repository", repository }, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))))
+    const words = [
+      "The new Tendy was not started, as /home/you/monorepo is not a folder on this machine: choose a folder this machine has",
+      `The new Tendy was not started, as ${NOTES} is not a git repository: choose a folder that is one, or start it in the folder as it is`,
+      `The new Tendy was not started, as ${TREES} is a folder Tend keeps for its Tendies' own checkouts: choose a folder of your own`,
+    ]
+    expect([answers.map(refusalOf), b.program.launches().length, b.roster.lines().length]).toEqual([[...words, ...words].map((why) => ["invalid", why]), 0, 1])
+    await b.stop()
+  })
+
   test("a worktree of a repository folder on this machine that no garden has chosen yet is checked out, and the new garden works in it as its own", async () => {
     const setup = worktreeSetup()
     setup.repo.serve(SHELF_FOLDER as Remote)
-    const b = await bench(fakeWorld(FAKE_START), setup)
+    const fake = fakeWorld(FAKE_START)
+    await fake.world.files.createDirAll(`${SHELF_FOLDER}/.git`)
+    const b = await bench(fake, setup)
     const tendy = startedTendy(await startIn(b, { kind: "repository", repository: SHELF_FOLDER }))
     expect([b.program.launches()[0]!.cwd, await heldOwners(b), b.writer.doc().part(gardenPart(tendy))]).toEqual([`${TREES}/${tendy}`, [tendy], { repository: SHELF_FOLDER }] as never)
     expect(await setup.repo.checkout(`${TREES}/${tendy}`)).toMatchObject({ kind: "checkout", checkout: { remote: SHELF_FOLDER, branch: branchOf(tendy) } })

@@ -11,7 +11,7 @@ import { choiceClass, COMPOSER_BOX, FOCUS_RING, LABELLED_PRESS, Press, pressClas
 import { fromPress } from "../kit/dropdown"
 import { ChosenRoute, NO_LADDER, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
 import { kindIn } from "../kit/program-mark"
-import { FolderPicker, type FoldersOn } from "../kit/folder-picker"
+import { FolderPicker, type FolderLook, type FoldersOn } from "../kit/folder-picker"
 import { useRoutePicks, type ReadPicks } from "./use-route-picks"
 
 export type Given = { readonly kind: "none" } | { readonly kind: "chosen"; readonly at: string; readonly repository: boolean; readonly works: "worktree" | "folder" }
@@ -109,6 +109,7 @@ export function SpawnComposer({
   host,
   repositoryOf,
   foldersOn,
+  lookFolder,
   onSettings,
   onStart,
   onCancel,
@@ -125,6 +126,7 @@ export function SpawnComposer({
   readonly host: PickerHost
   readonly repositoryOf: (on: RoleOn) => SpawnRepository
   readonly foldersOn: (machine: string) => FoldersOn
+  readonly lookFolder: (machine: string, at: string) => Promise<FolderLook>
   readonly onSettings: () => void
   readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, works: StartWorks, draft: Draft) => void
   readonly onCancel: () => void
@@ -161,7 +163,7 @@ export function SpawnComposer({
     takes.current += 1
     const mine = takes.current
     setReading(true)
-    void foldersOn(on).browse(path).then((answer) => {
+    void lookFolder(on, path).then((answer) => {
       if (takes.current !== mine) return
       setReading(false)
       if (answer.kind === "refused") {
@@ -169,7 +171,8 @@ export function SpawnComposer({
         return
       }
       setTrouble(null)
-      setGiven({ kind: "chosen", at: answer.listing.at, repository: answer.listing.repository, works: answer.listing.repository ? "worktree" : "folder" })
+      const repository = answer.folder.kind === "repository"
+      setGiven({ kind: "chosen", at: answer.folder.at, repository, works: repository ? "worktree" : "folder" })
     })
   }
   const hint = useId()

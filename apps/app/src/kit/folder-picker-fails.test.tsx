@@ -7,7 +7,7 @@ import { answered, fakeClient, type Frame } from "../../../../packages/client/sr
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { Timed } from "../../test-support/descriptions/seen"
 import { renderOnTheMac } from "../../test-support/reach"
-import { FolderPicker, foldersOfGarden, foldersOnMachine, type FoldersOn } from "./folder-picker"
+import { folderLookedOn, FolderPicker, foldersOfGarden, foldersOnMachine, type FoldersOn } from "./folder-picker"
 
 afterEach(cleanup)
 
@@ -19,7 +19,7 @@ const failingOnce = (): (() => Frame) => {
       throw new Error("the socket closed")
     },
   ]
-  return () => (lists.shift() ?? (() => answered({ at: `${ME}/code`, folders: ["shelf", "tend"], known: [], repository: false })))()
+  return () => (lists.shift() ?? (() => answered({ at: `${ME}/code`, folders: ["shelf", "tend"], known: [] })))()
 }
 
 const client = () => {
@@ -49,4 +49,15 @@ describe("a folder picker whose listing fails before the daemon answers", () => 
       expect(within(picker).queryByRole("alert")).toBeNull()
     })
   }
+})
+
+describe("a folder looked at on a machine", () => {
+  test("answers whether it is a repository, and a machine whose Tend is older than this one's says so and what to do", async () => {
+    const looks = fakeClient({ live: [], reachable: true, stream: [], script: { "folders.look": () => answered({ at: `${ME}/code/shelf`, kind: "repository" }) } }).call
+    const older = fakeClient({ live: [], reachable: true, stream: [], script: {} }).call
+    expect([await folderLookedOn(looks, "local", "this machine", `${ME}/code/shelf/`), await folderLookedOn(older, "devbox", "devbox", "/home/you/burrow")]).toEqual([
+      { kind: "looked", folder: { at: `${ME}/code/shelf`, kind: "repository" } },
+      { kind: "refused", why: "devbox runs an older Tend, so it cannot tell whether /home/you/burrow is a repository: update Tend there" },
+    ])
+  })
 })

@@ -1566,8 +1566,11 @@
     ],
     "known": [
       "/Users/you/tend-code"
-    ],
-    "repository": false
+    ]
+  },
+  "folders.look": {
+    "at": "/Users/you/tend-code",
+    "kind": "repository"
   },
   "settings.listOn": [
     {

@@ -26,7 +26,7 @@ import { mcpProxyClientSecret, mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mc
 import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn, signInCodeOn, signInKeyOn, signInOn, signInOpen, signInStanding, signInStarted } from "./accounts"
 import { yourFolder, yourFolderOn } from "./your-folder"
 import { pluginAsking, pluginPressing } from "./plugins"
-import { folderListing, foldersAsked, type FoldersAsked } from "./folders"
+import { folderListing, folderLookAsked, folderLooked, foldersAsked, type FoldersOn } from "./folders"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { ASK_MODELS_AGAIN_SAYS, modelsAskedAgain, picked, pickable, pickedCredential, picksOf, pinnedOn, recentModel, startsAsked, startsOn, type ModelsAskedAgain, type Picked, type PickedCredential, type PicksOf, type PinnedOn } from "./picks"
@@ -403,7 +403,7 @@ const itsMachine = (input: { readonly machine: string }): Address => ({ kind: "m
 
 const picksAddress = (input: PicksOf): Address => (input.kind === "tendy" ? itsTendy(input) : itsMachine(input))
 
-const foldersAddress = (input: FoldersAsked): Address => (input.on.kind === "garden" ? itsTendy({ tendy: input.on.garden }) : itsMachine(input.on))
+const foldersAddress = (input: { readonly on: FoldersOn }): Address => (input.on.kind === "garden" ? itsTendy({ tendy: input.on.garden }) : itsMachine(input.on))
 
 const theRoot = (): Addressing => ({ kind: "root" })
 
@@ -478,6 +478,7 @@ export const PROCEDURES = {
   "stored.write": procedure(storedWrite, answer, daemon, unkept),
   "stored.next": procedure(storedNext, storedChange, daemon, unkept),
   "folders.list": procedure(foldersAsked, folderListing, foldersAddress, unkept),
+  "folders.look": procedure(folderLookAsked, folderLooked, foldersAddress, unkept),
   "memory.configure": procedure(memoryFloor, doneCodec, itsMachine, unkept),
   "boards.saveFilter": procedure(boardFilter, doneCodec, itsBoard, unkept),
   "boards.filter": procedure(boardOf, nullable(filter), itsBoard, unkept),
