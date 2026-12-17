@@ -91,10 +91,10 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
   }
 
   const unreminded = (tendy: TendyId, part: Finishing, why: string): Judged | null => {
-    const now = roster()
-    const entry = getTendy(now, tendy)
+    const listed = roster()
+    const entry = getTendy(listed, tendy)
     if (entry === null || part.round.state !== "reminded") return null
-    return missed(entry, part, part.starter === null ? null : getTendy(now, part.starter), owes(entry), unremindedFailure(why), unremindedWords(entry.name, why))
+    return missed(entry, part, part.starter === null ? null : getTendy(listed, part.starter), owes(entry), unremindedFailure(why), unremindedWords(entry.name, why))
   }
 
   const answered = async (tendy: TendyId, mail: Sending, answer: Answer): Promise<Sending | null> => {
@@ -162,9 +162,9 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
   const judge = (tendy: TendyId, occasion: Occasion): void => {
     const was = partOf(tendy)
     if (was === "none") return
-    const now = roster()
-    const entry = getTendy(now, tendy)
-    if (entry !== null) judgeEntry(entry, occasion, was, was.starter === null ? null : getTendy(now, was.starter), now.entries)
+    const listed = roster()
+    const entry = getTendy(listed, tendy)
+    if (entry !== null) judgeEntry(entry, occasion, was, was.starter === null ? null : getTendy(listed, was.starter), listed.entries)
   }
 
   const resume = (): void => {
