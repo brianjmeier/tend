@@ -1,5 +1,6 @@
 import { askedFor, drawnBy, knownOf as knownAskOf, raisingOf as drawnRaising, writtenAnswer, type AsksHere, type KnownAsk } from "../drawn-asks"
 import {
+  atRest,
   AUTOMATIONS_OPTIONS,
   type TendyStart,
   type Tells,
@@ -441,7 +442,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const waitingIn = (seen: Roster): Roster => ({
     entries: seen.entries.map((entry) => {
       const open = blockingOn(entry.id)
-      const waits = open !== null && (entry.state.kind === "idle" || open.askedBy === "program")
+      const waits = open !== null && (atRest(entry.state) || open.askedBy === "program")
       return waits ? { ...entry, state: { kind: "waitingOnYou", ask: open.id, since: open.raisedAt } } : entry
     }),
   })

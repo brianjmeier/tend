@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer } from "../answers"
 
-import { actsFor, defineRole, defineToolkit, done, doneAll, getTendy, json, LANDED_BY_ITS_TENDY, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Raising, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
+import { actsFor, defineRole, defineToolkit, done, doneAll, getTendy, json, LANDED_BY_ITS_TENDY, refused, refusesNothing, whole, type Answer, type Ask, type RosterEntry, type AskId, type GatedCall, type Raising, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { fixtureRole, fixtureToolkit, garden, KEEPS_NO_DESCRIPTION } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
@@ -588,6 +588,22 @@ describe("asks", () => {
     const other = g.wear("planner")
     expect(await other.close(id, "answered in chat", "Mon to Fri")).toEqual(done("closed", id))
     expect(g.record().closes).toEqual([{ ask: id, why: "answered in chat", answeredElsewhere: "Mon to Fri" }])
+  })
+})
+
+describe("what the roster says a Tendy waits for", () => {
+  test("a Tendy at rest with a blocking ask of its own reads waiting on you, idle or stalled on its result, as the daemon reads it", async () => {
+    const g = planted()
+    const tend = g.wear("planner")
+    const tendy = tendyOf(tend)
+    await tend.ask(askOf("ask-1", tendy))
+    const entry = getTendy(g.roster.roster(), tendy)!
+    const stateWhen = (state: RosterEntry["state"]) => {
+      g.roster.put({ ...entry, state })
+      return getTendy(tend.roster(), tendy)?.state.kind
+    }
+    const stalled = { kind: "missed", owes: "garden.leaveResult", owedTo: null, failure: "it went idle again with no result after its reminder", at: "2026-01-05T09:00:00Z" } as const
+    expect([stateWhen({ kind: "idle" }), stateWhen(stalled), stateWhen({ kind: "working", verb: "reading" })]).toEqual(["waitingOnYou", "waitingOnYou", "working"])
   })
 })
 
