@@ -4,7 +4,7 @@ import { resultCallsWords } from "../../../../packages/tend/src/holding"
 import type { CallName } from "../../../../packages/tend/src/ids"
 import { getTendy, type Cause, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Report } from "../scope/task"
-import { excuses, isOver, openRound, roundAhead, type Finishing } from "../tendies/finishing"
+import { excuses, isOver, openRound, roundAhead, type Finishing, type Sending } from "../tendies/finishing"
 
 export type FinishingOptions = {
   readonly turns: Pick<TurnEvents, "subscribe">
@@ -47,11 +47,7 @@ type Occasion = { readonly kind: "ended"; readonly ended: Ended } | { readonly k
 
 const RECONCILED: Occasion = { kind: "reconciled" }
 
-type Judged = { readonly next: Finishing; readonly mail: Mail | null }
-
-type Mail = { readonly to: TendyId; readonly words: string; readonly key: string; readonly refused: { readonly kind: "retries" } | { readonly kind: "misses"; readonly judged: (why: string) => Judged } }
-
-const RETRIES: Mail["refused"] = { kind: "retries" }
+type Judged = { readonly next: Finishing; readonly mail: Sending | null }
 
 const closed = (finishing: Finishing): Finishing => ({ ...finishing, round: { ...finishing.round, state: "closed" } })
 
@@ -73,12 +69,12 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     const result = entry.result
     if (result === null || (part.told.kind === "result" && part.told.id === result.id)) return null
     const next: Finishing = { ...closed(part), told: { kind: "result", id: result.id } }
-    return { next, mail: starter === null ? null : { to: starter.id, words: finishedWords(entry.name, result.outcome, result.words), key: `finishing/${entry.id}/result/${result.id}`, refused: RETRIES } }
+    return { next, mail: starter === null ? null : { to: starter.id, words: finishedWords(entry.name, result.outcome, result.words), key: `finishing/${entry.id}/result/${result.id}`, kind: "told" } }
   }
 
   const missed = (entry: RosterEntry, part: Finishing, starter: RosterEntry | null, calls: readonly CallName[], failure: string, words: string): Judged => ({
     next: { ...part, round: { ...part.round, state: "missed", miss: { at: stamp(now()), owes: calls, failure } } },
-    mail: starter === null ? null : { to: starter.id, words, key: keyOf(entry.id, part, "idle"), refused: RETRIES },
+    mail: starter === null ? null : { to: starter.id, words, key: keyOf(entry.id, part, "idle"), kind: "told" },
   })
 
   const idlePath = (entry: RosterEntry, part: Finishing, starter: RosterEntry | null): Judged | null => {
@@ -86,8 +82,7 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     const calls = owes(entry)
     if (starter === null && calls.length === 0) return { next: closed(part), mail: null }
     if (part.round.state !== "open") return missed(entry, part, starter, calls, IDLE_AGAIN, idleTwiceWords(entry.name))
-    const unreminded = (why: string): Judged => missed(entry, part, starter, calls, unremindedFailure(why), unremindedWords(entry.name, why))
-    return { next: { ...part, round: { ...part.round, state: "reminded" } }, mail: { to: entry.id, words: idleReminder(calls, starter?.name ?? null), key: keyOf(entry.id, part, "reminder"), refused: { kind: "misses", judged: unreminded } } }
+    return { next: { ...part, round: { ...part.round, state: "reminded" } }, mail: { to: entry.id, words: idleReminder(calls, starter?.name ?? null), key: keyOf(entry.id, part, "reminder"), kind: "reminder" } }
   }
 
   const waiting = (tendy: TendyId, part: Finishing, occasion: Occasion, entries: readonly RosterEntry[]): boolean => {
@@ -95,26 +90,49 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     return runs(tendy) || waitsOnChildren(tendy, part, entries)
   }
 
-  const settle = (tendy: TendyId, was: Finishing, next: Finishing, mails: readonly Mail[]): void => {
-    if (next === was && mails.length === 0) return
+  const unreminded = (tendy: TendyId, part: Finishing, why: string): Judged | null => {
+    const now = roster()
+    const entry = getTendy(now, tendy)
+    if (entry === null || part.round.state !== "reminded") return null
+    return missed(entry, part, part.starter === null ? null : getTendy(now, part.starter), owes(entry), unremindedFailure(why), unremindedWords(entry.name, why))
+  }
+
+  const answered = async (tendy: TendyId, mail: Sending, answer: Answer): Promise<Sending | null> => {
+    const part = partOf(tendy)
+    if (part === "none" || !part.sending.some((one) => one.key === mail.key)) return null
+    if (answer.kind === "refused" && mail.kind === "told" && getTendy(roster(), mail.to) !== null) return null
+    const rest: Finishing = { ...part, sending: part.sending.filter((one) => one.key !== mail.key) }
+    const missing = answer.kind === "refused" && mail.kind === "reminder" && mail.key === keyOf(tendy, part, "reminder") ? unreminded(tendy, rest, answer.refusal.why) : null
+    const next = missing === null ? rest : { ...missing.next, sending: missing.mail === null ? rest.sending : [...rest.sending, missing.mail] }
     latest.set(tendy, next)
+    await keep(tendy, next)
+    return missing?.mail ?? null
+  }
+
+  const deliver = async (tendy: TendyId, mails: readonly Sending[]): Promise<void> => {
+    const left = [...mails]
+    for (let mail = left.shift(); mail !== undefined; mail = left.shift()) {
+      const answer = await send(mail.to, mail.words, mail.key)
+      if (answer.kind === "refused") report(`telling ${mail.to} how ${tendy} finished`, new Error(answer.refusal.why))
+      const then = await answered(tendy, mail, answer)
+      if (then !== null) left.push(then)
+    }
+  }
+
+  const settle = (tendy: TendyId, was: Finishing, next: Finishing, mails: readonly Sending[]): void => {
+    if (next === was && mails.length === 0) return
+    const staged: Finishing = mails.length === 0 ? next : { ...next, sending: [...next.sending, ...mails] }
+    latest.set(tendy, staged)
     own(`telling how ${tendy} finished`, async () => {
-      const left = [...mails]
-      let current = next
-      for (let mail = left.shift(); mail !== undefined; mail = left.shift()) {
-        const answer = await send(mail.to, mail.words, mail.key)
-        if (answer.kind !== "refused") continue
-        report(`telling ${mail.to} how ${tendy} finished`, new Error(answer.refusal.why))
-        if (mail.refused.kind === "retries") {
-          if (latest.get(tendy) === current) latest.delete(tendy)
-          return
+      if (latest.get(tendy) === staged) {
+        try {
+          await keep(tendy, staged)
+        } catch (error) {
+          if (latest.get(tendy) === staged) latest.delete(tendy)
+          throw error
         }
-        const missing = mail.refused.judged(answer.refusal.why)
-        if (latest.get(tendy) === current) latest.set(tendy, missing.next)
-        current = missing.next
-        if (missing.mail !== null) left.push(missing.mail)
       }
-      if (latest.get(tendy) === current) await keep(tendy, current)
+      await deliver(tendy, mails)
     })
   }
 
@@ -134,7 +152,7 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     const result = resultPath(entry, was, starter)
     const told = result?.next ?? was
     const idle = idleJudged(occasion, entry, told, starter, entries)
-    settle(tendy, was, idle?.next ?? told, [result?.mail ?? null, idle?.mail ?? null].filter((mail): mail is Mail => mail !== null))
+    settle(tendy, was, idle?.next ?? told, [result?.mail ?? null, idle?.mail ?? null].filter((mail): mail is Sending => mail !== null))
   }
 
   const startersExcuseEnded = (was: Finishing, starter: RosterEntry | null): void => {
@@ -156,6 +174,7 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     listed.forEach((entry) => {
       const was = partOf(entry.id)
       if (was === "none") return
+      if (was.sending.length > 0) own(`telling again how ${entry.id} finished`, () => deliver(entry.id, was.sending))
       if (entry.result !== null) judgeEntry(entry, { kind: "result" }, was, was.starter === null ? null : listed.get(was.starter) ?? null, entries)
     })
   }
