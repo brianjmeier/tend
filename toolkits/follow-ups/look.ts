@@ -226,8 +226,10 @@ export const ticketQuoted = (one: Placed): string => quoted(`${one.ticket.title}
 
 export const fromWords = (link: string, one: Placed): string => `${one.ticket.filed} is filed in Linear as a follow-up of ${one.written.follows}, from what ${one.written.from.by} wrote in ${one.written.from.where} on ${link}`
 
+const askKeyOf = (one: Placed): string => `follow-up ${one.ticket.filed}`
+
 const askOf = (link: string, one: Placed, now: number): Trouble => ({
-  key: `follow-up ${one.ticket.filed}`,
+  key: askKeyOf(one),
   holdsUp: null,
   context: `${fromWords(link, one)}:\n\n${ticketQuoted(one)}`,
   questions: [
@@ -266,7 +268,7 @@ const standing = (tend: Tend, one: Placed): { readonly by: string; readonly ask:
   const answered = one.ticket.answered
   if (answered.kind !== "asking") return null
   const open = tend.asksOpen()
-  const found = open.kind === "asks" ? open.asks.find((each) => each.key === `follow-up ${one.ticket.filed}` && each.from === answered.by) : undefined
+  const found = open.kind === "asks" ? open.asks.find((each) => each.key === askKeyOf(one) && each.from === answered.by) : undefined
   return found === undefined ? null : { by: found.from, ask: found.ask }
 }
 
