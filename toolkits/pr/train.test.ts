@@ -256,6 +256,41 @@ describe("the train holds pull requests and edges (PULL-10)", () => {
     expect([drawn.kind, why(drawn).startsWith("o/r#1→o/r#2 is drawn and o/r#2 waits on o/r#1, but"), why(drawn).endsWith("a look tries again while automations are on in the looker's garden and Safety lets the call through; otherwise call pr.keepBlocks once the trouble clears"), (await trainOf(fern)).edges.length, (await blocksOf(g, fern, B)).length]).toEqual(["refused", true, true, 1, 1])
   })
 
+  test("a draw the store cannot keep keeps neither the arrow nor its wait and says so, and drawing it again keeps one arrow with one reason", async () => {
+    const { g, fern } = await twoOn()
+    g.breakOnce({ keep: "pr" }, 1)
+    const broken = await after(g, fern, 1, 2)
+    const between = [(await trainOf(fern)).edges, await blocksOf(g, fern, B)]
+    doneOf(await after(g, fern, 1, 2))
+    const again = await after(g, fern, 1, 2)
+    shows(g, 2, DRAFT)
+    const reasons = (doneOf(await fern.call("pr.gates", B)).blocked as readonly { readonly reasons: Json }[]).map((one) => one.reasons)
+    expect([refusal(broken), between, refusal(again), (await trainOf(fern)).edges.length, reasons]).toEqual([
+      ["refused", "the call ended before pr could keep o/r#2; nothing was kept"],
+      [[], []],
+      ["refused", "o/r#1→o/r#2 is drawn already"],
+      1,
+      [[`${nameOf(g, fern)} drew it on the merge train`]],
+    ] as never)
+  })
+
+  test("taking an arrow off, or a pull request off the train, that the store cannot keep changes nothing and says so", async () => {
+    const { g, fern } = await twoOn()
+    doneOf(await after(g, fern, 1, 2))
+    g.breakOnce({ keep: "pr" }, 0)
+    const unedged = await unedge(g, fern, 1, 2)
+    g.breakOnce({ keep: "pr" }, 0)
+    const off = await fern.call("pr.trainOff", A)
+    const train = await trainOf(fern)
+    expect([refusal(unedged), refusal(off), train.members.length, train.edges.length, (await blocksOf(g, fern, B)).length]).toEqual([
+      ["refused", "the call ended before pr could keep o/r#2; nothing was kept"],
+      ["refused", "the call ended before pr could keep o/r#1; nothing was kept"],
+      2,
+      1,
+      1,
+    ])
+  })
+
   test("two Tendies drawing A→B and B→A at once: one is drawn with its block, the other is refused as a loop and writes no block", async () => {
     const { g, fern, moss } = await twoOn()
     shows(g, 2, DRAFT)
