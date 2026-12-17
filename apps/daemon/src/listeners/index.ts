@@ -12,7 +12,7 @@ import type { Diagnostics } from "../diagnostics/index"
 import { toolkitsInUse, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
 import { partKey } from "../runtime/stores"
-import { BEFORE_STALLS_SDK, lookPart, ranIn, ranJson, writtenBy, writtenForIn, writtenHeld, writtenRanPart, type Failed, type Ran } from "../runtime/written"
+import { lookPart, ranIn, ranJson, writtenBy, writtenForIn, writtenHeld, writtenRanPart, STALLS_SINCE_SDK, type Failed, type Ran } from "../runtime/written"
 import type { Report } from "../scope/task"
 import type { Shown } from "../boards/index"
 import type { Doc, PartKey, Writer } from "../state/index"
@@ -124,7 +124,7 @@ const peersBeforeStalls = (answer: Answer): Answer => {
 
 // A listener kept before stalls had a word reads garden.peers as it was written to: a peer stalled on its result rests idle.
 const writtenAgainst = (tend: Tend, sdk: number): Tend =>
-  sdk > BEFORE_STALLS_SDK ? tend : { ...tend, call: async (call, input) => (call === "garden.peers" ? peersBeforeStalls(await tend.call(call, input)) : tend.call(call, input)) }
+  sdk >= STALLS_SINCE_SDK ? tend : { ...tend, call: async (call, input) => (call === "garden.peers" ? peersBeforeStalls(await tend.call(call, input)) : tend.call(call, input)) }
 
 const writing = (entry: RosterEntry, source: ListenerSource, sdk: number, isolate: Isolate): Listening => ({
   kind: "listener",
