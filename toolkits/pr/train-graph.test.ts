@@ -37,7 +37,7 @@ const facts = (number: number, title: string, changes: Partial<PrFacts>): PrFact
 
 const seen = (number: number, title: string, tender: string, changes: Partial<PrFacts>, record: PrRecord): Seen => {
   const read = facts(number, title, changes)
-  return { pull: ref(number), facts: read, record, tender, waits: waitsOf(read, record, DEFAULT_RULINGS, { bot: null, asked: NONE }, 0, null, NAMES) }
+  return { pull: ref(number), facts: read, record, reads: true, tender, waits: waitsOf(read, record, DEFAULT_RULINGS, { bot: null, asked: NONE }, 0, null, NAMES) }
 }
 
 const graphOf = (train: Train, seen: readonly Seen[]): Json => drawTrain(train, arrowsOf(train, (pull) => seen.find((one) => keyOf(one.pull) === keyOf(pull))?.record ?? null), seen, NAMES)
@@ -80,7 +80,7 @@ describe("the train is drawn (PULL-10)", () => {
 
   test("where a pull request stands, in the words its node says", () => {
     const one = (changes: Partial<PrFacts>, record: PrRecord): Json => (graphOf({ members: [member(1)], edges: [] }, [seen(1, "Add the tray API", "Fern", changes, record)]) as { readonly nodes: readonly (readonly Json[])[] }).nodes[0]![3]!
-    const unread: Seen = { pull: ref(1), facts: null, record: EMPTY, tender: null, waits: [] }
+    const unread: Seen = { pull: ref(1), facts: null, record: EMPTY, reads: true, tender: null, waits: [] }
     expect([
       one({ state: "closed" }, EMPTY),
       one({}, blockedBy({ kind: "action", doer: "person", what: "release the Draft press hold", startedBy: null })),
@@ -212,6 +212,28 @@ describe("the train on the head's board", () => {
     const read = g.reading(g.home, "pr.train", {})
     const value = read !== null && read.kind === "read" ? (read.value as { readonly edges: Json }) : null
     expect([listed.map((one) => [one.from, one.to]), value?.edges]).toEqual([[["o/r#1", "o/r#2"]], [["pr-1", "pr-2", ""]]])
+  })
+
+  test("an arrow drawn from a wait whose record no longer reads is not dropped in silence: pr.train and the board both say that record does not read", async () => {
+    const g = planted("board.garden")
+    const home = g.tendOf(g.home)
+    await add(g, home, 1)
+    await add(g, home, 2)
+    answer(g.world.http, detailOf({ ...pull(2, 1), id: "PR_tray_2", isDraft: true }, { login: TEND }))
+    g.world.http.respond("GET", `${REST}/pulls/1`, ok({ number: 1, merged: false, state: "open" }))
+    g.world.http.respond("POST", `${REST}/issues/2/comments`, ok({ id: 1, html_url: "https://github.com/o/r/pull/2#issuecomment-1" }))
+    const drawn = await home.call("pr.trainEdge", { from: ref(1), to: ref(2), kind: "after", steps: [] })
+    await home.call("pr.plant", { key: keyOf(ref(2)), value: JSON.stringify({ garbled: true }) })
+    const listed = doneOf(await home.call("pr.train", {}))
+    g.lock(g.home)
+    shows(g, 1)
+    shows(g, 2)
+    await g.advance(0)
+    await flush()
+    await g.advance(5 * 60_000)
+    const read = g.reading(g.home, "pr.train", {})
+    const value = read !== null && read.kind === "read" ? (read.value as { readonly nodes: readonly (readonly Json[])[] }) : null
+    expect([drawn.kind, listed.unread, value?.nodes[1]?.[3]]).toEqual(["done", "what pr keeps for o/r#2 does not read as this version's record, so the arrows into it cannot be shown", ["record does not read", "warn"]])
   })
 
   test("a head whose board does not show the train gets it proposed by its first add, once, after what the board holds", async () => {

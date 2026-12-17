@@ -33,7 +33,7 @@ const MOST_WORDS = 8
 
 const WORD_CHARS = 40
 
-export type Seen = { readonly pull: PrRef; readonly facts: PrFacts | null; readonly record: PrRecord; readonly tender: string | null; readonly waits: readonly Wait[] }
+export type Seen = { readonly pull: PrRef; readonly facts: PrFacts | null; readonly record: PrRecord; readonly reads: boolean; readonly tender: string | null; readonly waits: readonly Wait[] }
 
 type Tone = BadgeTone
 
@@ -87,6 +87,7 @@ const openStands = (seen: readonly Seen[], one: Seen, facts: PrFacts): Stands =>
 }
 
 const standsOf = (seen: readonly Seen[], one: Seen): Stands => {
+  if (!one.reads) return ["record does not read", "warn"]
   if (one.facts === null) return ["cannot be read", "warn"]
   if (one.facts.state === "merged") return ["merged", "good"]
   if (one.facts.state === "closed") return ["closed unmerged", "warn"]
@@ -110,11 +111,11 @@ export const drawTrain = (train: Train, arrows: readonly Edge[], seen: readonly 
   edges: arrows.map((one) => [idOf(train, one.from), idOf(train, one.to), one.kind === "stacked" ? "stacked" : ""]),
 })
 
-const seenOf = async (tend: Tend, pull: PrRef, record: PrRecord, rulings: Rulings): Promise<Seen> => {
+const seenOf = async (tend: Tend, pull: PrRef, record: PrRecord, reads: boolean, rulings: Rulings): Promise<Seen> => {
   const found = await fresh(client(tend), pull)
   const tender = tenderOf(tend, record.tending)
   const facts = found.kind === "found" ? found.facts : null
-  return { pull, facts, record, tender: tender === null ? null : nameOf(tend, tender), waits: facts === null ? [] : await waitsNow(tend, pull, facts, record, rulings) }
+  return { pull, facts, record, reads, tender: tender === null ? null : nameOf(tend, tender), waits: facts === null ? [] : await waitsNow(tend, pull, facts, record, rulings) }
 }
 
 export const trainGraph = async (tend: Tend): Promise<Json> => {
@@ -123,7 +124,7 @@ export const trainGraph = async (tend: Tend): Promise<Json> => {
   if (read.kind === "refused") throw new Error(read.why)
   if (ruled.kind === "refused") throw new Error(`the pr rulings could not be read: ${ruled.refusal.why}`)
   const seen: Seen[] = []
-  for (const one of read.train.members) seen.push(await seenOf(tend, one.pull, read.recordAt(one.pull) ?? EMPTY, ruled.rulings))
+  for (const one of read.train.members) seen.push(await seenOf(tend, one.pull, read.recordAt(one.pull) ?? EMPTY, !read.unread.some((pull) => keyOf(pull) === keyOf(one.pull)), ruled.rulings))
   return drawTrain(read.train, read.arrows, seen, namesOf(tend))
 }
 
