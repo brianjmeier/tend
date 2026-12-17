@@ -8,7 +8,7 @@ const EDGE_END = { type: "object", properties: PR } as const
 
 export const trainTools = {
   train: defineTool({
-    says: "This garden's train: the pull requests on it, who added each and whether it waits for the person to merge it, and its edges, each with its kind, its steps and who drew it. unread names a pull request on it whose kept record does not read, so the arrows into it cannot be shown.",
+    says: "This garden's train: the pull requests on it, who added each and whether it waits for the person to merge it, and its edges, each with its kind, its steps and who drew it. When what pr keeps for a pull request on it does not read, unread says which, since no arrow into it can be shown.",
     input: {},
     onlyReads: true,
     call: async (tend) => answered(await trainRead(tend)),
