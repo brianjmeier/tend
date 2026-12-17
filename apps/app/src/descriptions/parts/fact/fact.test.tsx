@@ -116,9 +116,14 @@ test("two notes with a Cited of the same id each show their own passage's stalen
   expect(within(view.getByRole("group", { name: "Written against other" })).queryByText(/May be stale/)).toBeNull()
 })
 
-test("a passage whose cited Fact left the board says so to the person", () => {
-  const { view } = drawnLive(NOTE, withNotes({ facts: [], cited: [{ id: "summary", note: null, facts: ["release", "decision"], cited: { kind: "gone", gone: ["release", "decision"] } }] }))
-  expect(view.getByText("Not checked · release, decision is no longer on this board")).toBeTruthy()
+test("a passage whose cited Facts left the board says so to the person, in one sentence for one and for two", () => {
+  const goneText = (gone: readonly string[]): string | null => {
+    const { view } = drawnLive(NOTE, withNotes({ facts: [], cited: [{ id: "summary", note: null, facts: ["release", "decision"], cited: { kind: "gone", gone } }] }))
+    const said = view.container.querySelector("[data-cited] p, [data-cited] span")?.textContent ?? null
+    cleanup()
+    return said
+  }
+  expect([goneText(["release"]), goneText(["release", "decision"])]).toEqual(["Not checked · release is no longer on this board", "Not checked · release, decision are no longer on this board"])
 })
 
 test("an Ask's Fact reads the ask's standing from the same live asks, in the same words, as the parts the Ask is about", () => {

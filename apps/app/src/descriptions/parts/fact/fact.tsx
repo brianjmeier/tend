@@ -53,7 +53,7 @@ function CitedShown({ id, facts, text }: { readonly id: string; readonly facts: 
   return (
     <div role="group" aria-label={`Written against ${labels.join(", ")}`} data-cited={id} className="flex min-w-0 flex-col gap-1.5">
       {cited?.kind === "stale" ? <BadgeChip words={`May be stale · ${cited.changed.map(changedWords).join("; ")}`} tone="warn" /> : null}
-      {cited?.kind === "gone" ? <BadgeChip words={`Not checked · ${cited.gone.join(", ")} is no longer on this board`} tone="warn" /> : null}
+      {cited?.kind === "gone" ? <BadgeChip words={`Not checked · ${cited.gone.join(", ")} ${cited.gone.length === 1 ? "is" : "are"} no longer on this board`} tone="warn" /> : null}
       {cited?.kind === "unverified" ? <BadgeChip words={`Not checked against ${cited.unread.join(", ")}`} tone="plain" /> : null}
       <Shown text={text} drawnIn={drawnIn} />
     </div>
