@@ -1,7 +1,9 @@
 import { decodeWith, list, outcomeOf, tellOnce, text, type Answer, type Json, type Outcome, type Tend } from "tend"
 
+import { fixOf } from "../garden/voice"
 import { client } from "../github/client"
 import { sameIdentity, type PrFacts, type Review, type Thread } from "../github/facts"
+import { inert } from "./blocks"
 import { mention } from "./hands"
 import { outvotedWords } from "./outvoted"
 import { AT_ANY_HEAD, foundOf } from "./reading"
@@ -49,9 +51,14 @@ const landed = (outcome: Outcome, wrote: boolean): Landed => ({ outcome, wrote }
 
 const MOST_FINDINGS = 20
 
+const fixedWords = (thread: Thread): string => {
+  const fix = thread.tendSaid === null ? null : fixOf(thread.tendSaid)
+  return fix === null ? "no fix was named" : inert(fix)
+}
+
 const findingOf = (facts: PrFacts, thread: Thread): readonly string[] => {
   const found = foundOf(facts, AT_ANY_HEAD, `thread:${thread.id}`)
-  return found === null ? [] : [`- ${found.shown.where}, ${thread.resolved ? "resolved" : "not resolved"}`]
+  return found === null ? [] : [`- ${found.shown.where}, ${thread.resolved ? "resolved" : "not resolved"}, ${fixedWords(thread)}`]
 }
 
 const findingsOf = (facts: PrFacts, review: Review): readonly string[] => {

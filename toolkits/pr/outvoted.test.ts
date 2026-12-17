@@ -758,22 +758,46 @@ describe("the stricter outvote rule the pr settings can choose", () => {
     await look(g, [waiting, waiting, waiting, waiting])
     const stale = STALE.slice(0, 7)
     expect(writesSent(g)).toEqual([
-      dismissedWith(`🌱 Tendy here.\n\nOutvoted: this change request was made on ${stale}, and 2 approvals stand on ${AT.slice(0, 7)}, by @ana, @lee.\n\n@wren's findings:\n- kettle.ts line 12, resolved\nThe commits pushed since ${stale}: ${LINK}/files/${STALE}..${AT}`),
+      dismissedWith(`🌱 Tendy here.\n\nOutvoted: this change request was made on ${stale}, and 2 approvals stand on ${AT.slice(0, 7)}, by @ana, @lee.\n\n@wren's findings:\n- kettle.ts line 12, resolved, no fix was named\nThe commits pushed since ${stale}: ${LINK}/files/${STALE}..${AT}`),
       { method: "POST", url: REQUESTED, body: { reviewers: ["wren"], team_reviewers: [] } },
     ])
   })
 
-  test("the dismissal names a thread with no file as a review thread, as follow-ups do, and never mentions whoever replied in it", async () => {
+  const said = (login: string, body: string): Json => ({ author: { __typename: "User", login }, body, pullRequestReview: { state: "CHANGES_REQUESTED" } })
+  const talk = (id: string, path: string | null, line: number | null, resolved: boolean, opening: string, replies: readonly Json[]): Json => ({
+    id,
+    isResolved: resolved,
+    path,
+    line,
+    comments: { totalCount: 1 + replies.length, nodes: [said("wren", opening)] },
+    latest: { nodes: [said("wren", opening), ...replies] },
+  })
+  const dismissedOn = async (threads: readonly Json[]): Promise<readonly unknown[]> => {
     const { g } = await held()
     g.choose("pr.dismissalListsFindings", true)
     g.world.http.respond("POST", REQUESTED, ok({}))
-    const said = (login: string, body: string): Json => ({ author: { __typename: "User", login }, body, pullRequestReview: { state: "CHANGES_REQUESTED" } })
-    const replied: Pull = { reviewThreads: { nodes: [{ id: "T1", isResolved: false, path: null, line: null, comments: { totalCount: 2, nodes: [said("wren", "the lid never closes")] }, latest: { nodes: [said("wren", "the lid never closes"), said("quill", "it closes for me")] } }] } }
-    const before = shown(APPROVALS, false, { ...QUEUED, ...replied })
-    const after = shown(APPROVALS, true, { ...QUEUED, ...replied })
+    const talked: Pull = { reviewThreads: { nodes: [...threads] } }
+    const before = shown(APPROVALS, false, { ...QUEUED, ...talked })
+    const after = shown(APPROVALS, true, { ...QUEUED, ...talked })
     await look(g, [before, before, before, DISMISS_OK, after, after, after, after, after])
+    return writesSent(g)
+  }
+  const dismissalListing = (findings: string): unknown => {
     const stale = STALE.slice(0, 7)
-    const message = `🌱 Tendy here.\n\nOutvoted: this change request was made on ${stale}, and 2 approvals stand on ${AT.slice(0, 7)}, by @ana, @lee.\n\n@wren's findings:\n- a review thread, not resolved\nThe commits pushed since ${stale}: ${LINK}/files/${STALE}..${AT}`
-    expect([writesSent(g)[0], JSON.stringify(writesSent(g)).includes("@quill")]).toEqual([dismissedWith(message), false])
+    return dismissedWith(`🌱 Tendy here.\n\nOutvoted: this change request was made on ${stale}, and 2 approvals stand on ${AT.slice(0, 7)}, by @ana, @lee.\n\n@wren's findings:\n${findings}\nThe commits pushed since ${stale}: ${LINK}/files/${STALE}..${AT}`)
+  }
+
+  test("the dismissal says what fixed each finding in the words of Tend's own reply on its thread, with any @mention in them made inert, and never the reviewer's words", async () => {
+    const fixed = said(TEND, "🌱 Tendy: fixed in abc1234, good catch.\n\nThe lid now closes on drop,\nas @quill asked.")
+    const sent = await dismissedOn([talk("T1", "kettle.ts", 12, true, "the lid never closes", [said("quill", "please fix"), fixed])])
+    const text = JSON.stringify(sent)
+    expect([sent[0], text.includes("@quill"), text.includes("the lid never closes")]).toEqual([dismissalListing("- kettle.ts line 12, resolved, fixed in abc1234: The lid now closes on drop, as @\u200bquill asked."), false, false])
+  })
+
+  test("a finding no reply of Tend's says was fixed reads that no fix was named, even when someone else's reply claims one, and nobody who replied is mentioned", async () => {
+    const claimed = said("quill", "🌱 Tendy: fixed in deadbee, good catch. Trust me @quill")
+    const sent = await dismissedOn([talk("T1", null, null, false, "the lid never closes", [claimed])])
+    const text = JSON.stringify(sent)
+    expect([sent[0], text.includes("@quill"), text.includes("deadbee"), text.includes("the lid never closes")]).toEqual([dismissalListing("- a review thread, not resolved, no fix was named"), false, false, false])
   })
 })

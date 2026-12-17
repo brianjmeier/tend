@@ -156,7 +156,7 @@ export const submittedOf = (id: string): string => `2026-01-05T09:${String(Numbe
 
 export const reviewed = (id: string, by: Author, state: Review["state"], at: string | null): Review => ({ id, by, association: "MEMBER", state, submittedAt: submittedOf(id), head: at, body: "" })
 
-export const threadOf = (id: string, by: Author, changes: Partial<Thread>): Thread => ({ id, resolved: false, openedBy: by, association: "MEMBER", openedIn: "COMMENTED", severity: null, lastBy: by, words: "", wordsCut: false, replies: 0, path: null, line: null, ...changes })
+export const threadOf = (id: string, by: Author, changes: Partial<Thread>): Thread => ({ id, resolved: false, openedBy: by, association: "MEMBER", openedIn: "COMMENTED", severity: null, lastBy: by, words: "", wordsCut: false, replies: 0, path: null, line: null, tendSaid: null, ...changes })
 
 export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   id: "PR_1",

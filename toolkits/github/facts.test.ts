@@ -506,8 +506,8 @@ describe("the head and the base", () => {
     ]
     const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
     expect(facts.threads).toEqual([
-      { id: "T1", resolved: false, openedBy: { login: "review-bot", bot: true }, association: "OTHER", openedIn: "CHANGES_REQUESTED", severity: "P1", lastBy: { login: "robin", bot: false }, words: "> ![P1 Badge] the lock leaks", wordsCut: false, replies: 0, path: "src/lock.ts", line: 12 },
-      { id: "T2", resolved: true, openedBy: { login: "kim", bot: false }, association: "MEMBER", openedIn: "COMMENTED", severity: "P3", lastBy: { login: "kim", bot: false }, words: "> nit: P3- spacing", wordsCut: false, replies: 0, path: "README.md", line: null },
+      { id: "T1", resolved: false, openedBy: { login: "review-bot", bot: true }, association: "OTHER", openedIn: "CHANGES_REQUESTED", severity: "P1", lastBy: { login: "robin", bot: false }, words: "> ![P1 Badge] the lock leaks", wordsCut: false, replies: 0, path: "src/lock.ts", line: 12, tendSaid: null },
+      { id: "T2", resolved: true, openedBy: { login: "kim", bot: false }, association: "MEMBER", openedIn: "COMMENTED", severity: "P3", lastBy: { login: "kim", bot: false }, words: "> nit: P3- spacing", wordsCut: false, replies: 0, path: "README.md", line: null, tendSaid: null },
     ])
   })
 

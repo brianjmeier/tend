@@ -36,7 +36,7 @@ const LABELS: { readonly [K in Declared]: string } = {
   readFirst: "Comments and threads wait for a reader's verdict before the Fixer is told of them",
   reviewBotOutvotes: "The review bot's approval counts toward the two approvals of the head that outvote a change request made on an older head",
   protectedReviewers: "Reviewers whose change requests Tend never dismisses, as GitHub logins separated by commas: each stays until that reviewer clears it",
-  dismissalListsFindings: "When Tend dismisses an outvoted change request, its message lists that reviewer's findings with the commits pushed since, and Tend asks the reviewer to review again before it lands",
+  dismissalListsFindings: "When Tend dismisses an outvoted change request, its message lists that reviewer's findings, each with what Tend's reply on it says fixed it, and the commits pushed since, and Tend asks the reviewer to review again before it lands",
 }
 
 const LANDING = "it decides which pull requests may land without you"
