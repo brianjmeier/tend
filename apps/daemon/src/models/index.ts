@@ -36,6 +36,7 @@ import {
   type LimitShown,
   type LandingReason,
   modelTarget,
+  OWN_SIGN_IN,
   Effort,
   type ModelBan,
   type ModelChoice,
@@ -93,6 +94,8 @@ export type Usable = { readonly kind: "here" } | { readonly kind: "elsewhere"; r
 
 export type Spawn = { readonly kind: "route"; readonly route: Route } | { readonly kind: "refused"; readonly refusal: Refusal }
 
+export type Asker = { readonly kind: "person" } | { readonly kind: "tendy"; readonly runsOn: ProgramName | null }
+
 type Unstarted<K extends string> = { readonly kind: K; readonly map: LadderName; readonly why: string }
 
 type Start = { readonly kind: "runs"; readonly map: LadderName; readonly route: Route } | Unstarted<"empty"> | Unstarted<"none"> | Unstarted<"held"> | { readonly kind: "unserved" }
@@ -136,6 +139,7 @@ const missingAccountWords = (program: string, credential: Added): string =>
 
 export type Models = {
   resolveSpawn(garden: TendyId, role: RoleId, chosen: Chosen | null): Spawn
+  startSpawn(garden: TendyId, role: RoleId, chosen: Chosen | null, asker: Asker): Spawn
   pickRefusal(garden: TendyId, role: RoleId, picked: Picked, by: Hand): Refusal | null
   held(garden: TendyId, role: RoleId): string | null
   decide(tendy: TendyId, role: RoleId, standing: Placed, event: RoutingEvent): Decision
@@ -475,7 +479,18 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "refused", refusal: refusal("denied", `No account in ${poolLabel} can run ${pin.model} (it may be banned, unlisted, or outside the role's fence).`) }
   }
 
-  const resolveSpawn = (garden: TendyId, role: RoleId, chosen: Chosen | null): Spawn => {
+  const ownRoute = (program: ProgramName): Picked => ({ program, credential: OWN_SIGN_IN, model: null, effort: null })
+
+  const routeWay = (garden: TendyId, role: RoleId, asker: Asker): string => {
+    if (asker.kind === "person") return ""
+    const runsOn = asker.runsOn
+    if (runsOn !== null && pickRefusal(garden, role, ownRoute(runsOn), { kind: "tend" }) === null) return ` To start it anyway, give garden.start the route ${JSON.stringify(ownRoute(runsOn))}: ${words.program(garden, runsOn)}, the program you run on, with its own sign-in.`
+    return ` To start it anyway, give garden.start a route: a program kept and turned on in this garden that fits ${words.role(role)}, with the credential ${JSON.stringify(OWN_SIGN_IN)} for its own sign-in, and model and effort null for the program's own.`
+  }
+
+  const resolveSpawn = (garden: TendyId, role: RoleId, chosen: Chosen | null): Spawn => startSpawn(garden, role, chosen, { kind: "person" })
+
+  const startSpawn = (garden: TendyId, role: RoleId, chosen: Chosen | null, asker: Asker): Spawn => {
     if (chosen !== null && chosen.on.kind === "route") {
       const refusing = pickRefusal(garden, role, chosen.on.route, chosen.by)
       return refusing === null ? { kind: "route", route: pickedRoute(chosen.on.route) } : { kind: "refused", refusal: refusing }
@@ -496,7 +511,7 @@ export const models = (options: ModelsOptions): Models => {
     const start = startOf(garden, role, chosen !== null && chosen.on.kind === "ladder" ? chosen.on : null, maps(garden))
     if (start.kind === "unserved") return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
     if (start.kind === "held" || start.kind === "empty") return hold(garden, role, start.why)
-    if (start.kind === "none") return { kind: "refused", refusal: refusal("invalid", start.why) }
+    if (start.kind === "none") return { kind: "refused", refusal: refusal("invalid", `${start.why}${routeWay(garden, role, asker)}`) }
     const first = start.route
     const use = usable(garden, first.program)
     if (use.kind !== "here") return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${start.map} starts ${words.role(role)} on ${words.program(garden, first.program)}, and ${use.why}.`) }
@@ -794,6 +809,7 @@ export const models = (options: ModelsOptions): Models => {
 
   return {
     resolveSpawn,
+    startSpawn,
     pickRefusal,
     held: heldWhy,
     decide,

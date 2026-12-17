@@ -140,6 +140,7 @@ type Setup = {
   readonly chosen: Map<string, Json>
   readonly starts: Map<TendyId, readonly KeptStart[]>
   readonly ladders: readonly Ladder[]
+  readonly faraway: readonly ProgramName[]
   readonly fences: ReadonlyMap<RoleId, Fence>
   readonly banned: readonly ModelId[]
   readonly credentials: readonly CredentialSetup[]
@@ -162,7 +163,7 @@ type Reopens = { readonly exits: Promise<void>; readonly closes: Promise<void>; 
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), backyardsElsewhere: [], unanswered: () => [], repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), banned: [], credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, state: (writer) => writer, carried: [], folders: "made", asides: "kept", reopens: null, dismissing: async () => {}, forgetting: async () => {} }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), backyardsElsewhere: [], unanswered: () => [], repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], faraway: [], fences: new Map(), banned: [], credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, state: (writer) => writer, carried: [], folders: "made", asides: "kept", reopens: null, dismissing: async () => {}, forgetting: async () => {} }
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
@@ -334,7 +335,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   runtime.scope("runs").own(() => life.abort())
   const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tendy) => (opened.kind === "opened" ? opened.tendies.ready(tendy) : Promise.resolve(null)), { forking: (tendy) => opened.kind === "opened" && opened.tendies.forking(tendy), signedOut: () => false, paced: () => false, waitsFor: (tendy, why) => (opened.kind === "opened" ? opened.tendies.waitsFor(tendy, why) : why) }, (tool) => tool, life.signal, touched, async () => "no move in this test", (tendy, waiting) => (opened.kind === "opened" ? opened.tendies.endRun(tendy, waiting) : Promise.resolve()), (what, error) => { throw new Error(`${what}: ${String(error)}`) }, () => routeNamesOf((program) => program, () => null), (_name, work) => work())
   const ran = runs({ withoutMcp: async () => [], world: fake.world, adapters: fakeAdapters(() => program), here: { machine: setup.machine, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), spent: () => [], scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits, on) => { kept.open(tendy, running, able, limits, on) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder), carry: (tendy) => void kept.of(tendy)?.carry(), answer: (tendy) => (opened.kind === "opened" ? programToolsFor(setup.registry, opened.tendies.roster(), tendy) : "none"), noSignIn: async () => null })
-  const choices = models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap(itemsOf), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role, name) => programToolsRefusal(programToolsOf(setup.registry, role), { ...program, name }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, banned: () => setup.banned, credentials: () => setup.credentials, listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
+  const choices = models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap(itemsOf), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: (_garden, name) => (setup.faraway.includes(name) ? { kind: "elsewhere", why: `the program ${name} is listed for devbox` } : { kind: "here" }), toolsRefusal: (_garden, role, name) => programToolsRefusal(programToolsOf(setup.registry, role), { ...program, name }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, banned: () => setup.banned, credentials: () => setup.credentials, listings: () => [], offered: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   const forgotten: TendyId[] = []
   const proposed: TendyId[] = []
   const repinned: TendyId[] = []
@@ -1982,6 +1983,20 @@ describe("a route is picked from what the programs offer", () => {
     const b = await bench(fakeWorld(FAKE_START), UNLADDERED)
     const refused = await startOn(b, null)
     expect([refusalOf(refused), b.roster.lines().length, b.program.launches().length]).toEqual([["invalid", NO_PROGRAM_CHOSEN], 1, 0])
+    await b.stop()
+  })
+
+  test("a start whose Accounts map has no account on this machine tells an asking Tendy the route that passes it, the program it runs on with its own sign-in, and the person only the map's step; the Tendy's start with that route starts", async () => {
+    const FAR = ProgramName.spelled("far-off")
+    const farMap: Ladder = { name: LadderName.spelled("far"), rungs: [{ program: FAR, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [BUILDER] }
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, ladders: [SOLO, farMap], faraway: [FAR] })
+    const lead = startedTendy(await b.roster.start({ name: null, role: GARDENER, parent: b.roster.root()!, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))
+    const ask = (by: Hand, route: Picked | null): Promise<Answer> => b.roster.start({ name: null, role: BUILDER, parent: lead, brief: "", machine: "local", route, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, by, null)
+    const map = "The Accounts map far has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks."
+    const byTendy = refusalOf(await ask({ kind: "tendy", tendy: lead }, null))
+    const byPerson = refusalOf(await ask(PERSON, null))
+    const passed = kindOf(await ask({ kind: "tendy", tendy: lead }, { program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }))
+    expect([byTendy, byPerson, passed]).toEqual([["invalid", `${map} To start it anyway, give garden.start the route {"program":"stand-in","credential":{"kind":"own"},"model":null,"effort":null}: stand-in, the program you run on, with its own sign-in.`], ["invalid", map], "done"])
     await b.stop()
   })
 

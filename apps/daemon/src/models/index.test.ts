@@ -104,6 +104,22 @@ describe("spawn resolution", () => {
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe("The Accounts map main has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.")
   })
 
+  test("a start no account of the map runs here, asked by a Tendy, also tells it to pass route: the program it runs on with its own sign-in when that program fits here, else any program kept here that fits; the person is told only the map's step", async () => {
+    const setup = standard()
+    setup.refusing.set(CLAUDE, { kind: "elsewhere", why: "the program claude-code is listed for devbox, not for the machine you sit at, where this Tendy runs" })
+    setup.ladders = [ladder("main", [first], [BUILDER])]
+    const { models } = await bench(setup)
+    const whyOf = (spawn: ReturnType<Models["resolveSpawn"]>): string | null => (spawn.kind === "refused" ? spawn.refusal.why : null)
+    const map = "The Accounts map main has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks."
+    const fitting = ' To start it anyway, give garden.start a route: a program kept and turned on in this garden that fits the role builder, with the credential {"kind":"own"} for its own sign-in, and model and effort null for the program\'s own.'
+    expect([
+      whyOf(models().startSpawn(GARDEN, BUILDER, null, { kind: "tendy", runsOn: PI })),
+      whyOf(models().startSpawn(GARDEN, BUILDER, null, { kind: "tendy", runsOn: CLAUDE })),
+      whyOf(models().startSpawn(GARDEN, BUILDER, null, { kind: "tendy", runsOn: null })),
+      whyOf(models().startSpawn(GARDEN, BUILDER, null, PERSON)),
+    ]).toEqual([`${map} To start it anyway, give garden.start the route {"program":"pi","credential":{"kind":"own"},"model":null,"effort":null}: pi, the program you run on, with its own sign-in.`, `${map}${fitting}`, `${map}${fitting}`, map])
+  })
+
   test("a start passes over a rung whose program cannot run the role, and is refused naming the ladder and why when no rung can; a picked route on such a program is refused", async () => {
     const setup = standard()
     const why = "claude-code cannot run a Tendy whose role holds none of its program's own tools"
