@@ -211,6 +211,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const units = new Map<string, Unit>()
   const timers = new Map<string, unknown>()
   const since = new Map<string, number>()
+  const landed = new Map<string, number>()
+  let reads = 0
   const running = new Set<string>()
   const throwing = new Map<string, number>()
   const everyone = new Map<string, Kept>()
@@ -386,22 +388,34 @@ export const listeners = (options: ListenersOptions): Listeners => {
     if (changed) touched()
   }
 
+  const begun = (key: string): (() => boolean) => {
+    reads += 1
+    const ticket = reads
+    return () => {
+      if ((landed.get(key) ?? 0) > ticket) return false
+      landed.set(key, ticket)
+      return true
+    }
+  }
+
   const read = async (unit: Publishing, last: number): Promise<void> => {
     const garden = root()
     if (garden === null) {
       unheard.add(unit.key)
       return
     }
+    const newest = begun(unit.key)
     const outcome = await readSource(clock, hands.toolkit(garden, unit.toolkit), (tend) => unit.published.read(tend, {}))
-    if (units.get(unit.key) === undefined) return
+    if (units.get(unit.key) === undefined || !newest()) return
     keepHeld(everyone, unit.named, heldAfter(everyone.get(unit.named)?.held ?? null, outcome, clock.now()))
     if (outcome.kind === "failed") report(`${unit.named} could not be read, so its last value is kept`, new Error(outcome.why))
     arm(unit.key, last)
   }
 
   const readFor = async (unit: GardenReading, last: number): Promise<void> => {
+    const newest = begun(unit.key)
     const outcome = await readSource(clock, hands.toolkit(unit.garden, unit.toolkit), (tend) => unit.published.read(tend, unit.source.params))
-    if (units.get(unit.key) !== unit) return
+    if (units.get(unit.key) !== unit || !newest()) return
     keepHeld(kept, unit.key, heldAfter(kept.get(unit.key)?.held ?? null, outcome, clock.now()))
     arm(unit.key, last)
   }
@@ -458,6 +472,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     clock.clearTimeout(timers.get(key))
     timers.delete(key)
     units.delete(key)
+    landed.delete(key)
     since.delete(key)
     recent.delete(key)
     throwing.delete(key)

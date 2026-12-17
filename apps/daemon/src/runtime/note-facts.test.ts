@@ -9,7 +9,7 @@ import { readingDaemon } from "./test-support/bench"
 
 const MINUTE = 60_000
 
-type Shop = { readonly states: Map<string, string>; readonly reads: string[] }
+type Shop = { readonly states: Map<string, string>; readonly reads: string[]; started: number; held: Promise<void> | null }
 
 const shopOf = (shop: Shop) =>
   defineToolkit({
@@ -30,8 +30,18 @@ const shopOf = (shop: Shop) =>
           const change = String(params.change)
           shop.reads.push(change)
           const state = shop.states.get(change)
+          const held = shop.held
+          if (held !== null) await held
           if (state === undefined) throw new Error(`no change ${change} in the shop`)
           return { from: "Shop", items: [], state }
+        },
+      },
+      jobs: {
+        shape: "list",
+        every: MINUTE,
+        read: async () => {
+          shop.reads.push("jobs")
+          return { from: "Shop", items: [], counts: { started: shop.started, of: 4 } }
         },
       },
     },
@@ -70,7 +80,7 @@ const valueOf = (notes: NoteFacts, id: string): string => {
 }
 
 const planted = async () => {
-  const shop: Shop = { states: new Map([["41", "open"], ["42", "open"]]), reads: [] }
+  const shop: Shop = { states: new Map([["41", "open"], ["42", "open"]]), reads: [], started: 0, held: null }
   const b = await readingDaemon([board, messages, shopOf(shop)], [noter])
   const tend = await b.wear("noter")
   if (tend.caller.who.kind !== "tendy") throw new Error("the bench wore no Tendy")
@@ -250,5 +260,42 @@ describe("on the daemon, a comment on a part inside a note", () => {
       return (await b.letters(me)).find((one) => one.includes(`About ${name}`))?.includes("- plan/decision, Decision: waits on the person") ?? false
     }
     expect([written.kind, await on("Jobs", "c-1"), await on("Blocked in Jobs", "c-2"), await on("Start (a) in Flow", "c-3")]).toEqual(["done", true, true, true])
+  })
+})
+
+describe("B3 on the daemon, checks moving through their states", () => {
+  test("a note's card and its summary move with the checks, and an older green read that lands late never replaces a newer one", async () => {
+    const { shop, b, tend, me } = await planted()
+    shop.states.set("41", "running")
+    const statements = ['root = Stack("stack", [checks, summary])', 'checks = Fact("checks", "Checks", "shop.change", "change=41", "state")', 'summary = Cited("summary", ["checks"], "The checks are running.")'].join("\n")
+    await tend.call("board.note", { name: "ci", title: "CI", statements })
+    await b.advance(MINUTE)
+    await tend.call("board.note", { name: "ci", title: "CI", statements })
+    const seen: (readonly [string, string])[] = []
+    const step = async (state: string): Promise<void> => {
+      shop.states.set("41", state)
+      await b.advance(MINUTE)
+      const now = b.noteFacts(me)
+      seen.push([valueOf(now, "checks"), now.cited[0]?.cited.kind ?? "missing"])
+    }
+    await step("failing")
+    await step("passed")
+    await step("unknown")
+    shop.states.set("41", "passed")
+    const late: { release: () => void } = { release: () => {} }
+    shop.held = new Promise((resolve) => (late.release = resolve))
+    await b.advance(MINUTE)
+    shop.held = null
+    shop.states.set("41", "unknown")
+    const again = await b.again(me, "shop.change", { change: "41" })
+    const before = valueOf(b.noteFacts(me), "checks")
+    late.release()
+    await b.acted()
+    expect([seen, again.kind, before, valueOf(b.noteFacts(me), "checks")]).toEqual([
+      [["failing", "stale"], ["passed", "stale"], ["unknown", "stale"]],
+      "read",
+      "unknown",
+      "unknown",
+    ])
   })
 })
