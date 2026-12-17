@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { TEND_HAND, coreSourceOf, takesIn, factWords, noteFactsOf, NO_NOTE_FACTS, type NoteFacts, ABOUT_NOTHING, toldBy, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
+import { TEND_HAND, takesIn, factWords, NO_NOTE_FACTS, type NoteFacts, ABOUT_NOTHING, toldBy, BuildId, REPOSITORY, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type MailAbout, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram, type Step } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal, type Capabilities } from "../../../../../packages/programs/src/index"
@@ -370,7 +370,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   }
   const erasing = eraser({ describe: describing.write, boards: layouts, draws: drawing, roster: roster.roster, note: noted })
   const placing = placer({ boards: layouts, described: describing.read })
-  const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => asks.kept(ask), mail: send, touched: changes.touch, report, seen: (tendy, note) => factWords(noteFactsOf(noting.facts(tendy), note)) })
+  const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => asks.kept(ask), mail: send, touched: changes.touch, report, seen: (tendy, name) => factWords(noting.about(tendy, name)) })
   const lit = (): Automations => "on"
   const litFor = (tendy: TendyId): Automations => {
     const entry = getTendy(roster.roster(), tendy)

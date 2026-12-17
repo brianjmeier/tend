@@ -231,3 +231,24 @@ describe("on the daemon, erasing a note whose Fact another note cites", () => {
     expect([byTendy.kind, byPerson.kind, left.cited.map((one) => one.cited), valueOf(left, "other")]).toEqual(["done", "done", [{ kind: "gone", gone: ["one"] }], "merged"])
   })
 })
+
+describe("on the daemon, a comment on a part inside a note", () => {
+  test("a comment on a Table, a folded group of it or a Graph node in a note carries what that note showed", async () => {
+    const { b, tend, me } = await planted()
+    const ask = await askOf(tend)
+    const statements = [
+      'root = Stack("stack", [decision, jobs, flow])',
+      `decision = Fact("decision", "Decision", "garden.ask", "ask=${ask}", "state")`,
+      'jobs = Table("Jobs", ["Job", "State"], [["Blocked", [["one", "waits"]]]], true)',
+      'flow = Graph("Flow", [["a", "Start", "", "", "", ""], ["b", "Ship", "", "", "", ""]], [["a", "b", ""]])',
+    ].join("\n")
+    const written = await tend.call("board.note", { name: "plan", title: "Plan", statements })
+    await b.advance(MINUTE)
+    const on = async (name: string, key: string): Promise<boolean> => {
+      await b.comment({ kind: "comments", to: me, comments: [{ about: { kind: "part", name, on: { kind: "page" } }, body: `About ${name}` }] }, key)
+      await b.advance(MINUTE)
+      return (await b.letters(me)).find((one) => one.includes(`About ${name}`))?.includes("- plan/decision, Decision: waits on the person") ?? false
+    }
+    expect([written.kind, await on("Jobs", "c-1"), await on("Blocked in Jobs", "c-2"), await on("Start (a) in Flow", "c-3")]).toEqual(["done", true, true, true])
+  })
+})

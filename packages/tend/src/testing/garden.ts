@@ -396,7 +396,7 @@ const AUTOMATIONS = SettingId.spelled("automations")
 
 export const KEEPS_NO_DESCRIPTION = "this fake garden carries no kit to check a description with, so it keeps none: the daemon checks and keeps a garden's description"
 
-const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), factsIn: () => NO_FACTS, pressesIn: () => [], tendiesIn: () => [], prepareNote: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), drawnAsksIn: () => ({ kind: "drawn", asks: [] }), askedIn: () => [], boundIn: (statements) => statements, valueChars: 0, kit: 0 }
+const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), factsIn: () => NO_FACTS, noteHolding: () => null, pressesIn: () => [], tendiesIn: () => [], prepareNote: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), drawnAsksIn: () => ({ kind: "drawn", asks: [] }), askedIn: () => [], boundIn: (statements) => statements, valueChars: 0, kit: 0 }
 
 export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, NO_KIT)
 
@@ -1569,7 +1569,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (wrong !== null) return refused("invalid", wrong)
     const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, from: by, about: one.about, body: one.body, at: at(), replies: [], resolved: null }))
     kept.threads.push(...minted)
-    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), by, nameOf, (thread) => (thread.about.kind === "part" ? factWords(noteFactsOf(noteFactsOn(letter.to), thread.about.name)) : [])) })
+    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), by, nameOf, (thread) => (thread.about.kind === "part" ? noteSeen(letter.to, thread.about.name) : [])) })
     const answer = done("sent", minted.length)
     sends.set(sent, answer)
     return answer
@@ -1635,6 +1635,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const noteFactsOn = (tendy: TendyId): NoteFacts => {
     const declared = describer.factsIn(keptText(gardenShows(tendy)))
     return resolvedNoteFacts(declared.facts, declared.cited, authored.get(tendy) ?? {}, noteObserver(tendy))
+  }
+
+  const noteSeen = (tendy: TendyId, name: string): readonly string[] => {
+    const note = describer.noteHolding(keptText(gardenShows(tendy)), name)
+    return note === null ? [] : factWords(noteFactsOf(noteFactsOn(tendy), note))
   }
 
   const pressDescribed = async ({ tendy, ...pressing }: GardenPress): Promise<Answer> => {

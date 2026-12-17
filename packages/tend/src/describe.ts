@@ -153,6 +153,7 @@ export const NO_FACTS: DeclaredFacts = { facts: [], cited: [], refusals: [] }
 export type Describer = {
   readonly merged: (kept: string, statements: string) => Merged
   readonly factsIn: (text: string) => DeclaredFacts
+  readonly noteHolding: (text: string, about: string) => string | null
   readonly pressesIn: (text: string) => readonly Pressable[]
   readonly tendiesIn: (text: string) => readonly string[]
   readonly prepareNote: (statement: string, helpers: string, title: string, statements: string) => PreparedNote

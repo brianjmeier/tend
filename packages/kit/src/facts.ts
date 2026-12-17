@@ -1,6 +1,6 @@
 import { ASK_FACT, citedKey, type NoteCited, type NoteFact } from "../../protocol/src/index"
 import type { DeclaredFacts } from "../../tend/src/describe"
-import { noteOfStatement } from "../../tend/src/describe"
+import { noteOfStatement, notesIn } from "../../tend/src/describe"
 import { KIT_LANGUAGE } from "./kit"
 import { placedIn } from "./language"
 
@@ -48,4 +48,20 @@ const strayWords = (found: Found): readonly string[] =>
 export const factsIn = (text: string): DeclaredFacts => {
   const found = foundIn(KIT_LANGUAGE.parse(text).root, null)
   return { facts: found.facts, cited: found.cited, refusals: [...found.reasons, ...twiceWords(found.facts), ...citedTwiceWords(found.cited), ...strayWords(found)] }
+}
+
+type Named = { readonly name: string; readonly note: string }
+
+const namedIn = (value: unknown, note: string | null): readonly Named[] => {
+  if (Array.isArray(value)) return value.flatMap((one) => namedIn(one, note))
+  const placed = placedIn(value)
+  if (placed === null) return []
+  const within = noteOf(placed.part, placed.statement, note)
+  const own = within === null ? [] : [placed.props.name, placed.props.title].flatMap((name) => (typeof name === "string" ? [{ name, note: within }] : []))
+  return [...own, ...Object.values(placed.props).flatMap((one) => namedIn(one, within))]
+}
+
+export const noteHolding = (text: string, about: string): string | null => {
+  if (notesIn(text).includes(about)) return about
+  return namedIn(KIT_LANGUAGE.parse(text).root, null).find((one) => about === one.name || about.endsWith(` in ${one.name}`))?.note ?? null
 }

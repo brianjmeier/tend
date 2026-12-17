@@ -1,4 +1,4 @@
-import { askObserved, authoredWords, takenBinding, type SourceTakes, decodeWith, eachSourceOnce, observedOf, readingOf, resolvedNoteFacts, writtenAgainst, type AskHeld, type AuthoredWords, type Described, type Json, type NoteFact, type NoteFacts, type Observed, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
+import { askObserved, authoredWords, NO_NOTE_FACTS, noteFactsOf, takenBinding, type SourceTakes, decodeWith, eachSourceOnce, observedOf, readingOf, resolvedNoteFacts, writtenAgainst, type AskHeld, type AuthoredWords, type Described, type Json, type NoteFact, type NoteFacts, type Observed, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
 import { keptText, type Describer, type Describing } from "../../../../packages/tend/src/describe"
 import type { Shown } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -16,6 +16,7 @@ export type NotesOptions = {
 export type Notes = {
   sources(tendy: TendyId): readonly SourceBinding[]
   facts(tendy: TendyId): NoteFacts
+  about(tendy: TendyId, name: string): NoteFacts
   written(doc: Doc, tendy: TendyId, after: Described, describing: Describing): ReadonlyMap<PartKey, Json | null>
 }
 
@@ -48,11 +49,17 @@ export const notes = ({ describer, writer, described, readings, ask, takes }: No
     }
   }
 
+  const facts = (tendy: TendyId): NoteFacts => {
+    const declared = describer.factsIn(keptText(described(tendy)))
+    return resolvedNoteFacts(declared.facts, declared.cited, authoredIn(writer.doc(), tendy), observer(tendy, declared.facts))
+  }
+
   return {
     sources: (tendy) => sourcesIn(describer.factsIn(keptText(described(tendy))).facts),
-    facts: (tendy) => {
-      const declared = describer.factsIn(keptText(described(tendy)))
-      return resolvedNoteFacts(declared.facts, declared.cited, authoredIn(writer.doc(), tendy), observer(tendy, declared.facts))
+    facts,
+    about: (tendy, name) => {
+      const note = describer.noteHolding(keptText(described(tendy)), name)
+      return note === null ? NO_NOTE_FACTS : noteFactsOf(facts(tendy), note)
     },
     written: (doc, tendy, after, describing) => {
       const declared = describer.factsIn(keptText(after))
