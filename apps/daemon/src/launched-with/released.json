@@ -1,5 +1,5 @@
 {
-  "release": "0.0.10",
+  "release": "0.0.11",
   "pieces": {
     "tool board.add": "ef337fd84c7ea8ae",
     "tool board.comment": "cc5f3d85f10bde0a",
@@ -53,8 +53,8 @@
     "tool garden.result": "4a2ab09fc185057b",
     "tool garden.snooze": "ca871485346e9684",
     "tool garden.source": "333d188f63a26d40",
-    "tool garden.start": "7c52ad6f869adcdc",
-    "tool garden.startOnce": "7c52ad6f869adcdc",
+    "tool garden.start": "55d63d859ccd953e",
+    "tool garden.startOnce": "55d63d859ccd953e",
     "tool github.pulls": "67b7f7d7f759908e",
     "tool mcp_proxy.call": "4e302c429a406290",
     "tool mcp_proxy.describe": "a19a4b4a00e58324",
