@@ -1,4 +1,4 @@
-import { actsFor, ComponentId, decodeWith, defineToolkit, done, factKey, filledSince, flag, gardenCalled, getTendy, list, loopThrough, loopWords, nullable, outcomeOf, own, refused, standingOf, standingWords, struct, text, treeBelow, union, valueOf, whole, words as oneOf, type Answer, type Fact, type Seen, type Standing, type Ending, type Json, type Outcome, type Region, type Roster, type RosterEntry, type Tend, type TendyId, type Trouble } from "tend"
+import { actsFor, atRest, ComponentId, decodeWith, defineToolkit, done, factKey, filledSince, flag, gardenCalled, getTendy, list, loopThrough, loopWords, nullable, outcomeOf, own, refused, standingOf, standingWords, struct, text, treeBelow, union, valueOf, whole, words as oneOf, type Answer, type Fact, type Seen, type Standing, type Ending, type Json, type Outcome, type Region, type Roster, type RosterEntry, type Tend, type TendyId, type Trouble } from "tend"
 
 import { resultCodec, type Result } from "../build/index"
 import { shape, type Mergeable } from "../github/facts"
@@ -1109,9 +1109,8 @@ type Beside = { readonly tendy: TendyId; readonly words: string; readonly reache
 
 type Change = { readonly garden: TendyId; readonly ticket: string | null; readonly title: string; readonly stands: Stands; readonly address: string; readonly leaves: number; readonly movedAt: number; readonly beside: readonly Beside[]; readonly waitsOn: readonly string[] }
 
-const HOLDING: readonly RosterEntry["state"]["kind"][] = ["waitingOnYou", "held", "moving"]
-
-const stalls = (owing: RosterEntry | null): boolean => owing !== null && owing.owing === "missed" && !HOLDING.includes(owing.state.kind)
+// A Tendy's step reads stalled when its row does: it stalled, and it rests or a restart stopped it, not while it works, waits or holds.
+const stalls = (owing: RosterEntry | null): boolean => owing !== null && owing.stall !== null && (atRest(owing.state) || owing.state.kind === "stoppedByDaemon")
 
 const owed = (owing: RosterEntry | null, step: Step, line: string): Stands => ({ step: stalls(owing) ? "stalled" : step, line })
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { actsFor, defineRole, defineToolkit, done, getTendy, isRecord, stampOf, type Answer, type ResultId, type Json, type Tend, type TendyId } from "tend"
+import { actsFor, defineRole, defineToolkit, done, getTendy, isRecord, stampOf, type Answer, type ResultId, type Json, type RosterEntry, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import build from "../build/index"
@@ -13,6 +13,10 @@ import { FORKED_PULL } from "../pr/reviewing"
 import { graphOf } from "../../packages/kit/src/parts/graph/graph"
 import review from "../review/index"
 import reviewLoop, { ADR_DRAFT, adrAskKey, BACK_TO_DRAFT, builderEndedKey, builderEndedTrouble, CLOSED_LINE, DEQUEUED, ENDED_LINE, FLOW_EVERY_MS, FLOW_NAME, FLOW_SAYS, githubNoReason, landedLetter, leftOutName, LOOK_MS, MOVED_SINCE_ASKED, notBelowWords, notMergedLetter, noWaitWords, NOTHING_STARTED, notTenderWords, PICKED_BY_THE_PERSON, PLAN_TO_BUILDERS, REVIEWER_ENDED_LINE, reviewerGoneKey, reviewerGoneLetter, roundsKey, startingWords, STILL_DRAFT, unknownWaitWords, waitClosedTrouble, waitedOnWords } from "./index"
+
+const IDLE_AGAIN = "it went idle again with no result after its reminder"
+
+const stallAt = (at: string): NonNullable<RosterEntry["stall"]> => ({ owes: [], cause: null, failure: IDLE_AGAIN, at, of: null })
 
 const REMOTE = "https://github.com/o/r.git"
 
@@ -2869,7 +2873,7 @@ describe("the flow on the head's board", () => {
     g.endTurn(idle)
     g.endTurn(waiting)
     const owes = (tendy: TendyId, owing: "reminded" | "missed", onYou: boolean): void =>
-      g.roster.put({ ...entry(tendy)!, owing, state: onYou ? { kind: "waitingOnYou", ask: "a-1" as never, since: stampOf(g.clock.now()) } : owing === "missed" ? { kind: "missed", owes: "build.handIn or build.stop", owedTo: "Yarrow", failure: "it went idle again with no result after its reminder", at: stampOf(g.clock.now()) } : { kind: "idle" } })
+      g.roster.put({ ...entry(tendy)!, owing, stall: owing === "missed" ? stallAt(stampOf(g.clock.now())) : null, state: onYou ? { kind: "waitingOnYou", ask: "a-1" as never, since: stampOf(g.clock.now()) } : owing === "missed" ? { kind: "missed", owes: "build.handIn or build.stop", owedTo: "Yarrow", failure: IDLE_AGAIN, at: stampOf(g.clock.now()) } : { kind: "idle" } })
     const both = async (): Promise<readonly Json[]> => {
       const read = await flow()
       return [stepOf(read, "shelf"), stepOf(read, "nets")]
@@ -2886,8 +2890,26 @@ describe("the flow on the head's board", () => {
     const { g, start, entry, flow, stepOf } = loopGarden()
     const built = await start("shelf", "Build the shelf.")
     g.endTurn(built)
-    g.roster.put({ ...entry(built)!, owing: "missed", state: { kind: "stoppedByDaemon", revival: { kind: "untried" } } })
+    g.roster.put({ ...entry(built)!, owing: "missed", stall: stallAt(stampOf(g.clock.now())), state: { kind: "stoppedByDaemon", revival: { kind: "untried" } } })
     expect(stepOf(await flow(), "shelf")).toBe("stalled" as never)
+  })
+
+  test("a Builder whose round stalled reads its step while its row reads it working or waiting, and stalled only once it rests or a restart stops it, as its row does", async () => {
+    const { g, start, entry, flow, stepOf } = loopGarden()
+    const built = await start("shelf", "Build the shelf.")
+    g.endTurn(built)
+    const stalled = stallAt(stampOf(g.clock.now()))
+    const reads = async (state: RosterEntry["state"]): Promise<Json> => {
+      g.roster.put({ ...entry(built)!, owing: "missed", stall: stalled, state })
+      return stepOf(await flow(), "shelf")
+    }
+    const steps = [
+      await reads({ kind: "working", verb: "editing" }),
+      await reads({ kind: "waits", forStep: "background work" }),
+      await reads({ kind: "missed", owes: "build.handIn or build.stop", owedTo: null, failure: IDLE_AGAIN, at: stalled.at }),
+      await reads({ kind: "stoppedByDaemon", revival: { kind: "untried" } }),
+    ]
+    expect(steps).toEqual(["building", "building", "stalled", "stalled"] as never)
   })
 
   test("a hand-in whose Reviewer is refused reads stalled with the cause and its pull request, tells the head once, keeps retrying, and reads in review once a Reviewer starts", async () => {
