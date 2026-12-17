@@ -12,6 +12,8 @@ const joined = (one: Found, other: Found): Found => ({ facts: [...one.facts, ...
 
 const noteOf = (part: string, statement: string | null, note: string | null): string | null => (part === "Card" ? (noteOfStatement(statement) ?? note) : note)
 
+export const askOfFact = (source: string, params: string): string | null => (source === ASK_FACT ? (new URLSearchParams(params).get("ask") ?? "") : null)
+
 const factOf = (props: Readonly<Record<string, unknown>>, note: string | null): Found => {
   const [id, label, source, params, field] = [props.id, props.label, props.source, props.params, props.field].map(String) as [string, string, string, string, string]
   const pairs = [...new URLSearchParams(params)]
@@ -19,7 +21,8 @@ const factOf = (props: Readonly<Record<string, unknown>>, note: string | null): 
   const twice = names.find((name, at) => names.indexOf(name) !== at)
   if (twice !== undefined) return { ...NOTHING, reasons: [`the Fact "${id}" gives ${twice} twice: give each parameter once, as name=value pairs joined by &`] }
   const given = Object.fromEntries(pairs)
-  const from = source === ASK_FACT ? ({ kind: "ask", ask: given.ask ?? "" } as const) : ({ kind: "source", binding: { name: source, params: given }, field } as const)
+  const ask = askOfFact(source, params)
+  const from = ask !== null ? ({ kind: "ask", ask } as const) : ({ kind: "source", binding: { name: source, params: given }, field } as const)
   return { ...NOTHING, facts: [{ id, note, label, source: from }] }
 }
 

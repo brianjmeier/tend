@@ -5,8 +5,8 @@ import { cleanup, within } from "@testing-library/react"
 
 import { homeOf, type Data } from "../../../../../../packages/view/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
-import type { NoteFacts } from "../../../../../../packages/protocol/src/index"
-import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+import { AskId, type NoteFacts } from "../../../../../../packages/protocol/src/index"
+import { drawnLive, drawnLiveAt, WREN } from "../../../../test-support/descriptions/seen-live"
 import { noted } from "../../../../scenes/note"
 
 afterEach(cleanup)
@@ -38,7 +38,6 @@ test("a Fact shows the value Tend read, with its label, and says when it is not 
     }),
   )
   expect(within(view.getByRole("group", { name: "Release" })).getByText("closed")).toBeTruthy()
-  expect(within(view.getByRole("group", { name: "Decision" })).getByText("answered")).toBeTruthy()
   expect(within(view.getByRole("group", { name: "Started" })).getByText("Not read yet")).toBeTruthy()
   expect(view.getByText("Waiting for your decision before the release.")).toBeTruthy()
   expect(view.queryByText(/May be stale/)).toBeNull()
@@ -119,4 +118,27 @@ test("two notes with a Cited of the same id each show their own passage's stalen
 test("a passage whose cited Fact left the board says so to the person", () => {
   const { view } = drawnLive(NOTE, withNotes({ facts: [], cited: [{ id: "summary", note: null, facts: ["release", "decision"], cited: { kind: "gone", gone: ["release", "decision"] } }] }))
   expect(view.getByText("Not checked · release, decision is no longer on this board")).toBeTruthy()
+})
+
+test("an Ask's Fact reads the ask's standing from the same live asks, in the same words, as the parts the Ask is about", () => {
+  const CAP = AskId.spelled("ask-cap")
+  const note = ['root = Stack("stack", [decision, endpoint, pick])', 'decision = Fact("decision", "Decision", "garden.ask", "ask=ask-cap", "state")', 'endpoint = Branch("Per endpoint", "Each call has its own cap.", "trade-off", [])', 'pick = Decision("ask-cap", [endpoint])'].join("\n")
+  const daemonSaid = (value: string): NoteFacts => ({ facts: [{ id: "decision", note: null, label: "Decision", observed: { kind: "now", value, at: null } }], cited: [] })
+  const atWren = (data: Data, value: string): Data => ({ ...data, tendies: data.tendies.map((one) => (one.id === WREN ? { ...one, notes: daemonSaid(value) } : one)) })
+  const answered = (): Data => {
+    const data = fixture()
+    const ask = data.asks.find((one) => one.id === CAP)!
+    return { ...data, asks: data.asks.filter((one) => one.id !== CAP), answered: [...data.answered, { ask, at: ask.raisedAt, replies: [], closed: "answered" }] }
+  }
+  const read = (data: Data): readonly string[] => {
+    const { view } = drawnLiveAt(note, data, WREN)
+    const fact = view.getByRole("group", { name: "Decision" }).textContent ?? ""
+    const mark = view.container.querySelector("[data-asked-about]")?.textContent ?? ""
+    cleanup()
+    return [fact, mark]
+  }
+  expect([read(atWren(fixture(), "waits on the person")), read(atWren(answered(), "answered"))]).toEqual([
+    ["DecisionWaits on your answer", "Waits on your answer"],
+    ["DecisionAnswered", "Answered"],
+  ])
 })
