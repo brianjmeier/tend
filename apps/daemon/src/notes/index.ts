@@ -42,8 +42,8 @@ export const notes = ({ describer, writer, described, readings, ask, takes }: No
     const read = readings(tendy, sourcesIn(facts))
     return (fact) => {
       if (fact.source.kind === "ask") return askObserved(ask(fact.source.ask), fact.source.ask, tendy)
-      const binding = bindingOf(fact)
       if (takes(fact.source.binding.name) === null) return { kind: "unavailable", why: `no toolkit in use publishes ${fact.source.binding.name}` }
+      const binding = bindingOf(fact)
       if (binding === null) return { kind: "unavailable", why: `${fact.source.binding.name} is not given all it needs` }
       return observedOf(readingOf(read, binding), fact.source.field)
     }
