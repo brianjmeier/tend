@@ -82,6 +82,7 @@ elif [[ ! -e "$previous/native/shell/examples/upgrade.rs" ]]; then
 fi
 (cd "$source_dir" && cargo build --release --locked --manifest-path native/shell/Cargo.toml --example upgrade --target-dir .cache/cargo)
 cp "$source_dir/.cache/cargo/release/examples/upgrade" "$out/driver"
+bun tooling/release/requests-beside.ts "$previous" "$out/old-requests.ts"
 # Transport both versions, executable mode bits and test runner together.
 tar -cf "$RUNNER_TEMP/$TARGET.tar" -C "$out" .
 (cd "$RUNNER_TEMP" && shasum -a 256 "$TARGET.tar" > "$TARGET.tar.sha256")

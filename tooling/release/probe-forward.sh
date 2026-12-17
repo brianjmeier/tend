@@ -39,4 +39,4 @@ if [[ "$TARGET" == macos-arm64 ]]; then
 else
   dbus-run-session -- xvfb-run -a "${probe[@]}"
 fi
-bun tooling/release/linked-upgrade.ts "$fixture/new" "$after" --transport ssh
+bun tooling/release/linked-upgrade.ts "$fixture/new" "$PWD/tooling/release/requests.ts" "$after" --transport ssh

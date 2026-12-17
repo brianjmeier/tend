@@ -109,6 +109,14 @@ test("the current desktop supplies the verification key and installer except for
   expect(await script("notarize.sh")).toContain('bash tooling/release/mac-peer.sh')
 })
 
+test("every linked upgrade asks the old Home in the words of the old Home's own source, carried beside its build", async () => {
+  const script = (name: string) => Bun.file(resolve(import.meta.dir, name)).text()
+  expect(await script("desktop-package.sh")).toContain('bun tooling/release/requests-beside.ts "$previous" "$out/old-requests.ts"')
+  expect(await script("probe-desktop.sh")).toContain('linked-upgrade.ts "$root/old" "$root/old-requests.ts" "$root/new"')
+  expect(await script("remote-upgrade.sh")).toContain('linked-upgrade.ts "$dir/old" "$dir/old-requests.ts" "$dir/signed"')
+  expect(await script("probe-forward.sh")).toContain('linked-upgrade.ts "$fixture/new" "$PWD/tooling/release/requests.ts" "$after"')
+})
+
 test("a version tag can only make a request without credentials or checkout", async () => {
   const tag = await Bun.file(root + "/.github/workflows/request-release.yml").text()
   expect(tag).toContain("tags: ['v*']")
