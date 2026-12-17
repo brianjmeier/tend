@@ -1,4 +1,4 @@
-import { at, nullable, text, union, whole, type At } from "./decode"
+import { at, isRecord, nullable, text, union, whole, type At } from "./decode"
 import { AskId } from "./ids"
 import { until, type Until } from "./landing"
 
@@ -34,6 +34,9 @@ export const workState = union<WorkState>({
 })
 
 export const atRest = (state: WorkState): boolean => state.kind === "idle" || state.kind === "missed"
+
+// Code that reads states from before stalls had a word, an older phone or a listener kept then, read a Tendy stalled owing its result as idle.
+export const beforeStalls = (state: unknown): unknown => (isRecord(state) && state.kind === "missed" ? { kind: "idle" } : state)
 
 export type LinkState =
   | { readonly kind: "connected" }

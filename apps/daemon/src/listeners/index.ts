@@ -1,4 +1,4 @@
-import { sourceKey, type AgainAnswer, type Answer, type Automations, type Json, type ListenerFailed, type ListenerOf, type ListenerRan, type Published as PublishedLine, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
+import { beforeStalls, isRecord, sourceKey, type AgainAnswer, type Answer, type Automations, type Json, type ListenerFailed, type ListenerOf, type ListenerRan, type Published as PublishedLine, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Listener } from "../../../../packages/tend/src/declare"
 import type { Holding } from "../../../../packages/tend/src/holding"
 import type { Published } from "../../../../packages/tend/src/toolkit"
@@ -12,7 +12,7 @@ import type { Diagnostics } from "../diagnostics/index"
 import { toolkitsInUse, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
 import { partKey } from "../runtime/stores"
-import { lookPart, ranIn, ranJson, writtenBy, writtenHeld, writtenRanPart, type Failed, type Ran } from "../runtime/written"
+import { BEFORE_STALLS_SDK, lookPart, ranIn, ranJson, writtenBy, writtenForIn, writtenHeld, writtenRanPart, type Failed, type Ran } from "../runtime/written"
 import type { Report } from "../scope/task"
 import type { Shown } from "../boards/index"
 import type { Doc, PartKey, Writer } from "../state/index"
@@ -114,20 +114,30 @@ const isolated = async (isolate: Isolate, source: string, tend: Tend, args: read
   return ran.value
 }
 
-const writtenKey = (tendy: TendyId, source: ListenerSource): string => `written:${tendy}:${source.id}:${JSON.stringify([source.every, source.when, source.then])}`
+const writtenKey = (tendy: TendyId, source: ListenerSource, sdk: number): string => `written:${tendy}:${source.id}:${JSON.stringify([source.every, source.when, source.then, sdk])}`
 
-const writing = (entry: RosterEntry, source: ListenerSource, isolate: Isolate): Listening => ({
+const peersBeforeStalls = (answer: Answer): Answer => {
+  const peers = answer.kind === "done" ? answer.done["peers"] : undefined
+  if (answer.kind !== "done" || !Array.isArray(peers)) return answer
+  return { ...answer, done: { ...answer.done, peers: peers.map((peer) => (isRecord(peer) ? { ...peer, state: beforeStalls(peer.state) as Json } : peer)) } }
+}
+
+// A listener kept before stalls had a word reads garden.peers as it was written to: a peer stalled on its result rests idle.
+const writtenAgainst = (tend: Tend, sdk: number): Tend =>
+  sdk > BEFORE_STALLS_SDK ? tend : { ...tend, call: async (call, input) => (call === "garden.peers" ? peersBeforeStalls(await tend.call(call, input)) : tend.call(call, input)) }
+
+const writing = (entry: RosterEntry, source: ListenerSource, sdk: number, isolate: Isolate): Listening => ({
   kind: "listener",
-  key: writtenKey(entry.id, source),
+  key: writtenKey(entry.id, source, sdk),
   named: source.id,
   looker: { kind: "tendy", entry, from: { kind: "written" } },
   every: source.every,
   listener: {
     id: source.id,
     every: source.every,
-    when: (tend) => isolated(isolate, source.when, tend, []),
+    when: (tend) => isolated(isolate, source.when, writtenAgainst(tend, sdk), []),
     then: async (tend, seen) => {
-      await isolated(isolate, source.then, tend, [seen as Json])
+      await isolated(isolate, source.then, writtenAgainst(tend, sdk), [seen as Json])
       return { kind: "settled" }
     },
   },
@@ -136,7 +146,7 @@ const writing = (entry: RosterEntry, source: ListenerSource, isolate: Isolate): 
   retired: null,
 })
 
-const writtenUnits = (doc: Doc, entries: readonly RosterEntry[], isolate: Isolate): readonly Listening[] => entries.flatMap((entry) => writtenBy(doc, entry.id).map((source) => writing(entry, source, isolate)))
+const writtenUnits = (doc: Doc, entries: readonly RosterEntry[], isolate: Isolate): readonly Listening[] => entries.flatMap((entry) => writtenBy(doc, entry.id).map((source) => writing(entry, source, writtenForIn(doc, entry.id, source.id), isolate)))
 
 const retiring = (units: readonly Listening[]): readonly (readonly [PartKey, null])[] => units.flatMap((unit) => (unit.retired === null ? [] : [[unit.retired, null] as const]))
 
@@ -526,7 +536,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     ran: (tendy) => [...units.values()].flatMap((unit) => (unit.kind === "listener" && unit.looker.entry.id === tendy ? [ranShown(unit, ranOf(unit))] : [])),
     written: (tendy) =>
       writtenBy(writer.doc(), tendy).map((source) => {
-        const unit = { key: writtenKey(tendy, source), ran: writtenRanPart(tendy, source.id), part: lookPart(tendy, source.id) }
+        const unit = { key: writtenKey(tendy, source, writtenForIn(writer.doc(), tendy, source.id)), ran: writtenRanPart(tendy, source.id), part: lookPart(tendy, source.id) }
         return writtenHeld(source, ranOf(unit), dueOf(unit), automations(tendy) === "on")
       }),
     reload,
