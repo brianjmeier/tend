@@ -1,4 +1,4 @@
-import { decodeWith, flag, list, nullable, struct, text, union, whole, words, type Json, type Tend } from "tend"
+import { decodeWith, flag, list, nullable, refusal, struct, text, union, whole, words, type Json, type Outcome, type Tend } from "tend"
 
 import type { PullState } from "../github/facts"
 
@@ -21,6 +21,7 @@ export type Stage = { readonly kind: "words" } | Written
 
 export type Source = { readonly source: string; readonly stage: Stage; readonly waits: string | null }
 
+export const failedWith = (why: string): Outcome => ({ kind: "failed", refusal: refusal("unreachable", why) })
 
 export const unreadable = (why: string): string => `GitHub did not show its pull request, so nothing more is done for it until it does: ${why}`
 

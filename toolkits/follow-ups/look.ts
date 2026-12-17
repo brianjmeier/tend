@@ -1,18 +1,16 @@
-import { decodeWith, isRecord, json, list, nullable, refusal, stampOf, struct, text, TOOL_DEADLINE_MS, valueOf, whole, type Json, type Outcome, type Tend, type Trouble } from "tend"
+import { decodeWith, isRecord, json, list, nullable, stampOf, struct, text, TOOL_DEADLINE_MS, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type Trouble } from "tend"
 
-import { sameLogin, type PrFacts } from "../github/facts"
+import { quoted, sameLogin, type PrFacts } from "../github/facts"
 import { client } from "../github/client"
 import { alive, callerOf } from "../pr/tender"
-import { fresh } from "../pr/reads"
+import { fresh, SETTLED } from "../pr/reads"
 import { ticketsOfPull } from "../tickets/word"
-import { allDone, allFollows, changed, followOf, followsIn, overCap, placedOf, placeOf, pull, unreadable, withSource, withTicket, writtenOf, type Follow, type Placed, type Pull, type Source, type Ticket } from "./kept"
+import { allDone, allFollows, changed, failedWith, followOf, followsIn, overCap, placedOf, placeOf, pull, unreadable, withSource, withTicket, writtenOf, type Follow, type Placed, type Changed, type Pull, type Source, type Ticket } from "./kept"
 import { SCRIBE_ROLE, scribed, scribingKey } from "./scribe"
 
 export const LOOK_MS = 5 * 60_000
 
 const ASK_WITHIN_MS = 7 * 24 * 60 * 60_000
-
-const SETTLED: Outcome = { kind: "settled" }
 
 export const NO_TICKET = "its pull request names no Linear ticket in its branch, title or description, so nothing is filed until it does"
 
@@ -24,11 +22,9 @@ export const START_NOW = "Start now"
 
 export const LATER = "Later"
 
-const failedWith = (why: string): Outcome => ({ kind: "failed", refusal: refusal("unreachable", why) })
-
 const UNKEPT = failedWith("follow-ups could not keep what it did, so it does it again on its next look")
 
-const kept = (done: "changed" | "unchanged" | "unkept", outcome: Outcome): Outcome => (done === "unkept" ? UNKEPT : outcome)
+const kept = (done: Changed, outcome: Outcome): Outcome => (done === "unkept" ? UNKEPT : outcome)
 
 const sourceRef = struct<{ readonly owes: string; readonly to: string; readonly id: string; readonly why: string }>({ owes: text, to: text, id: text, why: text })
 
@@ -94,13 +90,8 @@ const ENDED_WITHIN_MS = TOOL_DEADLINE_MS / 4
 
 const holds = async (tend: Tend, { held, holder }: Moving): Promise<boolean> => {
   const now = tend.world.clock.now()
-  const won = { now: false }
-  const done = await changed(tend, held.link, (was) => {
-    if (was === null || (was.mover !== null && was.mover.holder !== holder && was.mover.until > now)) return "same"
-    won.now = true
-    return { ...was, mover: { holder, until: now + CLAIM_MS } }
-  })
-  return done !== "unkept" && won.now
+  const done = await changed(tend, held.link, (was) => (was === null || (was.mover !== null && was.mover.holder !== holder && was.mover.until > now) ? "same" : { ...was, mover: { holder, until: now + CLAIM_MS } }))
+  return done === "changed"
 }
 
 const released = async (tend: Tend, { held, holder }: Moving): Promise<void> => {
@@ -231,14 +222,14 @@ const noted: Step = async (tend, at, now) => {
   return SETTLED
 }
 
-const quoted = (words: string): string => words.split("\n").map((line) => `> ${line}`).join("\n")
+export const ticketQuoted = (one: Placed): string => quoted(`${one.ticket.title}\n\n${one.ticket.description}`)
 
 export const fromWords = (link: string, one: Placed): string => `${one.ticket.filed} is filed in Linear as a follow-up of ${one.written.follows}, from what ${one.written.from.by} wrote in ${one.written.from.where} on ${link}`
 
 const askOf = (link: string, one: Placed, now: number): Trouble => ({
   key: `follow-up ${one.ticket.filed}`,
   holdsUp: null,
-  context: `${fromWords(link, one)}:\n\n${quoted(`${one.ticket.title}\n\n${one.ticket.description}`)}`,
+  context: `${fromWords(link, one)}:\n\n${ticketQuoted(one)}`,
   questions: [
     {
       question: `Start a Builder on ${one.ticket.filed} now?`,
@@ -254,7 +245,7 @@ const askOf = (link: string, one: Placed, now: number): Trouble => ({
   field: { kind: "choice" },
 })
 
-const askedId = (answer: Awaited<ReturnType<Tend["gardenTrouble"]>>): string | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? (answer.condition.on.asks[0] ?? null) : null)
+const askedId = (answer: Answer): string | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? (answer.condition.on.asks[0] ?? null) : null)
 
 const settledAsks = async (tend: Tend, link: string, now: Follow): Promise<Outcome> => {
   const asked = placedOf(now).flatMap((one) => (one.ticket.answered.kind === "asked" ? [one.ticket.answered.ask] : []))
@@ -398,7 +389,9 @@ export const lookThen = async (tend: Tend, looked: Looked): Promise<Outcome> => 
   return outcomes.find((one) => one.kind !== "settled") ?? SETTLED
 }
 
-export type Asked = { readonly kind: "asked"; readonly follow: Follow; readonly placed: Placed } | { readonly kind: "none" }
+export type AskedOne = { readonly kind: "asked"; readonly follow: Follow; readonly placed: Placed }
+
+export type Asked = AskedOne | { readonly kind: "none" }
 
 const askedHere = (garden: string, ticket: Ticket): boolean => (ticket.answered.kind === "asked" || ticket.answered.kind === "asking") && ticket.answered.by === garden
 
@@ -410,7 +403,7 @@ export const askedFor = async (tend: Tend, ticket: string): Promise<Asked> => {
   return { kind: "none" }
 }
 
-export const answered = async (tend: Tend, asked: Extract<Asked, { readonly kind: "asked" }>, answer: "started" | "later"): Promise<boolean> => {
+export const answered = async (tend: Tend, asked: AskedOne, answer: "started" | "later"): Promise<boolean> => {
   if (!(await ticketAs(tend, asked.follow.pull.link, asked.placed, (ticket) => (askedHere(tend.caller.garden, ticket) ? { ...ticket, answered: { kind: answer } } : ticket)))) return false
   await forgotten(tend, asked.follow.pull)
   return true

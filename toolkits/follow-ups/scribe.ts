@@ -3,9 +3,9 @@ import { decodeWith, defineTool, doneAll, list, nullable, refusal, refused, stru
 import { client } from "../github/client"
 import { alive, callerOf } from "../pr/tender"
 import { AT_ANY_HEAD, foundOf, type FindingShown } from "../pr/reading"
-import { fresh } from "../pr/reads"
+import { fresh, SETTLED } from "../pr/reads"
 import { ticketsOfPull } from "../tickets/word"
-import { allFollows, changed, unreadable, withSource, type Follow, type Ticket } from "./kept"
+import { allFollows, changed, failedWith, unreadable, withSource, type Follow, type Ticket } from "./kept"
 
 export const SCRIBE_ROLE = "scribe"
 
@@ -16,8 +16,6 @@ export const TICKETS_AT_MOST = 10
 export const SCRIBE_BRIEF = "Write the tickets for the follow-ups people left on pull requests, one source at a time: read the next with `follow-ups.next`, and keep what you write with `follow-ups.write`."
 
 export const moreLetter = (count: number): string => `${count === 1 ? "One more source waits" : `${count} more sources wait`} for tickets. Read each with \`follow-ups.next\`, and keep its tickets with \`follow-ups.write\`.`
-
-const SETTLED: Outcome = { kind: "settled" }
 
 const SCRIBING = "scribe "
 
@@ -149,21 +147,19 @@ const claimOf = (tend: Tend, was: Scribing, now: number): { readonly claim: Clai
   return { claim: "start", next: { ...FRESH, starting: now } }
 }
 
-const failed = (why: string): Outcome => ({ kind: "failed", refusal: refusal("unreachable", why) })
-
 const told = async (tend: Tend, key: string, scribe: TendyId, waiting: readonly string[], kept: Scribing): Promise<Outcome> => {
   const untold = waiting.filter((one) => !kept.told.includes(one))
   if (untold.length === 0) return SETTLED
   const mailed = await tend.mail(scribe, moreLetter(untold.length))
   if (mailed.kind === "refused") return { kind: "failed", refusal: mailed.refusal }
-  return (await keptAt(tend, key, (now) => ({ ...now, told: [...now.told.filter((one) => waiting.includes(one)), ...untold] }))) ? SETTLED : failed("follow-ups could not keep which sources its Scribe was told of")
+  return (await keptAt(tend, key, (now) => ({ ...now, told: [...now.told.filter((one) => waiting.includes(one)), ...untold] }))) ? SETTLED : failedWith("follow-ups could not keep which sources its Scribe was told of")
 }
 
 const started = async (tend: Tend, key: string, garden: TendyId, starting: number, waiting: readonly string[]): Promise<Outcome> => {
   const start = await tend.start({ role: SCRIBE_ROLE, parent: garden, name: null, brief: SCRIBE_BRIEF, machine: null, route: null, repository: null, once: `scribe of ${garden} from ${starting}`, reads: { kind: "tip" }, tells: "nobody" })
   const scribe = valueOf(start, "started", text)
   if (scribe.kind !== "value") return { kind: "failed", refusal: start.kind === "refused" ? start.refusal : refusal("unreachable", "the start answered no Tendy") }
-  return (await keptAt(tend, key, (now) => ({ ...now, scribe: scribe.value, starting: null, told: [...waiting] }))) ? SETTLED : failed(`a Scribe started, and follow-ups could not keep that it did: it is taken up again ${SCRIBE_CLAIM_MS / 1000} seconds after it started`)
+  return (await keptAt(tend, key, (now) => ({ ...now, scribe: scribe.value, starting: null, told: [...waiting] }))) ? SETTLED : failedWith(`a Scribe started, and follow-ups could not keep that it did: it is taken up again ${SCRIBE_CLAIM_MS / 1000} seconds after it started`)
 }
 
 export const scribed = async (tend: Tend, garden: TendyId, all: readonly Follow[]): Promise<Outcome> => {
@@ -178,7 +174,7 @@ export const scribed = async (tend: Tend, garden: TendyId, all: readonly Follow[
     claim.kept = was.next
     return was.next
   })
-  if (written.kind !== "written") return failed("follow-ups could not keep who writes the tickets of its follow-ups")
+  if (written.kind !== "written") return failedWith("follow-ups could not keep who writes the tickets of its follow-ups")
   if (claim.taken === "wait") return SETTLED
   if (claim.taken === "tell") return told(tend, key, claim.kept.scribe as TendyId, waiting, claim.kept)
   return started(tend, key, garden, now, waiting)

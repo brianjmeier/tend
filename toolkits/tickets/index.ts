@@ -1,6 +1,6 @@
 import { decodeWith, defineToolkit, doneAll, list, nullable, queued, refused, struct, text, TOOL_DEADLINE_MS, union, type Answer, type Got, type Json, type Tend } from "tend"
 
-import { changeFilings, filedOf, filingsIn, generationOf, type Filed, type Filing } from "./filings"
+import { changeFilings, filedOf, filingsIn, generationOf, type Filed } from "./filings"
 import { answered, eachOf, fieldsAt, graphql, keyedByToken, no, nodesAt, TOKEN } from "./linear"
 import { comment as postComment, move, ticketDetail, ticketWord, TICKET_WORD } from "./word"
 
@@ -210,7 +210,10 @@ const sending = async (tend: Tend, filed: Filed, tried: boolean): Promise<Got<Ma
 
 type Found = { readonly kind: "send"; readonly filed: Filed; readonly tried: boolean } | { readonly kind: "answer"; readonly answer: Answer }
 
-const file = async (tend: Tend, filing: Omit<Filing, "team">, as: As): Promise<Answer> => {
+type Asked = { readonly key: string; readonly title: string; readonly description: string }
+
+const file = async (tend: Tend, asked: Asked, as: As): Promise<Answer> => {
+  const filing = { ...asked, kind: as.kind, follows: as.kind === "followUp" ? as.follows : null }
   const now = tend.world.clock.now()
   const resolved: Resolved = as.kind === "flake" ? { kind: "team", team: as.team, warnings: [] } : await followedTeam(tend, filing.key, as.follows, now)
   if (resolved.kind === "answer") return resolved.answer
@@ -328,8 +331,7 @@ export default defineToolkit({
       call: (tend, input) => {
         const as = decodeWith(filedAs, input.as)
         if (as.kind !== "decoded") return Promise.resolve(refused("invalid", `as is { kind: "flake", team } or { kind: "followUp", follows }: ${as.why}`))
-        const filing = { key: input.key, kind: as.value.kind, title: input.title, description: input.description, follows: as.value.kind === "followUp" ? as.value.follows : null }
-        return file(tend, filing, as.value)
+        return file(tend, { key: input.key, title: input.title, description: input.description }, as.value)
       },
     },
     comments: {

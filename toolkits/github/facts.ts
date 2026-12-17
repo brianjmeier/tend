@@ -425,7 +425,7 @@ type Said = { readonly author: Author; readonly body: string }
 
 const LINE_ENDS = /\r\n|\r|\n|\u2028|\u2029/
 
-const quoted = (body: string): string => body.split(LINE_ENDS).map((line) => `> ${line}`).join("\n")
+export const quoted = (body: string): string => body.split(LINE_ENDS).map((line) => `> ${line}`).join("\n")
 
 const replyWords = (reply: Said): readonly string[] => [...`\n\n@${reply.author.login} replied:\n${quoted(reply.body)}`]
 
