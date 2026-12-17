@@ -131,6 +131,10 @@ describe("the sidebar's sprout", () => {
     expect(["resting", "waits", "stuck"].map((look) => named(leafIn(bedWith("no-preference"), look, false)("sprout")))).toEqual(["none", "none", "none"])
   })
 
+  test("raises its leaves while it waits on you, and every other look stands as it grew", () => {
+    expect(LOOKS.map((look) => leafIn(bedWith("no-preference"), look, false)("sprout").backgroundPositionY)).toEqual(["100%", "0%", "0%", "0%"])
+  })
+
   test("a resting sprout is dimmed in both appearances while every other look stands at full strength", () => {
     expect([strengthsIn(() => bedAsking(ASKED)), strengthsIn(() => dark(bedAsking(ASKED)))]).toEqual([
       ["1", "1", "1", "0.75"],
@@ -138,15 +142,15 @@ describe("the sidebar's sprout", () => {
     ])
   })
 
-  test("a sprout that waits on you sits in a halo of its own role's colour, lightened in light and darkened in dark so the sprout stays clear of it, the same under Increase Contrast, and no other look has one", () => {
+  test("a sprout that waits on you sits in a halo of its own role's colour, lightened in light and darkened in dark so the sprout stays clear of it, ringed in that colour, the same under Increase Contrast, and no other look has one", () => {
     const haloOf = (bed: Bed, look: string): string => {
       leafIn(bed, look, false)
       return bed.view.getComputedStyle([...bed.view.document.querySelectorAll(`.leaf[data-look="${look}"]`)].at(-1)!).boxShadow
     }
-    const halo = (strength: number, base: string): string => `0 0 0 2px color-mix(in srgb, currentColor ${strength}%, ${base})`
+    const halo = (strength: number, base: string): string => `0 0 0 2px color-mix(in srgb, currentColor ${strength}%, ${base}), 0 0 0 3px currentColor`
     const more: Asked = { ...ASKED, contrast: "more" }
     expect([haloOf(bedAsking(ASKED), "waits"), haloOf(dark(bedAsking(ASKED)), "waits"), haloOf(bedAsking(more), "waits"), haloOf(dark(bedAsking(more)), "waits")]).toEqual([halo(2, "#ffffff"), halo(30, "#000000"), halo(2, "#ffffff"), halo(30, "#000000")])
-    const waits = /&\[data-look="waits"\] \{ background-color: ([^;]+); box-shadow: 0 0 0 2px ([^;]+); \}/.exec(stylesheet)
+    const waits = /&\[data-look="waits"\] \{ background-color: ([^;]+); box-shadow: 0 0 0 2px ([^;]+), 0 0 0 3px currentColor; \}/.exec(stylesheet)
     expect(waits === null ? null : waits[1]).toBe(waits === null ? "" : waits[2]!)
     expect(["working", "stuck", "resting"].map((look) => haloOf(bedAsking(ASKED), look))).toEqual(["", "", ""])
   })
