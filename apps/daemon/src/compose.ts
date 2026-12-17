@@ -542,6 +542,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     forget: async (tendy) => {
       following.forget(tendy)
       releaser.forget(tendy)
+      finished.forget(tendy)
       await choices.forget(tendy)
       await settings.forget(tendy)
     },
