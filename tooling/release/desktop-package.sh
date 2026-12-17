@@ -62,6 +62,9 @@ mv "${new[0]}/$app" "$out/new/"
 if [[ "$TARGET" == linux-* && -f "${new[0]}/$TARGET.tar.gz" ]]; then
   cp "${new[0]}/$TARGET.tar.gz" "$out/new/daemon.tar.gz"
 fi
+if [[ "$TARGET" == linux-x64 && -f "${new[0]}/macos-arm64.tar.gz" ]]; then
+  cp "${new[0]}/macos-arm64.tar.gz" "$out/new/mac-daemon.tar.gz"
+fi
 new_id=$("$out/new/$app/$bin/tend-daemon" --version)
 [[ "$new_id" == "$(basename "${new[0]}")" ]] || exit 1
 tar -czf "$out/new/update.tar.gz" -C "$out/new" "$app"

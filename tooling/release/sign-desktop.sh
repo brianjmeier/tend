@@ -19,6 +19,10 @@ for target in linux-x64 linux-arm64; do
     [[ -s "$out/$target.tar.gz" && ! -L "$out/$target.tar.gz" ]] || exit 1
   fi
 done
+if [[ -f "$RUNNER_TEMP/linux-x64/new/mac-daemon.tar.gz" ]]; then
+  mv "$RUNNER_TEMP/linux-x64/new/mac-daemon.tar.gz" "$out/macos-arm64.tar.gz"
+  [[ -s "$out/macos-arm64.tar.gz" && ! -L "$out/macos-arm64.tar.gz" ]] || exit 1
+fi
 unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 bun tooling/release/desktop.ts assemble "$out"
 (cd "$out" && shasum -a 256 latest.json ./*.tar.gz ./*.sig > SHA256SUMS)
