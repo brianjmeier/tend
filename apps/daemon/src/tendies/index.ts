@@ -875,19 +875,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return turnOwed(tendy) ? OWED : now
   }
 
-  let finishings: { readonly doc: Doc; readonly of: Map<TendyId, Finishing | "none"> } | null = null
-
-  // Each Tendy's finishing is decoded once per revision of the state, however often its state is read.
-  const finishingNow = (tendy: TendyId): Finishing | "none" => {
-    const doc = writer.doc()
-    if (finishings?.doc !== doc) finishings = { doc, of: new Map() }
-    const known = finishings.of.get(tendy)
-    if (known !== undefined) return known
-    const read = finishingIn(doc, tendy)
-    finishings.of.set(tendy, read)
-    return read
-  }
-
   let starters: { readonly doc: Doc; readonly of: ReadonlyMap<TendyId, readonly TendyId[]> } | null = null
 
   const startedBy = (tendy: TendyId): readonly TendyId[] => {
@@ -895,7 +882,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (starters?.doc !== doc) {
       const of = new Map<TendyId, TendyId[]>()
       for (const one of alive()) {
-        const part = finishingNow(one.id)
+        const part = finishingIn(writer.doc(), one.id)
         if (part !== "none" && part.starter !== null) of.set(part.starter, [...(of.get(part.starter) ?? []), one.id])
       }
       starters = { doc, of }
@@ -904,10 +891,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const waitsOnStarted = (tendy: TendyId): WorkState | null => {
-    const kept = finishingNow(tendy)
+    const kept = finishingIn(writer.doc(), tendy)
     const started = startedBy(tendy).flatMap((id) => {
       const one = find(id)
-      return one !== null && one.kind === "live" && excuses(finishingNow(id), state(id), tendy, kept) ? [one.name] : []
+      return one !== null && one.kind === "live" && excuses(finishingIn(writer.doc(), id), state(id), tendy, kept) ? [one.name] : []
     })
     return started.length === 0 ? null : { kind: "waits", forStep: andJoined(started) }
   }
@@ -923,7 +910,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const executing = (tendy: TendyId): boolean => ownWork(tendy) !== null
 
   const missedOf = (tendy: TendyId): WorkState | null => {
-    const kept = finishingNow(tendy)
+    const kept = finishingIn(writer.doc(), tendy)
     const stall = finishedOf(kept).stall
     if (kept === "none" || stall === null) return null
     const starter = stall.of === null && kept.starter !== null ? find(kept.starter) : null
@@ -2665,7 +2652,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
-  const rosterEntryWith = (entry: Live, doc: Doc, currentState: WorkState, names: (garden: TendyId) => RouteNames): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: currentState, helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry))), snooze: snoozeOf(entry), ...finishedOf(finishingNow(entry.id)) })
+  const rosterEntryWith = (entry: Live, doc: Doc, currentState: WorkState, names: (garden: TendyId) => RouteNames): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: currentState, helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry))), snooze: snoozeOf(entry), ...finishedOf(finishingIn(doc, entry.id)) })
 
   const rosterEntryOf =
     (names: (garden: TendyId) => RouteNames) =>
@@ -2953,7 +2940,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     startForked,
     moveReading,
     readingOf: (tendy) => readsIn(writer.doc(), tendy),
-    finishing: finishingNow,
+    finishing: (tendy) => finishingIn(writer.doc(), tendy),
     keepFinishing,
     pressed: (tendy) => pressedIn(writer.doc(), tendy),
     keepPressed,

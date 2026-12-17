@@ -19,7 +19,7 @@ import { runs, type Runs } from "../runs/index"
 import { gardenPart } from "../settings/index"
 import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
-import { openWriter, type Doc, type PartKey, type Writer } from "../state/index"
+import { openWriter, type PartKey, type Writer } from "../state/index"
 import { heldWriter, type HeldWriter } from "../test-support/held-writer"
 import { crossesHome } from "./home-copy"
 import { homeGated, homeWritesGate } from "./home-move"
@@ -789,22 +789,9 @@ describe("the roster", () => {
     expect(state).toEqual({ kind: "missed", owes: "garden.leaveResult", owedTo: null, failure, at })
   })
 
-  test("reading the roster, its lines and the board's data while a Tendy is stalled writes nothing, arms nothing, wakes no Tendy, and decodes each Tendy's finishing once a revision", async () => {
-    const parts = new Map<string, number>()
+  test("reading the roster, its lines and the board's data while a Tendy is stalled writes nothing, arms nothing, wakes no Tendy", async () => {
     let commits = 0
-    const shown = new WeakMap<Doc, Doc>()
-    const counting = (doc: Doc): Doc => {
-      const known = shown.get(doc)
-      if (known !== undefined) return known
-      const read: Doc = { revision: doc.revision, keys: () => doc.keys(), part: (key) => {
-        const counted = `${doc.revision} ${key}`
-        parts.set(counted, (parts.get(counted) ?? 0) + 1)
-        return doc.part(key)
-      } }
-      shown.set(doc, read)
-      return read
-    }
-    const setup: Setup = { ...OPEN, state: (writer) => ({ ...writer, doc: () => counting(writer.doc()), commit: (change) => {
+    const setup: Setup = { ...OPEN, state: (writer) => ({ ...writer, commit: (change) => {
       commits += 1
       return writer.commit(change)
     } }) }
@@ -814,7 +801,6 @@ describe("the roster", () => {
     await b.roster.keepFinishing(child, { starter: lead, starterRound: null, round: { n: 1, state: "missed", cause: null, miss: { at: "2026-12-14T09:00:00.000Z", owes: [], failure: "it went idle again with no result after its reminder" } }, told: { kind: "none" }, sending: [], obligations: [] })
     await settle()
     const before = { commits, timers: b.fake.clock.pending(), launches: b.program.launches().length, deliveries: b.program.deliveries().length }
-    const revision = b.writer.doc().revision
     const shownOnce = b.roster.data().tendies.length
     for (let read = 0; read < 10; read += 1) {
       b.roster.roster()
@@ -825,8 +811,7 @@ describe("the roster", () => {
     const after = { commits, timers: b.fake.clock.pending(), launches: b.program.launches().length, deliveries: b.program.deliveries().length }
     await b.stop()
     expect(after).toEqual(before)
-    const finishingReads = [...parts].filter(([key]) => key.startsWith(`${revision} `) && key.includes("finishing")).map(([, n]) => n)
-    expect([shownOnce, finishingReads.length > 0, Math.max(...finishingReads)]).toEqual([3, true, 1])
+    expect(shownOnce).toEqual(3)
   })
 
   test("a Tendy whose obligation a toolkit holds stalls reads stalled with the words its toolkit gave, up to their first colon and never its key, owed to no Tendy", async () => {
