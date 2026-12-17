@@ -31,6 +31,7 @@ type Bench = {
   readonly mailed: Mailed[]
   readonly reports: string[]
   readonly touches: () => number
+  readonly shows: { lines: readonly string[] }
   refuseMail(times: number): void
   reopen(): Promise<Bench>
 }
@@ -38,7 +39,7 @@ type Bench = {
 
 const here = (name: string): Place => ({ kind: "here", name, starter: startingBoard("garden") })
 
-const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, regions: Map<TendyId, readonly Titled[]>, asks: Map<AskId, AskKept>, pages: DrawnPage[], mailed: Mailed[]): Promise<Bench> => {
+const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, regions: Map<TendyId, readonly Titled[]>, asks: Map<AskId, AskKept>, pages: DrawnPage[], mailed: Mailed[], shows: { lines: readonly string[] } = { lines: [] }): Promise<Bench> => {
   const answer = await openWriter(fake.world, DIR, "comments test")
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   const reports: string[] = []
@@ -66,7 +67,7 @@ const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, regions: Map
     report: (what) => {
       reports.push(what)
     },
-    seen: () => [],
+    seen: () => shows.lines,
   })
   return {
     fake,
@@ -79,12 +80,13 @@ const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, regions: Map
     mailed,
     reports,
     touches: () => touched,
+    shows,
     refuseMail: (times) => {
       refusing = times
     },
     reopen: async () => {
       await answer.writer.close()
-      return opened(fake, places, regions, asks, pages, mailed)
+      return opened(fake, places, regions, asks, pages, mailed, shows)
     },
   }
 }
@@ -113,6 +115,17 @@ const sentOne = async (b: Bench, body: string): Promise<ThreadId> => {
 }
 
 describe("delivering the person's comments", () => {
+  test("a comment on a note carries what the note showed when Tend took it, and a letter sent again after mail failed carries the same, not what the note shows by then", async () => {
+    const b = await bench()
+    b.shows.lines = ["plan/release, Release: open, kept current by Tend"]
+    b.refuseMail(1)
+    const letter = letterTo(WREN, [{ about: { kind: "part", name: "plan", on: { kind: "page" } }, body: "Can we move forward?" }])
+    const first = await b.comments.deliver(PERSON, letter, "note-1")
+    b.shows.lines = ["plan/release, Release: closed, kept current by Tend"]
+    const again = await (await b.reopen()).comments.deliver(PERSON, letter, "note-1")
+    expect([first.kind, again.kind, b.mailed.map((one) => one.body.includes("Release: open")), b.mailed.map((one) => one.body.includes("Release: closed"))]).toEqual(["refused", "done", [true], [false]])
+  })
+
   test("many comments are one write, one thread each, and one letter from Tend naming every thread", async () => {
     const b = await bench()
     const answer = await b.comments.deliver(PERSON, letterTo(WREN, [onWords(PLAN, "Friday", "Which Friday?"), onPage(NOTES, "Shorter, please.")]), "draft-1")
