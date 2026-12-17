@@ -2,6 +2,7 @@ import { decodeWith, flag, list, nullable, struct, text, whole, type Answer, typ
 
 import { dismissalOf, dismissedByPerson, isTend, type MergeMethod, type PrFacts, type Review } from "../github/facts"
 import { PR_TOOLKIT } from "./acting"
+import { among, askedKey, askedOf, dueOf, type Asked } from "./asked"
 import { ridingWords, type Local, type Riding } from "./at-write"
 import { openAt } from "./blocks"
 import { gates, standingChangeRequests } from "./gates"
@@ -10,6 +11,7 @@ import { outvotedChangeRequests } from "./outvoted"
 import type { PrRef, Refused } from "./reads"
 import { keyOf, type PrRecord } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
+import { together } from "./reviewers"
 import { named, short, wrote, type Wrote } from "./send"
 import { forTender } from "./tender"
 
@@ -22,9 +24,10 @@ export type Evidence = {
   readonly attempts: readonly Attempt[]
   readonly rulings: Rulings
   readonly tender: boolean
+  readonly asked: Asked
 }
 
-export type WaitOn = "train" | "blocks" | "gates" | "method"
+export type WaitOn = "train" | "blocks" | "gates" | "method" | "asks"
 
 export type Plan =
   | { readonly kind: "dismiss"; readonly review: Review; readonly head: string }
@@ -60,7 +63,13 @@ const dismissedByTend = (facts: PrFacts, review: string): boolean => {
 const answeredForTend = (evidence: Evidence, review: Review): boolean =>
   review.state === "CHANGES_REQUESTED" || (dismissedByTend(evidence.facts, review.id) && attempted(evidence.attempts, review.id, evidence.facts.head))
 
-export const outvotedOpen = (facts: PrFacts, rulings: Rulings): readonly Review[] => outvotedChangeRequests(facts, rulings.reviewBot).filter((review) => !dismissedByPerson(facts, review.id))
+export const outvotedOpen = (facts: PrFacts, rulings: Rulings): readonly Review[] => outvotedChangeRequests(facts, rulings).filter((review) => !dismissedByPerson(facts, review.id))
+
+export const askedAgainOf = (facts: PrFacts, rulings: Rulings, asked: Asked): readonly string[] => {
+  if (!rulings.dismissalListsFindings || facts.state !== "open") return []
+  const dismissed = outvotedOpen(facts, rulings).flatMap((review) => (review.by !== null && dismissedByTend(facts, review.id) ? [review.by.login] : []))
+  return dueOf(facts, asked).filter((login) => among(dismissed, login))
+}
 
 export const plan = (evidence: Evidence): Plan => {
   const { facts, rulings } = evidence
@@ -77,7 +86,9 @@ export const plan = (evidence: Evidence): Plan => {
   const method = methodOf(facts)
   if (method.kind === "unknown") return wait("method", method.why)
   const first = pending[0]
-  return first === undefined ? { kind: "land", head: facts.head, how: method.how } : { kind: "dismiss", review: first, head: facts.head }
+  if (first !== undefined) return { kind: "dismiss", review: first, head: facts.head }
+  const asking = askedAgainOf(facts, rulings, evidence.asked)
+  return asking.length === 0 ? { kind: "land", head: facts.head, how: method.how } : wait("asks", `Tend asks ${together(asking.map((login) => `@${login}`))} to review #${facts.number} again before it lands`)
 }
 
 const ATTEMPT_PREFIX = "outvoted-attempt:"
@@ -138,7 +149,7 @@ export const stepExpected = (local: Local, shown: Plan, head: string): boolean =
 }
 
 export const evidenceAt = (tend: Tend, local: Local, facts: PrFacts, rulings: Rulings): Evidence =>
-  ({ facts, record: local.record, riding: local.riding, attempts: attemptsIn(local.kept(attemptKey(local.pull))), rulings, tender: forTender(tend, local.record) })
+  ({ facts, record: local.record, riding: local.riding, attempts: attemptsIn(local.kept(attemptKey(local.pull))), rulings, tender: forTender(tend, local.record), asked: askedOf(local.kept(askedKey(local.pull))) })
 
 export const leftWords = (ref: PrRef): string => `the watch's Tendy no longer tends ${named(ref)}`
 

@@ -218,6 +218,20 @@ describe("a change request on an older head that two approvals of the head outvo
     expect(why(shown, DEFAULT_RULINGS)).toBe("@kim requested changes: it stands until they approve or a person dismisses it")
   })
 
+  test("the stricter settings say so in the gate: the bot's approval left out, a protected reviewer's request left to them, and a dismissal that lists findings and asks again", () => {
+    const withBot = handFacts({ decision: "CHANGES_REQUESTED", reviews: [stale, reviewed("R1", ana, "APPROVED", HEAD), reviewed("R3", bot("coderabbitai"), "APPROVED", HEAD)] })
+    const people = handFacts({ decision: "CHANGES_REQUESTED", reviews: [stale, reviewed("R1", ana, "APPROVED", HEAD), reviewed("R3", lee, "APPROVED", HEAD)] })
+    expect([
+      why(withBot, { ...REVIEW_BOT, reviewBotOutvotes: false }),
+      why(people, { ...DEFAULT_RULINGS, protectedReviewers: ["KIM"] }),
+      why(people, { ...DEFAULT_RULINGS, dismissalListsFindings: true }),
+    ]).toEqual([
+      "@kim requested changes: it stands until they approve or a person dismisses it",
+      "@kim requested changes: it stands until they approve or a person dismisses it",
+      `@kim requested changes: it stands until they approve or a person dismisses it; @kim asked on an older head, and 2 approvals stand on ${HEAD.slice(0, 7)}, by @ana, @lee: pr's watch may dismiss that change request, listing each reviewer's findings with the commits pushed since, ask @kim to review again, and land the pull request once nothing else holds it`,
+    ])
+  })
+
   test("Tend's own dismissal of it never opens the ordinary gate, whoever calls pr.merge", () => {
     const after = handFacts({ reviews: [staleDismissed, reviewed("R1", ana, "APPROVED", HEAD), reviewed("R3", lee, "APPROVED", HEAD)], dismissals: byTend })
     expect([shutWith(after, DEFAULT_RULINGS), why(after, DEFAULT_RULINGS), landBlocks(after, DEFAULT_RULINGS, true).map((one) => one.gate)]).toEqual([["changesAnswered"], TEND_WORDS, ["changesAnswered"]])

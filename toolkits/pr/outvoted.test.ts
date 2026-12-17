@@ -714,3 +714,52 @@ test("an unidentifiable pending reviewer cannot silently disappear before automa
   await look(g, [before, before, before, DISMISS_OK, after, after, ENQUEUE_OK, after])
   expect(writesSent(g)).toEqual([])
 })
+
+describe("the stricter outvote rule the pr settings can choose", () => {
+  const REQUESTED = `${REST}/pulls/1/requested_reviewers`
+  const threadBy = (id: string, login: string, words: string, resolved: boolean, path: string, line: number): Json => ({
+    id,
+    isResolved: resolved,
+    path,
+    line,
+    comments: { totalCount: 1, nodes: [{ author: { __typename: "User", login }, body: words, pullRequestReview: { state: "CHANGES_REQUESTED" } }] },
+    latest: { nodes: [{ author: { __typename: "User", login }, body: words }] },
+  })
+  const THREADS: Pull = { reviewThreads: { nodes: [threadBy("T1", "wren", "the lid never closes", true, "kettle.ts", 12), threadBy("T2", "ana", "nice", false, "kettle.ts", 3)] } }
+  const asked: Pull = { reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: "wren" } }] } }
+
+  test("a protected reviewer's outvoted change request stays: nothing is dismissed and nothing lands", async () => {
+    const { g } = await held()
+    g.choose("pr.protectedReviewers", "@Wren, @finch")
+    const before = shown(APPROVALS, false, QUEUED)
+    await look(g, [before, before, before])
+    expect(writesSent(g)).toEqual([])
+  })
+
+  test("with the review bot's approval not counted, one person and the bot do not outvote it", async () => {
+    const { g } = await held()
+    g.choose("pr.botAsk", "@coderabbitai review")
+    g.choose("pr.reviewBotOutvotes", false)
+    const people = [APPROVALS[0] as Json, APPROVALS[2] as Json]
+    const before = shown(people, false, QUEUED)
+    const reviewed = graphqlOk({ rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, repository: { pullRequest: { byBot: startOf([APPROVALS[2] as Json]), byBotApp: startOf([]) } } })
+    await look(g, [before, before, before, reviewed, reviewed])
+    expect(writesSent(g).filter((one) => one.url === GRAPHQL)).toEqual([])
+  })
+
+  test("the dismissal lists the reviewer's findings with the commits pushed since, Tend asks that reviewer again, and it does not land while they are asked", async () => {
+    const { g } = await held()
+    g.choose("pr.dismissalListsFindings", true)
+    g.world.http.respond("POST", REQUESTED, ok({}))
+    const before = shown(APPROVALS, false, { ...QUEUED, ...THREADS })
+    const after = shown(APPROVALS, true, { ...QUEUED, ...THREADS })
+    await look(g, [before, before, before, DISMISS_OK, after, after, after, after, after])
+    const waiting = shown(APPROVALS, true, { ...QUEUED, ...THREADS, ...asked })
+    await look(g, [waiting, waiting, waiting, waiting])
+    const stale = STALE.slice(0, 7)
+    expect(writesSent(g)).toEqual([
+      dismissedWith(`🌱 Tendy here.\n\nOutvoted: this change request was made on ${stale}, and 2 approvals stand on ${AT.slice(0, 7)}, by @ana, @lee.\n\n@wren's findings:\n- kettle.ts:12: "the lid never closes", resolved\nThe commits pushed since ${stale}: ${LINK}/files/${STALE}..${AT}`),
+      { method: "POST", url: REQUESTED, body: { reviewers: ["wren"], team_reviewers: [] } },
+    ])
+  })
+})

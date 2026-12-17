@@ -80,7 +80,7 @@ export const writeTools = {
     call: async (tend, input) => answered(await requestReview(tend, refOf(input), input.reviewers)),
   }),
   dismiss: defineTool({
-    says: "Dismiss an approval or a change request on a pull request at head, named by its review id from pr.view, saying why, after the opening Tend writes as Tendy. Only the person's own press dismisses; pr's watch may dismiss by itself a change request on an older head that two later approvals of the head outvote, on a pull request it tends while nothing else holds it, as pr.view says. Refused when GitHub shows another head now, or the review is not on this pull request.",
+    says: "Dismiss an approval or a change request on a pull request at head, named by its review id from pr.view, saying why, after the opening Tend writes as Tendy. Only the person's own press dismisses; pr's watch may dismiss by itself a change request on an older head that two later approvals of the head outvote, on a pull request it tends while nothing else holds it, never one by a reviewer pr.protectedReviewers names, as pr.view says. Refused when GitHub shows another head now, or the review is not on this pull request.",
     input: { ...PR, review: "string", head: "string", message: "string" },
     onlyReads: false,
     call: async (tend, input) => answered(await dismiss(tend, refOf(input), input.review, input.head, input.message)),
