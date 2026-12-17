@@ -7,35 +7,36 @@ import { FAKE_START, fakeWorld } from "../../packages/world/src/fake"
 import { realWorld } from "../../packages/world/src/real"
 import { standingIn } from "../../tests/tracer/daemon"
 import { HOME_REQUESTS, type HomeRequest, type HomeRequests } from "./requests"
-import { BEFORE, NAMES, PARAMS, readRendered, rendered, requestsIn, requestsOf, sourceRequests } from "./requests-beside"
+import { BEFORE, fillIn, NAMES, PARAMS, readRendered, render, rendered, requestsIn, requestsOf, sourceRequests, type Rendered } from "./requests-beside"
 
 const ROOT = `${import.meta.dir}/../..`
 
 const EXECUTABLE = "/tmp/tl-x/program"
 
-const SAMPLES: { readonly [Name in keyof HomeRequests]: Parameters<HomeRequests[Name]> } = {
-  tendies: [],
-  startHome: ["local"],
-  programs: ["t-home", EXECUTABLE],
-  ladders: ["t-home"],
-  links: [],
-  write: ["t-home", "gate.safety", "yolo"],
-  writeHere: ["machines.linked", { devbox: "tend-gate-1" }],
-  yours: ["devbox"],
-  start: ["t-home", "devbox"],
-  say: ["t-far", "kept across the upgrade", "say-1"],
-  transcript: ["t-far"],
-  keep: ["upgrade probe", "f00d"],
-  kept: ["upgrade probe"],
+const SAMPLES: { readonly [Name in keyof HomeRequests]: Parameters<HomeRequests[Name]>[0] } = {
+  tendies: {},
+  startHome: { machine: "local" },
+  programs: { tendy: "t-home", executable: EXECUTABLE },
+  ladders: { tendy: "t-home" },
+  links: {},
+  write: { tendy: "t-home", id: "gate.safety", value: "yolo" },
+  writeHere: { id: "machines.linked", value: { devbox: "tend-gate-1" } },
+  yours: { machine: "devbox" },
+  start: { parent: "t-home", machine: "devbox" },
+  say: { tendy: "t-far", words: "kept across the upgrade", id: "say-1" },
+  transcript: { tendy: "t-far" },
+  keep: { key: "upgrade probe", value: "f00d" },
+  kept: { key: "upgrade probe" },
 }
 
 const sent = (requests: HomeRequests): Readonly<Record<string, HomeRequest>> =>
-  Object.fromEntries(NAMES.map((name) => [name, (requests[name] as (...args: readonly unknown[]) => HomeRequest)(...SAMPLES[name])]))
+  Object.fromEntries(NAMES.map((name) => [name, (requests[name] as (asked: object) => HomeRequest)(SAMPLES[name])]))
 
-const throughFile = (requests: HomeRequests): HomeRequests => {
-  const read = readRendered(JSON.parse(JSON.stringify(rendered(requests))), "a rendering")
+const readBack = (made: Awaited<ReturnType<typeof render>> | ReturnType<typeof rendered>) => {
+  if (made.kind === "refused") throw new Error(made.why)
+  const read = readRendered(JSON.parse(JSON.stringify(made.rendering)), "a rendering")
   if (read.kind === "refused") throw new Error(read.why)
-  return read.requests
+  return read
 }
 
 type Reader = { readonly procedures: Readonly<Record<string, { readonly input: Decoder<unknown> }>>; readonly decode: (decoder: Decoder<unknown>, raw: unknown) => Decoded<unknown> }
@@ -47,6 +48,11 @@ const refusedBy = (reader: Reader, requests: HomeRequests): readonly (readonly [
     const read = reader.decode(procedure.input, request.input)
     return read.kind === "decoded" ? [] : [[request.procedure, read.why] as const]
   })
+
+const readerIn = async (source: string): Promise<Reader> => {
+  const protocol = (await import(`${source}/packages/protocol/src/index.ts`)) as typeof import("../../packages/protocol/src/index")
+  return { procedures: protocol.PROCEDURES, decode: protocol.decodeWith }
+}
 
 const valueOf = (request: HomeRequest): unknown => (request.input as { readonly value: unknown }).value
 
@@ -62,18 +68,25 @@ const scratch = async (): Promise<string> => {
   return folder
 }
 
-const archived = async (ref: string): Promise<string> => {
+const git = (args: readonly string[]) => Bun.spawnSync(["git", ...args], { cwd: ROOT, stdout: "pipe", stderr: "pipe" })
+
+const archived = async (tag: string): Promise<string> => {
+  if (git(["rev-parse", "--verify", "--quiet", `refs/tags/${tag}`]).exitCode !== 0) throw new Error(`${tag} is not in this clone: fetch the release tags with git fetch --tags`)
   const folder = await scratch()
-  const archive = Bun.spawn(["git", "archive", "--format=tar", ref, "packages/protocol/src", "packages/world/src", "packages/programs/src", "tests/tracer/daemon.ts", "tooling/release"], { cwd: ROOT, stdout: "pipe", stderr: "pipe" })
+  const archive = Bun.spawn(["git", "archive", "--format=tar", tag, "packages/protocol/src", "packages/world/src", "packages/programs/src", "tests/tracer/daemon.ts", "tooling/release"], { cwd: ROOT, stdout: "pipe", stderr: "pipe" })
   const tar = Bun.spawn(["tar", "-x", "-C", folder], { stdin: archive.stdout, stderr: "pipe" })
   expect([await archive.exited, await tar.exited, await new Response(archive.stderr).text()]).toEqual([0, 0, ""])
   return folder
 }
 
+const PIN = "packages/world/src/install.ts"
+
+const pinned = (version: string): Uint8Array => new TextEncoder().encode(`export const VERSION_PIN = "${version}"\n`)
+
 describe("what a release gate asks a Home", () => {
-  test("this source reads every request a gate sends a Home built from it, the same through the file beside its build, and refuses each with a field it does not name", () => {
+  test("this source reads every request a gate sends a Home built from it, the same through the file beside its build, and refuses each with a field it does not name", async () => {
     expect(refusedBy({ procedures: PROCEDURES, decode: decodeWith }, HOME_REQUESTS)).toEqual([])
-    expect(sent(throughFile(HOME_REQUESTS))).toEqual(sent(HOME_REQUESTS))
+    expect(sent(readBack(await render(realWorld().files, ROOT)).requests)).toEqual(sent(HOME_REQUESTS))
     const named = Object.values(sent(HOME_REQUESTS)).filter((request) => Object.keys(request.input as object).length > 0)
     expect(named.filter((request) => decodeWith(PROCEDURES[request.procedure as keyof typeof PROCEDURES].input as Decoder<unknown>, { ...(request.input as object), stranger: 1 }).kind === "decoded").map((request) => request.procedure)).toEqual([])
   })
@@ -87,44 +100,125 @@ describe("what a release gate asks a Home", () => {
 
   test("a Home released as v0.0.8 reads every request a gate lays beside its build, programs and ladder included as v0.0.8 wrote them", async () => {
     const source = await archived("v0.0.8")
-    const module = await requestsOf(realWorld().files, source)
-    const requests = throughFile(((await import(module)) as { readonly HOME_REQUESTS: HomeRequests }).HOME_REQUESTS)
+    const read = readBack(await render(realWorld().files, source))
+    expect(read.version).toBe("0.0.8")
+    expect(refusedBy(await readerIn(source), read.requests)).toEqual([])
     const protocol = (await import(`${source}/packages/protocol/src/index.ts`)) as typeof import("../../packages/protocol/src/index")
-    expect(refusedBy({ procedures: protocol.PROCEDURES, decode: protocol.decodeWith }, requests)).toEqual([])
     const tracer = (await import(`${source}/tests/tracer/daemon.ts`)) as typeof import("../../tests/tracer/daemon")
     const chosen = tracer.standingIn(EXECUTABLE, ["local", "devbox"])
     const rung = (program: string) => ({ program: protocol.ProgramName.spelled(program), credential: { kind: "own" as const }, model: null, effort: null })
     const ladders = chosen.ladders.flatMap((ladder) => protocol.pairOfChain(protocol.LadderName.spelled(ladder.name), ladder.programs.map(rung), ladder.serves.map(protocol.RoleId.spelled), protocol.samePicked))
-    const asked = sent(requests)
+    const asked = sent(read.requests)
     expect([valueOf(asked.programs!), valueOf(asked.ladders!)]).toEqual([chosen.programs.map((listing) => ({ ...listing, on: true })), ladders])
   })
 
-  test("a source that carries its own requests has them laid beside its build, and one released before them has the requests of its time", async () => {
+  test("this source and every tagged release that carries its own requests render through the path a release takes, and its own protocol reads every request", async () => {
+    const tags = git(["tag", "--list", "v*"]).stdout.toString().split("\n").filter((tag) => tag !== "" && git(["cat-file", "-e", `${tag}:tooling/release/requests.ts`]).exitCode === 0)
+    const sources = [ROOT, ...(await Promise.all(tags.map(archived)))]
+    for (const source of sources) {
+      const read = readBack(await render(realWorld().files, source))
+      expect([source, refusedBy(await readerIn(source), read.requests)]).toEqual([source, []])
+    }
+  })
+
+  test("a source with its own requests has them laid beside its build, one pinned to a release before them has the requests of its time, and any other is refused by name and version", async () => {
     const world = fakeWorld(FAKE_START)
+    await world.files.writeAtomic(`/carries/${PIN}`, pinned("0.0.12"))
     await world.files.writeAtomic(sourceRequests("/carries"), new TextEncoder().encode("export const HOME_REQUESTS = {}\n"))
-    expect([await requestsOf(world.files, "/carries"), await requestsOf(world.files, "/before")]).toEqual([sourceRequests("/carries"), BEFORE])
+    await world.files.writeAtomic(`/before/${PIN}`, pinned("0.0.9"))
+    await world.files.writeAtomic(`/burned/${PIN}`, pinned("0.0.11"))
+    expect(await Promise.all(["/carries", "/before", "/burned", "/bare"].map((source) => requestsOf(world.files, source)))).toEqual([
+      { kind: "chosen", module: sourceRequests("/carries"), version: "0.0.12" },
+      { kind: "chosen", module: BEFORE, version: "0.0.9" },
+      { kind: "refused", why: "Tend 0.0.11 at /burned carries no tooling/release/requests.ts, and requests-before.ts speaks only for Tend 0.0.8, 0.0.9, 0.0.10" },
+      { kind: "refused", why: `/bare pins no Tend version in ${PIN}` },
+    ])
   })
 
-  test("a build without the file, or a file that lacks a request or takes other values, is refused before a Home is asked anything", async () => {
-    const world = fakeWorld(FAKE_START)
-    const whole = rendered(HOME_REQUESTS)
-    await world.files.writeAtomic("/short/requests.json", new TextEncoder().encode(JSON.stringify({ tendies: whole.tendies, start: { ...whole.start, params: ["parent"] } })))
-    expect(await requestsIn(world.files, "/bare")).toEqual({ kind: "refused", why: "/bare carries no requests.json, the requests its Home reads" })
-    expect(await requestsIn(world.files, "/short")).toEqual({ kind: "refused", why: `/short/requests.json offers no ${NAMES.filter((name) => name !== "tendies").join(", ")} in the words a gate asks` })
+  test("an old source whose requests lack one a gate asks is refused by that request and its version, at render and when read beside its build", () => {
+    const { start: _, ...short } = HOME_REQUESTS
+    expect(rendered(short, "0.0.12")).toEqual({ kind: "refused", why: "Tend 0.0.12's requests offer no start, which a gate asks the Home of that build" })
+    const whole = readBack(rendered(HOME_REQUESTS, "0.0.12"))
+    expect(whole.version).toBe("0.0.12")
+    const made = rendered(HOME_REQUESTS, "0.0.12")
+    if (made.kind === "refused") throw new Error(made.why)
+    const { start: __, ...lacking } = made.rendering.requests
+    expect(readRendered({ version: "0.0.12", requests: lacking }, "/old/requests.json")).toEqual({ kind: "refused", why: "/old/requests.json (Tend 0.0.12) offers no start in the words a gate asks" })
   })
 
-  test("the Python gates fill a request from the file exactly as the Bun gates do", async () => {
+  test("a build without the file is refused before a Home is asked anything", async () => {
+    expect(await requestsIn(fakeWorld(FAKE_START).files, "/bare")).toEqual({ kind: "refused", why: "/bare carries no requests.json, the requests its Home reads" })
+  })
+})
+
+const ONE: Rendered = { params: ["a", "b"], procedure: "p", input: { whole: "{{a}}", text: "{{a}}-{{b}}" } }
+
+const FILLS: readonly (readonly [string, Readonly<Record<string, unknown>>])[] = [
+  ["single pass", { a: "{{b}}", b: "x" }],
+  ["whole value", { a: { kept: 1 }, b: "x" }],
+  ["missing value", { a: "1" }],
+  ["extra value", { a: "1", b: "2", c: "3" }],
+  ["value inside text that is no text", { a: 7, b: "x" }],
+]
+
+const bunFilled = (values: Readonly<Record<string, unknown>>): unknown => {
+  try {
+    return { input: fillIn("p", ONE, values).input }
+  } catch (error) {
+    return { refused: (error as Error).message }
+  }
+}
+
+describe("filling a request from the file", () => {
+  test("fills each value once by name, never rewrites a value, and refuses a missing or extra value or a non-text value inside text", () => {
+    expect(FILLS.map(([, values]) => bunFilled(values))).toEqual([
+      { input: { whole: "{{b}}", text: "{{b}}-x" } },
+      { refused: "{{a}} sits inside text, and its value {\"kept\":1} is no text" },
+      { refused: "p takes a, b, and was given a" },
+      { refused: "p takes a, b, and was given a, b, c" },
+      { refused: "{{a}} sits inside text, and its value 7 is no text" },
+    ])
+  })
+
+  test("the Python gates check the file up front and fill exactly as the Bun gates do", async () => {
     const folder = await scratch()
-    await Bun.write(`${folder}/requests.json`, JSON.stringify(rendered(HOME_REQUESTS)))
+    const made = rendered(HOME_REQUESTS, "0.0.12")
+    if (made.kind === "refused") throw new Error(made.why)
+    await Bun.write(`${folder}/whole/requests.json`, JSON.stringify(made.rendering))
+    const { start: _, ...lacking } = made.rendering.requests
+    await Bun.write(`${folder}/short/requests.json`, JSON.stringify({ version: "0.0.12", requests: lacking }))
     const python = Bun.spawnSync(["python3", "-B", "-c", `
 import json, pathlib, sys
-from home_requests import filled, requests_of
-requests = requests_of(pathlib.Path(sys.argv[1]))
+from home_requests import PARAMS, filled, requests_of
+folder = pathlib.Path(sys.argv[1])
+requests = requests_of(folder / "whole")
 samples = json.loads(sys.argv[2])
-print(json.dumps({name: dict(zip(("procedure", "input"), filled(requests, name, *args))) for name, args in samples.items()}))
-`, folder, JSON.stringify(SAMPLES)], { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" })
+def attempt(run):
+    try:
+        procedure, body = run()
+        return {"input": body}
+    except ValueError as error:
+        return {"refused": str(error)}
+try:
+    requests_of(folder / "short")
+    short = None
+except ValueError as error:
+    short = str(error)
+print(json.dumps({
+    "params": PARAMS,
+    "sent": {name: dict(zip(("procedure", "input"), filled(requests, name, values))) for name, values in samples.items()},
+    "fills": [attempt(lambda values=values: filled({"p": json.loads(sys.argv[3])}, "p", values)) for _, values in json.loads(sys.argv[4])],
+    "short": short,
+}))
+`, folder, JSON.stringify(SAMPLES), JSON.stringify(ONE), JSON.stringify(FILLS)], { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" })
     expect(python.stderr.toString()).toBe("")
-    expect(JSON.parse(python.stdout.toString())).toEqual(sent(throughFile(HOME_REQUESTS)))
+    const read = readBack(made)
+    expect(JSON.parse(python.stdout.toString())).toEqual({
+      params: PARAMS,
+      sent: sent(read.requests),
+      fills: FILLS.map(([, values]) => bunFilled(values)),
+      short: `${folder}/short/requests.json (Tend 0.0.12) offers no start in the words a gate asks`,
+    })
   })
 })
 

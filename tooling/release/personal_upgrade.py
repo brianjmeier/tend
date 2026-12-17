@@ -24,7 +24,7 @@ def edit_toolkit(root, data, ask, until, daemon):
     title = f"My lantern {secrets.token_hex(10)}"
     label.write_text(f'export const label = "{title}"\n')
     edited = title, {file: file.read_bytes() for file in (entry, label)}
-    chosen = ask('writeHere', 'code.own', str(folder))
+    chosen = ask('writeHere', {'id': 'code.own', 'value': str(folder)})
     if chosen['kind'] != 'done':
         raise RuntimeError('old daemon refused the personal toolkit folder')
     require_edited_toolkit(edited, data, ask, until, daemon)
@@ -35,7 +35,7 @@ def require_edited_toolkit(edited, data, ask, until, daemon):
     title, files = edited
 
     def loaded():
-        report = ask('yours', 'local')
+        report = ask('yours', {'machine': 'local'})
         if report['kind'] == 'refused' or report.get('refused'):
             raise RuntimeError(f'personal toolkit refused: {report}')
         return (report['kind'] == 'current' and report['folder'] == str(data.parent / 'personal')

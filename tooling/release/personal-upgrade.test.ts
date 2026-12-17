@@ -8,12 +8,12 @@ with tempfile.TemporaryDirectory() as tmp:
     profile = root / "data"
     fault = sys.argv[1]
     saved = {}
-    def ask(name, *args):
+    def ask(name, values):
         if name == "writeHere":
-            assert not saved and args[0] == "code.own"
-            saved["path"] = pathlib.Path(args[1])
+            assert not saved and values["id"] == "code.own"
+            saved["path"] = pathlib.Path(values["value"])
             return {"kind": "done"}
-        assert name == "yours" and args == ("local",)
+        assert name == "yours" and values == {"machine": "local"}
         title = json.loads((saved["path"] / "label.ts").read_text().split(" = ")[1])
         return {"kind": "current", "folder": str(saved["path"]), "refused": [], "toolkits": [] if saved.get("missing") else [title]}
     def wait(test, what, child):

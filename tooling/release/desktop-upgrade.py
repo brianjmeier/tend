@@ -45,7 +45,7 @@ def request(data, method, path, body=None):
         connection.sock.settimeout(5)
         connection.sock.connect(str(data / 'daemon.sock'))
         token = (data / 'credentials/app').read_text().strip()
-        connection.request(method, path, json.dumps(body) if body else None,
+        connection.request(method, path, None if body is None else json.dumps(body),
                            {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token})
         response = connection.getresponse()
         if response.status != 200:
@@ -279,7 +279,7 @@ def feed(archive, target, manifest):
             thread.join()
 
 
-def exercise(root, old, new, previous, version_name, driver, systemd):
+def exercise(root, old, new, previous, version_name, driver, systemd, asked):
     profile = dict(HOME=str(root), TMPDIR=str(root), XDG_CONFIG_HOME=str(root / 'config'),
                    XDG_DATA_HOME=str(root / 'share'), XDG_CACHE_HOME=str(root / 'cache'),
                    XDG_STATE_HOME=str(root / 'state'), PATH=os.environ['PATH'])
@@ -316,8 +316,8 @@ def exercise(root, old, new, previous, version_name, driver, systemd):
     service = user_service(root, command, profile, systemctl, os.readlink, until) if systemd else supervisor(root, command)
     with service as (first, restarted):
         with desktop(root, before, first) as window:
-            old_ask = asker(request, data, requests_of(old))
-            saved = old_ask('keep', marker['key'], marker['value'])
+            old_ask = asker(request, data, asked['old'])
+            saved = old_ask('keep', marker)
             if saved['kind'] != 'done':
                 raise RuntimeError('old daemon did not persist the test value')
             edited = edit_toolkit(root, data, old_ask, until, first)
@@ -330,8 +330,8 @@ def exercise(root, old, new, previous, version_name, driver, systemd):
         if build(root / APP, version_name) != after:
             raise RuntimeError('installed the wrong build')
         with desktop(root, after, daemon) as window:
-            new_ask = asker(request, data, requests_of(new))
-            restored = new_ask('kept', marker['key'])
+            new_ask = asker(request, data, asked['new'])
+            restored = new_ask('kept', {'key': marker['key']})
             if restored['value'] != marker['value'] or window.poll() is not None or daemon.poll() is not None:
                 raise RuntimeError('the application did not preserve the original profile')
             require_edited_toolkit(edited, data, new_ask, until, daemon)
@@ -345,11 +345,12 @@ def main(old, new, previous, version_name, driver, *args):
         raise ValueError('Unexpected desktop upgrade options')
     if version(previous) >= version(version_name):
         raise ValueError('The proposed version must advance')
-    for path in (Path(old) / APP, Path(old) / 'requests.json', Path(new) / APP, Path(new) / 'requests.json', Path(new) / 'update.tar.gz', Path(driver)):
+    for path in (Path(old) / APP, Path(new) / APP, Path(new) / 'update.tar.gz', Path(driver)):
         if not path.is_absolute() or not path.exists():
             raise ValueError(f'missing fixture: {path}')
+    asked = {'old': requests_of(Path(old).resolve()), 'new': requests_of(Path(new).resolve())}
     with tempfile.TemporaryDirectory(prefix='tend-upgrade-', dir='/tmp') as folder:
-        exercise(Path(folder).resolve(), Path(old).resolve(), Path(new).resolve(), previous, version_name, Path(driver).resolve(), bool(args))
+        exercise(Path(folder).resolve(), Path(old).resolve(), Path(new).resolve(), previous, version_name, Path(driver).resolve(), bool(args), asked)
 
 
 if __name__ == '__main__':
