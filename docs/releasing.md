@@ -228,6 +228,17 @@ draft bytes again and publish the
 draft as latest. The release contains three desktop archives with detached
 signatures, `latest.json`, `SHA256SUMS`, the APK and its checksum.
 
+Once the release is published, record what its Tendies read. A Tendy with
+no record of what it read when it started, because it started before Tend
+kept one or its record was lost, is told what changed since this file. At
+the new tag, run
+
+```sh
+bun run guidance released 0.0.2 > apps/daemon/src/launched-with/released.json
+```
+
+and land that file on main. A test refuses a file newer than the pinned version.
+
 A failure blocks subsequent steps. A late failure may leave a draft or
 an already uploaded TestFlight build. Inspect those before retrying.
 GitHub and Apple cannot publish atomically. Never promote a partial draft

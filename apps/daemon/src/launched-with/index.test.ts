@@ -1,122 +1,185 @@
 import { describe, expect, test } from "bun:test"
 
-import { RoleId, SkillName, TendyId } from "../../../../packages/protocol/src/index"
+import { newerVersion, RoleId, SkillName, TendyId } from "../../../../packages/protocol/src/index"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
-import { launchedWith, releasedOf, releasedRead, type Guidance, type Released } from "./index"
+import { VERSION_PIN } from "../../../../packages/world/src/install"
+import { launchedWith, QUOTED_CHARS, releasedOf, releasedRead, type Guidance, type Released } from "./index"
 import shipped from "./released.json"
 
 const TENDY = TendyId.spelled("t-builder")
 const BUILDER = RoleId.spelled("builder")
+const READER = RoleId.spelled("reader")
+
+const tool = (call: string, says: string) => ({ call, tool: { says } })
 
 const LAUNCHED: Guidance = {
-  tools: [
-    { call: "garden.about", tool: { says: "What a word means.", input: { word: "string" }, onlyReads: true } },
-    { call: "messages.mail", tool: { says: "Mails a Tendy.", input: { to: "string" }, onlyReads: false } },
-  ],
+  tools: [tool("garden.about", "What a word means."), tool("messages.mail", "Mails a Tendy.")],
   words: [{ word: "board", says: "What the person looks at." }],
   skills: [{ name: SkillName.spelled("role"), body: "You build." }],
   launch: ["Read the `role` skill before your first action."],
 }
 
-type Letter = { readonly tendy: TendyId; readonly words: string }
+const READS: Guidance = {
+  tools: [tool("garden.about", "What a word means."), tool("files.read", "Reads a file."), tool("files.list", "Lists a folder.")],
+  words: [],
+  skills: [{ name: SkillName.spelled("role"), body: "You read." }],
+  launch: [],
+}
 
-const noticing = (released: Released = { release: "0.0.0", shared: {}, roles: {} }) => {
-  const letters: Letter[] = []
+const NO_RELEASE: Released = { release: "0.0.0", pieces: {}, roles: {} }
+
+type Told = { readonly tendy: TendyId; readonly words: string }
+
+const noticing = (released: Released = NO_RELEASE, refusing = false) => {
+  const told: Told[] = []
+  const world = fakeWorld(FAKE_START)
   const reading = launchedWith({
-    files: fakeWorld(FAKE_START).files,
+    files: world.files,
     under: "/state/launched-with",
     released,
     tell: async (tendy, words) => {
-      letters.push({ tendy, words })
+      if (refusing) throw new Error("the conversation is gone")
+      told.push({ tendy, words })
     },
   })
-  return { letters, heard: reading.heard }
+  return { told, files: world.files, heard: reading.heard }
 }
 
-const withTool = (says: string): Guidance => ({ ...LAUNCHED, tools: LAUNCHED.tools.map((one) => (one.call === "messages.mail" ? { ...one, tool: { ...one.tool, says } } : one)) })
+const alone = (guidance: Guidance) => ({ held: guidance, role: guidance })
+
+const withTool = (says: string): Guidance => ({ ...LAUNCHED, tools: LAUNCHED.tools.map((one) => (one.call === "messages.mail" ? tool(one.call, says) : one)) })
 
 describe("a Tendy hears once what changed in what it read when it started", () => {
-  test("a Tendy whose guidance is unchanged hears nothing, however often it is launched again", async () => {
-    const { letters, heard } = noticing()
-    await heard(TENDY, BUILDER, LAUNCHED, { kind: "fresh" })
-    await heard(TENDY, BUILDER, LAUNCHED, { kind: "continued" })
-    await heard(TENDY, BUILDER, LAUNCHED, { kind: "continued" })
-    expect(letters).toHaveLength(0)
+  test("a Tendy whose guidance is unchanged hears nothing, however often it is launched again or the code reloaded", async () => {
+    const { told, heard } = noticing()
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "fresh" })
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "launched" })
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "reloaded" })
+    expect(told).toHaveLength(0)
   })
 
-  test("a continued conversation hears the new description of a changed tool, quoted, and nothing it read as it was", async () => {
-    const { letters, heard } = noticing()
-    await heard(TENDY, BUILDER, LAUNCHED, { kind: "fresh" })
-    await heard(TENDY, BUILDER, withTool("Mails a Tendy; the key makes it once."), { kind: "continued" })
-    expect(letters).toHaveLength(1)
-    expect(letters[0]!.words).toContain("`messages.mail`")
-    expect(letters[0]!.words).toContain("> Mails a Tendy; the key makes it once.")
-    expect(letters[0]!.words).not.toContain("garden.about` now")
-    expect(letters[0]!.words).not.toContain("skill")
+  test("after a reload a changed tool's new description is quoted, since the running program's tool list is still the old one", async () => {
+    const { told, heard } = noticing()
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "fresh" })
+    await heard(TENDY, BUILDER, alone(withTool("Mails a Tendy; the key makes it once.")), { kind: "reloaded" })
+    expect(told).toHaveLength(1)
+    expect(told[0]!.words).toContain("`messages.mail` says something new")
+    expect(told[0]!.words).toContain("> Mails a Tendy; the key makes it once.")
+    expect(told[0]!.words).not.toContain("garden.about")
+    expect(told[0]!.words).not.toContain("skill")
+  })
+
+  test("after a launch that continues its conversation, a changed tool and skill are named, not quoted, since both are fresh in front of it", async () => {
+    const { told, heard } = noticing()
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "fresh" })
+    await heard(TENDY, BUILDER, alone({ ...withTool("Mails a Tendy, once."), skills: [{ name: SkillName.spelled("role"), body: "You build, then hand in." }] }), { kind: "launched" })
+    const words = told[0]!.words
+    expect(words).toContain("`messages.mail` says something new: read its description in your tool list.")
+    expect(words).toContain("Your skill `role` changed: open it.")
+    expect(words).not.toContain("> ")
   })
 
   test("the same change is told once, however often the code is loaded again or the Tendy launched again", async () => {
-    const { letters, heard } = noticing()
-    await heard(TENDY, BUILDER, LAUNCHED, { kind: "fresh" })
-    const changed = withTool("Mails a Tendy, once.")
-    await heard(TENDY, BUILDER, changed, { kind: "continued" })
-    await heard(TENDY, BUILDER, changed, { kind: "continued" })
-    expect(letters).toHaveLength(1)
+    const { told, heard } = noticing()
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "fresh" })
+    const changed = alone(withTool("Mails a Tendy, once."))
+    await heard(TENDY, BUILDER, changed, { kind: "reloaded" })
+    await heard(TENDY, BUILDER, changed, { kind: "launched" })
+    await heard(TENDY, BUILDER, changed, { kind: "reloaded" })
+    expect(told).toHaveLength(1)
+  })
+
+  test("a notice that could not be left is left at the next chance, and still once", async () => {
+    const failing = noticing(NO_RELEASE, true)
+    await failing.heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "fresh" })
+    await expect(failing.heard(TENDY, BUILDER, alone(withTool("New.")), { kind: "reloaded" })).rejects.toThrow("the conversation is gone")
+    const reading = launchedWith({ files: failing.files, under: "/state/launched-with", released: NO_RELEASE, tell: async (tendy, words) => void failing.told.push({ tendy, words }) })
+    await reading.heard(TENDY, BUILDER, alone(withTool("New.")), { kind: "reloaded" })
+    await reading.heard(TENDY, BUILDER, alone(withTool("New.")), { kind: "reloaded" })
+    expect(failing.told).toHaveLength(1)
   })
 
   test("a new conversation reads everything afresh, so it hears nothing and the next change is measured from it", async () => {
-    const { letters, heard } = noticing()
-    await heard(TENDY, BUILDER, LAUNCHED, { kind: "fresh" })
-    await heard(TENDY, BUILDER, withTool("Second."), { kind: "fresh" })
-    await heard(TENDY, BUILDER, withTool("Second."), { kind: "continued" })
-    expect(letters).toHaveLength(0)
+    const { told, heard } = noticing()
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "fresh" })
+    await heard(TENDY, BUILDER, alone(withTool("Second.")), { kind: "fresh" })
+    await heard(TENDY, BUILDER, alone(withTool("Second.")), { kind: "launched" })
+    expect(told).toHaveLength(0)
   })
 
-  test("a changed word points to garden.about, a changed skill and launch words are quoted, and lost or new pieces are named", async () => {
-    const { letters, heard } = noticing()
-    await heard(TENDY, BUILDER, LAUNCHED, { kind: "fresh" })
+  test("a Tendy whose role changed is told so by the change itself, and the next change is measured from its new role", async () => {
+    const { told, heard } = noticing()
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "fresh" })
+    const fixer = RoleId.spelled("fixer")
+    await heard(TENDY, fixer, alone(withTool("The Fixer's mail.")), { kind: "launched" })
+    await heard(TENDY, fixer, alone(withTool("The Fixer's mail, changed.")), { kind: "reloaded" })
+    expect(told).toHaveLength(1)
+    expect(told[0]!.words).toContain("> The Fixer's mail, changed.")
+  })
+
+  test("a changed word points to garden.about, changed launch words are quoted, and lost or new pieces are named", async () => {
+    const { told, heard } = noticing()
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "fresh" })
     const now: Guidance = {
-      tools: [LAUNCHED.tools[0]!, { call: "tend.assign", tool: { says: "Assigns work.", input: {}, onlyReads: false } }],
+      tools: [LAUNCHED.tools[0]!, tool("tend.assign", "Assigns work.")],
       words: [{ word: "board", says: "Where the work is drawn." }],
-      skills: [{ name: SkillName.spelled("role"), body: "You build, then hand in." }],
+      skills: LAUNCHED.skills,
       launch: ["Read the `role` skill first."],
     }
-    await heard(TENDY, BUILDER, now, { kind: "continued" })
-    const words = letters[0]!.words
+    await heard(TENDY, BUILDER, alone(now), { kind: "reloaded" })
+    const words = told[0]!.words
     expect(words).toContain("`garden.about` and the word `board`")
-    expect(words).toContain("> You build, then hand in.")
     expect(words).toContain("> Read the `role` skill first.")
     expect(words).toContain("You now hold `tend.assign`")
     expect(words).toContain("You no longer hold `messages.mail`")
   })
 
-  test("a Tendy launched before Tend kept any record is measured against the last release of its role, which names changes but not what its garden adds", async () => {
-    const releasedBuilder = releasedOf("0.0.8", [{ role: BUILDER, guidance: LAUNCHED }])
-    const { letters, heard } = noticing(releasedBuilder)
-    const carried: Guidance = { ...withTool("Mails a Tendy, now with keys."), tools: [...withTool("Mails a Tendy, now with keys.").tools, { call: "pr.attach", tool: { says: "Attaches.", input: {}, onlyReads: false } }] }
-    await heard(TENDY, BUILDER, carried, { kind: "continued" })
-    expect(letters).toHaveLength(1)
-    expect(letters[0]!.words).toContain("`messages.mail`")
-    expect(letters[0]!.words).not.toContain("pr.attach")
+  test("quotes stop at a budget, and what is past it is still named", async () => {
+    const { told, heard } = noticing()
+    const many = (says: string): Guidance => ({ ...LAUNCHED, tools: Array.from({ length: 6 }, (_, index) => tool(`big.tool${index}`, `${says} ${"word ".repeat(250)}`)) })
+    await heard(TENDY, BUILDER, alone(many("Old.")), { kind: "fresh" })
+    await heard(TENDY, BUILDER, alone(many("New.")), { kind: "reloaded" })
+    const words = told[0]!.words
+    expect(words.length).toBeLessThan(QUOTED_CHARS + 1_500)
+    expect(Array.from({ length: 6 }, (_, index) => words.includes(`big.tool${index}`))).toEqual([true, true, true, true, true, true])
+    expect(words).toContain("your tool list shows its new description when you next start")
+  })
+})
+
+describe("a Tendy started before Tend kept any record is measured against its own role in the last release", () => {
+  const released = releasedOf("0.0.8", [
+    { role: BUILDER, guidance: LAUNCHED },
+    { role: READER, guidance: READS },
+  ])
+
+  test("a Builder is never told it lost what only the Reader held, nor a Reader what only the Builder held", async () => {
+    const { told, heard } = noticing(released)
+    await heard(TENDY, BUILDER, alone(LAUNCHED), { kind: "launched" })
+    await heard(TendyId.spelled("t-reader"), READER, alone(READS), { kind: "launched" })
+    expect(told).toHaveLength(0)
   })
 
-  test("a Tendy of a role the last release did not have, and with no record, hears nothing", async () => {
-    const { letters, heard } = noticing(releasedOf("0.0.8", [{ role: RoleId.spelled("reader"), guidance: LAUNCHED }]))
-    await heard(TENDY, BUILDER, withTool("Changed."), { kind: "continued" })
-    expect(letters).toHaveLength(0)
+  test("it hears what changed in its role and what its role gained, but not what its garden added", async () => {
+    const { told, heard } = noticing(released)
+    const role = { ...withTool("Mails a Tendy, now with keys."), tools: [...withTool("Mails a Tendy, now with keys.").tools, tool("follow-ups.next", "The next follow-up.")] }
+    const held = { ...role, tools: [...role.tools, tool("pr.attach", "Attaches.")] }
+    await heard(TENDY, BUILDER, { held, role }, { kind: "launched" })
+    expect(told).toHaveLength(1)
+    expect(told[0]!.words).toContain("`messages.mail` says something new")
+    expect(told[0]!.words).toContain("You now hold `follow-ups.next`")
+    expect(told[0]!.words).not.toContain("pr.attach")
+    expect(told[0]!.words).not.toContain("no longer")
   })
 
-  test("a Tendy whose role changed is told so by the change itself, so it hears nothing more, and the next change is measured from its new role", async () => {
-    const { letters, heard } = noticing()
-    await heard(TENDY, BUILDER, LAUNCHED, { kind: "fresh" })
-    const fixer = RoleId.spelled("fixer")
-    await heard(TENDY, fixer, withTool("The Fixer's mail."), { kind: "continued" })
-    await heard(TENDY, fixer, withTool("The Fixer's mail, changed."), { kind: "continued" })
-    expect(letters).toHaveLength(1)
-    expect(letters[0]!.words).toContain("> The Fixer's mail, changed.")
+  test("a Tendy of a role the last release did not have hears nothing", async () => {
+    const { told, heard } = noticing(releasedOf("0.0.8", [{ role: READER, guidance: READS }]))
+    await heard(TENDY, BUILDER, alone(withTool("Changed.")), { kind: "launched" })
+    expect(told).toHaveLength(0)
   })
 
-  test("the guidance of the last release that ships with Tend reads", () => {
-    expect(releasedRead(shipped).release).toBe("0.0.8")
+  test("the last release that ships with Tend reads, holds every role apart, and is no newer than the version this checkout pins", () => {
+    const last = releasedRead(shipped)
+    expect(newerVersion(VERSION_PIN, last.release) || VERSION_PIN === last.release).toBe(true)
+    expect(Object.keys(last.roles).length).toBeGreaterThan(1)
   })
 })
