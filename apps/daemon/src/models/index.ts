@@ -328,8 +328,12 @@ export const models = (options: ModelsOptions): Models => {
     })
   }
 
-  const hold = (garden: TendyId, role: RoleId, why: string): Spawn => {
+  const keepHeld = (garden: TendyId, role: RoleId, why: string): void => {
     held.set(heldKey(garden, role), { why, settings: settingsOf(garden, role) })
+  }
+
+  const hold = (garden: TendyId, role: RoleId, why: string): Spawn => {
+    keepHeld(garden, role, why)
     return { kind: "refused", refusal: refusal("invalid", why) }
   }
 
@@ -507,7 +511,7 @@ export const models = (options: ModelsOptions): Models => {
       const first = routes.find((route) => isFree(ledger(), accountOf(route))) ?? routes[0]
       if (first !== undefined) return { kind: "route", route: first }
       const why = `No account in the fallback pool ${walk.name} can run ${words.role(role)} on ${words.here()}.`
-      hold(garden, role, why)
+      keepHeld(garden, role, why)
       return { kind: "refused", refusal: refusal("invalid", `${why}${routeWay(garden, role, asker)}`) }
     }
     const start = startOf(garden, role, chosen !== null && chosen.on.kind === "ladder" ? chosen.on : null, maps(garden))
