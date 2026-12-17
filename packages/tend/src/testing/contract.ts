@@ -4791,6 +4791,30 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       expect([again.kind, openUnder(noter, "first-dashboard"), textOf(await b.described(tendyOf(noter))).includes(`Decision(${JSON.stringify(first[0])}`)]).toEqual(["done", first, true])
     })
 
+    test("a note whose Fact gives its source a parameter the source does not take raises nothing", async () => {
+      const shop = defineToolkit({
+        id: "shop",
+        name: "Shop",
+        needs: "Needs nothing beside it.",
+        settings: [],
+        secrets: [],
+        tools: {},
+        listens: [],
+        words: {}, publishes: { change: { shape: "list", every: MINUTE, params: ["change"], read: async () => ({ from: "Shop", items: [] }) } },
+        base: false,
+        supervises: null,
+        skills: [],
+        components: {},
+        results: [],
+        ended: async () => {},
+      })
+      const b = await make([board, shop], [plain("noter", ["board.note", "board.describe"])])
+      const noter = await b.wear("noter")
+      const statements = ASKED.replace('[options, first]', '[options, first, release]') + '\nrelease = Fact("release", "Release", "shop.change", "change=41&branch=main", "state")'
+      const written = await noter.call("board.note", { name: "plan", title: "Dashboards plan", statements })
+      expect([refusedSaying(written, "branch"), openUnder(noter, "first-dashboard")]).toEqual([["invalid", true], []])
+    })
+
     test("an Ask written into the garden's description is refused, and nothing is asked", async () => {
       const b = await noters()
       const noter = await b.wear("noter")
