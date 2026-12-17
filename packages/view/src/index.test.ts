@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { AskId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
-import { asksCalling, callsOnYouAt, faceIn } from "./calls"
+import { alertsCalling, asksCalling, callsOnYouAt, faceIn } from "./calls"
 import { fixture } from "./fake"
 import { activityOf, boardOf, faceOf, offeredFirstOf, type Activity, type Face } from "./index"
 
@@ -87,21 +87,30 @@ describe("the board a subject opens", () => {
 
 describe("what asks for the person's attention", () => {
   const otter = TendyId.spelled("t-dusk-otter")
-  const as = (state: WorkState) => {
+  const moss = TendyId.spelled("t-moss")
+  const as = (state: WorkState, muted = false) => {
     const data = fixture()
-    return { ...data, tendies: data.tendies.map((tendy) => (tendy.id === otter ? { ...tendy, state } : tendy)) }
+    return { ...data, tendies: data.tendies.map((tendy) => (tendy.id === otter ? { ...tendy, state } : tendy)), snoozes: muted ? [{ garden: moss, until: "2026-11-14T12:00:00.000Z" }] : data.snoozes }
   }
-  const calledFor = (state: WorkState) => {
-    const data = as(state)
+  const calledFor = (state: WorkState, muted = false) => {
+    const data = as(state, muted)
     const tendy = data.tendies.find((one) => one.id === otter)!
-    return [callsOnYouAt(data, tendy), asksCalling(data).length, faceIn(data, tendy).dot, activityOf(data, otter)]
+    return [callsOnYouAt(data, tendy), asksCalling(data).length, alertsCalling(data).filter((one) => one.from === otter).length, faceIn(data, tendy).dot, activityOf(data, otter)]
   }
 
-  test("a quiet wait calls on nobody and reads resting, a stall reads stuck with its dot and still calls on nobody, and neither adds an ask to the phone", () => {
+  test("a quiet wait and a stall owed to a Tendy call on nobody and alert nobody; a stall no Tendy is told of calls on the person and alerts once, with no new ask", () => {
     const asks = asksCalling(fixture()).length
-    expect([calledFor({ kind: "waits", forStep: "Fern" }), calledFor(OWED)]).toEqual([
-      [false, asks, "none", "resting"],
-      [false, asks, "stall", "stuck"],
+    const alerts = alertsCalling(fixture()).filter((one) => one.from === otter).length
+    expect([calledFor({ kind: "waits", forStep: "Fern" }), calledFor(OWED), calledFor({ ...OWED, owedTo: null })]).toEqual([
+      [false, asks, alerts, "none", "resting"],
+      [false, asks, alerts, "stall", "stuck"],
+      [true, asks, alerts + 1, "you", "stuck"],
     ])
+  })
+
+  test("a stall no Tendy is told of in a muted garden calls on nobody and alerts nobody, and still shows its stall", () => {
+    const data = as({ ...OWED, owedTo: null }, true)
+    const tendy = data.tendies.find((one) => one.id === otter)!
+    expect([calledFor({ ...OWED, owedTo: null }, true), faceIn(data, tendy).word]).toEqual([[false, asksCalling(data).length, 0, "stall", "stuck"], "Stalled · owes garden.leaveResult · it went idle again with no result after its reminder"])
   })
 })

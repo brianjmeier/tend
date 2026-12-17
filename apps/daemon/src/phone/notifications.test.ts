@@ -7,7 +7,8 @@ import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { base64UrlOf } from "../../../../packages/protocol/src/keys"
 import { devices } from "./devices"
-import { activity, notifications, type PendingAsk } from "./notifications"
+import type { Ask } from "../../../../packages/protocol/src/index"
+import { activity, notifications } from "./notifications"
 import type { Providers } from "./providers"
 
 const moss = { id: AskId.spelled("ask-one"), from: TendyId.spelled("t-moss"), changes: [], overdue: false }
@@ -31,7 +32,7 @@ const scene = async () => {
   const tasks: Array<(signal: AbortSignal) => Promise<void>> = []
   const shown = (data: Data) => dispatch(() => data, (job) => tasks.push(job))
   const data = fixture()
-  const changed = (asks: PendingAsk[]) => shown({ ...data, asks: asks.map((ask) => ({ ...data.asks[0]!, ...ask })) })
+  const changed = (asks: Pick<Ask, "id" | "from" | "changes" | "overdue">[]) => shown({ ...data, asks: asks.map((ask) => ({ ...data.asks[0]!, ...ask })) })
   const start = () => Promise.all(tasks.splice(0).map((job) => job(new AbortController().signal)))
   const drain = async () => {
     const work = start()
@@ -126,4 +127,25 @@ test("snoozing during the push grace period cancels delivery even when the garde
   await work
   await s.drain()
   expect(s.delivered).toEqual([])
+})
+
+test("a Tendy that stalls with no Tendy told is pushed once, like a fresh ask; one owed to a Tendy, or in a muted garden, is not", async () => {
+  const s = await scene()
+  const data = fixture()
+  const otter = TendyId.spelled("t-dusk-otter")
+  const stalled = (owedTo: string | null, at: string) => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === otter ? { ...tendy, state: { kind: "missed" as const, owes: "garden.leaveResult", owedTo, failure: "it went idle again with no result after its reminder", at } } : tendy)) })
+  s.shown(data)
+  s.shown(stalled("Juniper", "2026-11-11T11:30:00.000Z"))
+  await s.drain()
+  expect(s.delivered).toEqual([])
+  s.shown(stalled(null, "2026-11-11T11:31:00.000Z"))
+  s.shown(stalled(null, "2026-11-11T11:31:00.000Z"))
+  await s.drain()
+  expect(s.delivered).toEqual([otter])
+  const muted = [{ garden: moss.from, until: "2026-11-14T12:00:00.000Z" }]
+  s.shown({ ...stalled(null, "2026-11-11T11:40:00.000Z"), snoozes: muted })
+  await s.drain()
+  s.shown(stalled(null, "2026-11-11T11:40:00.000Z"))
+  await s.drain()
+  expect(s.delivered).toEqual([otter])
 })
