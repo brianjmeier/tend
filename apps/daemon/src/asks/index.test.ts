@@ -27,7 +27,7 @@ afterEach(() => {
 
 const HOME_ID = TendyId.spelled("t-sorrel")
 
-const entry = (id: string, name: string): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: HOME_ID, machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing"})
+const entry = (id: string, name: string): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: HOME_ID, machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null})
 
 const FERN = entry("t-fern", "quiet fern")
 const MOSS = entry("t-moss", "soft moss")

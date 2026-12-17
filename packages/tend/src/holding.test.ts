@@ -19,7 +19,7 @@ const role = (id: string, carries: readonly string[], tools: readonly string[] =
 
 const codeOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Code => ({ role: (id) => roles.find((one) => one.id === id) ?? null, toolkit: (id) => toolkits.find((one) => one.id === id) ?? null })
 
-const wearing = (wears: string): RosterEntry => ({ id: GARDEN, name: "garden", role: RoleId.spelled(wears), parent: null, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing"})
+const wearing = (wears: string): RosterEntry => ({ id: GARDEN, name: "garden", role: RoleId.spelled(wears), parent: null, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null})
 
 const keptAt = (wears: string, toolkit: string, at: TendyId = GARDEN): KeptCarry => ({ role: RoleId.spelled(wears), toolkit: ToolkitId.spelled(toolkit), at })
 

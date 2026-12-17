@@ -28,7 +28,7 @@ const entry = (id: string, name: string, parent: string | null, helping: string 
   state: { kind: "idle" },
   helping: helping === null ? null : ToolkitId.spelled(helping),
   turns: 0,
-  result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing",
+  result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null,
 })
 
 const ROSTER: Roster = {

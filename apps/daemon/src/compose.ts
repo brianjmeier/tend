@@ -769,6 +769,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     send: (to, words, key) => letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
     owes: (entry) => resultsHeld(registry(), held.holds(entry)),
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
+    now: () => world.clock.now(),
     report,
   })
   const releaser = releasing({
@@ -842,7 +843,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     mail: (from, to, body, code) => letters.send(from, to, body, null, toldBy(code, "mail")),
     assign: async (from, to, words) => {
       const sent = await letters.send(from, to, words, null, ABOUT_NOTHING)
-      if (sent.kind !== "refused") finished.assigned(to)
+      if (sent.kind !== "refused") finished.assigned(to, from)
       return sent
     },
     fyi: (from, to, body, code) => letters.fyi(from, to, body, code),

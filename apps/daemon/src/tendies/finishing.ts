@@ -1,18 +1,25 @@
-import { decodedOr, filledSince, nullable, ResultId, struct, TendyId as TendyIdCodec, union, whole, words, type Json, type ResultId as Result, type TendyId, type WorkState } from "../../../../packages/protocol/src/index"
-import type { RosterEntry } from "../../../../packages/tend/src/ports"
+import { at, decodedOr, filledSince, hand, list, nullable, ResultId, struct, text, TendyId as TendyIdCodec, union, whole, words, type At, type Json, type ResultId as Result, type TendyId, type WorkState } from "../../../../packages/protocol/src/index"
+import { CallName } from "../../../../packages/tend/src/ids"
+import type { Cause, RosterEntry, Stall } from "../../../../packages/tend/src/ports"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey } from "../state/index"
 
-export type Round = { readonly n: number; readonly state: "open" | "reminded" | "closed" | "missed" }
+export type Miss = { readonly at: At; readonly owes: readonly CallName[]; readonly failure: string }
+
+export type Round = { readonly n: number; readonly state: "open" | "reminded" | "closed" | "missed"; readonly cause: Cause | null; readonly miss: Miss | null }
 
 export type Told = { readonly kind: "none" } | { readonly kind: "result"; readonly id: Result }
 
 export type Finishing = { readonly starter: TendyId | null; readonly starterRound: number | null; readonly round: Round; readonly told: Told }
 
+const causeCodec = struct<Cause>({ kind: words<Cause["kind"]>(["start", "assign", "followUp"]), by: hand })
+
+const missCodec = struct<Miss>({ at, owes: list(CallName), failure: text })
+
 const finishingCodec = filledSince({ starterRound: null }, struct<Finishing>({
   starter: nullable(TendyIdCodec),
   starterRound: nullable(whole),
-  round: struct<Round>({ n: whole, state: words<Round["state"]>(["open", "reminded", "closed", "missed"]) }),
+  round: filledSince({ cause: null, miss: null }, struct<Round>({ n: whole, state: words<Round["state"]>(["open", "reminded", "closed", "missed"]), cause: nullable(causeCodec), miss: nullable(missCodec) })),
   told: union<Told>({ none: {}, result: { id: ResultId } }),
 }))
 
@@ -33,7 +40,9 @@ export const finishingIn = (doc: Doc, tendy: TendyId): Finishing | "none" => {
   return decodedOr<Finishing | "none">(finishingCodec, part, "none")
 }
 
-export const firstRound = (starter: TendyId | null, starterRound: number | null): Finishing => ({ starter, starterRound, round: { n: 1, state: "open" }, told: { kind: "none" } })
+export const openRound = (n: number, cause: Cause): Round => ({ n, state: "open", cause, miss: null })
+
+export const firstRound = (starter: TendyId | null, starterRound: number | null, cause: Cause): Finishing => ({ starter, starterRound, round: openRound(1, cause), told: { kind: "none" } })
 
 export const finishingPart = (tendy: TendyId, finishing: Finishing): readonly [PartKey, Json] => [finishingKey(tendy), finishing as unknown as Json]
 
@@ -46,4 +55,9 @@ export const owesFor = (child: Finishing | "none", starter: TendyId, kept: Finis
 
 export const excuses = (child: Finishing | "none", state: WorkState, starter: TendyId, kept: Finishing | "none"): boolean => state.kind !== "stoppedByDaemon" && owesFor(child, starter, kept)
 
-export const owingOf = (finishing: Finishing | "none"): RosterEntry["owing"] => (finishing === "none" || finishing.round.state === "closed" ? "nothing" : finishing.round.state)
+const owingOf = (finishing: Finishing | "none"): RosterEntry["owing"] => (finishing === "none" || finishing.round.state === "closed" ? "nothing" : finishing.round.state)
+
+const stallOf = (finishing: Finishing | "none"): Stall | null =>
+  finishing === "none" || finishing.round.state !== "missed" || finishing.round.miss === null ? null : { ...finishing.round.miss, cause: finishing.round.cause }
+
+export const finishedOf = (finishing: Finishing | "none"): Pick<RosterEntry, "owing" | "stall"> => ({ owing: owingOf(finishing), stall: stallOf(finishing) })
