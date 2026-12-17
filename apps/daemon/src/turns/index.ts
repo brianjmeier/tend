@@ -898,7 +898,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     compactionAsked = false
     turn = live
     if (!isPersonsWords(delivery)) pacedAt = null
-    tell(tendy, { kind: "started" })
+    tell(tendy, { kind: "started", begun: live.begun })
     listen()
     showQueue()
     await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND_HAND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), ...(again || askedAgain.has(delivery) ? [] : [said(delivery)])])
@@ -1024,7 +1024,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       turn = { stops, of: compactionAsked ? "compaction" : "work", begun: BY_THE_PROGRAM, aborted: false, interrupted: false, cut: false, seen: false, unanswered: null, grace: null, given: null }
       compactionAsked = false
       await write([OPENED])
-      tell(tendy, { kind: "started" })
+      tell(tendy, { kind: "started", begun: BY_THE_PROGRAM })
     }
     if (turn === null || turn.seen) return
     turn.seen = true

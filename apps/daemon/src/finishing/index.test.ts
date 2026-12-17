@@ -22,7 +22,11 @@ const BY_STARTER: Begun = { kind: "tendy", tendy: LEAD }
 
 const ended = (begun: Begun, after: After, how: "itself" | "stopped" = "itself"): TurnEvent => ({ kind: "ended", of: "work", how, on: ON, begun, after })
 
-const IDLE = ended({ kind: "tend" }, "nothing")
+const BY_TEND: Begun = { kind: "tend" }
+
+const IDLE = ended(BY_TEND, "nothing")
+
+const startedBy = (begun: Begun): TurnEvent => ({ kind: "started", begun })
 
 const entry = (id: Tendy, parent: Tendy | null, result: TendyResult | null, state: RosterEntry["state"]): RosterEntry => ({ id, name: NAMES[id]!, role: parent === null ? GARDENER : RoleId.spelled("builder"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state, helping: null, turns: 1, result, runsOn: null, snooze: { kind: "awake" }, owing: "nothing" })
 
@@ -196,7 +200,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
 
   test("background work ending while a turn is open judges nothing", async () => {
     const b = family(null)
-    await b.turn(CHILD, { kind: "started" }, { kind: "background", work: "none" })
+    await b.turn(CHILD, startedBy(BY_STARTER), { kind: "background", work: "none" })
     await b.stop()
     expect(b.sent).toEqual([])
   })
@@ -232,6 +236,19 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     expect(b.sent.map((one) => one.key)).toEqual([`finishing/${CHILD}/result/r-1`, `finishing/${LEAD}/1/reminder`])
   })
 
+  test("a child that left its result and is mailed again by its starter excuses the starter while it works on that mail", async () => {
+    const b = bench({
+      parts: new Map([[LEAD, started(TOP)], [CHILD, { ...started(LEAD), starterRound: 1 }]]),
+      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "idle" })],
+    })
+    await b.leave(CHILD, DONE)
+    await b.turn(CHILD, startedBy(BY_STARTER))
+    b.working(CHILD)
+    await b.turn(LEAD, IDLE)
+    await b.stop()
+    expect([b.sent.map((one) => one.key), b.parts.get(CHILD)?.round]).toEqual([[`finishing/${CHILD}/result/r-1`], { n: 2, state: "open" }])
+  })
+
   test("a child started for an earlier assignment does not excuse the result owed for the assignment that followed", async () => {
     const b = bench({
       parts: new Map([[LEAD, started(TOP)], [CHILD, { ...started(LEAD), starterRound: 1 }]]),
@@ -263,7 +280,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     })
     await b.leave(CHILD, DONE)
     await b.assigned(LEAD)
-    await b.turn(CHILD, { kind: "started" }, ended(BY_STARTER, "nothing"))
+    await b.turn(CHILD, startedBy(BY_STARTER), ended(BY_STARTER, "nothing"))
     const reopened = b.parts.get(CHILD)
     await b.turn(LEAD, IDLE)
     await b.stop()
@@ -282,8 +299,8 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     })
     await b.leave(CHILD, DONE)
     await b.leave(LEAD, resultOf("r-lead", "done", "The first shelf is up."))
-    await b.turn(LEAD, { kind: "started" })
-    await b.turn(CHILD, { kind: "started" }, ended(BY_STARTER, "nothing"))
+    await b.turn(LEAD, startedBy(BY_TOP))
+    await b.turn(CHILD, startedBy(BY_STARTER), ended(BY_STARTER, "nothing"))
     const child = b.parts.get(CHILD)
     await b.turn(LEAD, ended(BY_TOP, "nothing"))
     await b.leave(GRAND, DONE)
@@ -378,16 +395,16 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
   test("a turn begun by the starter's mail after the round closed opens the next round, which is reminded again", async () => {
     const b = family(null)
     await b.turn(CHILD, IDLE, IDLE)
-    await b.turn(CHILD, { kind: "started" }, ended(BY_STARTER, "nothing"))
+    await b.turn(CHILD, startedBy(BY_STARTER), ended(BY_STARTER, "nothing"))
     await b.stop()
     expect(b.sent.map((one) => one.key)).toEqual([`finishing/${CHILD}/1/reminder`, `finishing/${CHILD}/1/idle`, `finishing/${CHILD}/2/reminder`])
   })
 
   test("a turn the starter's mail began while the round was open, which closes it with a result, opens no new round", async () => {
     const b = family(null)
-    await b.turn(CHILD, { kind: "started" })
+    await b.turn(CHILD, startedBy(BY_STARTER))
     await b.leave(CHILD, DONE)
-    await b.turn(CHILD, ended(BY_STARTER, "nothing"), { kind: "started" }, IDLE)
+    await b.turn(CHILD, ended(BY_STARTER, "nothing"), startedBy(BY_TEND), IDLE)
     await b.stop()
     expect([b.sent.map((one) => one.key), b.parts.get(CHILD)?.round]).toEqual([[`finishing/${CHILD}/result/r-1`], { n: 1, state: "closed" }])
   })
@@ -397,10 +414,10 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
 
     const followedUp = async () => {
       const b = family(null)
-      await b.turn(CHILD, { kind: "started" })
+      await b.turn(CHILD, startedBy(BY_STARTER))
       await b.leave(CHILD, DONE)
       await b.turn(CHILD, ended(BY_STARTER, "nothing"))
-      await b.turn(CHILD, { kind: "started" })
+      await b.turn(CHILD, startedBy(BY_STARTER))
       return b
     }
 
@@ -540,7 +557,7 @@ describe("a Tendy whose work owes a result left with its toolkit's calls", () =>
     await b.turn(LONE, IDLE)
     await b.leave(LONE, DONE)
     sending.resolve(done("mailed", LONE))
-    await b.turn(LONE, { kind: "started" }, ended(BY_STARTER, "nothing"), IDLE)
+    await b.turn(LONE, startedBy(BY_STARTER), ended(BY_STARTER, "nothing"), IDLE)
     await b.stop()
     expect([b.parts.get(LONE)?.round, b.parts.get(LONE)?.told, b.tried]).toEqual([
       { n: 1, state: "closed" }, { kind: "result", id: DONE.id }, [`finishing/${LONE}/1/reminder`],

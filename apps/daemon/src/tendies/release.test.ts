@@ -50,7 +50,7 @@ describe("idle Tendies are released", () => {
     b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ON, begun: { kind: "person" }, after: "nothing" })
     await settle()
     b.fake.clock.advance(4 * MINUTE_MS)
-    b.turns.send(TENDY, { kind: "started" })
+    b.turns.send(TENDY, { kind: "started", begun: { kind: "tend" } })
     await settle()
     b.fake.clock.advance(10 * MINUTE_MS)
     await settle()
@@ -100,7 +100,7 @@ describe("idle Tendies are released", () => {
 
   test("background work ending while a turn is open starts no rest", async () => {
     const b = bench(() => 5)
-    b.turns.send(TENDY, { kind: "started" })
+    b.turns.send(TENDY, { kind: "started", begun: { kind: "tend" } })
     b.turns.send(TENDY, { kind: "background", work: "none" })
     await settle()
     b.fake.clock.advance(10 * MINUTE_MS)

@@ -1,5 +1,5 @@
 import type { Answer, TendyId } from "../../../../packages/protocol/src/index"
-import type { TurnEvent, TurnEvents } from "../../../../packages/programs/src/index"
+import type { Begun, TurnEvent, TurnEvents } from "../../../../packages/programs/src/index"
 import { resultCallsWords } from "../../../../packages/tend/src/holding"
 import type { CallName } from "../../../../packages/tend/src/ids"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
@@ -52,7 +52,6 @@ const keyOf = (tendy: TendyId, finishing: Finishing, what: "reminder" | "idle"):
 export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, report }: FinishingOptions): Finished => {
   const latest = new Map<TendyId, Finishing>()
   const open = new Set<TendyId>()
-  const closedWhenBegun = new Set<TendyId>()
 
   const partOf = (tendy: TendyId): Finishing | "none" => latest.get(tendy) ?? kept(tendy)
 
@@ -76,12 +75,6 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, re
   const waiting = (tendy: TendyId, part: Finishing, occasion: Occasion, entries: readonly RosterEntry[]): boolean => {
     if (occasion.kind === "ended" && occasion.ended.after !== "nothing") return true
     return runs(tendy) || waitsOnChildren(tendy, part, entries)
-  }
-
-  const reopened = (tendy: TendyId, part: Finishing, occasion: Occasion): Finishing => {
-    if (occasion.kind !== "ended" || !isOver(part.round) || !closedWhenBegun.has(tendy)) return part
-    const begun = occasion.ended.begun
-    return begun.kind === "tendy" && begun.tendy === part.starter ? { ...nextRound(part), starterRound: roundAhead(partOf(begun.tendy)) } : part
   }
 
   const settle = (tendy: TendyId, was: Finishing, next: Finishing, mails: readonly Mail[]): void => {
@@ -109,10 +102,8 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, re
   const judgeEntry = (entry: RosterEntry, occasion: Occasion, was: Finishing, starter: RosterEntry | null, entries: readonly RosterEntry[]): void => {
     const tendy = entry.id
     if (occasion.kind === "ended" && occasion.ended.how === "stopped") return settle(tendy, was, closed(was), [])
-    const part = reopened(tendy, was, occasion)
-    const result = resultPath(entry, part, starter)
-    if (result !== null) closedWhenBegun.delete(tendy)
-    const told = result?.next ?? part
+    const result = resultPath(entry, was, starter)
+    const told = result?.next ?? was
     const idle = idleJudged(occasion, entry, told, starter, entries)
     settle(tendy, was, idle?.next ?? told, [result?.mail ?? null, idle?.mail ?? null].filter((mail): mail is Mail => mail !== null))
   }
@@ -136,18 +127,17 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, re
     })
   }
 
-  const begun = (tendy: TendyId): void => {
+  const begun = (tendy: TendyId, by: Begun): void => {
     open.add(tendy)
     const part = partOf(tendy)
-    if (part !== "none" && isOver(part.round)) closedWhenBegun.add(tendy)
-    else closedWhenBegun.delete(tendy)
+    if (part === "none" || !isOver(part.round) || by.kind !== "tendy" || by.tendy !== part.starter) return
+    settle(tendy, part, { ...nextRound(part), starterRound: roundAhead(partOf(by.tendy)) }, [])
   }
 
   const heard = (tendy: TendyId, event: TurnEvent): void => {
-    if (event.kind === "started") begun(tendy)
+    if (event.kind === "started") begun(tendy, event.begun)
     if (event.kind === "ended") open.delete(tendy)
     if (event.kind === "ended" && event.of === "work") judge(tendy, { kind: "ended", ended: event })
-    if (event.kind === "ended") closedWhenBegun.delete(tendy)
     if (event.kind === "background" && event.work === "none" && !open.has(tendy)) judge(tendy, { kind: "settled" })
   }
 
