@@ -27,7 +27,7 @@ const unpressed = (data: Data): Data => {
 test("Listed draws the rows a toolkit publishes for that region under the region's title, each whole on one line: the Tendy it is about, its state, where it is reached, then what it needs", () => {
   const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', unpressed(fixture()))
   expect(view.getByRole("heading", { name: "Databases" })).toBeTruthy()
-  expect([...view.container.querySelectorAll("[data-list-row]")].map((row) => row.textContent)).toEqual(["Mossready127.0.0.1:54322database only", "Fernwaiting for room: 8 of 8 are runningdatabase, API and sign-in"])
+  expect([...view.container.querySelectorAll("[data-list-row]")].map((row) => row.textContent)).toEqual(["Mossready127.0.0.1:54322database only", "FernWaiting for room: 8 of 8 are runningdatabase, API and sign-in"])
 })
 
 test("Listed says beside its title how many rows it holds, the same count as the rows it draws", () => {
