@@ -8,18 +8,24 @@ import { WATCH } from "./outvoted-plan"
 import { callerOf, forTender, linkOf, tendedByCaller, type Tended } from "./tender"
 import { BOT_NUDGE } from "./landing"
 import { askOnClock, resolveOnClockFrom, settingOf } from "./nudge"
-import { lapsedOf, owes, type Debt } from "./owes"
+import { lapsedOf, owes, type Debt, type Owing } from "./owes"
 import { failedOf, fresh, SETTLED, type PrRef } from "./reads"
 import { keyOf, readRecord, type PrRecord } from "./record"
 import { endStale, staleReadings, type Stale } from "./reading"
+import { together } from "./reviewers"
 import { BOT_ASK, rulingsOf, type Rulings } from "./rulings"
+import { named } from "./send"
 import { markStand, standOf } from "./stand"
 import { waitsNow } from "./waits"
 import { finishWord } from "./word-status"
 
 export const WATCH_LOOK_MS = 15 * 60_000
 
-export const tenderOwesWords = (pull: PrRef, debts: readonly Debt[]): string => `${linkOf(pull)} still owes: ${debts.map((debt) => debt.why).join("; ")}. Read what it owes with \`pr.owes\` and do it.`
+const NEEDS: { readonly [K in Owing]: string } = { fix: "fixes", answer: "answers", rebase: "rebase" }
+
+// The words open with what the pull request still needs, up to the colon: a name for the work that reads on its own.
+const tenderOwesWords = (pull: PrRef, debts: readonly Debt[]): string =>
+  `the ${together([...new Set(debts.map((debt) => NEEDS[debt.owes]))])} ${named(pull)} still needs: ${debts.map((debt) => debt.why).join("; ")}. Read what it owes at ${linkOf(pull)} with \`pr.owes\` and do it.`
 
 const debtsOf = (facts: PrFacts, record: PrRecord, rulings: Rulings, now: number): readonly Debt[] => {
   if (facts.state !== "open") return []
