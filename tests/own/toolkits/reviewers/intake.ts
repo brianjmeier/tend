@@ -31,7 +31,6 @@ export type Facts = {
 type Fields<T> = { readonly [K in keyof T]-?: Decoder<T[K]> }
 
 export const shape = <T>(fields: Fields<T>): Decoder<T> => ({
-  shape: { fields: Object.fromEntries(Object.entries(fields).map(([name, decoder]) => [name, (decoder as Decoder<unknown>).shape])) },
   decode: (value, where, refuse) => {
     if (!isRecord(value)) return refuse(`${where} must be an object`)
     return Object.fromEntries(Object.entries(fields).map(([name, decoder]) => [name, (decoder as Decoder<unknown>).decode(value[name], `${where}.${name}`, refuse)])) as T

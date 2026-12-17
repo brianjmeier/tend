@@ -1,4 +1,4 @@
-import { decodeWith, machineFaultWords, PROCEDURES, text, union, words, type Decoder, type Hand, type Json, type MachineFault, type MachineReason, type ProcedureName, type Refusal } from "../../../../packages/protocol/src/index"
+import { decodeWith, machineFaultWords, PROCEDURES, text, union, words, type Decoder, type Hand, type Shaped, type Json, type MachineFault, type MachineReason, type ProcedureName, type Refusal } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Clock, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
@@ -41,7 +41,7 @@ const errorOf = (refusing: Refusal): ReadError => {
 }
 
 export const refusedAs = <A>(name: ProcedureName, refusing: Refusal): Read<A> => {
-  const inAnswer = decodeWith(PROCEDURES[name].answer as Decoder<A>, { kind: "refused", refusal: refusing })
+  const inAnswer = decodeWith(PROCEDURES[name].answer as Shaped<A>, { kind: "refused", refusal: refusing })
   if (inAnswer.kind === "decoded") return { kind: "read", answer: inAnswer.value }
   return { kind: "refused", error: errorOf(refusing), why: refusing.why }
 }

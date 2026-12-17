@@ -1,5 +1,5 @@
 import { closest, hand, type Hand } from "./answer"
-import { at, filledSince, flag, list, struct, text, union, type At, type Decoder } from "./decode"
+import { at, filledSince, flag, list, struct, text, union, type At, type Shaped } from "./decode"
 import { TendyId } from "./ids"
 
 export type Tree = {
@@ -131,9 +131,9 @@ const asked = { id: text, by: hand, asker: text, tendy: TendyId, name: text, fro
 
 const moveOutcome = union<MoveOutcome>({ landed: {}, refused: { by: TendyId, words: text, garden: list(TendyId) }, lapsed: { waiting: list(TendyId) }, ended: { tendy: TendyId }, stale: { why: text } })
 
-export const moveWaiting: Decoder<MoveWaiting> = struct<MoveWaiting>({ ...asked, above: struct<HeadsAbove>({ from: list(TendyId), to: list(TendyId) }), due: at, waiting: list(TendyId) })
+export const moveWaiting: Shaped<MoveWaiting> = struct<MoveWaiting>({ ...asked, above: struct<HeadsAbove>({ from: list(TendyId), to: list(TendyId) }), due: at, waiting: list(TendyId) })
 
-export const moveBook: Decoder<MoveBook> = struct<MoveBook>({
+export const moveBook: Shaped<MoveBook> = struct<MoveBook>({
   waiting: list(filledSince({ changes: [], above: { from: [], to: [] } }, moveWaiting)),
   kept: list(filledSince({ changes: [] }, struct<MoveKept>({ ...asked, settled: at, outcome: moveOutcome }))),
 })

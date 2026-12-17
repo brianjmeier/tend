@@ -1,4 +1,4 @@
-import { at, kindFilledSince, nullable, struct, text, union, words, type At, type Decoder } from "./decode"
+import { at, kindFilledSince, nullable, struct, text, union, words, type At, type Shaped } from "./decode"
 import { ModelId, ProgramName } from "./ids"
 import { shownModel } from "./model-names"
 import type { ModelOffer } from "./picks"
@@ -19,7 +19,7 @@ export const ACCOUNT_BEFORE_NAMED = "an account"
 
 const untilShape = union<Until>({ at: { at }, checking: {}, signIn: { account: text } })
 
-export const until: Decoder<Until> = kindFilledSince("signIn", { account: ACCOUNT_BEFORE_NAMED }, untilShape)
+export const until: Shaped<Until> = kindFilledSince("signIn", { account: ACCOUNT_BEFORE_NAMED }, untilShape)
 
 export type Landing = { readonly requested: ModelChoice; readonly landed: ModelChoice; readonly reason: LandingReason; readonly until: Until }
 

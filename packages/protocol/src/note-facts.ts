@@ -1,4 +1,4 @@
-import { dict, filledSince, isRecord, list, nullable, struct, text, union, type Decoder, type Json } from "./decode"
+import { dict, filledSince, isRecord, list, nullable, struct, text, union, type Shaped, type Json } from "./decode"
 import { coreSourceOf } from "./garden-starter-boards"
 import { paramWords, sourceKey, type SourceBinding, type SourceCatalogue } from "./garden-template"
 import type { TendyId } from "./ids"
@@ -27,7 +27,7 @@ export type WrittenAgainst = { readonly words: string; readonly facts: readonly 
 
 export type AuthoredWords = Readonly<Record<string, WrittenAgainst>>
 
-export const authoredWords: Decoder<AuthoredWords> = dict(text, struct<WrittenAgainst>({ words: text, facts: list(text), against: dict(text, nullable(text)), bound: dict(text, text) }))
+export const authoredWords: Shaped<AuthoredWords> = dict(text, struct<WrittenAgainst>({ words: text, facts: list(text), against: dict(text, nullable(text)), bound: dict(text, text) }))
 
 export const citedKey = (one: { readonly id: string; readonly note: string | null }): string => JSON.stringify([one.note, one.id])
 
@@ -131,7 +131,7 @@ const shownFact = struct<NoteFactShown>({ id: text, note: nullable(text), label:
 
 const shownCited = struct<NoteCitedShown>({ id: text, note: nullable(text), facts: list(text), cited })
 
-export const noteFacts: Decoder<NoteFacts> = filledSince({ facts: [], cited: [] }, struct<NoteFacts>({ facts: list(shownFact), cited: list(shownCited) }))
+export const noteFacts: Shaped<NoteFacts> = filledSince({ facts: [], cited: [] }, struct<NoteFacts>({ facts: list(shownFact), cited: list(shownCited) }))
 
 const whereOf = (one: { readonly id: string; readonly note: string | null }): string => (one.note === null ? one.id : `${one.note}/${one.id}`)
 

@@ -1,4 +1,4 @@
-import { at, filledSince, flag, json, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, filledSince, flag, json, list, nullable, refined, struct, text, union, whole, words, type At, type Shaped, type Json } from "./decode"
 import type { Hand } from "./answer"
 import { AskId, RegionId, SettingId, TendyId } from "./ids"
 
@@ -106,7 +106,7 @@ export type Ask = {
 
 const askFields = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, argument: askArgument, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
 
-export const ask: Decoder<Ask> = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false }, askFields)
+export const ask: Shaped<Ask> = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false }, askFields)
 
 export type StatedQuestion = Omit<Question, "ownWords">
 
@@ -156,7 +156,7 @@ export const askClosed = words<AskClosed>(["answered", "cleared", "wrote", "ran"
 
 export type AnsweredAsk = { readonly ask: Ask; readonly at: At; readonly replies: readonly KeptReply[]; readonly closed: AskClosed }
 
-export const answeredAsk: Decoder<AnsweredAsk> = filledSince({ closed: "answered" }, struct<AnsweredAsk>({ ask, at, replies: list(keptReply), closed: askClosed }))
+export const answeredAsk: Shaped<AnsweredAsk> = filledSince({ closed: "answered" }, struct<AnsweredAsk>({ ask, at, replies: list(keptReply), closed: askClosed }))
 
 export type Answering = { readonly ask: AskId; readonly version: number; readonly replies: readonly AskReply[] }
 

@@ -1,4 +1,4 @@
-import { at, decodeWith, flag, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
+import { at, decodeWith, flag, list, nullable, refined, struct, text, union, whole, words, type At, type Shaped } from "./decode"
 import { isRouteId, isRouteNonce, ROUTE_PIPE_BACKLOG_BOUND } from "./relay"
 import { isBase64UrlOf } from "./keys"
 import { SIGNATURE_BYTES, SIGN_PUBLIC_BYTES } from "../../world/src/index"
@@ -100,25 +100,25 @@ export type LineTold =
   | { readonly kind: "admitted"; readonly device: string; readonly name: string }
   | { readonly kind: "denied"; readonly why: string }
 
-const lineId: Decoder<number> = refined(whole, (id) => (id < LINE_ID_LIMIT ? null : "an id of a line is below 2^32"))
+const lineId: Shaped<number> = refined(whole, (id) => (id < LINE_ID_LIMIT ? null : "an id of a line is below 2^32"))
 
-const path: Decoder<string> = refined(text, (said) => (said.startsWith("/") && said.length <= LINE_PATH_BOUND ? null : "a path starts with / and is at most 2048 characters"))
+const path: Shaped<string> = refined(text, (said) => (said.startsWith("/") && said.length <= LINE_PATH_BOUND ? null : "a path starts with / and is at most 2048 characters"))
 
-const requestBytes: Decoder<number> = refined(whole, (bytes) => (bytes <= LINE_REQUEST_BYTES_BOUND ? null : `a request carries at most ${LINE_REQUEST_BYTES_BOUND} bytes`))
+const requestBytes: Shaped<number> = refined(whole, (bytes) => (bytes <= LINE_REQUEST_BYTES_BOUND ? null : `a request carries at most ${LINE_REQUEST_BYTES_BOUND} bytes`))
 
-const status: Decoder<number> = refined(whole, (code) => (code >= 100 && code <= 599 ? null : "a status is between 100 and 599"))
+const status: Shaped<number> = refined(whole, (code) => (code >= 100 && code <= 599 ? null : "a status is between 100 and 599"))
 
-export const deviceKey: Decoder<DeviceKey> = refined(text, (said) => (isBase64UrlOf(said, SIGN_PUBLIC_BYTES) ? null : `a phone's key is ${SIGN_PUBLIC_BYTES} bytes in base64url`))
+export const deviceKey: Shaped<DeviceKey> = refined(text, (said) => (isBase64UrlOf(said, SIGN_PUBLIC_BYTES) ? null : `a phone's key is ${SIGN_PUBLIC_BYTES} bytes in base64url`))
 
-const signature: Decoder<string> = refined(text, (said) => (isBase64UrlOf(said, SIGNATURE_BYTES) ? null : `a signature is ${SIGNATURE_BYTES} bytes in base64url`))
+const signature: Shaped<string> = refined(text, (said) => (isBase64UrlOf(said, SIGNATURE_BYTES) ? null : `a signature is ${SIGNATURE_BYTES} bytes in base64url`))
 
-const deviceName: Decoder<string> = refined(text, (said) => (said.trim() !== "" && said.length <= DEVICE_NAME_BOUND ? null : `a phone's name is 1 to ${DEVICE_NAME_BOUND} characters`))
+const deviceName: Shaped<string> = refined(text, (said) => (said.trim() !== "" && said.length <= DEVICE_NAME_BOUND ? null : `a phone's name is 1 to ${DEVICE_NAME_BOUND} characters`))
 
 export const deviceNameRefusal = (name: string): string | null => (/\p{C}/u.test(name) ? DEVICE_NAME_WORDS : null)
 
-const pairingCode: Decoder<string> = refined(text, (said) => (said.length <= 64 ? null : "a pairing code is short"))
+const pairingCode: Shaped<string> = refined(text, (said) => (said.length <= 64 ? null : "a pairing code is short"))
 
-const nonce: Decoder<string> = refined(text, (said) => (isRouteNonce(said) ? null : "a nonce is 43 base64url letters"))
+const nonce: Shaped<string> = refined(text, (said) => (isRouteNonce(said) ? null : "a nonce is 43 base64url letters"))
 
 export const lineAsk = union<LineAsk>({
   request: { id: lineId, method: words<LineMethod>(["GET", "POST"]), path, bytes: requestBytes },

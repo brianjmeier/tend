@@ -1,4 +1,4 @@
-import { decodeWith, expectNonEmptyString, flag, list, refined, shaped, struct, text, union, whole, words, type Decoded, type Decoder, type Variants } from "./decode"
+import { decodeWith, expectNonEmptyString, flag, list, refined, shaped, struct, text, union, whole, words, type Decoded, type Shaped, type Variants } from "./decode"
 import { RoleId, ToolkitId } from "./ids"
 import type { PressGlyph } from "./view"
 
@@ -20,7 +20,7 @@ export type PluginLine = { readonly name: string; readonly version: string; read
 
 export const pluginLine = struct<PluginLine>({ name: text, version: text, from: text, state: words<PlacedState>(["as-placed", "changed"]) })
 
-const said: Decoder<string> = shaped("words", expectNonEmptyString)
+const said: Shaped<string> = shaped("words", expectNonEmptyString)
 
 const COMMIT = /^([0-9a-f]{40}|[0-9a-f]{64})$/
 
@@ -99,7 +99,7 @@ const parsed = (text: string): { readonly value: unknown } | null => {
 }
 
 const readAs =
-  <T>(name: string, example: string, decoder: Decoder<T>, wrong: (value: T) => string | null) =>
+  <T>(name: string, example: string, decoder: Shaped<T>, wrong: (value: T) => string | null) =>
   (text: string): Decoded<T> => {
     const json = parsed(text)
     if (json === null) return { kind: "refused", why: `${name} is not JSON: write it as one JSON object, as ${example}` }

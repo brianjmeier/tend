@@ -1,4 +1,4 @@
-import { expectList, expectString, shaped, struct, text, union, whole, type Decoder } from "./decode"
+import { expectList, expectString, shaped, struct, text, union, whole, type Shaped } from "./decode"
 import { TendyId } from "./ids"
 
 export type Described = { readonly kind: "none" } | { readonly kind: "described"; readonly text: string; readonly kit: number }
@@ -17,7 +17,7 @@ export type SetValue = string | number | boolean | readonly string[]
 
 export type PressDone = { readonly kind: "pressed" } | { readonly kind: "set"; readonly value: SetValue }
 
-const setValue: Decoder<SetValue> = shaped({ either: ["text", "real", "flag", { list: "text" }] }, (value, where, refuse) => {
+const setValue: Shaped<SetValue> = shaped({ either: ["text", "real", "flag", { list: "text" }] }, (value, where, refuse) => {
   if (typeof value === "string" || typeof value === "boolean") return value
   if (typeof value === "number" && Number.isFinite(value)) return value
   if (Array.isArray(value)) return expectList(value, where, refuse, expectString)

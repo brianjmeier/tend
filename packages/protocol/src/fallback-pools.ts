@@ -1,4 +1,4 @@
-import { decodeWith, droppedSince, isRecord, list, nullable, refined, sameJson, struct, union, words, type Decoded, type Decoder, type Json } from "./decode"
+import { decodeWith, droppedSince, isRecord, list, nullable, refined, sameJson, struct, union, words, type Decoded, type Shaped, type Json } from "./decode"
 import {
   accountCardWords,
   fallbackItemCodec,
@@ -68,7 +68,7 @@ const appliesCodec = union<MapApplies>({
   gardens: { gardens: list(TendyId) },
 })
 
-export const fallbackPoolCodec = <C>(credential: Decoder<C>, same: SameRoute<C>, shown: (step: PoolAccount<C>) => string): Decoder<FallbackPool<C>> => {
+export const fallbackPoolCodec = <C>(credential: Shaped<C>, same: SameRoute<C>, shown: (step: PoolAccount<C>) => string): Shaped<FallbackPool<C>> => {
   const account = droppedSince(["serves"], struct<PoolAccount<C>>({ program: ProgramName, credential }))
   const model = struct<ModelStep>({ target: modelTarget, effort: nullable(Effort) })
   const pool = droppedSince(["comeBack", "nearlySpent"], struct<FallbackPool<C>>({
@@ -187,7 +187,7 @@ export const poolOfChain = <C>(name: LadderName, accounts: readonly PoolAccount<
 const NEITHER = "it is neither a fallback pool, an old fallback list, nor an Accounts or Models map"
 
 export const keptPoolsOf =
-  <C extends PickedCredential>(credential: Decoder<C>, same: SameRoute<C>, shown: (program: ProgramName) => string) =>
+  <C extends PickedCredential>(credential: Shaped<C>, same: SameRoute<C>, shown: (program: ProgramName) => string) =>
   (items: readonly unknown[]): Decoded<readonly FallbackPool<C>[]> => {
     const poolCodec = fallbackPoolCodec(credential, same, (step) => accountCardWords(step, shown(step.program)))
     const direct: FallbackPool<C>[] = []

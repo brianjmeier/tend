@@ -1,4 +1,5 @@
 import {
+  type Shaped,
   filledSince,
   NO_NOTE_FACTS,
   noteFacts,
@@ -177,7 +178,7 @@ export const answerOf = <N extends ProcedureName>(name: N, status: number, body:
     if (frame.kind === "decoded") return refusal(frame.value.error.kind, frame.value.error.why)
     return refusal("undecodable", `${name} answered ${status} without an error frame`)
   }
-  const decoded = decodeWith(PROCEDURES[name].answer as Decoder<AnswerOf<N>>, body)
+  const decoded = decodeWith(PROCEDURES[name].answer as Shaped<AnswerOf<N>>, body)
   if (decoded.kind === "refused") return refusal("undecodable", `${name} answered what does not decode: ${decoded.why}`)
   return decoded.value
 }

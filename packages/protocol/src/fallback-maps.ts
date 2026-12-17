@@ -1,4 +1,4 @@
-import { decodeWith, flag, isRecord, list, nullable, refined, sameJson, struct, union, whole, words, type Decoded, type Decoder, type Json } from "./decode"
+import { decodeWith, flag, isRecord, list, nullable, refined, sameJson, struct, union, whole, words, type Decoded, type Shaped, type Json } from "./decode"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { credentialWords, REST, type PickedCredential } from "./picks"
 
@@ -26,9 +26,9 @@ const KEPT_WARNINGS = ["stay", "handOff"] as const
 
 const KEPT_REFUSAL_BACKS = ["nextMessage", "stay"] as const
 
-const routeCodec = <C>(credential: Decoder<C>): Decoder<RouteOf<C>> => struct<RouteOf<C>>({ program: ProgramName, credential, model: nullable(ModelId), effort: nullable(Effort) })
+const routeCodec = <C>(credential: Shaped<C>): Shaped<RouteOf<C>> => struct<RouteOf<C>>({ program: ProgramName, credential, model: nullable(ModelId), effort: nullable(Effort) })
 
-export const keptLadderCodec = <C>(credential: Decoder<C>): Decoder<KeptLadder<C>> => {
+export const keptLadderCodec = <C>(credential: Shaped<C>): Shaped<KeptLadder<C>> => {
   const refusal = struct<KeptRefusal<C>>({ program: ProgramName, credential: nullable(credential), model: nullable(ModelId), effort: nullable(Effort), back: words(KEPT_REFUSAL_BACKS) })
   return struct<KeptLadder<C>>({ name: LadderName, rungs: list(routeCodec(credential)), onWarning: words(KEPT_WARNINGS), returnOnReset: flag, onRefusal: nullable(refusal), serves: list(RoleId) })
 }
@@ -306,11 +306,11 @@ export const pairOfLadder = <C>(ladder: KeptLadder<C>, same: SameRoute<C>): Read
 export const pairOfChain = <C>(name: LadderName, routes: readonly RouteOf<C>[], serves: readonly RoleId[], same: SameRoute<C>): readonly FallbackItem<C>[] =>
   pairOfLadder({ name, rungs: routes, onWarning: "stay", returnOnReset: true, onRefusal: null, serves }, same).maps
 
-type Shaped = { readonly kind: FallbackItem<unknown>["kind"]; readonly name: LadderName; readonly start: CardId | null; readonly cards: readonly { readonly id: CardId; readonly words: string }[]; readonly lines: readonly LineOn<AccountCondition | ModelCondition>[] }
+type MapShaped = { readonly kind: FallbackItem<unknown>["kind"]; readonly name: LadderName; readonly start: CardId | null; readonly cards: readonly { readonly id: CardId; readonly words: string }[]; readonly lines: readonly LineOn<AccountCondition | ModelCondition>[] }
 
 const NO_CARD = "a card it does not have"
 
-const shapeRefusal = (map: Shaped): string | null => {
+const shapeRefusal = (map: MapShaped): string | null => {
   const called = `the ${MAP_KIND_WORDS[map.kind]} map ${map.name}`
   const ids = map.cards.map((card) => card.id)
   const twice = ids.findIndex((id, at) => ids.indexOf(id) !== at)
@@ -360,7 +360,7 @@ const applies = union<MapApplies>({ everything: {}, roles: { roles: list(RoleId)
 
 export const modelTarget = union<ModelTarget>({ model: { model: ModelId }, default: {} })
 
-export const fallbackItemCodec = <C extends PickedCredential>(credential: Decoder<C>, same: SameRoute<C>, shown: (program: ProgramName) => string): Decoder<FallbackItem<C>> => {
+export const fallbackItemCodec = <C extends PickedCredential>(credential: Shaped<C>, same: SameRoute<C>, shown: (program: ProgramName) => string): Shaped<FallbackItem<C>> => {
   const accountCard = struct<AccountCard<C>>({ id: CardId, program: ProgramName, credential, serves: list(modelTarget), restore: flag, at: place })
   const modelCard = struct<ModelCard>({ id: CardId, target: modelTarget, effort: nullable(Effort), at: place })
   const accountLine = struct<AccountLine>({ from: CardId, on: words(ACCOUNT_CONDITIONS), to: CardId })
@@ -405,7 +405,7 @@ export const isMapOfAKind = (item: unknown): boolean => isRecord(item) && "kind"
 const NEITHER = "it is neither an old fallback list nor an Accounts map or a Models map"
 
 export const keptFallbacksOf =
-  <C extends PickedCredential>(credential: Decoder<C>, same: SameRoute<C>, shown: (program: ProgramName) => string) =>
+  <C extends PickedCredential>(credential: Shaped<C>, same: SameRoute<C>, shown: (program: ProgramName) => string) =>
   (item: unknown): Decoded<Read<C>> => {
     if (isMapOfAKind(item)) {
       const read = decodeWith(fallbackItemCodec(credential, same, shown), item)

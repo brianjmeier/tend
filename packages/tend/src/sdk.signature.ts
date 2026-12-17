@@ -240,7 +240,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["Control", 23, "745e41f99648c562"],
   ["Covers", 23, "26b76216b48d808a"],
   ["Critical", 23, "997e4f9b8a35b780"],
-  ["Decoder", 55, "1610dcffaea9f59c"],
+  ["Decoder", 23, "92c55a36cf1f4011"],
   ["DrawnWords", 23, "c468521d756407ec"],
   ["Ending", 23, "6690eeecde0105c5"],
   ["Fact", 48, "a7c3156f5270f2e6"],

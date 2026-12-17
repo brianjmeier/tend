@@ -53,7 +53,6 @@ export type Ask = { readonly tendy: string; readonly needs: Needs; readonly want
 const needs = words<Needs>(NEEDS)
 
 const kinded = <T extends { readonly kind: string }>(variants: { readonly [K in T["kind"]]: Decoder<Extract<T, { readonly kind: K }>> }): Decoder<T> => ({
-  shape: { kinds: Object.fromEntries(Object.entries(variants).map(([kind, decoder]) => [kind, (decoder as Decoder<unknown>).shape])) },
   decode: (value, where, refuse) => {
     const kind = isRecord(value) ? value.kind : undefined
     const variant = typeof kind === "string" && Object.hasOwn(variants, kind) ? variants[kind as T["kind"]] : undefined
@@ -67,7 +66,6 @@ const dbOnly = struct<Extract<Connect, { readonly needs: "db" }>>({ needs: words
 const withApi = struct<Extract<Connect, { readonly needs: "auth" | "full" }>>({ needs: words(["auth", "full"]), dbUrl: text, apiUrl: text, anonKey: text, serviceRoleKey: text })
 
 const connectCodec: Decoder<Connect> = {
-  shape: { either: [dbOnly.shape, withApi.shape] },
   decode: (value, where, refuse) => ((value as { readonly needs?: unknown } | null)?.needs === "db" ? dbOnly.decode(value, where, refuse) : withApi.decode(value, where, refuse)),
 }
 
