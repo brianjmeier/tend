@@ -13,7 +13,7 @@ const askWrong = (props: { readonly params: string; readonly field: string }): r
 
 export const Fact = part({
   name: "Fact",
-  description: `A live fact on a note: Tend reads it from its source and keeps it current with no turn of yours, showing its age when a read fails. Its id, a handle Cited names; its label; the source, a source a toolkit publishes or ${ASK_FACT} for one of your Asks; what the source is given, as name=value pairs joined by &; and the field shown, with dots for a field inside another.`,
+  description: `A live fact on a note: Tend reads it from its source and keeps it current with no turn of yours, showing its age when a read fails. Its id, a handle Cited names; its label; the source, a source a toolkit publishes or ${ASK_FACT} for one of your asks; what the source is given, as name=value pairs joined by &; and the field shown, with dots for a field inside another.`,
   props: z
     .object({ id: words, label: words, source: words, params: z.string(), field: words })
     .superRefine((props, context) => {
