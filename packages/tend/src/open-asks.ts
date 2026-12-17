@@ -20,3 +20,11 @@ export const openAsksOf = (caller: Caller, open: readonly Ask[]): OpenAsksRead =
   if (tendy === null) return { kind: "refused", why: OPEN_ASKS_OF_ITS_TENDY }
   return { kind: "asks", asks: open.filter(isOpenOf(tendy)).map((ask) => ({ key: ask.key, ask: ask.id })) }
 }
+
+export const ASKS_OPEN_READ_BY_A_TOOLKIT = "the open questions a toolkit's trouble raised are read by that toolkit's own code: a Tendy reads its own with openAsks"
+
+export type TroubleOpen = { readonly key: string; readonly ask: AskId; readonly from: TendyId }
+
+export type TroublesOpenRead = { readonly kind: "asks"; readonly asks: readonly TroubleOpen[] } | { readonly kind: "refused"; readonly why: string }
+
+export const troublesOpen = (open: readonly Ask[]): TroublesOpenRead => ({ kind: "asks", asks: open.filter((ask): ask is Ask & { readonly key: string } => ask.key !== null).map((ask) => ({ key: ask.key, ask: ask.id, from: ask.from })) })

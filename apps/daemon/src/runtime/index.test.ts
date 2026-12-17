@@ -151,6 +151,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     offered: () => [],
     troubles: () => troubles,
     openAsks: () => [],
+    troubleOpen: () => [],
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts, runner, held, stopsAfterKeeping, unheard, clock: faked.clock, writer: opened.writer }

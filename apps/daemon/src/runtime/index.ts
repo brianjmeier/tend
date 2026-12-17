@@ -56,7 +56,7 @@ import type { Offered, OfferedCall } from "../../../../packages/tend/src/offer"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../../../../packages/tend/src/own-acts"
-import type { Trouble } from "../../../../packages/tend/src/trouble"
+import type { Trouble, TroubleIn } from "../../../../packages/tend/src/trouble"
 import { helperParentRefusal, helperTellsRefusal, onceRefusal, tendyStartRefusal } from "../../../../packages/tend/src/starting"
 import { ASKED, type Made } from "../serve/index"
 import { onceOf, startedAgain, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
@@ -115,6 +115,7 @@ export type RuntimeOptions = {
   readonly told: (tendy: TendyId) => Promise<Telling>
   readonly ask: (by: Hand, raising: Raising) => Promise<Answer>
   readonly openAsks: () => readonly Ask[]
+  readonly troubleOpen: (toolkit: ToolkitId) => readonly Ask[]
   readonly revise: (by: Hand, revision: Revision) => Promise<Answer>
   readonly withdraw: (by: Hand, ask: AskId, why: string) => Promise<Answer>
   readonly close: (by: Hand, ask: AskId, why: string, answeredElsewhere: string | null) => Promise<Answer>
@@ -144,7 +145,7 @@ export type RuntimeOptions = {
   readonly onMachine: (machine: string, within: ToolkitId, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
   readonly proxied: (toolkit: ToolkitId, tool: string, input: Json) => Promise<Answer>
   readonly give: (tendy: TendyId, path: string, label: string | null) => Promise<Answer>
-  readonly raiseOn: (toolkit: ToolkitId, owner: TendyId, trouble: Trouble) => Promise<Answer>
+  readonly raiseOn: (toolkit: ToolkitId, owner: TendyId, trouble: Trouble, named: TroubleIn) => Promise<Answer>
   readonly offer: (toolkit: ToolkitId, by: TendyId, choices: readonly Offered[]) => Promise<Answer>
   readonly offered: (toolkit: ToolkitId, by: TendyId) => readonly Offered[]
   readonly troubles: () => readonly ReportedGroup[]
@@ -234,7 +235,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, fate, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, assign, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, fate, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, assign, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks, troubleOpen } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -520,7 +521,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     compact: async (_tend, by, keep) => compactItself(by, keep),
     ask: (tend, raised) => ask(tend.caller.who, raised),
     revise: (tend, revision) => revise(tend.caller.who, revision),
-    trouble: (_tend, toolkit, by, trouble) => raiseOn(toolkit, by, trouble),
+    trouble: (_tend, toolkit, by, trouble, named) => raiseOn(toolkit, by, trouble, named),
     offer: (_tend, toolkit, by, choices) => offer(toolkit, by, choices),
     offered: (_tend, toolkit, by) => offered(toolkit, by),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
@@ -605,6 +606,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     },
     troubles: () => troubles(),
     openAsks: () => openAsks(),
+    troubleOpen: (_tend, toolkit) => troubleOpen(toolkit),
   }
 
   const boardOf = (board: Subject): TendyId | null => {

@@ -278,6 +278,24 @@ describe("step-back, carried by the Fixers of a garden", () => {
     expect([letters(), first.kind, afterFirst, second.kind, whyOf(await pushed())]).toEqual([[letterOf(LINK, 3, 6), letterOf(LINK_TWO, 3, 6)], "done", `step-back refused push.push: ${consideringWords(LINK_TWO, 3)}`, "done", HELD] as never)
   })
 
+  test("two pull requests stepped back at once put two proposals to the person, though both are asked under one key", async () => {
+    const { g, started, queued, asks, advisors, proposeAs } = await planted(true)
+    answer(g.world.http, detailOf(pull(2, 1), { login: TEND }))
+    expect((await g.tendOf(started).call("pr.take", TWO)).kind).toBe("done")
+    queued(blockedAt(3))
+    queued(blockedOn(2, 3))
+    await g.advance(LOOK_MS)
+    await g.acted()
+    await g.tendOf(started).call("step-back.consider", { pull: LINK, take: "step back", why: ONE_CAUSE })
+    await g.tendOf(started).call("step-back.consider", { pull: LINK_TWO, take: "step back", why: ONE_CAUSE })
+    for (const one of advisors()) await proposeAs(one.tendy, PROPOSAL)
+    queued(blockedAt(3))
+    queued(blockedOn(2, 3))
+    await g.advance(LOOK_MS)
+    await g.acted()
+    expect([advisors().length, asks().map((one) => one.context.split(",")[0])]).toEqual([2, [LINK, LINK_TWO]])
+  })
+
   test("the Fixer's push is refused in words while no proposal is in; once the advisor leaves its proposal as its result and the Fixer's next look has put it to the person, the same push goes through. That the very call refused is asked again, not remembered, is the daemon's: the contract row 'a refusal that rests on what it read is weighed again on the very same call' proves it", async () => {
     const { look, steppedBack, pushed, lastAdvisor, asks, proposeAs, g } = await planted(true)
     await steppedBack(3)

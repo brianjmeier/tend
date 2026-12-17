@@ -8,6 +8,8 @@ export type TroubleOption = AskOption & { readonly call: OfferedCall | null }
 
 export type TroubleQuestion = Omit<RaisedQuestion, "options"> & { readonly options: readonly TroubleOption[] }
 
+export type TroubleIn = "tendy" | "garden"
+
 export type Trouble = Omit<CodeRaising, "questions"> & { readonly questions: readonly TroubleQuestion[] }
 
 export const callsOfTrouble = (trouble: Trouble): readonly OfferedCall[] => trouble.questions.flatMap((one) => one.options.flatMap((option) => (option.call === null ? [] : [option.call])))

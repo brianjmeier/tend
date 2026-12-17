@@ -825,7 +825,7 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([FERN, MOSS])
     const first = await opened(fake, roster, recording().send)
-    const id = idOf(await first.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
+    const id = idOf(await first.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN), "tendy"))
     const listed = first.asks.open().map((ask) => ask.questions[0]!.options)
     await first.asks.stop()
     await first.writer.close()
@@ -850,8 +850,8 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
   test("a picked tool that settles asks while it runs never waits on the answer it runs for: the ask it answers is settled by nobody else meanwhile, so the Tendy hears what the person picked", async () => {
     const mailer = recording()
     const b = await bench(mailer.send)
-    const id = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
-    const other = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
+    const id = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN), "tendy"))
+    const other = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN), "tendy"))
     const meanwhile: (AnswerRead | Answer)[] = []
     const blocking: (AskId | undefined)[] = []
     b.runs.push(async () => {
@@ -878,9 +878,37 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     ])
   })
 
+  test("raised again in the garden's name by the same toolkit under the same key while it is open, it answers the open ask and opens no second; another toolkit, a Tendy's own trouble or a reminder under that key opens its own, and once it is settled it opens a new one", async () => {
+    const b = await bench(recording().send)
+    const shelf = { ...troubleOf(FERN), key: "the shelf" }
+    const id = idOf(await b.asks.raiseFor(SHELF, FERN.id, shelf, "garden"))
+    const again = await b.asks.raiseFor(SHELF, FERN.id, shelf, "garden")
+    const otherKey = idOf(await b.asks.raiseFor(SHELF, FERN.id, { ...shelf, key: "another shelf" }, "garden"))
+    const otherAsker = idOf(await b.asks.raiseFor(SHELF, MOSS.id, shelf, "garden"))
+    const otherToolkit = idOf(await b.asks.raiseFor(ToolkitId.spelled("crate"), FERN.id, shelf, "garden"))
+    const reminder = idOf(await b.asks.raiseAs(FERN.id, { ...askOf(FERN, BLOCKS), key: "the shelf" }, "reminder"))
+    const openBefore = b.asks.open().map((ask) => ask.id)
+    await b.asks.withdraw(PERSON, id, "")
+    const after = idOf(await b.asks.raiseFor(SHELF, FERN.id, shelf, "garden"))
+    expect([again, openBefore, b.asks.open().map((ask) => ask.id), after === id]).toEqual([
+      { kind: "queued", condition: { waitsFor: "the person to answer", on: { kind: "asks", asks: [id] } } },
+      [id, otherKey, otherAsker, otherToolkit, reminder],
+      [otherKey, otherAsker, otherToolkit, reminder, after],
+      false,
+    ])
+  })
+
+  test("trouble a Tendy shows as itself opens an ask for every raise, even under a key it already has open", async () => {
+    const b = await bench(recording().send)
+    const shelf = { ...troubleOf(FERN), key: "the shelf" }
+    const first = idOf(await b.asks.raiseFor(SHELF, FERN.id, shelf, "tendy"))
+    const second = idOf(await b.asks.raiseFor(SHELF, FERN.id, shelf, "tendy"))
+    expect([first === second, b.asks.open().map((ask) => ask.id)]).toEqual([false, [first, second]])
+  })
+
   test("a pick after the Tendy it was raised as ended runs nothing", async () => {
     const b = await bench(recording().send)
-    const id = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN)))
+    const id = idOf(await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN), "tendy"))
     b.roster.remove(FERN.id)
     await settle()
     const answered = await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
