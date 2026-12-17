@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+from home_requests import asker, requests_of
 from personal_upgrade import edit_toolkit, require_edited_toolkit
 
 MAC = sys.platform == 'darwin'
@@ -315,10 +316,11 @@ def exercise(root, old, new, previous, version_name, driver, systemd):
     service = user_service(root, command, profile, systemctl, os.readlink, until) if systemd else supervisor(root, command)
     with service as (first, restarted):
         with desktop(root, before, first) as window:
-            saved = request(data, 'POST', '/v1/rpc/stored.write', marker)
+            old_ask = asker(request, data, requests_of(old))
+            saved = old_ask('keep', marker['key'], marker['value'])
             if saved['kind'] != 'done':
                 raise RuntimeError('old daemon did not persist the test value')
-            edited = edit_toolkit(root, data, request, until, first)
+            edited = edit_toolkit(root, data, old_ask, until, first)
             with feed(archive, target, manifest) as port:
                 proof = '--systemd' if systemd else str(first.pid)
                 subprocess.run([driver, root, previous, after, port, key, proof], check=True, timeout=420)
@@ -328,10 +330,11 @@ def exercise(root, old, new, previous, version_name, driver, systemd):
         if build(root / APP, version_name) != after:
             raise RuntimeError('installed the wrong build')
         with desktop(root, after, daemon) as window:
-            restored = request(data, 'POST', '/v1/rpc/stored.read', {'key': marker['key']})
+            new_ask = asker(request, data, requests_of(new))
+            restored = new_ask('kept', marker['key'])
             if restored['value'] != marker['value'] or window.poll() is not None or daemon.poll() is not None:
                 raise RuntimeError('the application did not preserve the original profile')
-            require_edited_toolkit(edited, data, request, until, daemon)
+            require_edited_toolkit(edited, data, new_ask, until, daemon)
     if not MAC and build(root / (APP + '.previous'), previous) != before:
         raise RuntimeError('The previous Linux app did not survive the new launch')
     print(f'Upgraded {before} to {after} on {target} and read back the previous value.')
@@ -342,7 +345,7 @@ def main(old, new, previous, version_name, driver, *args):
         raise ValueError('Unexpected desktop upgrade options')
     if version(previous) >= version(version_name):
         raise ValueError('The proposed version must advance')
-    for path in (Path(old) / APP, Path(new) / APP, Path(new) / 'update.tar.gz', Path(driver)):
+    for path in (Path(old) / APP, Path(old) / 'requests.json', Path(new) / APP, Path(new) / 'requests.json', Path(new) / 'update.tar.gz', Path(driver)):
         if not path.is_absolute() or not path.exists():
             raise ValueError(f'missing fixture: {path}')
     with tempfile.TemporaryDirectory(prefix='tend-upgrade-', dir='/tmp') as folder:

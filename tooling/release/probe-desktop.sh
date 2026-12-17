@@ -9,4 +9,4 @@ if [[ "$TARGET" == macos-arm64 ]]; then
 else
   dbus-run-session -- xvfb-run -a "${invoke[@]}"
 fi
-bun tooling/release/linked-upgrade.ts "$root/old" "$root/old-requests.ts" "$root/new" --transport ssh
+bun tooling/release/linked-upgrade.ts "$root/old" "$root/new" --transport ssh

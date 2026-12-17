@@ -14,7 +14,7 @@ export default defineToolkit({
 '''
 
 
-def edit_toolkit(root, data, request, until, daemon):
+def edit_toolkit(root, data, ask, until, daemon):
     folder = root / 'personal'
     (folder / 'toolkits').mkdir(parents=True)
     entry = folder / 'toolkits' / 'lantern.ts'
@@ -24,19 +24,18 @@ def edit_toolkit(root, data, request, until, daemon):
     title = f"My lantern {secrets.token_hex(10)}"
     label.write_text(f'export const label = "{title}"\n')
     edited = title, {file: file.read_bytes() for file in (entry, label)}
-    chosen = request(data, 'POST', '/v1/rpc/settings.writeHere',
-                     {'id': 'code.own', 'path': [], 'value': str(folder)})
+    chosen = ask('writeHere', 'code.own', str(folder))
     if chosen['kind'] != 'done':
         raise RuntimeError('old daemon refused the personal toolkit folder')
-    require_edited_toolkit(edited, data, request, until, daemon)
+    require_edited_toolkit(edited, data, ask, until, daemon)
     return edited
 
 
-def require_edited_toolkit(edited, data, request, until, daemon):
+def require_edited_toolkit(edited, data, ask, until, daemon):
     title, files = edited
 
     def loaded():
-        report = request(data, 'POST', '/v1/rpc/code.yours', {'machine': 'local'})
+        report = ask('yours', 'local')
         if report['kind'] == 'refused' or report.get('refused'):
             raise RuntimeError(f'personal toolkit refused: {report}')
         return (report['kind'] == 'current' and report['folder'] == str(data.parent / 'personal')

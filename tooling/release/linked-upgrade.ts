@@ -12,16 +12,17 @@ import { BuildId, decodeWith, startedBy, yourFolder, type Answer, type MachineLi
 import { installForHome, installUnder, programPlace, type System } from "../../packages/world/src/install"
 import type { Files } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
-import { PROGRAM as STAND_IN_PROGRAM, programmed, sender, standingIn, waiting, withoutGitHubSignIn, type Waiting } from "../../tests/tracer/daemon"
-import { HOME_REQUESTS, type HomeRequest, type HomeRequests } from "./requests"
+import { PROGRAM as STAND_IN_PROGRAM, sender, waiting, withoutGitHubSignIn, type Waiting } from "../../tests/tracer/daemon"
+import type { HomeRequest, HomeRequests } from "./requests"
+import { requestsIn } from "./requests-beside"
 
-export const USAGE = "bun tooling/release/linked-upgrade.ts <absolute old build folder> <absolute file of the requests the old build reads> <absolute new build folder> [--transport ssh|pipe]"
+export const USAGE = "bun tooling/release/linked-upgrade.ts <absolute old build folder> <absolute new build folder> [--transport ssh|pipe]"
 
 export type Transport = "ssh" | "pipe"
 
 type Refused = { readonly kind: "refused"; readonly why: string }
 
-export type Asked = { readonly kind: "asked"; readonly old: string; readonly oldRequests: string; readonly next: string; readonly transport: Transport } | Refused
+export type Asked = { readonly kind: "asked"; readonly old: string; readonly next: string; readonly transport: Transport } | Refused
 
 const refused = (why: string): Refused => ({ kind: "refused", why })
 
@@ -34,12 +35,12 @@ export const askedOf = (args: readonly string[]): Asked => {
   const told = at < 0 ? "ssh" : (args[at + 1] ?? "")
   const folders = at < 0 ? args : args.filter((_, index) => index !== at && index !== at + 1)
   if (!isTransport(told)) return refused(`--transport is ssh or pipe, and it was ${JSON.stringify(told)}; ${USAGE}`)
-  if (folders.length !== 3) return refused(USAGE)
-  const [old, oldRequests, next] = folders as [string, string, string]
-  const relative = [old, oldRequests, next].find((folder) => !isAbsolute(folder))
+  if (folders.length !== 2) return refused(USAGE)
+  const [old, next] = folders as [string, string]
+  const relative = [old, next].find((folder) => !isAbsolute(folder))
   if (relative !== undefined) return refused(`${relative} is not an absolute path; ${USAGE}`)
   if (resolve(old) === resolve(next)) return refused(`the old and the new build folder are both ${old}`)
-  return { kind: "asked", old: resolve(old), oldRequests: resolve(oldRequests), next: resolve(next), transport: told }
+  return { kind: "asked", old: resolve(old), next: resolve(next), transport: told }
 }
 
 export type From = "build folder" | "Tend.app" | "Tend"
@@ -317,7 +318,10 @@ type Home = { readonly daemon: Bun.Subprocess<"ignore", "pipe", Bun.BunFile>; re
 
 type Bench = { readonly root: string; readonly near: string; readonly farHome: string; readonly under: string; readonly env: Readonly<Record<string, string>>; readonly system: System; readonly reach: Reach; readonly cut: AbortSignal; readonly files: Files }
 
-const startHome = async (bench: Bench, layout: Layout, name: string, requests: HomeRequests): Promise<Home> => {
+const startHome = async (bench: Bench, layout: Layout, name: string): Promise<Home> => {
+  const read = await requestsIn(bench.files, layout.folder)
+  if (read.kind === "refused") throw new Gate(read.why)
+  const { requests } = read
   const log = `${bench.root}/logs/${name}.log`
   const daemon = Bun.spawn([layout.daemon, "--under", bench.under, "--code", layout.code, "--ships", layout.ships], { env: { ...bench.env }, cwd: bench.near, stdin: "ignore", stdout: "pipe", stderr: Bun.file(log) })
   const first = await Promise.race([lines(daemon.stdout).next(), Bun.sleep(SAID_MS).then(() => null)])
@@ -347,6 +351,13 @@ const gardener = async (home: Home): Promise<string> => {
   const root = ((await home.send(home.requests.tendies())) as readonly TendyLine[]).find((one) => one.parent === null)
   if (root === undefined) throw new Gate("Home lists no Gardener")
   return root.id
+}
+
+const homeOf = async (home: Home): Promise<string> => {
+  const root = ((await home.send(home.requests.tendies())) as readonly TendyLine[]).find((one) => one.parent === null)
+  if (root !== undefined) return root.id
+  done("Home started on local", await home.send(home.requests.startHome("local")))
+  return gardener(home)
 }
 
 const devbox = (home: Home) => async (): Promise<MachineLink | null> => ((await home.send(home.requests.links())) as readonly MachineLink[]).find((one) => one.machine === "devbox") ?? null
@@ -456,16 +467,17 @@ const progress = (line: string): void => console.log(`linked-upgrade: ${line}`)
 
 export type Passed = { readonly old: BuildId; readonly next: BuildId; readonly system: TargetFolder; readonly transport: Transport; readonly tendy: string }
 
-const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair" }>, oldRequests: HomeRequests, system: TargetFolder, transport: Transport): Promise<Passed> => {
+const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair" }>, system: TargetFolder, transport: Transport): Promise<Passed> => {
   const { old, next } = pair
   const farData = installForHome(bench.farHome, bench.system)
   if (farData.kind === "refused") throw new Gate(farData.why)
   const stamp = crypto.randomUUID().slice(0, 8)
 
   progress(`starting the old Home ${old.build} from its ${old.from}`)
-  const first = await startHome(bench, old, "old", oldRequests)
-  await programmed(installUnder(bench.under).socket, (await readFile(`${bench.under}/credentials/app`, "utf8")).trim(), standingIn(`${bench.root}/program`, ["local", "devbox"]))
-  const tendyOfHome = await gardener(first)
+  const first = await startHome(bench, old, "old")
+  const tendyOfHome = await homeOf(first)
+  done("programs", await first.send(first.requests.programs(tendyOfHome, `${bench.root}/program`)))
+  done("models.ladders", await first.send(first.requests.ladders(tendyOfHome)))
   done("gate.safety", await first.send(first.requests.write(tendyOfHome, "gate.safety", "yolo")))
   done("repository", await first.send(first.requests.write(tendyOfHome, "repository", await madeRemote(bench.root))))
   const personal = await editPersonal(bench.files, `${bench.near}/personal`, crypto.randomUUID())
@@ -493,7 +505,7 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   holds(processes().some((one) => one.pid === before[0]!.pid), `the far daemon ${before[0]!.pid} ended with the old Home, before any upgrade`)
 
   progress(`starting the new Home ${next.build} from its ${next.from} on the same data`)
-  const second = await startHome(bench, next, "new", HOME_REQUESTS)
+  const second = await startHome(bench, next, "new")
   const newLink = await second.waits.until(`devbox linked on ${next.build}`, devbox(second), linkedOn(next.build))
   const nextPlace = programPlace(bench.farHome, next.build)
   const oldGone = await until(() => exists(oldPlace.folder), (there) => !there, 60_000)
@@ -522,13 +534,6 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   return { old: old.build, next: next.build, system, transport, tendy }
 }
 
-export const requestsIn = async (file: string): Promise<HomeRequests> => {
-  const offered = ((await import(file)) as { readonly HOME_REQUESTS: Readonly<Record<string, unknown>> | undefined }).HOME_REQUESTS
-  const missing = Object.keys(HOME_REQUESTS).filter((name) => typeof offered?.[name] !== "function")
-  if (missing.length > 0) throw new Gate(`${file} offers no ${missing.join(", ")}, which the gate asks the old Home in its own words`)
-  return offered as HomeRequests
-}
-
 const cleaned = async (root: string, reach: Reach | null): Promise<string | null> => {
   for (const one of under(root)) {
     try {
@@ -553,7 +558,6 @@ export const gate = async (asked: Extract<Asked, { readonly kind: "asked" }>): P
   const files = realWorld().files
   const pair = pairOf(await laidOut(files, asked.old, target.folder), await laidOut(files, asked.next, target.folder))
   if (pair.kind === "refused") throw new Gate(pair.why)
-  const oldRequests = await requestsIn(asked.oldRequests)
   const root = await mkdtemp("/tmp/tl-")
   let reach: Reach | null = null
   try {
@@ -567,7 +571,7 @@ export const gate = async (asked: Extract<Asked, { readonly kind: "asked" }>): P
     await writeFile(`${root}/program`, STAND_IN_PROGRAM)
     await chmod(`${root}/program`, 0o755)
     const bench: Bench = { root, near, farHome, under: `${near}/data`, env: Object.fromEntries(Object.entries(env).filter((pair): pair is [string, string] => pair[1] !== undefined)), system: target.folder === "macos-arm64" ? "macos" : "other", reach, cut: AbortSignal.timeout(WHOLE_MS), files }
-    return await upgraded(bench, pair, oldRequests, target.folder, asked.transport)
+    return await upgraded(bench, pair, target.folder, asked.transport)
   } catch (error) {
     const logs = await readdir(`${root}/logs`).catch(() => [] as string[])
     for (const log of logs) console.error(`--- ${log}\n${await tailOf(`${root}/logs/${log}`)}`)

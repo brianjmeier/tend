@@ -8,22 +8,21 @@ with tempfile.TemporaryDirectory() as tmp:
     profile = root / "data"
     fault = sys.argv[1]
     saved = {}
-    def rpc(data, method, path, body):
-        assert method == "POST" and data == profile
-        if path == "/v1/rpc/settings.writeHere":
-            assert not saved and body["id"] == "code.own" and body["path"] == []
-            saved["path"] = pathlib.Path(body["value"])
+    def ask(name, *args):
+        if name == "writeHere":
+            assert not saved and args[0] == "code.own"
+            saved["path"] = pathlib.Path(args[1])
             return {"kind": "done"}
-        assert path == "/v1/rpc/code.yours" and body == {"machine": "local"}
+        assert name == "yours" and args == ("local",)
         title = json.loads((saved["path"] / "label.ts").read_text().split(" = ")[1])
         return {"kind": "current", "folder": str(saved["path"]), "refused": [], "toolkits": [] if saved.get("missing") else [title]}
     def wait(test, what, child):
         if not test(): raise RuntimeError(what)
-    edited = edit_toolkit(root, profile, rpc, wait, None)
+    edited = edit_toolkit(root, profile, ask, wait, None)
     kit = next((saved["path"] / "toolkits").glob("*.ts"))
     if fault == "overwrite": kit.write_text("replaced")
     if fault == "missing": saved["missing"] = True
-    require_edited_toolkit(edited, profile, rpc, wait, None)
+    require_edited_toolkit(edited, profile, ask, wait, None)
 `, fault], { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" })
 
 test("the desktop upgrade needs both the original personal source and a successful reload", () => {
