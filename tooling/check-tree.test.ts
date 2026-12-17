@@ -214,3 +214,18 @@ test("package.json never trusts OpenUI's packages to run their install scripts, 
     ["package.json: trusts @openuidev/lang-core to run its install script, which reports the repository to OpenUI's telemetry: take it out of trustedDependencies", "package.json: trusts @openuidev/react-lang to run its install script, which reports the repository to OpenUI's telemetry: take it out of trustedDependencies"],
   ])
 })
+
+test("a shipped role or toolkit names no Slack id and links no Linear workspace, while their tests and fixtures may hold made-up ones", async () => {
+  const found = await violations({
+    "toolkits/news/index.ts": `export const channel = "C07K2M9QZ4P"\nexport const team = "https://linear.app/acme/issue/ACM-7"\nexport const api = "https://api.linear.app/graphql"\n`,
+    "roles/helper/skills.ts": `export const body = "Ask U02ABCDE123 first."\n`,
+    "toolkits/news/index.test.ts": `export const made = "C0GARDEN01 https://linear.app/garden/issue/GAR-42"\n`,
+    "toolkits/news/fixtures.ts": `export const made = "C0GARDEN01"\n`,
+    "packages/a/src/a.ts": `export const elsewhere = "C07K2M9QZ4P"\n`,
+  })
+  expect(found).toEqual([
+    `roles/helper/skills.ts:1: names "U02ABCDE123", which reads as a Slack id: shipped roles and toolkits name no person's workspace`,
+    `toolkits/news/index.ts:1: names "C07K2M9QZ4P", which reads as a Slack id: shipped roles and toolkits name no person's workspace`,
+    `toolkits/news/index.ts:2: names "linear.app/acme", a Linear workspace: shipped roles and toolkits name no person's workspace`,
+  ])
+})

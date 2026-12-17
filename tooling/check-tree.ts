@@ -45,6 +45,11 @@ const PAGE_CODE = ["apps/app", "packages/view"]
 const FRAMING = ["apps/app/src/descriptions/region-kinds/framing.ts", "apps/app/src/descriptions/region-kinds/page-frame.tsx"]
 const HTML_SINK = /\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write|srcdoc|srcDoc|DOMParser|createContextualFragment)\b/
 const TESTING = /(\.test\.[a-z]+$)|(^|\/)test-support\//
+const SHIPPED = ["roles", "toolkits"]
+const MADE_UP = /(\.test\.[a-z]+$)|(^|\/)[a-z-]*fixtures\.ts$/
+const SLACK_ID = /\b[CDGTUW](?=[A-Z0-9]*\d)[A-Z0-9]{8,11}\b/g
+const LINEAR_WORKSPACE = /(?<![\w.])linear\.app\/[\w-]+/g
+const NO_WORKSPACE = "shipped roles and toolkits name no person's workspace"
 
 const sinksOf = (name: string, text: string): readonly string[] => {
   if (!CODE.test(name) || !PAGE_CODE.some((folder) => name.startsWith(`${folder}/`)) || FRAMING.includes(name) || TESTING.test(name) || !HTML_SINK.test(text)) return []
@@ -52,6 +57,14 @@ const sinksOf = (name: string, text: string): readonly string[] => {
     const sink = HTML_SINK.exec(line)
     return sink === null ? [] : [`${name}:${index + 1}: writes HTML through ${sink[1]}: only ${FRAMING.join(" and ")} hold an HTML sink`]
   })
+}
+
+const workspaceWords = (name: string, text: string): readonly string[] => {
+  if (!SHIPPED.some((folder) => name.startsWith(`${folder}/`)) || MADE_UP.test(name)) return []
+  return text.split("\n").flatMap((line, index) => [
+    ...[...line.matchAll(SLACK_ID)].map((found) => `${name}:${index + 1}: names "${found[0]}", which reads as a Slack id: ${NO_WORKSPACE}`),
+    ...[...line.matchAll(LINEAR_WORKSPACE)].map((found) => `${name}:${index + 1}: names "${found[0]}", a Linear workspace: ${NO_WORKSPACE}`),
+  ])
 }
 
 const oldNameIn = (text: string): string | null => {
@@ -191,6 +204,7 @@ export const checkTree = async (root: string, files: TreeFiles): Promise<TreeChe
       if (said.length > 0) violations.push(`${name}:${said[0]}: says "${OLD_WORD}"${said.length > 1 ? ` (${said.length} lines)` : ""}`)
     }
     violations.push(...sinksOf(name, text))
+    violations.push(...workspaceWords(name, text))
     const imports = CODE.test(path) ? ts.preProcessFile(text, true, true).importedFiles : []
     for (const { fileName: specifier } of imports) {
       const why = refusal(path, specifier)

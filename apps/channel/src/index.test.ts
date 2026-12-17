@@ -304,10 +304,10 @@ describe("bun run test:landed: the landing lane's receipt for its commit", () =>
     return { held, ok: await recordLanded(held.world, CHANNEL, (line) => held.said.push(line)) }
   }
 
-  test("a green check-types, check-deps and whole suite on a clean commit leaves a receipt in the main checkout", async () => {
+  test("a green check-types, check-deps, check-words and whole suite on a clean commit leaves a receipt in the main checkout", async () => {
     const { held, ok } = await landedWith(() => {})
     expect(ok).toBe(true)
-    expect(commands(held.ran).filter((one) => one.startsWith("bun run"))).toEqual(["bun run check-types", "bun run check-deps", "bun run test"])
+    expect(commands(held.ran).filter((one) => one.startsWith("bun run"))).toEqual(["bun run check-types", "bun run check-deps", "bun run check-words", "bun run test"])
     expect(JSON.parse(text(await held.bench.files.read(landedPath(MAIN, HEAD))))).toEqual({ digest: FIXED_DIGEST, commit: HEAD, at: new Date(FAKE_START).toISOString(), untested: false, groups: TEST_GROUPS.map((group) => group.name) })
   })
 

@@ -308,7 +308,7 @@ const testsRan = async (context: Context, digest: string, mode: TestMode, main: 
   await world.files.writeAtomic(receiptPath(channel.repo, digest), encoded(`${JSON.stringify(receipt, null, 2)}\n`))
 }
 
-export const LANDED_SUITE: readonly (readonly string[])[] = [["run", "check-types"], ["run", "check-deps"], ["run", "test"]]
+export const LANDED_SUITE: readonly (readonly string[])[] = [["run", "check-types"], ["run", "check-deps"], ["run", "check-words"], ["run", "test"]]
 
 export const recordLanded = async (world: ChannelWorld, channel: Channel, say: Say): Promise<boolean> => {
   const context: Context = { world, channel }
