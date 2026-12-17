@@ -4,6 +4,7 @@ import { client } from "../github/client"
 import { sameIdentity, type PrFacts, type Review, type Thread } from "../github/facts"
 import { mention } from "./hands"
 import { outvotedWords } from "./outvoted"
+import { AT_ANY_HEAD, foundOf } from "./reading"
 import { localNow } from "./at-write"
 import { acts, dropAttempt, evidenceAt, keepOnly, LAND, plan, pruneAttempts, stepsIn, stepsKey, untried, unmovedOf, writeOf, type Plan, type Step } from "./outvoted-plan"
 import { failedOf, fresh, SETTLED, type PrRef } from "./reads"
@@ -48,22 +49,18 @@ const landed = (outcome: Outcome, wrote: boolean): Landed => ({ outcome, wrote }
 
 const MOST_FINDINGS = 20
 
-const FINDING_CHARS = 80
-
-const oneLine = (said: string): string => {
-  const flat = said.replace(/^> ?/gm, "").replace(/\s+/g, " ").trim()
-  return flat.length > FINDING_CHARS ? `${flat.slice(0, FINDING_CHARS - 1)}…` : flat
+const findingOf = (facts: PrFacts, thread: Thread): readonly string[] => {
+  const found = foundOf(facts, AT_ANY_HEAD, `thread:${thread.id}`)
+  return found === null ? [] : [`- ${found.shown.where}, ${thread.resolved ? "resolved" : "not resolved"}`]
 }
-
-const placeOf = (thread: Thread): string => (thread.path === null ? "a comment" : thread.line === null ? thread.path : `${thread.path}:${thread.line}`)
 
 const findingsOf = (facts: PrFacts, review: Review): readonly string[] => {
   const by = review.by
   const threads = by === null ? [] : facts.threads.filter((thread) => sameIdentity(thread.openedBy, by))
-  const listed = threads.slice(0, MOST_FINDINGS).map((thread) => `- ${placeOf(thread)}: "${oneLine(thread.words)}", ${thread.resolved ? "resolved" : "not resolved"}`)
+  const listed = threads.slice(0, MOST_FINDINGS).flatMap((thread) => findingOf(facts, thread))
   const more = threads.length > MOST_FINDINGS ? [`- and ${threads.length - MOST_FINDINGS} more threads`] : []
   if (listed.length > 0) return [...listed, ...more]
-  return [review.body.trim() === "" ? "- the change request gave no finding in words" : `- the change request: "${oneLine(review.body)}"`]
+  return [review.body.trim() === "" ? "- the change request gave no finding in words" : "- the change request's own words"]
 }
 
 const findingsWords = (facts: PrFacts, review: Review): string =>
