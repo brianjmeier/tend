@@ -473,6 +473,8 @@ ios_preflight() {
 
 devices=""
 booting=""
+startup_stalled=false
+runner_bundle=dev.tend.gate.PairingTests.xctrunner
 ios_cleanup() {
   local status=$?
   set +e
@@ -565,6 +567,10 @@ ui_test() {
     [[ ! -s "$peer/old.paired" ]] || say "$family pairing: device-registered"
     [[ ! -s "$peer/old.connected" ]] || say "$family pairing: authenticated-stream"
   fi
+  if [[ "$entered" == false ]] && grep -Eq "^Test Case '.+' started" "$log"; then
+    entered=true
+    say "$family $phase: a test case started"
+  fi
   [[ "$entered" == true ]] || say "$family $phase: before-test-entry"
   if [[ "$entered" == false ]] && [[ -e "$watchdog" || "$status" == 70 ]]; then startup_stalled=true; fi
   if [[ -e "$watchdog" ]]; then
@@ -586,6 +592,7 @@ warm_ios() {
   if ! ui_test preflight "${spec[0]}" testRunnerReady "$scratch/warm.log"; then
     [[ "$startup_stalled" == true ]] || fail "$family UI runner startup failed before pairing"
     say "$family preflight: retrying once with a clean UI runner"
+    sim terminate "$udid" "$runner_bundle" >/dev/null 2>&1 || true
     ui_test preflight "${spec[0]}" testRunnerReady "$scratch/warm.log" || fail "$family UI runner startup failed before pairing"
   fi
   grep -Fq 'TEND_PAIR_STAGE runner-ready' "$scratch/warm.log" || fail "$family runner readiness was not confirmed"
