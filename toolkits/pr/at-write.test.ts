@@ -7,6 +7,7 @@ import { answer, bot, detailOf, handFacts, head, HEAD, OLD_HEAD, ok, person, pul
 import { allSent, doneOf, graphqlOk, ONE } from "./fixtures"
 import pr from "./index"
 import { outvotedChangeRequests } from "./outvoted"
+import { DEFAULT_RULINGS } from "./rulings"
 
 const GRAPHQL = "https://api.github.com/graphql"
 const REST = "https://api.github.com/repos/o/r"
@@ -162,7 +163,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
 
 test("a bot under Tend's own login, named as the review bot, grants no outvote", () => {
   const shown = handFacts({ decision: "CHANGES_REQUESTED", mergeQueue: true, reviews: [reviewed("R0", person("wren"), "CHANGES_REQUESTED", OLD_HEAD), reviewed("R1", person("ana"), "APPROVED", HEAD), reviewed("R2", bot(TEND), "APPROVED", HEAD)] })
-  expect(outvotedChangeRequests(shown, TEND).map((one) => one.id)).toEqual([])
+  expect(outvotedChangeRequests(shown, { ...DEFAULT_RULINGS, reviewBot: TEND }).map((one) => one.id)).toEqual([])
 })
 
 const ADR: Pull = { labels: { pageInfo: { hasNextPage: false }, nodes: [{ name: "adr" }] } }

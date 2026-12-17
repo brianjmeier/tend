@@ -69,6 +69,9 @@ describe("the rulings, as a set", () => {
       ["pr.stackedStayDrafts", true, "toggle"],
       ["pr.adrLabel", "adr", "text"],
       ["pr.readFirst", false, "toggle"],
+      ["pr.reviewBotOutvotes", true, "toggle"],
+      ["pr.protectedReviewers", "", "text"],
+      ["pr.dismissalListsFindings", false, "toggle"],
     ])
     expect(SETTINGS.every((one) => one.label.length > 0)).toBe(true)
     expect(SETTINGS.find((one) => one.id === "pr.adrLabel")?.label).toBe("The label that marks an ADR, which lands only with the person's consent")
@@ -81,6 +84,9 @@ describe("the rulings, as a set", () => {
       ["pr.stackedStayDrafts", "it decides which pull requests may land without you"],
       ["pr.adrLabel", "it decides which pull requests may land without you"],
       ["pr.readFirst", "it decides whether others' comments reach the Fixer before a reader weighs them"],
+      ["pr.reviewBotOutvotes", "it decides which change requests Tend dismisses without you"],
+      ["pr.protectedReviewers", "it decides which change requests Tend dismisses without you"],
+      ["pr.dismissalListsFindings", "it decides which change requests Tend dismisses without you"],
     ])
   })
 })
@@ -89,7 +95,7 @@ describe("the review bot the gates count", () => {
   const reviewBotOf = (ask: string): string | null => {
     const read = rulingsOf({
       setting: (id, as) => {
-        const value: Json = id === "pr.botAsk" ? ask : (DEFAULT_RULINGS[id.slice("pr.".length) as keyof Rulings] ?? null)
+        const value: Json = id === "pr.botAsk" ? ask : (SETTINGS.find((one) => one.id === id)?.default ?? null)
         const decoded = decodeWith(as, value)
         return decoded.kind === "decoded" ? { kind: "value", value: decoded.value } : { kind: "refused", refusal: refusal("invalid", decoded.why) }
       },
