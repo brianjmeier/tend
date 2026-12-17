@@ -12,7 +12,11 @@ edges and changes between builds. Adopt it at your own risk.
 
 ## Install
 
-There are no downloads yet, so build Tend from source. You need
+[Download the latest release](https://github.com/brianjmeier/tend/releases/latest)
+for an Apple silicon Mac or Linux, then follow
+[Install and first run](https://tend.brianmeier.dev/docs/install.html).
+
+To build from source instead, you need
 the Bun version in [mise.toml](mise.toml) and Claude Code, Pi or OpenCode.
 
 ```sh
@@ -21,8 +25,6 @@ cd tend
 bun install --frozen-lockfile
 bun run install:local
 ```
-
-Then follow [Install and first run](https://tend.brianmeier.dev/docs/install.html).
 
 ## Open source
 

@@ -31,12 +31,16 @@ test("the front page holds no dialog, frame, film or button that starts a demo",
   expect(page).not.toMatch(/<dialog|<iframe|<video|data-try/)
 })
 
-test("the landing page and docs point to public source and offer no unsigned download", async () => {
+test("the landing page and docs point to public source and download only the latest public release", async () => {
   const pages = ["index.html", ...(await readdir(new URL("./docs/", import.meta.url))).filter(name => name.endsWith(".html")).map(name => "docs/" + name)]
   for (const page of pages) {
     const html = await readFile(new URL(page, import.meta.url), "utf8")
     expect(html).toContain('href="https://github.com/brianjmeier/tend"')
-    expect(html).not.toMatch(/github\.com\/brianjmeier\/tend(?:-app|-deprecated)\b|href="[^"]*\/releases|>Download\b|install:local/)
+    expect(html).not.toMatch(/github\.com\/brianjmeier\/tend(?:-app|-deprecated)\b|install:local/)
+    for (const [, target] of html.matchAll(/href="([^"]*\/releases[^"]*)"/g)) expect(target).toBe("https://github.com/brianjmeier/tend/releases/latest")
+  }
+  for (const page of ["index.html", "docs/install.html"]) {
+    expect(await readFile(new URL(page, import.meta.url), "utf8")).toContain('href="https://github.com/brianjmeier/tend/releases/latest"')
   }
 })
 
