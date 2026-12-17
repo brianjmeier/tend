@@ -28,7 +28,7 @@ const foundIn = (value: unknown, note: string | null): Found => {
   const placed = placedIn(value)
   if (placed === null) return NOTHING
   const within = noteOf(placed.part, placed.statement, note)
-  const here = placed.part === "Fact" ? factOf(placed.props, within) : placed.part === "Cited" ? { ...NOTHING, cited: [{ id: String(placed.props.id), note: within, facts: (placed.props.facts as readonly unknown[]).map(String) }] } : NOTHING
+  const here = placed.part === "Fact" ? factOf(placed.props, within) : placed.part === "Cited" ? { ...NOTHING, cited: [{ id: String(placed.props.id), note: within, facts: (placed.props.facts as readonly unknown[]).map(String), words: String(placed.props.text) }] } : NOTHING
   return Object.values(placed.props).map((one) => foundIn(one, within)).reduce(joined, here)
 }
 

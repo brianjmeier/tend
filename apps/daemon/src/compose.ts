@@ -523,7 +523,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   })
   await steps.next("the Tendies")
   const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words, key) => letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: { known: (tendy, ask) => asks.known(tendy, ask), draw: (tendy, drawn, shown, title) => asks.draw(tendy, drawn, shown, title) }, written: (doc, tendy, after, describing) => noting.written(doc, tendy, after, describing) })
-  const noting = notes({ clock: world.clock, touched: changes.touch, describer: KIT_DESCRIBER, writer, described: (tendy) => describing.read(tendy), readings: readingsFor, ask: (id) => (asking === null ? null : asking.standing(id)), published: (name) => coreSourceOf(name) === null && Object.hasOwn(loadedCatalogue(registry().toolkits()).sources, name) })
+  const noting = notes({ describer: KIT_DESCRIBER, writer, described: (tendy) => describing.read(tendy), readings: readingsFor, ask: (id) => (asking === null ? null : asking.standing(id)), published: (name) => coreSourceOf(name) === null && Object.hasOwn(loadedCatalogue(registry().toolkits()).sources, name) })
   const opening = await openTendies({
     world,
     machine,
@@ -922,10 +922,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   })
   const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => roster.placedOf(tendy).kind === "live", moving: (tendy) => roster.homeStill(tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: toldByTend, touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: () => withNoteSources(boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry().toolkits())), noting) })
   schedule = looking
-  ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => {
-    looking.boardsChanged()
-    await noting.adopt()
-  }, signal))
+  ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => looking.boardsChanged(), signal))
   loaded.code.watch(() => looking.reload(), loading.signal)
   loaded.code.watch(() => machines.codeReloaded(), loading.signal)
   loaded.code.watch(() => void roster.reloaded().catch((error: unknown) => report("holding each live run to its role's answer after the code was loaded again", error)), loading.signal)

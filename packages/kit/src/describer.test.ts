@@ -67,7 +67,7 @@ describe("KIT_DESCRIBER.factsIn", () => {
         { id: "decision", note: "plan", label: "Decision", source: { kind: "ask", ask: "ask-7" } },
         { id: "count", note: null, label: "Count", source: { kind: "source", binding: { name: "shop.jobs", params: {} }, field: "counts.started" } },
       ],
-      cited: [{ id: "summary", note: "plan", facts: ["release", "decision"] }],
+      cited: [{ id: "summary", note: "plan", facts: ["release", "decision"], words: "Waiting for your decision." }],
     })
   })
 

@@ -144,9 +144,11 @@ export type DrawnAsks = { readonly kind: "drawn"; readonly asks: readonly DrawnA
 
 export type BoundAsk = { readonly statement: string; readonly ask: string; readonly about: readonly string[] }
 
-export type DeclaredFacts = { readonly kind: "facts"; readonly facts: readonly NoteFact[]; readonly cited: readonly NoteCited[] } | { readonly kind: "refused"; readonly reasons: readonly string[] }
+export type FactsDeclared = { readonly kind: "facts"; readonly facts: readonly NoteFact[]; readonly cited: readonly NoteCited[] }
 
-export const NO_FACTS: DeclaredFacts = { kind: "facts", facts: [], cited: [] }
+export type DeclaredFacts = FactsDeclared | { readonly kind: "refused"; readonly reasons: readonly string[] }
+
+export const NO_FACTS: FactsDeclared = { kind: "facts", facts: [], cited: [] }
 
 export type Describer = {
   readonly merged: (kept: string, statements: string) => Merged

@@ -264,7 +264,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     known: (tendy, ask) => asked().known(tendy, ask),
     draw: (tendy, drawn, shown, title) => asked().draw(tendy, drawn, shown, title),
   }, written: (doc, tendy, after, describing) => noting.written(doc, tendy, after, describing) })
-  const noting = noteFactsOn({ clock: world.clock, touched: changes.touch, describer: KIT_DESCRIBER, writer, described: (tendy) => describing.read(tendy), readings: (garden, sources) => (shownReadings === null ? [] : shownReadings.readings(garden, sources)), ask: (id) => (asking === null ? null : asking.standing(id)), published: (name) => coreSourceOf(name) === null && Object.hasOwn(loadedCatalogue(registry.toolkits()).sources, name) })
+  const noting = noteFactsOn({ describer: KIT_DESCRIBER, writer, described: (tendy) => describing.read(tendy), readings: (garden, sources) => (shownReadings === null ? [] : shownReadings.readings(garden, sources)), ask: (id) => (asking === null ? null : asking.standing(id)), published: (name) => coreSourceOf(name) === null && Object.hasOwn(loadedCatalogue(registry.toolkits()).sources, name) })
   const tending = await openTendies({
     world,
     machine,
@@ -552,7 +552,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     await settle()
     up.looking.boardsChanged()
     await settle()
-    await up.noting.adopt()
     const since = fake.clock.now()
     seats = new Map(seatsOf(registry, up.held, up.roster.roster().entries, (tendy) => writtenBy(up.writer.doc(), tendy)).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
   }

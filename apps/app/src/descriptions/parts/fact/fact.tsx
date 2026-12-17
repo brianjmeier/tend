@@ -1,6 +1,6 @@
 import { Fact } from "../../../../../../packages/kit/src/parts/fact/fact"
 import { Cited } from "../../../../../../packages/kit/src/parts/cited/cited"
-import { NO_NOTE_FACTS, type FactChanged, type NoteFacts, type Observed } from "../../../../../../packages/protocol/src/index"
+import { changedWords, failingWords, NO_NOTE_FACTS, type NoteFacts, type Observed } from "../../../../../../packages/protocol/src/index"
 import { Markdown as Shown } from "../../../transcript/markdown"
 import { tendyIn, useLive } from "../../live"
 import { BadgeChip } from "../badge/badge"
@@ -11,16 +11,14 @@ const useNotes = (): NoteFacts => {
   return tendyIn(live.data, live.here)?.notes ?? NO_NOTE_FACTS
 }
 
-const failing = (since: string | null, why: string): string => `reads failing${since === null ? "" : ` since ${since}`}: ${why}`
-
 const valueOf = (observed: Observed | null): string | null => (observed !== null && (observed.kind === "now" || observed.kind === "kept") ? observed.value : null)
 
 const ageOf = (observed: Observed | null): string | null => {
   if (observed === null || observed.kind === "pending") return "Not read yet"
   if (observed.kind === "unavailable") return `Unavailable: ${observed.why}`
-  if (observed.kind === "failed") return `No value: ${failing(observed.since, observed.why)}`
+  if (observed.kind === "failed") return `No value: ${failingWords(observed.since, observed.why)}`
   if (observed.kind === "now") return null
-  return `${observed.at === null ? "Last value kept" : `Last read ${observed.at}`}; ${failing(observed.since, observed.why)}`
+  return `${observed.at === null ? "Last value kept" : `Last read ${observed.at}`}; ${failingWords(observed.since, observed.why)}`
 }
 
 function FactShown({ id, label }: { readonly id: string; readonly label: string }) {
@@ -35,8 +33,6 @@ function FactShown({ id, label }: { readonly id: string; readonly label: string 
     </div>
   )
 }
-
-const changedWords = (one: FactChanged): string => `${one.label} was ${one.was} when written, now ${one.now}`
 
 function CitedShown({ id, facts, text }: { readonly id: string; readonly facts: readonly string[]; readonly text: string }) {
   const notes = useNotes()

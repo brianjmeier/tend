@@ -85,8 +85,10 @@ describe("on the daemon, a note's facts stay current with no turn of its Tendy",
     const { shop, b, tend, me, quiet } = await planted()
     const ask = await askOf(tend)
     await b.advance(MINUTE)
-    const written = await tend.call("board.note", { name: "plan", title: "Plan", statements: planOf(ask) })
+    const unread = await tend.call("board.note", { name: "plan", title: "Plan", statements: planOf(ask) })
     await b.advance(MINUTE)
+    const unchecked = b.noteFacts(me).cited[0]?.cited
+    const written = await tend.call("board.note", { name: "plan", title: "Plan", statements: planOf(ask) })
     const before = { notes: b.noteFacts(me), quiet: await quiet() }
     await b.answer(ask, "Start them")
     await b.advance(MINUTE)
@@ -99,7 +101,7 @@ describe("on the daemon, a note's facts stay current with no turn of its Tendy",
     await b.advance(MINUTE)
     await b.acted()
     const after = b.noteFacts(me)
-    expect(written.kind).toBe("done")
+    expect([unread.kind, unchecked, written.kind]).toEqual(["done", { kind: "unverified", unread: ["Release"] }, "done"])
     expect([valueOf(before.notes, "decision"), valueOf(before.notes, "release"), before.notes.cited[0]?.cited.kind]).toEqual(["waits on the person", "open", "current"])
     expect([valueOf(after, "decision"), valueOf(after, "release"), valueOf(after, "other")]).toEqual(["answered", "closed", "merged"])
     expect(after.cited[0]?.cited).toEqual({
@@ -129,6 +131,7 @@ describe("on the daemon, a note's facts stay current with no turn of its Tendy",
     const ask = await askOf(tend)
     await tend.call("board.note", { name: "plan", title: "Plan", statements: planOf(ask) })
     await b.advance(MINUTE)
+    await tend.call("board.note", { name: "plan", title: "Plan", statements: planOf(ask) })
     shop.states.delete("41")
     await b.advance(MINUTE)
     const failing = b.noteFacts(me).facts.find((one) => one.id === "release")?.observed

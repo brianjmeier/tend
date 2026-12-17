@@ -110,7 +110,7 @@ import {
   isRecord,
   type WordsFound,
   type WordDetail,
-  askFactWords,
+  askObserved,
   factWords,
   noteFactsOf,
   NO_NOTE_FACTS,
@@ -118,6 +118,9 @@ import {
   type NoteFact,
   type NoteFacts,
   type Observed,
+  type AskStanding,
+  type AuthoredWords,
+  writtenAgainst,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
 import { branchRef, FROM_UNKNOWN, parseBranch, parseCommitId, parseMachineId, stampOf, TIP, type Branch, type BuiltFrom, type CommitId, type MachineId, type Push, type ReadingAt, type RefName } from "../../../world/src/index"
@@ -443,6 +446,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const automated = new Map<TendyId, Automations>()
   const automationsIn = (garden: TendyId): Json | null => automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? null
   const openAsks = new Map<AskId, Hand>()
+  const askEnds = new Map<AskId, AskStanding>()
+  const authored = new Map<TendyId, AuthoredWords>()
   const blockingOn = (tendy: TendyId) => {
     const mine = kept.asks.filter((raised) => raised.from === tendy && openAsks.has(raised.id) && raised.wait.kind === "blocks")
     return mine.find((raised) => raised.askedBy === "program") ?? mine[0] ?? null
@@ -922,6 +927,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const raiser = openAsks.get(ask)
     if (raiser !== undefined && sameHand(raiser, tend.caller.who)) {
       openAsks.delete(ask)
+      askEnds.set(ask, "withdrawn")
       return done("withdrawn", ask)
     }
     if (raiser !== undefined) return refused("denied", `${ask} is its raiser's to withdraw`)
@@ -1104,7 +1110,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const read = await askedFor(tendy, asked, describer, keptText(gardenShows(tendy)), asksHere, wouldWrite)
     if (read.kind === "refused") return read.answer
     const written = describedBy(describer, keptText(gardenShows(tendy)), read.describing, tendies)
-    if (written.described !== null) descriptions.set(tendy, written.described)
+    if (written.described !== null) {
+      const declared = describer.factsIn(keptText(written.described))
+      if (declared.kind === "facts") authored.set(tendy, writtenAgainst(authored.get(tendy) ?? {}, declared.facts, declared.cited, read.describing.kind === "note" ? read.describing.name : null, noteObserver(tendy)))
+      descriptions.set(tendy, written.described)
+    }
     return writtenAnswer(written.answer, read.raised)
   }
 
@@ -1277,6 +1287,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const another = raiser !== undefined && raiser.kind === "tendy" && who.kind !== "tend" && !sameHand(raiser, who)
       if (!another) return withdrawNow(tend, ask)
       openAsks.delete(ask)
+      askEnds.set(ask, "closed")
       kept.closes.push({ ask, why, answeredElsewhere })
       return done("closed", ask)
     },
@@ -1557,7 +1568,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (wrong !== null) return refused("invalid", wrong)
     const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${mint()}`), tendy: letter.to, from: by, about: one.about, body: one.body, at: at(), replies: [], resolved: null }))
     kept.threads.push(...minted)
-    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), by, nameOf, (about) => (about.kind === "part" ? factWords(noteFactsOf(noteFactsOn(letter.to), about.name)) : [])) })
+    kept.mails.push({ by: { kind: "tend" }, to: letter.to, body: letterWords(minted, namingOf(letter.to), by, nameOf, (thread) => (thread.about.kind === "part" ? factWords(noteFactsOf(noteFactsOn(letter.to), thread.about.name)) : [])) })
     const answer = done("sent", minted.length)
     sends.set(sent, answer)
     return answer
@@ -1609,17 +1620,21 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return template === null ? NOT_DESCRIBED : { kind: "described", text: template, kit: describer.kit }
   }
 
+  const askStanding = (ask: AskId): AskStanding => (openAsks.has(ask) ? "open" : (askEnds.get(ask) ?? "answered"))
+
+  const noteObserver =
+    (tendy: TendyId) =>
+    (fact: NoteFact): Observed => {
+      const source = fact.source
+      if (source.kind === "source") return { kind: "unavailable", why: "the test garden reads no sources for notes" }
+      const asked = kept.asks.find((one) => one.id === source.ask)
+      return askObserved(asked === undefined ? null : { from: asked.from, state: askStanding(asked.id) }, source.ask, tendy)
+    }
+
   const noteFactsOn = (tendy: TendyId): NoteFacts => {
     const declared = describer.factsIn(keptText(gardenShows(tendy)))
     if (declared.kind === "refused") return NO_NOTE_FACTS
-    const observe = (fact: NoteFact): Observed => {
-      const source = fact.source
-      if (source.kind === "source") return { kind: "unavailable", why: "the test garden reads no sources for notes" }
-      const asked = kept.asks.find((one) => one.id === source.ask && one.from === tendy)
-      if (asked === undefined) return { kind: "unavailable", why: `no ask ${source.ask} is kept here` }
-      return { kind: "now", value: askFactWords(openAsks.has(asked.id) ? "open" : "answered"), at: null }
-    }
-    return resolvedNoteFacts(declared.facts, declared.cited, {}, observe)
+    return resolvedNoteFacts(declared.facts, declared.cited, authored.get(tendy) ?? {}, noteObserver(tendy))
   }
 
   const pressDescribed = async ({ tendy, ...pressing }: GardenPress): Promise<Answer> => {

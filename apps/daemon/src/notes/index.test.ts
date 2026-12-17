@@ -41,7 +41,6 @@ const bench = async (): Promise<Bench> => {
   const asks = new Map<string, AskHeld>()
   let reads = 0
   const made = notes({
-    clock: { now: () => Date.parse(AT) },
     describer: KIT_DESCRIBER,
     writer,
     described: (tendy) => shown.get(tendy) ?? { kind: "none" },
@@ -54,7 +53,6 @@ const bench = async (): Promise<Bench> => {
     },
     ask: (id) => asks.get(id) ?? null,
     published: (name) => name.startsWith("shop."),
-    touched: () => {},
   })
   return {
     notes: made,
@@ -155,28 +153,36 @@ describe("authored words on a note", () => {
     expect([after, on.notes.facts(FERN).cited[0]?.cited.kind]).toEqual(["stale", "current"])
   })
 
-  test("words written before a cited value was first read take that first read as what they were written against, when it comes within minutes", async () => {
+  test("a first read after the words were written never certifies them: they stay not checked until rewritten", async () => {
     const on = await bench()
     on.asks.set("ask-7", { from: FERN, state: "open" })
     await on.write(FERN, plan())
-    const before = on.notes.facts(FERN).cited[0]?.cited
-    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), { kind: "read", value: { state: "open" }, at: "2026-12-16T10:01:00.000Z" })
-    await on.notes.adopt()
-    const adopted = on.notes.facts(FERN).cited[0]?.cited
-    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), { kind: "read", value: { state: "closed" }, at: "2026-12-16T10:02:00.000Z" })
-    await on.notes.adopt()
-    expect([before, adopted, on.notes.facts(FERN).cited[0]?.cited.kind]).toEqual([{ kind: "unverified", unread: ["Release"] }, { kind: "current" }, "stale"])
+    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), { kind: "read", value: { state: "closed" }, at: "2026-12-16T10:01:00.000Z" })
+    const read = on.notes.facts(FERN).cited[0]?.cited
+    await on.write(FERN, plan())
+    expect([read, on.notes.facts(FERN).cited[0]?.cited]).toEqual([{ kind: "unverified", unread: ["Release"] }, { kind: "current" }])
   })
 
-  test("a first read that comes long after the words were written never certifies them", async () => {
+  test("a board edit that leaves the words alone keeps them stale", async () => {
     const on = await bench()
     on.asks.set("ask-7", { from: FERN, state: "open" })
+    releaseIs(on, "open")
     await on.write(FERN, plan())
-    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), { kind: "read", value: { state: "open" }, at: "2026-12-16T11:00:00.000Z" })
-    await on.notes.adopt()
-    on.values.set(keyOf({ name: "shop.change", params: { change: "41" } }), { kind: "read", value: { state: "open" }, at: "2026-12-16T11:01:00.000Z" })
-    await on.notes.adopt()
-    expect(on.notes.facts(FERN).cited[0]?.cited).toEqual({ kind: "unverified", unread: ["Release"] })
+    on.asks.set("ask-7", { from: FERN, state: "answered" })
+    await on.write(FERN, { kind: "statements", statements: 'page = Stack("stack", [other])\nother = Markdown("hello")' })
+    const kept = on.notes.facts(FERN).cited[0]?.cited.kind
+    await on.write(FERN, { kind: "statements", statements: 'plan__summary = Cited("summary", ["release", "decision"], "The release can go.")' })
+    expect([kept, on.notes.facts(FERN).cited[0]?.cited.kind]).toEqual(["stale", "current"])
+  })
+
+  test("rewriting the note that holds a Fact never certifies words in another note that cite it", async () => {
+    const on = await bench()
+    releaseIs(on, "open")
+    await on.write(FERN, { kind: "note", name: "status", title: "Status", statements: 'root = Fact("release", "Release", "shop.change", "change=41", "state")' })
+    await on.write(FERN, { kind: "note", name: "summary", title: "Summary", statements: 'root = Cited("said", ["release"], "Waiting on the release.")' })
+    releaseIs(on, "closed")
+    await on.write(FERN, { kind: "note", name: "status", title: "Status", statements: 'root = Fact("release", "Release state", "shop.change", "change=41", "state")' })
+    expect(on.notes.facts(FERN).cited.map((one) => [one.id, one.cited])).toEqual([["said", { kind: "stale", changed: [{ fact: "release", label: "Release state", was: "open", now: "closed" }] }]])
   })
 
   test("an erased note keeps nothing of what it was written against, so the same name written again starts fresh", async () => {
