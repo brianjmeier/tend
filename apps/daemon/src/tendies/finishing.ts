@@ -53,7 +53,9 @@ export const roundAhead = (finishing: Finishing | "none"): number | null => (fin
 export const owesFor = (child: Finishing | "none", starter: TendyId, kept: Finishing | "none"): boolean =>
   child !== "none" && child.starter === starter && !isOver(child.round) && (child.starterRound === null || child.starterRound === roundAhead(kept))
 
-export const excuses = (child: Finishing | "none", state: WorkState, starter: TendyId, kept: Finishing | "none"): boolean => state.kind !== "stoppedByDaemon" && owesFor(child, starter, kept)
+export const unrevived = (state: WorkState): boolean => state.kind === "stoppedByDaemon" && state.revival.kind === "refused"
+
+export const excuses = (child: Finishing | "none", state: WorkState, starter: TendyId, kept: Finishing | "none"): boolean => !unrevived(state) && owesFor(child, starter, kept)
 
 const owingOf = (finishing: Finishing | "none"): RosterEntry["owing"] => (finishing === "none" || finishing.round.state === "closed" ? "nothing" : finishing.round.state)
 

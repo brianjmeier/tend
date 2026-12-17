@@ -22,6 +22,7 @@ export type FinishingOptions = {
 export type Finished = {
   resulted(tendy: TendyId): void
   assigned(tendy: TendyId, by: Hand): void
+  unrevived(tendy: TendyId): void
   follow(signal: AbortSignal): Promise<void>
 }
 
@@ -128,13 +129,16 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     const tendy = entry.id
     if (occasion.kind === "ended" && occasion.ended.how === "stopped") {
       settle(tendy, was, closed(was), [])
-      if (starter !== null && !isOver(was.round)) judge(starter.id, RECONCILED)
-      return
+      return startersExcuseEnded(was, starter)
     }
     const result = resultPath(entry, was, starter)
     const told = result?.next ?? was
     const idle = idleJudged(occasion, entry, told, starter, entries)
     settle(tendy, was, idle?.next ?? told, [result?.mail ?? null, idle?.mail ?? null].filter((mail): mail is Mail => mail !== null))
+  }
+
+  const startersExcuseEnded = (was: Finishing, starter: RosterEntry | null): void => {
+    if (starter !== null && !isOver(was.round)) judge(starter.id, RECONCILED)
   }
 
   const judge = (tendy: TendyId, occasion: Occasion): void => {
@@ -152,9 +156,7 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     listed.forEach((entry) => {
       const was = partOf(entry.id)
       if (was === "none") return
-      const starter = was.starter === null ? null : listed.get(was.starter) ?? null
-      if (entry.result !== null) judgeEntry(entry, { kind: "result" }, was, starter, entries)
-      if (starter !== null && entry.state.kind === "stoppedByDaemon" && !isOver(was.round)) judge(starter.id, RECONCILED)
+      if (entry.result !== null) judgeEntry(entry, { kind: "result" }, was, was.starter === null ? null : listed.get(was.starter) ?? null, entries)
     })
   }
 
@@ -174,6 +176,10 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
 
   return {
     resulted: (tendy) => judge(tendy, { kind: "result" }),
+    unrevived: (tendy) => {
+      const was = partOf(tendy)
+      if (was !== "none" && was.starter !== null) startersExcuseEnded(was, getTendy(roster(), was.starter))
+    },
     assigned: (tendy, by) => {
       const was = partOf(tendy)
       if (was === "none") return
