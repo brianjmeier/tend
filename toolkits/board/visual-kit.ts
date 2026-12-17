@@ -68,6 +68,16 @@ export const VISUAL_KIT_RECIPES = {
       'tickets = Table("Tickets", ["Ticket", "Owner", "State"], [["Blocked", [["TND-41", "Alder", ["red check", "warn"]]]], ["Queued", [["TND-44", "Birch", "Waits on #412"]]]], true)',
     ].join("\n"),
   },
+  facts: {
+    title: "Live facts and the words written against them",
+    statements: [
+      'root = Stack("stack", [values, summary])',
+      'values = Stack("cards", [release, decision])',
+      'release = Fact("release", "Release", "shop.change", "change=41", "state")',
+      'decision = Fact("decision", "Decision", "garden.ask", "ask=ask-7", "state")',
+      'summary = Cited("summary", ["release", "decision"], "Release 41 waits on your decision.")',
+    ].join("\n"),
+  },
 } as const satisfies Readonly<Record<string, KitRecipe>>
 
 const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
@@ -108,10 +118,13 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
   ].join("\n"),
   work: [
     "Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Graph(name, nodes, edges), Explain(8 fields).",
-    'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a published source and keeps current with no turn of yours, e.g. Fact("release", "Release", "shop.change", ["change=41"], "state"). An Ask is Fact("decision", "Decision", "garden.ask", ["ask=<id>"], "state"). Cited(id, ["release"], "text") marks your words as written against those facts, and shows when they may be stale.',
+    'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a published source and keeps current with no turn of yours. params is one string of name=value pairs joined by &, giving exactly the parameters the source takes, as "change=41". An Ask is Fact(id, label, "garden.ask", "ask=<the ask\'s id>", "state"). Cited(id, [fact ids], "text") marks your words as written against those facts, and shows when they may be stale; give each Cited in a note its own id.',
     "",
     "Example:",
     VISUAL_KIT_RECIPES.work.statements,
+    "",
+    "Live facts example:",
+    VISUAL_KIT_RECIPES.facts.statements,
   ].join("\n"),
 }
 
