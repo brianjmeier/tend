@@ -6,7 +6,7 @@ import { commented, NAME, ownWords } from "../garden/voice"
 import { actingOf, adrConsent, handOfActing, UNDRAWN_WORDS } from "./acting"
 import { blockedRefusal, blocksView, byWords, changedNote, drawnOnly, judge, lifted, liftedMail, movedNote, openAt, parseBlock, pressedBlock, reasonWords, sameBlock, unmetOf, withoutLifted, withProof, withReason, type Doer, type Doers, type Judged, type Names, type Note, type Setting } from "./blocks"
 import { commitWaits, loopRefusal, NO_FAR, recordOf, unedited, type Edited, type Far, type Repo, type Rewritten } from "./depends"
-import { keptChecked } from "./far"
+import { keptChecked, stillChecking } from "./far"
 import { draftBlocks, landBlocks } from "./gates"
 import { answeredWords, owedOf, WRITE_WORDS, type Done, type Owed, type Shown, type Write } from "./owed"
 import { madeSinceHead } from "./owes"
@@ -549,8 +549,7 @@ export const moveBlocks = async (tend: Tend, ref: PrRef, edit: BlockEdit): Promi
   if (committed.kind === "refused") return committed
   const settled = await settleMoved(tend, committed.moved[0]!, by, setting.at)
   const kept = settled.kind === "done" && committed.value !== null ? wrote({ ...settled.done, stillWaits: committed.value }) : settled
-  const answer = committed.kind === "unchecked" && kept.kind === "done" ? unreachable(committed.why) : kept
-  return { kind: "moved", answer, kept: kept.kind === "done" }
+  return { kind: "moved", answer: stillChecking(kept, committed), kept: kept.kind === "done" }
 }
 
 const ticketRefusal = async (tend: Tend, block: Block): Promise<Refused | null> => {

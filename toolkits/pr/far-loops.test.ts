@@ -27,6 +27,10 @@ const idOf = (tend: Tend): TendyId => {
 
 const refusal = (answered: Answer): readonly string[] => [answered.kind, why(answered)]
 
+const checking = (answered: Answer): readonly unknown[] => [answered.kind, answered.kind === "done" && answered.done !== null && typeof answered.done === "object" && !Array.isArray(answered.done) ? answered.done["checking"] : why(answered)]
+
+const CHECKING = "o/r#1 waits for o/r#2. Tend is still checking the linked machines for a loop (the store closed before the check was kept): if the wait closes one, Tend takes it back off and tells you."
+
 const blocked = async (g: Garden, tend: Tend, waits: number, on: number): Promise<Answer> => {
   shows(g, waits, { isDraft: true })
   stands(g, on)
@@ -204,7 +208,7 @@ describe("a wait that closes a loop through another machine is refused like one 
 })
 
 describe("the second read of the linked machines is owed until it is kept", () => {
-  test("a store that closes between keeping the wait and keeping its second read answers that the wait is kept and its check owed, never that nothing was kept, and the next look finishes the check", async () => {
+  test("a store that closes between keeping the wait and keeping its second read answers done, saying the wait is kept and its check still runs, and the next look finishes the check", async () => {
     const g = planted("t0ken")
     g.link(DEVBOX, { kind: "answers", held: [] })
     onDevbox(g)
@@ -215,12 +219,31 @@ describe("the second read of the linked machines is owed until it is kept", () =
     await g.advance(FAR_CHECK_MS)
     await g.acted()
     const closing = await blocked(g, near, 2, 1)
-    expect([refusal(kept), owed.length, await owedKeys(g), refusal(closing)]).toEqual([
-      ["refused", "o/r#1 now waits for o/r#2, but Tend could not finish reading the linked machines for a loop (the store closed before the check was kept): it reads them again, and takes this wait back off if it closes one"],
+    expect([checking(kept), owed.length, await owedKeys(g), refusal(closing)]).toEqual([
+      ["done", CHECKING],
       1,
       [],
       ["refused", LOOPS_BACK],
     ])
+  })
+
+  test("an after arrow whose second read is not kept is drawn and answers done, saying its check still runs", async () => {
+    const g = planted("t0ken")
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    onDevbox(g)
+    const near = g.wear("fixer")
+    for (const n of [1, 2]) {
+      await near.call("pr.take", { owner: "o", repo: "r", number: n })
+      shows(g, n)
+      doneOf(await near.call("pr.trainAdd", { owner: "o", repo: "r", number: n }))
+    }
+    shows(g, 1, { isDraft: true })
+    stands(g, 2)
+    comments(g, 1)
+    g.breakOnce({ keep: "pr" }, 4)
+    const drawn = await near.call("pr.trainEdge", { from: B, to: A, kind: "after", steps: [] })
+    const edges = drawn.kind === "done" && drawn.done !== null && typeof drawn.done === "object" && !Array.isArray(drawn.done) ? (drawn.done["edges"] as readonly Json[]).length : null
+    expect([checking(drawn), edges, (await owedKeys(g)).length]).toEqual([["done", CHECKING], 1, 1])
   })
 
   test("a wait kept just before a restart, its second read never run, while the devbox kept the other half, is read again after the restart and taken back off; its setter is told once", async () => {
