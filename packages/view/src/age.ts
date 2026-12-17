@@ -20,12 +20,19 @@ const clockWords = (seconds: number): string => {
   return `${Math.floor(minutes / PER)}h ${minutes % PER}m`
 }
 
-export const lastedWords = (ms: number): string => (ms < MINUTE_MS ? spanWords(ms) : clockWords(Math.round(ms / SECOND_MS)))
+export const lastedWords = (ms: number): string => {
+  const seconds = Math.round(ms / SECOND_MS)
+  return seconds < PER ? `${Math.max(1, seconds)}s` : clockWords(seconds)
+}
+
+const TENTH_MS = 100
 
 export const durationWords = (ms: number): string => {
-  if (ms < SECOND_MS) return `${Math.max(0, Math.round(ms))} ms`
-  if (ms < MINUTE_MS) return `${(ms / SECOND_MS).toFixed(1).replace(/\.0$/, "")} s`
-  return clockWords(Math.floor(ms / SECOND_MS))
+  const whole = Math.max(0, Math.round(ms))
+  if (whole < SECOND_MS) return `${whole} ms`
+  const tenths = Math.round(ms / TENTH_MS)
+  if (tenths < MINUTE_MS / TENTH_MS) return `${(tenths / 10).toFixed(1).replace(/\.0$/, "")} s`
+  return clockWords(Math.max(PER, Math.floor(ms / SECOND_MS)))
 }
 
 export const ageOf = (iso: string, now: number): string => {
