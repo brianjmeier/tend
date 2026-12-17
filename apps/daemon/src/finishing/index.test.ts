@@ -131,8 +131,13 @@ const bench = (shape: Shape) => {
     working: (tendy: Tendy): void => {
       entries.set(tendy, { ...entries.get(tendy)!, state: { kind: "working", verb: "reading" } })
     },
-    stopped: (tendy: Tendy): void => {
+    cut: (tendy: Tendy): void => {
       entries.set(tendy, { ...entries.get(tendy)!, state: { kind: "stoppedByDaemon", revival: { kind: "untried" } } })
+    },
+    unrevived: async (tendy: Tendy): Promise<void> => {
+      entries.set(tendy, { ...entries.get(tendy)!, state: { kind: "stoppedByDaemon", revival: { kind: "refused", why: "its role is gone" } } })
+      owned.unrevived(tendy)
+      await settle()
     },
     gone: (tendy: Tendy): void => {
       entries.delete(tendy)
@@ -268,29 +273,35 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     expect([b.sent.map((one) => one.key), roundOf(b.parts.get(CHILD))]).toEqual([[`finishing/${CHILD}/result/r-1`], { n: 2, state: "open" }])
   })
 
-  test("a child the daemon stopped does not excuse its starter, which is reminded once", async () => {
+  test("a child a restart cut excuses its starter while its revival is untried, and not once the revival is refused", async () => {
     const b = bench({
       parts: new Map([[LEAD, started(TOP)], [CHILD, started(LEAD)]]),
       entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading" })],
     })
-    b.stopped(CHILD)
+    b.cut(CHILD)
+    await b.turn(LEAD, IDLE)
+    const untried = [...b.sent]
+    await b.unrevived(CHILD)
     await b.turn(LEAD, IDLE)
     await b.stop()
-    expect(b.sent.map((one) => one.key)).toEqual([`finishing/${LEAD}/1/reminder`])
+    expect([untried, b.sent.map((one) => one.key)]).toEqual([[], [`finishing/${LEAD}/1/reminder`, `finishing/${LEAD}/1/idle`]])
   })
 
-  test("a starter excused by a working child is reminded once at a restart that leaves the child stopped, and a second restart sends nothing more", async () => {
+  test("a starter excused by a working child is reminded once when a restart cuts the child and its revival is refused, and neither the restart nor a second refusal sends more", async () => {
     const b = bench({
       parts: new Map([[LEAD, started(TOP)], [CHILD, started(LEAD)]]),
       entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading" })],
     })
     await b.turn(LEAD, IDLE)
     const excused = [...b.sent]
-    b.stopped(CHILD)
+    b.cut(CHILD)
     await b.restart()
+    const restarted = [...b.sent]
+    await b.unrevived(CHILD)
     await b.restart()
+    await b.unrevived(CHILD)
     await b.stop()
-    expect([excused, b.sent.map((one) => one.key), roundOf(b.parts.get(LEAD))]).toEqual([[], [`finishing/${LEAD}/1/reminder`], { n: 1, state: "reminded" }])
+    expect([excused, restarted, b.sent.map((one) => one.key), roundOf(b.parts.get(LEAD))]).toEqual([[], [], [`finishing/${LEAD}/1/reminder`], { n: 1, state: "reminded" }])
   })
 
   test("a child stopped by the person closes its round, and its starter, excused until then and at rest, is reminded once", async () => {

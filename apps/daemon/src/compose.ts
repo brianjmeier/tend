@@ -1671,7 +1671,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("serve"), "starting snoozed turns as turns come free", report, (signal) => paced.follow(changes, signal))
   ownTask(runtime.scope("serve"), "giving the Backyard the role its setting chooses", report, (signal) => eachChange(changes, () => snoozing.roleFollows(), signal))
   ownTask(runtime.scope("serve"), "dropping the parts no Tendy holds", report, () => roster.sweep())
-  ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
+  ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut({ cut: () => roster.cut(), revive: async (tendy) => {
+    const revived = await roster.revive(tendy)
+    if (revived.kind === "refused") finished.unrevived(tendy)
+    return revived
+  } }, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "waking the Tendies whose words wait on a signed-out account", report, () => roster.wakeHeldForSignIn())
   ownTask(runtime.scope("serve"), "telling the Tendies whose kept description no longer reads", report, async () => {
     for (const told of await describing.unreadTold(heldIds())) if (told.answer.kind === "refused") report(`${told.tendy} was not told its description no longer reads`, new Error(told.answer.refusal.why))

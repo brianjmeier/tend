@@ -5061,21 +5061,24 @@ describe("a turn cut off by a restart", () => {
     expect(seen).toEqual(["opened", { kind: "stoppedByDaemon", revival: { kind: "untried" } }, { kind: "stoppedByDaemon", revival: { kind: "untried" } }, { kind: "idle" }, [[tendy, name]]])
   })
 
-  test("a starter whose started Tendy owes its result reads waits on it while it works, and idle once a restart leaves that Tendy stopped, as the judge reads it", async () => {
+  test("a starter whose started Tendy owes its result reads waits on it while it works and while a restart leaves it cut, and idle once its revival is refused, as the judge reads it", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake, OPEN)
     const lead = await unbriefedUnder(first, first.roster.root()!)
     const child = startedTendy(await first.roster.start({ name: null, role: BUILDER, parent: lead, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "starter" }, { kind: "tendy", tendy: lead }, null))
+    const name = nameIn(first, child)
     first.program.play(HELPER_HELD)
     await first.roster.say({ tendy: child, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [], pointed: [] }, [])
     await working(first.roster, child)
     await until(() => edgeOf(first, child) === "opened")
     const atWork = first.roster.state(lead)
     await first.stop()
-    const again = await bench(fake)
-    const seen = [atWork, again.roster.state(child).kind, again.roster.state(lead)]
+    const again = await bench(fake, { ...OPEN, registry: changed(REGISTRY, BUILDER, () => null) })
+    const cut = [again.roster.state(child).kind, again.roster.state(lead)]
+    await again.roster.revive(child)
+    const refused = [again.roster.state(child).kind, again.roster.state(lead)]
     await again.stop()
-    expect(seen).toEqual([{ kind: "waits", forStep: nameIn(first, child) }, "stoppedByDaemon", { kind: "idle" }])
+    expect([atWork, ...cut, ...refused]).toEqual([{ kind: "waits", forStep: name }, "stoppedByDaemon", { kind: "waits", forStep: name }, "stoppedByDaemon", { kind: "idle" }])
   })
 
   test("a record an older build left mid-turn, over a conversation with no edges, is cut once and its conversation then reads opened", async () => {
