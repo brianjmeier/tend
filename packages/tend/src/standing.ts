@@ -60,9 +60,12 @@ export const standingOf = (needs: readonly Need[], seen: ReadonlyMap<string, See
 
 const MINUTE = 60_000
 
-const HOUR = 60 * MINUTE
+const PER_HOUR = 60
 
-const spanWords = (ms: number): string => (ms >= HOUR ? `${Math.round(ms / HOUR)} h` : `${Math.max(1, Math.round(ms / MINUTE))} min`)
+const spanWords = (ms: number): string => {
+  const minutes = Math.max(1, Math.round(ms / MINUTE))
+  return minutes < PER_HOUR ? `${minutes} min` : `${Math.round(minutes / PER_HOUR)} h`
+}
 
 const resumeWords = (resume: Resume, now: number): string => {
   if (resume.kind === "look") return ""
