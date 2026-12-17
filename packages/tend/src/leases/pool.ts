@@ -747,11 +747,11 @@ export const defineLeasePool = <I extends ToolInputSchema, Spec extends Json, Co
       },
     },
     listens: [
-      { id: "build", every: BUILD_LOOK_MS, when: toBuild, then: work },
-      { id: "take-back", every: IDLE_LOOK_MS, when: toWatch, then: watch },
-      { id: "ask-for-room", every: IDLE_LOOK_MS, when: toFree, then: askForRoom },
-      { id: "offer-room", every: IDLE_LOOK_MS, when: toOffer, then: offerRoom },
-      { id: "sweep", every: SWEEP_LOOK_MS, when: toSweep, then: sweep },
+      { id: `${id}-build`, every: BUILD_LOOK_MS, when: toBuild, then: work },
+      { id: `${id}-take-back`, every: IDLE_LOOK_MS, when: toWatch, then: watch },
+      { id: `${id}-ask-for-room`, every: IDLE_LOOK_MS, when: toFree, then: askForRoom },
+      { id: `${id}-offer-room`, every: IDLE_LOOK_MS, when: toOffer, then: offerRoom },
+      { id: `${id}-sweep`, every: SWEEP_LOOK_MS, when: toSweep, then: sweep },
     ],
     words: {},
     publishes: {
