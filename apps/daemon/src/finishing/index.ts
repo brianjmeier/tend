@@ -36,7 +36,7 @@ export const idleTwiceWords = (name: string): string => `${name} went idle twice
 
 export const unremindedWords = (name: string, why: string): string => `${name} owes a result and could not be reminded of it: ${why}`
 
-export const IDLE_AGAIN = "it went idle again with no result after its reminder"
+export const IDLE_AGAIN = "it went idle again after its reminder"
 
 export const stillOwedWords = (words: string): string => `Your turn ended and this is still owed: ${words}`
 

@@ -1226,7 +1226,7 @@ describe("what a Tendy holds is kept with it", () => {
     const builder = await builderUnder(b, b.roster.root()!)
     const atStart = owing(b, builder)
     const kept = b.roster.finishing(builder)
-    const miss = { at: "2026-01-05T20:00:00.000Z", owes: [callName(lamp.id, ToolName.spelled("light"))], failure: "it went idle again with no result after its reminder" }
+    const miss = { at: "2026-01-05T20:00:00.000Z", owes: [callName(lamp.id, ToolName.spelled("light"))], failure: "it went idle again after its reminder" }
     await b.roster.keepFinishing(builder, { starter: null, starterRound: null, round: { n: 1, state: "missed", cause: kept === "none" ? null : kept.round.cause, miss }, told: { kind: "none" }, sending: [], obligations: [] })
     const missed = owing(b, builder)
     await b.stop()
