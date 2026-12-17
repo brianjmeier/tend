@@ -2,7 +2,7 @@ import { dataContract } from "../../../packages/view/src/contract"
 import { afterEach, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { cp, readFile, rm, writeFile } from "node:fs/promises"
-import { BuildId, isRecord, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
+import { BuildId, isRecord, workWords, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram, type Step } from "../../../packages/programs/src/fake"
 import { done, doneAll, queued, refused } from "../../../packages/tend/src/answers"
@@ -1721,14 +1721,23 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     expect([repeated, result?.outcome, after]).toEqual([approved, "approve", result])
   })
 
-  test("a Builder that owes a result gets one reminder and can keep working without a decision from the person", async () => {
+  const flowSteps = async (daemon: Heading): Promise<readonly Json[]> => {
+    const read = await act(daemon, AS_GARDENER, "review-loop.flow", {})
+    const flow = read.kind === "done" ? (read.done.flow as { readonly nodes: readonly (readonly Json[])[] }) : { nodes: [] }
+    return flow.nodes.filter((one) => one.length === 6).map((one) => (one[3] as readonly Json[])[0]!)
+  }
+
+  test("a Builder that owes a result gets one reminder and can keep working without a decision from the person, and once stalled its row, its head's peers and the flow card read the same stall", async () => {
     const daemon = await heading("yolo")
     try {
       const { builder, commit } = await builderStarted(daemon, act)
       await stepped(daemon.clock, () => lettersTo(daemon, builder, "build.handIn or build.stop"), (letters) => letters.length > 0, 2 * LOOP_LOOK_MS / STEP_MS)
       await daemon.clock.rest()
       expect((await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter((one) => one.from === builder)).toEqual([])
-      expect((await linesOf(daemon)).find((one) => one.id === builder)?.state.kind).toBe("missed")
+      const line = (await linesOf(daemon)).find((one) => one.id === builder)
+      const peers = await act(daemon, AS_GARDENER, "garden.peers", {})
+      const peer = peers.kind === "done" ? (peers.done.peers as readonly { readonly id: string; readonly status: string }[]).find((one) => one.id === builder) : undefined
+      expect([line?.state.kind, peer?.status === workWords(line!.state), peer?.status.startsWith("Stalled · owes build.handIn or build.stop"), await flowSteps(daemon)]).toEqual(["missed", true, true, ["stalled"]])
       expect((await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, commit))).kind).toBe("done")
     } finally {
       await daemon.stop()
