@@ -539,6 +539,8 @@ ui_test() {
   local watchdog="$scratch/$family-$phase.deadline" status=0 started=$SECONDS marker entered=false
   local epoch elapsed alerted=false
   epoch=$(date +%s)
+  startup_stalled=false
+  rm -rf -- "$watchdog" "$scratch/$family-$phase.xcresult"
   local selection=("-only-testing:PairingTests/PairingTests/$method")
   if [[ "$phase" == preflight ]]; then selection+=("-only-testing:PairingTests/EntryTests"); fi
   say "$family $phase: starting the UI runner"
@@ -564,6 +566,7 @@ ui_test() {
     [[ ! -s "$peer/old.connected" ]] || say "$family pairing: authenticated-stream"
   fi
   [[ "$entered" == true ]] || say "$family $phase: before-test-entry"
+  if [[ "$entered" == false ]] && [[ -e "$watchdog" || "$status" == 70 ]]; then startup_stalled=true; fi
   if [[ -e "$watchdog" ]]; then
     if grep -Fq "TEND_PAIR_STAGE case-passed" "$log"; then
       say "$family $phase: the 180-second watchdog fired after test completion"
@@ -580,7 +583,11 @@ warm_ios() {
   local spec
   spec=("$scratch/tests/Build/Products/"*.xctestrun)
   [[ ${#spec[@]} == 1 && -f "${spec[0]}" ]] || fail "no single pairing UI test configuration"
-  ui_test preflight "${spec[0]}" testRunnerReady "$scratch/warm.log" || fail "$family UI runner startup failed before pairing"
+  if ! ui_test preflight "${spec[0]}" testRunnerReady "$scratch/warm.log"; then
+    [[ "$startup_stalled" == true ]] || fail "$family UI runner startup failed before pairing"
+    say "$family preflight: retrying once with a clean UI runner"
+    ui_test preflight "${spec[0]}" testRunnerReady "$scratch/warm.log" || fail "$family UI runner startup failed before pairing"
+  fi
   grep -Fq 'TEND_PAIR_STAGE runner-ready' "$scratch/warm.log" || fail "$family runner readiness was not confirmed"
 }
 
@@ -626,17 +633,34 @@ begin_ios_boot() {
   say "booting $family ($type on $runtime) as $udid"
   local started=$SECONDS
   (
-    sim bootstatus "$udid" -b >"$scratch/$family-boot.log" 2>&1 || exit 1
+    if ! sim bootstatus "$udid" -b >"$scratch/$family-boot.log" 2>&1; then
+      say "$family boot failed after $((SECONDS - started))s"
+      exit 1
+    fi
     say "$family boot completed in $((SECONDS - started))s"
   ) &
   booting=$!
 }
 
-await_ios_boot() {
+booted() {
   local result=0
   wait "$booting" || result=$?
   booting=""
-  (( result == 0 )) || fail "$family did not boot"
+  return "$result"
+}
+
+drop_simulator() {
+  sim shutdown "$udid" >/dev/null 2>&1 || true
+  sim delete "$udid" >/dev/null || fail "the $family simulator $udid was not deleted"
+  devices=${devices/ $udid/}
+}
+
+await_ios_boot() {
+  booted && return
+  say "$family did not boot; retrying once on a fresh simulator"
+  drop_simulator
+  begin_ios_boot "$family"
+  booted || fail "$family did not boot"
 }
 
 run_ios_device() {
@@ -655,9 +679,7 @@ run_ios_device() {
   launch_ios new
   stop_peer
   sim terminate "$udid" "$bundle" >/dev/null
-  sim shutdown "$udid" >/dev/null
-  sim delete "$udid" >/dev/null
-  devices=${devices/ $udid/}
+  drop_simulator
   say "passed on $family: $bundle $old_version updated in place to $new_version with its data kept"
 }
 
