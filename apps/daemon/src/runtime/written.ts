@@ -51,7 +51,7 @@ const sourceOf = (id: string, kept: unknown): ListenerSource | null => {
 }
 
 // The SDK stalls arrived in: the version atRest and WorkState are recorded at in packages/tend/src/sdk.signature.ts.
-export const STALLS_SINCE_SDK = 48
+export const STALLS_SINCE_SDK = 49
 
 // The SDK a listener was written for. One kept before Tend kept that was written before stalls had a word.
 export const writtenForIn = (doc: Doc, tendy: TendyId, id: ListenerId): number => {
