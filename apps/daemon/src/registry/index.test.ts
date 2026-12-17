@@ -296,6 +296,7 @@ describe("the registry", () => {
     const safety: Region = { id: "safety", title: "Safety", component: "bound-list", source: own("safety-rules.refused") }
     const [home, garden, pull] = [[...held(MAIN_REGIONS.home), safety], held(MAIN_REGIONS.garden), held(MAIN_REGIONS["pull-request"])]
     const before: Readonly<Record<string, readonly Region[]>> = {
+      agent: garden,
       builder: garden,
       fixer: pull,
       gardener: [...home, { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") }],

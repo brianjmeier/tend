@@ -14,8 +14,8 @@ beforeAll(async () => {
 
 test("the index shows where each role reads its skills, including toolkit skills and ones no role carries yet", () => {
   const index = guidance(code, [])
-  expect(index).toContain("builder  files  role, pull-requests, fixing, saving, relay-on-cloudflare, speaking-as-tendy, visual-kit")
-  expect(index).toContain("reader  inline  role, speaking-as-tendy, visual-kit")
+  expect(index).toContain("builder  files  role, pull-requests, fixing, saving, relay-on-cloudflare, speaking-as-tendy, advising, visual-kit")
+  expect(index).toContain("reader  inline  role, speaking-as-tendy, advising, visual-kit")
   expect(index).toContain("safety-reviewer  files  speaking-as-tendy")
   expect(index).toContain("review-loop  from-a-plan-to-builders")
   expect(index).toContain("board.note")

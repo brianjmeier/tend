@@ -3,17 +3,17 @@ import { describe, expect, test } from "bun:test"
 import { actsFor, defineRole, done, type Answer, type Outcome, type Tend, type TendyId, type Toolkit } from "tend"
 import { gardenDescribedBy, type Garden } from "tend/testing"
 
-import { startedBy } from "../../../../packages/protocol/src/index"
-import fixerRole from "../../../../roles/fixer/index"
-import board from "../../../../toolkits/board/index"
-import gardenToolkit from "../../../../toolkits/garden/index"
-import github from "../../../../toolkits/github/index"
-import { answer, detailOf, head, pull, signedIn, startOf, TEND } from "../../../../toolkits/github/fixtures"
-import messages from "../../../../toolkits/messages/index"
-import pr from "../../../../toolkits/pr/index"
-import push from "../../../../toolkits/push/index"
-import tendyToolkit from "../../../../toolkits/tendy/index"
-import advisor from "../../roles/advisor"
+import { startedBy } from "../../packages/protocol/src/index"
+import fixerRole from "../../roles/fixer/index"
+import board from "../board/index"
+import gardenToolkit from "../garden/index"
+import github from "../github/index"
+import { answer, detailOf, head, pull, signedIn, startOf, TEND } from "../github/fixtures"
+import messages from "../messages/index"
+import pr from "../pr/index"
+import push from "../push/index"
+import tendyToolkit from "../tendy/index"
+import agent from "../../roles/agent/index"
 import stepBack, { consideringWords, EMPTY_REASON, heldWords, letterOf, LOOK_MS, NOTHING_TO_CONSIDER, carriedWords, noteNameOf, proposalTrouble, ROUNDS, unwaitedWords } from "./index"
 
 const nameOf = (line: string): string => line.slice(0, line.indexOf(" = "))
@@ -95,7 +95,7 @@ const plantLegacy = async (tend: Tend): Promise<Answer> => {
 const PLANTING = { ...stepBack, tools: { ...stepBack.tools, plant: { says: "Keeps a hold as step-back kept it before it asked the Fixer.", input: {}, onlyReads: false, call: plantLegacy } } } as Toolkit
 
 const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, reads: number) => {
-  const g: Garden = gardenDescribedBy({ toolkits: [kit, pr, github, push, gardenToolkit, tendyToolkit, messages, board], roles: [LEAD, fixer, PUSHER, advisor] }, BY_LINE)
+  const g: Garden = gardenDescribedBy({ toolkits: [kit, pr, github, push, gardenToolkit, tendyToolkit, messages, board], roles: [LEAD, fixer, PUSHER, agent] }, BY_LINE)
   signedIn(g.world.processes, "t0ken")
   const lead = g.wear("lead")
   if (carried) expect(g.carry(idOf(lead), "fixer", "step-back").kind).toBe("done")
@@ -116,7 +116,7 @@ const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, 
   const look = (commits: number): Promise<Outcome | null> => lookAt(blockedAt(commits))
   const pushed = (): Promise<Answer> => g.tendOf(started).call("push.push", PUSH)
   const considered = (take: "step back" | "carry on", why: string): Promise<Answer> => g.tendOf(started).call("step-back.consider", { pull: LINK, take, why })
-  const advisors = () => g.record().starts.filter((one) => one.role === "advisor")
+  const advisors = () => g.record().starts.filter((one) => one.role === "agent")
   const entryOf = (tendy: TendyId) => g.roster.roster().entries.find((each) => each.id === tendy) ?? null
   const proposeAs = (tendy: TendyId, words: string): Promise<Answer> => g.tendOf(tendy).call("garden.leaveResult", { outcome: "proposed", words })
   const lastAdvisor = (): TendyId => advisors().at(-1)!.tendy
@@ -182,7 +182,9 @@ describe("step-back, carried by the Fixers of a garden", () => {
     const { g, steppedBack, lastAdvisor, entryOf } = await planted(true)
     await steppedBack(3)
     const who = lastAdvisor()
-    const held = g.holds(entryOf(who)!).tools.map((one) => one.call)
+    const holds = g.holds(entryOf(who)!)
+    const held = holds.tools.map((one) => one.call)
+    expect(holds.skills.map((one) => String(one.name))).toContain("advising")
     const statements = 'Graph("Lid", [["pin", "Hinge", "", "", ""], ["lid", "Lid", "", "", ""]], [["pin", "lid", "holds"]])'
     const drawn = await g.tendOf(who).call("board.note", { name: "design", title: "Where the lid fits", statements })
     const read = await g.tendOf(who).call("board.description", {})
@@ -197,8 +199,8 @@ describe("step-back, carried by the Fixers of a garden", () => {
     const atOnce = whyOf(await pushed())
     await look(3)
     await look(4)
-    expect([answered.kind, atOnce, advisors().map((start) => [entryOf(start.tendy)?.role, entryOf(start.tendy)?.parent, start.place, start.tells, start.by])]).toEqual(["done", HELD, [["advisor", started, "inside", "starter", { kind: "tendy", tendy: started }]]] as never)
-    expect([advisor.tools.filter((one) => String(one).startsWith("step-back.")), Object.keys(stepBack.tools)]).toEqual([[], ["consider"]] as never)
+    expect([answered.kind, atOnce, advisors().map((start) => [entryOf(start.tendy)?.role, entryOf(start.tendy)?.parent, start.place, start.tells, start.by])]).toEqual(["done", HELD, [["agent", started, "inside", "starter", { kind: "tendy", tendy: started }]]] as never)
+    expect([agent.tools.filter((one) => String(one).startsWith("step-back.")), Object.keys(stepBack.tools)]).toEqual([[], ["consider"]] as never)
   })
 
   test(`the number is the setting ${ROUNDS}: at 4, three commits ask nothing and the fourth tells the Fixer once`, async () => {
@@ -399,7 +401,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
 
   test("the Fixer's own agent taking the advisor's key first leaves the push held, and the step back and each look after it answer in words that say the key is taken", async () => {
     const { g, started, look, considered, pushed, advisors, asks, proposeAs } = await planted(true)
-    const taken = await g.tendOf(started).call("garden.startOnce", { role: "advisor", parent: started, name: "Propose nothing", brief: "Propose nothing.", machine: null, route: null, works: { kind: "garden" }, once: `advisor for ${LINK}` })
+    const taken = await g.tendOf(started).call("garden.startOnce", { role: "agent", parent: started, name: "Propose nothing", brief: "Propose nothing.", machine: null, route: null, works: { kind: "garden" }, once: `advisor for ${LINK}` })
     await look(3)
     const stepping = await considered("step back", ONE_CAUSE)
     const next = await look(3)
