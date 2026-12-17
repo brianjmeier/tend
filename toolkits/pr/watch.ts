@@ -1,15 +1,16 @@
-import type { ListenerDeclaration, Outcome, Tend } from "tend"
+import type { ListenerDeclaration, Outcome, Tend, TendyId } from "tend"
 
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
 import { askAgain } from "./asking"
 import { landOutvoted } from "./outvoted-landing"
 import { WATCH } from "./outvoted-plan"
-import { callerOf, forTender, tendedByCaller, type Tended } from "./tender"
+import { callerOf, forTender, linkOf, tendedByCaller, type Tended } from "./tender"
 import { BOT_NUDGE } from "./landing"
 import { askOnClock, resolveOnClockFrom, settingOf } from "./nudge"
-import { failedOf, fresh, SETTLED } from "./reads"
-import { readRecord, type PrRecord } from "./record"
+import { lapsedOf, owes, type Debt } from "./owes"
+import { failedOf, fresh, SETTLED, type PrRef } from "./reads"
+import { keyOf, readRecord, type PrRecord } from "./record"
 import { endStale, staleReadings, type Stale } from "./reading"
 import { BOT_ASK, rulingsOf, type Rulings } from "./rulings"
 import { markStand, standOf } from "./stand"
@@ -17,6 +18,20 @@ import { waitsNow } from "./waits"
 import { finishWord } from "./word-status"
 
 export const WATCH_LOOK_MS = 15 * 60_000
+
+export const tenderOwesWords = (pull: PrRef, debts: readonly Debt[]): string => `${linkOf(pull)} still owes: ${debts.map((debt) => debt.why).join("; ")}. Read what it owes with \`pr.owes\` and do it.`
+
+const debtsOf = (facts: PrFacts, record: PrRecord, rulings: Rulings, now: number): readonly Debt[] => {
+  if (facts.state !== "open") return []
+  const owed = owes(facts, rulings, record.verdicts, lapsedOf(record.waits, facts.head, now))
+  return owed.kind === "owed" ? owed.debts : []
+}
+
+const recordOwed = async (tend: Tend, me: TendyId, tended: Tended, debts: readonly Debt[], head: string): Promise<Outcome> => {
+  const key = keyOf(tended)
+  const answer = debts.length === 0 ? await tend.settled(me, key) : await tend.assign(me, tenderOwesWords(tended, debts), { key, generation: [head, ...debts.map((debt) => debt.id).sort()].join(" "), quiet: true })
+  return answer.kind === "refused" ? { kind: "failed", refusal: answer.refusal } : SETTLED
+}
 
 const asksOnClock = (tend: Tend, tended: Tended, facts: PrFacts, record: PrRecord): Promise<Outcome> => {
   const ask = settingOf(tend, BOT_ASK)
@@ -47,6 +62,7 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
   if (now.kind === "kept" && me !== null && forTender(tend, now.record)) {
     if (facts.state === "open") await markStand(tend, tended, standOf(me, tend.world.clock.now(), facts, ruled.rulings, await waitsNow(tend, tended, facts, now.record, ruled.rulings)))
     else await finishWord(tend, tended, now.record.tending, facts.state)
+    outcomes.push(await recordOwed(tend, me, tended, debtsOf(facts, now.record, ruled.rulings, tend.world.clock.now()), facts.head))
   }
   return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
