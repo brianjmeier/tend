@@ -29,7 +29,7 @@ import { daemonStop, STOP_GRACE_MS, type Ending } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
 import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
-import { finishedWords, idleReminder, idleTwiceWords } from "./finishing/index"
+import { finishedWords, IDLE_AGAIN, idleReminder, idleTwiceWords, stillOwedWords } from "./finishing/index"
 import { landedLetter } from "../../../toolkits/review-loop/words"
 import { skillDescription } from "../../../packages/tend/src/role"
 import type { CallName } from "../../../packages/tend/src/ids"
@@ -1281,6 +1281,73 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
       await rpc(daemon, "tendies.stop", daemon.app, { tendy: child })
       const reminded = await deliveredWith(daemon, idleReminder([], topName))
       expect([quiet, reminded.length, await lettersTo(daemon, child, idleReminder([], "Lead"))]).toEqual([[], 1, []])
+    } finally {
+      await daemon.stop()
+    }
+  })
+
+  const CHORES_TOOL = `import { defineToolkit, done, getTendy, type TendyId } from "tend"
+
+export default defineToolkit({
+  id: "chores",
+  name: "Chores",
+  needs: "Needs nothing beside it.",
+  settings: [],
+  secrets: [],
+  tools: {
+    owe: { says: "Assigns a chore under its key.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation }) },
+    clear: { says: "Settles a chore.", input: { to: "string", key: "string" }, onlyReads: false, call: async (tend, input) => tend.settled(input.to as TendyId, input.key) },
+    look: { says: "Reads what a Tendy's stall names.", input: { of: "string" }, onlyReads: true, call: async (tend, input) => done("stall", (getTendy(tend.roster(), input.of as TendyId)?.stall ?? null) as never) },
+  },
+  listens: [],
+  words: {},
+  publishes: {},
+  base: false,
+  supervises: null,
+  skills: [],
+  components: {},
+  results: [],
+  ended: async () => {},
+})
+`
+
+  const choresCode = async (): Promise<string> => {
+    const code = await resultCode()
+    await writeFile(`${code}/toolkits/chores.ts`, CHORES_TOOL)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"messages.mail"]`, `"messages.mail", "chores.owe", "chores.clear", "chores.look"]`))
+    return code
+  }
+
+  const restedAfter = (daemon: Daemon, tendy: TendyId, turns: number): Promise<readonly TendyLine[]> =>
+    until(() => linesOf(daemon), (lines) => { const line = lines.find((one) => one.id === tendy); return line !== undefined && line.state.kind !== "working" && line.turns > turns })
+
+  const turnsOf = async (daemon: Daemon, tendy: TendyId): Promise<number> => (await linesOf(daemon)).find((one) => one.id === tendy)?.turns ?? 0
+
+  test("two chores a toolkit owes one Tendy are finished on their own: the settled one is never reminded, the other is reminded once and then stalls under its own key, and an unrelated child at work excuses neither", async () => {
+    const daemon = await openedOn(await choresCode(), await scratch(), manualClock(FAKE_START), sourcesCounted())
+    try {
+      const parent = await startUnder(daemon, "builder", await homeOf(daemon))
+      daemon.program.play([{ kind: "call", tool: "garden_leaveResult" }, { kind: "say", text: "Done." }])
+      const child = await startChild(daemon, tendyToken(daemon, 0), parent, "Moss")
+      await until(() => linesOf(daemon), (lines) => { const line = lines.find((one) => one.id === child); return line?.state.kind === "idle" && line.result !== null })
+      daemon.program.play([{ kind: "agent", name: "sorrel-held" }])
+      const grandchild = await startChild(daemon, tendyToken(daemon, 1), child, "Sorrel")
+      await working(daemon, grandchild)
+      const before = await turnsOf(daemon, child)
+      const owed = [await tool(daemon, tendyToken(daemon, 0), "chores.owe", { to: child, key: "lid", generation: "h1", words: "Tighten the lid." }), await tool(daemon, tendyToken(daemon, 0), "chores.owe", { to: child, key: "label", generation: "h1", words: "Write the label." })]
+      await deliveredWith(daemon, "Write the label.")
+      await restedAfter(daemon, child, before)
+      await tool(daemon, tendyToken(daemon, 0), "chores.clear", { to: child, key: "lid" })
+      const rested = await turnsOf(daemon, child)
+      const looked = await tool(daemon, tendyToken(daemon, 0), "chores.owe", { to: child, key: "label", generation: "h1", words: "Write the label." })
+      const reminded = await deliveredWith(daemon, stillOwedWords("Write the label."))
+      await restedAfter(daemon, child, rested)
+      await tool(daemon, tendyToken(daemon, 0), "chores.owe", { to: child, key: "label", generation: "h1", words: "Write the label." })
+      const stall = await until(() => tool(daemon, tendyToken(daemon, 0), "chores.look", { of: child }), (seen) => seen.kind === "done" && seen.done.stall !== null)
+      const still = (await linesOf(daemon)).find((one) => one.id === grandchild)?.state.kind
+      expect([owed.map((one) => one.kind), looked.kind === "done" ? Object.keys(looked.done) : looked, reminded.length, await lettersTo(daemon, child, stillOwedWords("Tighten the lid.")), still]).toEqual([["done", "done"], ["held"], 1, [], "working"])
+      expect(stall.kind === "done" ? stall.done.stall : stall).toEqual({ owes: [], cause: { kind: "assign", by: { kind: "tendy", tendy: parent } }, failure: IDLE_AGAIN, at: expect.any(String), of: { toolkit: "chores", key: "label" } })
     } finally {
       await daemon.stop()
     }

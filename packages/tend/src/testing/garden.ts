@@ -1169,6 +1169,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const fetches = fetchesOf(fake.world.clock, fetchOnly)
 
   let proxied = NOTHING_PROXIED
+  const obligations = new Map<string, string>()
   const host: Host = {
     call: async (tend, within, call, input) => {
       const admission = admit({ caller: tend.caller, within, call, input }, roster.roster(), held)
@@ -1282,10 +1283,17 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.mails.push({ by: tend.caller.who, to, body })
       return done("mailed", to)
     },
-    assign: async (tend, to, words) => {
+    assign: async (tend, toolkit, to, words, about) => {
+      const held = about === null ? null : `${to} ${toolkit} ${about.key}`
+      if (held !== null && about !== null && obligations.get(held) === about.generation) return done("held", { to, key: about.key, generation: about.generation })
       const mailed = await host.mail(tend, null, to, words)
-      if (mailed.kind === "done") roster.put({ ...entryOf(to), owing: "open", generation: entryOf(to).generation + 1 })
+      if (mailed.kind === "done" && held !== null && about !== null) obligations.set(held, about.generation)
+      if (mailed.kind === "done" && about === null) roster.put({ ...entryOf(to), owing: "open", generation: entryOf(to).generation + 1 })
       return mailed
+    },
+    settled: async (_tend, toolkit, to, key) => {
+      obligations.delete(`${to} ${toolkit} ${key}`)
+      return done("settled", { to, key })
     },
     fyi: async (tend, _toolkit, to, body) => {
       if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING)

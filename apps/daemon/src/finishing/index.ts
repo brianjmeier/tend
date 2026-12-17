@@ -2,9 +2,9 @@ import type { Answer, At, Hand, TendyId } from "../../../../packages/protocol/sr
 import type { Begun, TurnEvent, TurnEvents } from "../../../../packages/programs/src/index"
 import { resultCallsWords } from "../../../../packages/tend/src/holding"
 import type { CallName } from "../../../../packages/tend/src/ids"
-import { getTendy, type Cause, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
+import { getTendy, type Cause, type Obligated, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Report } from "../scope/task"
-import { excuses, isOver, openRound, roundAhead, type Finishing, type Sending } from "../tendies/finishing"
+import { excuses, isOver, obligationsOnly, openRound, owesNoResult, roundAhead, sameObligation, type Finishing, type Obligation, type Sending } from "../tendies/finishing"
 
 export type FinishingOptions = {
   readonly turns: Pick<TurnEvents, "subscribe">
@@ -19,9 +19,13 @@ export type FinishingOptions = {
   readonly report: Report
 }
 
+export type Assigning = Obligated & { readonly generation: string; readonly words: string }
+
 export type Finished = {
   resulted(tendy: TendyId): void
-  assigned(tendy: TendyId, by: Hand): void
+  assigned(tendy: TendyId, by: Hand, about: Assigning | null): void
+  again(tendy: TendyId, about: Assigning): boolean
+  settled(tendy: TendyId, obligation: Obligated): void
   unrevived(tendy: TendyId): void
   follow(signal: AbortSignal): Promise<void>
 }
@@ -33,6 +37,8 @@ export const idleTwiceWords = (name: string): string => `${name} went idle twice
 export const unremindedWords = (name: string, why: string): string => `${name} owes a result and could not be reminded of it: ${why}`
 
 export const IDLE_AGAIN = "it went idle again with no result after its reminder"
+
+export const stillOwedWords = (words: string): string => `Your turn ended and this is still owed: ${words}`
 
 export const unremindedFailure = (why: string): string => `its reminder could not be delivered: ${why}`
 
@@ -55,7 +61,20 @@ const nextRound = (finishing: Finishing, cause: Cause): Finishing => ({ ...finis
 
 const keyOf = (tendy: TendyId, finishing: Finishing, what: "reminder" | "idle"): string => `finishing/${tendy}/${finishing.round.n}/${what}`
 
+const obligationKey = (tendy: TendyId, one: Obligation): string => `finishing/${tendy}/${one.toolkit}/${one.key}/${one.round.n}/reminder`
+
 const stamp = (ms: number): At => new Date(ms).toISOString()
+
+const withObligations = (finishing: Finishing, obligations: readonly Obligation[]): Finishing => ({ ...finishing, obligations })
+
+const eachObligation = (finishing: Finishing, change: (one: Obligation) => Obligation): Finishing => {
+  const next = finishing.obligations.map(change)
+  return next.every((one, at) => one === finishing.obligations[at]) ? finishing : withObligations(finishing, next)
+}
+
+const turnEnded = (one: Obligation): Obligation => (isOver(one.round) || one.idle ? one : { ...one, idle: true })
+
+const stopped = (one: Obligation): Obligation => (isOver(one.round) ? one : { ...one, round: { ...one.round, state: "closed" }, idle: false })
 
 export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, now, report }: FinishingOptions): Finished => {
   const latest = new Map<TendyId, Finishing>()
@@ -90,6 +109,8 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     return runs(tendy) || waitsOnChildren(tendy, part, entries)
   }
 
+  const missedOne = (one: Obligation, failure: string): Obligation => ({ ...one, round: { ...one.round, state: "missed", miss: { at: stamp(now()), owes: [], failure } }, idle: false })
+
   const unreminded = (tendy: TendyId, part: Finishing, why: string): Judged | null => {
     const listed = roster()
     const entry = getTendy(listed, tendy)
@@ -103,7 +124,8 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     if (answer.kind === "refused" && mail.kind === "told" && getTendy(roster(), mail.to) !== null) return null
     const rest: Finishing = { ...part, sending: part.sending.filter((one) => one.key !== mail.key) }
     const missing = answer.kind === "refused" && mail.kind === "reminder" && mail.key === keyOf(tendy, part, "reminder") ? unreminded(tendy, rest, answer.refusal.why) : null
-    const next = missing === null ? rest : { ...missing.next, sending: missing.mail === null ? rest.sending : [...rest.sending, missing.mail] }
+    const kept = missing === null ? rest : { ...missing.next, sending: missing.mail === null ? rest.sending : [...rest.sending, missing.mail] }
+    const next = answer.kind === "refused" && mail.kind === "reminder" ? eachObligation(kept, (one) => (one.round.state === "reminded" && obligationKey(tendy, one) === mail.key ? missedOne(one, unremindedFailure(answer.refusal.why)) : one)) : kept
     latest.set(tendy, next)
     await keep(tendy, next)
     return missing?.mail ?? null
@@ -146,14 +168,16 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
   const judgeEntry = (entry: RosterEntry, occasion: Occasion, was: Finishing, starter: RosterEntry | null, entries: readonly RosterEntry[]): void => {
     const tendy = entry.id
     if (occasion.kind === "ended" && occasion.ended.how === "stopped") {
-      settle(tendy, was, closed(was), [])
+      settle(tendy, was, eachObligation(closed(was), stopped), [])
       return startersExcuseEnded(was, starter)
     }
     const result = resultPath(entry, was, starter)
-    const told = result?.next ?? was
+    const told = idleEnd(occasion) ? eachObligation(result?.next ?? was, turnEnded) : result?.next ?? was
     const idle = idleJudged(occasion, entry, told, starter, entries)
     settle(tendy, was, idle?.next ?? told, [result?.mail ?? null, idle?.mail ?? null].filter((mail): mail is Sending => mail !== null))
   }
+
+  const idleEnd = (occasion: Occasion): boolean => occasion.kind === "ended" && occasion.ended.after === "nothing" && occasion.ended.begun.kind !== "person"
 
   const startersExcuseEnded = (was: Finishing, starter: RosterEntry | null): void => {
     if (starter !== null && !isOver(was.round)) judge(starter.id, RECONCILED)
@@ -186,6 +210,19 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     settle(tendy, part, { ...nextRound(part, { kind: "followUp", by }), starterRound: roundAhead(partOf(by.tendy)) }, [])
   }
 
+  const obliged = (tendy: TendyId, was: Finishing | "none", by: Hand, about: Assigning): void => {
+    const part = was === "none" ? obligationsOnly() : was
+    const held = part.obligations.find((one) => sameObligation(one, about))
+    const next: Obligation = { toolkit: about.toolkit, key: about.key, generation: about.generation, words: about.words, round: openRound((held?.round.n ?? 0) + 1, { kind: "assign", by }), idle: false }
+    settle(tendy, part, withObligations(part, [...part.obligations.filter((one) => one !== held), next]), [])
+  }
+
+  const confirmed = (tendy: TendyId, was: Finishing, held: Obligation): void => {
+    if (held.round.state === "reminded") return settle(tendy, was, eachObligation(was, (one) => (one === held ? missedOne(one, IDLE_AGAIN) : one)), [])
+    const reminded: Obligation = { ...held, round: { ...held.round, state: "reminded" }, idle: false }
+    settle(tendy, was, eachObligation(was, (one) => (one === held ? reminded : one)), [{ to: tendy, words: stillOwedWords(held.words), key: obligationKey(tendy, reminded), kind: "reminder" }])
+  }
+
   const heard = (tendy: TendyId, event: TurnEvent): void => {
     if (event.kind === "started") begun(tendy, event.begun)
     if (event.kind === "ended") open.delete(tendy)
@@ -199,10 +236,22 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
       const was = partOf(tendy)
       if (was !== "none" && was.starter !== null) startersExcuseEnded(was, getTendy(roster(), was.starter))
     },
-    assigned: (tendy, by) => {
+    assigned: (tendy, by, about) => {
       const was = partOf(tendy)
-      if (was === "none") return
+      if (about !== null) return obliged(tendy, was, by, about)
+      if (was === "none" || owesNoResult(was)) return
       settle(tendy, was, nextRound(was, { kind: "assign", by }), [])
+    },
+    again: (tendy, about) => {
+      const was = partOf(tendy)
+      const held = was === "none" ? undefined : was.obligations.find((one) => sameObligation(one, about))
+      if (was === "none" || held === undefined || held.generation !== about.generation) return false
+      if (held.idle && !open.has(tendy)) confirmed(tendy, was, held)
+      return true
+    },
+    settled: (tendy, obligation) => {
+      const was = partOf(tendy)
+      if (was !== "none" && was.obligations.some((one) => sameObligation(one, obligation))) settle(tendy, was, withObligations(was, was.obligations.filter((one) => !sameObligation(one, obligation))), [])
     },
     follow: async (signal) => {
       resume()

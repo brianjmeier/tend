@@ -841,10 +841,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     items: (garden, id) => settings.items(garden, id),
     mail: (from, to, body, code) => letters.send(from, to, body, null, toldBy(code, "mail")),
-    assign: async (from, to, words) => {
+    assign: async (from, to, words, about) => {
+      const assigning = about === null ? null : { ...about, words }
+      if (assigning !== null && finished.again(to, assigning)) return done("held", { to, key: assigning.key, generation: assigning.generation })
       const sent = await letters.send(from, to, words, null, ABOUT_NOTHING)
-      if (sent.kind !== "refused") finished.assigned(to, from)
+      if (sent.kind !== "refused") finished.assigned(to, from, assigning)
       return sent
+    },
+    settled: async (_from, to, obligation) => {
+      finished.settled(to, obligation)
+      return done("settled", { to, key: obligation.key })
     },
     fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),

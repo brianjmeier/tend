@@ -417,6 +417,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       mailed.push(`${handWords(from)} assigned ${to}: ${body}`)
       return done("mailed", to)
     },
+    settled: async (_from, to) => done("settled", to),
     fyi: async (_from, to) => done("fyi", to),
     unfyi: async (_by, _to, id) => done("unfyied", id),
     told: async (tendy) => ({ kind: "told", told: { brief: `the brief of ${tendy}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z", how: { kind: "typed" } }], pressed: [] } }),

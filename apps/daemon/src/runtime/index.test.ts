@@ -112,6 +112,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     items: () => [],
     mail: async (from, to) => done("mailed", { from: from.kind, to }),
     assign: async (from, to) => done("mailed", { from: from.kind, to }),
+    settled: async (from, to) => done("settled", { from: from.kind, to }),
     fyi: async (from, to) => done("fyi", { from: from.kind, to }),
     unfyi: async (_by, _to, id) => done("unfyied", id),
     told: async () => ({ kind: "told", told: { brief: null, said: [], pressed: [] } }),

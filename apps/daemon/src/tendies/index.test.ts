@@ -714,7 +714,7 @@ describe("the roster", () => {
     const kept = [telling, silent, byPerson].map((tendy) => b.roster.finishing(tendy))
     await b.roster.end(telling, PERSON, "the shelf is built")
     const leadRound = b.roster.finishing(lead)
-    expect([kept, b.roster.finishing(telling)]).toEqual([[{ starter: lead, starterRound: leadRound === "none" ? null : leadRound.round.n, round: { n: 1, state: "open", cause: { kind: "start", by: { kind: "tendy", tendy: lead } }, miss: null }, told: { kind: "none" }, sending: [] }, "none", "none"], "none"])
+    expect([kept, b.roster.finishing(telling)]).toEqual([[{ starter: lead, starterRound: leadRound === "none" ? null : leadRound.round.n, round: { n: 1, state: "open", cause: { kind: "start", by: { kind: "tendy", tendy: lead } }, miss: null }, told: { kind: "none" }, sending: [], obligations: [] }, "none", "none"], "none"])
     await b.stop()
   })
 
@@ -722,10 +722,10 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const lead = await builderUnder(b, b.roster.root()!)
     const startOne = async (): Promise<TendyId> => startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: lead, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "starter" }, { kind: "tendy", tendy: lead }, null))
-    await b.roster.keepFinishing(lead, { starter: null, starterRound: null, round: { n: 3, state: "open", cause: null, miss: null }, told: { kind: "none" }, sending: [] })
+    await b.roster.keepFinishing(lead, { starter: null, starterRound: null, round: { n: 3, state: "open", cause: null, miss: null }, told: { kind: "none" }, sending: [], obligations: [] })
     const child = await startOne()
     const kept = b.roster.finishing(child)
-    await b.roster.keepFinishing(lead, { starter: null, starterRound: null, round: { n: 3, state: "closed", cause: null, miss: null }, told: { kind: "none" }, sending: [] })
+    await b.roster.keepFinishing(lead, { starter: null, starterRound: null, round: { n: 3, state: "closed", cause: null, miss: null }, told: { kind: "none" }, sending: [], obligations: [] })
     const afterResult = b.roster.finishing(await startOne())
     await b.roster.keepFinishing(child, { starter: lead, round: { n: 1, state: "open" }, told: { kind: "none" } } as unknown as Finishing)
     const keptBefore = b.roster.finishing(child)
@@ -1227,10 +1227,10 @@ describe("what a Tendy holds is kept with it", () => {
     const atStart = owing(b, builder)
     const kept = b.roster.finishing(builder)
     const miss = { at: "2026-01-05T20:00:00.000Z", owes: [callName(lamp.id, ToolName.spelled("light"))], failure: "it went idle again with no result after its reminder" }
-    await b.roster.keepFinishing(builder, { starter: null, starterRound: null, round: { n: 1, state: "missed", cause: kept === "none" ? null : kept.round.cause, miss }, told: { kind: "none" }, sending: [] })
+    await b.roster.keepFinishing(builder, { starter: null, starterRound: null, round: { n: 1, state: "missed", cause: kept === "none" ? null : kept.round.cause, miss }, told: { kind: "none" }, sending: [], obligations: [] })
     const missed = owing(b, builder)
     await b.stop()
-    expect([unowed, atStart, missed]).toEqual([["nothing", null], ["open", null], ["missed", { ...miss, cause: { kind: "start", by: PERSON } }]])
+    expect([unowed, atStart, missed]).toEqual([["nothing", null], ["open", null], ["missed", { ...miss, cause: { kind: "start", by: PERSON } , of: null }]])
   })
 
   test("a head whose own garden carries a toolkit by its setting is launched again with that toolkit's skills, as it holds its tools", async () => {
