@@ -174,37 +174,16 @@ const mapsDaemon = () => daemon([...settingsFixture("home"), fallbacksFixture([]
 
 const mapOn = (view: View): Promise<HTMLElement> =>
   waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>(`[data-held-row="${LADDERS_ID}"] [data-fallback-map="Builder"][data-kind="models"]`)
-    if (found === null) throw new Error("the proposed map is not drawn yet")
+    const found = view.container.querySelector<HTMLElement>(`[data-held-row="${LADDERS_ID}"] [data-fallback-map="Builder"][data-kind="fallbacks"]`)
+    if (found === null) throw new Error("the proposed pool is not drawn yet")
     return found
   })
 
-test("a change to Fallbacks or a role's models stands on the card as the maps canvas holding the proposed map, titled Fallbacks, with no Now line", async () => {
+test("a change to Fallbacks or a role's models stands on the card holding the proposed pool, titled Fallbacks, with no Now line", async () => {
   const { view } = onBoard(mapsDaemon(), mapsProposed)
   const map = await mapOn(view)
   const row = view.container.querySelector<HTMLElement>(`[data-held-row="${LADDERS_ID}"]`)!
-  expect([within(map).queryByRole("button", { name: "Starts here: lamp-small · default effort" }) !== null, within(row).queryByText("Fallbacks") !== null, within(row).queryByText(/^Now /)]).toEqual([true, true, null])
-})
-
-test("moving a step on the card's canvas asks no settings.change: the row says it was changed by you, and Change sends the whole moved Fallbacks", async () => {
-  const client = mapsDaemon()
-  const { view, seen } = onBoard(client, mapsProposed)
-  const map = await mapOn(view)
-  await act(async () => {
-    openMenu(within(map).getByRole("button", { name: "Starts here: lamp-small · default effort" }))
-    await frame()
-  })
-  await act(async () => {
-    fireEvent.click(document.querySelector('[role="menuitem"][title="Move…"]') as HTMLElement)
-    await frame()
-  })
-  const moving = within(map).getByRole("application", { name: "Moving lamp-small · default effort" })
-  await act(async () => void fireEvent.keyDown(moving, { key: "ArrowRight", shiftKey: true }))
-  await act(async () => void fireEvent.keyDown(moving, { key: "Enter" }))
-  const marked = [...view.container.querySelectorAll<HTMLElement>("[data-changed-by-you]")].map((row) => row.dataset["heldRow"])
-  await pressSave(view)
-  expect([client.calls.filter((call) => call.name === "settings.change"), marked]).toEqual([[], [LADDERS_ID]])
-  expect(answersOf(seen)).toEqual([{ kind: "answer", ask: mapsProposed.id, version: 1, replies: [{ kind: "edited", labels: ["Change 2 settings"], words: "", edits: [{ id: LADDERS_ID, value: [builderOn("lamp-small", 40)] }] }] }])
+  expect([within(map).queryByText("lamp-small") !== null, within(row).queryByText("Fallbacks") !== null, within(row).queryByText(/^Now /)]).toEqual([true, true, null])
 })
 
 test("a held row says what it is now in the question's own words, so a value this window cannot name is said all the same", async () => {

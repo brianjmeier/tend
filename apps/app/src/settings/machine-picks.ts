@@ -38,5 +38,6 @@ export const allPicks = (held: MachinePicks): Picks => {
   const readFor = [...held.values()].flatMap((picks) => (picks.kind === "read" ? [...picks.readFor] : []))
   const onOneMachine = readFor.filter(([program]) => readFor.filter(([other]) => other === program).length === 1)
   const banned = [...new Set([...held.values()].flatMap((picks) => (picks.kind === "read" ? picks.pickable.banned : [])))]
-  return { kind: "read", pickable: { entries: read, ladders: [], maps: [], banned }, readFor: new Map(onOneMachine) }
+  const bans = [...held.values()].flatMap((picks) => (picks.kind === "read" ? (picks.pickable.bans ?? []) : []))
+  return { kind: "read", pickable: { entries: read, ladders: [], maps: [], banned, bans }, readFor: new Map(onOneMachine) }
 }

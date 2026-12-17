@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fallbacks: accounts and models &#183; Tend docs</title>
+<title>Fallbacks: pools and models &#183; Tend docs</title>
 <link rel="icon" href="../tendy/icon.png" type="image/png">
 <link rel="apple-touch-icon" href="../tendy/touch-icon.png">
 <link rel="stylesheet" href="docs.css">
@@ -20,10 +20,10 @@
 <div class="docs">
 <nav class="sidebar" aria-label="Pages"></nav>
 <main class="page">
-<h1>Fallbacks: accounts and models</h1>
-<p class="lede">When what a Tendy runs on is spent, rate limited, overloaded, signed out or refuses, Tend moves the conversation to the next on the garden's <span class="kw">fallback</span> map.</p>
-<p>The Tendy is told from what, to what and why. Near a usage limit it is first asked for a hand-off, written whole.</p>
-<p>You choose the program, account, model and effort for each role on a garden's fallback maps, or pin them for one Tendy. No tool changes what a Tendy runs on.</p>
+<h1>Fallbacks: pools and models</h1>
+<p class="lede">When an account hits a usage limit, rate limit, overload, server error, or sign-out, Tend moves the conversation to the next free account in its <span class="kw">fallback</span> pool — staying on the model you chose, even across programs.</p>
+<p>Each pool is an ordered priority list of accounts (Claude Code homes, Pi API keys or homes, OpenCode, Antigravity). Tend stays on the current account until it is actually spent or refused, moves down the list on failure, and automatically returns to higher-priority accounts once they reset.</p>
+<p>You can define multiple pools (such as <strong>Default</strong> and <strong>API</strong> for zero-retention or US-only endpoints) and switch a Tendy between them without losing failover. Use <strong>Banned models</strong> to disallow models globally or on a specific pool, program, or account.</p>
 </main>
 </div>
 <footer><div class="wrap">

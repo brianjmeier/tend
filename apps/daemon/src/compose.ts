@@ -62,7 +62,7 @@ import { foldersUnder, knownFoldersOf } from "./folders/index"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail } from "./mail/index"
-import { accountOf, ANYTHING, cardsInOrder, isAccounts, laddersIn, models, type FallbackItem, type ModelsOptions, type Usable } from "./models/index"
+import { accountOf, ANYTHING, cardsInOrder, isAccounts, laddersIn, models, poolsIn, type FallbackItem, type ModelsOptions, type Pool, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { signIns } from "./models/sign-in"
 import { recents } from "./models/recents"
@@ -89,7 +89,7 @@ import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { firstHome } from "./settings/first-home"
 import { chosenHere, declarationsOf, settingsOn, type Chosen as SettingChosen, type Declarations, type Moved, type SecretStore } from "./settings/index"
-import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { SNOOZE_AT_ONCE, SNOOZE_AT_ONCE_SETTING, atOnceOf, type AtOnce, SNOOZE_ROLE, SNOOZE_ROLE_SETTING, snoozeRoleOf, APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, bannedIn, bansIn, gardenRefusal, gardenWrite, MODELS_BANNED, MODELS_BANNED_SETTING, MODELS_SPENT, MODELS_SPENT_SETTING, spentSignsIn, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { OFF_IN_PROGRAMS, PROGRAM_MCP_SETTING, programMcps } from "./mcp-proxy/programs"
 import { holdingWithServers, redefining } from "./mcp-proxy/redefined"
@@ -443,6 +443,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const keptCatalogs = catalogs({ writer, clock: world.clock, machine, gardens: () => showing.roster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, made, entry).models(signal), report })
   catalogued = keptCatalogs
   const laddersFor = (garden: TendyId): readonly FallbackItem[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
+  const poolsFor = (garden: TendyId): readonly Pool[] => poolsIn(valueOf(settings.read(garden, MODELS_LADDERS)))
   const gating = gatingOf({ safety: (garden) => settings.read(garden, GATE_SAFETY), ladders: (garden) => settings.one(standing(garden), MODELS_LADDERS)?.from ?? null, served: (garden) => ["runs", "refused"].includes(choices.startsOn(standing(garden), SAFETY_REVIEWER).kind) })
   const standing = (tendy: TendyId): TendyId => {
     const entry = getTendy(roster.roster(), tendy)
@@ -460,7 +461,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, made, chosen.entry)) : null
   }
   const bannedFor = (garden: TendyId): readonly ModelId[] => bannedIn(valueOf(settings.read(garden, MODELS_BANNED)))
-  const choices = models({ world, writer, ladders: laddersFor, banned: bannedFor, gardensAround: (garden) => [garden, ...showing.grownAbove(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, offered: (garden, program) => keptCatalogs.kept(garden, program)?.listed?.models ?? [], words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
+  const bansFor = (garden: TendyId) => bansIn(valueOf(settings.read(garden, MODELS_BANNED)))
+  const choices = models({ world, writer, ladders: laddersFor, pools: poolsFor, banned: bannedFor, bans: bansFor, gardensAround: (garden) => [garden, ...showing.grownAbove(garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, offered: (garden, program) => keptCatalogs.kept(garden, program)?.listed?.models ?? [], words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`), program: (garden, program) => shownNamesOf(adapters, programsIn(garden))(program) }, ...modelSettings })
   const reviewerProgram = (garden: TendyId): string | null => {
     const starts = choices.startsOn(standing(garden), SAFETY_REVIEWER)
     return starts.kind === "runs" ? starts.program : null
@@ -1101,7 +1103,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         .map((entry) => ({ name: entry.name, kind: entry.kind, shown: shown(entry.name), on: entry.on, models: catalogued?.kept(garden, entry.name) ?? null, accounts: accountsOf(entry.name) })),
       ladders,
       banned: bannedFor(garden),
-      maps: laddersFor(garden).flatMap((map) => (isAccounts(map) && ladders.includes(map.name) ? [{ name: map.name, cards: cardsInOrder(map).map((card) => ({ program: card.program, credential: card.credential })) }] : [])),
+      bans: bansFor(garden),
+      maps: poolsFor(garden).flatMap((pool) => (pool.accounts.length > 0 && ladders.includes(pool.name) ? [{ name: pool.name, cards: pool.accounts.map((step) => ({ program: step.program, credential: step.credential })) }] : [])),
     }
   }
 

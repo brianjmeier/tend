@@ -1,0 +1,165 @@
+import { describe, expect, test } from "bun:test"
+import { Effort, LadderName, ModelId, ProgramName, type ModelBan, type ModelOffer } from "../../../../packages/protocol/src/index"
+import { CredentialName, WindowName, type Credential, type Route } from "../../../../packages/programs/src/index"
+import { ANYTHING } from "./routing"
+import { decideOnPool, orderOnPool, type PoolAccountLive, type PoolWalk } from "./pools"
+import type { Ledger, Mark } from "./ledger"
+
+const CLAUDE = ProgramName.spelled("claude-code")
+const PI = ProgramName.spelled("pi")
+const OPUS = ModelId.spelled("opus")
+const SONNET = ModelId.spelled("sonnet")
+const PI_OPUS = ModelId.spelled("anthropic/claude-opus-4-6")
+const PI_SONNET = ModelId.spelled("anthropic/claude-sonnet-4-6")
+const PI_GPT = ModelId.spelled("openai/gpt-5.4")
+const GLM = ModelId.spelled("openrouter/zhipu/glm-3.5.3")
+const HIGH = Effort.spelled("high")
+const NOW = "2026-06-01T10:00:00.000Z" as Ledger["at"]
+const LATER = "2026-06-01T15:00:00.000Z" as Ledger["at"]
+
+const offer = (id: ModelId, name: string, efforts: readonly string[] = ["low", "medium", "high"], preferred = false): ModelOffer => ({
+  id,
+  name,
+  efforts: efforts.map((one) => Effort.spelled(one)),
+  defaultEffort: efforts[0] ? Effort.spelled(efforts[0]) : null,
+  preferred,
+  route: null,
+  price: null,
+  context: null,
+  output: null,
+  reasoning: efforts.length > 0 ? true : null,
+  images: null,
+})
+
+const CLAUDE_OFFERS = [offer(OPUS, "Claude Opus 4.6", ["low", "medium", "high", "max"], true), offer(SONNET, "Claude Sonnet 4.6")]
+const PI_OFFERS = [offer(PI_OPUS, "Claude Opus 4.6"), offer(PI_SONNET, "Claude Sonnet 4.6"), offer(PI_GPT, "GPT-5.4"), offer(GLM, "GLM 3.5.3", [])]
+
+const home = (name: string): Credential => ({ kind: "home", name: CredentialName.spelled(name) })
+const tag = (name: string): Credential => ({ kind: "tag", name: CredentialName.spelled(name) })
+
+const claudeWork: PoolAccountLive = { account: { program: CLAUDE, credential: home("work") }, usable: true, offers: CLAUDE_OFFERS }
+const claudePersonal: PoolAccountLive = { account: { program: CLAUDE, credential: home("personal") }, usable: true, offers: CLAUDE_OFFERS }
+const piApi: PoolAccountLive = { account: { program: PI, credential: tag("api-key") }, usable: true, offers: PI_OFFERS }
+
+const spent = (account: PoolAccountLive["account"], until = LATER): Mark => ({
+  account,
+  window: WindowName.spelled("five_hour"),
+  until,
+  end: "known",
+  reason: null,
+})
+
+const ledger = (...marks: Mark[]): Ledger => ({ at: NOW, marks })
+
+const walk = (overrides: Partial<PoolWalk> = {}): PoolWalk => ({
+  name: LadderName.spelled("Default"),
+  accounts: [claudeWork, claudePersonal, piApi],
+  models: [{ target: { kind: "model", model: OPUS }, effort: null }],
+  pinnedModel: null,
+  bans: [],
+  fence: ANYTHING,
+  ...overrides,
+})
+
+describe("decideOnPool (proxy-style fallbacks)", () => {
+  test("a Tendy pinned to Sonnet still falls back across Claude Code accounts AND into Pi on Sonnet", () => {
+    const sonnetWalk = walk({ pinnedModel: { target: { kind: "model", model: SONNET }, effort: HIGH } })
+    const workSonnet: Route = { program: CLAUDE, credential: home("work"), model: SONNET, effort: HIGH }
+    const personalSonnet: Route = { program: CLAUDE, credential: home("personal"), model: SONNET, effort: HIGH }
+    const piSonnet: Route = { program: PI, credential: tag("api-key"), model: PI_SONNET, effort: HIGH }
+
+    // 1. Work hits 5h limit -> falls back to Personal, still on Sonnet!
+    const toPersonal = decideOnPool(
+      { route: workSonnet, wanted: null, startedHere: true, warnedOff: null },
+      { kind: "refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: LATER, reason: null } },
+      sonnetWalk,
+      ledger(spent(claudeWork.account)),
+    )
+    expect(toPersonal).toMatchObject({ kind: "move", to: personalSonnet })
+
+    // 2. Personal ALSO hits 5h limit -> falls back across programs to Pi (anthropic/claude-sonnet-4-6), preserving effort!
+    const toPi = decideOnPool(
+      { route: personalSonnet, wanted: null, startedHere: false, warnedOff: null },
+      { kind: "refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: LATER, reason: null } },
+      sonnetWalk,
+      ledger(spent(claudeWork.account), spent(claudePersonal.account)),
+    )
+    expect(toPi).toMatchObject({ kind: "move", to: piSonnet })
+
+    // 3. Work resets -> always comes back to Work (highest priority), still on Sonnet!
+    const backToWork = decideOnPool(
+      { route: piSonnet, wanted: null, startedHere: false, warnedOff: null },
+      { kind: "idle" },
+      sonnetWalk,
+      ledger(spent(claudePersonal.account)),
+    )
+    expect(backToWork).toMatchObject({ kind: "move", to: workSonnet, why: { kind: "freed" } })
+  })
+
+  test("stays on current account when warned (always stay until actually spent)", () => {
+    const workOpus: Route = { program: CLAUDE, credential: home("work"), model: OPUS, effort: null }
+    const decision = decideOnPool({ route: workOpus, wanted: null, startedHere: true, warnedOff: null }, { kind: "warned" }, walk(), ledger())
+    expect(decision).toEqual({ kind: "stay" })
+  })
+
+  test("scoped ban prevents Opus from spilling onto Pi API key, holding until a Claude subscription frees", () => {
+    const bans: readonly ModelBan<Credential>[] = [{ model: "opus", on: { kind: "account", program: PI, credential: tag("api-key") } }]
+    const w = walk({ bans })
+    // Order for Opus includes only the two Claude accounts, NOT Pi API key
+    expect(orderOnPool(w, null).map((r) => `${r.program}:${r.credential.kind === "own" ? "own" : r.credential.name}:${r.model}`)).toEqual([
+      "claude-code:work:opus",
+      "claude-code:personal:opus",
+    ])
+
+    // When both Claude accounts are spent, Opus holds instead of spilling onto Pi API key
+    const personalOpus: Route = { program: CLAUDE, credential: home("personal"), model: OPUS, effort: null }
+    const decision = decideOnPool(
+      { route: personalOpus, wanted: null, startedHere: false, warnedOff: null },
+      { kind: "refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: LATER, reason: null } },
+      w,
+      ledger(spent(claudeWork.account), spent(claudePersonal.account)),
+    )
+    expect(decision).toEqual({ kind: "hold", until: { at: LATER, end: "known" } })
+  })
+
+  test("API pool isolates traffic to API accounts only and respects pool-scoped bans", () => {
+    const bans: readonly ModelBan<Credential>[] = [{ model: "opus", on: { kind: "pool", pool: LadderName.spelled("API") } }]
+    const apiWalk = walk({
+      name: LadderName.spelled("API"),
+      accounts: [piApi],
+      pinnedModel: { target: { kind: "model", model: SONNET }, effort: null },
+      bans,
+    })
+    expect(orderOnPool(apiWalk, null)).toEqual([{ program: PI, credential: tag("api-key"), model: PI_SONNET, effort: null }])
+
+    const apiOpusWalk: PoolWalk = { ...apiWalk, pinnedModel: { target: { kind: "model", model: OPUS }, effort: null } }
+    expect(orderOnPool(apiOpusWalk, null)).toEqual([])
+  })
+
+  test("global ban removes GLM 3.5.3 everywhere", () => {
+    const bans: readonly ModelBan<Credential>[] = [{ model: "glm-3.5.3", on: { kind: "everywhere" } }]
+    const glmWalk = walk({ pinnedModel: { target: { kind: "model", model: GLM }, effort: null }, bans })
+    expect(orderOnPool(glmWalk, null)).toEqual([])
+  })
+
+  test("security blocker steps down the model list and locks it for the session", () => {
+    const w = walk({
+      models: [
+        { target: { kind: "model", model: OPUS }, effort: null },
+        { target: { kind: "model", model: SONNET }, effort: null },
+      ],
+    })
+    const workOpus: Route = { program: CLAUDE, credential: home("work"), model: OPUS, effort: null }
+    const blocked = decideOnPool(
+      { route: workOpus, wanted: null, startedHere: true, warnedOff: null },
+      { kind: "refused", refusal: { kind: "content-refused" } },
+      w,
+      ledger(),
+    )
+    expect(blocked).toMatchObject({
+      kind: "move",
+      to: { program: CLAUDE, credential: home("work"), model: SONNET, effort: null },
+      wanted: { map: LadderName.spelled("Default"), target: { kind: "model", model: SONNET }, locked: true },
+    })
+  })
+})

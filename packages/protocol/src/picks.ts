@@ -1,5 +1,6 @@
-import { at, filledSince, flag, list, nullable, real, refined, struct, text, union, whole, words, type At } from "./decode"
+import { at, filledSince, flag, list, nullable, real, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
 import { Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
+import { modelBanCodec, type ModelBan } from "./model-match"
 
 export type PickedCredential = { readonly kind: "own" } | { readonly kind: "home"; readonly name: string } | { readonly kind: "tag"; readonly name: string }
 export const pickedCredential = union<PickedCredential>({ own: {}, home: { name: text }, tag: { name: text } })
@@ -34,8 +35,17 @@ export const recentModel = struct<RecentModel>({ program: ProgramName, model: Mo
 
 export const RECENT_AT_MOST = 5
 
-export type PinnedOn = { readonly kind: "ladder"; readonly ladder: LadderName } | { readonly kind: "route"; readonly route: Picked }
-export const pinnedOn = union<PinnedOn>({ ladder: { ladder: LadderName }, route: { route: picked } })
+export type PinnedOn =
+  | { readonly kind: "ladder"; readonly ladder: LadderName }
+  | { readonly kind: "model"; readonly pool: LadderName | null; readonly model: ModelId; readonly effort: Effort | null }
+  | { readonly kind: "route"; readonly route: Picked }
+export const pinnedOn = union<PinnedOn>({
+  ladder: { ladder: LadderName },
+  model: { pool: nullable(LadderName), model: ModelId, effort: nullable(Effort) },
+  route: { route: picked },
+})
+
+export const pickedModelBan: Decoder<ModelBan<PickedCredential>> = modelBanCodec(pickedCredential)
 
 export type ModelPrice = { readonly input: number; readonly output: number }
 
@@ -90,9 +100,20 @@ export const mapCard = struct<MapCard>({ program: ProgramName, credential: picke
 export type PickMap = { readonly name: LadderName; readonly cards: readonly MapCard[] }
 export const pickMap = struct<PickMap>({ name: LadderName, cards: list(mapCard) })
 
-export type Pickable = { readonly entries: readonly PickEntry[]; readonly ladders: readonly LadderName[]; readonly maps: readonly PickMap[]; readonly banned: readonly ModelId[] }
+export type Pickable = { readonly entries: readonly PickEntry[]; readonly ladders: readonly LadderName[]; readonly maps: readonly PickMap[]; readonly banned: readonly ModelId[]; readonly bans?: readonly ModelBan[] }
 const BEFORE_BANS: Pick<Pickable, "maps" | "banned"> = { maps: [], banned: [] }
-export const pickable = filledSince(BEFORE_BANS, struct<Pickable>({ entries: list(pickEntry), ladders: list(LadderName), maps: list(pickMap), banned: list(ModelId) }))
+const basePickable = filledSince(BEFORE_BANS, struct<Omit<Pickable, "bans">>({ entries: list(pickEntry), ladders: list(LadderName), maps: list(pickMap), banned: list(ModelId) }))
+export const pickable: Decoder<Pickable> = {
+  decode: (value, where, refuse) => {
+    if (typeof value === "object" && value !== null && !Array.isArray(value) && "bans" in value) {
+      const { bans, ...rest } = value as Record<string, unknown>
+      const base = basePickable.decode(rest, where, refuse)
+      const decodedBans = list(pickedModelBan).decode(bans, `${where}.bans`, refuse)
+      return { ...base, bans: decodedBans }
+    }
+    return basePickable.decode(value, where, refuse)
+  },
+}
 
 export const bannedPick = (banned: readonly ModelId[], offers: readonly ModelOffer[], model: ModelId | null): ModelId | null => {
   const picked = model ?? offers.find((offer) => offer.preferred)?.id ?? null

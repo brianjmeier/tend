@@ -2,7 +2,7 @@ import { Drawer } from "@base-ui/react/drawer"
 import { Popover } from "@base-ui/react/popover"
 import { Fragment, useEffect, useId, useRef, useState, type ComponentPropsWithRef, type KeyboardEvent, type ReactNode } from "react"
 
-import { accountNamed, bannedPick, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsOnWords, type At, type Effort, type KeptModels, type LadderName, type LadderStep, type MapCard, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type PicksOf, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
+import { accountNamed, bannedPick, canonicalModel, EVERYWHERE_BAN, isGloballyBanned, isModelBanned, OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, sameCredential, standsOnWords, type At, type Effort, type KeptModels, type LadderName, type LadderStep, type MapCard, type ModelBan, type ModelId, type ModelOffer, type Pickable, type Picked, type PickedCredential, type PickEntry, type PicksOf, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "./icons"
 import { kindIn, ProgramMark, shownIn } from "./program-mark"
 import { SheetHandle } from "./modal-layer"
@@ -16,7 +16,11 @@ import { RAISED_WHEN_CHECKED } from "./track"
 import { usePointerMoves, type Point, type PointedAt } from "./use-pointer-moves"
 import { useRecentModels } from "./use-recent-models"
 
-export type RouteChoice = { readonly kind: "picked"; readonly picked: Picked } | { readonly kind: "ladder"; readonly ladder: LadderName } | { readonly kind: "garden" }
+export type RouteChoice =
+  | { readonly kind: "picked"; readonly picked: Picked }
+  | { readonly kind: "model"; readonly pool: LadderName | null; readonly model: ModelId; readonly effort: Effort | null }
+  | { readonly kind: "ladder"; readonly ladder: LadderName }
+  | { readonly kind: "garden" }
 
 export type LaddersOffered = "none" | "garden" | "each"
 
@@ -94,6 +98,11 @@ export const pickedWords = (picked: Picked, entries: readonly PickEntry[]): stri
 
 export const routeChoiceWords = (choice: RouteChoice, picks: Picks): string => {
   if (choice.kind === "picked") return pickedWords(choice.picked, entriesOf(picks))
+  if (choice.kind === "model") {
+    const offers = entriesOf(picks).flatMap((entry) => entry.models?.listed?.models ?? [])
+    const name = offers.find((one) => one.id === choice.model)?.name ?? choice.model
+    return [name, choice.effort, choice.pool].filter((one) => one !== null).join(" · ")
+  }
   return choice.kind === "garden" ? GARDENS_LADDER : choice.ladder
 }
 
@@ -225,13 +234,19 @@ const railOf = (pickable: Pickable, ladders: LaddersOffered, chosen: RouteChoice
   return [...follows, ...programs]
 }
 
-type Seen = { readonly query: string; readonly recent: readonly RecentModel[]; readonly truth: Truth | null; readonly banned: readonly ModelId[] }
+const allBansOf = (pickable: Pickable): readonly ModelBan[] =>
+  pickable.bans && pickable.bans.length > 0 ? pickable.bans : pickable.banned.map((model) => ({ model, on: EVERYWHERE_BAN }))
+
+const offerBannedOn = (bans: readonly ModelBan[], path: Path, offer: ModelOffer | null, offers: readonly ModelOffer[], pool: LadderName | null = null): boolean =>
+  isModelBanned(bans, offer?.id ?? null, offers, { pool, program: path.program, credential: path.credential }) !== null
+
+type Seen = { readonly query: string; readonly recent: readonly RecentModel[]; readonly truth: Truth | null; readonly banned: readonly ModelId[]; readonly bans: readonly ModelBan[] }
 
 const runsOnRow = (truth: Truth | null, path: Path, model: string | null): boolean => truth !== null && samePath(truth.path, path) && truth.model === model
 
-export const BANNED_FOR_TENDIES = "Banned: no Tendy may pick it"
+export const BANNED_FOR_TENDIES = "Banned"
 
-const modelRow = (path: Path, offer: ModelOffer | null, offers: readonly ModelOffer[], { truth, banned }: Seen): ListRow => ({
+const modelRow = (path: Path, offer: ModelOffer | null, offers: readonly ModelOffer[], { truth, banned, bans }: Seen): ListRow => ({
   key: rowKey(path, offer?.id ?? null),
   label: offer?.name ?? PROGRAMS_OWN_CHOICE,
   facts: offer === null ? [] : offerFacts(offer),
@@ -239,7 +254,7 @@ const modelRow = (path: Path, offer: ModelOffer | null, offers: readonly ModelOf
   chosen: runsOnRow(truth, path, offer?.id ?? null),
   path,
   offer,
-  banned: bannedPick(banned, offers, offer?.id ?? null) !== null,
+  banned: bannedPick(banned, offers, offer?.id ?? null) !== null || offerBannedOn(bans, path, offer, offers),
 })
 
 const accountsOf = (entry: PickEntry, seen: Seen): readonly Section[] =>
@@ -247,7 +262,8 @@ const accountsOf = (entry: PickEntry, seen: Seen): readonly Section[] =>
     const path: Path = { program: entry.name, credential }
     const account = accountOf(entry, credential)
     const offers = modelsOf(entry)
-    return { key: pathKey(path), label: account ?? entry.shown, program: null, account, rows: [modelRow(path, null, offers, seen), ...recentFirst(offers, entry.name, seen.recent).map((offer) => modelRow(path, offer, offers, seen))] }
+    const visible = recentFirst(offers, entry.name, seen.recent).filter((offer) => !isGloballyBanned(seen.bans, offer.id, offer.name) && !offerBannedOn(seen.bans, path, offer, offers))
+    return { key: pathKey(path), label: account ?? entry.shown, program: null, account, rows: [modelRow(path, null, offers, seen), ...visible.map((offer) => modelRow(path, offer, offers, seen))] }
   })
 
 const foundOf = (pickable: Pickable, seen: Seen): readonly Section[] =>
@@ -259,7 +275,7 @@ const foundOf = (pickable: Pickable, seen: Seen): readonly Section[] =>
         const account = accountOf(entry, credential)
         const offers = modelsOf(entry)
         const rows = recentFirst(offers, entry.name, seen.recent)
-          .filter((offer) => modelMatches(offer, entry.name, seen.query))
+          .filter((offer) => !isGloballyBanned(seen.bans, offer.id, offer.name) && !offerBannedOn(seen.bans, path, offer, offers) && modelMatches(offer, entry.name, seen.query))
           .map((offer) => modelRow(path, offer, offers, seen))
         return rows.length === 0 ? [] : [{ key: pathKey(path), label: account === null ? entry.shown : `${entry.shown} · ${account}`, program: entry, account, rows }]
       }),
@@ -342,6 +358,7 @@ const standsOnCard = (now: RunsNow, card: MapCard): boolean => now.kind === "run
 const followedMap = (names: readonly LadderName[], chosen: RouteChoice | null): LadderName | null => {
   if (chosen === null || chosen.kind === "picked") return null
   if (chosen.kind === "ladder") return chosen.ladder
+  if (chosen.kind === "model") return chosen.pool ?? (names.length === 1 ? (names[0] ?? null) : null)
   return names.length === 1 ? (names[0] ?? null) : null
 }
 
@@ -366,6 +383,39 @@ const followRowsOf = (pickable: Pickable, ladders: LaddersOffered, chosen: Route
     return { key: `follow-map-${name}`, label: name, about: cards.length === 0 ? NO_CARDS : null, cards, stands: isFollowed ? cards.findIndex((card) => standsOnCard(now, card)) : -1, chosen: isFollowed, follow: ownFollow(name) }
   })
   return [...garden, ...maps]
+}
+
+type PoolModelItem = {
+  readonly key: string
+  readonly model: ModelId
+  readonly label: string
+  readonly servedBy: string
+  readonly chosen: boolean
+}
+
+const poolModelsOf = (pickable: Pickable, activePool: LadderName | null, chosen: RouteChoice | null): readonly PoolModelItem[] => {
+  const bans = allBansOf(pickable)
+  const poolMap = activePool !== null ? (pickable.maps.find((m) => m.name === activePool) ?? null) : (pickable.maps[0] ?? null)
+  const cards = poolMap?.cards ?? []
+  const seen = new Set<string>()
+  const items: PoolModelItem[] = []
+  for (const card of cards) {
+    const entry = pickable.entries.find((e) => e.on && e.name === card.program)
+    if (entry === undefined) continue
+    const offers = modelsOf(entry)
+    for (const offer of offers) {
+      if (isGloballyBanned(bans, offer.id, offer.name)) continue
+      if (isModelBanned(bans, offer.id, offers, { pool: poolMap?.name ?? null, program: card.program, credential: card.credential }) !== null) continue
+      const canon = canonicalModel(offer.id)
+      if (seen.has(canon)) continue
+      seen.add(canon)
+      const acct = accountNamed(card.credential)
+      const servedBy = acct === null ? entry.shown : `${entry.shown} · ${acct}`
+      const isChosen = chosen !== null && chosen.kind === "model" && chosen.pool === activePool && canonicalModel(chosen.model) === canon
+      items.push({ key: `pool-model-${canon}`, model: offer.id, label: offer.name, servedBy, chosen: isChosen })
+    }
+  }
+  return items
 }
 
 const isFollowable = (row: FollowRow): boolean => row.follow !== null
@@ -587,11 +637,13 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, ladder, o
   const look = item?.look ?? null
   const following = look !== null && look.kind === "follow" && !searching
   const entry = pickable !== null && look !== null && look.kind === "program" ? (pickable.entries.find((one) => one.name === look.program) ?? null) : null
-  const sections = sectionsOf(pickable, entry, { query, recent, truth, banned: pickable === null ? [] : pickable.banned })
+  const sections = sectionsOf(pickable, entry, { query, recent, truth, banned: pickable === null ? [] : pickable.banned, bans: pickable === null ? [] : allBansOf(pickable) })
   const rows = sections.flatMap((section) => section.rows)
   const laddered = following && rungs.length > 0
   const allFollows = following && pickable !== null ? followRowsOf(pickable, ladders, chosen, now) : []
   const follows = laddered && pickable !== null && pickable.ladders.length < 2 && pickedOf(chosen) === null ? [] : allFollows
+  const activePool = chosen !== null && chosen.kind === "model" ? chosen.pool : chosen !== null && chosen.kind === "ladder" ? chosen.ladder : null
+  const poolModels = following && pickable !== null ? poolModelsOf(pickable, activePool, chosen) : []
   const followable = follows.filter(isFollowable)
   const followRow = followable.find((one) => one.key === rowAt) ?? followable.find((one) => one.chosen) ?? null
   const reachable: readonly { readonly key: string }[] = laddered ? [...rungs.filter(pressable), ...followable] : followable
@@ -996,38 +1048,62 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, ladder, o
               {notice === null || searching ? null : <NoteLine note={{ words: notice, tone: "failed" }} />}
               {searching && rows.length === 0 ? <NoteLine note={{ words: NO_MATCH, tone: "plain" }} /> : null}
               {drawsList ? (
-                <div role="listbox" aria-label={listName} aria-activedescendant={active === "list" && underId !== null ? underId : undefined} className={cx("flex flex-col", following && "gap-[2px]")}>
-                  {laddered ? (
-                    <>
-                      <div className="flex items-baseline justify-between px-[10px] pb-1 pt-1.5">
-                        <span className="text-eyebrow uppercase text-faint">{ladderName === null ? FALLBACKS : `${ladderName} fallbacks`}</span>
-                        <span className="text-meta text-faint">tried in order</span>
-                      </div>
-                      {rungs.filter((one) => one.kind === "step").map(drawRung)}
-                      <div aria-hidden="true" className="mx-[6px] my-1 h-px bg-line" />
-                      {rungs.filter((one) => one.kind !== "step").map(drawRung)}
-                      {follows.length === 0 ? null : <div aria-hidden="true" className="mx-[6px] my-1 h-px bg-line" />}
-                      {follows.map(drawFollow)}
-                    </>
-                  ) : following ? follows.map(drawFollow) : sections.map((section, place) => {
-                    const drawn = section.rows.map(drawRow)
-                    if (section.program === null && section.account === null) return <Fragment key={section.key}>{drawn}</Fragment>
-                    return (
-                      <div key={section.key} role="group" aria-label={section.label} className="flex flex-col">
-                        <div data-section-head="" className="sticky top-0 z-[1] bg-surface">
-                          {section.program === null || sections[place - 1]?.program?.name === section.program.name ? null : (
-                            <div className={cx(HEAD, "flex items-center gap-2 text-ink")}>
-                              <ProgramMark kind={section.program.kind} size={14} />
-                              <span>{section.program.shown}</span>
-                            </div>
-                          )}
-                          {section.account === null ? null : <div className={HEAD}>{section.account}</div>}
+                <>
+                  <div role="listbox" aria-label={listName} aria-activedescendant={active === "list" && underId !== null ? underId : undefined} className={cx("flex flex-col", following && "gap-[2px]")}>
+                    {laddered ? (
+                      <>
+                        <div className="flex items-baseline justify-between px-[10px] pb-1 pt-1.5">
+                          <span className="text-eyebrow uppercase text-faint">{ladderName === null ? FALLBACKS : `${ladderName} fallbacks`}</span>
+                          <span className="text-meta text-faint">tried in order</span>
                         </div>
-                        {drawn}
-                      </div>
-                    )
-                  })}
-                </div>
+                        {rungs.filter((one) => one.kind === "step").map(drawRung)}
+                        <div aria-hidden="true" className="mx-[6px] my-1 h-px bg-line" />
+                        {rungs.filter((one) => one.kind !== "step").map(drawRung)}
+                        {follows.length === 0 ? null : <div aria-hidden="true" className="mx-[6px] my-1 h-px bg-line" />}
+                        {follows.map(drawFollow)}
+                      </>
+                    ) : following ? follows.map(drawFollow) : sections.map((section, place) => {
+                      const drawn = section.rows.map(drawRow)
+                      if (section.program === null && section.account === null) return <Fragment key={section.key}>{drawn}</Fragment>
+                      return (
+                        <div key={section.key} role="group" aria-label={section.label} className="flex flex-col">
+                          <div data-section-head="" className="sticky top-0 z-[1] bg-surface">
+                            {section.program === null || sections[place - 1]?.program?.name === section.program.name ? null : (
+                              <div className={cx(HEAD, "flex items-center gap-2 text-ink")}>
+                                <ProgramMark kind={section.program.kind} size={14} />
+                                <span>{section.program.shown}</span>
+                              </div>
+                            )}
+                            {section.account === null ? null : <div className={HEAD}>{section.account}</div>}
+                          </div>
+                          {drawn}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {following && poolModels.length > 0 ? (
+                    <div role="group" aria-label="Models in pool" className="mt-1 flex flex-col border-t border-line pt-1">
+                      <div className={HEAD}>{activePool === null ? "Models (via fallbacks)" : `Models on ${activePool}`}</div>
+                      {poolModels.map((one) => (
+                        <button
+                          key={one.key}
+                          type="button"
+                          aria-label={one.label}
+                          data-chosen={one.chosen ? "" : undefined}
+                          className={cx(OPTION, "min-h-8 w-full border-0 bg-transparent px-3 py-1 text-left hover:bg-hover")}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => choose({ kind: "model", pool: activePool, model: one.model, effort: null })}
+                        >
+                          <span className="min-w-0 flex-1 whitespace-normal break-words text-ui text-ink">
+                            {one.label}
+                            <span className="block text-meta text-faint">{one.servedBy}</span>
+                          </span>
+                          {one.chosen ? <Check /> : null}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </>
               ) : null}
             </div>
           </div>

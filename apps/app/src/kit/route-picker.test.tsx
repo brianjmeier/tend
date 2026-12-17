@@ -911,19 +911,19 @@ describe("the models picked lately lead (from SessionSurface.tsx)", () => {
 })
 
 describe("a banned model in the list", () => {
-  test("its row says in amber that no Tendy may pick it, reads it out first, and still takes the person's press; the other rows say nothing", () => {
+  test("is hidden from the list altogether; non-banned models remain pickable", () => {
     const { dialog, press, chose } = shown(READ({ entries: [entry("work-pi", true, listed([OPUS, HAIKU]))], ladders: [], maps: [], banned: [HAIKU.id] }), null, "none")
-    const banned = within(dialog).getByRole("option", { name: HAIKU.name })
-    const flag = banned.querySelector("[data-row-banned]") as HTMLElement
-    expect([flag.textContent, flag.className.includes("text-amber"), banned.getAttribute("aria-description")?.startsWith("Banned: no Tendy may pick it"), dialog.querySelectorAll("[data-row-banned]").length]).toEqual(["Banned: no Tendy may pick it", true, true, 1])
-    press(HAIKU.name)
-    expect(chose.map((one) => (one.kind === "picked" ? one.picked.model : null))).toEqual([HAIKU.id])
+    expect(within(dialog).queryByRole("option", { name: HAIKU.name })).toBeNull()
+    expect(within(dialog).getByRole("option", { name: OPUS.name })).toBeTruthy()
+    press(OPUS.name)
+    expect(chose).toEqual([])
   })
 
-  test("the program's own choice says the same when the model the program would pick is the banned one", () => {
+  test("the program's own choice flags when the program's preferred default is banned", () => {
     const { dialog } = shown(READ({ entries: [entry("work-pi", true, listed([OPUS, { ...HAIKU, preferred: true }]))], ladders: [], maps: [], banned: [HAIKU.id] }), null, "none")
-    const flagged = [PROGRAMS_OWN_CHOICE, HAIKU.name, OPUS.name].map((name) => within(dialog).getByRole("option", { name }).querySelector("[data-row-banned]")?.textContent ?? null)
-    expect(flagged).toEqual(["Banned: no Tendy may pick it", "Banned: no Tendy may pick it", null])
+    expect(within(dialog).queryByRole("option", { name: HAIKU.name })).toBeNull()
+    const flagged = [PROGRAMS_OWN_CHOICE, OPUS.name].map((name) => within(dialog).getByRole("option", { name }).querySelector("[data-row-banned]")?.textContent ?? null)
+    expect(flagged).toEqual(["Banned", null])
   })
 })
 

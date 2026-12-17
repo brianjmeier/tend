@@ -1,4 +1,30 @@
-import { appliesClash, decodeWith, duplicateMap, duplicateWords, isKeptLadder, isMapOfAKind, keptFallbacksOf, keptLadderCodec, mapNameKey, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName, type Read } from "../../../../packages/protocol/src/index"
+import {
+  accountCardWords,
+  appliesClash,
+  decodeWith,
+  duplicateMap,
+  duplicatePool,
+  duplicatePoolWords,
+  duplicateWords,
+  fallbackPoolCodec,
+  isFallbackPool,
+  isKeptLadder,
+  isMapOfAKind,
+  keptFallbacksOf,
+  keptLadderCodec,
+  keptPoolsOf,
+  mapNameKey,
+  poolAppliesClash,
+  poolsOfMaps,
+  union,
+  type Decoded,
+  type Decoder,
+  type FallbackPool,
+  type Json,
+  type ListControl,
+  type ProgramName,
+  type Read,
+} from "../../../../packages/protocol/src/index"
 import { CredentialName, sameRoute, type Credential } from "../../../../packages/programs/src/index"
 import { malformed, type FallbackItem, type Ladder } from "./routing"
 
@@ -17,12 +43,33 @@ const itemIn = (item: Json, shown: (program: ProgramName) => string): Decoded<Re
 
 export type ReadLadders = { readonly kind: "read"; readonly maps: readonly FallbackItem[] } | { readonly kind: "refused"; readonly why: string }
 
-const SHAPE = "models.ladders is a list of fallback maps, each an Accounts map or a Models map with its name, what it applies to, the card it starts on, its cards and its lines"
+export type ReadPools = { readonly kind: "read"; readonly pools: readonly FallbackPool<Credential>[] } | { readonly kind: "refused"; readonly why: string }
+
+const SHAPE = "models.ladders is a list of fallback pools (or legacy fallback maps), each with its name, what it applies to, its accounts and its models"
+
+export const readPools = (value: Json, shown: (program: ProgramName) => string): ReadPools => {
+  if (!Array.isArray(value)) return { kind: "refused", why: SHAPE }
+  const read = keptPoolsOf(credential, sameRoute, shown)(value)
+  if (read.kind === "refused") return read
+  const pools: FallbackPool<Credential>[] = []
+  for (const pool of read.value) {
+    const twice = duplicatePool(pools, [pool])
+    if (twice !== null) return { kind: "refused", why: duplicatePoolWords(twice, "two") }
+    pools.push(pool)
+  }
+  const clash = poolAppliesClash(pools, { role: (role) => role, garden: (garden) => garden })
+  return clash === null ? { kind: "read", pools } : { kind: "refused", why: clash }
+}
 
 export const readLadders = (value: Json, shown: (program: ProgramName) => string): ReadLadders => {
   if (!Array.isArray(value)) return { kind: "refused", why: SHAPE }
   const maps: FallbackItem[] = []
   for (const [index, item] of value.entries()) {
+    if (isFallbackPool(item)) {
+      const read = decodeWith(fallbackPoolCodec(credential, sameRoute, (step) => accountCardWords(step, shown(step.program))), item)
+      if (read.kind === "refused") return { kind: "refused", why: `fallback pool ${index + 1} does not read: ${read.why}` }
+      continue
+    }
     const read = itemIn(item, shown)
     if (read.kind === "refused") return { kind: "refused", why: `fallback map ${index + 1} does not read: ${read.why}` }
     const twice = duplicateMap(maps, read.value.maps)
@@ -37,22 +84,26 @@ export const LADDERS_LIST: ListControl = {
   kind: "list",
   titledBy: "name",
   shows: [],
-  starts: { kind: "accounts", name: "", applies: { kind: "everything" }, start: null, cards: [], lines: [] },
+  starts: { kind: "fallbacks", name: "", applies: { kind: "everything" }, accounts: [], models: [] },
   fields: [
     { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },
     { path: ["kind"], label: "Kind", control: { kind: "json" }, when: null },
     { path: ["applies"], label: "Applies to", control: { kind: "json" }, when: null },
-    { path: ["start"], label: "Starts on", control: { kind: "json" }, when: null },
-    { path: ["cards"], label: "Cards", control: { kind: "json" }, when: null },
-    { path: ["lines"], label: "Lines", control: { kind: "json" }, when: null },
+    { path: ["accounts"], label: "Accounts", control: { kind: "json" }, when: null },
+    { path: ["models"], label: "Models", control: { kind: "json" }, when: null },
   ],
 }
 
 export const laddersRefusal = (value: Json): string | null => laddersRefusalIn(value, String)
 
 export const laddersRefusalIn = (value: Json, shown: (program: ProgramName) => string): string | null => {
-  const old = Array.isArray(value) ? value.findIndex((item) => !isMapOfAKind(item)) : -1
-  if (old !== -1) return `fallback map ${old + 1} is not an Accounts map or a Models map: write each as one`
+  if (!Array.isArray(value)) return SHAPE
+  const old = value.findIndex((item) => !isMapOfAKind(item))
+  if (old !== -1) return `fallback ${old + 1} is not a fallback pool or map: write each as one`
+  if (value.some(isFallbackPool)) {
+    const read = readPools(value, shown)
+    return read.kind === "refused" ? read.why : null
+  }
   const read = readLadders(value, shown)
   return read.kind === "refused" ? read.why : null
 }
@@ -60,13 +111,37 @@ export const laddersRefusalIn = (value: Json, shown: (program: ProgramName) => s
 export const laddersIn = (value: Json): readonly FallbackItem[] => {
   const items = Array.isArray(value) ? value : []
   const maps = items.flatMap((item) => {
+    if (isFallbackPool(item)) return []
     const read = itemIn(item, String)
     return read.kind === "decoded" ? read.value.maps : []
   })
   return maps.filter((one, index) => maps.findIndex((other) => other.kind === one.kind && mapNameKey(other.name) === mapNameKey(one.name)) === index)
 }
 
+export const poolsIn = (value: Json): readonly FallbackPool<Credential>[] => {
+  const items = Array.isArray(value) ? value : []
+  const poolCodec = fallbackPoolCodec(credential, sameRoute, (step) => accountCardWords(step, String(step.program)))
+  const direct: FallbackPool<Credential>[] = []
+  const legacy: FallbackItem[] = []
+  for (const item of items) {
+    if (isFallbackPool(item)) {
+      const read = decodeWith(poolCodec, item)
+      if (read.kind === "decoded") direct.push(read.value)
+    } else {
+      const read = itemIn(item, String)
+      if (read.kind === "decoded") legacy.push(...read.value.maps)
+    }
+  }
+  const all = [...direct, ...poolsOfMaps(legacy)]
+  return all.filter((one, index) => all.findIndex((other) => mapNameKey(other.name) === mapNameKey(one.name)) === index)
+}
+
 export const unlistedRefusal = (maps: readonly FallbackItem[], listed: readonly ProgramName[]): string | null => {
   const missing = maps.flatMap((one) => (one.kind === "accounts" ? one.cards.filter((card) => !listed.includes(card.program)).map((card) => ({ map: one.name, card })) : []))[0]
   return missing === undefined ? null : `the Accounts map ${missing.map} has a card on the program ${missing.card.program}, which is not listed under Programs for this garden: list it there first`
+}
+
+export const unlistedPoolRefusal = (pools: readonly FallbackPool<Credential>[], listed: readonly ProgramName[]): string | null => {
+  const missing = pools.flatMap((pool) => pool.accounts.filter((step) => !listed.includes(step.program)).map((step) => ({ pool: pool.name, step })))[0]
+  return missing === undefined ? null : `the fallback pool ${missing.pool} lists the program ${missing.step.program}, which is not listed under Programs for this garden: list it there first`
 }

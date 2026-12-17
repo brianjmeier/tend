@@ -2344,9 +2344,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const takes = (entry: Live, role: RoleId, on: PinnedOn): boolean =>
-    on.kind === "ladder" ? models.pinnable(gardenOf(entry), role).includes(on.ladder) : models.pickRefusal(gardenOf(entry), role, on.route, TEND) === null
+    on.kind === "ladder"
+      ? models.pinnable(gardenOf(entry), role).includes(on.ladder)
+      : on.kind === "model"
+        ? models.resolveSpawn(gardenOf(entry), role, { on, by: TEND }).kind === "route"
+        : models.pickRefusal(gardenOf(entry), role, on.route, TEND) === null
 
-  const pinWords = (on: PinnedOn): string => (on.kind === "ladder" ? `the Accounts map ${on.ladder}` : on.route.program)
+  const pinWords = (on: PinnedOn): string =>
+    on.kind === "ladder" ? `the fallback pool ${on.ladder}` : on.kind === "model" ? `${on.model}${on.pool === null ? "" : ` on ${on.pool}`}` : on.route.program
 
   const seatOf = (id: TendyId): Seat | null => {
     const record = find(id)

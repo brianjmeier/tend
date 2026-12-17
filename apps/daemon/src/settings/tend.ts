@@ -1,4 +1,4 @@
-import { APPEARANCE_CHOICES, ComponentId, isRecord, ModelId, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type ProgramName, type Json, type ListControl, type ListedSetting, type ListItem, type MovedSetting, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
+import { APPEARANCE_CHOICES, ComponentId, decodeWith, isRecord, ModelId, modelBanCodec, pickedModelBan, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type ModelBan, type ProgramName, type Json, type ListControl, type ListedSetting, type ListItem, type MovedSetting, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
 import { keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, overlayOnRefusal, spelledKeys } from "../../../../packages/protocol/src/overlay"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import type { SpentSign } from "../../../../packages/programs/src/spent"
@@ -12,7 +12,7 @@ import { ToolkitId } from "../../../../packages/tend/src/ids"
 import { declaredComponents, ROLES_BOARD_TITLE, startOf, startRefusal, type KeptStart, type Starts } from "../../../../packages/tend/src/starts"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Safety } from "../gate/index"
-import { BANNED_MODELS_TITLE, LADDERS_LIST, laddersIn, laddersRefusal, laddersRefusalIn, unlistedRefusal } from "../models/index"
+import { BANNED_MODELS_TITLE, LADDERS_LIST, laddersIn, laddersRefusal, laddersRefusalIn, poolsIn, unlistedPoolRefusal, unlistedRefusal } from "../models/index"
 import type { Registry } from "../registry/index"
 import type { Offered } from "./change"
 import type { Scope, Settings } from "./index"
@@ -90,25 +90,31 @@ export const MODELS_LADDERS_SETTING: SettingDecl = { id: MODELS_LADDERS, label: 
 
 export const MODELS_BANNED = SettingId.spelled("models.banned")
 
-const BANNED_WORDS = "each item names one model by the id its program lists it under, as { model }"
+const BANNED_WORDS = "each item names a model or pattern as { model } (banned everywhere) or { model, on } (banned on a pool, program, or account)"
 
-const bannedOf = (item: Json): ModelId | null => {
-  if (!isRecord(item) || Object.keys(item).length !== 1 || typeof item.model !== "string") return null
-  const model = ModelId.parse(item.model)
-  return model.kind === "id" ? model.id : null
+const banOf = (item: Json): ModelBan | null => {
+  const read = decodeWith(pickedModelBan, item)
+  return read.kind === "decoded" ? read.value : null
 }
 
 const bannedRefusal = (value: Json): string | null => {
-  if (!Array.isArray(value)) return `${MODELS_BANNED} is a list of models: ${BANNED_WORDS}`
-  const bad = value.findIndex((item) => bannedOf(item) === null)
+  if (!Array.isArray(value)) return `${MODELS_BANNED} is a list of banned models: ${BANNED_WORDS}`
+  const bad = value.findIndex((item) => banOf(item) === null)
   return bad === -1 ? null : `item ${bad + 1} is not one: ${BANNED_WORDS}`
 }
 
 const BANNED_LIST: ListControl = { kind: "list", titledBy: "model", shows: [], starts: { model: "" }, fields: [{ path: ["model"], label: "Model", control: { kind: "text", trims: true }, when: null }] }
 
-export const MODELS_BANNED_SETTING: SettingDecl = { id: MODELS_BANNED, label: BANNED_MODELS_TITLE, default: [], control: BANNED_LIST, refuses: bannedRefusal, critical: { why: "it decides which models a Tendy may pick" } }
+export const MODELS_BANNED_SETTING: SettingDecl = { id: MODELS_BANNED, label: BANNED_MODELS_TITLE, default: [], control: BANNED_LIST, refuses: bannedRefusal, critical: { why: "it decides which models may be used" } }
 
-export const bannedIn = (value: Json): readonly ModelId[] => (Array.isArray(value) ? value.flatMap((item) => bannedOf(item) ?? []) : [])
+export const bansIn = (value: Json): readonly ModelBan[] => (Array.isArray(value) ? value.flatMap((item) => banOf(item) ?? []) : [])
+
+export const bannedIn = (value: Json): readonly ModelId[] =>
+  bansIn(value).flatMap((ban) => {
+    if (ban.on.kind !== "everywhere") return []
+    const parsed = ModelId.parse(ban.model)
+    return parsed.kind === "id" ? [parsed.id] : []
+  })
 
 export const MODELS_SPENT = SettingId.spelled("models.spent")
 
@@ -381,7 +387,8 @@ export const gardenRefusal =
     if (id !== MODELS_LADDERS) return null
     const unread = Array.isArray(whole) ? laddersRefusalIn(whole, shown(garden)) : null
     if (unread !== null) return refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unread))
-    const unlisted = whole === null ? null : unlistedRefusal(laddersIn(whole), programsIn(garden).map((entry) => entry.name))
+    const listed = programsIn(garden).map((entry) => entry.name)
+    const unlisted = whole === null ? null : (unlistedRefusal(laddersIn(whole), listed) ?? unlistedPoolRefusal(poolsIn(whole), listed))
     return unlisted === null ? null : refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unlisted))
   }
 

@@ -1833,15 +1833,15 @@ describe("a route is picked from what the programs offer", () => {
     await again.stop()
   })
 
-  test("a Tendy's start that names a banned model is refused and nothing starts, and so is the press of a part a Tendy drew; the person's own start on it runs", async () => {
+  test("a start that names a banned model is refused for everyone (Tendies and humans alike) and nothing starts", async () => {
     const b = await bench(fakeWorld(FAKE_START), { ...UNLADDERED, banned: [OPUS] })
     const home = b.roster.root()!
     const start = { name: null, role: BUILDER, parent: home, brief: "", machine: "local", route: PICKED, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" } as const
-    const refusal = ["denied", "Picking opus-x was refused: it is listed under Banned models, so only the person picks it. Pick another model."]
+    const refusal = ["denied", "Picking opus-x was refused: it is listed under Banned models. Pick another model."]
     const byTendy = await b.roster.start(start, { kind: "tendy", tendy: home }, null)
     const pressed = await b.roster.startWith(start, PERSON, null, { label: "Start", tool: "garden.start", input: {}, region: RegionId.spelled("main"), drawnBy: { kind: "tendy", tendy: home }, at: "2026-11-30T10:00:00.000Z" as At }, null, null)
-    expect([refusalOf(byTendy), refusalOf(pressed), b.roster.lines().length, b.program.launches().length]).toEqual([refusal, refusal, 1, 0])
-    expect((await startOn(b, PICKED)).kind).toBe("done")
+    const byPerson = await startOn(b, PICKED)
+    expect([refusalOf(byTendy), refusalOf(pressed), refusalOf(byPerson), b.roster.lines().length, b.program.launches().length]).toEqual([refusal, refusal, refusal, 1, 0])
     await b.stop()
   })
 
@@ -1890,7 +1890,7 @@ describe("a route is picked from what the programs offer", () => {
     const tendy = startedTendy(await startOn(b, PICKED))
     const refused = await b.roster.unpin(tendy, PERSON)
     expect([refusalOf(refused), b.choices.pinned(tendy)?.on, b.repinned]).toEqual([
-      ["invalid", `${tendy} stays pinned: no Accounts map in this garden serves the role builder, so unpinned it would have no route. Apply an Accounts map to the role under Fallbacks first, or pin it on another route.`],
+      ["invalid", `${tendy} stays pinned: no fallback pool in this garden serves the role builder, so unpinned it would have no route. Apply a fallback pool to the role under Fallbacks first, or pin it on another route.`],
       { kind: "route", route: PICKED },
       [],
     ])
@@ -3598,7 +3598,7 @@ describe("the person changes any Tendy's role", () => {
     await b.roster.takeRole({ tendy: kept, role: FIXER }, PERSON, CALLER)
     const rows = [await b.rows(dropped), await b.rows(kept)]
     expect([b.choices.pinned(dropped), b.choices.pinned(kept)?.on]).toEqual([null, { kind: "ladder", ladder: LadderName.spelled("solo") }])
-    expect(rows).toEqual([[{ kind: "note", words: `Tend dropped ${nameIn(b, dropped)}'s pin on the Accounts map far: the role fixer may not take it.`, detail: null }], []])
+    expect(rows).toEqual([[{ kind: "note", words: `Tend dropped ${nameIn(b, dropped)}'s pin on the fallback pool far: the role fixer may not take it.`, detail: null }], []])
     await b.stop()
   })
 

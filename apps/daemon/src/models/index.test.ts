@@ -526,27 +526,27 @@ describe("pins", () => {
     expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, { on: picked(PI, null), by: PERSON }))).toEqual(own(PI, null))
   })
 
-  test("a banned model is refused to a Tendy that picks it or pins on it, in words that say who may; the person picks it still, and a Tendy picks any other", async () => {
+  test("a banned model is refused to everyone (both Tendies and humans), while any other model is allowed", async () => {
     const { models } = await bench({ ...pinned(), banned: [ModelId.spelled("sonnet")] })
     const builder = tendy("builder-1")
     const byTendy: Hand = { kind: "tendy", tendy: builder }
     const banned = picked(PI, "sonnet")
-    const refusal: Refusal = { kind: { kind: "denied" }, why: "Picking sonnet was refused: it is listed under Banned models, so only the person picks it. Pick another model." }
+    const refusal: Refusal = { kind: { kind: "denied" }, why: "Picking sonnet was refused: it is listed under Banned models. Pick another model." }
     const routeOn = (on: PinnedOn) => (on.kind === "route" ? on.route : null)!
     const refusedTo = (on: PinnedOn, by: Hand) => models().pickRefusal(GARDEN, BUILDER, routeOn(on), by)
-    expect([refusedTo(banned, byTendy), refusedTo(banned, PERSON), refusedTo(banned, { kind: "tend" }), refusedTo(picked(PI, "haiku"), byTendy), refusedTo(picked(PI, null), byTendy)]).toEqual([refusal, null, null, null, null])
+    expect([refusedTo(banned, byTendy), refusedTo(banned, PERSON), refusedTo(banned, { kind: "tend" }), refusedTo(picked(PI, "haiku"), byTendy), refusedTo(picked(PI, null), byTendy)]).toEqual([refusal, refusal, refusal, null, null])
     expect(models().resolveSpawn(GARDEN, BUILDER, { on: banned, by: byTendy })).toEqual({ kind: "refused", refusal })
     expect(await models().pin(builder, BUILDER, banned, byTendy)).toEqual({ kind: "refused", refusal })
+    expect(await models().pin(builder, BUILDER, banned, PERSON)).toEqual({ kind: "refused", refusal })
     expect(models().pinned(builder)).toBeNull()
-    expect((await models().pin(builder, BUILDER, banned, PERSON)).kind).toBe("done")
   })
 
-  test("a Tendy that names no model is refused when the default on the program's last list is the banned one, in words that name it, also when its latest ask failed; with another default it is let through", async () => {
+  test("naming no model is refused when the default on the program's last list is banned; with another default it is let through", async () => {
     const listed = (preferred: string) => [{ program: PI, models: ["sonnet", "haiku"].map((id) => ({ id: ModelId.spelled(id), name: id, efforts: [], defaultEffort: null, preferred: id === preferred, ...UNSAID })) }]
     const byTendy: Hand = { kind: "tendy", tendy: tendy("builder-1") }
     const unnamed = { program: PI, credential: { kind: "own" }, model: null, effort: null } as const
     const refusedOn = async (preferred: string) => (await bench({ ...pinned(), banned: [ModelId.spelled("sonnet")], offered: listed(preferred) })).models().pickRefusal(GARDEN, BUILDER, unnamed, byTendy)
-    expect([await refusedOn("sonnet"), await refusedOn("haiku")]).toEqual([{ kind: { kind: "denied" }, why: "Picking the program's default was refused: its default is sonnet, which is listed under Banned models, so only the person picks it. Name another model." }, null])
+    expect([await refusedOn("sonnet"), await refusedOn("haiku")]).toEqual([{ kind: { kind: "denied" }, why: "Picking the program's default was refused: its default is sonnet, which is listed under Banned models. Name another model." }, null])
   })
 
   test("a picked route whose own sign-in is spent holds there, as a ladder's last rung does, and is freed at the reset", async () => {
@@ -660,9 +660,33 @@ describe("pins", () => {
     const refused = await models().unpin(builder, BUILDER, PERSON)
     expect(refused.kind === "refused" && [refused.refusal.kind, refused.refusal.why]).toEqual([
       { kind: "invalid" },
-      "builder-1 stays pinned: no Accounts map in this garden serves the role builder, so unpinned it would have no route. Apply an Accounts map to the role under Fallbacks first, or pin it on another route.",
+      "builder-1 stays pinned: no fallback pool in this garden serves the role builder, so unpinned it would have no route. Apply a fallback pool to the role under Fallbacks first, or pin it on another route.",
     ])
     expect(models().pinned(builder)?.on).toEqual(picked(PI, null))
+  })
+
+  test("pinning on a model routes across the pool's accounts in priority order and falls back when spent", async () => {
+    const { models } = await bench(pinned())
+    const builder = tendy("builder-1")
+    const onSonnet: PinnedOn = { kind: "model", pool: null, model: ModelId.spelled("sonnet"), effort: null }
+    expect((await models().pin(builder, BUILDER, onSonnet, PERSON)).kind).toBe("done")
+    expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, { on: onSonnet, by: PERSON }))).toEqual({
+      ...first,
+      model: ModelId.spelled("sonnet"),
+      effort: null,
+    })
+    await models().mark({ program: first.program, credential: first.credential }, spentAt("2026-01-05T11:00:00.000Z"))
+    expect(
+      models().decide(
+        builder,
+        BUILDER,
+        { route: { ...first, model: ModelId.spelled("sonnet"), effort: null }, startedHere: true },
+        { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") },
+      ),
+    ).toMatchObject({
+      kind: "move",
+      to: { ...second, model: ModelId.spelled("sonnet"), effort: null },
+    })
   })
 
   test("a pin or an unpin moves a Tendy at once: it goes to the best free rung of what it is now pinned on, holds when all are spent, and stays when it is there already", async () => {
