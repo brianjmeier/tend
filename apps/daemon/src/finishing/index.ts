@@ -27,6 +27,7 @@ export type Finished = {
   again(tendy: TendyId, about: Assigning): boolean
   settled(tendy: TendyId, obligation: Obligated): void
   unrevived(tendy: TendyId): void
+  forget(tendy: TendyId): void
   follow(signal: AbortSignal): Promise<void>
 }
 
@@ -252,6 +253,10 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     settled: (tendy, obligation) => {
       const was = partOf(tendy)
       if (was !== "none" && was.obligations.some((one) => sameObligation(one, obligation))) settle(tendy, was, withObligations(was, was.obligations.filter((one) => !sameObligation(one, obligation))), [])
+    },
+    forget: (tendy) => {
+      latest.delete(tendy)
+      open.delete(tendy)
     },
     follow: async (signal) => {
       resume()

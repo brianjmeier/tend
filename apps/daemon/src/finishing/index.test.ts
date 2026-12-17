@@ -170,6 +170,11 @@ const bench = (shape: Shape) => {
     gone: (tendy: Tendy): void => {
       entries.delete(tendy)
     },
+    forget: (tendy: Tendy): void => {
+      entries.delete(tendy)
+      parts.delete(tendy)
+      owned.forget(tendy)
+    },
     stop,
     restart: async (): Promise<void> => {
       await stop()
@@ -847,6 +852,15 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
     const answers = [await b.oblige(LONE, "lid", "h1 ci", LID), await b.oblige(LONE, "lid", "h1 ci", LID), await b.oblige(LONE, "lid", "h2 ci", LID)]
     await b.stop()
     expect([answers, obligationsOf(b.parts.get(LONE)), finishedOf(b.parts.get(LONE) ?? "none")]).toEqual([["assigned", "held", "assigned"], [{ key: "lid", generation: "h2 ci", n: 2, state: "open", idle: false }], { owing: "nothing", generation: 0, stall: null }])
+  })
+
+  test("a Tendy forgotten after its part was dropped keeps nothing in memory: the same work assigned again opens a fresh first round", async () => {
+    const b = lone()
+    await b.oblige(LONE, "lid", "h1", LID)
+    b.forget(LONE)
+    const again = await b.oblige(LONE, "lid", "h1", LID)
+    await b.stop()
+    expect([again, obligationsOf(b.parts.get(LONE))]).toEqual(["assigned", [{ key: "lid", generation: "h1", n: 1, state: "open", idle: false }]])
   })
 
   test("a turn end alone reminds nothing; the toolkit seeing the same work still owed after it reminds once, and seeing it again after the next end stalls it, naming the key", async () => {
