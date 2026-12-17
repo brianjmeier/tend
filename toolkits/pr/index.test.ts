@@ -468,11 +468,13 @@ describe("pr.owes", () => {
     expect(owed.debts).toEqual([{ owes: "rebase", to: "main", id: `conflict:${head(0, 1)}`, why: "it conflicts with main" }])
   })
 
-  test("a clean, approved pull request owes nothing, and its open thread is a follow-up", async () => {
+  test("a clean, approved pull request owes nothing, and its open thread is a follow-up when Tend wrote it and its author's when someone else did", async () => {
     const g = planted("t0ken")
+    answer(g.world.http, detailOf({ ...pull(1, 1), author: { __typename: "User", login: TEND } }, { login: TEND }))
     answer(g.world.http, detail(1, 1))
-    const owed = decoded(owingNothing, doneOf(await call(g, "pr.owes", ONE)).owed)
-    expect([owed.kind, owed.followUps.map((debt) => debt.id)]).toEqual(["nothing", ["thread:T1"]])
+    const own = decoded(owingNothing, doneOf(await call(g, "pr.owes", ONE)).owed)
+    const theirs = decoded(owingNothing, doneOf(await call(g, "pr.owes", ONE)).owed)
+    expect([own.kind, own.followUps.map((debt) => debt.id), theirs.kind, theirs.followUps, theirs.why]).toEqual(["nothing", ["thread:T1"], "nothing", [], "it is approved and someone else wrote it, so the 1 things people left on it are for its author"])
   })
 
   test("with pr.readFirst off, as it is until the person turns it on, it answers number, head, owed, no reading, nothing standing aside, no end while it is open and what it waits on, and a thread no one has read is owed", async () => {

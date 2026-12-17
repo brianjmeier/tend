@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import { decodeWith, refusal, type Json } from "tend"
 
-import { handFacts, HEAD, person, reviewed, threadOf } from "../github/fixtures"
+import { handFacts as factsOf, HEAD, person, reviewed, TEND, threadOf } from "../github/fixtures"
 import type { PrFacts } from "../github/facts"
 import { gates } from "./gates"
 import { owes, unread } from "./owes"
 import { DEFAULT_RULINGS, rulingsOf, SETTINGS, type Rulings } from "./rulings"
+
+const handFacts = (changes: Partial<PrFacts>): PrFacts => factsOf({ author: person(TEND), ...changes })
 
 const SCENES: readonly (readonly [string, PrFacts])[] = [
   [

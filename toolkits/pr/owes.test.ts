@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { bot, handFacts, HEAD, OLD_HEAD, person, reviewed, TEND, threadOf } from "../github/fixtures"
+import { bot, handFacts as factsOf, HEAD, OLD_HEAD, person, reviewed, TEND, threadOf } from "../github/fixtures"
 import type { Comment, PrFacts, Thread } from "../github/facts"
 import { findings, lapsedOf, owes, readAsNothing, readKey, READ_WITHIN_MS, unread, type Lapsed, type Owed } from "./owes"
 import type { FindingVerdict, Judged } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
+
+const handFacts = (changes: Partial<PrFacts>): PrFacts => factsOf({ author: person(TEND), ...changes })
 
 const ids = (owed: Owed): readonly string[] => (owed.kind === "owed" ? owed.debts.map((debt) => debt.id) : [])
 
@@ -105,7 +107,7 @@ describe("what a pull request owes", () => {
 
   test("an approval by its author, by a bot or by Tend's own login moves nothing to follow-ups", () => {
     const approvals = [person("Robin"), bot("merge-bot"), person(TEND), person(`${TEND.toUpperCase()}[bot]`)]
-    expect(approvals.map((by) => ids(owes(handFacts({ ...feedback, reviews: [reviewed("R1", by, "APPROVED", HEAD), ...(feedback.reviews ?? [])] }), DEFAULT_RULINGS, [], [])).length)).toEqual([3, 3, 3, 3])
+    expect(approvals.map((by) => ids(owes(factsOf({ ...feedback, reviews: [reviewed("R1", by, "APPROVED", HEAD), ...(feedback.reviews ?? [])] }), DEFAULT_RULINGS, [], [])).length)).toEqual([3, 3, 3, 3])
   })
 
   test("a draft GitHub reports CONFLICTING owes only its conflict", () => {
@@ -150,7 +152,7 @@ describe("what a pull request owes", () => {
       { id: "C3", by: person(TEND), association: "MEMBER", body: "progress", at: SINCE_HEAD },
       { id: "C4", by: person("kim"), association: "MEMBER", body: "when?", at: null },
     ]
-    expect(ids(owes(handFacts({ ...unapproved, comments }), DEFAULT_RULINGS, [], []))).toEqual([])
+    expect(ids(owes(factsOf({ ...unapproved, comments }), DEFAULT_RULINGS, [], []))).toEqual([])
   })
 
   test("a commented review answered by a later verdict at the head owes nothing", () => {
@@ -164,7 +166,7 @@ describe("what a pull request owes", () => {
       threadOf("T2", person("robin"), {}),
       threadOf("T3", person(TEND), {}),
     ]
-    expect(ids(owes(handFacts({ ...unapproved, threads }), DEFAULT_RULINGS, [], []))).toEqual([])
+    expect(ids(owes(factsOf({ ...unapproved, threads }), DEFAULT_RULINGS, [], []))).toEqual([])
   })
 
   test("a bot's thread owes only when it was opened in a change request or carries a P1 or P2 badge", () => {
@@ -186,7 +188,7 @@ describe("what a pull request owes", () => {
       threadOf("T2", person("kim"), { lastBy: person(TEND) }),
       threadOf("T3", person("kim"), { lastBy: person("lee") }),
     ]
-    expect(ids(owes(handFacts({ ...unapproved, threads }), DEFAULT_RULINGS, [], []))).toEqual(["thread:T3"])
+    expect(ids(owes(factsOf({ ...unapproved, threads }), DEFAULT_RULINGS, [], []))).toEqual(["thread:T3"])
   })
 })
 
