@@ -69,6 +69,9 @@ import { recents } from "./models/recents"
 import { findWords, openWord, pressWord, type Words } from "../../../packages/tend/src/live-words"
 import { listedOf, loadedCatalogue, mcpName, toolkitsInUse, type Listed, type Registry } from "./registry/index"
 import { runs, workFolder, type Helper } from "./runs/index"
+import { guidanceHeld, launchedWith, releasedRead, type Heard } from "./launched-with/index"
+import released from "./launched-with/released.json"
+import { wordsHeld } from "../../../toolkits/garden/words"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { outageGroups } from "./gate/outage"
 import { rosterLookup } from "./runtime/ports"
@@ -508,6 +511,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     helper,
     opened: (tendy, _run, running, can, limits, on) => {
       talks.open(tendy, running, can, limits, on)
+      heardAgain(tendy, ran.live(tendy)?.plan.resume?.kind === "continue" ? { kind: "continued" } : { kind: "fresh" })
     },
     fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder),
     carry: (tendy) => void talks.of(tendy)?.carry().catch((error: unknown) => report(`carrying ${tendy} on after a new conversation`, error)),
@@ -656,6 +660,19 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const tell = async (tendy: TendyId, words: string, key: string | null): Promise<void> => {
     const told = await letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING)
     if (told.kind === "refused") throw new Error(told.refusal.why)
+  }
+  const readAtLaunch = launchedWith({ files: world.files, under: `${under}/launched-with`, released: releasedRead(released), tell: async (tendy, words) => {
+    const told = await letters.fyi(TEND_HAND, tendy, words, null)
+    if (told.kind === "refused") throw new Error(told.refusal.why)
+  } })
+  const heardAgain = (tendy: TendyId, how: Heard): void => {
+    const entry = getTendy(roster.roster(), tendy)
+    if (entry === null) return
+    ownTask(runtime.scope("runs"), `telling ${entry.name} what changed in what it read when it started`, report, async () => {
+      const holding = held.holds(entry)
+      const reads = guidanceHeld(holding, programToolsFor(registry(), roster.roster(), tendy), wordsHeld(holding.tools.map((one) => one.call)))
+      await readAtLaunch.heard(tendy, entry.role, reads, how)
+    })
   }
   const tendyNamed = (tendy: TendyId): string => getTendy(showing.roster(), tendy)?.name ?? farListings.ended(tendy)?.name ?? roster.archived().find((one) => one.id === tendy)?.name ?? "a Tendy no longer listed"
   const gardensHere = (): readonly Garden[] =>
@@ -890,6 +907,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   loaded.code.watch(() => looking.reload(), loading.signal)
   loaded.code.watch(() => machines.codeReloaded(), loading.signal)
   loaded.code.watch(() => void roster.reloaded().catch((error: unknown) => report("holding each live run to its role's answer after the code was loaded again", error)), loading.signal)
+  loaded.code.watch(() => ran.all().filter((run) => run.ended === null).forEach((run) => heardAgain(run.tendy, { kind: "continued" })), loading.signal)
   loaded.code.watchLoads((load) => {
     personal.loaded(load)
     changes.touch()

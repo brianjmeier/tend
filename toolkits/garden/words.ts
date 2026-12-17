@@ -123,3 +123,5 @@ export const WORDS: readonly Word[] = [
     says: "The one folder, named in this machine's settings, from which Tend loads the person's own roles and toolkits beside the ones it ships. What is the person's own is saved there, never into Tend's. A role that holds `saving.where` learns from it where the folder is on this machine and how to check what it saves. A Tendy heading a garden on this machine, such as Home's, proposes the folder with `settings.change`, and the person chooses Save to apply it.",
   },
 ]
+
+export const wordsHeld = (calls: readonly string[]): readonly Word[] => (calls.includes("garden.about") ? WORDS : [])
