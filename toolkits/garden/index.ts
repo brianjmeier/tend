@@ -1,4 +1,4 @@
-import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, startableLines, tendiesNamed, tendyAbove, workWords, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, startableLines, tendiesNamed, tendyAbove, workWords, type Answer, type Json, type WorkState, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { source } from "./source"
 import { TOPICS } from "./topics"
@@ -145,6 +145,10 @@ const topics = async (tend: Tend): Promise<Json> => ({
   })),
 })
 
+const WAITS_EXAMPLE: WorkState = { kind: "waits", forStep: "Fern" }
+
+const STALL_EXAMPLE: WorkState = { kind: "missed", owes: "review.post", owedTo: "Fern", failure: "it went idle again with no result after its reminder", at: "2026-12-17T09:00:00.000Z" }
+
 export default defineToolkit({
   id: "garden",
   name: "Garden",
@@ -192,7 +196,7 @@ export default defineToolkit({
       call: async (tend, input) => tend.resultOf(input.of),
     },
     peers: {
-      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state, status and result. status is its state in words, such as waits for Fern or Stalled with what it owes; result is the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.",
+      says: `You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state, status and result. status is its state in words, such as "${workWords(WAITS_EXAMPLE)}" or "${workWords(STALL_EXAMPLE)}". A Tendy at rest reads idle, or missed when it stalled owing work: owes is what it owes, owedTo the Tendy told of it or null, failure why it stalled and at when. result is the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.`,
       input: {},
       onlyReads: true,
       call: async (tend) =>

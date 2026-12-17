@@ -914,7 +914,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const kept = finishingIn(writer.doc(), tendy)
     const stall = finishedOf(kept).stall
     if (kept === "none" || stall === null) return null
-    const owedTo = stall.of === null && kept.starter !== null ? (find(kept.starter)?.name ?? null) : null
+    const starter = stall.of === null && kept.starter !== null ? find(kept.starter) : null
+    const owedTo = starter?.kind === "live" ? starter.name : null
     return { kind: "missed", owes: owedWords(stall), owedTo, failure: stall.failure, at: stall.at }
   }
 
