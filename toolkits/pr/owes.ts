@@ -1,6 +1,6 @@
 import { shownKey } from "tend"
 
-import { sameLogin, tends, type PrFacts, type Review, type Thread } from "../github/facts"
+import { sameLogin, tends, type Association, type PrFacts, type Review, type Thread } from "../github/facts"
 import { approvedByPerson, byAuthor, byPerson, latestOpinions, mention } from "./hands"
 import type { FindingVerdict, Judged, Wait } from "./record"
 import type { Rulings } from "./rulings"
@@ -70,26 +70,26 @@ const always = (facts: PrFacts): readonly Debt[] => [
     .map((review) => ({ owes: "fix" as const, to: mention(review.by), id: `change:${review.id}`, why: `${mention(review.by)} requested changes at the head` })),
 ]
 
-type Left = { readonly debt: Debt; readonly atHead: string | null; readonly hasSay: boolean; readonly bot: boolean }
+type Left = { readonly debt: Debt; readonly atHead: Debt | null; readonly hasSay: boolean; readonly bot: boolean }
 
-const reviewLeft = (review: Review, debt: Debt, atHead: string | null): Left => ({ debt, atHead, hasSay: review.association !== "OTHER", bot: review.by !== null && review.by.bot })
+const leftOf = (debt: Debt, atHead: string | null, association: Association, bot: boolean): Left => ({ debt, atHead: atHead === null ? null : { ...debt, why: `${debt.why}${atHead}` }, hasSay: association !== "OTHER", bot })
 
 const left = (facts: PrFacts): readonly Left[] => [
   ...facts.reviews
     .filter((review) => isApprovalWithWords(facts, review))
-    .map((review) => reviewLeft(review, { owes: "fix", to: mention(review.by), id: `approval:${review.id}`, why: `${mention(review.by)} wrote more in their approval` }, null)),
+    .map((review) => leftOf({ owes: "fix", to: mention(review.by), id: `approval:${review.id}`, why: `${mention(review.by)} wrote more in their approval` }, null, review.association, review.by !== null && review.by.bot)),
   ...facts.reviews
     .filter((review) => isCommentBy(facts, review))
-    .map((review) => reviewLeft(review, { owes: "fix", to: mention(review.by), id: `comment-review:${review.id}`, why: `${mention(review.by)} left review comments` }, review.head === facts.head && !hasLaterVerdictAtHead(facts, review) ? " at the head" : null)),
+    .map((review) => leftOf({ owes: "fix", to: mention(review.by), id: `comment-review:${review.id}`, why: `${mention(review.by)} left review comments` }, review.head === facts.head && !hasLaterVerdictAtHead(facts, review) ? " at the head" : null, review.association, review.by !== null && review.by.bot)),
   ...facts.comments
     .filter((comment) => byPerson(facts, comment.by) && !onlyMarkers(comment.body))
-    .map((comment) => ({ debt: { owes: "answer" as const, to: mention(comment.by), id: `comment:${comment.id}`, why: `${mention(comment.by)} commented` }, atHead: madeSinceHead(facts, comment.at) ? " since the head was pushed" : null, hasSay: comment.association !== "OTHER", bot: comment.by.bot })),
+    .map((comment) => leftOf({ owes: "answer", to: mention(comment.by), id: `comment:${comment.id}`, why: `${mention(comment.by)} commented` }, madeSinceHead(facts, comment.at) ? " since the head was pushed" : null, comment.association, comment.by.bot)),
   ...facts.threads
     .filter((thread) => awaitsAnswer(facts, thread))
-    .map((thread) => ({ debt: { owes: "answer" as const, to: mention(thread.openedBy), id: `thread:${thread.id}`, why: `${mention(thread.openedBy)}'s thread is unresolved` }, atHead: "", hasSay: thread.association !== "OTHER", bot: thread.openedBy.bot })),
+    .map((thread) => leftOf({ owes: "answer", to: mention(thread.openedBy), id: `thread:${thread.id}`, why: `${mention(thread.openedBy)}'s thread is unresolved` }, "", thread.association, thread.openedBy.bot)),
 ]
 
-const feedback = (facts: PrFacts): readonly Debt[] => left(facts).flatMap((one) => (one.atHead === null ? [] : [{ ...one.debt, why: `${one.debt.why}${one.atHead}` }]))
+const feedback = (facts: PrFacts): readonly Debt[] => left(facts).flatMap((one) => (one.atHead === null ? [] : [one.atHead]))
 
 const leftAtAnyHead = (facts: PrFacts): readonly Debt[] => left(facts).flatMap((one) => ((one.bot ? one.atHead !== null : one.hasSay) ? [one.debt] : []))
 

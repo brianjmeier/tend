@@ -149,8 +149,10 @@ export const AT_ANY_HEAD: ReviewPlaces = { "comment-review": "a review", approva
 const isReviewKind = (kind: string): kind is ReviewKind => kind === "comment-review" || kind === "approval"
 
 const placeOf = (facts: PrFacts, places: ReviewPlaces, kind: string, id: string): Place | null => {
-  const review = isReviewKind(kind) ? (facts.reviews.find((one) => one.id === id) ?? null) : null
-  if (isReviewKind(kind) && review !== null) return { where: places[kind], words: review.body, cut: false, to: mention(review.by) }
+  if (isReviewKind(kind)) {
+    const review = facts.reviews.find((one) => one.id === id)
+    if (review !== undefined) return { where: places[kind], words: review.body, cut: false, to: mention(review.by) }
+  }
   const comment = kind === "comment" ? (facts.comments.find((one) => one.id === id) ?? null) : null
   if (comment !== null) return { where: "the pull request's conversation", words: comment.body, cut: false, to: mention(comment.by) }
   const thread = kind === "thread" ? (facts.threads.find((one) => one.id === id) ?? null) : null

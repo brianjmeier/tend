@@ -70,11 +70,7 @@ export const keyedByToken = (tend: Tend, what: string): string | null => {
   return token === null ? null : new Bun.CryptoHasher("sha256", token).update(what).digest("hex")
 }
 
-export const statusKey = (tend: Tend, identifier: string): string | null => {
-  const token = tokenOf(tend)
-  if (token === null) return null
-  return new Bun.CryptoHasher("sha256", token).update(JSON.stringify([tend.machine, tend.caller.garden, identifier])).digest("hex")
-}
+export const statusKey = (tend: Tend, identifier: string): string | null => keyedByToken(tend, JSON.stringify([tend.machine, tend.caller.garden, identifier]))
 
 const reasonOf = (errors: readonly GraphqlError[], status: number): string =>
   errors.length === 0 ? `Linear answered HTTP ${status}` : errors.map((error) => error.message).join("; ")
