@@ -752,7 +752,7 @@ describe("the roster", () => {
     expect([owing, ...left]).toEqual([{ kind: "waits", forStep: childName }, { kind: "idle" }, "working"])
   })
 
-  test("a Tendy whose turn ended reads waits, not idle, while its program's background work runs or a Tendy it started is still at work, and idle once neither is; it runs only while its own background work does", async () => {
+  test("a Tendy whose turn ended reads waits, not idle, while its program's background work runs or a Tendy it started still owes its result, at work or at rest, and idle once neither is; it runs only while its own background work does", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     b.fake.processes.script("/bun", { kind: "runs" })
     const lead = await unbriefedUnder(b, b.roster.root()!)
@@ -774,9 +774,12 @@ describe("the roster", () => {
     const runsWhileChildWorks = b.roster.executing(lead)
     b.fake.processes.scriptArgs("/bun", [], ENDS)
     await rested(b, child)
+    const atRest = b.roster.state(lead)
+    const part = b.roster.finishing(child)
+    if (part !== "none") await b.roster.keepFinishing(child, { ...part, round: { ...part.round, state: "closed" } })
     const after = b.roster.state(lead)
     await b.stop()
-    expect([...background, startedOne, after]).toEqual([{ kind: "waits", forStep: BACKGROUND_WORK }, { kind: "waits", forStep: BACKGROUND_WORK }, { kind: "waits", forStep: childName }, { kind: "idle" }])
+    expect([...background, startedOne, atRest, after]).toEqual([{ kind: "waits", forStep: BACKGROUND_WORK }, { kind: "waits", forStep: BACKGROUND_WORK }, { kind: "waits", forStep: childName }, { kind: "waits", forStep: childName }, { kind: "idle" }])
     expect([runsInBackground, runsWhileChildWorks, b.roster.executing(lead)]).toEqual([true, false, false])
   })
 
@@ -5051,6 +5054,23 @@ describe("a turn cut off by a restart", () => {
     const seen = [edgeOf(again, tendy), again.roster.state(tendy), again.roster.lines().find((one) => one.id === tendy)!.state, again.roster.state(resting), again.roster.cut().map((one) => [one.tendy, one.name])]
     await again.stop()
     expect(seen).toEqual(["opened", { kind: "stoppedByDaemon", revival: { kind: "untried" } }, { kind: "stoppedByDaemon", revival: { kind: "untried" } }, { kind: "idle" }, [[tendy, name]]])
+  })
+
+  test("a starter whose started Tendy owes its result reads waits on it while it works, and idle once a restart leaves that Tendy stopped, as the judge reads it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake, OPEN)
+    const lead = await unbriefedUnder(first, first.roster.root()!)
+    const child = startedTendy(await first.roster.start({ name: null, role: BUILDER, parent: lead, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "starter" }, { kind: "tendy", tendy: lead }, null))
+    first.program.play(HELPER_HELD)
+    await first.roster.say({ tendy: child, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [], pointed: [] }, [])
+    await working(first.roster, child)
+    await until(() => edgeOf(first, child) === "opened")
+    const atWork = first.roster.state(lead)
+    await first.stop()
+    const again = await bench(fake)
+    const seen = [atWork, again.roster.state(child).kind, again.roster.state(lead)]
+    await again.stop()
+    expect(seen).toEqual([{ kind: "waits", forStep: nameIn(first, child) }, "stoppedByDaemon", { kind: "idle" }])
   })
 
   test("a record an older build left mid-turn, over a conversation with no edges, is cut once and its conversation then reads opened", async () => {

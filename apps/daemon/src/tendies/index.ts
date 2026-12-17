@@ -131,7 +131,7 @@ import { gardenPart, HOME_PART } from "../settings/index"
 import type { FirstHome } from "../settings/first-home"
 import { inFlight, serially, singleFlight } from "../scope/serial"
 import { readsIn, readsKey, readsPart } from "./reads"
-import { finishingIn, finishingKey, finishingPart, firstRound, owesFor, owingOf, roundAhead, type Finishing } from "./finishing"
+import { excuses, finishingIn, finishingKey, finishingPart, firstRound, owingOf, roundAhead, type Finishing } from "./finishing"
 
 import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
 
@@ -875,11 +875,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return turnOwed(tendy) ? OWED : now
   }
 
-  const unfinished = (tendy: TendyId): boolean => {
-    const now = state(tendy).kind
-    return now !== "idle" && now !== "stoppedByDaemon"
-  }
-
   let starters: { readonly doc: Doc; readonly of: ReadonlyMap<TendyId, readonly TendyId[]> } | null = null
 
   const startedBy = (tendy: TendyId): readonly TendyId[] => {
@@ -900,7 +895,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const kept = finishingIn(doc, tendy)
     const started = startedBy(tendy).flatMap((id) => {
       const one = find(id)
-      return one !== null && one.kind === "live" && owesFor(finishingIn(doc, id), tendy, kept) && unfinished(id) ? [one.name] : []
+      return one !== null && one.kind === "live" && excuses(finishingIn(doc, id), state(id), tendy, kept) ? [one.name] : []
     })
     return started.length === 0 ? null : { kind: "waits", forStep: andJoined(started) }
   }

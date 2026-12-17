@@ -4,7 +4,7 @@ import { resultCallsWords } from "../../../../packages/tend/src/holding"
 import type { CallName } from "../../../../packages/tend/src/ids"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Report } from "../scope/task"
-import { isOver, owesFor, roundAhead, type Finishing } from "../tendies/finishing"
+import { excuses, isOver, roundAhead, type Finishing } from "../tendies/finishing"
 
 export type FinishingOptions = {
   readonly turns: Pick<TurnEvents, "subscribe">
@@ -35,7 +35,9 @@ export const idleReminder = (calls: readonly CallName[], starter: string | null)
 
 type Ended = Extract<TurnEvent, { readonly kind: "ended" }>
 
-type Occasion = { readonly kind: "ended"; readonly ended: Ended } | { readonly kind: "settled" } | { readonly kind: "result" }
+type Occasion = { readonly kind: "ended"; readonly ended: Ended } | { readonly kind: "settled" } | { readonly kind: "result" } | { readonly kind: "reconciled" }
+
+const RECONCILED: Occasion = { kind: "reconciled" }
 
 type Mail = { readonly to: TendyId; readonly words: string; readonly key: string; readonly refused: "retries" | "counts" }
 
@@ -55,7 +57,7 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, re
 
   const partOf = (tendy: TendyId): Finishing | "none" => latest.get(tendy) ?? kept(tendy)
 
-  const waitsOnChildren = (tendy: TendyId, part: Finishing, entries: readonly RosterEntry[]): boolean => entries.some((child) => owesFor(partOf(child.id), tendy, part))
+  const waitsOnChildren = (tendy: TendyId, part: Finishing, entries: readonly RosterEntry[]): boolean => entries.some((child) => excuses(partOf(child.id), child.state, tendy, part))
 
   const resultPath = (entry: RosterEntry, part: Finishing, starter: RosterEntry | null): Judged | null => {
     const result = entry.result
@@ -96,12 +98,17 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, re
   const idleJudged = (occasion: Occasion, entry: RosterEntry, part: Finishing, starter: RosterEntry | null, entries: readonly RosterEntry[]): Judged | null => {
     if (occasion.kind === "result") return null
     if (occasion.kind === "ended" && occasion.ended.begun.kind === "person") return null
+    if (occasion.kind === "reconciled" && part.round.state !== "open") return null
     return waiting(entry.id, part, occasion, entries) ? null : idlePath(entry, part, starter)
   }
 
   const judgeEntry = (entry: RosterEntry, occasion: Occasion, was: Finishing, starter: RosterEntry | null, entries: readonly RosterEntry[]): void => {
     const tendy = entry.id
-    if (occasion.kind === "ended" && occasion.ended.how === "stopped") return settle(tendy, was, closed(was), [])
+    if (occasion.kind === "ended" && occasion.ended.how === "stopped") {
+      settle(tendy, was, closed(was), [])
+      if (starter !== null && !isOver(was.round)) judge(starter.id, RECONCILED)
+      return
+    }
     const result = resultPath(entry, was, starter)
     const told = result?.next ?? was
     const idle = idleJudged(occasion, entry, told, starter, entries)
@@ -121,9 +128,11 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, re
     const listed = new Map<TendyId, RosterEntry>()
     for (const entry of entries) if (!listed.has(entry.id)) listed.set(entry.id, entry)
     listed.forEach((entry) => {
-      if (entry.result === null) return
       const was = partOf(entry.id)
-      if (was !== "none") judgeEntry(entry, { kind: "result" }, was, was.starter === null ? null : listed.get(was.starter) ?? null, entries)
+      if (was === "none") return
+      const starter = was.starter === null ? null : listed.get(was.starter) ?? null
+      if (entry.result !== null) judgeEntry(entry, { kind: "result" }, was, starter, entries)
+      if (starter !== null && entry.state.kind === "stoppedByDaemon" && !isOver(was.round)) judge(starter.id, RECONCILED)
     })
   }
 

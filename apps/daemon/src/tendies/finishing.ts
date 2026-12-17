@@ -1,4 +1,4 @@
-import { decodedOr, filledSince, nullable, ResultId, struct, TendyId as TendyIdCodec, union, whole, words, type Json, type ResultId as Result, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodedOr, filledSince, nullable, ResultId, struct, TendyId as TendyIdCodec, union, whole, words, type Json, type ResultId as Result, type TendyId, type WorkState } from "../../../../packages/protocol/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey } from "../state/index"
@@ -43,5 +43,7 @@ export const roundAhead = (finishing: Finishing | "none"): number | null => (fin
 
 export const owesFor = (child: Finishing | "none", starter: TendyId, kept: Finishing | "none"): boolean =>
   child !== "none" && child.starter === starter && !isOver(child.round) && (child.starterRound === null || child.starterRound === roundAhead(kept))
+
+export const excuses = (child: Finishing | "none", state: WorkState, starter: TendyId, kept: Finishing | "none"): boolean => state.kind !== "stoppedByDaemon" && owesFor(child, starter, kept)
 
 export const owingOf = (finishing: Finishing | "none"): RosterEntry["owing"] => (finishing === "none" || finishing.round.state === "closed" ? "nothing" : finishing.round.state)
