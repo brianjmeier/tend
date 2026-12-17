@@ -403,29 +403,33 @@ const runners = (attempts: readonly string[], call: string) => {
   start_peer() { :; }
   attempts=(${attempts.map(one => `"${one}"`).join(" ")})
   bounded() {
+    if [[ "$4" == terminate ]]; then echo "terminate $5 $6" >>"$scratch/events"; return 1; fi
     [[ "$2" == xcodebuild ]] || return 0
     local bundle=\${!#} at
-    at=$(wc -l <"$scratch/runs" 2>/dev/null || echo 0)
-    echo run >>"$scratch/runs"
-    [[ ! -e "$bundle" ]] || { echo stale-result-bundle; return 9; }
+    at=$(grep -c '^run$' "$scratch/events" 2>/dev/null)
+    echo run >>"$scratch/events"
+    [[ ! -e "$bundle" && ! -e "$UI_WATCHDOG" ]] || echo stale >>"$scratch/events"
     mkdir -p "$bundle"
     case "\${attempts[at]}" in
       watchdog) touch "$UI_WATCHDOG"; return 143 ;;
       exit70) return 70 ;;
       exit65) return 65 ;;
       entered70) echo "TEND_PAIR_STAGE runner-started"; return 70 ;;
+      entrystall) echo "Test Case '-[PairingTests.EntryTests testSlowPairingAndTerminalOutcomes]' started."; touch "$UI_WATCHDOG"; return 143 ;;
+      entry70) echo "Test Case '-[PairingTests.EntryTests testOnlyTheExactDisplayedCodeMatches]' started."; return 70 ;;
       ready) echo "TEND_PAIR_STAGE runner-started"; echo "TEND_PAIR_STAGE runner-ready"; echo "TEND_PAIR_STAGE case-passed" ;;
     esac
   }
   ${call}
 `, dir)
-  return { ...result, runs: readFileSync(join(dir, "runs"), "utf8").split("\n").filter(Boolean).length }
+  const events = readFileSync(join(dir, "events"), "utf8").split("\n").filter(Boolean)
+  return { ...result, events, runs: events.filter(one => one === "run").length }
 }
 
 test("a UI runner that never entered its test because the simulator was slow starts once more clean and passes", () => {
   for (const startup of ["watchdog", "exit70"]) {
     const result = runners([startup, "ready"], "warm_ios")
-    expect([result.code, result.runs, result.log.includes("stale-result-bundle")]).toEqual([0, 2, false])
+    expect([result.code, result.events]).toEqual([0, ["run", "terminate fixture dev.tend.gate.PairingTests.xctrunner", "run"]])
     expect(result.log).toContain("iPhone preflight: retrying once with a clean UI runner")
   }
 })
@@ -438,7 +442,7 @@ test("a UI runner that fails to start twice fails the gate in words", () => {
 })
 
 test("a runner that entered its test, or failed in another way, is never started again", () => {
-  for (const failure of ["entered70", "exit65"]) {
+  for (const failure of ["entered70", "entrystall", "entry70", "exit65"]) {
     const result = runners([failure, "ready"], "warm_ios")
     expect([result.code, result.log.includes("retrying"), result.runs]).toEqual([1, false, 1])
   }
@@ -488,6 +492,13 @@ test("a second simulator that does not boot fails the gate and leaves neither be
   expect(result.log).not.toContain("test iPhone")
   expect(readFileSync(join(root, "booted"), "utf8")).toBe("boot\nboot\n")
   expect(readFileSync(join(root, "cleanup"), "utf8").trim().split("\n")).toEqual(["shutdown 00000001", "delete 00000001", "shutdown 00000002", "delete 00000002"])
+})
+
+test("the runner stopped before a retry is the one the UI test project builds", () => {
+  const project = readFileSync(resolve(import.meta.dir, "pairing/project.yml"), "utf8")
+  const prefix = project.match(/bundleIdPrefix: (\S+)/)![1]
+  expect(project).toContain("  PairingTests:\n    type: bundle.ui-testing")
+  expect(readFileSync(script, "utf8")).toContain(`runner_bundle=${prefix}.PairingTests.xctrunner`)
 })
 
 test("the initialized app must receive the system link and show its exact code before the only tap", () => {
