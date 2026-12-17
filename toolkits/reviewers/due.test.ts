@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { ok } from "../../../../toolkits/github/fixtures"
-import { commented } from "../../../../toolkits/garden/voice"
+import { ok } from "../github/fixtures"
+import { commented } from "../garden/voice"
 import type { Json } from "tend"
 
-import { notTheNewestWords } from "../../../../toolkits/review/index"
+import { notTheNewestWords } from "../review/index"
 import { CHECKED_MS, headMovedWords, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER } from "./index"
 import { GROUPS } from "./board"
 import { conflictLine, failingLine, AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"

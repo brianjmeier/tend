@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test"
 
 import type { Garden } from "tend/testing"
 
-import { RegionId } from "../../../../packages/protocol/src/index"
-import { ok, startOf, status, TEND } from "../../../../toolkits/github/fixtures"
+import { RegionId } from "../../packages/protocol/src/index"
+import { ok, startOf, status, TEND } from "../github/fixtures"
 import { GROUPS } from "./board"
 import { ADR_WHY, LOOK_MS, waitsWords } from "./index"
-import { leave, COMMENTS, deskRows, headOf, idOf, KIM, LINK, LOOKED, opened, planted, plantedOn, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
+import { leave, reviewsIn, COMMENTS, deskRows, headOf, idOf, KIM, LINK, LOOKED, opened, planted, plantedOn, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
 
 const HELD = RegionId.spelled("held")
 
@@ -41,7 +41,8 @@ describe("a post's claim and the hold it posts", () => {
     const planting = planted(true)
     const { g } = planting
     const other = g.wear("lead")
-    for (const toolkit of ["reviewers", "pr", "github"]) expect(g.carry(idOf(other), "lead", toolkit).kind).toBe("done")
+    reviewsIn(g, idOf(other), "lead")
+    for (const toolkit of ["pr", "github"]) expect(g.carry(idOf(other), "lead", toolkit).kind).toBe("done")
     planting.queue([opened(7, 1, KIM)])
     planting.detailed(opened(7, 1, KIM))
     planting.queue([opened(7, 1, KIM)])
@@ -52,7 +53,7 @@ describe("a post's claim and the hold it posts", () => {
     const words = ["Ann's words: the totals match.", "Bo's words: the rounding is right."]
     for (const [at, reviewer] of reviewers.entries()) {
       const as = g.tendOf(reviewer)
-      await as.call("reviewers.hold", { reasons: ["critical code"], weakSpots: [] })
+      await as.call("review-approval.hold", { reasons: ["critical code"], weakSpots: [] })
       shownAt(g, 1, "OPEN")
       shownAt(g, 1, "OPEN")
       g.world.http.respond("POST", COMMENTS, ok({ id: 90 + at, html_url: `${LINK}#issuecomment-${90 + at}` }))

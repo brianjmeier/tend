@@ -3,8 +3,9 @@ import { describe, expect, test } from "bun:test"
 import type { Answer, Json, Tend } from "tend"
 import type { Garden } from "tend/testing"
 
-import { RegionId } from "../../../../packages/protocol/src/index"
-import { ok } from "../../../../toolkits/github/fixtures"
+import { RegionId } from "../../packages/protocol/src/index"
+import { ok } from "../github/fixtures"
+import { GROUPS } from "./authors"
 import { ONLY_ITS_OWN_PRESS } from "./index"
 import { leave, COMMENTS, headOf, idOf, KIM, LINK, LOOKED, opened, plantedOn, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt } from "./fixtures"
 
@@ -16,7 +17,7 @@ const pressOf = (label: string, tool: string, input: Json) => ({ kind: "press", 
 
 const heldOn = async () => {
   const on = await reviewerOn()
-  await on.as.call("reviewers.hold", { reasons: ["critical code"], weakSpots: ["1. The refund path rounds first."] })
+  await on.as.call("review-approval.hold", { reasons: ["critical code"], weakSpots: ["1. The refund path rounds first."] })
   shownAt(on.g, 1, "OPEN")
   shownAt(on.g, 1, "OPEN")
   on.g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
@@ -33,7 +34,7 @@ const listedOn = async (g: Garden, lead: Tend): Promise<readonly string[]> => {
   await g.advance(LOOKED)
   const read = g.reading(idOf(lead), "reviewers.authors", {})
   const rows = read !== null && read.kind === "read" ? (read.value as unknown as { readonly items: readonly { readonly title: string; readonly group: string }[] }).items : []
-  return rows.filter((row) => row.group === "On your list").map((row) => row.title)
+  return rows.filter((row) => row.group === GROUPS.listed).map((row) => row.title)
 }
 
 describe("only a press this toolkit drew posts, starts a review or changes the list", () => {

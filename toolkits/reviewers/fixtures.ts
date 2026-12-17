@@ -3,18 +3,21 @@ import { expect } from "bun:test"
 import { defineRole, defineToolkit, doneAll, json, type Answer, type CommitId, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import { RegionId } from "../../../../packages/protocol/src/index"
-import github from "../../../../toolkits/github/index"
-import { answer, detailOf, listed, ok, pull, signedIn, startOf, TEND } from "../../../../toolkits/github/fixtures"
-import memory from "../../../../toolkits/memory/index"
-import pr from "../../../../toolkits/pr/index"
-import review from "../../../../toolkits/review/index"
-import draftChecker from "../../roles/draft-checker"
-import lookoutReviewer from "../../roles/lookout-reviewer"
+import { RegionId } from "../../packages/protocol/src/index"
+import github from "../github/index"
+import { answer, detailOf, listed, ok, pull, signedIn, startOf, TEND } from "../github/fixtures"
+import memory from "../memory/index"
+import pr from "../pr/index"
+import review from "../review/index"
+import reader from "../../roles/reader/index"
+import reviewer from "../../roles/reviewer/index"
+import draftChecks from "../draft-checks/index"
+import reviewApproval from "../review-approval/index"
 import type { Verdict } from "./findings"
 import reviewers, { AUTO_REVIEW, CHECKED_MS, CHECKER_ROLE, LOOK_MS, REVIEWER_ROLE, WATCH } from "./index"
 
 export const LOOKED = 60_000
+
 
 export const REST = "https://api.github.com/repos/o/r"
 
@@ -28,7 +31,28 @@ export const LINK = "https://github.com/o/r/pull/7"
 
 export const REPOSITORY = "https://github.com/o/r"
 
-export const ROLES = [lookoutReviewer, draftChecker]
+export const ROLES = [reviewer, reader]
+
+const ticking = defineToolkit({
+  id: "ticking",
+  name: "Ticking",
+  needs: "The half-minute beat reviewers' own checked listener gave these tests before it moved to review-approval.",
+  settings: [], secrets: [], tools: {},
+  listens: [{ id: "tick", every: CHECKED_MS, when: async (tend) => {
+    await tend.store.keys()
+    return null
+  }, then: async () => ({ kind: "settled" }) }],
+  words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [],
+  ended: async () => {},
+})
+
+export const REVIEWING = [reviewers, reviewApproval, draftChecks, ticking]
+
+export const reviewsIn = (g: Garden, garden: TendyId, role: string): void => {
+  expect([g.carry(garden, role, "reviewers").kind, g.carry(garden, role, "ticking").kind, ...reviewersIn(g, garden)]).toEqual(["done", "done", "done", "done", "done"])
+}
+
+export const reviewersIn = (g: Garden, garden: TendyId): readonly string[] => [g.carry(garden, REVIEWER_ROLE, "review-approval").kind, g.carry(garden, CHECKER_ROLE, "draft-checks").kind, g.startFrom(garden, REVIEWER_ROLE, "reviewers.review").kind]
 
 export const settingsFor = (override: (garden: string, id: string, inherited: Json) => { here: Json; now: Json }) => defineToolkit({
   id: "settings",
@@ -142,13 +166,13 @@ export const lookerOn = (g: Garden) => {
 export const plantedOn = (auto: boolean, board: string) => plantedWith(auto, board, localSettings)
 
 export const plantedWith = (auto: boolean, board: string, settings: typeof localSettings) => {
-  const g: Garden = garden({ toolkits: [reviewers, github, pr, review, memory, settings], roles: [leadOn(board), ...ROLES] })
+  const g: Garden = garden({ toolkits: [...REVIEWING, github, pr, review, memory, settings], roles: [leadOn(board), ...ROLES] })
   signedIn(g.world.processes, "t0ken")
   g.choose("repository", REPOSITORY)
   g.choose(AUTO_REVIEW, auto)
   g.choose(WATCH, true)
   const head = g.wear("lead")
-  expect(g.carry(idOf(head), "lead", "reviewers").kind).toBe("done")
+  reviewsIn(g, idOf(head), "lead")
   return { g, head, ...lookerOn(g) }
 }
 
@@ -244,9 +268,9 @@ export const judgeAll = async (g: Garden, verdicts: readonly string[]): Promise<
   const reader = g.tendOf(lastReader(g))
   const answers: Answer[] = []
   for (const verdict of verdicts) {
-    const next = await reader.call("reviewers.unread", {})
+    const next = await reader.call("draft-checks.unread", {})
     const id = next.kind === "done" ? ((next.done["finding"] as { readonly id: string } | null)?.id ?? "none") : "none"
-    answers.push(await reader.call("reviewers.judge", { finding: id, verdict, why: `It is ${verdict}.` }))
+    answers.push(await reader.call("draft-checks.judge", { finding: id, verdict, why: `It is ${verdict}.` }))
   }
   return answers
 }

@@ -1,4 +1,6 @@
-const POST_HERE = "This garden holds back what it waits on, checks each finding against the diff, and posts the rest on the pull request for you."
+import { AUTHOR_RULES } from "./authors"
+
+const POST_HERE = "Open review-checklist before you begin. Report each check with review-approval.progress as you work. Read post-or-hold before you leave your review. Use review-approval.hold for any approval that needs the person. Your findings are checked against the diff before the review posts."
 
 const sinceWords = (posted: string): string => `The last review of it was posted at \`${posted.slice(0, 7)}\`, so read most closely what changed since then.`
 
@@ -93,7 +95,6 @@ export const POST_ASKS = { question: "Post this approval?", says: "It is posted 
 
 export const ASK_INSTEAD = "To ask for changes instead, tell this Reviewer what must change. It posts the request."
 
-export const POSTED_ENDS = "the person posted the approval it held"
 
 export const ONLY_ITS_OWN_PRESS = "only a press the Reviewers toolkit drew on a board does this, and this one was drawn by something else, so nothing was done"
 
@@ -109,7 +110,7 @@ export const RECORD_GONE = "this pull request is no longer kept in this garden, 
 
 export const ADR_WHY = "it carries the label adr"
 
-export const TAKEN_OFF_BY_THE_PERSON = "only the person takes an author off the list, with the press on the author's row under Closer look on the Reviewers' board, so nothing changed: you may ask the person to"
+export const TAKEN_OFF_BY_THE_PERSON = `Only the person can change this rule. Ask them to choose “Allow routine approvals” for this author under “${AUTHOR_RULES}”.`
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
 
@@ -174,11 +175,12 @@ export const CHECKED_FIRST = "Your review is kept, and each finding is checked a
 
 export const BEING_CHECKED = "your review of this head is being checked already, so nothing more was kept: it posts once each finding is checked"
 
-export const checkerBrief = (link: string): string => `Check each finding of a review of ${link} before it posts. Read them one at a time with \`reviewers.unread\`, and judge each with \`reviewers.judge\`.`
+
+export const checkerBrief = (link: string): string => `Your assignment is the draft review of ${link}. Use the checking skill and only the following pair of tools for this draft. Read findings one at a time with \`draft-checks.unread\`, and judge each with \`draft-checks.judge\`.`
 
 export const NOTHING_TO_CHECK = "no review's findings are yours to check"
 
-export const notShownWords = (finding: string, shown: string | null): string => `${quoted(finding)} is not the finding reviewers.unread last showed you${shown === null ? ", and it has shown you none" : `, ${shown}`}: judge only that one, and read the next with reviewers.unread`
+export const notShownWords = (finding: string, shown: string | null): string => `${quoted(finding)} is not the finding draft-checks.unread last showed you${shown === null ? ", and it has shown you none" : `, ${shown}`}: judge only that one, and read the next with draft-checks.unread`
 
 export const ONE_SENTENCE = "a verdict says why in one sentence on one line, of at most 300 characters"
 

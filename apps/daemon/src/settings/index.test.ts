@@ -1093,14 +1093,15 @@ describe("the board each role starts from, as the page picks it", () => {
     const meetings = ["meetings", "Meetings", "tend", ["meetings.board"]]
     const pr = ["pr", "Pull requests", "tend", ["pr.pull-request", "pr.train"]]
     const reviewLoop = ["review-loop", "Review loop", "tend", ["review-loop.flow", "review-loop.head"]]
-    expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, followUps, meetings, memory, pr, reviewLoop])
+    const reviewers = ["reviewers", "Reviewers", "tend", ["reviewers.desk", "reviewers.review"]]
+    expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, followUps, meetings, memory, pr, reviewLoop, reviewers])
     const kits = kitsOf(rolesStartedOf(both, yours, []))
     const declaringYours = both
       .toolkits()
       .filter((toolkit) => yours.includes(toolkit.id) && Object.keys(toolkit.components).length > 0)
       .map((toolkit) => toolkit.id)
     expect([kits.filter((kit) => kit[2] === "tend"), kits.filter((kit) => kit[2] === "yours").map((kit) => kit[0]), kits.find((kit) => kit[0] === GREETING)]).toEqual([
-      [board, followUps, meetings, memory, pr, reviewLoop],
+      [board, followUps, meetings, memory, pr, reviewLoop, reviewers],
       [...declaringYours].sort(),
       ["greeting", "Greeting", "yours", ["greeting.desk", "greeting.note", "greeting.wide", "greeting.tall"]],
     ])
@@ -1122,7 +1123,7 @@ describe("the board each role starts from, as the page picks it", () => {
     loaded = shipped
     const answer = rolesStartedOf(shipped, [], settings.listed(INNER))
     expect(written.map(kindOf)).toEqual(["done", "done"])
-    expect([kitsOf(answer).map(([kit]) => kit), answer.roles.some((one) => one.id === "greeter")]).toEqual([["board", "follow-ups", "meetings", "memory", "pr", "review-loop"], false])
+    expect([kitsOf(answer).map(([kit]) => kit), answer.roles.some((one) => one.id === "greeter")]).toEqual([["board", "follow-ups", "meetings", "memory", "pr", "review-loop", "reviewers"], false])
     expect(answer.started).toEqual([
       {
         role: "builder",

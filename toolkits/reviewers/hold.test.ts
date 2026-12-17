@@ -3,13 +3,13 @@ import { describe, expect, test } from "bun:test"
 import { type Answer, type Json, type Tend, type View } from "tend"
 import type { Garden } from "tend/testing"
 
-import { RegionId } from "../../../../packages/protocol/src/index"
+import { RegionId } from "../../packages/protocol/src/index"
 
-import { head, ok, status } from "../../../../toolkits/github/fixtures"
-import { commented } from "../../../../toolkits/garden/voice"
+import { head, ok, status } from "../github/fixtures"
+import { commented } from "../garden/voice"
 import { heldCard } from "./hold"
 import { ALREADY_POSTED, APPROVAL_KEPT, BEING_POSTED, NOTHING_HELD, REPOSITORY_MOVED, ASK_INSTEAD, AUTO_OFF, POST_ASKS, AUTO_REVIEW, APPROVAL_ALREADY_KEPT, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
-import { otherReviewWords } from "../../../../toolkits/review/index"
+import { otherReviewWords } from "../review/index"
 import { leave, lettersTo, roundLetter, asksForChanges, COMMENTS, failing, headOf, KIM, LINK, LOOKED, opened, oursAt, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith } from "./fixtures"
 
 const CANVAS = RegionId.spelled("canvas")
@@ -47,7 +47,7 @@ const said = (g: Garden): readonly string[] =>
 
 const held = async () => {
   const on = await reviewerOn()
-  const hold = await on.as.call("reviewers.hold", { reasons: ["critical code", "not shown safe"], weakSpots: SPOTS })
+  const hold = await on.as.call("review-approval.hold", { reasons: ["critical code", "not shown safe"], weakSpots: SPOTS })
   keeping(on.g)
   const approved = await leave(on.g, on.as, 1, "approve", "Ran the refund tests; totals match on the three fixtures.")
   return { ...on, hold, approved }
@@ -101,7 +101,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
 
   test("a hold then ask for changes posts the change request, the hold is dropped, and that head takes no second post", async () => {
     const { g, as } = await reviewerOn()
-    await as.call("reviewers.hold", { reasons: ["deploy step first"], weakSpots: ["1. The backfill order is not written down."] })
+    await as.call("review-approval.hold", { reasons: ["deploy step first"], weakSpots: ["1. The backfill order is not written down."] })
     const asked = await asksForChanges(g, as, "abc1234\nsrc/kettle.ts:1 say when the backfill runs.")
     posting(g)
     const approved = await leave(g, as, 1, "approve", "The order is written down now.")
@@ -110,8 +110,8 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
 
   test("a hold with no reason, or with a reason not among the three, is refused in words and keeps nothing", async () => {
     const { g, as } = await reviewerOn()
-    const none = await as.call("reviewers.hold", { reasons: [], weakSpots: SPOTS })
-    const other = await as.call("reviewers.hold", { reasons: ["large change"], weakSpots: SPOTS })
+    const none = await as.call("review-approval.hold", { reasons: [], weakSpots: SPOTS })
+    const other = await as.call("review-approval.hold", { reasons: ["large change"], weakSpots: SPOTS })
     posting(g)
     const approved = await leave(g, as, 1, "approve", "Fine.")
     expect([refusal(none), other.kind, approved.kind, reviewsSent(g).map(([event]) => event)]).toEqual([`invalid: ${NO_REASON}`, "refused", "done", ["APPROVE"]] as never)
@@ -132,7 +132,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     ] as never)
   })
 
-  test("Approve it, pressed on the Reviewer's board, posts the kept approval at the head read, the board says it is posted with no press, and the next look ends its Reviewer, done", async () => {
+  test("Approve it, pressed on the Reviewer's board, posts the kept approval at the head read, the board says it is posted with no press, and its Reviewer stays for the person to talk to", async () => {
     const { g, reviewer, living, look } = await held()
     posting(g)
     const pressed = await approveIt(g, reviewer)
@@ -142,7 +142,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       "done",
       [["APPROVE", headOf(g, 7, 1), "Ran the refund tests; totals match on the three fixtures."]],
       [["Approved", "Posted on GitHub under your name.", null]],
-      [],
+      [reviewer],
     ] as never)
   })
 
@@ -211,7 +211,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     await g.advance(LOOKED)
     const [pressed] = await Promise.all([
       g.pressOn(reviewer as never, { region: HELD, at: 0, label: "Approve it", tool: "reviewers.approve", input: { pullRequest: LINK, head: headOf(g, 7, 1) } }),
-      as.call("reviewers.hold", { reasons: ["critical code"], weakSpots: [] }),
+      as.call("review-approval.hold", { reasons: ["critical code"], weakSpots: [] }),
     ])
     expect([refusal(pressed), reviewsSent(g)]).toEqual([`gone: ${NOTHING_HELD}`, []] as never)
   })
@@ -251,7 +251,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
 
   test("with Auto Review off, a Reviewer Auto Review started is refused its held approval whole: nothing is kept and the author is told nothing", async () => {
     const { g, as } = await reviewerOn()
-    await as.call("reviewers.hold", { reasons: ["critical code"], weakSpots: SPOTS })
+    await as.call("review-approval.hold", { reasons: ["critical code"], weakSpots: SPOTS })
     g.choose(AUTO_REVIEW, false)
     keeping(g)
     const approved = await leave(g, as, 1, "approve", "Fine.")

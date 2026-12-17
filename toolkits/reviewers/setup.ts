@@ -12,9 +12,13 @@ type Read<T> = { readonly kind: "read"; readonly value: T } | { readonly kind: "
 
 type Setting = { readonly id: string; readonly now: Json; readonly here: Json }
 
-const CARRIED = ["reviewers", "pr", "github"].map((toolkit) => ({ role: "gardener", toolkit }))
+const CARRIED = [
+  ...["reviewers", "pr", "github"].map((toolkit) => ({ role: "gardener", toolkit })),
+  { role: "reviewer", toolkit: "review-approval" },
+  { role: "reader", toolkit: "draft-checks" },
+]
 
-const BOARD = [{ role: "gardener", component: "reviewers.desk" }]
+const BOARD = [{ role: "gardener", component: "reviewers.desk" }, { role: "reviewer", component: "reviewers.review" }]
 
 export const gardenOf = (repository: string): string => `${repository.replace(/\/+$/, "").split("/").at(-1)!.replace(/\.git$/, "")} reviews`
 
@@ -76,16 +80,14 @@ const settingsIn = async (tend: Tend, garden: string): Promise<Read<readonly Set
 
 const same = (one: Json, other: Json): boolean => JSON.stringify(one) === JSON.stringify(other)
 
-const withAll = (held: Json, wanted: readonly Json[]): readonly Json[] => {
-  const has = Array.isArray(held) ? held : []
-  return [...has, ...wanted.filter((one) => !has.some((kept) => same(kept, one)))]
-}
+const rowsOf = (held: Json): readonly Json[] => Array.isArray(held) ? held : []
 
 const changesOf = (settings: readonly Setting[], guardians: string): readonly Json[] => {
   const at = (id: string): Setting => settings.find((one) => one.id === id) ?? { id, now: null, here: null }
   const lists = [{ id: "roles.carry", wanted: CARRIED }, { id: "roles.board", wanted: BOARD }].flatMap(({ id, wanted }) => {
     const setting = at(id)
-    return same(withAll(setting.now, wanted), setting.now) ? [] : [{ id, value: withAll(setting.here, wanted), was: setting.here }]
+    const missing = wanted.filter((one) => !rowsOf(setting.now).some((kept) => same(kept, one)))
+    return missing.length === 0 ? [] : [{ id, value: [...rowsOf(setting.here), ...missing], was: setting.here }]
   })
   const values = [{ id: "automations", value: "on" }, { id: "reviewers.watch", value: true }, { id: "reviewers.guardians", value: guardians }].flatMap(({ id, value }) => {
     const setting = at(id)
