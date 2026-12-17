@@ -12,11 +12,16 @@ const REVIEWER_MAPS = [
 ]
 
 describe("what the Safety step writes so a reviewer can start", () => {
-  test("a map for the role safety-reviewer alone, on the program and model picked, beside every map kept", () => {
-    const main = laddersFor([], "pi") as readonly Json[]
+  test("with no fallback pool kept, a map for the role safety-reviewer alone, on the program and model picked", () => {
     expect(reviewerLadders([], PICKED)).toEqual(REVIEWER_MAPS)
     expect(reviewerLadders(null, PICKED)).toEqual(REVIEWER_MAPS)
-    expect(reviewerLadders(main, PICKED)).toEqual([...main, ...REVIEWER_MAPS])
+  })
+
+  test("beside a fallback pool kept, a pool for the role safety-reviewer alone, on the program and model picked", () => {
+    const main = laddersFor([], "pi") as readonly Json[]
+    const pool = { kind: "fallbacks", name: "safety-reviewer", applies: { kind: "roles", roles: ["safety-reviewer"] }, accounts: [{ program: "pi", credential: { kind: "own" } }], models: [{ target: { kind: "model", model: "fern-large" }, effort: null }] }
+    expect(reviewerLadders(main, PICKED)).toEqual([...main, pool])
+    expect(reviewerLadders(reviewerLadders(main, { ...PICKED, model: ModelId.spelled("fern-small") }), PICKED)).toEqual([...main, pool])
   })
 
   test("picked again, it takes the place of the reviewer's map kept before", () => {
