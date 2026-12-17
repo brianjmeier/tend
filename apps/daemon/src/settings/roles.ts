@@ -1,7 +1,7 @@
-import { CARD_STEP_X, credentialWords, isMapOfAKind, isRecord, LadderName, modelOfTarget, RoleId, sameCredential, type Json, type ModelsMap, type ModelTarget, type Pickable, type PickedCredential, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
+import { CARD_STEP_X, credentialWords, isFallbackPool, isMapOfAKind, isRecord, LadderName, matchModelOffer, ModelId, modelOfTarget, RoleId, sameCredential, type FallbackPool, type Json, type ModelsMap, type ModelStep, type ModelTarget, type Pickable, type PickedCredential, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Route } from "../../../../packages/programs/src/index"
 import type { AccountsMap, FallbackItem, NextStart, Serving } from "../models/index"
-import { laddersIn } from "../models/ladders"
+import { laddersIn, poolsIn } from "../models/ladders"
 import type { Read } from "../serve/index"
 import type { Offer } from "./change"
 
@@ -119,10 +119,33 @@ export const roleRuns = (options: RunsOptions) => {
 
   const servedNow = (garden: TendyId, role: RoleId): Serving => options.served(garden, role, options.maps(garden))
 
-  const nowOf = (garden: TendyId, role: RoleId, part: RunPart): Json => {
-    const served = servedNow(garden, role)
-    return part === "models" ? modelsNow(served.models) : accountsNow(served.accounts)
+  const poolAccountsFor = (garden: TendyId, role: RoleId): readonly AccountPick[] => {
+    const pools = poolsIn(options.own(garden)).filter((one) => one.accounts.length > 0)
+    const hit =
+      pools.find((one) => one.applies.kind === "roles" && one.applies.roles.includes(role))
+      ?? pools.find((one) => one.applies.kind === "everything")
+    return hit === undefined ? [] : hit.accounts.map((step) => ({ program: step.program, account: step.credential as PickedCredential }))
   }
+
+  const poolModelsFor = (garden: TendyId, role: RoleId): readonly ModelPick[] => {
+    const pools = poolsIn(options.own(garden)).filter((one) => one.models.length > 0)
+    const hit =
+      pools.find((one) => one.applies.kind === "roles" && one.applies.roles.includes(role))
+      ?? pools.find((one) => one.applies.kind === "everything")
+    return hit === undefined ? [] : hit.models.map((step) => ({ model: modelOfTarget(step.target), effort: step.effort }))
+  }
+
+  const accountsFor = (garden: TendyId, role: RoleId): readonly AccountPick[] => {
+    const legacy = accountsNow(servedNow(garden, role).accounts)
+    return legacy.length > 0 ? legacy : poolAccountsFor(garden, role)
+  }
+
+  const modelsFor = (garden: TendyId, role: RoleId): readonly ModelPick[] => {
+    const legacy = modelsNow(servedNow(garden, role).models)
+    return legacy.length > 0 ? legacy : poolModelsFor(garden, role)
+  }
+
+  const nowOf = (garden: TendyId, role: RoleId, part: RunPart): Json => (part === "models" ? modelsFor(garden, role) : accountsFor(garden, role))
 
   const wordsOf = (offered: readonly Offered[], part: RunPart, value: Json): string => (part === "models" ? modelsWords(offered, value as unknown as readonly ModelPick[]) : accountsWords(offered, value as unknown as readonly AccountPick[]))
 
@@ -177,7 +200,7 @@ export const roleRuns = (options: RunsOptions) => {
   }
 
   const modelsRefusal = (offered: readonly Offered[], garden: TendyId, role: RoleId, picks: readonly ModelPick[]): string | null => {
-    const accounts = accountsNow(servedNow(garden, role).accounts)
+    const accounts = accountsFor(garden, role)
     const programs = [...new Set(accounts.map((one) => one.program))]
     const label = labelOf(role, "models")
     const silent = unansweredFor(garden, offered, programs)
@@ -187,7 +210,9 @@ export const roleRuns = (options: RunsOptions) => {
     const listWords = offers.map((one) => `${shownOf(offered, one.program)}, which offers ${one.offers.length === 0 ? "no model yet" : one.offers.map((offer) => `${offer.name} (${offer.id})`).join(" and ")}`).join(", and on ")
     if (picks.some((one) => one.model === null && one.effort !== null)) return `${label} name the program's default with effort null, since the default runs at its own default effort`
     for (const pick of picks.filter((one) => one.model !== null)) {
-      const offer = offers.flatMap((one) => one.offers).find((one) => one.id === pick.model)
+      const allOffers = offers.flatMap((one) => one.offers)
+      const matched = matchModelOffer({ kind: "model", model: ModelId.spelled(pick.model!) }, null, allOffers)
+      const offer = matched?.offer ?? undefined
       if (offer === undefined) return `${label} cannot run ${pick.model}: ${roleWords} runs on ${listWords}`
       if (pick.effort !== null && !offer.efforts.map(String).includes(pick.effort)) return `${label} cannot run ${offer.name} at ${pick.effort} effort: ${offer.name} takes ${offer.efforts.join(" or ")}`
     }
@@ -313,15 +338,46 @@ export const roleRuns = (options: RunsOptions) => {
     return [...laddersIn(own), ...options.maps(garden).filter((one) => !ownMaps.some((kept) => sameMap(kept, one)))]
   }
 
+  const poolRolesOf = (raw: Json): readonly RoleId[] => {
+    const pool = isFallbackPool(raw) ? poolsIn([raw])[0] : undefined
+    return pool === undefined || pool.applies.kind !== "roles" ? [] : pool.applies.roles
+  }
+
+  const withoutPoolRole = (stored: readonly Json[], role: RoleId): { readonly kept: readonly Json[]; readonly existing: FallbackPool<PickedCredential> | null } => {
+    const only = stored.find((raw) => poolRolesOf(raw).length === 1 && poolRolesOf(raw)[0] === role)
+    const kept = stored.flatMap((raw): readonly Json[] => {
+      if (raw === only) return []
+      const roles = poolRolesOf(raw)
+      if (!roles.includes(role) || !isRecord(raw)) return [raw]
+      return [{ ...raw, applies: { kind: "roles", roles: roles.filter((each) => each !== role).map(String) } }]
+    })
+    const existing = only === undefined ? null : ((poolsIn([only])[0] as FallbackPool<PickedCredential> | undefined) ?? null)
+    return { kept, existing }
+  }
+
+  const poolForRole = (name: LadderName, role: RoleId, accounts: readonly AccountPick[], models: readonly ModelPick[]): Json => ({
+    kind: "fallbacks",
+    name,
+    applies: { kind: "roles", roles: [role] },
+    accounts: accounts.map((pick) => ({ program: pick.program, credential: pick.account })),
+    models: models.map((pick): ModelStep => ({ target: pick.model === null ? { kind: "default" } : { kind: "model", model: ModelId.spelled(pick.model) }, effort: pick.effort === null ? null : (pick.effort as ModelStep["effort"]) })),
+  }) as unknown as Json
+
   const compose = async (garden: TendyId, changes: readonly RunChange[], moved: (label: string) => string): Promise<Composed> => {
     const offered = await offeredIn(garden)
     const own = options.own(garden)
-    const stuck = own.map((raw, at) => ({ at: at + 1, form: isMapOfAKind(raw) ? (laddersIn([raw]).length === 0 ? "unread" : "map") : "older" })).find((one) => one.form !== "map")
+    const stuck = own
+      .map((raw, at) => ({
+        at: at + 1,
+        form: isFallbackPool(raw) ? (poolsIn([raw]).length === 0 ? "unread" : "pool") : isMapOfAKind(raw) ? (laddersIn([raw]).length === 0 ? "unread" : "map") : "older",
+      }))
+      .find((one) => one.form !== "map" && one.form !== "pool")
     const first = changes[0]
     if (stuck !== undefined && first !== undefined) {
       const which = stuck.form === "older" ? `fallback map ${stuck.at} in an older form` : `fallback map ${stuck.at}, which does not read`
       return { kind: "refused", why: `${labelOf(first.role, first.decl.part)} cannot be set by a Tendy in ${options.named(garden)}: its Fallbacks hold ${which}, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Fallbacks: ask them to, then set it again${NOTHING_CHANGED}` }
     }
+    const usesPoolShape = own.some(isFallbackPool)
     let maps = own
     const lines: Worded[] = []
     for (const change of changes) {
@@ -335,20 +391,34 @@ export const roleRuns = (options: RunsOptions) => {
         if (picks === null) return { kind: "refused", why: `${label} takes a list of at least one { model, effort }: a model's id from settings.read, or null for the program's default, and an effort it takes or null${NOTHING_CHANGED}` }
         const refusing = modelsRefusal(offered, garden, change.role, picks)
         if (refusing !== null) return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` }
-        const without = withoutRole(maps, part, change.role)
-        maps = [...without.kept, modelsMapOf(without.name ?? uniqueName(garden, part, roleName), change.role, picks)]
-        const trying = triesOf(offered, garden, change.role, itemsWith(garden, maps), picks)
-        if (trying.kind === "refused") return { kind: "refused", why: `${label} cannot be ${wordsOf(offered, part, change.value)}: ${trying.why}${NOTHING_CHANGED}` }
-        lines.push({ label, now: wordsOf(offered, part, change.value), was: wordsOf(offered, part, now), tries: trying.words })
+        if (usesPoolShape) {
+          const without = withoutPoolRole(maps, change.role)
+          const accounts: readonly AccountPick[] = without.existing?.accounts.map((a) => ({ program: a.program, account: a.credential })) ?? []
+          maps = [...without.kept, poolForRole(without.existing?.name ?? LadderName.spelled(roleName), change.role, accounts, picks)]
+          lines.push({ label, now: wordsOf(offered, part, change.value), was: wordsOf(offered, part, now), tries: null })
+        } else {
+          const without = withoutRole(maps, part, change.role)
+          maps = [...without.kept, modelsMapOf(without.name ?? uniqueName(garden, part, roleName), change.role, picks)]
+          const trying = triesOf(offered, garden, change.role, itemsWith(garden, maps), picks)
+          if (trying.kind === "refused") return { kind: "refused", why: `${label} cannot be ${wordsOf(offered, part, change.value)}: ${trying.why}${NOTHING_CHANGED}` }
+          lines.push({ label, now: wordsOf(offered, part, change.value), was: wordsOf(offered, part, now), tries: trying.words })
+        }
       } else {
         const picks = accountPicksOf(change.value)
         if (picks === null) return { kind: "refused", why: `${label} takes a list of at least one { program, account }: a program's name from settings.read, and an account it offers there${NOTHING_CHANGED}` }
         const refusing = accountsRefusal(garden, offered, change.role, picks)
         if (refusing !== null) return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` }
-        const without = withoutRole(maps, part, change.role)
-        const map = accountsMapOf(offered, garden, without.name ?? uniqueName(garden, part, roleName), change.role, picks)
-        maps = [...without.kept, map]
-        lines.push({ label, now: runningWords(offered, garden, change.role, map), was: wordsOf(offered, part, now), tries: null })
+        if (usesPoolShape) {
+          const without = withoutPoolRole(maps, change.role)
+          const models: readonly ModelPick[] = without.existing?.models.map((m) => ({ model: modelOfTarget(m.target), effort: m.effort })) ?? []
+          maps = [...without.kept, poolForRole(without.existing?.name ?? LadderName.spelled(roleName), change.role, picks, models)]
+          lines.push({ label, now: accountsWords(offered, picks), was: wordsOf(offered, part, now), tries: null })
+        } else {
+          const without = withoutRole(maps, part, change.role)
+          const map = accountsMapOf(offered, garden, without.name ?? uniqueName(garden, part, roleName), change.role, picks)
+          maps = [...without.kept, map]
+          lines.push({ label, now: runningWords(offered, garden, change.role, map), was: wordsOf(offered, part, now), tries: null })
+        }
       }
     }
     return { kind: "composed", own: maps, lines }

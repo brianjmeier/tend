@@ -71,10 +71,8 @@ test("the first local Home is kept with the detected program, a reviewer and a r
     const value = (name: string) => values.find((one) => one.setting.id === name)?.setting.value
     expect(value("programs")).toEqual([{ name: "claude-code", kind: "claude-code", machine: "local", executable: "/example/bin/claude", on: true }])
     expect(value("models.ladders")).toMatchObject([
-      { name: "Standard", kind: "accounts" },
-      { name: "Standard", kind: "models" },
-      { name: "safety-reviewer", kind: "accounts" },
-      { name: "safety-reviewer", kind: "models" },
+      { name: "Standard", kind: "fallbacks" },
+      { name: "safety-reviewer", kind: "fallbacks" },
     ])
     expect([value("gate.safety"), value("first-run")]).toEqual(["reviewing", "answered"])
     expect((await start()).kind).toBe("refused")

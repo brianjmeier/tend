@@ -10,6 +10,7 @@ import {
   keptPoolsOf,
   LadderName,
   modelStepWords,
+  OWN_SIGN_IN,
   pickedCredential,
   poolAppliesClash,
   poolRepeatsNearer,
@@ -36,7 +37,6 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
 import { fromOpener } from "../kit/dropdown"
-import { Icon } from "../kit/icons"
 import type { Measure } from "../kit/measure"
 import { Press } from "../kit/primitives"
 import { kindIn, listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
@@ -101,6 +101,14 @@ const moved = <T,>(items: readonly T[], from: number, to: number): readonly T[] 
   return copy
 }
 
+const availableAccounts = (entries: readonly PickEntry[]): readonly (PoolAccount<PickedCredential> & { readonly kind: string; readonly shown: string })[] =>
+  entries
+    .filter((entry) => entry.on)
+    .flatMap((entry) => {
+      const creds: readonly PickedCredential[] = [OWN_SIGN_IN, ...entry.accounts]
+      return creds.map((credential) => ({ program: entry.name, credential, kind: entry.kind, shown: entry.shown }))
+    })
+
 type PoolRowData = {
   readonly pool: Pool
   readonly keptAbove: Mark | null
@@ -128,6 +136,75 @@ const readPoolsFrom = (maps: readonly KeptMap[], named: (program: ProgramName) =
   return { rows, own, unread }
 }
 
+function ScopeFields({
+  offers,
+  scope,
+  roles,
+  gardens,
+  onScope,
+  onRoles,
+  onGardens,
+}: {
+  readonly offers: MapOffers
+  readonly scope: "everything" | "roles" | "gardens"
+  readonly roles: readonly RoleId[]
+  readonly gardens: readonly TendyId[]
+  readonly onScope: (scope: "everything" | "roles" | "gardens") => void
+  readonly onRoles: (roles: readonly RoleId[]) => void
+  readonly onGardens: (gardens: readonly TendyId[]) => void
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Segmented
+        label="Applies to"
+        value={scope}
+        options={[
+          { value: "everything", label: "Everything" },
+          { value: "roles", label: "Roles" },
+          { value: "gardens", label: "Gardens" },
+        ]}
+        onChange={onScope}
+      />
+      {scope === "roles" ? (
+        <div className="flex flex-wrap gap-1.5">
+          {offers.roles.map((role) => {
+            const on = roles.includes(role.value)
+            return (
+              <button
+                key={role.value}
+                type="button"
+                aria-pressed={on}
+                className={`rounded-chip border px-2.5 py-1 text-meta ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink"}`}
+                onClick={() => onRoles(on ? roles.filter((r) => r !== role.value) : [...roles, role.value])}
+              >
+                {role.label}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+      {scope === "gardens" ? (
+        <div className="flex flex-wrap gap-1.5">
+          {offers.gardens.map((garden) => {
+            const on = gardens.includes(garden.value)
+            return (
+              <button
+                key={garden.value}
+                type="button"
+                aria-pressed={on}
+                className={`rounded-chip border px-2.5 py-1 text-meta ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink"}`}
+                onClick={() => onGardens(on ? gardens.filter((g) => g !== garden.value) : [...gardens, garden.value])}
+              >
+                {garden.label}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function PoolCard({
   row,
   offers,
@@ -151,18 +228,50 @@ function PoolCard({
 }) {
   const { pool } = row
   const heading = useId()
-  const [pickingFor, setPickingFor] = useState<"account" | "model" | null>(null)
+  const [editingMeta, setEditingMeta] = useState(false)
+  const [draftName, setDraftName] = useState(String(pool.name))
+  const [draftScope, setDraftScope] = useState<"everything" | "roles" | "gardens">(pool.applies.kind)
+  const [draftRoles, setDraftRoles] = useState<readonly RoleId[]>(pool.applies.kind === "roles" ? pool.applies.roles : [])
+  const [draftGardens, setDraftGardens] = useState<readonly TendyId[]>(pool.applies.kind === "gardens" ? pool.applies.gardens : [])
+  const [addingAccount, setAddingAccount] = useState(false)
+  const [pickingModel, setPickingModel] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
 
-  const apply = async (next: Pool): Promise<void> => {
+  const apply = async (next: Pool): Promise<boolean> => {
     setNotice(null)
     const err = await onSave(next)
-    if (err !== null) setNotice(err)
+    if (err !== null) {
+      setNotice(err)
+      return false
+    }
+    return true
   }
 
-  const addAccount = (picked: Picked): void => {
-    setPickingFor(null)
-    const step: PoolAccount<PickedCredential> = { program: picked.program, credential: picked.credential }
+  const openMetaEdit = (): void => {
+    setDraftName(String(pool.name))
+    setDraftScope(pool.applies.kind)
+    setDraftRoles(pool.applies.kind === "roles" ? pool.applies.roles : [])
+    setDraftGardens(pool.applies.kind === "gardens" ? pool.applies.gardens : [])
+    setNotice(null)
+    setEditingMeta(true)
+  }
+
+  const saveMeta = async (): Promise<void> => {
+    const parsed = LadderName.parse(draftName.trim())
+    if (parsed.kind === "refused") {
+      setNotice({ tone: "error", words: "Pool name is invalid." })
+      return
+    }
+    const applies: MapApplies =
+      draftScope === "everything" ? { kind: "everything" }
+        : draftScope === "roles" ? { kind: "roles", roles: draftRoles }
+        : { kind: "gardens", gardens: draftGardens }
+    const ok = await apply({ ...pool, name: parsed.id, applies })
+    if (ok) setEditingMeta(false)
+  }
+
+  const addAccount = (step: PoolAccount<PickedCredential>): void => {
+    setAddingAccount(false)
     if (pool.accounts.some((one) => one.program === step.program && sameCredential(one.credential, step.credential))) {
       setNotice({ tone: "error", words: `${accountCardWords(step, named(step.program))} is already in ${pool.name}.` })
       return
@@ -171,7 +280,7 @@ function PoolCard({
   }
 
   const addModel = (picked: Picked): void => {
-    setPickingFor(null)
+    setPickingModel(false)
     const step: ModelStep = { target: targetOf(picked.model), effort: picked.effort }
     if (pool.models.some((one) => sameModelStep(one, step))) {
       setNotice({ tone: "error", words: `${modelStepWords(step)} is already in ${pool.name}.` })
@@ -180,29 +289,69 @@ function PoolCard({
     void apply({ ...pool, models: [...pool.models, step] })
   }
 
+  const unaddedAccounts = availableAccounts(entries).filter(
+    (candidate) => !pool.accounts.some((one) => one.program === candidate.program && sameCredential(one.credential, candidate.credential)),
+  )
+
   return (
     <li data-fallback-map={pool.name} data-kind="fallbacks" aria-labelledby={heading} className="flex min-w-0 flex-col gap-3 border-b border-line py-4 row-inset">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h4 id={heading} className="m-0 text-ui font-semibold text-ink">
-            {pool.name}
-          </h4>
-          <span className="rounded-chip bg-turn px-2 py-0.5 text-meta text-muted">{appliesLabel(pool.applies, offers)}</span>
-          {row.keptAbove === null ? null : <SourceChip mark={row.keptAbove} />}
+      {editingMeta ? (
+        <div className="flex flex-col gap-2.5 rounded-tab border border-line bg-turn p-3">
+          <input
+            type="text"
+            aria-label="Edit pool name"
+            className={FIELD}
+            value={draftName}
+            onChange={(event) => setDraftName(event.target.value)}
+          />
+          <ScopeFields
+            offers={offers}
+            scope={draftScope}
+            roles={draftRoles}
+            gardens={draftGardens}
+            onScope={setDraftScope}
+            onRoles={setDraftRoles}
+            onGardens={setDraftGardens}
+          />
+          <div className="flex items-center gap-2">
+            <Press kind="primary" icon="check" onClick={() => void saveMeta()}>
+              Save
+            </Press>
+            <Press kind="quiet" icon="x" onClick={() => { setEditingMeta(false); setNotice(null) }}>
+              Cancel
+            </Press>
+          </div>
         </div>
-        {readOnly || onRemove === null ? null : (
-          <Press kind="quiet" icon="trash" onClick={() => void onRemove()}>
-            Remove
-          </Press>
-        )}
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h4 id={heading} className="m-0 text-ui font-semibold text-ink">
+              {pool.name}
+            </h4>
+            <span className="rounded-chip bg-turn px-2 py-0.5 text-meta text-muted">{appliesLabel(pool.applies, offers)}</span>
+            {row.keptAbove === null ? null : <SourceChip mark={row.keptAbove} />}
+          </div>
+          {readOnly ? null : (
+            <div className="flex items-center gap-1.5">
+              <Press kind="quiet" icon="settings" onClick={openMetaEdit}>
+                Edit
+              </Press>
+              {onRemove === null ? null : (
+                <Press kind="quiet" icon="trash" onClick={() => void onRemove()}>
+                  Remove
+                </Press>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <Note notice={notice} />
 
       <div className="flex flex-col gap-1.5">
         <div className="text-eyebrow uppercase text-faint">Accounts (priority order)</div>
         {pool.accounts.length === 0 ? (
-          <p className="m-0 text-meta text-muted">No accounts yet. Add accounts in the order you want Tend to try them.</p>
+          <p className="m-0 text-meta text-muted">No accounts yet. Add accounts in the order Tend should try them.</p>
         ) : (
           <ol className="m-0 flex list-none flex-col gap-1 p-0">
             {pool.accounts.map((step, index) => (
@@ -246,9 +395,36 @@ function PoolCard({
             ))}
           </ol>
         )}
-        {readOnly ? null : (
+        {readOnly ? null : addingAccount ? (
+          <div role="group" aria-label={`Add account to ${pool.name}`} className="mt-1 flex flex-col gap-1.5 rounded-tab border border-line bg-turn p-2.5">
+            {unaddedAccounts.length === 0 ? (
+              <p className="m-0 text-meta text-muted">Every enabled account is already in {pool.name}.</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {unaddedAccounts.map((candidate) => (
+                  <button
+                    key={`${candidate.program}-${credentialWords(candidate.credential)}`}
+                    type="button"
+                    className="inline-flex items-center gap-1.5 rounded-chip border border-line bg-surface px-2.5 py-1 text-meta text-ink hover:bg-hover"
+                    onClick={() => addAccount({ program: candidate.program, credential: candidate.credential })}
+                  >
+                    <ProgramMark kind={candidate.kind} size={13} />
+                    <span>
+                      {candidate.shown} · {credentialWords(candidate.credential)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div>
+              <Press kind="quiet" icon="x" onClick={() => setAddingAccount(false)}>
+                Done
+              </Press>
+            </div>
+          </div>
+        ) : (
           <div className="pt-1">
-            <Press kind="quiet" icon="plus" onClick={() => setPickingFor("account")}>
+            <Press kind="quiet" icon="plus" onClick={() => setAddingAccount(true)}>
               Add account
             </Press>
           </div>
@@ -258,7 +434,7 @@ function PoolCard({
       <div className="flex flex-col gap-1.5">
         <div className="text-eyebrow uppercase text-faint">Default & blocker models</div>
         {pool.models.length === 0 ? (
-          <p className="m-0 text-meta text-muted">Uses each program&apos;s default model unless a Tendy picks one.</p>
+          <p className="m-0 text-meta text-muted">Uses each program&apos;s default model unless a Tendy picks one. Any model picked on a Tendy routes across all accounts above.</p>
         ) : (
           <ol className="m-0 flex list-none flex-col gap-1 p-0">
             {pool.models.map((step, index) => (
@@ -301,16 +477,16 @@ function PoolCard({
         )}
         {readOnly ? null : (
           <div className="pt-1">
-            <Press kind="quiet" icon="plus" onClick={() => setPickingFor("model")}>
+            <Press kind="quiet" icon="plus" onClick={() => setPickingModel(true)}>
               Add model
             </Press>
           </div>
         )}
       </div>
 
-      {pickingFor !== null ? (
+      {pickingModel ? (
         <RoutePicker
-          title={pickingFor === "account" ? `Add account to ${pool.name}` : `Add model to ${pool.name}`}
+          title={`Add model to ${pool.name}`}
           titleRow="drawn"
           from={fromOpener}
           open={true}
@@ -323,13 +499,11 @@ function PoolCard({
           host={picker}
           onModel={null}
           onChoose={(choice) => {
-            if (choice.kind !== "picked") return
-            if (pickingFor === "account") addAccount(choice.picked)
-            else addModel(choice.picked)
+            if (choice.kind === "picked") addModel(choice.picked)
           }}
           onSettings={null}
           onOpenChange={(open) => {
-            if (!open) setPickingFor(null)
+            if (!open) setPickingModel(false)
           }}
         />
       ) : null}
@@ -366,7 +540,7 @@ function AddPool({
   const submit = async (): Promise<void> => {
     const parsed = LadderName.parse(name.trim())
     if (parsed.kind === "refused") {
-      setNotice({ tone: "error", words: `Pool name is invalid.` })
+      setNotice({ tone: "error", words: "Pool name is invalid." })
       return
     }
     const applies: MapApplies =
@@ -385,60 +559,23 @@ function AddPool({
 
   return (
     <div data-map-adds="" className="flex flex-col gap-3 border-t border-line py-4 row-inset">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="text"
-          aria-label="Pool name"
-          placeholder="Pool name (e.g. Default, API)"
-          className={FIELD}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <Segmented
-          label="Applies to"
-          value={scope}
-          options={[
-            { value: "everything", label: "Everything" },
-            { value: "roles", label: "Roles" },
-            { value: "gardens", label: "Gardens" },
-          ]}
-          onChange={setScope}
-        />
-      </div>
-      {scope === "roles" ? (
-        <div className="flex flex-wrap gap-2">
-          {offers.roles.map((role) => {
-            const on = selectedRoles.includes(role.value)
-            return (
-              <button
-                key={role.value}
-                type="button"
-                className={`rounded-chip border px-2.5 py-1 text-meta ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink"}`}
-                onClick={() => setSelectedRoles(on ? selectedRoles.filter((r) => r !== role.value) : [...selectedRoles, role.value])}
-              >
-                {role.label}
-              </button>
-            )
-          })}
-        </div>
-      ) : null}
-      {scope === "gardens" ? (
-        <div className="flex flex-wrap gap-2">
-          {offers.gardens.map((garden) => {
-            const on = selectedGardens.includes(garden.value)
-            return (
-              <button
-                key={garden.value}
-                type="button"
-                className={`rounded-chip border px-2.5 py-1 text-meta ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink"}`}
-                onClick={() => setSelectedGardens(on ? selectedGardens.filter((g) => g !== garden.value) : [...selectedGardens, garden.value])}
-              >
-                {garden.label}
-              </button>
-            )
-          })}
-        </div>
-      ) : null}
+      <input
+        type="text"
+        aria-label="Pool name"
+        placeholder="Pool name (e.g. Default, API)"
+        className={FIELD}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <ScopeFields
+        offers={offers}
+        scope={scope}
+        roles={selectedRoles}
+        gardens={selectedGardens}
+        onScope={setScope}
+        onRoles={setSelectedRoles}
+        onGardens={setSelectedGardens}
+      />
       <Note notice={notice} />
       <div className="flex items-center gap-2">
         <Press kind="primary" icon="check" onClick={() => void submit()}>
