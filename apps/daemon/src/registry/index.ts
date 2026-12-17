@@ -213,6 +213,39 @@ const loadedAll = async <T extends { readonly id: string }>(files: Files, load: 
   return { found, refused }
 }
 
+const filesUnder = async (files: Files, path: string): Promise<readonly string[]> => {
+  const kind = (await files.kind(path)).kind
+  if (kind === "file") return [path]
+  if (kind !== "folder") return []
+  return (await Promise.all((await files.list(path)).map((one) => filesUnder(files, one)))).flat()
+}
+
+const textOf = async (files: Files, path: string): Promise<string> => new TextDecoder().decode(await files.read(path))
+
+const shippedTexts = async (files: Files, layouts: readonly (Layout & { readonly yours: boolean })[]): Promise<ReadonlyMap<string, string>> => {
+  if (!layouts.some((layout) => layout.yours)) return new Map()
+  const shipped = layouts.filter((layout) => !layout.yours)
+  const paths = (await Promise.all(shipped.flatMap((layout) => [layout.toolkits, layout.roles].flatMap((folder) => (folder === null ? [] : [filesUnder(files, folder).then((found) => found.map((path) => ({ code: layout.code, path })))]))))).flat()
+  const texts = await Promise.all(paths.map(async (one) => [await textOf(files, one.path), one.path.slice(one.code.length + 1)] as const))
+  return new Map(texts.filter(([text]) => text.trim() !== ""))
+}
+
+const copiedIn = async <T>(files: Files, found: readonly Found<T>[], shipped: ReadonlyMap<string, string>): Promise<readonly Refusal[]> => {
+  const refused = await Promise.all(
+    found.filter((one) => one.yours).map(async (one): Promise<readonly Refusal[]> => {
+      const held = await filesUnder(files, one.path.endsWith("/index.ts") ? one.path.slice(0, -"/index.ts".length) : one.path)
+      for (const path of [...held].sort()) {
+        const copied = shipped.get(await textOf(files, path))
+        if (copied !== undefined) return [{ entry: one, why: `holds ${path.slice(one.code.length + 1)}, a copy of Tend's ${copied}: Tend ships it, so load Tend's by name and keep only your settings and skills here`, id: null, needs: null }]
+      }
+      return []
+    }),
+  )
+  return refused.flat()
+}
+
+const withoutCopies = <T>(found: readonly Found<T>[], copies: readonly Refusal[]): readonly Found<T>[] => found.filter((one) => !copies.some((copy) => copy.entry.path === one.path))
+
 const noGardener = (layouts: readonly Layout[]): string => {
   const folders = layouts.flatMap((layout) => (layout.roles === null ? [] : [layout.roles]))
   return `${folders.join(" and ")} ${folders.length === 1 ? "holds" : "hold"} no ${GARDENER}: Home's Tendy wears it`
@@ -386,9 +419,12 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     const newer = new Map(locked.flatMap((one) => [...one.newer]))
     const toolkitsRead = await loadedAll(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.toolkits, yours: layout.yours })), TOOLKIT, newer)
     const rolesRead = await loadedAll(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles, yours: layout.yours })), ROLE, newer)
-    const toolkitsPlaced = placed(toolkitsRead.found, "toolkit", new Set(provided.map((toolkit) => toolkit.id)))
-    const rolesPlaced = placed(rolesRead.found, "role", new Set())
-    const { checked, refused } = checkedOf({ toolkits: toolkitsPlaced.found, roles: rolesPlaced.found }, [...locked.flatMap((one) => one.refused), ...toolkitsRead.refused, ...toolkitsPlaced.refused, ...rolesRead.refused, ...rolesPlaced.refused], provided)
+    const shipped = await shippedTexts(files, layouts)
+    const toolkitCopies = await copiedIn(files, toolkitsRead.found, shipped)
+    const roleCopies = await copiedIn(files, rolesRead.found, shipped)
+    const toolkitsPlaced = placed(withoutCopies(toolkitsRead.found, toolkitCopies), "toolkit", new Set(provided.map((toolkit) => toolkit.id)))
+    const rolesPlaced = placed(withoutCopies(rolesRead.found, roleCopies), "role", new Set())
+    const { checked, refused } = checkedOf({ toolkits: toolkitsPlaced.found, roles: rolesPlaced.found }, [...locked.flatMap((one) => one.refused), ...toolkitsRead.refused, ...toolkitCopies, ...toolkitsPlaced.refused, ...rolesRead.refused, ...roleCopies, ...rolesPlaced.refused], provided)
     const foundToolkits = checked.toolkits
     const found = checked.roles
     const toolkits = withProvided(foundToolkits, provided)
