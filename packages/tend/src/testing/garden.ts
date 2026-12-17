@@ -392,7 +392,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const fake = fakeWorld(FAKE_START)
   const daemonBuilt: { from: BuiltFrom } = { from: FROM_UNKNOWN }
   const starts = startsByTheTool(async (tend, input) => startFrom(tend, input))
-  const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(HOST, links), async (on) => heldAnswer(heldOn(on))))
+  const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async (tend) => machinesHeld(linkedEntries(tend.machine, links, HOST), async (on) => heldAnswer(heldOn(on))))
   const orders = derivedToolkit("tendies.order", "Garden", "anyRole", async (tend, input) => orderNow(tend, input))
   const toolkits = unique("toolkit", withBoards([orders, ...moveToolkits(() => agreed)].reduce(derivedIn, derivedIn(derivedIn(planted.toolkits, starts), machinesRead)))) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
