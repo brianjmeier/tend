@@ -198,10 +198,10 @@ describe("what one commit reads at scale", () => {
     expect([added.kind, store.reads(), store.commits()]).toEqual(["committed", { gets: PULLS + TRAINS, scans: 1 }, 1])
   })
 
-  test("drawing a train's arrows for the board and pr.train reads the train and each of its 40 members once, and scans nothing", async () => {
+  test("drawing a train's arrows for the board and pr.train reads the train and each of its 40 members once, in one snapshot, and scans nothing", async () => {
     const store = scaled()
     const drawn = await drawnAt(store, "train:g0")
-    expect([drawn.kind, store.reads()]).toEqual(["drawn", { gets: 41, scans: 0 }])
+    expect([drawn.kind, store.reads(), store.commits(), store.values.size]).toEqual(["drawn", { gets: 41, scans: 0 }, 1, scaled().values.size])
   })
 
   test("drawing a train's arrows inside a commit reads each of its 40 members once, and scans nothing", async () => {
