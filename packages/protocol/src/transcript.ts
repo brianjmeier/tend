@@ -1,4 +1,4 @@
-import { at, filledSince, isRecord, json, kindFilledSince, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, filledSince, isRecord, json, kindFilledSince, list, nullable, shapedLike, shapeNamed, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
 import { pickedCredential, type PickedCredential } from "./picks"
 import { AskId, ProgramName, RegionId, SayId, TendyId } from "./ids"
@@ -19,9 +19,8 @@ export type RunsOn = { readonly program: ProgramName; readonly credential: Picke
 
 const BEFORE_CREDENTIAL: Pick<RunsOn, "credential"> = { credential: null }
 
-const shownWhenUnsaid = (codec: Decoder<RunsOn>): Decoder<RunsOn> => ({
-  decode: (value, where, refuse) => codec.decode(isRecord(value) && !Object.hasOwn(value, "modelShown") ? { ...value, modelShown: typeof value.model === "string" ? shortModel(value.model) : null } : value, where, refuse),
-})
+const shownWhenUnsaid = (codec: Decoder<RunsOn>): Decoder<RunsOn> =>
+  shapedLike(codec, (value, where, refuse) => codec.decode(isRecord(value) && !Object.hasOwn(value, "modelShown") ? { ...value, modelShown: typeof value.model === "string" ? shortModel(value.model) : null } : value, where, refuse))
 
 export const runsOn = shownWhenUnsaid(filledSince(BEFORE_CREDENTIAL, struct<RunsOn>({ program: ProgramName, credential: nullable(pickedCredential), model: nullable(text), modelShown: nullable(text), effort: nullable(text) })))
 
@@ -104,13 +103,11 @@ const countedEdits = struct<Edits>({ files: fileEdits, cut, added: whole, remove
 
 const uncountedEdits = struct<Pick<Edits, "files" | "cut">>({ files: fileEdits, cut })
 
-export const edits: Decoder<Edits> = {
-  decode: (value, where, refuse) => {
-    if (!isRecord(value) || Object.hasOwn(value, "added")) return countedEdits.decode(value, where, refuse)
-    const before = uncountedEdits.decode(value, where, refuse)
-    return { ...before, ...linesChanged(before.files) }
-  },
-}
+export const edits: Decoder<Edits> = shapedLike(countedEdits, (value, where, refuse) => {
+  if (!isRecord(value) || Object.hasOwn(value, "added")) return countedEdits.decode(value, where, refuse)
+  const before = uncountedEdits.decode(value, where, refuse)
+  return { ...before, ...linesChanged(before.files) }
+})
 
 export const NO_EDITS: Edits = { files: [], cut: { kind: "whole" }, added: 0, removed: 0 }
 
@@ -140,9 +137,8 @@ const answerPick = struct<AnswerPick>({ line: text, how: union<PickedHow>({ answ
 
 export const TYPED: HowSaid = { kind: "typed" }
 
-export const typedWhenUnsaid = <T>(codec: Decoder<T>, kept: (value: Record<string, unknown>) => boolean): Decoder<T> => ({
-  decode: (value, where, refuse) => codec.decode(isRecord(value) && kept(value) && !Object.hasOwn(value, "how") ? { ...value, how: TYPED } : value, where, refuse),
-})
+export const typedWhenUnsaid = <T>(codec: Decoder<T>, kept: (value: Record<string, unknown>) => boolean): Decoder<T> =>
+  shapedLike(codec, (value, where, refuse) => codec.decode(isRecord(value) && kept(value) && !Object.hasOwn(value, "how") ? { ...value, how: TYPED } : value, where, refuse))
 
 export type TurnEdge = "opened" | "ended" | "stopped"
 
@@ -197,14 +193,14 @@ const rowKinds = union<TranscriptRow>({
   compacted: { summary },
 })
 
-const calledWhenUnsaid = (codec: Decoder<TranscriptRow>): Decoder<TranscriptRow> => ({
-  decode: (value, where, refuse) =>
+const calledWhenUnsaid = (codec: Decoder<TranscriptRow>): Decoder<TranscriptRow> =>
+  shapedLike(codec, (value, where, refuse) =>
     codec.decode(isRecord(value) && value.kind === "tool" && !Object.hasOwn(value, "called") ? { ...value, called: { kind: "program", does: "other", title: typeof value.tool === "string" ? value.tool : "", gist: "", served: null } } : value, where, refuse),
-})
+  )
 
 const BEFORE_WHY: Readonly<Record<string, null>> = { why: null, frees: null, said: null, handed: null }
 
-export const transcriptRow: Decoder<TranscriptRow> = kindFilledSince("switched", BEFORE_WHY, kindFilledSince("person", { pointed: [] }, calledWhenUnsaid(typedWhenUnsaid(rowKinds, (value) => value.kind === "person"))))
+export const transcriptRow: Decoder<TranscriptRow> = shapeNamed("transcriptRow", kindFilledSince("switched", BEFORE_WHY, kindFilledSince("person", { pointed: [] }, calledWhenUnsaid(typedWhenUnsaid(rowKinds, (value) => value.kind === "person")))))
 
 export type Cursor = { readonly kind: "before"; readonly row: number } | { readonly kind: "after"; readonly row: number }
 

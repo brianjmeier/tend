@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "tdnup7yhc6tka"
+export const PROVEN_ON = "e6xho2adsluac"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board" | "before-switches"
 
@@ -292,6 +292,8 @@ export const preSwitchWire = (mark: string): PhoneWire => wireOf({ ...transcript
 export const preNotesWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(notesThen)), [STATE_PATH]: quietAnswerThen, [LIST_PATH]: linesAnswerThen(quietThen) })
 
 export const preStallWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(stallsThen)), [STATE_PATH]: stateAnswerThen, [LIST_PATH]: linesAnswerThen(stalledThen) })
+
+export const preCodecsWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark) })
 
 // Before a quiet turn read as working, a phone read it stalled, and a working turn said no silence.
 export const preQuietWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(quietsThen)), [STATE_PATH]: quietAnswerThen, [LIST_PATH]: linesAnswerThen(quietThen) })

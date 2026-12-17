@@ -1,4 +1,4 @@
-import { at, expectRecord, flag, json, list, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, expectRecord, flag, json, list, shaped, shapeNamed, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { AskId, CheckId, RoleId, TendyId } from "./ids"
 import { placeWordsOf } from "./machines"
 
@@ -10,14 +10,12 @@ export const done = (field: string, value: Json): Done => ({ [field]: value }) a
 
 export const doneWith = (base: Done, field: string, value: Json): Done => ({ ...base, [field]: value }) as Done
 
-export const doneCodec: Decoder<Done> = {
-  decode: (value, where, refuse) => {
-    const record = expectRecord(value, where, refuse)
-    if (Object.keys(record).length === 0) refuse(`${where}: a done answer must say what happened`)
-    if (record["kind"] === "refused") refuse(`${where}: a done answer never says it was refused`)
-    return json.decode(record, where, refuse) as Done
-  },
-}
+export const doneCodec: Decoder<Done> = shaped("done", (value, where, refuse) => {
+  const record = expectRecord(value, where, refuse)
+  if (Object.keys(record).length === 0) refuse(`${where}: a done answer must say what happened`)
+  if (record["kind"] === "refused") refuse(`${where}: a done answer never says it was refused`)
+  return json.decode(record, where, refuse) as Done
+})
 
 export type Hand =
   | { readonly kind: "person" }
@@ -106,18 +104,21 @@ export const refusalKind = union<RefusalKind>({
 
 export type Refusal = { readonly kind: RefusalKind; readonly why: string }
 
-export const refusal = struct<Refusal>({ kind: refusalKind, why: text })
+export const refusal = shapeNamed("refusal", struct<Refusal>({ kind: refusalKind, why: text }))
 
 export type Answer =
   | { readonly kind: "done"; readonly done: Done }
   | { readonly kind: "queued"; readonly condition: Condition }
   | { readonly kind: "refused"; readonly refusal: Refusal }
 
-export const answer = union<Answer>({
-  done: { done: doneCodec },
-  queued: { condition },
-  refused: { refusal },
-})
+export const answer = shapeNamed(
+  "answer",
+  union<Answer>({
+    done: { done: doneCodec },
+    queued: { condition },
+    refused: { refusal },
+  }),
+)
 
 const sharedStart = (name: string, other: string): number => {
   const longest = Math.min(name.length, other.length)

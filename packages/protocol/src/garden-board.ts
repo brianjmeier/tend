@@ -1,5 +1,5 @@
 import { bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, regionWords, expandedBoard, type Edited, givenIn, goneWords, isComponent, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type Refused, type Region, type Template } from "./garden-template"
-import { isRecord, expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, struct, text, union, whole, type Decoder, type Refuse } from "./decode"
+import { isRecord, expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, shaped, struct, text, union, whole, type Decoder, type Refuse } from "./decode"
 import { ComponentId, RegionId } from "./ids"
 
 export type Proposer =
@@ -213,7 +213,9 @@ const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => 
   }
 }
 
-export const listedComponent = struct<ListedComponent>({ id: ComponentId, params: list(text), regions: list({ decode: decodeRegion } as Decoder<Region>), troubles: list(regionTrouble) })
+const REGION_SHAPE = { region: { declared: [...DECLARED_REGION_KEYS], sourced: [...REGION_KEYS], source: [...SOURCE_KEYS] } }
+
+export const listedComponent = struct<ListedComponent>({ id: ComponentId, params: list(text), regions: list(shaped(REGION_SHAPE, decodeRegion)), troubles: list(regionTrouble) })
 
 export const decodeTemplate = (value: unknown, where: string, refuse: Refuse): Template => {
   const record = expectExactRecord(value, TEMPLATE_KEYS, where, refuse)
@@ -234,6 +236,8 @@ export const decodeEdit = (value: unknown, where: string, refuse: Refuse): Board
   if (edit.kind === "add" && bindsSource(edit.region) && !isComponent(edit.region.component) && ComponentId.parse(edit.region.component).kind === "refused") refuse(`${where}.region.component must be one of ${Object.keys(COMPONENTS).join(", ")}, or a component a toolkit declares, as board.garden`)
   return edit
 }
+
+export const boardEdit: Decoder<BoardEdit> = shaped({ edit: Object.fromEntries(Object.entries(EDIT_KEYS).map(([kind, keys]) => [kind, [...keys]])), ...REGION_SHAPE }, decodeEdit)
 
 const decodeProposer = (value: unknown, where: string, refuse: Refuse): Proposer => {
   const kind = expectOneOf(expectRecord(value, where, refuse).kind, ["person", "tendy", "role"] as const, `${where}.kind`, refuse)

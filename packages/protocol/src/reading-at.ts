@@ -1,7 +1,8 @@
 import { parseCommitId, parseRefName, type CommitId, type NameRefusal, type ReadingAt, type ReadingFrom, type RefName } from "../../world/src/index"
-import { expectString, list, union, type Schemed } from "./decode"
+import { expectString, list, union, type Schemed, type Shaped } from "./decode"
 
-const named = <T extends string>(parse: (text: string) => T | NameRefusal): Schemed<T> => ({
+const named = <T extends string>(name: string, parse: (text: string) => T | NameRefusal): Schemed<T> & Shaped<T> => ({
+  shape: { name },
   decode: (value, where, refuse) => {
     const parsed = parse(expectString(value, where, refuse))
     return typeof parsed === "string" ? parsed : refuse(`${where} is not a ${parsed.name}`)
@@ -9,9 +10,9 @@ const named = <T extends string>(parse: (text: string) => T | NameRefusal): Sche
   schema: { type: "string" },
 })
 
-const commitId: Schemed<CommitId> = named(parseCommitId)
+const commitId = named<CommitId>("commit", parseCommitId)
 
-const refName: Schemed<RefName> = named(parseRefName)
+const refName = named<RefName>("ref", parseRefName)
 
 const refNames: Schemed<readonly RefName[]> = { ...list(refName), schema: { type: "array", items: refName.schema } }
 

@@ -25,6 +25,7 @@ import memoryFloor from "../fixtures/memory-floor.json"
 import personLine from "../fixtures/person-line.json"
 import reading from "../fixtures/reading.json"
 import procedureAnswers from "../fixtures/procedure-answers.json"
+import procedureCodecs from "../fixtures/procedure-codecs.json"
 import procedureInputs from "../fixtures/procedure-inputs.json"
 import refusalRecord from "../fixtures/refusal-record.json"
 import roleInfo from "../fixtures/role-info.json"
@@ -40,6 +41,7 @@ import view from "../fixtures/view.json"
 import workState from "../fixtures/work-state.json"
 import workflowShape from "../fixtures/workflow-shape.json"
 import sealCases from "./seal-framing-cases.json"
+import { NAMED, shapeOf, type Decoder, type CodecShape } from "./decode"
 import { base32Of } from "./keys"
 import { HEALTH_PATH, newerVersion, versionOfBuild, type BuildId } from "./health"
 import { LINE_ID_LIMIT, LINE_PATH_BOUND, LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, pairMessage, PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_STREAMS, PHONE_UNPAIRED, proveMessage } from "./phone"
@@ -47,7 +49,34 @@ import { SEAL_FRAME_BOUND, SEAL_VERSION } from "./seal"
 
 export type WireCall = { readonly input: unknown; readonly answer: unknown }
 
+export type WireCodecs = { readonly named: Readonly<Record<string, unknown>>; readonly procedures: Readonly<Record<string, WireCall>> }
+
+type Lifted = Map<string, CodecShape>
+
+const isNamedShape = (shape: CodecShape): shape is { readonly [NAMED]: string; readonly is: CodecShape } => typeof shape === "object" && shape !== null && !Array.isArray(shape) && typeof (shape as Record<string, CodecShape>)[NAMED] === "string" && Object.hasOwn(shape, "is")
+
+const lifted = (shape: CodecShape, into: Lifted): CodecShape => {
+  if (Array.isArray(shape)) return shape.map((one) => lifted(one, into))
+  if (typeof shape !== "object" || shape === null) return shape
+  if (!isNamedShape(shape)) return Object.fromEntries(Object.entries(shape).map(([key, one]) => [key, lifted(one, into)]))
+  const name = shape[NAMED]
+  const is = lifted(shape.is, into)
+  const held = into.get(name)
+  if (held !== undefined && JSON.stringify(held) !== JSON.stringify(is)) throw new Error(`two shapes go by the name ${name}: name each one apart`)
+  into.set(name, is)
+  return { [NAMED]: name }
+}
+
+const sortedRecord = <T>(entries: readonly (readonly [string, T])[]): Readonly<Record<string, T>> => Object.fromEntries([...entries].sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0)))
+
+export const codecsOf = (procedures: Readonly<Record<string, { readonly input: Decoder<unknown>; readonly answer: Decoder<unknown> }>>): WireCodecs => {
+  const into: Lifted = new Map()
+  const each = Object.entries(procedures).map(([name, procedure]) => [name, { input: lifted(shapeOf(procedure.input), into), answer: lifted(shapeOf(procedure.answer), into) }] as const)
+  return { named: sortedRecord([...into]), procedures: sortedRecord(each) }
+}
+
 export type WireParts = {
+  readonly codecs: WireCodecs
   readonly calls: Readonly<Record<string, WireCall>>
   readonly streams: readonly (readonly [string, string])[]
   readonly shapes: Readonly<Record<string, unknown>>
@@ -102,6 +131,7 @@ const inputs = procedureInputs as Readonly<Record<string, unknown>>
 const answers = procedureAnswers as Readonly<Record<string, unknown>>
 
 export const THIS_WIRE: WireParts = {
+  codecs: procedureCodecs,
   calls: Object.fromEntries([...PHONE_CALLS].map((name) => [name, { input: inputs[name], answer: answers[name] }])),
   streams: PHONE_STREAMS,
   shapes: WIRE_SHAPES,
@@ -136,7 +166,9 @@ const fnv = (bytes: Uint8Array): Uint8Array => {
   return out
 }
 
-export const wireMarkOf = (parts: WireParts): string => base32Of(fnv(new TextEncoder().encode(JSON.stringify(canonical(parts))))).slice(0, MARK_LETTERS)
+export type WireBeforeCodecs = Omit<WireParts, "codecs">
+
+export const wireMarkOf = (parts: WireParts | WireBeforeCodecs): string => base32Of(fnv(new TextEncoder().encode(JSON.stringify(canonical(parts))))).slice(0, MARK_LETTERS)
 
 export const WIRE_MARK = wireMarkOf(THIS_WIRE)
 
