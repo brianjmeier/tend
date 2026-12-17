@@ -9,7 +9,7 @@ import type { TendyRefs } from "../../../transcript/tendy-refs"
 import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
 import { useLive } from "../../live"
-import { TONE_LOOK } from "../badge/badge"
+import { TONE_LOOK } from "../badge/chip"
 import { drawn, useDrawnIn } from "../drawing"
 
 const NAME = "m-0 text-pane-title font-semibold text-ink"

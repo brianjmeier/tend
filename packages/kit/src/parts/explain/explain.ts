@@ -38,8 +38,6 @@ export type Change = { readonly before: string; readonly after: string; readonly
 
 export type Risk = { readonly who: string; readonly happens: string; readonly seen: Seen; readonly mark: Mark }
 
-export type Choice = { readonly decision: string; readonly recommend: string; readonly why: string }
-
 export type Explained = {
   readonly finding: Claim
   readonly questions: readonly Answered[]
@@ -49,7 +47,6 @@ export type Explained = {
   readonly open: readonly string[]
   readonly risks: readonly Risk[]
   readonly untested: readonly string[]
-  readonly decisions: readonly Choice[]
 }
 
 const MARKS_SAID = '"read in code", "tested" or "assumed"'
@@ -140,15 +137,6 @@ const riskOf = (value: unknown, at: number): Read<Risk> => {
   return checked(reasons, () => ({ who, happens, seen: seen as Seen, mark: mark as Mark }))
 }
 
-const choiceOf = (value: unknown, at: number): Read<Choice> => {
-  const what = `decision ${at}`
-  const written = '["the decision", "what you recommend", "why"]'
-  if (isWords(value)) return bareWrong(what, written, value)
-  if (!isStrings(value, 3)) return wrong(thisOneIs(`${what} is written ${written}`, value))
-  const [decision, recommend, why] = value
-  return checked([...lineWrong(decision, { what, ...ROW }), ...lineWrong(recommend, { what: `the recommendation of ${what}`, ...ROW }), ...lineWrong(why, { what: `why for ${what}`, ...ROW })], () => ({ decision, recommend, why }))
-}
-
 const plainOf = (value: unknown, line: Line): Read<string> => (isWords(value) ? checked(lineWrong(value, line), () => value) : wrong(thisOneIs(`${line.what} is one line of words`, value)))
 
 const rowsOf =
@@ -183,8 +171,6 @@ const risksOf = rowsOf("risks", riskOf)
 
 const untestedOf = rowsOf("untested", (one, at) => plainOf(one, { what: `row ${at} of untested`, ...ROW }))
 
-const decisionsOf = rowsOf("decisions", choiceOf)
-
 type Given = { readonly [K in keyof Explained]: unknown }
 
 const fieldsOf = (props: Given): Read<Explained> => {
@@ -196,10 +182,9 @@ const fieldsOf = (props: Given): Read<Explained> => {
   const open = openOf(props.open)
   const risks = risksOf(props.risks)
   const untested = untestedOf(props.untested)
-  const decisions = decisionsOf(props.decisions)
-  if (finding.kind === "read" && questions.kind === "read" && context.kind === "read" && uses.kind === "read" && change.kind === "read" && open.kind === "read" && risks.kind === "read" && untested.kind === "read" && decisions.kind === "read")
-    return read({ finding: finding.value, questions: questions.value, context: context.value, uses: uses.value, change: change.value, open: open.value, risks: risks.value, untested: untested.value, decisions: decisions.value })
-  const fields: readonly (readonly [string, Read<unknown>])[] = [["finding", finding], ["questions", questions], ["context", context], ["uses", uses], ["change", change], ["open", open], ["risks", risks], ["untested", untested], ["decisions", decisions]]
+  if (finding.kind === "read" && questions.kind === "read" && context.kind === "read" && uses.kind === "read" && change.kind === "read" && open.kind === "read" && risks.kind === "read" && untested.kind === "read")
+    return read({ finding: finding.value, questions: questions.value, context: context.value, uses: uses.value, change: change.value, open: open.value, risks: risks.value, untested: untested.value })
+  const fields: readonly (readonly [string, Read<unknown>])[] = [["finding", finding], ["questions", questions], ["context", context], ["uses", uses], ["change", change], ["open", open], ["risks", risks], ["untested", untested]]
   return wrong(...fields.flatMap(([field, one]) => reasonsIn(one).map((reason) => `${field}: ${reason}`)))
 }
 
@@ -214,10 +199,9 @@ const saidIn = (explained: Explained): readonly Said[] => [
   ...explained.open.map((one, at): Said => [`row ${at + 1} of open`, one]),
   ...explained.risks.map((one, at): Said => [`what happens in risk ${at + 1}`, one.happens]),
   ...explained.untested.map((one, at): Said => [`row ${at + 1} of untested`, one]),
-  ...explained.decisions.flatMap((one, at): readonly Said[] => [[`decision ${at + 1}`, one.decision], [`why for decision ${at + 1}`, one.why]]),
 ]
 
-const allWords = (explained: Explained): number => [...saidIn(explained).map(([, words]) => words), ...explained.risks.map((one) => one.who), ...explained.decisions.map((one) => one.recommend)].reduce((sum, words) => sum + wordsIn(words), 0)
+const allWords = (explained: Explained): number => [...saidIn(explained).map(([, words]) => words), ...explained.risks.map((one) => one.who)].reduce((sum, words) => sum + wordsIn(words), 0)
 
 const keyOf = (words: string): string => words.trim().toLowerCase()
 
@@ -248,12 +232,11 @@ const SHOWN = {
   open: '["one line"]',
   risks: '[["who meets it", "what happens to them", "unseen", "assumed"]]',
   untested: '["one line"]',
-  decisions: '[["the decision", "what you recommend", "why"]]',
 } as const
 
 export const Explain = part({
   name: "Explain",
-  description: `Explains one thing to the person so they can decide, in nine fields in this order, each a list, [] when it has nothing, and one row alone still in its own brackets: finding, ["one sentence of what you found", mark]; questions, the person's own, [["question", "its answer in a line", mark]]; context, at most ${CONTEXT_SENTENCES}, [["one sentence", mark]]; uses, what it does for a user, [["one line", mark]]; change, [["before", "after", mark]]; open, what is still open, ["one line", "another"]; risks, [["who meets it", "what happens to them", "seen" or "unseen", mark]]; untested, ["one line"]; decisions, the person's to make, [["the decision", "what you recommend", "why"]]. A mark says how you know the claim: ${MARKS_SAID}. The finding is always given. Each row is one line and one sentence of at most ${LINE_WORDS} words, the finding at most ${FINDING_WORDS}; at most ${EXPLAIN_ROWS} rows a field, ${EXPLAIN_WORDS} words in all, nothing said twice. ${SENTENCE_RULE}; in a script written without spaces a line holds ${UNSPACED_CHARS_PER_WORD} characters for each word.`,
+  description: `Explains one thing to the person, in eight fields in this order, each a list, [] when it has nothing, and one row alone still in its own brackets: finding, ["one sentence of what you found", mark]; questions, the person's own, [["question", "its answer in a line", mark]]; context, at most ${CONTEXT_SENTENCES}, [["one sentence", mark]]; uses, what it does for a user, [["one line", mark]]; change, [["before", "after", mark]]; open, what is still open, ["one line", "another"]; risks, [["who meets it", "what happens to them", "seen" or "unseen", mark]]; untested, ["one line"]. A question the person must answer is an Ask beside it, never a field here. A mark says how you know the claim: ${MARKS_SAID}. The finding is always given. Each row is one line and one sentence of at most ${LINE_WORDS} words, the finding at most ${FINDING_WORDS}; at most ${EXPLAIN_ROWS} rows a field, ${EXPLAIN_WORDS} words in all, nothing said twice. ${SENTENCE_RULE}; in a script written without spaces a line holds ${UNSPACED_CHARS_PER_WORD} characters for each word.`,
   props: z
     .object({
       finding: given(findingOf, FINDING_SHOWN),
@@ -264,7 +247,6 @@ export const Explain = part({
       open: given(openOf, SHOWN.open),
       risks: given(risksOf, SHOWN.risks),
       untested: given(untestedOf, SHOWN.untested),
-      decisions: given(decisionsOf, SHOWN.decisions),
     })
     .superRefine((props, context) => {
       const fields = fieldsOf(props)
@@ -275,7 +257,7 @@ export const Explain = part({
   sample: {
     text: lines(
       'root = Stack("stack", [orchard])',
-      'orchard = Explain(["Nets in Orchard are now ordered before they are hung, so a row never hangs out of turn.", "tested"], [["Does Fern see the change?", "Only in the order of her rows.", "read in code"]], [["Orchard hung nets in the order they arrived.", "read in code"]], [["A crew hangs rows top to bottom in the order shown.", "tested"]], [["Rows hung as they arrived.", "Rows hung by their number.", "tested"]], ["Whether the phone list follows the same order."], [["A crew on an old app", "Rows show in the old order until it updates.", "unseen", "assumed"]], ["A garden of more than forty rows."], [["Ship it now or wait for the phone list?", "Ship it now.", "The phone list reads the same order."]])',
+      'orchard = Explain(["Nets in Orchard are now ordered before they are hung, so a row never hangs out of turn.", "tested"], [["Does Fern see the change?", "Only in the order of her rows.", "read in code"]], [["Orchard hung nets in the order they arrived.", "read in code"]], [["A crew hangs rows top to bottom in the order shown.", "tested"]], [["Rows hung as they arrived.", "Rows hung by their number.", "tested"]], ["Whether the phone list follows the same order."], [["A crew on an old app", "Rows show in the old order until it updates.", "unseen", "assumed"]], ["A garden of more than forty rows."])',
     ),
     narrow: true,
   },

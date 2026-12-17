@@ -990,7 +990,7 @@ describe("board.note", () => {
     expect([off.kind, last.kind, text(), g.board(tendy).proposals]).toEqual(["done", "done", before, []] as never)
   })
 
-  const EXPLAIN = 'Explain(["Rows in Moss now hang by their number.", "tested"], [], [], [["A crew hangs rows in the order shown.", "tested"]], [], ["Whether the phone list follows."], [], [], [["Ship it now?", "Ship it now.", "The phone reads the same order."]])'
+  const EXPLAIN = 'Explain(["Rows in Moss now hang by their number.", "tested"], [], [], [["A crew hangs rows in the order shown.", "tested"]], [], ["Whether the phone list follows."], [], [])'
 
   test("draws an Explain in the note's card, beside Tables and Graphs, with no problems", async () => {
     const { noter, text } = noting()
@@ -1001,7 +1001,7 @@ describe("board.note", () => {
   test("refuses an Explain past its limits, naming every fault with its field, and the board keeps what it showed", async () => {
     const { noter, text } = noting()
     const before = text()
-    const essay = await noter.call("board.note", { ...PLAN, statements: 'Explain(["Rows hang by number. Fern sees it.", "tested"], [], [["One.", "tested"], ["Two.", "tested"], ["Three.", "tested"], ["Four.", "tested"]], [], [], [], [], [], [])' })
+    const essay = await noter.call("board.note", { ...PLAN, statements: 'Explain(["Rows hang by number. Fern sees it.", "tested"], [], [["One.", "tested"], ["Two.", "tested"], ["Three.", "tested"], ["Four.", "tested"]], [], [], [], [], [])' })
     const why = whyOf(essay)
     expect([kindOf(essay), why.includes('Explain "finding": the finding is one sentence'), why.includes('Explain "context": context is at most 3 sentences, and this one holds 4'), text()]).toEqual(["invalid", true, true, before] as never)
   })
@@ -1033,13 +1033,13 @@ describe("board.note", () => {
 
   test("their words: board.note names the Explain, its fields in order and its three marks, and says the chat then points in one line and repeats nothing", () => {
     const says = board.tools.note.says
-    const order = ["finding", "questions", "context", "uses", "change", "open", "risks", "untested", "decisions"].map((field) => says.indexOf(`${field}, `))
+    const order = ["finding", "questions", "context", "uses", "change", "open", "risks", "untested"].map((field) => says.indexOf(`${field}, `))
     expect([says.includes("Explain("), order.every((at, index) => at > -1 && (index === 0 || at > order[index - 1]!)), ['"read in code"', '"tested"', '"assumed"'].every((mark) => says.includes(mark)), says.includes("then say in chat, in one line, only what you need from the person, and nothing of what is drawn again"), /legend/i.test(says)]).toEqual([true, true, true, true, false])
   })
 
-  test("their words: board.note says the decisions of an Explain wait on the person and are never raised again as an ask, and names what is not an Explain", () => {
+  test("their words: board.note draws a question as an Ask beside what it is about, raised as the Tendy's ask, never as words in an Explain, and names what is not an Explain", () => {
     const says = board.tools.note.says
-    expect([says.includes("and nothing waits on the person"), says.includes("A decision drawn in an Explain waits on the person there and is never raised again with messages.ask"), says.includes("Steps, or what waits on what, are a Graph and many like things a Table, not an Explain")]).toEqual([false, true, true])
+    expect([says.includes("A question only the person can answer is an Ask, its own statement beside what it is about"), says.includes("Writing the note raises it as your ask"), says.includes("decisions,"), says.includes("Steps, or what waits on what, are a Graph and many like things a Table, not an Explain")]).toEqual([true, true, false, true])
   })
 
   test("their words: board.erase takes off a note whose work is done, a page, a drawing or a region, with nothing for the person to keep, and board.note names it", () => {

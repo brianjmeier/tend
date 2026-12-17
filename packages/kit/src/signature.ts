@@ -1,4 +1,6 @@
-export type Signed = readonly (readonly [prop: string, since: number])[]
+export type Signed = readonly (readonly [prop: string, since: number] | readonly [prop: string, since: number, goneAt: number])[]
+
+export const goneIn = (signed: Signed): Gone => signed.flatMap((one) => (one.length === 3 ? [one] : []))
 
 export type Gone = readonly (readonly [prop: string, since: number, goneAt: number])[]
 

@@ -1,5 +1,6 @@
 import type { Describer, PreparedNote } from "../../tend/src/describe"
 import { problemsIn, refusedAtWrite } from "./check"
+import { askedIn, boundIn, drawnAsksIn } from "./drawn-asks"
 import { KIT_LANGUAGE, NOTE_PARTS } from "./kit"
 import { namespaceStatements, placedDeepIn, placedIn, statementsIn } from "./language"
 import { DESCRIPTION_CHARS, merged } from "./merge"
@@ -68,4 +69,4 @@ const prepareNote = (statement: string, helpers: string, title: string, statemen
   return prepared(refusalsIn(preview, placedIn(KIT_LANGUAGE.parse(preview).root)), card, namespaced.statements)
 }
 
-export const KIT_DESCRIBER: Describer = { merged, pressesIn, tendiesIn, prepareNote, valueChars: DESCRIPTION_CHARS, kit: KIT_VERSION }
+export const KIT_DESCRIBER: Describer = { merged, pressesIn, tendiesIn, prepareNote, drawnAsksIn, askedIn, boundIn, valueChars: DESCRIPTION_CHARS, kit: KIT_VERSION }

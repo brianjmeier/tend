@@ -1,3 +1,4 @@
+import { askedFor, type AsksHere, type KnownAsk } from "../drawn-asks"
 import {
   AUTOMATIONS_OPTIONS,
   type TendyStart,
@@ -62,6 +63,7 @@ import {
   type Answer,
   type Described,
   type Ask,
+  type Raising,
   type AskKept,
   type CardNaming,
   type AskId,
@@ -416,7 +418,7 @@ const AUTOMATIONS = SettingId.spelled("automations")
 
 export const KEEPS_NO_DESCRIPTION = "this fake garden carries no kit to check a description with, so it keeps none: the daemon checks and keeps a garden's description"
 
-const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), pressesIn: () => [], tendiesIn: () => [], prepareNote: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), valueChars: 0, kit: 0 }
+const NO_KIT: Describer = { merged: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), pressesIn: () => [], tendiesIn: () => [], prepareNote: () => ({ kind: "refused", reasons: [KEEPS_NO_DESCRIPTION] }), drawnAsksIn: () => ({ kind: "drawn", asks: [] }), askedIn: () => [], boundIn: (statements) => statements, valueChars: 0, kit: 0 }
 
 export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, NO_KIT)
 
@@ -1087,8 +1089,35 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const codeHere: { now: CodeHere } = { now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } } }
   const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, startsOf(entryOf(tendy), startsOver(tendy)))
 
-  const describeOn = async (tendy: TendyId, describing: Describing): Promise<Answer> => {
-    const written = describedBy(describer, keptText(gardenShows(tendy)), describing, { standingOf, kept: () => roster.roster().entries })
+  const raiseOwn = async (tendy: TendyId, raising: Raising): Promise<Answer> => {
+    const same = openKeyed(tendy, raising.key)
+    if (same !== undefined) return refused("invalid", REVISE_THE_ASK(raising.key, same.id))
+    if (lacksOptions(raising.questions)) return refused("invalid", NO_OPTIONS)
+    const unpaged = pageless(tendy, raising.argument)
+    if (unpaged !== null) return unpaged
+    const id = `ask-${mint()}` as AskId
+    openAsks.set(id, { kind: "tendy", tendy })
+    ownAsks.add(id)
+    kept.asks.push({ ...raising, questions: raising.questions.map(raisedQuestion), id, from: tendy, askedBy: "tendy", raisedAt: at(), version: 1, changes: [], overdue: false })
+    return queued("the person to answer", { kind: "asks", asks: [id] })
+  }
+  const knownOf = (one: Ask): KnownAsk => ({ id: one.id, key: one.key, open: openAsks.has(one.id) })
+  const asksHere: AsksHere = {
+    known: (tendy, ask) => {
+      const one = kept.asks.find((raised) => raised.id === ask && raised.from === tendy && ownAsks.has(raised.id))
+      return one === undefined ? null : knownOf(one)
+    },
+    openKeyed: (tendy, key) => {
+      const one = openKeyed(tendy, key)
+      return one === undefined ? null : knownOf(one)
+    },
+    raise: raiseOwn,
+  }
+
+  const describeOn = async (tendy: TendyId, asked: Describing): Promise<Answer> => {
+    const read = await askedFor(tendy, asked, describer, keptText(gardenShows(tendy)), asksHere, now())
+    if (read.kind === "refused") return read.answer
+    const written = describedBy(describer, keptText(gardenShows(tendy)), read.describing, { standingOf, kept: () => roster.roster().entries })
     if (written.described !== null) descriptions.set(tendy, written.described)
     return written.answer
   }
@@ -1235,17 +1264,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     compact: async (_tend, by, keep) => compactNow(by, keep),
     ask: async (tend, raising) => {
       const who = tend.caller.who
-      if (who.kind !== "tendy") return refused("denied", ASK_RAISED_BY_ITS_TENDY)
-      const same = openKeyed(who.tendy, raising.key)
-      if (same !== undefined) return refused("invalid", REVISE_THE_ASK(raising.key, same.id))
-      if (lacksOptions(raising.questions)) return refused("invalid", NO_OPTIONS)
-      const unpaged = pageless(who.tendy, raising.argument)
-      if (unpaged !== null) return unpaged
-      const id = `ask-${mint()}` as AskId
-      openAsks.set(id, who)
-      ownAsks.add(id)
-      kept.asks.push({ ...raising, questions: raising.questions.map(raisedQuestion), id, from: who.tendy, askedBy: "tendy", raisedAt: at(), version: 1, changes: [], overdue: false })
-      return queued("the person to answer", { kind: "asks", asks: [id] })
+      return who.kind === "tendy" ? raiseOwn(who.tendy, raising) : refused("denied", ASK_RAISED_BY_ITS_TENDY)
     },
     revise: async (tend, revision) => {
       const who = tend.caller.who

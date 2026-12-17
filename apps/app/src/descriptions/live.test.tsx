@@ -45,7 +45,7 @@ test("a part sends what a press does as the app's own act", () => {
 })
 
 test("what waits on the person in a Need, a Plot and a Decision is drawn in the waits colour, and none of it in amber", () => {
-  const text = 'root = Stack("stack", [Need("ask-cap"), Plot("t-moss", []), Decision("ask-cap")])'
+  const text = 'root = Stack("stack", [Need("ask-cap"), Plot("t-moss", []), Decision("ask-cap", [])])'
   const { view } = drawnLiveAt(text, wrenHelpsMoss(fixture()), MOSS_GARDEN)
   const classes = [...view.container.querySelectorAll("[class]")].map((element) => element.getAttribute("class") ?? "")
   expect([classes.some((name) => name.includes("text-waits-text")), classes.some((name) => name.includes("bg-waits-wash")), classes.filter((name) => name.includes("amber"))]).toEqual([true, true, []])

@@ -12,6 +12,7 @@ import { DrawnCombobox } from "./parts/combobox/combobox"
 import { DrawnComment } from "./parts/comment/comment"
 import { DrawnConfirm } from "./parts/confirm/confirm"
 import { DrawnDecision } from "./parts/decision/decision"
+import { DrawnAsk } from "./parts/ask/ask"
 import { DrawnEmpty } from "./parts/empty/empty"
 import { DrawnFile } from "./parts/file/file"
 import { DrawnFolderField } from "./parts/folderfield/folderfield"
@@ -157,6 +158,7 @@ const DRAWINGS = {
   Need: DrawnNeed,
   Plot: DrawnPlot,
   Decision: DrawnDecision,
+  Ask: DrawnAsk,
   Machines: DrawnMachines,
   Tie: DrawnTie,
   Garden: DrawnGarden,

@@ -5,6 +5,7 @@ import { describedBy, keptText, pressFoundIn, type DescribedBy, type Describer, 
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
+import { askedFor, type AsksHere } from "../../../../packages/tend/src/drawn-asks"
 import type { Doc, PartKey, Writer } from "../state/index"
 
 export type DescriptionsOptions = {
@@ -16,6 +17,8 @@ export type DescriptionsOptions = {
   readonly tell: (tendy: TendyId, words: string, key: string | null) => Promise<Answer>
   readonly template: (tendy: TendyId) => string | null
   readonly kept: () => readonly KeptTendy[]
+  readonly asks: AsksHere
+  readonly now: () => number
 }
 
 export type Descriptions = {
@@ -64,10 +67,14 @@ const unreadWords = (reasons: readonly string[]): string =>
     "Rewrite the named parts with board.describe in the shape shown, or use board.erase to remove a broken note. You can still edit other notes.",
   ].join("\n")
 
-export const descriptions = ({ describer, unread, writer, place, touched, tell, template, kept }: DescriptionsOptions): Descriptions => ({
-  write: async (tendy, describing) => {
+export const descriptions = ({ describer, unread, writer, place, touched, tell, template, kept, asks, now }: DescriptionsOptions): Descriptions => ({
+  write: async (tendy, asked) => {
     const placed = placedOf(place(tendy), tendy, "described")
     if (placed.kind === "refused") return placed.answer
+    const shown = shownOf(writer.doc(), tendy, describer, template)
+    const written = await askedFor(tendy, asked, describer, shown.kind === "described" ? shown.text : "", asks, now())
+    if (written.kind === "refused") return written.answer
+    const { describing } = written
     const outcome: { written: DescribedBy | null } = { written: null }
     try {
       await writer.commit((doc) => {

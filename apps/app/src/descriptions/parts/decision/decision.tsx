@@ -3,7 +3,7 @@ import { useId, useRef, useState } from "react"
 import { QuestionDetails } from "../../../asks/question-details"
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
 import { askPage, type AskReply } from "../../../../../../packages/protocol/src/index"
-import { answeredWords, heldWords, NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
+import { answeredBy, answeredWords, heldWords, NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskOptionView, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { useAnswering, type Answering } from "../../../asks/answering"
 import { QUESTION_FOCUS, useAskKeys } from "../../../asks/keys"
@@ -28,10 +28,11 @@ import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 import { HeldSettings } from "../settingrow/held"
 import { noAsk, WaitsMark } from "../need/need"
+import { DRAWN_ASK } from "../../asked-about"
 
 type Asked = { readonly view: AskView; readonly why: string; readonly signIn: string | null; readonly secrets: boolean }
 
-type Answered = { readonly question: string; readonly words: string; readonly to: string }
+type Answered = { readonly heading: string; readonly question: string; readonly said: string }
 
 const askedOf = (live: Live, id: string): Asked | null => {
   const view = ownAskIn(live, id)
@@ -100,7 +101,18 @@ const written = (view: AskView): boolean => view.questions.every((question) => q
 
 const unreadyOf = (view: AskView, chosen: readonly Chosen[]): string => (written(view) || chosen.some((one) => one.aside === "own" && one.words.trim() === "") ? WORDS.unwritten : WORDS.unpicked)
 
-const answeredOf = (view: AskView, replies: readonly AskReply[]): Answered => ({ question: view.title, words: answeredWords(view, replies), to: view.who.name })
+const answeredOf = (view: AskView, replies: readonly AskReply[]): Answered => ({ heading: "Answered", question: view.title, said: `You answered: ${answeredWords(view, replies)}.` })
+
+const goneOf = (view: AskView, replies: readonly AskReply[]): Answered => {
+  const answered = answeredOf(view, replies)
+  return { ...answered, said: `${answered.said} It has gone to ${view.who.name}.` }
+}
+
+const settledOf = (live: Live, ask: string): Answered | null => {
+  const settled = live.data.answered.find((one) => one.ask.id === ask)
+  const view = settled === undefined ? undefined : answeredBy(live.data, [settled.ask.from], live.now).find((one) => one.key === ask)
+  return settled === undefined || view === undefined ? null : { heading: settled.closed === "answered" ? "Answered" : "Closed", question: view.title, said: `${view.said}.` }
+}
 
 function ShowPress({ shown, asker, live }: { readonly shown: ShownPage; readonly asker: string; readonly live: Live }) {
   const words = useShowWords(shown, asker)
@@ -252,7 +264,7 @@ function SecretsAsk({ view, own, signIn, answering, clearingOne, clearing }: Omi
 function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly live: Live; readonly onAnswered: (answered: Answered) => void }) {
   const { view } = asked
   const heading = useId()
-  const telling = (act: Act) => Promise.resolve(live.act(act)).then(() => (act.kind === "answer" ? onAnswered(answeredOf(view, act.replies)) : undefined))
+  const telling = (act: Act) => Promise.resolve(live.act(act)).then(() => (act.kind === "answer" ? onAnswered(goneOf(view, act.replies)) : undefined))
   const answering = useAnswering(view, telling)
   const { chosen, pressed, held, replies, sent, send, clear } = answering
   const seat = useCanvasSeat()
@@ -268,7 +280,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const clearingOne = useClearOne(view.clear, clear)
   const sending = pressed === "send"
   const argument = view.argument
-  if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} gone={false} />
+  if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} />
   if (asked.secrets) return <SecretsAsk view={view} own={view.who.id === live.here} signIn={asked.signIn} answering={answering} clearingOne={clearingOne} clearing={clearing} />
   if (proposesSettings(view)) return <Proposal view={view} own={view.who.id === live.here} answering={answering} clearingOne={clearingOne} clearing={clearing} live={live} />
   return (
@@ -326,22 +338,19 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   )
 }
 
-function Done({ answered, gone }: { readonly answered: Answered; readonly gone: boolean }) {
+function Done({ answered }: { readonly answered: Answered }) {
   const heading = useId()
   return (
     <CardFace stop={false}>
       <section aria-labelledby={heading} className="flex w-full min-w-0 flex-col gap-2">
         <p className="m-0 flex items-center gap-2 text-meta font-semibold text-green">
           <Icon name="check" size={14} />
-          Answered
+          {answered.heading}
         </p>
         <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">
           {answered.question}
         </h3>
-        <p className="m-0 text-ui text-muted">
-          {`You answered: ${answered.words}.`}
-          {gone ? <span> It has gone to {answered.to}.</span> : null}
-        </p>
+        <p className="m-0 text-ui text-muted">{answered.said}</p>
       </section>
     </CardFace>
   )
@@ -352,7 +361,8 @@ type Seen = { readonly kind: "asked"; readonly asked: Asked } | { readonly kind:
 const seenOf = (live: Live, ask: string, answered: Answered | null): Seen | null => {
   const asked = askedOf(live, ask)
   if (asked !== null) return { kind: "asked", asked }
-  return answered === null ? null : { kind: "answered", answered }
+  const settled = answered ?? settledOf(live, ask)
+  return settled === null ? null : { kind: "answered", answered: settled }
 }
 
 export function Decided({ ask }: { readonly ask: string }) {
@@ -360,11 +370,15 @@ export function Decided({ ask }: { readonly ask: string }) {
   return (
     <Reading find={(live) => seenOf(live, ask, answered)} missing={noAsk(useLive(), ask)}>
       {(seen, live) => {
-        if (seen.kind === "answered") return <Done answered={seen.answered} gone={true} />
+        if (seen.kind === "answered") return <Done answered={seen.answered} />
         return <Deciding asked={seen.asked} live={live} onAnswered={setAnswered} />
       }}
     </Reading>
   )
 }
 
-export const DrawnDecision = drawn(Decision, ({ props }) => <Decided key={props.ask} ask={props.ask} />)
+export const DrawnDecision = drawn(Decision, ({ props }) => (
+  <div {...{ [DRAWN_ASK]: props.ask }} tabIndex={-1} className="min-w-0 outline-none">
+    <Decided key={props.ask} ask={props.ask} />
+  </div>
+))
