@@ -51,7 +51,7 @@ export const keeper = defineToolkit({
 
 const planner = defineRole({
   id: "planner",
-  tools: ["tickets.rows", "tickets.led", "tickets.file", "tickets.closed", "tickets.seed", "tickets.peek"],
+  tools: ["tickets.rows", "tickets.led", "tickets.file", "tickets.closed", "tickets.comments", "tickets.seed", "tickets.peek"],
   listens: [],
   skills: [],
   settings: [],

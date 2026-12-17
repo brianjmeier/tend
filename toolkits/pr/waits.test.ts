@@ -160,7 +160,7 @@ describe("what a pull request waits on, at its head", () => {
     expect(dueOf(facts({ reviews: [old] }), once)).toEqual([])
     expect(dueOf(facts({ reviews: [old, reviewed("R3", person("ana"), "COMMENTED", MID)] }), once)).toEqual(["ana"])
     expect(dueOf(facts({ reviews: [old, reviewed("R3", person("ana"), "COMMENTED", MID)], requestedReviewers: ["ANA"] }), once)).toEqual([])
-    expect(dueOf(facts({ reviews: [old], comments: [{ id: "C1", by: person("ana"), body: "still wrong", at: "2026-01-04T08:30:00Z" }] }), once)).toEqual([])
+    expect(dueOf(facts({ reviews: [old], comments: [{ id: "C1", by: person("ana"), association: "MEMBER", body: "still wrong", at: "2026-01-04T08:30:00Z" }] }), once)).toEqual([])
     expect(dueOf(facts({ reviews: [old, reviewed("R3", person("ana"), "COMMENTED", HEAD)] }), NONE)).toEqual([])
     expect(dueOf(facts({ reviews: [old] }), { asked: [], refused: ["ana"] })).toEqual([])
     expect(dueOf(facts({ reviews: [reviewed("R4", bot(RABBIT), "CHANGES_REQUESTED", OLD_HEAD)] }), NONE)).toEqual([])

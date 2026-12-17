@@ -16,7 +16,7 @@ type Declared = Exclude<keyof Rulings, "reviewBot">
 const DECLARED: readonly Declared[] = ["followUpsOnceApproved", "landNeedsApproval", "stackedStayDrafts", "adrLabel", "readFirst"]
 
 const LABELS: { readonly [K in Declared]: string } = {
-  followUpsOnceApproved: "Once someone other than the author approves, review comments, comments and threads become follow-ups",
+  followUpsOnceApproved: "Once someone other than the author approves, what people left on it becomes follow-ups: words in an approval, review comments, comments and threads",
   landNeedsApproval: "A pull request lands only with an approval at its head",
   stackedStayDrafts: "A pull request stacked on another stays a draft until its base is the default branch",
   adrLabel: "The label that marks an ADR, which lands only with the person's consent",

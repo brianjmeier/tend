@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { doneAll, TOOL_DEADLINE_MS, type Json } from "tend"
 
-import { asked, bench, data, field, issue, kindOf, page, why } from "./linear-fixtures"
+import { asked, bench, data, field, issue, kindOf, page, quiet, why } from "./linear-fixtures"
 import { LINEAR } from "./linear"
 
 const TOKEN_TEXT = "lin_api_made_up_for_tests"
@@ -135,7 +135,7 @@ describe("cancelling", () => {
     { call: "tickets.rows", input: { team: "GAR" }, after: READS },
     { call: "tickets.led", input: {}, after: READS },
     { call: "tickets.closed", input: { tickets: ["GAR-1"] }, after: READS },
-    { call: "tickets.file", input: { key: "flake:garden/app#41:unit", kind: "flake", team: "team-garden", title: "Flaky unit test", description: "It failed once." }, after: CHANGES },
+    { call: "tickets.file", input: { key: "flake:garden/app#41:unit", as: { kind: "flake", team: "team-garden" }, title: "Flaky unit test", description: "It failed once." }, after: CHANGES },
   ]
 
   calls.forEach(({ call, input, after }) => {
@@ -143,6 +143,7 @@ describe("cancelling", () => {
       const b = bench(TOKEN_TEXT)
       b.http.respondNever("POST", LINEAR)
       const calling = b.tend.call(call, input)
+      await quiet()
       b.g.clock.advance(TOOL_DEADLINE_MS)
       const answer = await calling
       expect(kindOf(answer)).toBe("unreachable")
@@ -154,13 +155,16 @@ describe("cancelling", () => {
 
   test("a filing dropped mid-send is sent again by the next filing of its key once the dropped call is past its deadline", async () => {
     const b = bench(TOKEN_TEXT)
-    const filing = { key: "flake:garden/app#41:unit", kind: "flake", team: "team-garden", title: "Flaky unit test", description: "It failed once." }
+    const filing = { key: "flake:garden/app#41:unit", as: { kind: "flake", team: "team-garden" }, title: "Flaky unit test", description: "It failed once." }
     b.http.respondNever("POST", LINEAR)
     const dropped = b.tend.call("tickets.file", filing)
+    await quiet()
     b.g.clock.advance(TOOL_DEADLINE_MS)
     await dropped
+    data(b, { viewer: { organization: { id: "org-garden" } } })
+    data(b, { issue: null })
     data(b, { issueCreate: { success: true, issue: { id: "issue-31", identifier: "GAR-31" } } })
     expect(field(await b.tend.call("tickets.file", filing), "ticket")).toBe("GAR-31")
-    expect(asked(b)).toHaveLength(2)
+    expect(asked(b)).toHaveLength(4)
   })
 })

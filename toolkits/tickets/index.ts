@@ -1,7 +1,7 @@
-import { defineToolkit, doneAll, list, nullable, queued, refused, struct, text, TOOL_DEADLINE_MS, type Answer, type Got, type Json, type Tend } from "tend"
+import { decodeWith, defineToolkit, doneAll, list, nullable, queued, refused, struct, text, TOOL_DEADLINE_MS, union, type Answer, type Got, type Json, type Tend } from "tend"
 
 import { changeFilings, filedOf, filingsIn, generationOf, type Filed, type Filing } from "./filings"
-import { answered, eachOf, fieldsAt, graphql, no, nodesAt, TOKEN } from "./linear"
+import { answered, eachOf, fieldsAt, graphql, keyedByToken, no, nodesAt, TOKEN } from "./linear"
 import { comment as postComment, move, ticketDetail, ticketWord, TICKET_WORD } from "./word"
 
 const ROWS_QUERY = `query TicketRows($team: String!, $after: String) {
@@ -118,8 +118,40 @@ const led = async (tend: Tend): Promise<Answer> => {
   return doneAll({ projects: read.kept, warnings: read.warnings })
 }
 
-const create = async (tend: Tend, filed: Filed): Promise<Got<Made>> => {
-  const data = await graphql(tend, CREATE_MUTATION, { input: { teamId: filed.team, title: filed.title, description: filed.description } })
+export const issueIdOf = (organization: string, key: string): string => {
+  const hex = new Bun.CryptoHasher("sha256").update(JSON.stringify([organization, key])).digest("hex")
+  const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+const ORGANIZATION_QUERY = `query TicketOrganization {
+  viewer { organization { id } }
+}`
+
+const organizationOf = async (tend: Tend): Promise<Got<string>> => {
+  const key = keyedByToken(tend, "organization")
+  if (key === null) return no("invalid", `Linear needs an API key: set the secret ${TOKEN}`)
+  const kept = await tend.store.get(`organization ${key}`)
+  if (typeof kept === "string") return { kind: "value", value: kept }
+  const data = await graphql(tend, ORGANIZATION_QUERY, {})
+  if (data.kind !== "value") return data
+  const id = fieldsAt(data.value, "viewer", "organization")?.id
+  if (typeof id !== "string" || id === "") return no("unreachable", "Linear did not say which workspace the API key is in")
+  await tend.store.put(`organization ${key}`, id)
+  return { kind: "value", value: id }
+}
+
+const MADE_QUERY = `query TicketMade($id: String!) {
+  issue(id: $id) { id identifier }
+}`
+
+const madeBefore = async (tend: Tend, id: string): Promise<Made | null> => {
+  const read = await answered(tend, MADE_QUERY, { id })
+  return read.kind === "value" ? (eachOf([fieldsAt(read.value.data, "issue")], made, "ticket").kept[0] ?? null) : null
+}
+
+const create = async (tend: Tend, id: string, filed: Filed): Promise<Got<Made>> => {
+  const data = await graphql(tend, CREATE_MUTATION, { input: { id, teamId: filed.team, title: filed.title, description: filed.description } })
   if (data.kind !== "value") return data
   const issue = eachOf([fieldsAt(data.value, "issueCreate", "issue")], made, "ticket").kept[0]
   return issue === undefined ? no("unreachable", "Linear answered, but made no ticket") : { kind: "value", value: issue }
@@ -132,24 +164,68 @@ const related = async (tend: Tend, ticket: Made, follows: string): Promise<strin
   return `Filed ${ticket.identifier}, but it is not related to ${follows}: ${why}`
 }
 
-type Found = { readonly kind: "send"; readonly filed: Filed } | { readonly kind: "answer"; readonly answer: Answer }
+const TEAM_QUERY = `query TicketTeam($id: String!) {
+  issue(id: $id) { team { id } }
+}`
 
-const file = async (tend: Tend, filing: Filing): Promise<Answer> => {
+type As = { readonly kind: "flake"; readonly team: string } | { readonly kind: "followUp"; readonly follows: string }
+
+const filedAs = union<As>({ flake: { team: text }, followUp: { follows: text } })
+
+const AS_SCHEMA: Json = {
+  oneOf: [
+    { type: "object", properties: { kind: { const: "flake" }, team: { type: "string", description: "The Linear team's id." } }, required: ["kind", "team"], additionalProperties: false },
+    { type: "object", properties: { kind: { const: "followUp" }, follows: { type: "string", description: "The ticket it follows from, such as GAR-12; it is filed in that ticket's team." } }, required: ["kind", "follows"], additionalProperties: false },
+  ],
+}
+
+type Decided = { readonly kind: "send" } | { readonly kind: "answer"; readonly answer: Answer }
+
+const decided = (filings: readonly Filed[], key: string, now: number): Decided => {
+  const same = filings.find((one) => one.key === key)
+  if (same !== undefined && same.ticket !== null) return { kind: "answer", answer: doneAll({ ticket: same.ticket, already: true, warnings: [] }) }
+  if (same !== undefined && same.sending !== null && now - same.sending < TOOL_DEADLINE_MS) return { kind: "answer", answer: queued(`the filing of ${key} already under way`, "authored") }
+  return { kind: "send" }
+}
+
+type Resolved = { readonly kind: "team"; readonly team: string; readonly warnings: readonly string[] } | { readonly kind: "answer"; readonly answer: Answer }
+
+const followedTeam = async (tend: Tend, key: string, follows: string, now: number): Promise<Resolved> => {
+  const looked = await changeFilings<Decided>(tend.store, (filings) => ({ filings, value: decided(filings, key, now) }))
+  if (looked.kind === "closed") return { kind: "answer", answer: refused("gone", "the call ended before the filing was kept") }
+  if (looked.value.kind === "answer") return { kind: "answer", answer: withWarnings(looked.value.answer, looked.warnings) }
+  const data = await graphql(tend, TEAM_QUERY, { id: follows })
+  if (data.kind !== "value") return { kind: "answer", answer: data }
+  const id = fieldsAt(data.value, "issue", "team")?.id
+  return typeof id === "string" && id !== "" ? { kind: "team", team: id, warnings: looked.warnings } : { kind: "answer", answer: refused("gone", `Linear knows no ticket ${follows}, so nothing follows it`) }
+}
+
+const sending = async (tend: Tend, filed: Filed, tried: boolean): Promise<Got<Made>> => {
+  const organization = await organizationOf(tend)
+  if (organization.kind !== "value") return organization
+  const id = issueIdOf(organization.value, filed.key)
+  const before = tried ? await madeBefore(tend, id) : null
+  return before === null ? create(tend, id, filed) : { kind: "value", value: before }
+}
+
+type Found = { readonly kind: "send"; readonly filed: Filed; readonly tried: boolean } | { readonly kind: "answer"; readonly answer: Answer }
+
+const file = async (tend: Tend, filing: Omit<Filing, "team">, as: As): Promise<Answer> => {
   const now = tend.world.clock.now()
+  const resolved: Resolved = as.kind === "flake" ? { kind: "team", team: as.team, warnings: [] } : await followedTeam(tend, filing.key, as.follows, now)
+  if (resolved.kind === "answer") return resolved.answer
   const found = await changeFilings<Found>(tend.store, (filings) => {
-    const same = filings.find((one) => one.key === filing.key)
-    if (same !== undefined && same.ticket !== null) return { filings, value: { kind: "answer", answer: doneAll({ ticket: same.ticket, already: true, warnings: [] }) } }
-    if (same !== undefined && same.sending !== null && now - same.sending < TOOL_DEADLINE_MS) {
-      return { filings, value: { kind: "answer", answer: queued(`the filing of ${filing.key} already under way`, "authored") } }
-    }
+    const again = decided(filings, filing.key, now)
+    if (again.kind === "answer") return { filings, value: again }
     const others = filings.filter((one) => one.key !== filing.key)
-    const filed = filedOf(filing, others)
-    return { filings: [...others, { ...filed, sending: now }], value: { kind: "send", filed } }
+    const filed = filedOf({ ...filing, team: resolved.team }, others)
+    return { filings: [...others, { ...filed, sending: now }], value: { kind: "send", filed, tried: others.length < filings.length } }
   })
   if (found.kind === "closed") return refused("gone", "the call ended before the filing was kept")
-  if (found.value.kind === "answer") return withWarnings(found.value.answer, found.warnings)
+  const warnings = [...resolved.warnings, ...found.warnings]
+  if (found.value.kind === "answer") return withWarnings(found.value.answer, warnings)
   const filed = found.value.filed
-  const sent = await create(tend, filed)
+  const sent = await sending(tend, filed, found.value.tried)
   const ticket = sent.kind === "value" ? sent.value.identifier : null
   await changeFilings(tend.store, (filings) => ({
     filings: filings.map((one) => (one.key === filed.key ? { ...one, ticket, sending: null } : one)),
@@ -157,11 +233,22 @@ const file = async (tend: Tend, filing: Filing): Promise<Answer> => {
   }))
   if (sent.kind !== "value") return sent
   const relation = filed.follows === null ? null : await related(tend, sent.value, filed.follows)
-  return doneAll({ ticket: sent.value.identifier, already: false, warnings: [...found.warnings, ...(relation === null ? [] : [relation])] })
+  return doneAll({ ticket: sent.value.identifier, already: false, warnings: [...warnings, ...(relation === null ? [] : [relation])] })
 }
 
 const withWarnings = (answer: Answer, warnings: readonly string[]): Answer =>
   answer.kind === "done" && warnings.length > 0 ? { kind: "done", done: { ...answer.done, warnings: [...warnings] } } : answer
+
+const COMMENTS_QUERY = `query TicketComments($id: String!) {
+  issue(id: $id) { comments(first: 100, orderBy: createdAt, filter: { user: { isMe: { eq: true } } }) { nodes { body } } }
+}`
+
+const commentsOn = async (tend: Tend, ticket: string): Promise<Answer> => {
+  const data = await graphql(tend, COMMENTS_QUERY, { id: ticket })
+  if (data.kind !== "value") return data
+  if (fieldsAt(data.value, "issue") === null) return refused("gone", `Linear knows no ticket ${ticket}`)
+  return doneAll({ comments: eachOf(nodesAt(data.value, "issue", "comments"), struct<{ readonly body: string }>({ body: text }), "comment").kept.map((one) => one.body) })
+}
 
 const squashedInto = (body: string): string | null => SQUASHED.exec(body)?.[1]?.toUpperCase() ?? null
 
@@ -230,17 +317,26 @@ export default defineToolkit({
       call: (tend) => led(tend),
     },
     file: {
-      says: "Files a flake or follow-up ticket in Linear; filing the same key again answers the ticket already filed.",
+      says: "Files a flake or follow-up ticket in Linear; filing the same key again answers the ticket already filed, even when Linear made it but its answer was lost. A flake names its team; a follow-up names the ticket it follows and is filed in that ticket's team.",
       input: {
         key: { type: "string", description: "What the ticket is about, such as flake:garden/app#41:unit; the same key files once." },
-        kind: { type: "string", enum: ["flake", "followUp"] },
-        team: { type: "string", description: "The Linear team's id." },
+        as: { type: "schema", schema: AS_SCHEMA, description: "What it is filed as: a flake in a team, or a follow-up of a ticket." },
         title: "string",
         description: "string",
-        follows: { type: "string", optional: true, description: "For a follow-up, the ticket it follows from, such as GAR-12." },
       },
       onlyReads: false,
-      call: (tend, input) => file(tend, { key: input.key, kind: input.kind, team: input.team, title: input.title, description: input.description, follows: input.follows ?? null }),
+      call: (tend, input) => {
+        const as = decodeWith(filedAs, input.as)
+        if (as.kind !== "decoded") return Promise.resolve(refused("invalid", `as is { kind: "flake", team } or { kind: "followUp", follows }: ${as.why}`))
+        const filing = { key: input.key, kind: as.value.kind, title: input.title, description: input.description, follows: as.value.kind === "followUp" ? as.value.follows : null }
+        return file(tend, filing, as.value)
+      },
+    },
+    comments: {
+      says: "The words of the latest 100 comments the Linear API key's own user wrote on a Linear ticket, named by its identifier such as GAR-12.",
+      input: { ticket: "string" },
+      onlyReads: true,
+      call: (tend, input) => commentsOn(tend, input.ticket),
     },
     closed: {
       says: "Of the tickets named, those no longer open, each with how it closed: done, canceled, gone, or a duplicate of the ticket it went into.",

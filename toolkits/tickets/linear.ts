@@ -65,6 +65,11 @@ const tokenOf = (tend: Tend): string | null => {
   return read.value.trim()
 }
 
+export const keyedByToken = (tend: Tend, what: string): string | null => {
+  const token = tokenOf(tend)
+  return token === null ? null : new Bun.CryptoHasher("sha256", token).update(what).digest("hex")
+}
+
 export const statusKey = (tend: Tend, identifier: string): string | null => {
   const token = tokenOf(tend)
   if (token === null) return null

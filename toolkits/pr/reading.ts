@@ -124,7 +124,7 @@ const judgedNow = (record: PrRecord, facts: PrFacts, finding: string): boolean =
 const waitingIn = (record: PrRecord, facts: PrFacts, now: number): readonly Waiting[] =>
   record.waits.flatMap((wait) => {
     if (wait.head !== facts.head || now >= wait.owedAt || judgedNow(record, facts, wait.finding)) return []
-    const found = foundOf(facts, wait.finding)
+    const found = foundOf(facts, AT_THE_HEAD, wait.finding)
     return found === null ? [] : [{ id: wait.finding, to: found.to, shown: found.shown }]
   })
 
@@ -138,9 +138,19 @@ const unreadTended = async (tend: Tend, tended: Tended): Promise<Read | Answer> 
 
 type Place = { readonly where: string; readonly words: string; readonly cut: boolean; readonly to: string }
 
-const placeOf = (facts: PrFacts, kind: string, id: string): Place | null => {
-  const review = kind === "comment-review" ? (facts.reviews.find((one) => one.id === id) ?? null) : null
-  if (review !== null) return { where: "the review it left at the head", words: review.body, cut: false, to: mention(review.by) }
+type ReviewKind = "comment-review" | "approval"
+
+export type ReviewPlaces = { readonly [K in ReviewKind]: string }
+
+const AT_THE_HEAD: ReviewPlaces = { "comment-review": "the review it left at the head", approval: "the review that approved it" }
+
+export const AT_ANY_HEAD: ReviewPlaces = { "comment-review": "a review", approval: "the review that approved it" }
+
+const isReviewKind = (kind: string): kind is ReviewKind => kind === "comment-review" || kind === "approval"
+
+const placeOf = (facts: PrFacts, places: ReviewPlaces, kind: string, id: string): Place | null => {
+  const review = isReviewKind(kind) ? (facts.reviews.find((one) => one.id === id) ?? null) : null
+  if (isReviewKind(kind) && review !== null) return { where: places[kind], words: review.body, cut: false, to: mention(review.by) }
   const comment = kind === "comment" ? (facts.comments.find((one) => one.id === id) ?? null) : null
   if (comment !== null) return { where: "the pull request's conversation", words: comment.body, cut: false, to: mention(comment.by) }
   const thread = kind === "thread" ? (facts.threads.find((one) => one.id === id) ?? null) : null
@@ -150,9 +160,11 @@ const placeOf = (facts: PrFacts, kind: string, id: string): Place | null => {
   return { where: thread.line === null ? thread.path : `${thread.path} line ${thread.line}`, words: thread.words, cut: thread.wordsCut, to }
 }
 
-const foundOf = (facts: PrFacts, finding: string): { readonly to: string; readonly shown: Json } | null => {
+export type FindingShown = { readonly id: string; readonly by: string; readonly where: string; readonly words: string; readonly cut: string | null }
+
+export const foundOf = (facts: PrFacts, places: ReviewPlaces, finding: string): { readonly to: string; readonly shown: FindingShown } | null => {
   const split = finding.indexOf(":")
-  const place = placeOf(facts, finding.slice(0, split), finding.slice(split + 1))
+  const place = placeOf(facts, places, finding.slice(0, split), finding.slice(split + 1))
   return place === null ? null : { to: place.to, shown: { id: finding, by: place.to, where: place.where, words: place.words, cut: place.cut ? CUT : null } }
 }
 

@@ -4,6 +4,7 @@ import { problemsIn } from "../../packages/kit/src/check"
 import tickets from "./index"
 import { TOKEN } from "./linear"
 import { asked, bench, data, kindOf, linearSays, why, type Bench } from "./linear-fixtures"
+import { ticketsOfPull } from "./word"
 
 const KEY = "GAR-42"
 const ADDRESS = "https://linear.app/garden/issue/GAR-42/fix-the-fence"
@@ -29,6 +30,24 @@ const opened = async (b: Bench, said = KEY) => {
   if (detail === null) throw new Error("No ticket detail")
   return detail
 }
+
+describe("the ticket a pull request is for", () => {
+  test("is looked for in its branch, then its title, then its description, as Linear writes it, each named once", () => {
+    const pulls = [
+      { headRef: "robin/gar-12-water-the-beds", title: "Water the beds (GAR-13)", body: "Closes GAR-14" },
+      { headRef: "robin/water-the-beds", title: "Water the beds (GAR-13)", body: "Closes GAR-14" },
+      { headRef: "robin/water-the-beds", title: "Water the beds", body: `Closes ${ADDRESS}` },
+      { headRef: "robin/water-the-beds", title: "Water the beds", body: "Uses UTF-8 and SHA-256." },
+    ]
+    expect(pulls.map(ticketsOfPull)).toEqual([["GAR-12", "GAR-13", "GAR-14"], ["GAR-13", "GAR-14"], [KEY], []])
+  })
+
+  test("a branch named for a fix, an update, a release, an encoding or a hash names no ticket, and a description names one only when it names exactly one", () => {
+    const branches = ["fix-2-flaky-tests", "update-3-deps", "release/v1-2", "utf-8-decoder", "sha-256-1.0"].map((headRef) => ({ headRef, title: "Tidy up", body: "" }))
+    const bodies = ["Closes GAR-14 and GAR-15", "Closes GAR-14, see GAR-14 again", "Closes GAR-14"].map((body) => ({ headRef: "robin/tidy-up", title: "Tidy up", body }))
+    expect([branches.map(ticketsOfPull), bodies.map(ticketsOfPull)]).toEqual([[[], [], [], [], []], [[], ["GAR-14"], ["GAR-14"]]])
+  })
+})
 
 describe("a Linear ticket in a message", () => {
   test("an available key and a Linear URL are neutral references without network reads", async () => {
@@ -219,6 +238,24 @@ describe("a confirmed ticket card action", () => {
       expect(kindOf(await tickets.tools.move.call(caller, { identifier: KEY, issueId: issue.id, stateId: done.id }))).toBe("denied")
     }
     expect(asked(b)).toEqual([])
+  })
+
+  test("a toolkit's own code comments from what it does when a Tendy ends, and a call written by an agent may not", async () => {
+    const b = bench(SECRET)
+    const code: Tend = { ...b.tend, madeBy: { kind: "toolkit", toolkit: ToolkitId.spelled("follow-ups") } }
+    const written: Tend = { ...b.tend, madeBy: { kind: "written", listener: "follow-ups.look" as never } }
+    data(b, { commentCreate: { success: true, comment: { id: "reply", issue: { id: issue.id, identifier: KEY } } } })
+    expect([kindOf(await tickets.tools.comment.call(code, { issueId: KEY, body: "Follow-ups: GAR-50" })), kindOf(await tickets.tools.comment.call(written, { issueId: KEY, body: "Follow-ups: GAR-51" }))]).toEqual(["done", "denied"])
+    expect(asked(b).map((one) => one.variables)).toEqual([{ input: { issueId: KEY, body: "Follow-ups: GAR-50" } }])
+  })
+
+  test("a toolkit's listener comments on a ticket named by its identifier, and Linear's answer on that ticket confirms it", async () => {
+    const b = bench(SECRET)
+    const code: Tend = { ...b.tend, madeBy: { kind: "listener", listener: "follow-ups.look" as never, toolkit: "follow-ups" as never } }
+    data(b, { commentCreate: { success: true, comment: { id: "reply", issue: { id: issue.id, identifier: KEY } } } })
+    data(b, { commentCreate: { success: true, comment: { id: "reply", issue: { id: "another", identifier: "GAR-43" } } } })
+    expect([kindOf(await tickets.tools.comment.call(code, { issueId: KEY, body: "Follow-ups: GAR-50" })), kindOf(await tickets.tools.comment.call(code, { issueId: KEY, body: "Follow-ups: GAR-51" }))]).toEqual(["done", "unreachable"])
+    expect(asked(b)[0]?.variables).toEqual({ input: { issueId: KEY, body: "Follow-ups: GAR-50" } })
   })
 
   test("a rejected comment cannot expose provider errors or credentials", async () => {

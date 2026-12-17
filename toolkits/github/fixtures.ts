@@ -84,7 +84,7 @@ export const pull = (n: number, version: number): Pull => ({
   reviews: startOf([{ id: `R${n}`, author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: head(n, version) } }]),
   timelineItems: startOf([]),
   comments: { nodes: [{ id: `C${n}`, author: { __typename: "Bot", login: "review-bot" }, body: "walkthrough" }] },
-  reviewThreads: { nodes: [{ id: `T${n}`, isResolved: false, comments: { totalCount: 1, nodes: [{ author: { __typename: "User", login: "ana" }, body: "why a loop?", pullRequestReview: { state: "COMMENTED" } }] }, latest: { nodes: [{ author: { __typename: "User", login: "ana" } }] } }] },
+  reviewThreads: { nodes: [{ id: `T${n}`, isResolved: false, comments: { totalCount: 1, nodes: [{ author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", body: "why a loop?", pullRequestReview: { state: "COMMENTED" } }] }, latest: { nodes: [{ author: { __typename: "User", login: "ana" } }] } }] },
 })
 
 export const compareUrl = (base: string, at: string): string => `https://api.github.com/repos/o/r/compare/${base}...${at}`
@@ -156,7 +156,7 @@ export const submittedOf = (id: string): string => `2026-01-05T09:${String(Numbe
 
 export const reviewed = (id: string, by: Author, state: Review["state"], at: string | null): Review => ({ id, by, association: "MEMBER", state, submittedAt: submittedOf(id), head: at, body: "" })
 
-export const threadOf = (id: string, by: Author, changes: Partial<Thread>): Thread => ({ id, resolved: false, openedBy: by, openedIn: "COMMENTED", severity: null, lastBy: by, words: "", wordsCut: false, replies: 0, path: null, line: null, ...changes })
+export const threadOf = (id: string, by: Author, changes: Partial<Thread>): Thread => ({ id, resolved: false, openedBy: by, association: "MEMBER", openedIn: "COMMENTED", severity: null, lastBy: by, words: "", wordsCut: false, replies: 0, path: null, line: null, ...changes })
 
 export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   id: "PR_1",

@@ -14,7 +14,7 @@ const unasked = (changes: Partial<PrFacts>): PrFacts => asked({ requestedReviewe
 
 const REVIEW: Intake = { kind: "review", round: 0, asks: [] }
 
-const reask = (id: string, body: string) => ({ id, by: OLIVE, body, at: "2026-01-04T09:00:00Z" })
+const reask = (id: string, body: string) => ({ id, by: OLIVE, association: "MEMBER" as const, body, at: "2026-01-04T09:00:00Z" })
 
 describe("which pull requests a review is wanted on", () => {
   test("the owner asked to review it starts one", () => {
