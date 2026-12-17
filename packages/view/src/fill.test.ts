@@ -238,6 +238,15 @@ describe("the board filled for a Tendy", () => {
     expect(facts.details.state.startsWith(`${said} · 12m`)).toBe(true)
   })
 
+  test("a row stalled with no Tendy told of it reads as needing the person, keeps its stall words on its row, and is listed among the troubles on its garden's asks", () => {
+    const at = new Date(FIXTURE_NOW - 12 * 60_000).toISOString()
+    const state = { kind: "missed", owes: "review.post", owedTo: null, failure: "it went idle again with no result after its reminder", at } as const
+    const missed = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state, activeAt: at } : tendy)) }
+    const said = "Stalled · owes review.post · it went idle again with no result after its reminder"
+    const row = viewOf(filled(missed, HOME), "gardens", "tendies").tendies[0]!
+    expect([row.line, row.state, viewOf(filled(missed, HOME), "asks", "asks").troubles]).toEqual([said, "needs", [{ who: "Moss", words: said }]])
+  })
+
   test("lists the asks of the Tendy and every Tendy inside its garden, and no other", () => {
     expect(viewOf(moss, "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask-cap", "ask-gate"])
     expect(viewOf(filled(data, opened(QUIET_HERON)), "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask-gate"])

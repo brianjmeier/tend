@@ -1,4 +1,4 @@
-import { placeWordsOf, type Ask, type TendyId, type WaitingCall } from "../../protocol/src/index"
+import { placeWordsOf, workWords, type Ask, type TendyId, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import { automationsIn } from "./automations"
 import { faceOf, homeOf, IDLE, isListed, WAITS_FOR_THE_WAKE, type Data, type Face, type Tendy } from "./index"
 import { snoozeOf } from "./snooze"
@@ -9,6 +9,7 @@ export type Call =
   | { readonly kind: "refused"; readonly call: WaitingCall; readonly why: string }
   | { readonly kind: "unrevived"; readonly why: string }
   | { readonly kind: "chooses"; readonly to: string }
+  | { readonly kind: "stalled"; readonly state: Extract<WorkState, { readonly kind: "missed" }> }
 
 type CallsIndex = {
   readonly asksByFrom: ReadonlyMap<TendyId, readonly Ask[]>
@@ -82,6 +83,8 @@ const indexOf = (data: Data): CallsIndex => {
 const stateCalls = (data: Data, tendy: Tendy): readonly Call[] => {
   const { state } = tendy
   if (state.kind === "chooses") return [{ kind: "chooses", to: state.to }]
+  // A stall told to no Tendy is told to the person.
+  if (state.kind === "missed" && state.owedTo === null) return [{ kind: "stalled", state }]
   if (state.kind === "stoppedByDaemon" && state.revival.kind === "refused" && automationsIn(data, tendy.parent ?? tendy.id) === "on") return [{ kind: "unrevived", why: state.revival.why }]
   return EMPTY_CALLS
 }
@@ -159,5 +162,21 @@ export const faceIn = (data: Data, tendy: Tendy): Face => {
   return result
 }
 
-export const stateCallWords = (tendy: Tendy, call: Extract<Call, { readonly kind: "unrevived" | "chooses" }>): string =>
-  call.kind === "unrevived" ? `Not revived after the restart: ${call.why}` : `Waits for you to leave it on ${placeWordsOf(call.to)} or keep it on ${placeWordsOf(tendy.machine)}`
+export const stateCallWords = (tendy: Tendy, call: Extract<Call, { readonly kind: "unrevived" | "chooses" | "stalled" }>): string => {
+  if (call.kind === "unrevived") return `Not revived after the restart: ${call.why}`
+  if (call.kind === "stalled") return workWords(call.state)
+  return `Waits for you to leave it on ${placeWordsOf(call.to)} or keep it on ${placeWordsOf(tendy.machine)}`
+}
+
+export type Alert = { readonly key: string; readonly from: TendyId }
+
+const askAlert = (ask: Pick<Ask, "id" | "from" | "changes" | "overdue">): Alert => ({ key: JSON.stringify([ask.from, ask.id, ask.changes.filter((one) => one.options === "changed").length, ask.overdue]), from: ask.from })
+
+const stallAlerts = (data: Data, tendies: readonly Tendy[]): readonly Alert[] =>
+  tendies.flatMap((tendy) => stateCalls(data, tendy).flatMap((call) => (call.kind === "stalled" ? [{ key: JSON.stringify(["stalled", tendy.id, call.state.at]), from: tendy.id }] : [])))
+
+// What may alert the person's phone: each ask and each stall told to nobody, in gardens awake now.
+export const alertsCalling = (data: Data): readonly Alert[] => [...asksCalling(data).map(askAlert), ...stallAlerts(data, data.tendies.filter((tendy) => snoozeOf(data, tendy.id) === null))]
+
+// Every alert there is, awake or asleep: one a snooze held back is not new when its garden wakes.
+export const alertsKnown = (data: Data): readonly Alert[] => [...data.asks.map(askAlert), ...stallAlerts(data, data.tendies)]

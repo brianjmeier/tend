@@ -698,7 +698,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const refusedHere = new Set(called.flatMap(({ tendy, call }) => (call.kind === "refused" && ownIds.has(tendy.id) ? [call.call.id] : [])))
   const asks: AsksView = {
     asks: called.flatMap(({ tendy, call }) => (call.kind === "ask" ? [askViewOf(data, tendy, call.ask, now)] : [])),
-    troubles: called.flatMap(({ tendy, call }) => (call.kind === "unrevived" || call.kind === "chooses" ? [{ who: shownNameOf(data, tendy), words: stateCallWords(tendy, call) }] : [])),
+    troubles: called.flatMap(({ tendy, call }) => (call.kind === "unrevived" || call.kind === "chooses" || call.kind === "stalled" ? [{ who: shownNameOf(data, tendy), words: stateCallWords(tendy, call) }] : [])),
     waiting: data.waiting.filter((call) => (call.refused === null ? inGarden(call) : refusedHere.has(call.id))).map(lineOfCall),
   }
   const { header, running, holds } = gardenFactsOf(subject, data, now)
