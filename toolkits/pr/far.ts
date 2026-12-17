@@ -1,10 +1,10 @@
-import { askedOn, decodeWith, defineTool, doneAll, flag, list, refused, struct, text, union, type Answer, type AskedFar, type Json, type Tend, type WaitsFor } from "tend"
+import { askedOn, decodeWith, defineTool, doneAll, flag, isRecord, list, refused, struct, text, union, type Answer, type AskedFar, type Json, type Tend, type WaitsFor } from "tend"
 
 import { sameBlock, withSet } from "./blocks"
 import { commitWaits, loopRefusal, prBlock, prRef, recordOf, same, unedited, waitsIn, type Committed, type Edited, type Far, type Repo, type Rewritten } from "./depends"
 import { keyOf, reasonOf, type PrRecord, type Reason } from "./record"
 import type { PrRef, Refused } from "./reads"
-import { named } from "./send"
+import { named, wrote, type Wrote } from "./send"
 
 const PR = "pr"
 
@@ -100,7 +100,11 @@ export const recheck = async (tend: Tend, { key, owed }: OwedAt, onUnread: OnUnr
 }
 
 const uncheckedWords = (owed: Owed, why: string): string =>
-  `${named(owed.waits)} now waits for ${named(owed.on)}, but Tend could not finish reading the linked machines for a loop (${why}): it reads them again, and takes this wait back off if it closes one`
+  `${named(owed.waits)} waits for ${named(owed.on)}. Tend is still checking the linked machines for a loop (${why}): if the wait closes one, Tend takes it back off and tells you.`
+
+// The wait is kept; only its second read against the linked machines is still owed, so the answer is done and says so.
+export const stillChecking = (answer: Wrote, committed: Checked<unknown>): Wrote =>
+  committed.kind !== "unchecked" || answer.kind !== "done" || !isRecord(answer.done) ? answer : wrote({ ...answer.done, checking: committed.why })
 
 export type Checked<T> = Committed<T> | { readonly kind: "unchecked"; readonly moved: readonly Rewritten[]; readonly value: T; readonly why: string }
 
