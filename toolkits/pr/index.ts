@@ -3,6 +3,7 @@ import { BOARD_COMPONENTS, defineToolkit, KNOWN_BY, own } from "tend"
 import { afters } from "./afters"
 import { endClaims } from "./claims"
 import { farTools } from "./far"
+import { farChecks } from "./far-checks"
 import { KNOWN_BY_EVERY_MS, KNOWN_BY_SOURCE, knownBy } from "./known-by"
 import { endTendings } from "./tender"
 import { BOT_NUDGE_SETTING } from "./landing"
@@ -43,7 +44,7 @@ export default defineToolkit({
     reviewed,
     ...readingTools,
   },
-  listens: [watching, orphans, afters, placing],
+  listens: [watching, orphans, afters, placing, farChecks],
   words: { pull: { pattern: PULL_WORD, read: pullWord, detail: pullDetail } },
   publishes: { [PIPELINE]: { shape: "list", every: PIPELINE_EVERY_MS, read: pipeline }, [TRAIN]: { shape: "graph", every: TRAIN_EVERY_MS, params: [], read: trainGraph }, [KNOWN_BY_SOURCE]: { shape: KNOWN_BY, every: KNOWN_BY_EVERY_MS, read: knownBy } },
   base: false,

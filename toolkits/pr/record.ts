@@ -127,7 +127,7 @@ export const steps: Decoder<readonly Step[]> = list(struct<Step>({ call: text, i
 
 const trainReason = struct<TrainReason>({ kind: words(["train"]), by: text, at: whole, steps })
 
-const reasonOf: Decoder<Reason> = {
+export const reasonOf: Decoder<Reason> = {
   decode: (value, where, refuse) => (isRecord(value) && value.kind === "train" ? trainReason.decode({ steps: [], ...value }, where, refuse) : handReason.decode(value, where, refuse)),
 }
 

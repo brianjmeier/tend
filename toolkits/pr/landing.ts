@@ -6,7 +6,7 @@ import { commented, NAME, ownWords } from "../garden/voice"
 import { actingOf, adrConsent, handOfActing, UNDRAWN_WORDS } from "./acting"
 import { blockedRefusal, blocksView, byWords, changedNote, drawnOnly, judge, lifted, liftedMail, movedNote, openAt, parseBlock, pressedBlock, reasonWords, sameBlock, unmetOf, withoutLifted, withProof, withReason, type Doer, type Doers, type Judged, type Names, type Note, type Setting } from "./blocks"
 import { commitWaits, loopRefusal, NO_FAR, recordOf, unedited, type Edited, type Far, type Repo, type Rewritten } from "./depends"
-import { farRechecked, farWaits } from "./far"
+import { keptChecked } from "./far"
 import { draftBlocks, landBlocks } from "./gates"
 import { answeredWords, owedOf, WRITE_WORDS, type Done, type Owed, type Shown, type Write } from "./owed"
 import { madeSinceHead } from "./owes"
@@ -545,14 +545,12 @@ export const moveBlocks = async (tend: Tend, ref: PrRef, edit: BlockEdit): Promi
   const by = actingHand(tend)
   if (by === null) return denied(UNDRAWN_WORDS)
   const setting = settingOf(tend, by)
-  const far = edit.kind === "add" && edit.block.kind === "pr" ? await farWaits(tend, ref) : NO_FAR
-  const committed = await commitWaits(tend, ref, (repo) => blocksEdited(repo, ref, edit, setting, far))
+  const committed = edit.kind === "add" && edit.block.kind === "pr" ? await keptChecked(tend, { waits: ref, on: { ...ref, number: edit.block.pr } }, (repo, far) => blocksEdited(repo, ref, edit, setting, far)) : await commitWaits(tend, ref, (repo) => blocksEdited(repo, ref, edit, setting, NO_FAR))
   if (committed.kind === "refused") return committed
-  const looped = edit.kind === "add" && edit.block.kind === "pr" ? await farRechecked(tend, ref, { waits: ref, on: { ...ref, number: edit.block.pr } }, (repo) => blocksEdited(repo, ref, { kind: "remove", block: edit.block }, setting, NO_FAR)) : null
-  if (looped !== null) return looped
   const settled = await settleMoved(tend, committed.moved[0]!, by, setting.at)
-  const answer = settled.kind === "done" && committed.value !== null ? wrote({ ...settled.done, stillWaits: committed.value }) : settled
-  return { kind: "moved", answer, kept: answer.kind === "done" }
+  const kept = settled.kind === "done" && committed.value !== null ? wrote({ ...settled.done, stillWaits: committed.value }) : settled
+  const answer = committed.kind === "unchecked" && kept.kind === "done" ? unreachable(committed.why) : kept
+  return { kind: "moved", answer, kept: kept.kind === "done" }
 }
 
 const ticketRefusal = async (tend: Tend, block: Block): Promise<Refused | null> => {

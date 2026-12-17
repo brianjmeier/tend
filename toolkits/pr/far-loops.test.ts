@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test"
-import { type Answer, type Tend, type TendyId } from "tend"
-import { type Garden } from "tend/testing"
+import { defineRole, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { garden, type Garden } from "tend/testing"
 
-import { answer, detailOf, ok, pull, TEND, why, type Pull } from "../github/fixtures"
-import { doneOf, planted, REST } from "./fixtures"
+import github from "../github/index"
+import { answer, detailOf, ok, pull, signedIn, TEND, why, type Pull } from "../github/fixtures"
+import { FAR_CHECK_MS } from "./far-checks"
+import { OWED_PREFIX } from "./far"
+import { doneOf, keeping, planted, REST } from "./fixtures"
+import { keyOf } from "./record"
 
 const A = { owner: "o", repo: "r", number: 1 }
 const B = { owner: "o", repo: "r", number: 2 }
@@ -38,6 +42,21 @@ const onDevbox = (g: Garden): Tend => {
   return g.tendOf(idOf(here))
 }
 
+const owedKeys = async (g: Garden): Promise<readonly string[]> => (await g.keys("pr")).filter((key) => key.startsWith(OWED_PREFIX))
+
+const LOOPS_BACK = "o/r#2 cannot wait for o/r#1: o/r#1 already waits for o/r#2, so that would close a loop"
+
+const plantable = (): Garden => {
+  const calls = [...Object.keys(keeping.tools).map((name) => `pr.${name}`), "github.pulls"]
+  const g = garden({ toolkits: [github, keeping], roles: [defineRole({ id: "fixer", tools: calls, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
+  signedIn(g.world.processes, "t0ken")
+  return g
+}
+
+const peeked = async (tend: Tend, key: string): Promise<Json> => doneOf(await tend.call("pr.peek", { key })).value ?? null
+
+const reasonsOn = (record: Json): Json => (record as { readonly blocked: { readonly blocks: readonly { readonly reasons: Json }[] } | null } | null)?.blocked?.blocks[0]?.reasons ?? []
+
 describe("a wait that closes a loop through another machine is refused like one here", () => {
   test("B waiting on A, kept on the devbox, refuses A waiting on B here with the path; an unrelated wait goes through", async () => {
     const g = planted("t0ken")
@@ -58,7 +77,7 @@ describe("a wait that closes a loop through another machine is refused like one 
     g.breakOnce("onMachine", 0)
     const unread = await blocked(g, near, 1, 2)
     expect(refusal(unread)[0]).toBe("refused")
-    expect(refusal(unread)[1]).toStartWith("Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, because devbox did not answer")
+    expect(refusal(unread)[1]).toStartWith("Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, so nothing was changed: devbox did not answer")
   })
 
   test("a wait kept on a linked machine whose setter has ended still closes the loop, and a silent linked machine with no Tendy leaves the wait unwritten", async () => {
@@ -70,7 +89,7 @@ describe("a wait that closes a loop through another machine is refused like one 
     g.link("laptop", { kind: "silent", reach: { kind: "trying" } })
     const near = g.wear("fixer")
     const closing = await blocked(g, near, 1, 2)
-    expect(refusal(closing)).toEqual(["refused", "Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, because laptop is not answering: Tend is still reaching it, so nothing was changed"])
+    expect(refusal(closing)).toEqual(["refused", "Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, so nothing was changed: laptop is not answering (Tend is still reaching it), so the pull request waits it keeps cannot be read: try again once it answers"])
   })
 
   test("with only answering machines linked, a wait whose setter has ended there is read and refuses the loop with its path", async () => {
@@ -121,6 +140,31 @@ describe("a wait that closes a loop through another machine is refused like one 
     expect([both.map((one) => one.kind).includes("refused"), both.filter((one) => one.kind === "refused").every((one) => why(one).endsWith("so that would close a loop"))]).toEqual([true, true])
   })
 
+  test("the same wait set again, with the devbox unread on the second look, keeps the wait it already had, so the other half of the loop is still refused", async () => {
+    const g = planted("t0ken")
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    onDevbox(g)
+    const near = g.wear("fixer")
+    doneOf(await blocked(g, near, 1, 2))
+    g.breakOnce("onMachine", 1)
+    const again = await blocked(g, near, 1, 2)
+    await blocked(g, near, 3, 4)
+    const closing = await blocked(g, near, 2, 1)
+    expect([again.kind, refusal(closing)]).toEqual(["done", ["refused", "o/r#2 cannot wait for o/r#1: o/r#1 already waits for o/r#2, so that would close a loop"]])
+  })
+
+  test("a wait the person adds beside a Tendy's, whose second look cannot read the devbox, takes back only the person's reason: the Tendy's wait stays and the loop is still refused", async () => {
+    const g = planted("t0ken")
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    onDevbox(g)
+    const near = g.wear("fixer")
+    doneOf(await blocked(g, near, 1, 2))
+    g.breakOnce("onMachine", 1)
+    const person = await blocked(g, g.press(g.home), 1, 2)
+    const closing = await blocked(g, near, 2, 1)
+    expect([refusal(person)[1]!.startsWith("Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, so nothing was changed"), refusal(closing)]).toEqual([true, ["refused", "o/r#2 cannot wait for o/r#1: o/r#1 already waits for o/r#2, so that would close a loop"]])
+  })
+
   test("a train arrow that would close a loop with a wait kept on the devbox is refused with the path, and a Tendy cannot call the machine read itself", async () => {
     const g = planted("t0ken")
     g.link(DEVBOX, { kind: "answers", held: [] })
@@ -138,5 +182,52 @@ describe("a wait that closes a loop through another machine is refused like one 
     const drawn = await near.call("pr.trainEdge", { from: B, to: A, kind: "after", steps: [] })
     const direct = await near.call("pr.waitsHere", { owner: "o", repo: "r" })
     expect([refusal(drawn), direct.kind]).toEqual([["refused", "o/r#1 cannot wait for o/r#2: o/r#2 already waits for o/r#1, so that would close a loop"], "refused"])
+  })
+})
+
+describe("the second read of the linked machines is owed until it is kept", () => {
+  test("a store that closes between keeping the wait and keeping its second read answers that the wait is kept and its check owed, never that nothing was kept, and the next look finishes the check", async () => {
+    const g = planted("t0ken")
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    onDevbox(g)
+    const near = g.wear("fixer")
+    g.breakOnce({ keep: "pr" }, 4)
+    const kept = await blocked(g, near, 1, 2)
+    const owed = await owedKeys(g)
+    await g.advance(FAR_CHECK_MS)
+    await g.acted()
+    const closing = await blocked(g, near, 2, 1)
+    expect([refusal(kept), owed.length, await owedKeys(g), refusal(closing)]).toEqual([
+      ["refused", "o/r#1 now waits for o/r#2, but Tend could not finish reading the linked machines for a loop (the store closed before the check was kept): it reads them again, and takes this wait back off if it closes one"],
+      1,
+      [],
+      ["refused", LOOPS_BACK],
+    ])
+  })
+
+  test("a wait kept just before a restart, its second read never run, while the devbox kept the other half, is read again after the restart and taken back off; its setter is told once", async () => {
+    const g = plantable()
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    const far = onDevbox(g)
+    const near = g.wear("fixer")
+    doneOf(await blocked(g, far, 2, 1))
+    const halfThere = await peeked(far, keyOf(B))
+    comments(g, 2)
+    stands(g, 1)
+    shows(g, 2)
+    doneOf(await far.call("pr.unblock", { owner: "o", repo: "r", number: 2, by: "#1" }))
+    doneOf(await blocked(g, near, 1, 2))
+    const reason = (reasonsOn(await peeked(near, keyOf(A))) as readonly Json[])[0]!
+    doneOf(await far.call("pr.plant", { key: keyOf(B), value: JSON.stringify(halfThere) }))
+    doneOf(await near.call("pr.plant", { key: `${OWED_PREFIX}crashed`, value: JSON.stringify({ waits: A, on: B, reason }) }))
+    g.restart()
+    shows(g, 1)
+    comments(g, 1)
+    await g.advance(FAR_CHECK_MS)
+    await g.acted()
+    await g.advance(FAR_CHECK_MS)
+    await g.acted()
+    const told = g.record().mails.filter((one) => one.to === idOf(near)).map((one) => one.body)
+    expect([reasonsOn(await peeked(near, keyOf(A))), await owedKeys(g), told]).toEqual([[], [], ["o/r#1 no longer waits for o/r#2: Tend read the linked machines again after it was kept, and o/r#1 cannot wait for o/r#2: o/r#2 already waits for o/r#1, so that would close a loop, so Tend took it back off."]])
   })
 })
