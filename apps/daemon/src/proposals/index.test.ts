@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { pickedReply, RoleId, SettingId, TendyId, type Call, type ProposedSettings, type SettingEdit } from "../../../../packages/protocol/src/index"
+import { questionsOf, pickedReply, RoleId, SettingId, TendyId, type Call, type ProposedSettings, type SettingEdit } from "../../../../packages/protocol/src/index"
 import { done, refusal } from "../../../../packages/tend/src/answers"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
@@ -106,7 +106,7 @@ const settle = async (): Promise<void> => {
 
 const shown = (b: Bench): readonly Call[] => b.asks.open().filter((ask) => ask.key === PROPOSALS_KEY)
 
-const questionsOf = (b: Bench): readonly string[] => shown(b).flatMap((ask) => ask.questions.map((one) => one.question))
+const questionTexts = (b: Bench): readonly string[] => shown(b).flatMap((ask) => questionsOf(ask).map((one) => one.question))
 
 const answer = (b: Bench, labels: readonly string[]) => {
   const [ask] = shown(b)
@@ -117,7 +117,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
   test("three proposals from one Tendy are one ask, a question each; the person's answer decides each by its own pick, the ask closes, and the Tendy gets one letter with every pick", async () => {
     const b = await bench(["Clover", "Sorrel", "Yarrow"])
     const [ask] = shown(b)
-    const before = shown(b).map((one) => [one.from, one.askedBy, one.questions.map((question) => question.options.map((option) => option.label))])
+    const before = shown(b).map((one) => [one.from, one.askedBy, questionsOf(one).map((question) => question.options.map((option) => option.label))])
     const answered = await answer(b, ["Delete", "Keep", "Delete"])
     await settle()
     expect(before).toEqual([[FERN.id, "proposal", [["Delete", "Keep"], ["Delete", "Keep"], ["Delete", "Keep"]]]] as never)
@@ -134,7 +134,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     const edits: readonly SettingEdit[] = [{ id: SettingId.spelled("automations"), value: "off" }]
     const answered = await b.asks.answer({ ask: ask!.id, version: ask!.version, replies: [pickedReply("Keep", ""), { kind: "edited", labels: ["Change"], words: "", edits }] })
     await settle()
-    expect([ask!.questions.map((one) => one.settings), answered.kind, b.held.map((one) => [one.decided, one.edits])]).toEqual([[null, set], "answered", [[false, []], [true, edits]]] as never)
+    expect([questionsOf(ask!).map((one) => one.settings), answered.kind, b.held.map((one) => [one.decided, one.edits])]).toEqual([[null, set], "answered", [[false, []], [true, edits]]] as never)
     expect(b.mailed).toEqual([`[tend answer] ${ask!.id} — asked ${ask!.raisedAt.slice(11, 16)} UTC\n1. Delete Clover for good? → Keep\n2. Change Fern's garden? → Change\n   automations: they set "off"`])
   })
 
@@ -143,7 +143,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     const first = shown(b)[0]!.id
     b.held.push(held("Sorrel"))
     await b.proposals.changed(FERN.id)
-    expect([shown(b).map((ask) => [ask.id, ask.version]), questionsOf(b)]).toEqual([[[first, 2]], ["Delete Clover for good?", "Delete Sorrel for good?"]] as never)
+    expect([shown(b).map((ask) => [ask.id, ask.version]), questionTexts(b)]).toEqual([[[first, 2]], ["Delete Clover for good?", "Delete Sorrel for good?"]] as never)
   })
 
   test("an answer to what changed since the card was shown does nothing, says so, and the card is stated again as it stands", async () => {
@@ -152,7 +152,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     b.held[0]!.decided = false
     const answered = await b.asks.answer({ ask: ask!.id, version: ask!.version, replies: [pickedReply("Delete", ""), pickedReply("Delete", "")] })
     await settle()
-    expect([answered, b.held.map((one) => one.decided), questionsOf(b)]).toEqual([{ kind: "refused", refusal: refusal("invalid", SHOWN_CHANGED) }, [false, null], ["Delete Sorrel for good?"]] as never)
+    expect([answered, b.held.map((one) => one.decided), questionTexts(b)]).toEqual([{ kind: "refused", refusal: refusal("invalid", SHOWN_CHANGED) }, [false, null], ["Delete Sorrel for good?"]] as never)
   })
 
   test("a decision refused stops the answer there with its words: what was done leaves the card, and the rest waits to be answered again", async () => {
@@ -160,7 +160,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     b.held[1]!.refusal = "Sorrel's record could not be kept"
     const answered = await answer(b, ["Delete", "Delete"])
     await settle()
-    expect([answered.kind === "refused" && answered.refusal.why, b.held.map((one) => one.decided), questionsOf(b), b.mailed]).toEqual(["Sorrel's record could not be kept", [true, null], ["Delete Sorrel for good?"], []] as never)
+    expect([answered.kind === "refused" && answered.refusal.why, b.held.map((one) => one.decided), questionTexts(b), b.mailed]).toEqual(["Sorrel's record could not be kept", [true, null], ["Delete Sorrel for good?"], []] as never)
     expect(b.told).toEqual([DONE_BEFORE_REFUSED(["Delete Clover for good? → Delete"], "Sorrel's record could not be kept")])
   })
 
@@ -197,7 +197,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     b.held[1]!.refusal = "Sorrel moved since"
     await b.asks.dismiss(shown(b)[0]!.id)
     await settle()
-    expect([b.held.map((one) => one.decided), b.told, questionsOf(b)]).toEqual([[false, null, false], [CLEARED_TOLD(["Delete Clover for good?", "Delete Yarrow for good?"], ["Delete Sorrel for good? (Sorrel moved since)"])], ["Delete Sorrel for good?"]] as never)
+    expect([b.held.map((one) => one.decided), b.told, questionTexts(b)]).toEqual([[false, null, false], [CLEARED_TOLD(["Delete Clover for good?", "Delete Yarrow for good?"], ["Delete Sorrel for good? (Sorrel moved since)"])], ["Delete Sorrel for good?"]] as never)
   })
 
   test("when its proposer ends, a refused drop is reported and the proposals after it are still dropped", async () => {

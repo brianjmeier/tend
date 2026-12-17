@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { CallId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
-import { alertsCalling, asksCalling, callsOnYouAt, faceIn } from "./calls"
+import { alertsCalling, asksCalling, callsOf, callsOnYouAt, faceIn, troubleOf } from "./calls"
 import { fixture } from "./fake"
 import { activityOf, boardOf, faceOf, offeredFirstOf, type Activity, type Face } from "./index"
 
@@ -112,5 +112,20 @@ describe("what asks for the person's attention", () => {
     const data = as({ ...OWED, owedTo: null }, true)
     const tendy = data.tendies.find((one) => one.id === otter)!
     expect([calledFor({ ...OWED, owedTo: null }, true), faceIn(data, tendy).word]).toEqual([[false, asksCalling(data).length, 0, "stall", "stuck"], "Stalled · owes garden.leaveResult · it went idle again with no result after its reminder"])
+  })
+
+  test("each trouble on a Tendy is one call Tend raised for it, after its asks, named by the Tendy and its trouble and dated when it began", () => {
+    const troublesOf = (data: ReturnType<typeof fixture>, id: TendyId) => {
+      const tendy = data.tendies.find((one) => one.id === id)!
+      return callsOf(data, tendy).filter((call) => call.wants.kind === "trouble").map((call) => [call.id, call.askedBy, call.from, call.raisedAt, troubleOf(call)])
+    }
+    const reed = TendyId.spelled("t-reed")
+    const refused = fixture().waiting.find((one) => one.refused !== null)!
+    const stalled = { ...OWED, owedTo: null }
+    expect([troublesOf(as(stalled), otter), troublesOf(as({ kind: "chooses", to: "devbox" }), otter)[0]!.slice(0, 3), troublesOf(fixture(), reed)]).toEqual([
+      [[`trouble-${otter}-stalled`, "tend", otter, stalled.at, { kind: "stalled", state: stalled }]],
+      [`trouble-${otter}-chooses`, "tend", otter],
+      [[`trouble-${reed}-refused-${refused.id}`, "tend", reed, refused.at, { kind: "refused", call: refused, why: "Thistle has ended on devbox" }]],
+    ])
   })
 })

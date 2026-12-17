@@ -64,15 +64,17 @@ export const MERGE: Call = {
   overdue: false,
   argument: { kind: "none" },
   context: "#41 has one approval and green checks.",
-  questions: [
-    { question: "Merge #41 now, or wait?", options: [option("Now", "It merges as it is.", true), option("Wait", "It waits for the 429 page copy.", false)], several: false, settings: null, ownWords: "each option" },
-    { question: "Add a line to the changelog?", options: [option("Add", "One line under Fixes.", true), option("Skip", "The release notes stay as they are.", false)], several: false, settings: null, ownWords: "each option" },
-    { question: "Tell Moss once it is in?", options: [option("Yes", "Moss rebases its branch on it.", true), option("No", "Moss carries on as it is.", false)], several: false, settings: null, ownWords: "each option" },
-  ],
-  wait: { kind: "blocks" },
+  wants: {
+    kind: "answer",
+    questions: [
+      { question: "Merge #41 now, or wait?", options: [option("Now", "It merges as it is.", true), option("Wait", "It waits for the 429 page copy.", false)], several: false, settings: null, ownWords: "each option" },
+      { question: "Add a line to the changelog?", options: [option("Add", "One line under Fixes.", true), option("Skip", "The release notes stay as they are.", false)], several: false, settings: null, ownWords: "each option" },
+      { question: "Tell Moss once it is in?", options: [option("Yes", "Moss rebases its branch on it.", true), option("No", "Moss carries on as it is.", false)], several: false, settings: null, ownWords: "each option" },
+    ],
+    wait: { kind: "blocks" },
+  },
   raisedAt: at(12),
   answerBy: at(-90),
-  field: { kind: "choice" },
 }
 
 const REVIEWING: WorkState = { kind: "working", verb: "checking #41", silentFor: null }

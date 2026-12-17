@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
-import { startedBy, type Answer, type Call, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
+import { questionsOf, startedBy, type Answer, type Call, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
 import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -141,7 +141,7 @@ const ran = async (root: string): Promise<Seen> => {
     await turn(second, builder, `ask through Tend "${question}"`)
     const followUp = await second.waits.until(
       "the Builder's follow-up question",
-      async () => ((await second.rpc("asks.list", {})).body as readonly Call[]).find((ask) => ask.from === builder && ask.questions.some((one) => one.question === question)),
+      async () => ((await second.rpc("asks.list", {})).body as readonly Call[]).find((ask) => ask.from === builder && questionsOf(ask).some((one) => one.question === question)),
       (ask) => ask !== undefined,
     )
     const picked = await second.rpc("asks.answer", { ask: followUp!.id, version: followUp!.version, replies: [{ kind: "picked", labels: ["Yes"], words: WORDS_ON_THE_CARD }] })
@@ -169,7 +169,7 @@ describe("the tracer: a Builder asks the person through Tend, and hears the answ
 
   test("its ask through Tend is raised with an id Tend minted, and listed with the Builder as asker", () => {
     const id = seen.listed[0]?.id ?? ""
-    expect([seen.asked, seen.listed.map((ask): readonly unknown[] => [ask.from, ask.questions.map((one) => one.question)])]).toEqual([`I asked through Tend (${id}).`, [[seen.builder, ["Ship the shelf tonight?"]]]])
+    expect([seen.asked, seen.listed.map((ask): readonly unknown[] => [ask.from, questionsOf(ask).map((one) => one.question)])]).toEqual([`I asked through Tend (${id}).`, [[seen.builder, ["Ship the shelf tonight?"]]]])
   })
 
   test("idle with the ask open, the Builder reads waitingOnYou on it", () => {

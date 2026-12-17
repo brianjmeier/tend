@@ -7,7 +7,7 @@ import { answered, failed, waiting, type Scene, type Script } from "../../../pac
 import { lines } from "../../../packages/kit/src/part"
 import { KIT_VERSION } from "../../../packages/kit/src/version"
 import { DATABASES, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { addRegion, CallId, shippedBoard, ToolkitId, lockedBoard, PageId, RegionId, RoleId, TendyId, type Row, type TranscriptRow, type ViewAsked } from "../../../packages/protocol/src/index"
+import { questionsOf, withQuestions, addRegion, CallId, shippedBoard, ToolkitId, lockedBoard, PageId, RegionId, RoleId, TendyId, type Row, type TranscriptRow, type ViewAsked } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { BACKYARD, CATALOGUE, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture, snoozedFixture } from "../../../packages/view/src/fake"
 import { HOME_OPENING } from "./garden-app"
@@ -943,7 +943,7 @@ describe("Tend goes to the next thing that needs you", () => {
 
   test("T reaches the board ask, which owns C and S until Escape gives the garden its keys back", async () => {
     const data = fixture()
-    const asks = data.asks.map((ask) => ask.from !== WREN ? ask : { ...ask, questions: ask.questions.map((question) => ({ ...question, options: [...question.options, { label: "Per team", consequence: "", lean: false, whole: null }] })) })
+    const asks = data.asks.map((ask) => ask.from !== WREN ? ask : { ...ask, wants: withQuestions(ask.wants, questionsOf(ask).map((question) => ({ ...question, options: [...question.options, { label: "Per team", consequence: "", lean: false, whole: null }] }))) })
     const { client } = mountedIn(WREN, { stream: [describedAs({ ...data, asks }, WREN, GARDEN_TEMPLATE)], script: NO_TRANSCRIPT })
     const question = await body().findByRole("heading", { name: "Cap per endpoint, or per plan?" })
     const card = question.closest<HTMLElement>("[data-card]")!
@@ -964,7 +964,7 @@ describe("Tend goes to the next thing that needs you", () => {
 
   test("T in a garden whose own question has no options goes to that question", async () => {
     const WREN = TendyId.spelled("t-tidal-wren")
-    const written = { ...fixture(), asks: fixture().asks.map((ask) => (ask.from === WREN ? { ...ask, questions: ask.questions.map((question) => ({ ...question, options: [], ownWords: "shown" as const })) } : ask)), descriptions: [{ tendy: WREN, text: GARDEN_TEMPLATE, kit: 1 }] }
+    const written = { ...fixture(), asks: fixture().asks.map((ask) => (ask.from === WREN ? { ...ask, wants: withQuestions(ask.wants, questionsOf(ask).map((question) => ({ ...question, options: [], ownWords: "shown" as const }))) } : ask)), descriptions: [{ tendy: WREN, text: GARDEN_TEMPLATE, kit: 1 }] }
     mountedIn(WREN, { stream: [written], script: NO_TRANSCRIPT })
     const garden = await waitFor(() => document.querySelector<HTMLElement>("[data-shell] [data-shell-body]")!)
     await within(garden).findByRole("heading", { name: "Cap per endpoint, or per plan?" })
@@ -1751,20 +1751,23 @@ describe("an ask Safety's refusal raised", () => {
     changes: [],
     from: MOSS,
     context: CONTEXT,
-    questions: [
-      {
-        question: 'Safety refused "make deploy-docs": let it run?',
-        options: [
-          { label: "Allow once", consequence: "moss may make this exact call once more, and is told so.", lean: false, whole: null },
-          { label: "Always allow", consequence: "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.", lean: false, whole: null },
-          { label: "Refuse", consequence: "The refusal stands.", lean: false, whole: null },
-        ],
-        several: false,
-        ownWords: "none" as const,
-        settings: null,
-      },
-    ],
-    wait: { kind: "assumption" as const, assumption: 'Safety refused "make deploy-docs" and it did not run, so make it again exactly as made only if this answer allows it' },
+    wants: {
+      kind: "answer" as const,
+      questions: [
+        {
+          question: 'Safety refused "make deploy-docs": let it run?',
+          options: [
+            { label: "Allow once", consequence: "moss may make this exact call once more, and is told so.", lean: false, whole: null },
+            { label: "Always allow", consequence: "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.", lean: false, whole: null },
+            { label: "Refuse", consequence: "The refusal stands.", lean: false, whole: null },
+          ],
+          several: false,
+          ownWords: "none" as const,
+          settings: null,
+        },
+      ],
+      wait: { kind: "assumption" as const, assumption: 'Safety refused "make deploy-docs" and it did not run, so make it again exactly as made only if this answer allows it' },
+    },
   })
   const shown = (): Data => ({ ...fixture(), asks: [refusalAsk()] })
   const card = () => askIn("ask-refused") as HTMLElement
@@ -2020,7 +2023,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     await waitFor(() => expect(opened.querySelector('[aria-label="Message"]')).not.toBeNull())
     expect(main().querySelectorAll('[data-ask="ask-moss"]')).toHaveLength(1)
     expect(opened.querySelector("[data-conversation-asks]")).toBeNull()
-    const link = within(opened).getByRole("button", { name: asked.questions[0]!.question })
+    const link = within(opened).getByRole("button", { name: questionsOf(asked)[0]!.question })
     expect(link.querySelector("[data-glyph]")).not.toBeNull()
     fireEvent.click(link)
     const card = main().querySelector<HTMLElement>('[data-ask="ask-moss"]')!
@@ -2042,7 +2045,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     await waitFor(() => expect(opened.querySelector('[aria-label="Message"]')).not.toBeNull())
     const cardSelected = () => main().querySelector('[data-ask="ask-moss"]')!.closest("[data-card]")!.hasAttribute("data-selected")
     const commentMode = () => within(main()).getByRole("button", { name: "Comment mode (N)" })
-    const line = () => within(opened).getByRole("button", { name: asked.questions[0]!.question })
+    const line = () => within(opened).getByRole("button", { name: questionsOf(asked)[0]!.question })
     fireEvent.click(commentMode())
     fireEvent.click(line())
     await act(async () => frame())

@@ -3,6 +3,7 @@ import { drawnAnswer } from "../answers"
 
 import { actsFor, defineRole, defineToolkit, done, doneAll, getTendy, json, LANDED_BY_ITS_TENDY, refused, refusesNothing, whole, type Answer, type Ask, type RosterEntry, type AskId, type GatedCall, type Raising, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { fixtureRole, fixtureToolkit, garden, KEEPS_NO_DESCRIPTION } from "tend/testing"
+import type { Question } from "../../../protocol/src/index"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
 
@@ -121,6 +122,8 @@ const planted = () =>
     roles: [fixtureRole, role("planner", HOURS), role("counter", ["databases.lease", "databases.held"])],
   })
 
+const WEEK: readonly Question[] = [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: true, whole: null }], several: false, ownWords: "each option", settings: null }]
+
 const askOf = (id: string, from: TendyId): Ask & Raising => ({
   id: id as AskId,
   from,
@@ -132,11 +135,11 @@ const askOf = (id: string, from: TendyId): Ask & Raising => ({
   overdue: false,
   argument: { kind: "none" },
   context: "Which week?",
-  questions: [],
+  questions: WEEK,
   wait: { kind: "blocks" },
+  wants: { kind: "answer", questions: WEEK, wait: { kind: "blocks" } },
   raisedAt: "2026-01-05T09:00:00Z",
   answerBy: "2026-01-05T10:00:00Z",
-  field: { kind: "choice" },
 })
 
 const tendyOf = (tend: Tend): TendyId => {

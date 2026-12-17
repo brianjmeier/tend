@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
-import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
+import { questionsOf, withQuestions, TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
@@ -101,7 +101,7 @@ describe("the page on a phone", () => {
     mountedAt("phone", "one", HOME_OPENING, fixture())
     await waitFor(() => expect(growingLine(MOSS)).not.toBeNull())
 
-    expect(document.querySelector("[data-plots]")!.textContent).toContain(fixture().asks[0]!.questions[0]!.question)
+    expect(document.querySelector("[data-plots]")!.textContent).toContain(questionsOf(fixture().asks[0]!)[0]!.question)
     expect(body().queryByRole("tablist")).toBeNull()
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
     for (const chrome of ["Split right", "Open in its own window", "Close pane"]) expect(body().queryByRole("button", { name: chrome })).toBeNull()
@@ -201,9 +201,9 @@ const LONG = "Cap each endpoint on its own, so that a burst of calls on one endp
 const longChoice = (data: Data): Data => ({
   ...data,
   asks: data.asks.map((ask, at) => {
-    const [question] = ask.questions
+    const [question] = questionsOf(ask)
     if (at !== 0 || question === undefined) return ask
-    return { ...ask, questions: [{ ...question, ownWords: "shown", options: question.options.map((option, index) => (index === 0 ? { ...option, label: LONG } : option)) }] }
+    return { ...ask, wants: withQuestions(ask.wants, [{ ...question, ownWords: "shown", options: question.options.map((option, index) => (index === 0 ? { ...option, label: LONG } : option)) }]) }
   }),
 })
 

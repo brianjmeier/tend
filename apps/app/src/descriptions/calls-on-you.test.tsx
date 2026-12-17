@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
-import { CallId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
+import { withQuestions, questionsOf, waitOf, CallId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
 import { asksCalling } from "../../../../packages/view/src/calls"
 import { callsReach } from "../../../../packages/view/src/snooze"
 import { ASK_PACE, BACKYARD, FIXTURE_NOW, backyardsFixture, fixture, pacedIn, snoozedFixture } from "../../../../packages/view/src/fake"
@@ -73,7 +73,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
   })
 
   test("an ask the Tendy went ahead on calls on you, from a Tendy that is not waiting: the row needs you, its leaf waits, T stops there, and it is noticed", () => {
-    const went = fixture().asks.find((ask) => ask.wait.kind === "assumption")!
+    const went = fixture().asks.find((ask) => waitOf(ask).kind === "assumption")!
     const data: Data = { ...quiet(), asks: [{ ...went, from: DUSK_OTTER }] }
     expect([seen(data, DUSK_OTTER), asksCalling(data).map((ask) => ask.id)]).toEqual([{ state: "needs", look: "waits", told: "waits on you", why: null, stop: DUSK_OTTER }, [went.id]])
   })
@@ -113,7 +113,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
   })
 
   test("an ask the Tendy went ahead on is counted by its garden's Needs you heading", () => {
-    const went = fixture().asks.find((ask) => ask.wait.kind === "assumption")!
+    const went = fixture().asks.find((ask) => waitOf(ask).kind === "assumption")!
     const data: Data = { ...quiet(), asks: [{ ...went, from: DUSK_OTTER }] }
     const { view } = drawnLiveAt('root = Stack("stack", [Region("asks")])', data, DUSK_OTTER)
     expect(view.getByRole("heading").getAttribute("aria-label")).toBe("Needs you: 1 waiting on you, 1 went ahead")
@@ -186,7 +186,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     const data = snoozedFixture()
     const as = (state: Data["tendies"][number]["state"]): Data => ({
       ...data,
-      asks: data.asks.map((ask) => (ask.from === QUIET_HERON ? { ...ask, wait: { kind: "assumption", assumption: "a day after" } } : ask)),
+      asks: data.asks.map((ask) => (ask.from === QUIET_HERON ? { ...ask, wants: { kind: "answer" as const, questions: questionsOf(ask), wait: { kind: "assumption", assumption: "a day after" } } } : ask)),
       tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, state } : one)),
     })
     const shown = (state: Data["tendies"][number]["state"]) => {
@@ -225,8 +225,9 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
 
   test("a sleeper's question that blocks comes before one that went ahead on the Backyard's board, even from a garden snoozed later", () => {
     const data = snoozedFixture()
-    const went = data.asks.map((ask) => (ask.id === ASK_PACE ? { ...ask, wait: { kind: "assumption" as const, assumption: "with the release" } } : ask))
-    const reedAsk = { ...data.asks.find((ask) => ask.id === ASK_PACE)!, id: CallId.spelled("ask-reed"), from: REED, questions: [{ ...data.asks.find((ask) => ask.id === ASK_PACE)!.questions[0]!, question: "Keep the old shelf?" }] }
+    const went = data.asks.map((ask) => (ask.id === ASK_PACE ? { ...ask, wants: { kind: "answer" as const, questions: questionsOf(ask), wait: { kind: "assumption" as const, assumption: "with the release" } } } : ask))
+    const pace = data.asks.find((ask) => ask.id === ASK_PACE)!
+    const reedAsk = { ...pace, id: CallId.spelled("ask-reed"), from: REED, wants: withQuestions(pace.wants, [{ ...questionsOf(pace)[0]!, question: "Keep the old shelf?" }]) }
     const reed = data.tendies.find((one) => one.id === REED)!
     const later: Data = { ...data, waiting: [], asks: [...went, reedAsk], snoozes: [...data.snoozes, { garden: REED, until: data.snoozes[0]!.until }], tendies: [...data.tendies.filter((one) => one.id !== REED), { ...reed, parent: BACKYARD, state: { kind: "idle" } }] }
     const { view } = drawnLiveAt(later.descriptions.find((one) => one.tendy === BACKYARD)!.text, later, BACKYARD)

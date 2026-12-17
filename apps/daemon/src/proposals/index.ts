@@ -70,7 +70,6 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     questions: choices.map(questionOf),
     wait: { kind: "nothing" },
     answerBy: stampOf(options.clock.now() + ANSWER_WITHIN_MS),
-    field: { kind: "choice" },
   })
 
   const shown = new Map<TendyId, readonly symbol[]>()

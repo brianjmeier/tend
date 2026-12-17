@@ -217,7 +217,6 @@ const troubleOf = (tend: Tend, read: Read, offered: readonly Offered[], placed: 
   questions: [{ question: `Where does section ${placed.verdict.section} of the meeting on ${stampOf(read.meeting.date)} go?`, options: optionsOf(tend, read.meeting, offered, placed), several: false }],
   wait: { kind: "nothing" },
   answerBy: stampOf(now + WINDOW_MS),
-  field: { kind: "choice" },
 })
 
 const raised = (tend: Tend, garden: string, trouble: Trouble): Promise<Answer> => (tend.caller.kind === "tendy" && tend.caller.who.tendy === garden ? tend.trouble(trouble) : tend.gardenTrouble(trouble))

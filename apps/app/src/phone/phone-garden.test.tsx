@@ -8,7 +8,7 @@ import { answered, failed, fakeClient, type FakeClient, type Script } from "../.
 import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import { KIT_VERSION } from "../../../../packages/kit/src/index"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
-import { CallId, GARDENER, LadderName, ModelId, PAGE_CONTRACT, PageId, PROCEDURES, ProgramName, RegionId, TendyId, type PageBody, type PhonePage, type ProcedureName, type TendyHosting } from "../../../../packages/protocol/src/index"
+import { questionsOf, withQuestions, CallId, GARDENER, LadderName, ModelId, PAGE_CONTRACT, PageId, PROCEDURES, ProgramName, RegionId, TendyId, type PageBody, type PhonePage, type ProcedureName, type TendyHosting } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -838,7 +838,7 @@ test("an empty board offers the current Tendy’s conversation without sending a
 test("a question tapped on Home opens the specific question even when its Tendy has another one waiting", async () => {
   const data = templated(fixture())
   const first = data.asks[0]!
-  const next = { ...first, id: CallId.spelled("ask-date"), key: "ship-date", questions: [{ ...first.questions[0]!, question: "Ship tonight?" }] }
+  const next = { ...first, id: CallId.spelled("ask-date"), key: "ship-date", wants: withQuestions(first.wants, [{ ...questionsOf(first)[0]!, question: "Ship tonight?" }]) }
   const client = mountedOnPhone({ ...data, asks: [first, next] })
   const question = await waitFor(() => body().getByRole("button", { name: /Ship tonight/ }))
   fireEvent.click(question)

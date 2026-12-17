@@ -1248,7 +1248,6 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
             questions: [{ question: "Do it?", options: [{ label: "Do it", consequence: "It is done.", lean: true, whole: null, call: { tool: "picker.act", input: { call: input.call } } }], several: false }],
             wait: { kind: "nothing" },
             answerBy: stampOf(tend.world.clock.now() + 60_000),
-            field: { kind: "choice" },
           }),
       },
       act: {
@@ -1337,7 +1336,6 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
               questions: [{ question: "Merge it?", options: [{ label: MERGE_ADR, consequence: "Tend merges it.", lean: true, whole: null, call: { tool: `${id}.act`, input: { adr: input.adr } } }], several: false }],
               wait: { kind: "nothing" },
               answerBy: stampOf(tend.world.clock.now() + 60_000),
-              field: { kind: "choice" },
             }),
         },
         act: {

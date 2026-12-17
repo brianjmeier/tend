@@ -51,7 +51,7 @@ const broadcast = async (tend: Tend, body: string, as: Sent): Promise<Answer> =>
   return doneAll(unreached.length === 0 ? delivered : { ...delivered, unreached })
 }
 
-const waitOf = (wait: WaitInput): Ask["wait"] | null => {
+const waitOf = (wait: WaitInput): Raising["wait"] | null => {
   if (wait.kind === "blocks") return wait.assumption === undefined ? { kind: "blocks" } : null
   return wait.assumption === undefined || wait.assumption.trim() === "" ? null : { kind: "assumption", assumption: wait.assumption }
 }
@@ -99,7 +99,6 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
     questions: input.questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false })),
     wait: waiting,
     answerBy: stampOf(tend.world.clock.now() + input.answerWithinMinutes * MINUTE_MS),
-    field: { kind: "choice" },
   }
 }
 
@@ -115,8 +114,7 @@ const revise = async (tend: Tend, input: AskInput & { readonly change: string })
   if (input.change.trim() === "") return refused("invalid", NO_CHANGE)
   const raising = raisingOf(tend, input)
   if (typeof raising === "string") return refused("invalid", raising)
-  const { field: _field, ...revision } = raising
-  return tend.revise({ ...revision, change: input.change })
+  return tend.revise({ ...raising, change: input.change })
 }
 
 const option = {

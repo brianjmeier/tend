@@ -3,7 +3,7 @@ import { frame, openMenu } from "../../../../test-support/dom"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { CallId, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
+import { questionsOf, withQuestions, CallId, TendyId, type WorkState } from "../../../../../../packages/protocol/src/index"
 import { backyardsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, snoozedFixture } from "../../../../../../packages/view/src/fake"
 import { GARDEN_IN_VIEW } from "../../live"
 import { portsFor, UNSCRIPTED, drawnWith, windowFactsOn } from "../../../../test-support/descriptions/ports"
@@ -236,7 +236,7 @@ test("an ask Safety raised on a garden's own Tendy stands that garden's leaf up 
     ...data.asks[1]!,
     from: at("t-moss"),
     context: "Moss made a call, and Safety refused it: Its reviewer did not answer within 40 s, so the call is refused.",
-    questions: [{ ...data.asks[1]!.questions[0]!, question: 'Safety refused "echo sowing": let it run?' }],
+    wants: withQuestions(data.asks[1]!.wants, [{ ...questionsOf(data.asks[1]!)[0]!, question: 'Safety refused "echo sowing": let it run?' }]),
   }
   const safety = { ...data, asks: [refused], waiting: [] }
   expect(leafOf(drawnLiveAt(GARDENS, safety, at("t-fern")).view, "t-moss")).toEqual({ look: "waits", told: "waits on you", ground: "" })

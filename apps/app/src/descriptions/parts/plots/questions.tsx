@@ -48,7 +48,7 @@ const waitingIn = (live: Live, grown: readonly Grown[]): readonly AskView[] =>
 
 const answersHere = (live: Live, view: AskView): boolean => {
   const ask = live.data.asks.find((one) => one.id === view.key)
-  if (ask === undefined || ask.field.kind === "secret" || askPage(ask.field) !== null) return false
+  if (ask === undefined || ask.wants.kind !== "answer") return false
   return view.questions.length > 0 && view.questions.every((question) => question.settings === null && question.ownWords !== "masked")
 }
 

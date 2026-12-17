@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { actsFor, defineRole, done, type Answer, type Outcome, type Tend, type TendyId, type Toolkit } from "tend"
 import { gardenDescribedBy, type Garden } from "tend/testing"
 
-import { startedBy } from "../../packages/protocol/src/index"
+import { questionsOf, startedBy } from "../../packages/protocol/src/index"
 import fixerRole from "../../roles/fixer/index"
 import board from "../board/index"
 import gardenToolkit from "../garden/index"
@@ -331,7 +331,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
     await look(5)
     const name = g.roster.roster().entries.find((one) => one.id === started)!.name
     const expected = proposalTrouble(name, LINK, 3, PROPOSAL, 0)
-    expect([asks().map((one) => [one.context, one.questions[0]!.options.map((option) => option.label)]), g.record().ends.map((one) => one.tendy), advisors().length]).toEqual([
+    expect([asks().map((one) => [one.context, questionsOf(one)[0]!.options.map((option) => option.label)]), g.record().ends.map((one) => one.tendy), advisors().length]).toEqual([
       [[expected.context, ["Here", "Later", "Wider"]]],
       [advisors()[0]!.tendy],
       1,

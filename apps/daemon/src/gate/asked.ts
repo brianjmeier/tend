@@ -1,4 +1,4 @@
-import { isRecord, type Answer, type Call, type CallId, type CheckId, PERSON, type Hand, type Json, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
+import { questionsOf, isRecord, type Answer, type Call, type CallId, type CheckId, PERSON, type Hand, type Json, type Refusal, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { CodeRaising } from "../../../../packages/tend/src/trouble"
 import { toolkitOf, toolOf, type CallName } from "../../../../packages/tend/src/ids"
@@ -172,7 +172,6 @@ export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, r
   ],
   wait: { kind: "assumption", assumption: "Safety stopped this call and it did not run, so make it again exactly as made only if this answer allows it" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  field: { kind: "choice" },
 })
 
 const raisedAsk = (answer: Answer): CallId | null => {
@@ -180,7 +179,7 @@ const raisedAsk = (answer: Answer): CallId | null => {
   return answer.condition.on.asks[0] ?? null
 }
 
-const safetyRaised = (ask: Call): boolean => ask.questions.length === 1 && JSON.stringify(ask.questions[0]?.options.map((option) => option.label)) === JSON.stringify(ANSWERS)
+const safetyRaised = (ask: Call): boolean => questionsOf(ask).length === 1 && JSON.stringify(questionsOf(ask)[0]?.options.map((option) => option.label)) === JSON.stringify(ANSWERS)
 
 const refusalOf = (answer: Answer): Refusal | null => (answer.kind === "refused" ? answer.refusal : null)
 

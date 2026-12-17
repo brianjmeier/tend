@@ -985,98 +985,10 @@
           "kind": "none"
         },
         "context": "The rate limiter takes one cap.",
-        "questions": [
-          {
-            "question": "Cap per endpoint, or per plan?",
-            "options": [
-              {
-                "label": "Per endpoint",
-                "consequence": "Each endpoint gets its own limit.",
-                "lean": true,
-                "whole": null
-              },
-              {
-                "label": "Per plan",
-                "consequence": "One limit covers every call a plan makes.",
-                "lean": false,
-                "whole": null
-              }
-            ],
-            "several": false,
-            "ownWords": "none",
-            "settings": null
-          }
-        ],
-        "wait": {
-          "kind": "blocks"
-        },
         "raisedAt": "2026-11-11T10:49:00Z",
         "answerBy": "2026-11-11T13:00:00Z",
-        "field": {
-          "kind": "choice"
-        }
-      },
-      {
-        "id": "ask-gate",
-        "from": "t-calm-moth",
-        "askedBy": "tendy",
-        "key": "ticket-source",
-        "holdsUp": "the import of tickets",
-        "version": 1,
-        "changes": [],
-        "overdue": false,
-        "argument": {
-          "kind": "none"
-        },
-        "context": "Maple wants to install packages in its checkout.",
-        "questions": [
-          {
-            "question": "Let Maple run bun install?",
-            "options": [
-              {
-                "label": "Allow",
-                "consequence": "It installs and carries on.",
-                "lean": false,
-                "whole": null
-              },
-              {
-                "label": "Refuse",
-                "consequence": "It plans without the packages.",
-                "lean": false,
-                "whole": null
-              }
-            ],
-            "several": false,
-            "ownWords": "none",
-            "settings": null
-          }
-        ],
-        "wait": {
-          "kind": "assumption",
-          "assumption": "The install stays refused."
-        },
-        "raisedAt": "2026-11-11T10:00:00Z",
-        "answerBy": "2026-11-11T11:00:00Z",
-        "field": {
-          "kind": "choice"
-        }
-      }
-    ],
-    "answered": [
-      {
-        "ask": {
-          "id": "ask-cap",
-          "from": "t-tidal-wren",
-          "askedBy": "tendy",
-          "key": "ticket-source",
-          "holdsUp": "the import of tickets",
-          "version": 1,
-          "changes": [],
-          "overdue": false,
-          "argument": {
-            "kind": "none"
-          },
-          "context": "The rate limiter takes one cap.",
+        "wants": {
+          "kind": "answer",
           "questions": [
             {
               "question": "Cap per endpoint, or per plan?",
@@ -1101,11 +1013,99 @@
           ],
           "wait": {
             "kind": "blocks"
+          }
+        }
+      },
+      {
+        "id": "ask-gate",
+        "from": "t-calm-moth",
+        "askedBy": "tendy",
+        "key": "ticket-source",
+        "holdsUp": "the import of tickets",
+        "version": 1,
+        "changes": [],
+        "overdue": false,
+        "argument": {
+          "kind": "none"
+        },
+        "context": "Maple wants to install packages in its checkout.",
+        "raisedAt": "2026-11-11T10:00:00Z",
+        "answerBy": "2026-11-11T11:00:00Z",
+        "wants": {
+          "kind": "answer",
+          "questions": [
+            {
+              "question": "Let Maple run bun install?",
+              "options": [
+                {
+                  "label": "Allow",
+                  "consequence": "It installs and carries on.",
+                  "lean": false,
+                  "whole": null
+                },
+                {
+                  "label": "Refuse",
+                  "consequence": "It plans without the packages.",
+                  "lean": false,
+                  "whole": null
+                }
+              ],
+              "several": false,
+              "ownWords": "none",
+              "settings": null
+            }
+          ],
+          "wait": {
+            "kind": "assumption",
+            "assumption": "The install stays refused."
+          }
+        }
+      }
+    ],
+    "answered": [
+      {
+        "ask": {
+          "id": "ask-cap",
+          "from": "t-tidal-wren",
+          "askedBy": "tendy",
+          "key": "ticket-source",
+          "holdsUp": "the import of tickets",
+          "version": 1,
+          "changes": [],
+          "overdue": false,
+          "argument": {
+            "kind": "none"
           },
+          "context": "The rate limiter takes one cap.",
           "raisedAt": "2026-11-11T10:49:00Z",
           "answerBy": "2026-11-11T13:00:00Z",
-          "field": {
-            "kind": "choice"
+          "wants": {
+            "kind": "answer",
+            "questions": [
+              {
+                "question": "Cap per endpoint, or per plan?",
+                "options": [
+                  {
+                    "label": "Per endpoint",
+                    "consequence": "Each endpoint gets its own limit.",
+                    "lean": true,
+                    "whole": null
+                  },
+                  {
+                    "label": "Per plan",
+                    "consequence": "One limit covers every call a plan makes.",
+                    "lean": false,
+                    "whole": null
+                  }
+                ],
+                "several": false,
+                "ownWords": "none",
+                "settings": null
+              }
+            ],
+            "wait": {
+              "kind": "blocks"
+            }
           }
         },
         "at": "2026-11-11T11:00:00.000Z",

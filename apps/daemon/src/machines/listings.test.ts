@@ -86,7 +86,7 @@ const liveLines = (live: readonly Json[]): Json => ({ ...liveOnly([]), live })
 
 const AT = new Date(FAKE_START).toISOString()
 
-const askOf = (id: string, from: string): Call => ({ id: CallId.spelled(id), from: TendyId.spelled(from), askedBy: "tendy", key: "the-shelf", holdsUp: "the shelf", version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: "the shelf", questions: [{ question: "Ship it?", options: [{ label: "Yes", consequence: "it ships", lean: true, whole: null }], several: false, ownWords: "none", settings: null }], wait: { kind: "blocks" }, raisedAt: AT, answerBy: AT, field: { kind: "choice" } })
+const askOf = (id: string, from: string): Call => ({ id: CallId.spelled(id), from: TendyId.spelled(from), askedBy: "tendy", key: "the-shelf", holdsUp: "the shelf", version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: "the shelf", wants: { kind: "answer", questions: [{ question: "Ship it?", options: [{ label: "Yes", consequence: "it ships", lean: true, whole: null }], several: false, ownWords: "none", settings: null }], wait: { kind: "blocks" } }, raisedAt: AT, answerBy: AT})
 
 const drawnOf = (by: string): Drawn => ({ by: TendyId.spelled(by), region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "tendy", tendy: TendyId.spelled(by) }, at: null })
 

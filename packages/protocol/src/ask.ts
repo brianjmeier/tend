@@ -1,6 +1,8 @@
-import { at, filledSince, flag, json, list, nullable, refined, struct, text, union, whole, words, type At, type Shaped, type Json } from "./decode"
+import { at, filledSince, flag, isRecord, json, keptSince, list, nullable, refined, struct, text, union, whole, words, type At, type Shaped, type Json } from "./decode"
 import type { Hand } from "./answer"
 import { CallId, RegionId, SettingId, TendyId } from "./ids"
+import type { WaitingCall } from "./procedures"
+import type { WorkState } from "./state"
 
 export const askerOf = (by: Hand): TendyId | null => (by.kind === "tendy" ? by.tendy : null)
 
@@ -40,16 +42,55 @@ export type Wait = { readonly kind: "blocks" } | { readonly kind: "assumption"; 
 
 export const wait = union<Wait>({ blocks: {}, assumption: { assumption: text }, nothing: {} })
 
-export type AskField =
+type AskField =
   | { readonly kind: "choice" }
   | { readonly kind: "secret"; readonly signIn: string | null }
   | { readonly kind: "signIn"; readonly url: string }
 
-export const askField = union<AskField>({ choice: {}, secret: { signIn: nullable(text) }, signIn: { url: text } })
+export type LookAt = { readonly kind: "page"; readonly region: RegionId } | { readonly kind: "link"; readonly url: string } | { readonly kind: "file"; readonly path: string } | { readonly kind: "none" }
 
-export const askPage = (field: AskField): string | null => {
-  if (field.kind === "secret") return field.signIn
-  if (field.kind === "signIn") return field.url
+export const lookAt = union<LookAt>({ page: { region: RegionId }, link: { url: text }, file: { path: text }, none: {} })
+
+export type CallTrouble =
+  | { readonly kind: "refused"; readonly call: WaitingCall; readonly why: string }
+  | { readonly kind: "unrevived"; readonly why: string }
+  | { readonly kind: "chooses"; readonly to: string }
+  | { readonly kind: "stalled"; readonly state: Extract<WorkState, { readonly kind: "missed" }> }
+
+export type Wants =
+  | { readonly kind: "answer"; readonly questions: readonly Question[]; readonly wait: Wait }
+  | { readonly kind: "secret"; readonly signIn: string | null; readonly questions: readonly Question[]; readonly wait: Wait }
+  | { readonly kind: "signIn"; readonly url: string; readonly questions: readonly Question[]; readonly wait: Wait }
+  | { readonly kind: "look"; readonly what: string; readonly at: LookAt }
+  | { readonly kind: "trouble"; readonly trouble: CallTrouble }
+
+export type Answers = Extract<Wants, { readonly kind: "answer" | "secret" | "signIn" }>
+
+type Kept = Exclude<Wants, { readonly kind: "trouble" }>
+
+const keptWants = union<Kept>({
+  answer: { questions: list(question), wait },
+  secret: { signIn: nullable(text), questions: list(question), wait },
+  signIn: { url: text, questions: list(question), wait },
+  look: { what: text, at: lookAt },
+})
+
+export const answersOf = (wants: Wants): Answers | null => (wants.kind === "answer" || wants.kind === "secret" || wants.kind === "signIn" ? wants : null)
+
+export const questionsOf = (call: Pick<Call, "wants">): readonly Question[] => answersOf(call.wants)?.questions ?? []
+
+export const withQuestions = (wants: Wants, questions: readonly Question[]): Wants => {
+  const answers = answersOf(wants)
+  return answers === null ? wants : { ...answers, questions }
+}
+
+const NOTHING: Wait = { kind: "nothing" }
+
+export const waitOf = (call: Pick<Call, "wants">): Wait => answersOf(call.wants)?.wait ?? NOTHING
+
+export const askPage = (wants: Wants): string | null => {
+  if (wants.kind === "secret") return wants.signIn
+  if (wants.kind === "signIn") return wants.url
   return null
 }
 
@@ -63,15 +104,15 @@ export const signInHost = (url: string): string | null => {
   }
 }
 
-export type AskedBy = "tendy" | "program" | "safety" | "reminder" | "proposal"
+export type AskedBy = "tendy" | "program" | "safety" | "reminder" | "proposal" | "tend"
 
 export const askedByCodec = words<AskedBy>(["tendy", "program", "safety", "reminder", "proposal"])
 
 export type RaisedInName = Extract<AskedBy, "safety" | "reminder" | "proposal">
 
-export const raisedInName = (askedBy: AskedBy): RaisedInName | null => (askedBy === "tendy" || askedBy === "program" ? null : askedBy)
+export const raisedInName = (askedBy: AskedBy): RaisedInName | null => (askedBy === "tendy" || askedBy === "program" || askedBy === "tend" ? null : askedBy)
 
-export type RaisedAs = Exclude<AskedBy, "program">
+export type RaisedAs = Exclude<AskedBy, "program" | "tend">
 
 export type OptionsChanged = "changed" | "kept"
 
@@ -97,16 +138,33 @@ export type Call = {
   readonly overdue: boolean
   readonly argument: CallArgument
   readonly context: string
-  readonly questions: readonly Question[]
-  readonly wait: Wait
   readonly raisedAt: At
   readonly answerBy: At
-  readonly field: AskField
+  readonly wants: Wants
 }
 
-const askFields = struct<Call>({ id: CallId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, argument: askArgument, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
+const askFields = struct<Call>({ id: CallId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, argument: askArgument, context: text, raisedAt: at, answerBy: at, wants: keptWants })
 
-export const ask: Shaped<Call> = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false }, askFields)
+// Before a call said what it wants, an ask held its field, its questions and its wait beside each other.
+const wantedNow = (value: unknown): unknown => {
+  if (!isRecord(value) || Object.hasOwn(value, "wants") || !isRecord(value.field)) return value
+  const { field, questions, wait: waited, ...rest } = value
+  return { ...rest, wants: { ...field, kind: field.kind === "choice" ? "answer" : field.kind, questions, wait: waited } }
+}
+
+const askNow = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false }, askFields)
+
+export const ask: Shaped<Call> = keptSince("a field, questions and wait read as what a call wants", askNow, (value, where, refuse) => askNow.decode(wantedNow(value), where, refuse))
+
+// A reader from before calls said what they want reads an ask's field, questions and wait beside each other, and a look as a choice with no questions.
+export const beforeWants = (call: Call): unknown => {
+  const { wants, ...rest } = call
+  if (wants.kind === "trouble") return call
+  if (wants.kind === "look") return { ...rest, context: rest.context === "" ? wants.what : rest.context, questions: [], wait: NOTHING, field: { kind: "choice" } }
+  const { questions, wait: waited } = wants
+  const field: AskField = wants.kind === "secret" ? { kind: "secret", signIn: wants.signIn } : wants.kind === "signIn" ? { kind: "signIn", url: wants.url } : { kind: "choice" }
+  return { ...rest, questions, wait: waited, field }
+}
 
 export type StatedQuestion = Omit<Question, "ownWords">
 
@@ -116,13 +174,20 @@ export type RaisedQuestion = Omit<StatedQuestion, "settings">
 
 export const raisedQuestion = (one: RaisedQuestion): Question => statedQuestion({ ...one, settings: null })
 
-export type Raising = Pick<Call, "context" | "holdsUp" | "wait" | "answerBy" | "argument" | "field"> & { readonly key: string; readonly questions: readonly RaisedQuestion[] }
+export type Raising = Pick<Call, "context" | "holdsUp" | "answerBy" | "argument"> & { readonly key: string; readonly questions: readonly RaisedQuestion[]; readonly wait: Wait }
 
-export type Revision = Omit<Raising, "field"> & { readonly change: string }
+export type Revision = Raising & { readonly change: string }
 
 export const NO_OPTIONS = "every question needs at least one option, under which the person picks and writes: give each question its options and ask again"
 
 export const lacksOptions = (questions: readonly RaisedQuestion[]): boolean => questions.some((one) => one.options.length === 0)
+
+export const NO_QUESTIONS = "an ask needs at least one question, with the options the person picks from: give it its questions and ask again"
+
+export const questionsRefusal = (questions: readonly RaisedQuestion[]): string | null => {
+  if (questions.length === 0) return NO_QUESTIONS
+  return lacksOptions(questions) ? NO_OPTIONS : null
+}
 
 export type AnsweredBy = "person" | "tendy"
 
@@ -177,15 +242,19 @@ export type Restating = Omit<Revision, "questions"> & { readonly questions: read
 
 export const revised = (ask: Call, revision: Revision, at: At): Call => restated(ask, { ...revision, questions: revision.questions.map(raisedQuestion) }, at)
 
+const answersRestated = (wants: Wants, questions: readonly Question[], wait: Wait): Answers => {
+  const answers = answersOf(wants)
+  return answers === null ? { kind: "answer", questions, wait } : { ...answers, questions, wait }
+}
+
 export const restated = (ask: Call, revision: Restating, at: At): Call => ({
   ...ask,
   context: revision.context,
-  questions: revision.questions,
-  wait: revision.wait,
+  wants: answersRestated(ask.wants, revision.questions, revision.wait),
   holdsUp: revision.holdsUp,
   answerBy: revision.answerBy,
   argument: revision.argument,
   overdue: false,
   version: ask.version + 1,
-  changes: [...ask.changes, { at, why: revision.change, options: labelsOf(ask.questions) === labelsOf(revision.questions) ? "kept" : "changed" }],
+  changes: [...ask.changes, { at, why: revision.change, options: labelsOf(questionsOf(ask)) === labelsOf(revision.questions) ? "kept" : "changed" }],
 })

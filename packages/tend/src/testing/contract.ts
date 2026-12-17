@@ -10,6 +10,7 @@ import {
   defineRole,
   defineToolkit,
   resting,
+  questionsOf,
   done,
   doneAll,
   queued,
@@ -41,7 +42,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, type CardPlace, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, type Question, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, type CardPlace, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { nobodyRuled, notPinnedWords, notReadWords, noWorktreeWords, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, ASSIGNED_BY_A_TOOLKIT, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, OFFERED_SETTLES_NO_QUESTION, unseenBoardWords, unseenCommentWords } from "../tend"
@@ -175,7 +176,7 @@ const startedOf = (answer: Answer): TendyId => field(answer, "started") as Tendy
 
 const MINUTE = 60_000
 
-const THIS_WEEK: Raising = { key: "week", holdsUp: "the week's plan", argument: { kind: "none" }, context: "Which week?", questions: [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }], several: false }], wait: { kind: "blocks" }, answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } }
+const THIS_WEEK: Raising = { key: "week", holdsUp: "the week's plan", argument: { kind: "none" }, context: "Which week?", questions: [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }], several: false }], wait: { kind: "blocks" }, answerBy: "2026-01-05T10:00:00Z" }
 
 const SHELF_GROUPS = [{ name: "Shelf", waits: false }]
 
@@ -1901,7 +1902,9 @@ export const places = (make: MakeBench): void => {
 
 export const asks = (make: MakeBench): void => {
   describe("asks", () => {
-    const askBy = (raiser: Tend, questions: Ask["questions"]): Ask & Raising => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", key: ["week", ...questions.map((one) => one.question)].join(" "), holdsUp: "the week's plan", version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: "Which week?", questions, wait: { kind: "blocks" }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z", field: { kind: "choice" } })
+    const WEEK: readonly Question[] = [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }], several: false, ownWords: "none", settings: null }]
+
+    const askBy = (raiser: Tend, questions: readonly Question[]): Ask & Raising => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", key: ["week", ...questions.map((one) => one.question)].join(" "), holdsUp: "the week's plan", version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: "Which week?", questions, wait: { kind: "blocks" }, wants: { kind: "answer", questions, wait: { kind: "blocks" } }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z" })
 
     const raisedId = (answer: Answer): AskId => {
       if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`the ask was not queued: ${JSON.stringify(answer)}`)
@@ -1911,7 +1914,7 @@ export const asks = (make: MakeBench): void => {
     test("Tend mints an ask's id, names its asker by the caller and stamps when it was raised, whatever the ask says", async () => {
       const b = await make([], [plain("planner", [])])
       const raiser = await b.wear("planner")
-      const answer = await raiser.ask(askBy(raiser, []))
+      const answer = await raiser.ask(askBy(raiser, WEEK))
       const id = raisedId(answer)
       const kept = b.asks().at(-1)!
       expect(answer).toEqual(queued("the person to answer", { kind: "asks", asks: [id] }))
@@ -1933,8 +1936,8 @@ export const asks = (make: MakeBench): void => {
       const blocked = await b.wear("planner")
       const assuming = await b.wear("planner")
       const peer = await b.wear("planner")
-      await blocked.ask(askBy(blocked, []))
-      await assuming.ask({ ...askBy(assuming, []), key: "week assumed", wait: { kind: "assumption", assumption: "The week after." } })
+      await blocked.ask(askBy(blocked, WEEK))
+      await assuming.ask({ ...askBy(assuming, WEEK), key: "week assumed", wait: { kind: "assumption", assumption: "The week after." } })
       await b.endTurn(tendyOf(blocked))
       await b.endTurn(tendyOf(assuming))
       const stateOf = (tendy: TendyId): Json => getTendy(peer.roster(), tendy)?.state.kind ?? null
@@ -1944,7 +1947,7 @@ export const asks = (make: MakeBench): void => {
     test("an ask waits on the person, and only its raiser withdraws it, once", async () => {
       const b = await make([], [plain("planner", [])])
       const raiser = await b.wear("planner")
-      const id = raisedId(await raiser.ask(askBy(raiser, [])))
+      const id = raisedId(await raiser.ask(askBy(raiser, WEEK)))
       expect(kindOf(await (await b.wear("planner")).withdraw(id, "mine now"))).toBe("denied")
       expect(await raiser.withdraw(id, "found it")).toEqual(done("withdrawn", id))
       expect(kindOf(await raiser.withdraw(id, "again"))).toBe("gone")
@@ -1954,9 +1957,9 @@ export const asks = (make: MakeBench): void => {
     test("an ask revised by its key keeps its id and stands once, changed; asking again with that key, or another Tendy revising it, is refused", async () => {
       const b = await make([], [plain("planner", [])])
       const raiser = await b.wear("planner")
-      const asked = askBy(raiser, [])
+      const asked = askBy(raiser, WEEK)
       const id = raisedId(await raiser.ask(asked))
-      const { id: _id, from: _from, askedBy: _askedBy, version: _version, changes: _changes, raisedAt: _raisedAt, field: _field, ...raising } = asked
+      const { id: _id, from: _from, askedBy: _askedBy, version: _version, changes: _changes, raisedAt: _raisedAt, wants: _wants, ...raising } = asked
       const revision = { ...raising, key: asked.key, holdsUp: "the week's plan and the shop's rota", change: "the rota waits on it too" }
       expect([kindOf(await raiser.ask(asked)), kindOf(await (await b.wear("planner")).revise(revision))]).toEqual(["invalid", "invalid"])
       expect(await raiser.revise(revision)).toEqual(queued("the person to answer the changed question", { kind: "asks", asks: [id] }))
@@ -1968,7 +1971,7 @@ export const asks = (make: MakeBench): void => {
       const raiser = await b.wear("planner")
       const other = await b.wear("planner")
       const naming = async (region: string, key: string): Promise<string> => {
-        const answer = await raiser.ask({ ...askBy(raiser, []), key, argument: { kind: "page", region: RegionId.spelled(region) } })
+        const answer = await raiser.ask({ ...askBy(raiser, WEEK), key, argument: { kind: "page", region: RegionId.spelled(region) } })
         return answer.kind === "refused" ? answer.refusal.why : answer.kind
       }
       const bodies: readonly PageBody[] = [
@@ -2665,7 +2668,6 @@ export const handing = (make: MakeBench): void => {
       questions: [{ question: "Unlock the shelf?", options: [{ label: "Unlock it", consequence: "The job goes on.", lean: true, whole: null, call: null }, { label: "Leave it", consequence: "The job waits.", lean: false, whole: null, call: null }], several: false }],
       wait: { kind: "blocks" },
       answerBy: "2030-01-01T00:00:00.000Z",
-      field: { kind: "choice" },
     }
 
     const SHELF_CHOICE: Offered = {
@@ -2881,7 +2883,7 @@ export const handing = (make: MakeBench): void => {
       const kept = await lead.call("chore.troubleRuns", {})
       const answered = await lead.call("chore.trouble", {})
       await lead.call("crate.troubleRuns", {})
-      await lead.ask({ key: "own-question", holdsUp: null, context: "Which shelf?", questions: [{ question: "Which shelf?", options: [{ label: "Top", consequence: "The top one.", lean: true, whole: null }, { label: "Bottom", consequence: "The bottom one.", lean: false, whole: null }], several: false }], wait: { kind: "nothing" }, answerBy: "2030-01-01T00:00:00.000Z", argument: { kind: "none" }, field: { kind: "choice" } })
+      await lead.ask({ key: "own-question", holdsUp: null, context: "Which shelf?", questions: [{ question: "Which shelf?", options: [{ label: "Top", consequence: "The top one.", lean: true, whole: null }, { label: "Bottom", consequence: "The bottom one.", lean: false, whole: null }], several: false }], wait: { kind: "nothing" }, answerBy: "2030-01-01T00:00:00.000Z", argument: { kind: "none" } })
       await b.advance(0)
       await b.answer(askIdOf(answered)!, "Leave it")
       const read = await lead.call("chore.asksOpen", {})
@@ -2908,7 +2910,7 @@ export const handing = (make: MakeBench): void => {
       await lead.call("chore.offerShut", {})
       await b.advance(0)
       const trouble = b.asks().find((one) => one.context === SHUTTING.context)!.id
-      const offer = b.asks().find((one) => one.questions.some((question) => question.question === "Shut the shelf?") && one.id !== trouble)!.id
+      const offer = b.asks().find((one) => questionsOf(one).some((question) => question.question === "Shut the shelf?") && one.id !== trouble)!.id
       const answering = async (ask: AskId, label: string): Promise<Answer> => {
         shutting.splice(0, shutting.length, ask)
         return b.answer(ask, label)
@@ -2988,7 +2990,7 @@ export const handing = (make: MakeBench): void => {
       const lead = await b.wear("lead")
       const offered = await lead.call("chore.offer", {})
       await b.advance(0)
-      const asked = b.asks().filter((ask) => ask.questions.some((one) => one.question === SHELF_CHOICE.question))
+      const asked = b.asks().filter((ask) => questionsOf(ask).some((one) => one.question === SHELF_CHOICE.question))
       const picked = await b.answer(asked[0]!.id, "Clear it")
       expect([offered.kind === "refused", asked.map((ask) => [ask.from, ask.askedBy]), picked.kind === "refused", cleared]).toEqual([false, [[tendyOf(lead), "proposal"]], false, ["person offered"]])
     })
@@ -2999,7 +3001,7 @@ export const handing = (make: MakeBench): void => {
       await lead.call("chore.offer", {})
       await lead.call("chore.offer", {})
       await b.advance(0)
-      const asked = b.asks().filter((ask) => ask.questions.some((one) => one.question === SHELF_CHOICE.question)).length
+      const asked = b.asks().filter((ask) => questionsOf(ask).some((one) => one.question === SHELF_CHOICE.question)).length
       const held = await lead.call("chore.held", {})
       await lead.call("chore.withdraw", {})
       expect([asked, held, await lead.call("chore.held", {})]).toEqual([1, done("offered", [SHELF_CHOICE.question]), done("offered", [])])

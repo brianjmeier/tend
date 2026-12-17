@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { CallId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { questionsOf, waitOf, CallId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
@@ -42,7 +42,7 @@ describe("Region of a garden's Needs you", () => {
     const data = fixture()
     const cap = data.asks.find((one) => one.id === CAP)!
     const SAFETY_WAIT = "Safety stopped this call and it did not run, so make it again exactly as made only if this answer allows it"
-    const safety = (id: string) => ({ ...cap, id: CallId.spelled(id), key: id, askedBy: "safety" as const, wait: { kind: "assumption" as const, assumption: SAFETY_WAIT } })
+    const safety = (id: string) => ({ ...cap, id: CallId.spelled(id), key: id, askedBy: "safety" as const, wants: { kind: "answer" as const, questions: questionsOf(cap), wait: { kind: "assumption" as const, assumption: SAFETY_WAIT } } })
     const [jam, fig] = [safety("ask-jam"), safety("ask-fig")]
     const { view, seen } = drawnIn({ ...data, asks: [...data.asks, jam, fig] }, MOSS)
     const group = within(view.getByRole("region", { name: `Went ahead on: ${SAFETY_WAIT}` }))
@@ -57,7 +57,7 @@ describe("Region of a garden's Needs you", () => {
   test("a Tendy's proposals card stands with the asks waiting on the person, under no went-ahead heading", () => {
     const data = fixture()
     const cap = data.asks.find((one) => one.id === CAP)!
-    const proposals = { ...cap, id: CallId.spelled("ask-proposals"), key: "proposals", askedBy: "proposal" as const, wait: { kind: "nothing" as const } }
+    const proposals = { ...cap, id: CallId.spelled("ask-proposals"), key: "proposals", askedBy: "proposal" as const, wants: { kind: "answer" as const, questions: questionsOf(cap), wait: { kind: "nothing" as const } } }
     const { view } = drawnIn({ ...data, asks: [...data.asks, proposals] }, MOSS)
     expect([heading(view.container), card(view.container, proposals.id).closest("[aria-labelledby]")]).toEqual(["Needs you31 went ahead", null])
   })
@@ -119,12 +119,12 @@ describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
   })
 
   test("with only asks that block, its heading says only what waits on you", () => {
-    const { view } = drawnIn({ ...fixture(), asks: fixture().asks.filter((one) => one.wait.kind === "blocks") }, MOSS)
+    const { view } = drawnIn({ ...fixture(), asks: fixture().asks.filter((one) => waitOf(one).kind === "blocks") }, MOSS)
     expect(view.getByRole("heading", { name: "Needs you: 1 waiting on you" })).toBeDefined()
   })
 
   test("with only asks that block, no went-ahead count and no assumption heading", () => {
-    const { view } = drawnIn({ ...fixture(), asks: fixture().asks.filter((one) => one.wait.kind === "blocks") }, MOSS)
+    const { view } = drawnIn({ ...fixture(), asks: fixture().asks.filter((one) => waitOf(one).kind === "blocks") }, MOSS)
     expect([heading(view.container), view.queryByRole("region", { name: /^Went ahead on/ })]).toEqual(["Needs you1", null])
   })
 })

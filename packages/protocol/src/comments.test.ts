@@ -406,7 +406,7 @@ describe("a comment on one ask", () => {
   })
 
   test("an ask's question is its questions in order, each whole", () => {
-    const ask = { from: WREN, questions: [{ question: "Go on?" }, { question: "With the tests?" }] } as unknown as Parameters<typeof askKeptOf>[0]
+    const ask = { from: WREN, wants: { kind: "answer", questions: [{ question: "Go on?" }, { question: "With the tests?" }] } } as unknown as Parameters<typeof askKeptOf>[0]
     expect(askKeptOf(ask, true)).toEqual({ from: WREN, question: "Go on? With the tests?", waiting: true })
   })
 

@@ -37,7 +37,7 @@ type Answered = { readonly heading: string; readonly question: string; readonly 
 const askedOf = (live: Live, id: string): Asked | null => {
   const view = ownAskIn(live, id)
   const ask = live.data.asks.find((one) => one.id === id)
-  return view === null || ask === undefined ? null : { view, why: view.why ?? "", signIn: askPage(ask.field), secrets: ask.field.kind === "secret" }
+  return view === null || ask === undefined ? null : { view, why: view.why ?? "", signIn: askPage(ask.wants), secrets: ask.wants.kind === "secret" }
 }
 
 type ChoicesProps = {

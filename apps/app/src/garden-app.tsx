@@ -3,7 +3,7 @@ import { namingIn } from "./comments/naming"
 import { TouchSheets, useTouchBack } from "./screen/back"
 
 import { type Client, type Refused, type Waits } from "../../../packages/client/src/index"
-import { DIALING_MACHINE, SayId, shownRegions, startedBy, whenWords, type Answer, type At, type CallId, type Picked, type StartWorks, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
+import { questionsOf, DIALING_MACHINE, SayId, shownRegions, startedBy, whenWords, type Answer, type At, type CallId, type Picked, type StartWorks, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
 import { movableRow } from "../../../packages/view/src/fill"
 import { asksCalling } from "../../../packages/view/src/calls"
@@ -775,7 +775,7 @@ function Shell(props: ShellProps) {
     if (found === undefined || outcomeOf(called).kind !== "answer") return
     const words: Notice = { words: `You answered ${nameIn(data, found.from)}.`, tone: "info" }
     if (found.askedBy === "program") return setNotice(words)
-    offer(words, { kind: "takeBack", asker: found.from, question: found.questions.map((one) => one.question).join(" ") })
+    offer(words, { kind: "takeBack", asker: found.from, question: questionsOf(found).map((one) => one.question).join(" ") })
   }
 
   const takeBack = (asker: TendyId, question: string): void => {

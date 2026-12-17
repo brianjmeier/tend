@@ -1,7 +1,7 @@
 import { actsFor } from "../../../../packages/tend/src/ports"
 import { describe, expect, test } from "bun:test"
 
-import { CallId, BuildId, GARDENER, NOT_DESCRIBED, NO_NOTE_FACTS, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Call, type At, type GateAnswer, type Raising, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
+import { CallId, BuildId, GARDENER, NOT_DESCRIBED, NO_NOTE_FACTS, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Call, type Question, type At, type GateAnswer, type Raising, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
@@ -290,6 +290,8 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
 
 type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
 
+const SHELF: readonly Question[] = [{ question: "Which shelf?", options: [{ label: "Top", consequence: "the top one", lean: true, whole: null }], several: false, ownWords: "each option", settings: null }]
+
 const askBy = (tend: Tend): Call & Raising => ({
   id: CallId.spelled("ask-named"),
   from: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : TendyId.spelled("t-nobody"),
@@ -301,11 +303,11 @@ const askBy = (tend: Tend): Call & Raising => ({
   overdue: false,
   argument: { kind: "none" },
   context: "shelving",
-  questions: [],
+  questions: SHELF,
   wait: { kind: "blocks" },
+  wants: { kind: "answer", questions: SHELF, wait: { kind: "blocks" } },
   raisedAt: "2026-01-05T09:00:00.000Z",
   answerBy: "2026-01-05T10:00:00.000Z",
-  field: { kind: "choice" },
 })
 
 const handWords = (hand: Hand): string => (hand.kind === "tendy" ? hand.tendy : `the ${hand.kind}`)

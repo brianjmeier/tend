@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { CallId, PageId, RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { questionsOf, waitOf, withQuestions, CallId, PageId, RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import type { Call, Question } from "../../../../../../packages/protocol/src/index"
 import type { Data } from "../../../../../../packages/view/src/index"
@@ -26,8 +26,8 @@ const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, WREN)
 const DECIDES = 'root = Stack("stack", [Decision("ask-cap", [])])'
 
 const asking = (change: (ask: Call) => Call, data: Data = fixture()): Data => ({ ...data, asks: data.asks.map((one) => (one.id === CAP ? change(one) : one)) })
-const capQuestion = (ask: Call): Question => ask.questions[0]!
-const reshaped = (change: Partial<Question>) => (ask: Call): Call => ({ ...ask, questions: [{ ...capQuestion(ask), ...change }] })
+const capQuestion = (ask: Call): Question => questionsOf(ask)[0]!
+const reshaped = (change: Partial<Question>) => (ask: Call): Call => ({ ...ask, wants: withQuestions(ask.wants, [{ ...capQuestion(ask), ...change }]) })
 const withOwnWords = reshaped({ ownWords: "shown" })
 const typed = (field: HTMLElement, words: string) => fireEvent.change(field, { target: { value: words } })
 
@@ -115,7 +115,7 @@ test("arrows reach Skip and My own answer after a question's options, and wrap b
 })
 
 test("with several questions, the letter keys pick in the question that holds the focus", () => {
-  const two = (ask: Call): Call => ({ ...ask, questions: [{ ...capQuestion(ask), several: true }, { ...capQuestion(ask), question: "And for the free tier?", several: true }] })
+  const two = (ask: Call): Call => ({ ...ask, wants: withQuestions(ask.wants, [{ ...capQuestion(ask), several: true }, { ...capQuestion(ask), question: "And for the free tier?", several: true }]) })
   const { view } = drawnLive(DECIDES, asking(two))
   const second = view.getByRole("group", { name: "And for the free tier?" })
   const [, plan] = within(second).getAllByRole("checkbox")
@@ -298,7 +298,7 @@ test("free text is written and sent, with no option to pick", () => {
 })
 
 test("a secret is typed into a masked field beside its name, and where to sign in is shown in full", () => {
-  const secret = (ask: Call): Call => ({ ...reshaped({ options: [], ownWords: "masked" })(ask), field: { kind: "secret", signIn: "https://accounts.example.test/keys/new?scope=rate-limiter" } })
+  const secret = (ask: Call): Call => ({ ...ask, wants: { kind: "secret", signIn: "https://accounts.example.test/keys/new?scope=rate-limiter", questions: [{ ...capQuestion(ask), options: [], ownWords: "masked" }], wait: waitOf(ask) } })
   const { view, seen } = drawnLive(DECIDES, asking(secret))
   const field = view.getByLabelText("Cap per endpoint, or per plan?")
   expect(field.getAttribute("type")).toBe("password")
@@ -309,7 +309,7 @@ test("a secret is typed into a masked field beside its name, and where to sign i
 })
 
 test("a sign-in ask shows its address in full and offers nothing to send, since signing in there answers it", () => {
-  const signIn = (ask: Call): Call => ({ ...reshaped({ options: [], ownWords: "none" })(ask), field: { kind: "signIn", url: "https://login.example.test/device?code=WREN-42" } })
+  const signIn = (ask: Call): Call => ({ ...ask, wants: { kind: "signIn", url: "https://login.example.test/device?code=WREN-42", questions: [{ ...capQuestion(ask), options: [], ownWords: "none" }], wait: waitOf(ask) } })
   const { view } = drawnLive(DECIDES, asking(signIn))
   expect([view.getByText("https://login.example.test/device?code=WREN-42") !== null, view.queryByRole("radio"), view.queryByRole("textbox"), view.queryByRole("button", { name: /Answer|Write/ })]).toEqual([true, null, null, null])
 })
@@ -361,7 +361,7 @@ const named = (text: string | null): number => (text ?? "").split("Linden").leng
 const reviewerNamed = (text: string | null): number => (text ?? "").split("Safety reviewer for Moss").length - 1
 
 test("a program's ask and a helper's own ask are headed by the first question and name the Tendy that asks once, open and answered", async () => {
-  const unleaned = (ask: Call): Call => ({ ...ask, questions: ask.questions.map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) })) })
+  const unleaned = (ask: Call): Call => ({ ...ask, wants: withQuestions(ask.wants, questionsOf(ask).map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) }))) })
   const seen = []
   for (const askedBy of ["program", "tendy"] as const) {
     const { view } = drawnLiveAt(DECIDES, asking((ask) => ({ ...unleaned(ask), askedBy, context: askedBy === "program" ? "Quill asks" : ask.context }), wrenHelpsMoss(fixture())), MOSS_GARDEN)
@@ -421,7 +421,7 @@ test("a Decision keeps the lines and indents of why it is asked, and a long word
 })
 
 test("each option of a Decision is named within its question, so two questions offering the same option are two elements a comment can stand on", () => {
-  const twice = asking((ask) => ({ ...ask, questions: [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }] }))
+  const twice = asking((ask) => ({ ...ask, wants: withQuestions(ask.wants, [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }]) }))
   const { view } = drawnLive(DECIDES, twice)
   const marks = [...view.container.querySelectorAll("[data-comment-element]")].map((one) => one.getAttribute("data-comment-element"))
   const options = capQuestion(twice.asks.find((one) => one.id === CAP)!).options.map((option) => option.label)
@@ -429,7 +429,7 @@ test("each option of a Decision is named within its question, so two questions o
 })
 
 test("a comment on words of one question opens its composer below that question, so the words it quotes and the question's options stay in view", () => {
-  const twice = asking((ask) => ({ ...ask, questions: [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }] }))
+  const twice = asking((ask) => ({ ...ask, wants: withQuestions(ask.wants, [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }]) }))
   const scroll = fakeScroll()
   scroll.sizeOf = (element) => (element.hasAttribute("data-card-bar") ? { width: 80, height: 32 } : null)
   scroll.boxOf = (element) => (element.tagName === "P" ? { x: 0, y: 140, width: 400, height: 24 } : { x: 0, y: 0, width: 0, height: 0 })
@@ -449,7 +449,7 @@ test("a comment on words of one question opens its composer below that question,
 })
 
 test("a tap on a question's words selects its ask card, and the card's bar offers Comment", () => {
-  const twice = asking((ask) => ({ ...ask, questions: [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }] }))
+  const twice = asking((ask) => ({ ...ask, wants: withQuestions(ask.wants, [capQuestion(ask), { ...capQuestion(ask), question: "Cap the free tier the same way?" }]) }))
   const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', twice, WREN)
   const question = view.getByText("Cap the free tier the same way?")
   document.getSelection()!.removeAllRanges()

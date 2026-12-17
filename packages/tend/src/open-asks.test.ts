@@ -18,11 +18,9 @@ const askOf = (id: string, from: TendyId, key: string | null, askedBy: Call["ask
   overdue: false,
   argument: { kind: "none" },
   context: "Which shelf?",
-  questions: [],
-  wait: { kind: "blocks" },
+  wants: { kind: "answer", questions: [], wait: { kind: "blocks" } },
   raisedAt: "2026-01-05T09:00:00.000Z",
   answerBy: "2026-01-05T10:00:00.000Z",
-  field: { kind: "choice" },
 })
 
 const OPEN: readonly Call[] = [askOf("ask-1", FERN, "shed", "tendy"), askOf("ask-2", MOSS, "moss", "tendy"), askOf("ask-3", FERN, null, "program"), askOf("ask-4", FERN, "safe", "safety"), askOf("ask-5", FERN, "lamp", "tendy")]

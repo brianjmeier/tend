@@ -39,5 +39,4 @@ export const noticeRaising = (key: string, question: string, context: string, no
   questions: [{ question, options: [{ label: "Noted", consequence: "The notice clears.", lean: false, whole: null }], several: false }],
   wait: { kind: "nothing" },
   answerBy: stampOf(now + NOTICE_LASTS_MS),
-  field: { kind: "choice" },
 })

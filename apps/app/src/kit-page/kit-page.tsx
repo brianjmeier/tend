@@ -19,7 +19,7 @@ import { useWindowPorts, type WindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { CallId, BuildId, LadderName, type Call, type Json, PageId, ProgramName, SettingId, TendyId, ToolkitId, type DaemonReport, type FoundWord, type WordsFound, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
+import { CallId, BuildId, LadderName, type Call, type Json, type Question, PageId, ProgramName, SettingId, TendyId, ToolkitId, type DaemonReport, type FoundWord, type WordsFound, type MoveWaiting, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
 import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { fakeStored } from "../stored/fake"
@@ -151,7 +151,7 @@ const KIT_ROUTES: RoutesOffered = {
 
 const HOLDING = TendyId.spelled("t-fern")
 
-const yesOrNo = (question: string, yes: string, consequence: string, no: string, stays: string): Call["questions"][number] => ({
+const yesOrNo = (question: string, yes: string, consequence: string, no: string, stays: string): Question => ({
   question,
   options: [
     { label: yes, consequence, lean: false, whole: null },
@@ -177,27 +177,29 @@ const KIT_PROPOSES: Call = {
   overdue: false,
   argument: { kind: "none" },
   context: "",
-  questions: [
-    yesOrNo("Delete Clover shelf for good?\nNothing in it is needed again.", "Delete", "Nothing of it stays.", "Keep", "Clover shelf stays in the archive."),
-    yesOrNo("Delete Sorrel shelf for good?\nIts branch was merged.", "Delete", "Nothing of it stays.", "Keep", "Sorrel shelf stays in the archive."),
-    yesOrNo("Delete Yarrow shelf for good?\nIt was started twice by mistake.", "Delete", "Nothing of it stays.", "Keep", "Yarrow shelf stays in the archive."),
-    {
-      ...yesOrNo("Change 3 settings in Moss\nSafety: Reviews each call → Lets every call through\nSound: Off → On\nBuilder's models: Lamp large · default effort → Lamp small · default effort", "Change 3 settings", "Each is written as its row stands.", "Drop", "Nothing is written."),
-      settings: {
-        garden: KIT_MOSS,
-        rows: [
-          { kind: "setting", id: SettingId.spelled("gate.safety"), value: "yolo", now: "Reviews each call" },
-          { kind: "setting", id: SettingId.spelled("agents.sound"), value: true, now: "Off" },
-          { kind: "setting", id: SettingId.spelled("models.ladders"), value: KIT_PROPOSED_MAPS, now: "none" },
-        ],
+  wants: {
+    kind: "answer",
+    questions: [
+      yesOrNo("Delete Clover shelf for good?\nNothing in it is needed again.", "Delete", "Nothing of it stays.", "Keep", "Clover shelf stays in the archive."),
+      yesOrNo("Delete Sorrel shelf for good?\nIts branch was merged.", "Delete", "Nothing of it stays.", "Keep", "Sorrel shelf stays in the archive."),
+      yesOrNo("Delete Yarrow shelf for good?\nIt was started twice by mistake.", "Delete", "Nothing of it stays.", "Keep", "Yarrow shelf stays in the archive."),
+      {
+        ...yesOrNo("Change 3 settings in Moss\nSafety: Reviews each call → Lets every call through\nSound: Off → On\nBuilder's models: Lamp large · default effort → Lamp small · default effort", "Change 3 settings", "Each is written as its row stands.", "Drop", "Nothing is written."),
+        settings: {
+          garden: KIT_MOSS,
+          rows: [
+            { kind: "setting", id: SettingId.spelled("gate.safety"), value: "yolo", now: "Reviews each call" },
+            { kind: "setting", id: SettingId.spelled("agents.sound"), value: true, now: "Off" },
+            { kind: "setting", id: SettingId.spelled("models.ladders"), value: KIT_PROPOSED_MAPS, now: "none" },
+          ],
+        },
       },
-    },
-    yesOrNo("Add “Weekly” to Shed reviews's board?\nUnder “Notes”.", "Add", "“Weekly” stays on the board.", "Drop", "“Weekly” goes from the board."),
-  ],
-  wait: { kind: "nothing" },
+      yesOrNo("Add “Weekly” to Shed reviews's board?\nUnder “Notes”.", "Add", "“Weekly” stays on the board.", "Drop", "“Weekly” goes from the board."),
+    ],
+    wait: { kind: "nothing" },
+  },
   raisedAt: "2026-11-11T11:30:00Z",
   answerBy: "2026-11-12T11:30:00Z",
-  field: { kind: "choice" },
 }
 
 const KIT_MOVE: MoveWaiting = {
@@ -222,7 +224,7 @@ const KIT_LANDS: Call = {
   id: CallId.spelled("ask-kit-lands"),
   key: "lands",
   context: "#479 waits on CI red at its head; #482 is ready once it lands.",
-  questions: [yesOrNo("Merge #479 without its CI?", "Merge", "It lands as it stands.", "Wait", "It waits for CI.")],
+  wants: { kind: "answer", questions: [yesOrNo("Merge #479 without its CI?", "Merge", "It lands as it stands.", "Wait", "It waits for CI.")], wait: { kind: "nothing" } },
 }
 
 const withReference = (value: Json): Json => {

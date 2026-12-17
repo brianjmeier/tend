@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { addRegion, CallId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, NEW_HOME_UNSAID, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead, type MoveWaiting } from "../../protocol/src/index"
+import { questionsOf, withQuestions, addRegion, CallId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, NEW_HOME_UNSAID, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead, type MoveWaiting } from "../../protocol/src/index"
 import { BACKYARD, backyardsFixture, CATALOGUE, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, stateWordsOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
@@ -217,7 +217,7 @@ describe("the board filled for a Tendy", () => {
   })
 
   test("a row waiting on an ask of several questions says the first and how many more", () => {
-    const two = { ...data, asks: data.asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, questions: [...ask.questions, { ...ask.questions[0]!, question: "Who reviews it?" }] } : ask)) }
+    const two = { ...data, asks: data.asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, wants: withQuestions(ask.wants, [...questionsOf(ask), { ...questionsOf(ask)[0]!, question: "Who reviews it?" }]) } : ask)) }
     const [wren] = startedRows(two, MOSS, FIXTURE_NOW)
     expect(wren).toMatchObject({ line: "Cap per endpoint, or per plan? And one more question." })
   })
@@ -859,7 +859,7 @@ describe("calls that wait for a link", () => {
   })
 
   test("a Tendy whose own ask waits only as an assumption, as a Safety refusal does, still needs you, and its row says the ask", () => {
-    const asked = { ...data.asks[0]!, id: CallId.spelled("ask-refused"), from: MOSS, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: [], several: false, ownWords: "shown" as const, settings: null }], wait: { kind: "assumption" as const, assumption: "it did not run" } }
+    const asked = { ...data.asks[0]!, id: CallId.spelled("ask-refused"), from: MOSS, wants: { kind: "answer" as const, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: [], several: false, ownWords: "shown" as const, settings: null }], wait: { kind: "assumption" as const, assumption: "it did not run" } } }
     const shown: Data = { ...data, asks: [asked], tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "idle" as const } } : tendy)) }
     expect([rowIn(shown, MOSS).state, rowIn(shown, MOSS).line]).toEqual(["needs", 'Safety refused "make deploy-docs": let it run?'])
   })

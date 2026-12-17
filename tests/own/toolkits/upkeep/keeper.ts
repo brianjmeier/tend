@@ -309,7 +309,6 @@ export const ask = async (tend: Tend, input: { readonly ticket: string; readonly
     wait: { kind: "assumption", assumption: ASK_ASSUMES },
     answerBy: stampOf(tend.world.clock.now() + ANSWER_WITHIN_MS),
     argument: { kind: "none" },
-    field: { kind: "choice" },
   })
   return raised.kind === "refused" ? raised : done("asked", ASKED)
 }

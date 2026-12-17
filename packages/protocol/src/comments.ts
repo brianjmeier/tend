@@ -2,7 +2,7 @@ import { at, droppedSince, filledSince, isRecord, keptSince, kindFilledSince, li
 import { closest, hand, PERSON, type Hand, type Refusal } from "./answer"
 import { letterFromWords, mailOrFyi, ownCode, type OwnCode } from "./letter-from"
 import { andJoined } from "./prose"
-import type { Call } from "./ask"
+import { questionsOf, type Call } from "./ask"
 import { CallId, PageId, RegionId, TendyId, ThreadId } from "./ids"
 import { fileFacts, type FileFacts } from "./files"
 import type { PageBody } from "./view"
@@ -279,7 +279,7 @@ export const titleOf = (regions: readonly Titled[], region: RegionId): string =>
 
 export type AskKept = { readonly from: TendyId; readonly question: string; readonly waiting: boolean }
 
-export const askKeptOf = (ask: Call, waiting: boolean): AskKept => ({ from: ask.from, question: ask.questions.map((one) => one.question).join(" "), waiting })
+export const askKeptOf = (ask: Call, waiting: boolean): AskKept => ({ from: ask.from, question: questionsOf(ask).map((one) => one.question).join(" "), waiting })
 
 export type CardNaming = { readonly page: (page: PageId) => string; readonly region: (region: RegionId) => string; readonly ask: (ask: CallId) => AskKept | null }
 

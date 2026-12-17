@@ -1,4 +1,4 @@
-import { at, decodeWith, growsFrom, list, nullable, PERSON, struct, text, TendyId, untilOf, whenWords, wokeKey, wokeQuestion, SNOOZE_LONGEST_MS, type Answer, type Call, type At, type Hand, type Json, type RoleId, type Snoozing } from "../../../../packages/protocol/src/index"
+import { waitOf, at, decodeWith, growsFrom, list, nullable, PERSON, struct, text, TendyId, untilOf, whenWords, wokeKey, wokeQuestion, SNOOZE_LONGEST_MS, type Answer, type Call, type At, type Hand, type Json, type RoleId, type Snoozing } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { ItsTendyWords } from "../../../../packages/tend/src/tend"
@@ -189,7 +189,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     const open = options.asks().filter((ask) => inside.has(ask.from))
     const since = Date.parse(one.at)
     const madeSince = (ask: Call): boolean => [ask.raisedAt, ...ask.changes.map((change) => change.at)].some((moment) => Date.parse(moment) >= since)
-    return { why, alone: open.filter((ask) => ask.wait.kind === "assumption" && madeSince(ask)).length, waiting: open.filter((ask) => ask.wait.kind === "blocks").length }
+    return { why, alone: open.filter((ask) => waitOf(ask).kind === "assumption" && madeSince(ask)).length, waiting: open.filter((ask) => waitOf(ask).kind === "blocks").length }
   }
 
   const woken = async (garden: TendyId, why: WakeWhy): Promise<Answer> => {

@@ -1,5 +1,5 @@
 import { stampOf } from "../../world/src/index"
-import { CallId, type Answer, type Call, type Raising, type TendyId } from "../../protocol/src/index"
+import { questionsOf, CallId, type Answer, type Call, type Raising, type TendyId } from "../../protocol/src/index"
 import { refused } from "./answers"
 import type { BoundAsk, Describer, Describing, DrawnAsk, DrawnOption } from "./describe"
 
@@ -29,8 +29,8 @@ export const knownOf = (ask: Call, open: boolean): KnownAsk => ({
   id: ask.id,
   key: ask.key,
   open,
-  question: ask.questions[0]?.question ?? "",
-  options: (ask.questions[0]?.options ?? []).map(({ label, consequence, lean }) => ({ label, consequence, lean })),
+  question: questionsOf(ask)[0]?.question ?? "",
+  options: (questionsOf(ask)[0]?.options ?? []).map(({ label, consequence, lean }) => ({ label, consequence, lean })),
 })
 
 const sameWords = (drawn: DrawnAsk, known: KnownAsk): boolean =>
@@ -53,7 +53,6 @@ export const raisingOf = (drawn: DrawnAsk, title: string, now: number): Raising 
   wait: drawn.assumption === "" ? { kind: "blocks" } : { kind: "assumption", assumption: drawn.assumption },
   answerBy: stampOf(now + drawn.minutes * MINUTE_MS),
   argument: { kind: "none" },
-  field: { kind: "choice" },
 })
 
 const raisedId = (answer: Answer): CallId | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? (answer.condition.on.asks[0] ?? null) : null)

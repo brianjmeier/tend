@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { CallId, TendyId, type Call } from "../../../../packages/protocol/src/index"
+import { CallId, TendyId, type Call, type Question, type Wait } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/tip"
 import { SUGGESTION_LEAVE_MS, SUGGESTION_MS } from "../kit/suggestion"
@@ -18,7 +18,11 @@ const LEAD = TendyId.spelled("t-lead")
 
 const NAMES: Readonly<Record<string, string>> = { [FIXER]: "Fixer", [REVIEWER]: "Reviewer", [LEAD]: "Backlog lead" }
 
-const ask = (id: string, from: TendyId, change: Partial<Call> = {}): Call => ({
+const WHICH_BRANCH: readonly Question[] = [{ question: "Which branch?\nThe release one or the next one.", options: [], several: false, ownWords: "shown", settings: null }]
+
+type Change = Partial<Omit<Call, "wants">> & { readonly questions?: readonly Question[]; readonly wait?: Wait }
+
+const ask = (id: string, from: TendyId, { questions = WHICH_BRANCH, wait = { kind: "blocks" }, ...change }: Change = {}): Call => ({
   id: CallId.spelled(id),
   from,
   askedBy: "tendy",
@@ -29,11 +33,9 @@ const ask = (id: string, from: TendyId, change: Partial<Call> = {}): Call => ({
   overdue: false,
   argument: { kind: "none" },
   context: "Fixing the build",
-  questions: [{ question: "Which branch?\nThe release one or the next one.", options: [], several: false, ownWords: "shown", settings: null }],
-  wait: { kind: "blocks" },
+  wants: { kind: "answer", questions, wait },
   raisedAt: "2026-10-26T09:00:00Z",
   answerBy: "2026-10-26T12:00:00Z",
-  field: { kind: "choice" },
   ...change,
 })
 

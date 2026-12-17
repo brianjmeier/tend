@@ -119,22 +119,24 @@ describe("messages.ask", () => {
         overdue: false,
         argument: { kind: "none" },
         context: "choosing when refunds go out",
-        questions: [
-          {
-            question: QUESTION.question,
-            options: [
-              { label: "Nightly", consequence: "it runs at midnight", lean: true, whole: null },
-              { label: "Hourly", consequence: "it runs every hour", lean: false, whole: { label: "Hourly, everywhere", consequence: "every page runs hourly" } },
-            ],
-            several: false,
-            ownWords: "each option",
-            settings: null,
-          },
-        ],
-        wait: { kind: "blocks" },
+        wants: {
+          kind: "answer",
+          questions: [
+            {
+              question: QUESTION.question,
+              options: [
+                { label: "Nightly", consequence: "it runs at midnight", lean: true, whole: null },
+                { label: "Hourly", consequence: "it runs every hour", lean: false, whole: { label: "Hourly, everywhere", consequence: "every page runs hourly" } },
+              ],
+              several: false,
+              ownWords: "each option",
+              settings: null,
+            },
+          ],
+          wait: { kind: "blocks" },
+        },
         raisedAt,
         answerBy: new Date(g.clock.now() + 45 * 60_000).toISOString(),
-        field: { kind: "choice" },
       },
     ])
   })
@@ -144,7 +146,7 @@ describe("messages.ask", () => {
     const talker = g.wear("talker")
     const answer = await talker.call("messages.ask", { ...ASKING, wait: { kind: "assumption", assumption: "nightly" } })
     expect(answer).toEqual(queued("the person to answer", { kind: "asks", asks: [g.record().asks[0]!.id] }))
-    expect(g.record().asks[0]!.wait).toEqual({ kind: "assumption", assumption: "nightly" })
+    expect(g.record().asks[0]!.wants).toEqual(expect.objectContaining({ wait: { kind: "assumption", assumption: "nightly" } }))
   })
 
   test("a wait whose assumption does not match its kind is refused and nothing is asked", async () => {
@@ -282,7 +284,7 @@ describe("words on a question", () => {
     const g = planted()
     const talker = g.wear("talker")
     await talker.call("messages.ask", { ...ASKING, questions: [QUESTION, NEXT] })
-    expect(g.record().asks).toEqual([expect.objectContaining({ questions: [expect.objectContaining({ ownWords: "each option" }), expect.objectContaining({ ownWords: "each option" })] })])
+    expect(g.record().asks).toEqual([expect.objectContaining({ wants: expect.objectContaining({ questions: [expect.objectContaining({ ownWords: "each option" }), expect.objectContaining({ ownWords: "each option" })] }) })])
   })
 
   test("a question with no option is refused, since the person answers by picking one, and nothing is asked", async () => {
@@ -290,6 +292,13 @@ describe("words on a question", () => {
     const talker = g.wear("talker")
     expect(kindOf(await talker.call("messages.ask", { ...ASKING, questions: [QUESTION, { ...NEXT, options: [] }] }))).toBe("invalid")
     expect(g.record().asks).toEqual([])
+  })
+
+  test("an ask with no question is refused, since the person answers a question, and nothing is asked", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const answer = await talker.call("messages.ask", { ...ASKING, questions: [] })
+    expect([kindOf(answer), answer.kind === "refused" && answer.refusal.why.includes("at least one question"), g.record().asks]).toEqual(["invalid", true, []])
   })
 })
 
@@ -306,7 +315,7 @@ describe("messages.revise", () => {
         id,
         version: 2,
         holdsUp: "the refunds page and the payouts page",
-        questions: [expect.objectContaining({ question: NEXT.question })],
+        wants: expect.objectContaining({ kind: "answer", questions: [expect.objectContaining({ question: NEXT.question })] }),
         changes: [{ at: new Date(g.clock.now()).toISOString(), why: "Hourly was measured too slow at scale, so weekly replaces it", options: "changed" }],
       }),
     ])

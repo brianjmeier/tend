@@ -3,7 +3,7 @@ import { ringOf } from "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { CallId, PageId, RegionId, TendyId } from "../../../../packages/protocol/src/index"
+import { questionsOf, withQuestions, CallId, PageId, RegionId, TendyId } from "../../../../packages/protocol/src/index"
 import { askViewOf, tendyAsks } from "../../../../packages/view/src/asks"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act, AskView } from "../../../../packages/view/src/index"
@@ -173,7 +173,7 @@ test("an ask's title of one long unbroken run may break anywhere, so it wraps in
 test("a program's ask on a card names the Tendy that asks once on screen and once for a screen reader, before the question", () => {
   const data = fixture()
   const found = data.asks.find((one) => one.id === CAP)!
-  const ask = { ...found, askedBy: "program" as const, context: "Quill asks", questions: found.questions.map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) })) }
+  const ask = { ...found, askedBy: "program" as const, context: "Quill asks", wants: withQuestions(found.wants, questionsOf(found).map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) }))) }
   const view = render(<AskCard ask={askViewOf(data, data.tendies.find((one) => one.id === WREN)!, ask, FIXTURE_NOW)} onAct={() => {}} opens={false} rows={null} />)
   const card = view.container.querySelector("article")!
   expect([card.getAttribute("aria-label"), card.textContent!.split("Linden").length - 1, card.textContent!.includes("Quill")]).toEqual(["Linden asks: Cap per endpoint, or per plan?", 1, false])

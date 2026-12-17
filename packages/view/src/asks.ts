@@ -1,4 +1,4 @@
-import { asidesOf, keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredCall, type RaisedInName, type Call, type CallClosed, type CallReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type Question, type SettingEdit, type TendyId } from "../../protocol/src/index"
+import { questionsOf, waitOf, asidesOf, keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredCall, type RaisedInName, type Call, type CallClosed, type CallReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type Question, type SettingEdit, type TendyId, type Wait } from "../../protocol/src/index"
 import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
@@ -25,7 +25,7 @@ const optionView = (option: Question["options"][number], index: number): AskOpti
 const questionView = (ask: Call, question: Question, index: number): AskQuestionView => ({
   key: `${ask.id}-${index}`,
   words: question.question,
-  options: ask.field.kind === "choice" ? question.options.map(optionView) : [],
+  options: ask.wants.kind === "answer" ? question.options.map(optionView) : [],
   several: question.several,
   ownWords: question.ownWords,
   asides: asidesOf(ask.askedBy, question),
@@ -33,20 +33,22 @@ const questionView = (ask: Call, question: Question, index: number): AskQuestion
 })
 
 const sendsOnPick = (ask: Call): boolean => {
-  const [only] = ask.questions
-  return ask.questions.length === 1 && only !== undefined && !only.several && (only.ownWords === "none" || only.ownWords === "each option") && only.options.length > 0
+  const [only] = questionsOf(ask)
+  return questionsOf(ask).length === 1 && only !== undefined && !only.several && (only.ownWords === "none" || only.ownWords === "each option") && only.options.length > 0
 }
+
+const wentAheadOn = (waited: Wait): string | null => (waited.kind === "assumption" ? waited.assumption : null)
 
 export const askerWords = (name: string): string => `${name} asks`
 
 const titleOf = (ask: Call): string => {
-  const [first, ...rest] = ask.questions
+  const [first, ...rest] = questionsOf(ask)
   if (first === undefined) return ask.context
-  if (ask.field.kind === "secret" && ask.context.trim() !== "") return firstLine(ask.context)
-  return rest.length === 0 ? firstLine(first.question) : `${capitalised(countedWord(ask.questions.length))} questions`
+  if (ask.wants.kind === "secret" && ask.context.trim() !== "") return firstLine(ask.context)
+  return rest.length === 0 ? firstLine(first.question) : `${capitalised(countedWord(questionsOf(ask).length))} questions`
 }
 
-const toldOf = (ask: Call): string => (ask.askedBy === "program" && ask.questions.length > 0 ? "" : ask.context)
+const toldOf = (ask: Call): string => (ask.askedBy === "program" && questionsOf(ask).length > 0 ? "" : ask.context)
 
 const whyOf = (ask: Call): string | null => {
   const told = toldOf(ask)
@@ -70,7 +72,7 @@ export const turnOpen = (data: Data, tendy: TendyId): boolean => {
 }
 
 export const askLineOf = (ask: Call): string => {
-  const [first, ...rest] = ask.questions
+  const [first, ...rest] = questionsOf(ask)
   if (first === undefined) return firstLine(ask.context)
   return rest.length === 0 ? firstLine(first.question) : `${firstLine(first.question)} ${moreWords(rest.length)}`
 }
@@ -147,7 +149,7 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Call, now: number): Ask
   title: titleOf(ask),
   line: askLineOf(ask),
   why: whyOf(ask),
-  questions: ask.questions.map((question, index) => questionView(ask, question, index)),
+  questions: questionsOf(ask).map((question, index) => questionView(ask, question, index)),
   sendsOnPick: sendsOnPick(ask),
   raisedBy: raisedInName(ask.askedBy) === null ? "itself" : "tend",
   clear: clearOne(tendy, ask),
@@ -155,7 +157,7 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Call, now: number): Ask
   open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
   argument: shownPageOf(data, tendy, ask),
   waitsFor: waitsFor(data, ask),
-  wentAheadOn: ask.wait.kind === "assumption" ? ask.wait.assumption : null,
+  wentAheadOn: wentAheadOn(waitOf(ask)),
 })
 
 export const tendyAsks = (data: Data, tendy: TendyId, now: number): readonly AskView[] => {
@@ -246,8 +248,8 @@ export const boxAnswerOf = (data: Data, tendy: TendyId): BoxAnswer | null => {
   const open = data.asks.filter((ask) => ask.from === tendy && ask.askedBy === "program")
   const [only] = open
   if (open.length !== 1 || only === undefined) return null
-  const [question] = only.questions
-  if (only.questions.length !== 1 || question === undefined || question.ownWords !== "shown") return null
+  const [question] = questionsOf(only)
+  if (questionsOf(only).length !== 1 || question === undefined || question.ownWords !== "shown") return null
   return { ask: only.id, version: only.version, placeholder: `Enter answers “${question.question}”…` }
 }
 
@@ -305,7 +307,7 @@ const answeredViewOf = (data: Data, tendy: Tendy, answered: AnsweredCall, now: n
   why: whyOf(answered.ask),
   said: saidOf(answered),
   at: atOf(answered, now),
-  questions: answered.ask.questions.map((question, index) => answeredQuestionOf(answered.ask, question, index, answered.replies[index])),
+  questions: questionsOf(answered.ask).map((question, index) => answeredQuestionOf(answered.ask, question, index, answered.replies[index])),
 })
 
 export const answeredBy = (data: Data, tendies: readonly TendyId[], now: number): readonly AnsweredView[] =>

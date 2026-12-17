@@ -119,7 +119,6 @@ const asideTrouble = (folder: string, now: number): CodeRaising => ({
   questions: [{ question: "What should happen to what was set aside?", options: [{ label: "Leave it set aside", consequence: "It stays in that folder on the machine Home ran on.", lean: true, whole: null }], several: false }],
   wait: { kind: "nothing" },
   answerBy: stampOf(now + ASIDE_ANSWER_MS),
-  field: { kind: "choice" },
 })
 
 export const homeOlderWords = (to: string): string => `Home stays where it runs: ${placeWordsOf(to)} runs an older Tend that cannot take Home, so update Tend there first, then move Home again.`

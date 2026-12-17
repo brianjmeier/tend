@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 
-import type { Call, TendyId } from "../../../../packages/protocol/src/index"
+import { waitOf, type Call, type TendyId } from "../../../../packages/protocol/src/index"
 import { askLineOf } from "../../../../packages/view/src/asks"
 import { Suggestion, SUGGESTION_MS } from "../kit/suggestion"
 import type { AskNote, AskNotifier, WindowFocus } from "./alerts"
@@ -13,7 +13,7 @@ const noticeKeyOf = (ask: Call): string => `${ask.id} ${ask.changes.filter((chan
 
 type AskNotice = { readonly kind: "one"; readonly key: string; readonly row: AskRow } | { readonly kind: "many"; readonly key: string; readonly rows: readonly AskRow[] }
 
-const waits = (row: AskRow): boolean => row.ask.wait.kind === "blocks"
+const waits = (row: AskRow): boolean => waitOf(row.ask).kind === "blocks"
 
 const cut = (line: string): string => ([...line].length > NOTE_LINE_AT_MOST ? `${[...line].slice(0, NOTE_LINE_AT_MOST - 1).join("")}…` : line)
 
@@ -21,7 +21,7 @@ export const pastTimeNoteOf = (name: string, ask: Call): AskNote => ({ title: na
 
 export const askNoteOf = (name: string, ask: Call): AskNote => {
   const line = cut(askLineOf(ask))
-  return { title: name, body: ask.wait.kind === "blocks" ? `Waiting: ${line}` : line }
+  return { title: name, body: waitOf(ask).kind === "blocks" ? `Waiting: ${line}` : line }
 }
 
 const noticeOf = (rows: readonly AskRow[]): AskNotice => {

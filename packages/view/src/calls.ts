@@ -1,21 +1,50 @@
-import { placeWordsOf, workWords, type Call, type TendyId, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { placeWordsOf, workWords, type At, type Call, type CallId, type CallTrouble, type TendyId } from "../../protocol/src/index"
 import { automationsIn } from "./automations"
 import { faceOf, homeOf, IDLE, isListed, WAITS_FOR_THE_WAKE, type Data, type Face, type Tendy } from "./index"
 import { snoozeOf } from "./snooze"
 import { tendyOfCall } from "./waiting"
 
-export type CallOnYou =
-  | { readonly kind: "ask"; readonly ask: Call }
-  | { readonly kind: "refused"; readonly call: WaitingCall; readonly why: string }
-  | { readonly kind: "unrevived"; readonly why: string }
-  | { readonly kind: "chooses"; readonly to: string }
-  | { readonly kind: "stalled"; readonly state: Extract<WorkState, { readonly kind: "missed" }> }
+export type TroubleOf<K extends CallTrouble["kind"]> = Extract<CallTrouble, { readonly kind: K }>
+
+export type StateTrouble = TroubleOf<"unrevived" | "chooses" | "stalled">
+
+const troubleAt = (tendy: Tendy, trouble: CallTrouble): At => {
+  if (trouble.kind === "refused") return trouble.call.at
+  if (trouble.kind === "stalled") return trouble.state.at
+  return tendy.activeAt
+}
+
+const troubleKey = (trouble: CallTrouble): string => (trouble.kind === "refused" ? `refused-${trouble.call.id}` : trouble.kind)
+
+export const troubleCall = (tendy: Tendy, trouble: CallTrouble): Call => {
+  const at = troubleAt(tendy, trouble)
+  const key = troubleKey(trouble)
+  return {
+    id: `trouble-${tendy.id}-${key}` as CallId,
+    from: tendy.id,
+    askedBy: "tend",
+    key,
+    holdsUp: null,
+    version: 1,
+    changes: [],
+    overdue: false,
+    argument: { kind: "none" },
+    context: "",
+    raisedAt: at,
+    answerBy: at,
+    wants: { kind: "trouble", trouble },
+  }
+}
+
+export const troubleOf = (call: Call): CallTrouble | null => (call.wants.kind === "trouble" ? call.wants.trouble : null)
+
+export const isStateTrouble = (trouble: CallTrouble): trouble is StateTrouble => trouble.kind !== "refused"
 
 type CallsIndex = {
   readonly asksByFrom: ReadonlyMap<TendyId, readonly Call[]>
-  readonly refusedByCaller: ReadonlyMap<TendyId, readonly Extract<CallOnYou, { readonly kind: "refused" }>[]>
+  readonly refusedByCaller: ReadonlyMap<TendyId, readonly TroubleOf<"refused">[]>
   readonly helpersByParent: ReadonlyMap<TendyId, readonly Tendy[]>
-  readonly callsByTendy: Map<TendyId, readonly CallOnYou[]>
+  readonly callsByTendy: Map<TendyId, readonly Call[]>
   readonly faceByTendy: Map<TendyId, Face>
   asksCalling: readonly Call[] | null
 }
@@ -23,9 +52,10 @@ type CallsIndex = {
 const CALLS_CACHE = new WeakMap<Data, CallsIndex>()
 
 const EMPTY_ASKS: readonly Call[] = []
-const EMPTY_REFUSED: readonly Extract<CallOnYou, { readonly kind: "refused" }>[] = []
+const EMPTY_REFUSED: readonly TroubleOf<"refused">[] = []
 const EMPTY_HELPERS: readonly Tendy[] = []
-const EMPTY_CALLS: readonly CallOnYou[] = []
+const EMPTY_CALLS: readonly Call[] = []
+const EMPTY_TROUBLES: readonly StateTrouble[] = []
 
 const indexOf = (data: Data): CallsIndex => {
   const cached = CALLS_CACHE.get(data)
@@ -53,7 +83,7 @@ const indexOf = (data: Data): CallsIndex => {
     list.push(ask)
   }
   const homeId = homeOf(data)?.id ?? null
-  const refusedByCaller = new Map<TendyId, Extract<CallOnYou, { readonly kind: "refused" }>[]>()
+  const refusedByCaller = new Map<TendyId, TroubleOf<"refused">[]>()
   for (const call of data.waiting) {
     if (call.refused !== null) {
       const tendy = tendyOfCall(data, call)
@@ -80,26 +110,24 @@ const indexOf = (data: Data): CallsIndex => {
   return index
 }
 
-const stateCalls = (data: Data, tendy: Tendy): readonly CallOnYou[] => {
+const stateTroubles = (data: Data, tendy: Tendy): readonly StateTrouble[] => {
   const { state } = tendy
   if (state.kind === "chooses") return [{ kind: "chooses", to: state.to }]
   // A stall told to no Tendy is told to the person.
   if (state.kind === "missed" && state.owedTo === null) return [{ kind: "stalled", state }]
   if (state.kind === "stoppedByDaemon" && state.revival.kind === "refused" && automationsIn(data, tendy.parent ?? tendy.id) === "on") return [{ kind: "unrevived", why: state.revival.why }]
-  return EMPTY_CALLS
+  return EMPTY_TROUBLES
 }
 
-export const callsOf = (data: Data, tendy: Tendy): readonly CallOnYou[] => {
+export const callsOf = (data: Data, tendy: Tendy): readonly Call[] => {
   const index = indexOf(data)
   const cached = index.callsByTendy.get(tendy.id)
   if (cached !== undefined) return cached
   const asks = index.asksByFrom.get(tendy.id) ?? EMPTY_ASKS
   const refused = index.refusedByCaller.get(tendy.id) ?? EMPTY_REFUSED
-  const state = stateCalls(data, tendy)
-  const result: readonly CallOnYou[] =
-    asks.length === 0 && refused.length === 0 && state.length === 0
-      ? EMPTY_CALLS
-      : [...asks.map((ask): CallOnYou => ({ kind: "ask", ask })), ...refused, ...state]
+  const state = stateTroubles(data, tendy)
+  const result: readonly Call[] =
+    asks.length === 0 && refused.length === 0 && state.length === 0 ? EMPTY_CALLS : [...asks, ...[...refused, ...state].map((trouble) => troubleCall(tendy, trouble))]
   index.callsByTendy.set(tendy.id, result)
   return result
 }
@@ -115,7 +143,7 @@ export const asksCalling = (data: Data): readonly Call[] => {
     known.add(tendy.id)
     if (snoozeOf(data, tendy.id) === null) {
       for (const call of callsOf(data, tendy)) {
-        if (call.kind === "ask") calling.add(call.ask.id)
+        if (call.wants.kind !== "trouble") calling.add(call.id)
       }
     }
   }
@@ -135,9 +163,9 @@ export const callsOnYouAt = (data: Data, tendy: Tendy): boolean => {
   return false
 }
 
-const hasNonUnrevived = (calls: readonly CallOnYou[]): boolean => {
+const hasNonUnrevived = (calls: readonly Call[]): boolean => {
   for (let i = 0; i < calls.length; i += 1) {
-    if (calls[i]!.kind !== "unrevived") return true
+    if (troubleOf(calls[i]!)?.kind !== "unrevived") return true
   }
   return false
 }
@@ -162,10 +190,10 @@ export const faceIn = (data: Data, tendy: Tendy): Face => {
   return result
 }
 
-export const stateCallWords = (tendy: Tendy, call: Extract<CallOnYou, { readonly kind: "unrevived" | "chooses" | "stalled" }>): string => {
-  if (call.kind === "unrevived") return `Not revived after the restart: ${call.why}`
-  if (call.kind === "stalled") return workWords(call.state)
-  return `Waits for you to leave it on ${placeWordsOf(call.to)} or keep it on ${placeWordsOf(tendy.machine)}`
+export const stateCallWords = (tendy: Tendy, trouble: StateTrouble): string => {
+  if (trouble.kind === "unrevived") return `Not revived after the restart: ${trouble.why}`
+  if (trouble.kind === "stalled") return workWords(trouble.state)
+  return `Waits for you to leave it on ${placeWordsOf(trouble.to)} or keep it on ${placeWordsOf(tendy.machine)}`
 }
 
 export type Alert = { readonly key: string; readonly from: TendyId }
@@ -173,7 +201,7 @@ export type Alert = { readonly key: string; readonly from: TendyId }
 const askAlert = (ask: Pick<Call, "id" | "from" | "changes" | "overdue">): Alert => ({ key: JSON.stringify([ask.from, ask.id, ask.changes.filter((one) => one.options === "changed").length, ask.overdue]), from: ask.from })
 
 const stallAlerts = (data: Data, tendies: readonly Tendy[]): readonly Alert[] =>
-  tendies.flatMap((tendy) => stateCalls(data, tendy).flatMap((call) => (call.kind === "stalled" ? [{ key: JSON.stringify(["stalled", tendy.id, call.state.at]), from: tendy.id }] : [])))
+  tendies.flatMap((tendy) => stateTroubles(data, tendy).flatMap((trouble) => (trouble.kind === "stalled" ? [{ key: JSON.stringify(["stalled", tendy.id, trouble.state.at]), from: tendy.id }] : [])))
 
 // What may alert the person's phone: each ask and each stall told to nobody, in gardens awake now.
 export const alertsCalling = (data: Data): readonly Alert[] => [...asksCalling(data).map(askAlert), ...stallAlerts(data, data.tendies.filter((tendy) => snoozeOf(data, tendy.id) === null))]

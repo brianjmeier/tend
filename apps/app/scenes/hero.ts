@@ -1,5 +1,5 @@
 import { KIT_DESCRIBER } from "../../../packages/kit/src/describer"
-import { shippedBoard, type Call, type TendyId, type WorkState } from "../../../packages/protocol/src/index"
+import { questionsOf, shippedBoard, withQuestions, type Call, type TendyId, type WorkState } from "../../../packages/protocol/src/index"
 import { noted } from "./note"
 import { LEAD_DESCRIPTION } from "../../../packages/view/src/fake"
 import type { Data } from "../../../packages/view/src/index"
@@ -25,7 +25,7 @@ const NOTE = "Rate limits"
 
 const NOTED = noted(LEAD_DESCRIPTION, { kind: "note", name: "release", title: NOTE, statements: RELEASE_GRAPH })
 
-const ONE_QUESTION: Call = { ...MERGE, questions: MERGE.questions.slice(0, 1) }
+const ONE_QUESTION: Call = { ...MERGE, wants: withQuestions(MERGE.wants, questionsOf(MERGE).slice(0, 1)) }
 
 const sketched: Look = (fern: WorkState, asks: readonly Call[]) => drawnOn(dataOf(fern, asks.map((ask) => (ask.id === MERGE.id ? ONE_QUESTION : ask))), new Map([[PLOTMATE, NOTED]]))
 

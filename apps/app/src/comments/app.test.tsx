@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, failed, fakeClient, waiting, type Script } from "../../../../packages/client/src/fake"
-import { PageId, TendyId, ThreadId, type Letter, type LiveLine, type Thread } from "../../../../packages/protocol/src/index"
+import { questionsOf, PageId, TendyId, ThreadId, type Letter, type LiveLine, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -430,7 +430,7 @@ describe("a comment letter's place opens the page at its thread", () => {
 describe("a comment on an ask outlives the ask", () => {
   const LINDEN = TendyId.spelled("t-tidal-wren")
   const ASK = fixture().asks[0]!
-  const QUESTION = ASK.questions[0]!.question
+  const QUESTION = questionsOf(ASK)[0]!.question
   const answeredData = (data: Data): Data => ({ ...data, asks: data.asks.filter((one) => one.id !== ASK.id), answered: [...data.answered, { ask: ASK, at: "2026-11-11T11:31:00.000Z", replies: [{ kind: "picked", labels: ["Per plan"], words: "" }], closed: "answered" }] })
   const withdrawn = (data: Data): Data => ({ ...data, asks: data.asks.filter((one) => one.id !== ASK.id) })
   const board = (): HTMLElement => document.querySelector<HTMLElement>("[data-conversation]")!

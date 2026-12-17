@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
-import { startedBy, type Answer, type Call, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
+import { questionsOf, startedBy, type Answer, type Call, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
 import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -163,7 +163,7 @@ describe("the tracer: Claude Code asks the person mid-turn, and the answer goes 
 
   test("its AskUserQuestion is listed as the Builder's ask, asked by its program, and the Builder reads waiting on you while the turn runs", () => {
     const ask = seen.first.ask
-    expect([ask?.from, ask?.askedBy, ask?.questions.map((one) => [one.question, one.options.map((option) => option.label), one.several, one.ownWords])] as readonly unknown[]).toEqual([seen.builder, "program", [["Asked: Go on?", ["Yes", "No"], false, "each option"]]])
+    expect([ask?.from, ask?.askedBy, questionsOf(ask!).map((one) => [one.question, one.options.map((option) => option.label), one.several, one.ownWords])] as readonly unknown[]).toEqual([seen.builder, "program", [["Asked: Go on?", ["Yes", "No"], false, "each option"]]])
     expect(seen.first.state).toEqual({ kind: "waitingOnYou", ask: ask!.id, since: ask!.raisedAt })
   })
 

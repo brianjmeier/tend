@@ -2,7 +2,7 @@ import { dataContract } from "../../../packages/view/src/contract"
 import { afterEach, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { cp, readFile, rm, writeFile } from "node:fs/promises"
-import { BuildId, isRecord, workWords, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
+import { questionsOf, BuildId, isRecord, workWords, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram, type Step } from "../../../packages/programs/src/fake"
 import { done, doneAll, queued, refused } from "../../../packages/tend/src/answers"
@@ -2039,7 +2039,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const { builder, commit } = await wholeRun(daemon, act)
     await rpc(daemon, "tendies.end", daemon.app, { tendy: builder, why: "done with it" })
     approvedAt(daemon, builder, commit, "main", false)
-    const merging = (seen: Awaited<ReturnType<typeof firstData>>) => seen.data.asks.find((one) => one.questions.some((question) => question.options.some((option) => option.label === "Merge it")))
+    const merging = (seen: Awaited<ReturnType<typeof firstData>>) => seen.data.asks.find((one) => questionsOf(one).some((question) => question.options.some((option) => option.label === "Merge it")))
     const ask = merging(await stepped(daemon.clock, () => firstData(daemon), (seen) => merging(seen) !== undefined, 4 * LOOP_LOOK_MS / STEP_MS))!
     const before = daemon.github.merged.length
     const answered = await rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Merge it"], words: "" }] })
@@ -2833,7 +2833,7 @@ describe("a Tendy's name, through the daemon's socket, with the real Builder rol
     const named = await nameOn(daemon, daemon.builder)
     const left = await proposalsOf(daemon, daemon.builder)
     await daemon.stop()
-    expect([proposed, ask.questions.map((one) => [one.question, one.options.map((option) => option.label)])]).toEqual([{ kind: "done", done: { proposed: "jam shelf" } }, [[expect.stringContaining("to “jam shelf”?"), ["Rename", "Keep the name"]]]] as never)
+    expect([proposed, questionsOf(ask).map((one) => [one.question, one.options.map((option) => option.label)])]).toEqual([{ kind: "done", done: { proposed: "jam shelf" } }, [[expect.stringContaining("to “jam shelf”?"), ["Rename", "Keep the name"]]]] as never)
     expect([byTendy.status === 200, answered.status, named, left]).toEqual([false, 200, "jam shelf", null] as never)
   })
 

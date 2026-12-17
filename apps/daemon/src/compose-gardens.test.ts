@@ -1,4 +1,4 @@
-import type { WordCard } from "../../../packages/protocol/src/index"
+import { questionsOf, type WordCard } from "../../../packages/protocol/src/index"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cp, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -144,7 +144,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const { daemon, call, shed } = await homeTendyIn()
     const proposed = await call("settings.change", shedSet(shed))
     const before = await shedChosen(daemon, shed)
-    const rows = (await proposalsOf(daemon, daemon.home))?.questions.find((one) => one.settings !== null)?.settings
+    const rows = questionsOf((await proposalsOf(daemon, daemon.home))!).find((one) => one.settings !== null)?.settings
     const card = await settingsCard(daemon, daemon.home)
     const pressed = await pressCard(daemon, daemon.home, card.presses[0]!)
     const after = await shedChosen(daemon, shed)
@@ -182,7 +182,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const letters = (await rowsOf(daemon, daemon.home)).flatMap((row) => (row.kind === "mail" && row.words.startsWith("[tend answer]") ? [row.words] : []))
     const left = await proposalsOf(daemon, daemon.home)
     await daemon.stop()
-    expect(ask.questions.map((one) => [one.question, one.options.map((option) => option.label)])).toEqual([
+    expect(questionsOf(ask).map((one) => [one.question, one.options.map((option) => option.label)])).toEqual([
       ["Delete Clover shelf for good?\nnothing in it is needed again", ["Delete", "Keep"]],
       ["Delete Sorrel shelf for good?\nnothing in it is needed again", ["Delete", "Keep"]],
       ["Delete Yarrow shelf for good?\nnothing in it is needed again", ["Delete", "Keep"]],
@@ -325,7 +325,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     const shown = (await proposalsOf(daemon, daemon.home))!
     const withdrawn = await call("settings.withdraw", {})
     const stale = await rpc(daemon, "asks.answer", daemon.app, { ask: shown.id, version: shown.version, replies: [{ kind: "picked", labels: ["Delete"], words: "" }, { kind: "picked", labels: ["Change 4 settings"], words: "" }] })
-    const left = (await proposalsOf(daemon, daemon.home))?.questions.map((one) => one.question)
+    const left = questionsOf((await proposalsOf(daemon, daemon.home))!).map((one) => one.question)
     const after = await shedChosen(daemon, shed)
     const again = await call("settings.withdraw", {})
     await daemon.stop()
@@ -477,7 +477,10 @@ const secretSet = (garden: TendyId, handle: string): Json => ({ garden, changes:
 
 const keptLinear = async (daemon: Daemon): Promise<boolean> => (await rpcAnswer(daemon, "settings.list", daemon.app, {})).some((one) => one.setting.id === LINEAR && one.from.kind === "chosen")
 
-const heldOn = async (daemon: Daemon, tendy: TendyId): Promise<ProposedSettings | null> => (await proposalsOf(daemon, tendy))?.questions.find((one) => one.settings !== null)?.settings ?? null
+const heldOn = async (daemon: Daemon, tendy: TendyId): Promise<ProposedSettings | null> => {
+  const proposals = await proposalsOf(daemon, tendy)
+  return proposals === null ? null : (questionsOf(proposals).find((one) => one.settings !== null)?.settings ?? null)
+}
 
 const heldUntil = (daemon: Daemon, tendy: TendyId, holds: (seen: ProposedSettings | null) => boolean): Promise<ProposedSettings | null> => until(() => heldOn(daemon, tendy), holds)
 
@@ -522,7 +525,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
     const saved = await answerCard(daemon, daemon.home, ["Change 2 settings"])
     const after = await secrets.read(LINEAR as never)
     await daemon.stop()
-    expect([current.questions, stale.status === 200, before, saved.kind, after]).toEqual([shown.questions, false, null, "done", "second-example"] as never)
+    expect([questionsOf(current), stale.status === 200, before, saved.kind, after]).toEqual([questionsOf(shown), false, null, "done", "second-example"] as never)
     expect(current.version).toBeGreaterThan(shown.version)
   })
 
@@ -703,7 +706,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const proposed = await shed.call("settings.change", SMALL_SET(shed.shed, LARGE_NOW))
     const before = runOf(await readRoles(shed), "builder")?.models.now
     const card = await settingsCard(shed.daemon, shed.daemon.home)
-    const rows = (await proposalsOf(shed.daemon, shed.daemon.home))?.questions[0]?.settings
+    const rows = questionsOf((await proposalsOf(shed.daemon, shed.daemon.home))!)[0]?.settings
     const pressed = await pressCard(shed.daemon, shed.daemon.home, card.presses[0]!)
     const read = await readRoles(shed)
     const homeLadders = await rpcAnswer(shed.daemon, "tendies.settings", shed.daemon.app, { tendy: shed.daemon.home })
@@ -819,12 +822,12 @@ describe("a garden's head sets which program and model a role runs on, with sett
     await heldUntil(shed.daemon, shed.daemon.home, (seen) => seen !== null)
     await writeShed(shed, [FIXER_ON("lamp-small"), BUILDER_ON("mine", "lamp-large", "high")])
     const first = await answerCard(shed.daemon, shed.daemon.home, ["Change 1 setting"])
-    const restated = await until(() => proposalsOf(shed.daemon, shed.daemon.home), (ask) => ask !== null && ask.questions[0]?.settings === null)
+    const restated = await until(() => proposalsOf(shed.daemon, shed.daemon.home), (ask) => ask !== null && questionsOf(ask)[0]?.settings === null)
     const second = await answerCard(shed.daemon, shed.daemon.home, ["Change 1 setting"])
     const written = await shedLadders(shed, 2)
     await shed.daemon.stop()
     expect([first, second]).toEqual([refused("invalid", SHOWN_CHANGED_WORDS), refused("invalid", "Builder's models changed since it was proposed, so nothing was changed: pick Drop for it")] as never)
-    expect(restated?.questions[0]?.question.split("\n")[0]).toBe("Change 1 setting in Shed reviews")
+    expect(questionsOf(restated!)[0]?.question.split("\n")[0]).toBe("Change 1 setting in Shed reviews")
     expect(written).toEqual([FIXER_ON("lamp-small"), BUILDER_ON("mine", "lamp-large", "high")])
   })
 
@@ -2857,14 +2860,14 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const token = tendyToken(daemon, 0)
     await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: { region: "sketch", title: "Sketch", component: "canvas", source: "garden.canvas" } })
     await rpcAnswer(daemon, "tools.call", token, { call: "board.add", input: RUNNING_INPUT })
-    const ask = (await until(() => proposalsOf(daemon, tendy), (one) => one?.questions.length === 2))!
+    const ask = (await until(() => proposalsOf(daemon, tendy), (one) => one !== null && questionsOf(one).length === 2))!
     const seen = (await firstData(daemon)).data.tendies.find((one) => one.id === tendy)!
     const waiting = seen.board
     const answered = await answerCard(daemon, tendy, ["Drop", "Add"])
     const board = (await firstData(daemon)).data.tendies.find((one) => one.id === tendy)!.board
     const left = await until(() => proposalsOf(daemon, tendy), (one) => one === null)
     await daemon.stop()
-    expect(ask.questions.map((one) => [one.question.split("\n")[0], one.options.map((option) => option.label)])).toEqual([
+    expect(questionsOf(ask).map((one) => [one.question.split("\n")[0], one.options.map((option) => option.label)])).toEqual([
       [`Add “Sketch” to ${seen.name}'s board?`, ["Add", "Drop"]],
       [`Add “Always running” to ${seen.name}'s board?`, ["Add", "Drop"]],
     ] as never)

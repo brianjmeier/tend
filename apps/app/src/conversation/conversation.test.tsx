@@ -7,7 +7,7 @@ import { useEffect, useState } from "react"
 
 import type { Call as Procedure } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, waiting, type Frame, type Script } from "../../../../packages/client/src/fake"
-import { CallId, Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId, type Call, type LiveLine, type Pickable, type Pointed, type QueuedSay, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { questionsOf, withQuestions, CallId, Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId, type Call, type Question, type LiveLine, type Pickable, type Pointed, type QueuedSay, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Act, Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -160,7 +160,7 @@ const typed = async (words: string): Promise<HTMLTextAreaElement> => {
   return field
 }
 
-const programAsk = (id: string, questions: Call["questions"]): Call => ({
+const programAsk = (id: string, questions: readonly Question[]): Call => ({
   id: CallId.spelled(id),
   from: REED,
   askedBy: "program",
@@ -171,11 +171,9 @@ const programAsk = (id: string, questions: Call["questions"]): Call => ({
   overdue: false,
   argument: { kind: "none" },
   context: "Claude Code asks",
-  questions,
-  wait: { kind: "blocks" },
+  wants: { kind: "answer", questions, wait: { kind: "blocks" } },
   raisedAt: "2026-11-11T11:58:00.000Z",
   answerBy: "2026-11-11T12:58:00.000Z",
-  field: { kind: "choice" },
 })
 
 const GO_ON = programAsk("ask-go-on", [{ question: "Go on?", options: [{ label: "Yes", consequence: "", lean: true, whole: null }, { label: "No", consequence: "", lean: false, whole: null }, { label: "Later", consequence: "", lean: false, whole: null }], several: false, ownWords: "none", settings: null }])
@@ -243,7 +241,7 @@ describe("a program's question in the conversation", () => {
     const { acts, refusing, show } = talking({}, REED, asking([BRANCH]), [])
     const field = await box()
     fireEvent.change(field, { target: { value: "fix/refunds" } })
-    show(asking([{ ...BRANCH, version: 2, questions: [{ ...BRANCH.questions[0]!, question: "Name the release branch" }] }]))
+    show(asking([{ ...BRANCH, version: 2, wants: withQuestions(BRANCH.wants, [{ ...questionsOf(BRANCH)[0]!, question: "Name the release branch" }]) }]))
     refusing.current = "Your answer was not sent, because Thistle changed this question since you read it."
     await act(async () => {
       fireEvent.keyDown(field, { key: "Enter" })

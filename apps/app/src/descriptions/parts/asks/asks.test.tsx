@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { CallId, RegionId, TendyId, type Call, type AskField, type CallReply, type Question } from "../../../../../../packages/protocol/src/index"
+import { questionsOf, withQuestions, CallId, RegionId, TendyId, type Call, type CallReply, type Question } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
@@ -19,7 +19,9 @@ const CHOICES = [
   { label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false, whole: null },
 ]
 
-const asked = (id: string, words: string, change: Partial<Question>, field: AskField, askedBy: Call["askedBy"]): Call => ({
+type Wanted = { readonly kind: "answer" } | { readonly kind: "secret"; readonly signIn: string | null } | { readonly kind: "signIn"; readonly url: string }
+
+const asked = (id: string, words: string, change: Partial<Question>, wanted: Wanted, askedBy: Call["askedBy"]): Call => ({
   id: CallId.spelled(id),
   from: WREN,
   askedBy,
@@ -30,14 +32,12 @@ const asked = (id: string, words: string, change: Partial<Question>, field: AskF
   overdue: false,
   argument: { kind: "none" },
   context: `Why ${words}`,
-  questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }],
-  wait: { kind: "blocks" },
+  wants: { ...wanted, questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }], wait: { kind: "blocks" } },
   raisedAt: "2026-11-11T10:50:00Z",
   answerBy: "2026-11-11T13:00:00Z",
-  field,
 })
 
-const CHOICE: AskField = { kind: "choice" }
+const CHOICE: Wanted = { kind: "answer" }
 
 const EVERY_KIND: readonly Call[] = [
   asked("ask-one", "One cap?", {}, CHOICE, "tendy"),
@@ -170,10 +170,15 @@ test("a Tendy's ask for two secrets is titled by the garden that needs them, tak
   const secrets: Call = {
     ...asked("ask-secrets", "Linear API key", { options: [], ownWords: "masked" }, { kind: "secret", signIn: null }, "tendy"),
     context: "Shed needs 2 secrets",
-    questions: [
-      { question: "Linear API key", options: [], several: false, ownWords: "masked", settings: null },
-      { question: "GitHub token", options: [], several: false, ownWords: "masked", settings: null },
-    ],
+    wants: {
+      kind: "secret",
+      signIn: null,
+      questions: [
+        { question: "Linear API key", options: [], several: false, ownWords: "masked", settings: null },
+        { question: "GitHub token", options: [], several: false, ownWords: "masked", settings: null },
+      ],
+      wait: { kind: "blocks" },
+    },
   }
   const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks([secrets]), WREN)
   const card = within(view.getByRole("region", { name: "Shed needs 2 secrets" }))
@@ -190,7 +195,7 @@ test("a Tendy's ask for two secrets is titled by the garden that needs them, tak
 
 const keyboardAsk = (questions: readonly Partial<Question>[]) => {
   const ask = asked("ask-keys", "Which cap?", { ownWords: "each option" }, CHOICE, "tendy")
-  const data = withAsks([{ ...ask, questions: questions.map((change) => ({ ...ask.questions[0]!, ...change })) }])
+  const data = withAsks([{ ...ask, wants: withQuestions(ask.wants, questions.map((change) => ({ ...questionsOf(ask)[0]!, ...change }))) }])
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("own")])', data, WREN)
   const card = view.container.querySelector<HTMLElement>("[data-card]")!
   fireEvent.click(card)
