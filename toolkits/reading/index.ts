@@ -328,6 +328,8 @@ const answer = async (tend: Tend, input: { readonly item: string; readonly answe
 const readerEnded = async (tend: Tend, ending: Ending): Promise<void> => {
   const stored = await keyOf(tend, ending.tendy)
   if (stored !== null) await released(tend, stored, ending.tendy)
+  const assigned = (await tend.store.keys()).filter((one) => one.startsWith(assignedKey(ending.tendy, "")))
+  for (const one of assigned) await tend.store.remove(one)
 }
 
 export default defineToolkit({

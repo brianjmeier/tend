@@ -165,7 +165,7 @@ const givenFor = async (tend: Tend, tended: Tended, kept: Reading | null, asked:
   return found.kind === "found" ? { kind: "given", given: givenOf(found.facts, tended.link, ids) } : { kind: "refused", answer: refusing(found) }
 }
 
-const sameReading = (was: Reading | null, now: Reading): boolean => was !== null && was.holder === now.holder && was.head === now.head && was.given.map((one) => one.id).join(" ") === now.given.map((one) => one.id).join(" ")
+const sameReading = (was: Reading | null, now: Reading): boolean => was !== null && was.holder === now.holder && was.head === now.head && JSON.stringify(was.given) === JSON.stringify(now.given)
 
 const handed = async (tend: Tend, tended: Tended, me: TendyId, asked: Asked): Promise<Answer> => {
   const key = readingKey(tended)
