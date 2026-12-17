@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises"
 
+import { packedHere } from "../../apps/daemon/src/machines/placer"
 import { BuildId } from "../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld } from "../../packages/world/src/fake"
 import { askedOf, checkPersonal, clientConfig, editPersonal, farShell, laidOut, pairOf, sshdConfig, standInPipe, USAGE, type Laid, type Loopback } from "./linked-upgrade"
@@ -68,6 +69,17 @@ describe("where a build folder keeps its daemon, code and ships", () => {
     const laid = await laidOut(bench.files, at, "macos-arm64")
     const contents = `${at}/Tend.app/Contents`
     expect(laid.kind === "laid" ? [laid.layout.from, laid.layout.daemon, laid.layout.code, laid.layout.ships] : laid).toEqual(["Tend.app", `${contents}/MacOS/tend-daemon`, `${contents}/Resources/code`, `${contents}/Resources/ships`])
+  })
+
+  test("a released Tend.app that lists this machine's archive without carrying it expects the far to hold its own daemon packed here, not the listed archive", async () => {
+    const { bench, at, files } = await benched("0.1.78+def")
+    await files.app([["linux-x64", LINUX]])
+    const contents = `${at}/Tend.app/Contents`
+    await bench.files.writeAtomic(`${contents}/Resources/ships/manifest.json`, manifestOf("0.1.78+def", [["macos-arm64", ARCHIVE], ["linux-x64", LINUX]]))
+    const laid = await laidOut(bench.files, at, "macos-arm64")
+    const packed = await packedHere(bench.files, `${contents}/MacOS/tend-daemon`, `${contents}/Resources/code`)
+    expect(laid.kind === "laid" ? laid.layout.archive.sha256 : laid).toBe(packed.sha256)
+    expect(packed.sha256 === sha256(ARCHIVE)).toBe(false)
   })
 
   test("a Tend.app that ships Linux archives only cannot link a Mac, and is refused asking for the full build folder", async () => {

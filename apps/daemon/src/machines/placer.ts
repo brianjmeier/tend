@@ -150,6 +150,14 @@ export const readShips = (folder: string, bytes: Uint8Array, build: BuildId): Re
 
 const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
+export const packedHere = async (files: Pick<Files, "list" | "kind" | "read">, daemon: string, code: string): Promise<{ readonly bytes: Uint8Array; readonly sha256: string }> => {
+  const codeParent = code.slice(0, code.lastIndexOf("/")) || "/"
+  const codePrefix = `${codeParent === "/" ? "" : codeParent}/`
+  const codeFiles = (await filesUnder(files, code, () => true)).map((path) => path.slice(codePrefix.length))
+  const bytes = await localDaemonArchive(files, daemon, PROGRAM, codeParent, codeFiles)
+  return { bytes, sha256: sha256Of(bytes) }
+}
+
 const decoder = new TextDecoder()
 
 const faultWords = (machine: MachineId, fault: LinkFault): string => {
@@ -228,11 +236,7 @@ export const placer = ({ files, ships, shell, lanes, own, report, local, cache, 
       }
     }
     if (local !== undefined && archive.system === local.system) {
-      const codeParent = local.code.slice(0, local.code.lastIndexOf("/")) || "/"
-      const codePrefix = `${codeParent === "/" ? "" : codeParent}/`
-      const codeFiles = (await filesUnder(files as Files, local.code, () => true)).map((path) => path.slice(codePrefix.length))
-      const packed = await localDaemonArchive(files, local.daemon, PROGRAM, codeParent, codeFiles)
-      return { kind: "resolved", bytes: packed, sha256: sha256Of(packed) }
+      return { kind: "resolved", ...(await packedHere(files, local.daemon, local.code)) }
     }
     if (ships.from !== undefined && fetchArchive !== undefined) {
       const url = `${ships.from}/${archive.path}`
