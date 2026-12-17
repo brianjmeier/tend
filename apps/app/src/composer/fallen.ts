@@ -3,7 +3,7 @@ import { atWords, type ViewerClock } from "../transcript/turn-time"
 
 export type Waiting = { readonly kind: string | null; readonly program: string; readonly back: string | null }
 
-export type Stuck = { readonly program: string | null; readonly back: string | null }
+export type Stuck = { readonly program: string | null; readonly back: string | null; readonly fallbacks: boolean }
 
 export type Moved = { readonly kind: "still" } | { readonly kind: "just"; readonly from: string | null; readonly key: number }
 
@@ -28,7 +28,8 @@ const stuckOf = (steps: readonly LadderStep[], limit: LimitShown | null, now: nu
     ...steps.flatMap((step) => (step.state === "spent" && step.frees !== null ? [{ program: step.program, at: step.frees }] : [])),
   ]
   const first = [...frees].sort((one, other) => Date.parse(one.at) - Date.parse(other.at))[0] ?? null
-  return first === null ? { program: null, back: null } : { program: shown.name(first.program), back: atWords(first.at, now, clock) }
+  const fallbacks = steps.length > 1
+  return first === null ? { program: null, back: null, fallbacks } : { program: shown.name(first.program), back: atWords(first.at, now, clock), fallbacks }
 }
 
 export const STILL: Moved = { kind: "still" }

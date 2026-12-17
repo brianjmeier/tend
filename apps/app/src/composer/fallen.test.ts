@@ -27,8 +27,8 @@ describe("where the conversation stands on its fallbacks", () => {
 
   test("every step spent and held: stuck until the first one frees, named by its program", () => {
     const steps = [step("claude-code", "spent", "2026-12-16T16:30:00.000Z"), step("pi", "spent", "2026-12-16T18:00:00.000Z"), step("opencode", "now", null)]
-    expect(fallenOf(steps, held("2026-12-16T17:00:00.000Z"), STILL, NOW, CLOCK, SHOWN).stuck).toEqual({ program: "Claude Code", back: "16:30" })
-    expect(fallenOf([step("opencode", "now", null)], held(null), STILL, NOW, CLOCK, SHOWN).stuck).toEqual({ program: null, back: null })
+    expect(fallenOf(steps, held("2026-12-16T17:00:00.000Z"), STILL, NOW, CLOCK, SHOWN).stuck).toEqual({ program: "Claude Code", back: "16:30", fallbacks: true })
+    expect(fallenOf([step("opencode", "now", null)], held(null), STILL, NOW, CLOCK, SHOWN).stuck).toEqual({ program: null, back: null, fallbacks: false })
   })
 })
 
