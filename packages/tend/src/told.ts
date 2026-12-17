@@ -3,6 +3,8 @@ import type { Tend } from "./tend"
 
 const TOLD_AT_MOST = 200
 
+export const quoted = (words: string): string => words.split(/\r\n|[\r\n\u2028\u2029\u0085]/).map((line) => `> ${line}`).join("\n")
+
 export type ToldOnce = { readonly kind: "told" } | { readonly kind: "before" } | { readonly kind: "unsaid"; readonly why: string } | { readonly kind: "unkept" }
 
 const toldIn = (kept: unknown): readonly string[] => {

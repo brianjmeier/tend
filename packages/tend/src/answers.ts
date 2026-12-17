@@ -48,3 +48,5 @@ export const valueOf = <T>(answer: Answer, field: string, decoder: Decoder<T>): 
   if (read.kind === "refused") return { kind: "refused", refusal: refusal("invalid", `the answer's ${field} ${read.why}`) }
   return { kind: "value", value: read.value }
 }
+
+export const askedId = (answer: Answer): string | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? (answer.condition.on.asks[0] ?? null) : null)

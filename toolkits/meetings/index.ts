@@ -1,8 +1,8 @@
-import { actsFor, defineToolkit, doneAll, own, stampOf, type Answer, type Json, type Tend } from "tend"
+import { actsFor, defineToolkit, doneAll, own, stampOf, type Answer, type Ending, type Json, type Tend } from "tend"
 
 import { THEN_INPUT, type Received } from "../reading/index"
-import { firefliesOver, KEY } from "./fireflies"
-import { lookOf, meetingsIn, placedIn, type Meeting, type Placed } from "./kept"
+import { firefliesOver, KEY, LISTED_AT_MOST } from "./fireflies"
+import { forgotten, lookOf, meetingsIn, placedIn, type Look, type Meeting, type Placed } from "./kept"
 import { LOOK_MS, looking, lookedNow, lookThen, type Reach } from "./look"
 import { MEETINGS, route, routeSays, sorted, sortedSays } from "./sorting"
 
@@ -15,6 +15,8 @@ export const WAITS_GROUP = "Waits on you"
 export const MEETINGS_GROUP = "Meetings"
 
 export const CHECK = "Check my meetings"
+
+export const CUT = `Fireflies listed more than ${LISTED_AT_MOST} meetings in the last 7 days, so a look reads only the ${LISTED_AT_MOST} it lists first`
 
 const GROUPS: readonly Json[] = [
   { name: WAITS_GROUP, waits: true },
@@ -61,12 +63,14 @@ const meetingRow = (tend: Tend, one: Meeting): Json => ({
   progress: null,
 })
 
-const fireflyRow = (why: string | null, mark: number | null): Json => ({
+const lookWords = (look: Look): string | null => look.why ?? (look.cut ? CUT : null)
+
+const fireflyRow = (look: Look): Json => ({
   id: "fireflies",
   title: FIREFLIES_GROUP,
-  end: mark === null ? "not looked yet" : `looked at ${stampOf(mark)}`,
-  word: why,
-  tone: why === null ? "plain" : "warn",
+  end: look.mark === null ? "not looked yet" : `looked at ${stampOf(look.mark)}`,
+  word: lookWords(look),
+  tone: lookWords(look) === null ? "plain" : "warn",
   address: null,
   opens: null,
   asks: null,
@@ -81,7 +85,7 @@ const shown = async (tend: Tend): Promise<Json> => {
   const garden = actsFor(tend.caller)
   const look = await lookOf(tend, garden)
   const rows = (await meetingsIn(tend, garden)).map((one) => meetingRow(tend, one))
-  return { from: "Meetings", groups: GROUPS, items: [fireflyRow(look.why, look.mark), ...rows] }
+  return { from: "Meetings", groups: GROUPS, items: [fireflyRow(look), ...rows] }
 }
 
 const lookTool = async (reach: Reach, tend: Tend): Promise<Answer> => {
@@ -99,7 +103,7 @@ export const meetingsWith = (reach: Reach) =>
     secrets: [{ id: KEY, label: "Fireflies API key" }],
     tools: {
       look: {
-        says: "Looks now for meetings Fireflies transcribed, as the look every 10 minutes does: keeps each new one, gives it to the Reader to sort, and sends, asks the person about or notes what was sorted. Answers { meetings }, how many of the last 7 days are kept.",
+        says: "Looks now for meetings Fireflies transcribed, as the look every 10 minutes does: keeps each new one, gives it to the Reader to sort, and sends, asks the person about or notes what the Reader sorted. Answers { meetings }, how many are kept.",
         input: {},
         onlyReads: false,
         call: (tend) => lookTool(reach, tend),
@@ -127,7 +131,7 @@ export const meetingsWith = (reach: Reach) =>
       board: [{ id: MEETINGS, title: "Meetings", component: "bound-list", source: own("meetings.shown") }],
     },
     results: [],
-    ended: async () => {},
+    ended: (tend: Tend, { tendy }: Ending) => forgotten(tend, tendy),
   })
 
 export default meetingsWith(firefliesOver)

@@ -1,4 +1,4 @@
-import { decodedOr, list, nullable, struct, text, union, whole, words, type Json, type Tend } from "tend"
+import { decodedOr, flag, list, nullable, struct, text, union, whole, words, type Json, type Tend } from "tend"
 
 import type { Said, Transcript } from "./fireflies"
 
@@ -29,7 +29,7 @@ export type Placed = { readonly verdict: Verdict; readonly route: Route }
 
 export type Offered = { readonly id: string; readonly name: string }
 
-export type Stage = { readonly kind: "unready"; readonly why: string } | { readonly kind: "reading" } | { readonly kind: "sorted"; readonly offered: readonly Offered[]; readonly placed: readonly Placed[] }
+export type Stage = { readonly kind: "unready"; readonly why: string; readonly at: number } | { readonly kind: "reading" } | { readonly kind: "sorted"; readonly offered: readonly Offered[]; readonly placed: readonly Placed[] }
 
 export type Section = { readonly n: number; readonly words: string }
 
@@ -56,7 +56,7 @@ const route = union<Route>({ noted: {}, send: { garden: text, claim }, sent: { g
 
 export const offeredCodec = struct<Offered>({ id: text, name: text })
 
-const stage = union<Stage>({ unready: { why: text }, reading: {}, sorted: { offered: list(offeredCodec), placed: list(struct<Placed>({ verdict: verdictCodec, route })) } })
+const stage = union<Stage>({ unready: { why: text, at: whole }, reading: {}, sorted: { offered: list(offeredCodec), placed: list(struct<Placed>({ verdict: verdictCodec, route })) } })
 
 const meeting = struct<Meeting>({ id: text, garden: text, title: text, date: whole, attendees: list(text), overview: text, actions: text, link: nullable(text), sections: list(struct<Section>({ n: whole, words: text })), stage })
 
@@ -97,26 +97,35 @@ const lineOf = (said: Said): string => `${said.speaker}: ${said.words}`
 export const sectionsOf = (said: readonly Said[]): readonly Section[] =>
   Array.from({ length: Math.ceil(said.length / SECTION_SENTENCES) }, (_, at) => ({ n: at + 1, words: said.slice(at * SECTION_SENTENCES, (at + 1) * SECTION_SENTENCES).map(lineOf).join("\n") }))
 
-export const NOT_READY = "Fireflies has no transcript for it yet, so it is read once one comes"
+export const NOT_READY = "Fireflies has no transcript for it yet, so it is read again each hour until one comes"
 
-export const meetingFrom = (garden: string, transcript: Transcript): Meeting => {
+export const meetingFrom = (garden: string, transcript: Transcript, at: number): Meeting => {
   const sections = sectionsOf(transcript.said)
-  return { id: transcript.id, garden, title: transcript.title, date: transcript.date, attendees: transcript.attendees, overview: transcript.overview, actions: transcript.actions, link: transcript.link, sections, stage: sections.length === 0 ? { kind: "unready", why: NOT_READY } : { kind: "reading" } }
+  return { id: transcript.id, garden, title: transcript.title, date: transcript.date, attendees: transcript.attendees, overview: transcript.overview, actions: transcript.actions, link: transcript.link, sections, stage: sections.length === 0 ? { kind: "unready", why: NOT_READY, at } : { kind: "reading" } }
 }
 
-type Look = { readonly mark: number | null; readonly why: string | null }
+export type Look = { readonly mark: number | null; readonly why: string | null; readonly cut: boolean }
 
-const lookCodec = struct<Look>({ mark: nullable(whole), why: nullable(text) })
+const lookCodec = struct<Look>({ mark: nullable(whole), why: nullable(text), cut: flag })
+
+const UNLOOKED: Look = { mark: null, why: null, cut: false }
 
 const LOOK = "look/"
 
-export const lookOf = async (tend: Tend, garden: string): Promise<Look> => decodedOr(lookCodec, await tend.store.get(`${LOOK}${garden}`), { mark: null, why: null })
+const lookKey = (garden: string): string => `${LOOK}${garden}`
+
+export const lookOf = async (tend: Tend, garden: string): Promise<Look> => decodedOr(lookCodec, await tend.store.get(lookKey(garden)), UNLOOKED)
 
 export const looked = async (tend: Tend, garden: string, change: (now: Look) => Look): Promise<boolean> => {
-  const written = await tend.store.update(`${LOOK}${garden}`, (raw) => {
-    const now = decodedOr(lookCodec, raw, { mark: null, why: null })
+  const written = await tend.store.update(lookKey(garden), (raw) => {
+    const now = decodedOr(lookCodec, raw, UNLOOKED)
     const next = change(now)
-    return next.mark === now.mark && next.why === now.why ? raw : (next as unknown as Json)
+    return next.mark === now.mark && next.why === now.why && next.cut === now.cut ? raw : (next as unknown as Json)
   })
   return written.kind === "written"
+}
+
+export const forgotten = async (tend: Tend, garden: string): Promise<void> => {
+  const keys = (await tend.store.keys()).filter((key) => key.startsWith(keyOf(garden, "")) || key === lookKey(garden))
+  for (const key of keys) await tend.store.remove(key)
 }

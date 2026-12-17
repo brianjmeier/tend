@@ -1,4 +1,4 @@
-import { filledSince, flag, isRecord, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
+import { filledSince, flag, isRecord, list, nullable, quoted, struct, text, whole, words, type Decoder, type Json } from "tend"
 
 export const LIST_QUERY = `
 query($owner: String!, $name: String!, $after: String) {
@@ -427,10 +427,6 @@ export const severityOf = (body: string): Severity | null => {
 type Opening = { readonly author: Author; readonly authorAssociation: Association; readonly body: string; readonly pullRequestReview: { readonly state: ReviewState } | null }
 
 type Said = { readonly author: Author; readonly body: string }
-
-const LINE_ENDS = /\r\n|\r|\n|\u2028|\u2029/
-
-export const quoted = (body: string): string => body.split(LINE_ENDS).map((line) => `> ${line}`).join("\n")
 
 const replyWords = (reply: Said): readonly string[] => [...`\n\n@${reply.author.login} replied:\n${quoted(reply.body)}`]
 

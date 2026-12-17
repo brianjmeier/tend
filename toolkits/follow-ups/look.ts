@@ -1,6 +1,6 @@
-import { decodeWith, isRecord, json, list, nullable, outcomeOf, stampOf, struct, text, TOOL_DEADLINE_MS, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type Trouble } from "tend"
+import { askedId, decodeWith, isRecord, quoted, json, list, nullable, outcomeOf, stampOf, struct, text, TOOL_DEADLINE_MS, valueOf, whole, type Json, type Outcome, type Tend, type Trouble } from "tend"
 
-import { quoted, sameLogin, type PrFacts } from "../github/facts"
+import { sameLogin, type PrFacts } from "../github/facts"
 import { client } from "../github/client"
 import { alive, callerOf } from "../pr/tender"
 import { fresh, SETTLED } from "../pr/reads"
@@ -246,8 +246,6 @@ const askOf = (link: string, one: Placed, now: number): Trouble => ({
   answerBy: stampOf(now + ASK_WITHIN_MS),
   field: { kind: "choice" },
 })
-
-export const askedId = (answer: Answer): string | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? (answer.condition.on.asks[0] ?? null) : null)
 
 const settledAsks = async (tend: Tend, link: string, now: Follow): Promise<Outcome> => {
   const asked = placedOf(now).flatMap((one) => (one.ticket.answered.kind === "asked" ? [one.ticket.answered.ask] : []))
