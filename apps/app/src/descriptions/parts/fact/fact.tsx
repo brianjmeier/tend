@@ -2,7 +2,7 @@ import { createContext, useContext } from "react"
 
 import { Fact } from "../../../../../../packages/kit/src/parts/fact/fact"
 import { Cited } from "../../../../../../packages/kit/src/parts/cited/cited"
-import { askOfFact } from "../../../../../../packages/kit/src/facts"
+import { askOfFact } from "../../../../../../packages/kit/src/index"
 import { changedWords, failingWords, NO_NOTE_FACTS, type NoteFacts, type NoteObserved } from "../../../../../../packages/protocol/src/index"
 import { Markdown as Shown } from "../../../transcript/markdown"
 import { askStandingIn } from "../../asked-about"
