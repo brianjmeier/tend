@@ -1,5 +1,5 @@
-import { dismissalOf, sameIdentity, sameLogin, type Author, type PrFacts, type Review } from "../github/facts"
-import { approvedByPerson, byAuthor, latestOpinions, mention, type Voted } from "./hands"
+import { dismissalOf, mention, sameIdentity, sameLogin, type Author, type PrFacts, type Review } from "../github/facts"
+import { approvedByPerson, byAuthor, latestOpinions, type Voted } from "./hands"
 import type { Rulings } from "./rulings"
 
 export const OUTVOTING = 2

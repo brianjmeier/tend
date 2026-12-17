@@ -1,4 +1,4 @@
-import { dismissalOf, dismissedByPerson, identityKey, sameLogin, tends, type Author, type PrFacts, type Review } from "../github/facts"
+import { dismissalOf, dismissedByPerson, identityKey, mention, sameLogin, tends, type Author, type PrFacts, type Review } from "../github/facts"
 
 export const byAuthor = (facts: PrFacts, who: Author): boolean => sameLogin(who.login, facts.author.login)
 
@@ -21,8 +21,6 @@ const approvals = (facts: PrFacts): readonly Voted[] => latestOpinions(facts).fi
 export const approvedByPerson = (facts: PrFacts): readonly Voted[] => approvals(facts).filter((review) => review.association !== "OTHER")
 
 export const approvedFromOutside = (facts: PrFacts): readonly Voted[] => approvals(facts).filter((review) => review.association === "OTHER")
-
-export const mention = (who: Author | null): string => (who === null ? "a reviewer GitHub does not name" : `@${who.login}`)
 
 type Approval = { readonly by: string; readonly head: string }
 

@@ -2,7 +2,7 @@ import { defineTool, defineToolkit, doneAll, own, refused, type Answer, type End
 
 import { followsIn, overCap, placedOf, placeOf, TICKETS_PER_PULL, type Follow, type Placed } from "./kept"
 import { answered, askedFor, finishedUntended, fromWords, looking, LOOK_MS, lookThen, NO_TICKET, ticketQuoted, type AskedOne } from "./look"
-import { scribeTools } from "./scribe"
+import { writtenTool } from "./reading"
 
 const FOLLOW_UPS = "follow-ups"
 
@@ -91,11 +91,11 @@ const ended = (tend: Tend, { tendy }: Ending): Promise<void> => finishedUntended
 export default defineToolkit({
   id: FOLLOW_UPS,
   name: "Follow-ups",
-  needs: "Carried by the role Fixers start as, fixer, beside pr and tickets; tickets needs the Linear API key.",
+  needs: "Carried by the role Fixers start as, fixer, beside pr, tickets and reading; tickets needs the Linear API key.",
   settings: [],
   secrets: [],
   tools: {
-    ...scribeTools,
+    written: writtenTool,
     start: defineTool({
       says: "Starts a Builder in the garden on a follow-up ticket filed in Linear, once: the person's answer Start now to the question Tend asked about it.",
       input: { ticket: "string" },

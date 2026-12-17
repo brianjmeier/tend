@@ -78,7 +78,6 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
       ["reader", "folder"],
       ["reviewer", "folder"],
       ["safety-reviewer", "folder"],
-      ["scribe", "folder"],
     ])
   })
 

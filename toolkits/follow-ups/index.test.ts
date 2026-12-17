@@ -4,19 +4,21 @@ import { actsFor, defineRole, type Answer, type Json, type Tend, type TendyId } 
 import { garden, type Garden } from "tend/testing"
 
 import { startedBy } from "../../packages/protocol/src/index"
-import scribeRole from "../../roles/scribe/index"
+import readerRole from "../../roles/reader/index"
 import build from "../build/index"
 import gardenToolkit from "../garden/index"
 import github from "../github/index"
 import { answer, detailOf, GRAPHQL, head, ok, pull, signedIn, startOf, TEND, type Pull } from "../github/fixtures"
 import messages from "../messages/index"
 import pr from "../pr/index"
+import reading from "../reading/index"
 import push from "../push/index"
 import tendyToolkit from "../tendy/index"
 import tickets from "../tickets/index"
 import { LINEAR, TOKEN } from "../tickets/linear"
 import { issueIdOf } from "../tickets/index"
 import followUps, { OVER_CAP } from "./index"
+import { NO_WORDS, NOT_ITS_READER, TOO_MANY, WRITING } from "./reading"
 import { ANOTHER_MOVE, LATER, LOGIN_UNKNOWN, LOOK_MS, NO_TICKET, NO_TICKET_KNOWN, RAN_OUT, START_NOW, waitsForAFixer } from "./look"
 
 const role = (id: string, tools: readonly string[], board: string) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
@@ -63,7 +65,7 @@ type Row = { readonly title: string; readonly word: Json; readonly group: string
 const ORG = "org-garden"
 
 const planted = async (facts: Json, served = 300) => {
-  const g: Garden = garden({ toolkits: [followUps, pr, github, tickets, push, gardenToolkit, tendyToolkit, messages, build], roles: [role("lead", [], "follow-ups.queue"), role("fixer", ["pr.take", "pr.leave", "pr.tended", "pr.owes"], "board.garden"), scribeRole, role("builder", ["build.handIn"], "board.garden")] })
+  const g: Garden = garden({ toolkits: [followUps, pr, github, tickets, push, gardenToolkit, tendyToolkit, messages, build, reading], roles: [role("lead", [], "follow-ups.queue"), role("fixer", ["pr.take", "pr.leave", "pr.tended", "pr.owes"], "board.garden"), readerRole, role("builder", ["build.handIn"], "board.garden")] })
   signedIn(g.world.processes, "t0ken")
   g.choose(TOKEN, "lin_api_made_up_for_tests")
   const queued = { n: 0 }
@@ -120,12 +122,11 @@ const planted = async (facts: Json, served = 300) => {
       .map((one) => ({ name: /(?:query|mutation) (\w+)/.exec(one.query)?.[1] ?? one.query, variables: one.variables }))
   const named = (name: string): readonly Asked[] => asked().filter((one) => one.name === name)
   const replies = (): readonly string[] => g.world.http.sent().filter((one) => one.method === "POST" && one.url === COMMENTS).map((one) => String((JSON.parse(new TextDecoder().decode(one.body)) as { readonly body: string }).body))
-  const scribes = (): readonly TendyId[] => g.record().starts.filter((one) => one.role === "scribe").map((one) => one.tendy)
+  const readers = (): readonly TendyId[] => g.record().starts.filter((one) => one.role === "reader").map((one) => one.tendy)
   const written = async (tickets: readonly Json[]): Promise<{ readonly shown: { readonly [field: string]: Json }; readonly kept: Answer }> => {
-    const writer = g.tendOf(scribes().at(-1)!)
-    const shown = doneOf(await writer.call("follow-ups.next", {}))
-    const source = (shown["source"] as { readonly id: string }).id
-    return { shown, kept: await writer.call("follow-ups.write", { source, tickets: [...tickets] }) }
+    const writer = g.tendOf(readers().at(-1)!)
+    const shown = doneOf(await writer.call("reading.next", {}))
+    return { shown, kept: await writer.call("reading.answer", { item: String(shown["item"]), answer: { tickets: [...tickets] } }) }
   }
   const board = (): readonly Json[] => {
     const read = g.reading(idOf(lead), "follow-ups.open", {})
@@ -157,7 +158,7 @@ const planted = async (facts: Json, served = 300) => {
   }
   const kept = async (): Promise<readonly string[]> => (await g.keys("follow-ups")).filter((key) => key.startsWith("follow-ups "))
   const askers = (): readonly TendyId[] => asks().map((one) => one.from)
-  return { g, lead, fixer, startFixer, look, serve, drained, linear, linearFails, organization, knows, filing, files, commented, replied, named, replies, scribes, written, shownBoard, builders, asks, askers, answered, ended, filedTwo, kept }
+  return { g, lead, fixer, startFixer, look, serve, drained, linear, linearFails, organization, knows, filing, files, commented, replied, named, replies, readers, written, shownBoard, builders, asks, askers, answered, ended, filedTwo, kept }
 }
 
 const MARKED = "<!-- tend follow-ups: GAR-50 GAR-51 -->"
@@ -178,7 +179,7 @@ const MERGED = { state: "MERGED", mergedAt: "2026-01-05T09:00:00Z", mergedBy: { 
 const DAY_MS = 24 * 60 * 60_000
 
 describe("follow-ups, carried by the Fixers of a garden", () => {
-  test("the words a person wrote in an approval are a source: one look starts one Scribe, which is shown them quoted from GitHub with the pull request's ticket", async () => {
+  test("the words a person wrote in an approval are a source: one look starts one Reader, which is shown them quoted from GitHub with the pull request's ticket and asked for tickets", async () => {
     const { look, written, shownBoard } = await planted(factsOf({}))
     await look()
     await look()
@@ -186,21 +187,21 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     const { shown } = await written([])
     expect([waiting, shown]).toEqual([
       [["Waiting for words", `approval:R1 on ${LINK}`, null]],
-      { pull: LINK, ticket: "GAR-12", source: { id: "approval:R1", by: "@ana", where: "the review that approved it", words: TWO_ASKS, cut: null }, waiting: 1 },
+      { item: `${LINK} approval:R1`, words: `Pull request: ${LINK}\nIts ticket: GAR-12\nWritten by @ana in the review that approved it.\n\n${TWO_ASKS}`, asks: WRITING, waiting: 1 },
     ])
   })
 
-  test("a pull request someone else wrote, tended in the garden, gives no follow-ups: no Scribe starts, nothing is filed and the board stays empty", async () => {
-    const { look, scribes, named, replies, shownBoard } = await planted(factsOf({ author: { __typename: "User", login: "robin" } }))
+  test("a pull request someone else wrote, tended in the garden, gives no follow-ups: no Reader starts, nothing is filed and the board stays empty", async () => {
+    const { look, readers, named, replies, shownBoard } = await planted(factsOf({ author: { __typename: "User", login: "robin" } }))
     await look()
     await look()
-    expect([scribes(), named("TicketFile"), replies(), await shownBoard()]).toEqual([[], [], [], []])
+    expect([readers(), named("TicketFile"), replies(), await shownBoard()]).toEqual([[], [], [], []])
   })
 
   test("two tickets written from one approval are filed once each, under ids made from the workspace and key, in the team of the pull request's ticket, with one marked reply on the pull request and one note on its ticket", async () => {
     const { look, written, files, commented, replied, named, replies, shownBoard } = await planted(factsOf({}))
     await look()
-    expect(doneOf((await written(TWO_TICKETS)).kept)).toEqual({ kept: 2, waiting: 0 })
+    expect(doneOf((await written(TWO_TICKETS)).kept)).toEqual({ kept: true, waiting: 0 })
     files("GAR-50", "GAR-51")
     replied()
     commented()
@@ -259,13 +260,51 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     ])
   })
 
-  test("a source with nothing to file files nothing, replies nothing and asks nothing, its Scribe stays idle in the garden, and it is not written again", async () => {
-    const { g, look, written, named, replies, asks, scribes, shownBoard } = await planted(factsOf({}))
+  test("a source with nothing to file files nothing, replies nothing and asks nothing, its Reader stays idle in the garden, and it is not written again", async () => {
+    const { g, look, written, named, replies, asks, readers, shownBoard } = await planted(factsOf({}))
     await look()
     await written([])
     await look()
     await look()
-    expect([named("TicketFile"), replies(), asks(), await shownBoard(), scribes().length, g.roster.roster().entries.some((one) => one.id === scribes()[0])]).toEqual([[], [], [], [], 1, true])
+    expect([named("TicketFile"), replies(), asks(), await shownBoard(), readers().length, g.roster.roster().entries.some((one) => one.id === readers()[0])]).toEqual([[], [], [], [], 1, true])
+  })
+
+  test("tickets are kept only from the garden's Reader through reading.answer: more than 10, a blank title or the wrong shape are refused with the item still shown, and a Fixer calling follow-ups.written itself is denied", async () => {
+    const { g, fixer, look, readers, shownBoard } = await planted(factsOf({}))
+    await look()
+    const reader = g.tendOf(readers()[0]!)
+    const item = String(doneOf(await reader.call("reading.next", {}))["item"])
+    const tried = [
+      await reader.call("reading.answer", { item, answer: { tickets: [...manyTickets(11, "the approval")] } }),
+      await reader.call("reading.answer", { item, answer: { tickets: [{ title: " ", description: "Asked for." }] } }),
+      await reader.call("reading.answer", { item, answer: { verdict: "nothing" } }),
+      await g.tendOf(fixer).call("follow-ups.written", { key: `follow-ups of ${g.roster.roster().entries.find((one) => one.id === fixer)?.parent}`, item, about: {}, answer: { tickets: [] } }),
+    ]
+    const before = await shownBoard()
+    const kept = await reader.call("reading.answer", { item, answer: { tickets: [...manyTickets(10, "the approval")] } })
+    const why = (one: Answer): string => (one.kind === "refused" ? `${one.refusal.kind.kind}: ${one.refusal.why}` : one.kind)
+    expect([tried.slice(0, 2).map(why), why(tried[2]!).startsWith("invalid: the answer is { tickets"), why(tried[3]!), before, doneOf(kept), (await shownBoard()).length]).toEqual([
+      [`invalid: ${TOO_MANY}`, `invalid: ${NO_WORDS}`],
+      true,
+      `denied: ${NOT_ITS_READER}`,
+      [["Waiting for words", `approval:R1 on ${LINK}`, null]],
+      { kept: true, waiting: 0 },
+      10,
+    ] as never)
+  })
+
+  test("a source that stops waiting while its Reader reads it is answered as gone and dropped: the Reader is told so, nothing waits for it, and nothing is kept", async () => {
+    const { g, look, drained, serve, readers, named } = await planted(factsOf({}), 40)
+    await look()
+    const reader = g.tendOf(readers()[0]!)
+    const item = String(doneOf(await reader.call("reading.next", {}))["item"])
+    await drained()
+    serve(factsOf({ reviews: startOf([]) }), 300)
+    g.breakOnce({ keep: "reading" }, 0)
+    await look()
+    const gone = doneOf(await reader.call("reading.answer", { item, answer: { tickets: [...TWO_TICKETS] } }))
+    const next = doneOf(await reader.call("reading.next", {}))
+    expect([gone, next["item"], named("TicketFile")]).toEqual([{ kept: false, gone: `${item} no longer waits for its tickets, so nothing was kept: read the next with reading.next`, waiting: 0 }, null, []] as never)
   })
 
   test("a pull request that names no ticket files nothing and shows why on the board, and once it names one, the next look files under it", async () => {
@@ -274,7 +313,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     await look()
     const { shown } = await written(TWO_TICKETS)
     await look()
-    const before = [shown["ticket"], named("TicketFile"), named("TicketsClosed"), replies(), await shownBoard()]
+    const before = [String(shown["words"]).split("\n")[1], named("TicketFile"), named("TicketsClosed"), replies(), await shownBoard()]
     await drained()
     serve(factsOf({ headRefName: "robin/kettle", title: "Kettle (GAR-13)", body: "" }), 300)
     files("GAR-50", "GAR-51")
@@ -282,7 +321,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     commented("GAR-13")
     await look()
     expect(before).toEqual([
-      null,
+      "Its ticket: none named",
       [],
       [],
       [],
@@ -438,11 +477,11 @@ describe("the life of a follow-up", () => {
     replied()
     commented()
     await look()
-    expect([(shown["source"] as { readonly id: string }).id, named("TicketFile").length, await shownBoard()]).toEqual(["comment:C2", 3, [["Asked", "kim's comment 1", "GAR-60"]]])
+    expect([shown["item"], named("TicketFile").length, await shownBoard()]).toEqual([`${LINK} comment:C2`, 3, [["Asked", "kim's comment 1", "GAR-60"]]])
   })
 
   test("one with no ticket on a closed pull request is forgotten, and is not written again", async () => {
-    const { look, serve, drained, written, scribes, shownBoard } = await planted(factsOf({ headRefName: "robin/kettle" }), 40)
+    const { look, serve, drained, written, readers, shownBoard } = await planted(factsOf({ headRefName: "robin/kettle" }), 40)
     await look()
     await written(TWO_TICKETS)
     await look()
@@ -450,11 +489,11 @@ describe("the life of a follow-up", () => {
     serve(factsOf({ headRefName: "robin/kettle", ...MERGED }), 300)
     await look()
     await look()
-    expect([await shownBoard(), scribes().length]).toEqual([[], 1])
+    expect([await shownBoard(), readers().length]).toEqual([[], 1])
   })
 
   test.each([
-    ["while its words wait for the Scribe", 0],
+    ["while its words wait for the Reader", 0],
     ["once written, before filing", 1],
     ["once asked", 2],
   ] as const)("a Fixer ending %s leaves its garden's follow-up to another Fixer there, filed once and answerable", async (_, stage) => {
@@ -474,8 +513,8 @@ describe("the life of a follow-up", () => {
     expect([named("TicketFile").length, replies().length, (await answered("GAR-50", START_NOW)).kind, builders().length, other.length > 0]).toEqual([1, 1, "done", 1, true])
   })
 
-  test("two Fixers in one garden carry its follow-ups once: one Scribe, each ticket filed once, one reply", async () => {
-    const { startFixer, look, written, files, replied, commented, named, replies, scribes, asks } = await planted(factsOf({}))
+  test("two Fixers in one garden carry its follow-ups once: one Reader, each ticket filed once, one reply", async () => {
+    const { startFixer, look, written, files, replied, commented, named, replies, readers, asks } = await planted(factsOf({}))
     await startFixer()
     await look()
     await look()
@@ -485,7 +524,7 @@ describe("the life of a follow-up", () => {
     commented()
     await look()
     await look()
-    expect([scribes().length, named("TicketFile").length, replies().length, asks().length]).toEqual([1, 2, 1, 2])
+    expect([readers().length, named("TicketFile").length, replies().length, asks().length]).toEqual([1, 2, 1, 2])
   })
 })
 
@@ -567,7 +606,7 @@ describe("one owner, the pull request", () => {
   })
 
   test("a pull request a Fixer in another garden takes up continues its one record: nothing is written, filed, replied or asked again, its questions stay where they were asked, and the cap of 20 counts what was filed before", async () => {
-    const { g, lead, fixer, look, written, files, replied, commented, named, replies, asks, scribes, answered, builders, ended, filedTwo } = await planted(factsOf({ comments: { nodes: [commentBy("C1", "kim", "And file the docs, please."), commentBy("C2", "lee", "Also the changelog.")] } }))
+    const { g, lead, fixer, look, written, files, replied, commented, named, replies, asks, readers, answered, builders, ended, filedTwo } = await planted(factsOf({ comments: { nodes: [commentBy("C1", "kim", "And file the docs, please."), commentBy("C2", "lee", "Also the changelog.")] } }))
     await filedTwo()
     await ended(fixer)
     const other = g.wear("lead")
@@ -575,7 +614,7 @@ describe("one owner, the pull request", () => {
     const moved = startedBy(await other.start({ role: "fixer", parent: actsFor(other.caller), name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
     expect((await g.tendOf(moved).call("pr.take", { owner: "o", repo: "r", number: 1 })).kind).toBe("done")
     await look()
-    const writes = scribes().length
+    const writes = readers().length
     await written(manyTickets(10, "kim's comment"))
     await written(manyTickets(9, "lee's comment"))
     files(...Array.from({ length: 18 }, (_, at) => `GAR-${100 + at}`))
@@ -608,17 +647,18 @@ describe("one owner, the pull request", () => {
     expect([closed, named("TicketTeam").map((one) => one.variables), await shownBoard()]).toEqual([[], [{ id: "GAR-13" }], [["Asked", "Retire the old flags", "GAR-50"]]] as never)
   })
 
-  test("a pull request GitHub does not show holds up no other: the Scribe is shown the next pull request's source, and the board says why the first waits", async () => {
-    const { g, fixer, look, drained, serve, scribes, shownBoard } = await planted(factsOf({}))
+  test("a pull request GitHub does not show holds up no other: the Reader is shown the next pull request's source, and the board says why the first waits", async () => {
+    const { g, fixer, look, drained, serve, readers, shownBoard } = await planted(factsOf({}))
     expect((await g.tendOf(fixer).call("pr.take", { owner: "o", repo: "r", number: 2 })).kind).toBe("done")
     await look()
     await drained()
     g.world.http.respond("POST", GRAPHQL, { kind: "response", status: 502, headers: [], body: new Uint8Array() })
     serve(factsOf({}), 300)
-    const shown = doneOf(await g.tendOf(scribes().at(-1)!).call("follow-ups.next", {}))
+    await look()
+    const shown = doneOf(await g.tendOf(readers().at(-1)!).call("reading.next", {}))
     const board = (await shownBoard()) as readonly (readonly Json[])[]
-    expect([shown["pull"], board.map((one) => [one[1], String(one[2]).startsWith("GitHub did not show its pull request")])]).toEqual([
-      "https://github.com/o/r/pull/2",
+    expect([shown["item"], board.map((one) => [one[1], String(one[2]).startsWith("GitHub did not show its pull request")])]).toEqual([
+      "https://github.com/o/r/pull/2 approval:R1",
       [
         [`approval:R1 on ${LINK}`, true],
         ["approval:R1 on https://github.com/o/r/pull/2", false],
@@ -627,14 +667,14 @@ describe("one owner, the pull request", () => {
   })
 
   test("two Fixers in one garden settle a source once: what was written with nothing to file is never recorded or written again", async () => {
-    const { startFixer, look, written, scribes, shownBoard, kept } = await planted(factsOf({}))
+    const { startFixer, look, written, readers, shownBoard, kept } = await planted(factsOf({}))
     await startFixer()
     await look()
     await written([])
     await look()
     await look()
     await look()
-    expect([scribes().length, await shownBoard(), (await kept()).length]).toEqual([1, [], 1])
+    expect([readers().length, await shownBoard(), (await kept()).length]).toEqual([1, [], 1])
   })
 
   test("a garden that ends hands its pull requests' follow-ups to the garden it stood in, which asks their questions again as its own", async () => {
@@ -657,15 +697,15 @@ describe("one owner, the pull request", () => {
     expect([before, asks().map((one) => one.from), start.kind, builders().map((one) => one.parent)]).toEqual([[sub], [sub, idOf(lead)], "done", [idOf(lead)]])
   })
 
-  test("the Scribe is started once in the garden's name, so two Fixers share it and clearing the Fixer that started it ends nothing else", async () => {
-    const { g, lead, fixer, startFixer, look, scribes, ended } = await planted(factsOf({}))
+  test("the Reader is started once in the garden's name, so two Fixers share it and clearing the Fixer that started it ends nothing else", async () => {
+    const { g, lead, fixer, startFixer, look, readers, ended } = await planted(factsOf({}))
     await startFixer()
     await look()
     await look()
     await ended(fixer)
     await look()
-    const scribe = g.roster.roster().entries.find((one) => one.id === scribes()[0])
-    expect([scribes().length, scribe?.parent, scribe !== undefined]).toEqual([1, idOf(lead), true])
+    const reader = g.roster.roster().entries.find((one) => one.id === readers()[0])
+    expect([readers().length, reader?.parent, reader !== undefined]).toEqual([1, idOf(lead), true])
   })
 
   test("a Fixer cleared while Linear refuses settles its end once: nothing is tried again, the board says the pull request waits for a Fixer and why, and the next Fixer of the garden carries it", async () => {
@@ -721,7 +761,7 @@ describe("one owner, the pull request", () => {
   })
 
   const between = async (planting: Awaited<ReturnType<typeof planted>>) => {
-    const { g, lead, fixer, look, scribes } = planting
+    const { g, lead, fixer, look, readers } = planting
     const mid = startedBy(await lead.start({ role: "lead", parent: actsFor(lead.caller), name: null, brief: "Mind the kettle's fixes.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
     expect(g.carry(mid, "fixer", "follow-ups").kind).toBe("done")
     expect((await g.tendOf(fixer).call("pr.leave", { owner: "o", repo: "r", number: 1, why: "the garden below takes it" })).kind).toBe("done")
@@ -729,7 +769,7 @@ describe("one owner, the pull request", () => {
     const inner = startedBy(await minding.start({ role: "fixer", parent: actsFor(minding.caller), name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
     expect((await g.tendOf(inner).call("pr.take", { owner: "o", repo: "r", number: 1 })).kind).toBe("done")
     await look()
-    for (const one of [inner, ...scribes()]) expect((await minding.end(one, "done")).kind).toBe("done")
+    for (const one of [inner, ...readers()]) expect((await minding.end(one, "done")).kind).toBe("done")
     return mid
   }
 
@@ -741,14 +781,6 @@ describe("one owner, the pull request", () => {
     expect(ending).toBe("threw")
   })
 
-  test("a garden that ends leaves nothing of its Scribe behind in what follow-ups keeps", async () => {
-    const planting = await planted(factsOf({}))
-    const mid = await between(planting)
-    const before = (await planting.g.keys("follow-ups")).some((key) => key.endsWith(` ${mid}`))
-    expect((await planting.lead.end(mid, "done")).kind).toBe("done")
-    expect([before, (await planting.g.keys("follow-ups")).some((key) => key.endsWith(` ${mid}`))]).toEqual([true, false])
-  })
-
   test("a cleared Fixer's end that runs out of time stops before filing and says on the board that the pull request waits for a Fixer", async () => {
     const { g, fixer, look, written, files, ended, shownBoard, named } = await planted(factsOf({}))
     await look()
@@ -757,7 +789,7 @@ describe("one owner, the pull request", () => {
     await look()
     files("GAR-50")
     const ending = ended(fixer)
-    for (const _ of Array.from({ length: 8 })) await g.advance(5_000)
+    for (const _ of Array.from({ length: 40 })) await g.advance(1_000)
     await ending
     const waiting = (await shownBoard()) as readonly (readonly Json[])[]
     expect([named("TicketFile").length, waiting.map((one) => one[2])]).toEqual([0, [waitsForAFixer(RAN_OUT)]])

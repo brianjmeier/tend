@@ -90,10 +90,10 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
     expect(descriptions.filter((description) => /\bopen\b|before your first action/i.test(description))).toEqual([])
   })
 
-  test("the Reader's is its one skill: it is a Reader that pr.read starts, then how it reads and judges", () => {
-    expect([reader.skills.map((skill) => String(skill.name)), opening(reader)!.description, opening(reader)!.body.startsWith("You are a Reader. A finding is what someone left on a pull request for its author")]).toEqual([
+  test("the Reader's is its one skill: it is a Reader, then how it answers the items it is given", () => {
+    expect([reader.skills.map((skill) => String(skill.name)), opening(reader)!.description, opening(reader)!.body.startsWith("You are a Reader. When you were given items to read")]).toEqual([
       ["role"],
-      "You are a Reader: pr.read starts you to judge the findings left on one pull request, one at a time with pr.unread and pr.judge.",
+      "You are a Reader: you read words that wait for you one at a time and answer what each asks, with reading.next and reading.answer.",
       true,
     ])
   })

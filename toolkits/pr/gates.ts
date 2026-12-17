@@ -1,5 +1,5 @@
-import { dismissalOf, dismissedByPerson, sameLogin, type PrFacts, type Review } from "../github/facts"
-import { approvedByPerson, approvedFromOutside, mention } from "./hands"
+import { dismissalOf, dismissedByPerson, mention, sameLogin, type PrFacts, type Review } from "../github/facts"
+import { approvedByPerson, approvedFromOutside } from "./hands"
 import { approvedLater, outvotedChangeRequests, outvotedWords, wasChangeRequest } from "./outvoted"
 import { together } from "./reviewers"
 import type { Rulings } from "./rulings"

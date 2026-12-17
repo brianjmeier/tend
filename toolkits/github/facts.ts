@@ -829,3 +829,41 @@ const ADDED_SINCE_FIRST: Pick<PrFacts, "body" | "behindBase" | "decision" | "fai
 export const keptFacts: Decoder<PrFacts> = {
   decode: (value, where, refuse) => keptWhole.decode(isRecord(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),
 }
+
+export const mention = (who: Author | null): string => (who === null ? "a reviewer GitHub does not name" : `@${who.login}`)
+
+const CUT = `only part of it is shown, at most ${THREAD_WORDS_AT_MOST.toLocaleString("en")} characters: the start of its opening, then how many replies are not shown, then its latest replies whole; the whole thread is on GitHub`
+
+type Place = { readonly where: string; readonly words: string; readonly cut: boolean; readonly to: string }
+
+type ReviewKind = "comment-review" | "approval"
+
+export type ReviewPlaces = { readonly [K in ReviewKind]: string }
+
+export const AT_ANY_HEAD: ReviewPlaces = { "comment-review": "a review", approval: "the review that approved it" }
+
+const isReviewKind = (kind: string): kind is ReviewKind => kind === "comment-review" || kind === "approval"
+
+const placeOf = (facts: PrFacts, places: ReviewPlaces, kind: string, id: string): Place | null => {
+  if (isReviewKind(kind)) {
+    const review = facts.reviews.find((one) => one.id === id)
+    if (review !== undefined) return { where: places[kind], words: review.body, cut: false, to: mention(review.by) }
+  }
+  const comment = kind === "comment" ? (facts.comments.find((one) => one.id === id) ?? null) : null
+  if (comment !== null) return { where: "the pull request's conversation", words: comment.body, cut: false, to: mention(comment.by) }
+  const thread = kind === "thread" ? (facts.threads.find((one) => one.id === id) ?? null) : null
+  if (thread === null) return null
+  const to = mention(thread.openedBy)
+  if (thread.path === null) return { where: "a review thread", words: thread.words, cut: thread.wordsCut, to }
+  return { where: thread.line === null ? thread.path : `${thread.path} line ${thread.line}`, words: thread.words, cut: thread.wordsCut, to }
+}
+
+export type FindingShown = { readonly id: string; readonly by: string; readonly where: string; readonly words: string; readonly cut: string | null }
+
+export const foundOf = (facts: PrFacts, places: ReviewPlaces, finding: string): { readonly to: string; readonly shown: FindingShown } | null => {
+  const split = finding.indexOf(":")
+  const place = placeOf(facts, places, finding.slice(0, split), finding.slice(split + 1))
+  return place === null ? null : { to: place.to, shown: { id: finding, by: place.to, where: place.where, words: place.words, cut: place.cut ? CUT : null } }
+}
+
+export const findingWords = (link: string, shown: FindingShown, extra: readonly string[]): string => [`Pull request: ${link}`, ...extra, `Written by ${shown.by} in ${shown.where}.`, ...(shown.cut === null ? [] : [`Cut: ${shown.cut}`]), "", shown.words].join("\n")

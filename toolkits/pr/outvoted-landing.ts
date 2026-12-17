@@ -2,11 +2,9 @@ import { decodeWith, list, outcomeOf, tellOnce, text, type Answer, type Json, ty
 
 import { fixOf } from "../garden/voice"
 import { client } from "../github/client"
-import { sameIdentity, type PrFacts, type Review, type Thread } from "../github/facts"
+import { AT_ANY_HEAD, foundOf, mention, sameIdentity, type PrFacts, type Review, type Thread } from "../github/facts"
 import { inert } from "./blocks"
-import { mention } from "./hands"
 import { outvotedWords } from "./outvoted"
-import { AT_ANY_HEAD, foundOf } from "./reading"
 import { localNow } from "./at-write"
 import { acts, dropAttempt, evidenceAt, keepOnly, LAND, plan, pruneAttempts, stepsIn, stepsKey, untried, unmovedOf, writeOf, type Plan, type Step } from "./outvoted-plan"
 import { failedOf, fresh, SETTLED, type PrRef } from "./reads"
