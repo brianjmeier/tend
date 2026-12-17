@@ -1047,7 +1047,7 @@ describe("the flow lands what it approved, from the head's look", () => {
   test("the loop's approval is not GitHub's: an ADR that a change request and a review still asked of named people hold raises no ask and no merge, the flow names them, and once they clear one ask names the ADR", async () => {
     const loop = loopGarden()
     const built = await fixerOf(loop)
-    loop.g.roster.put({ ...loop.entry(built)!, owing: "nothing", state: { kind: "working", verb: "fixing" } })
+    loop.g.roster.put({ ...loop.entry(built)!, owing: "nothing", state: { kind: "working", verb: "fixing", silentFor: null } })
     const adr = { labels: { nodes: [{ name: "adr" }] } }
     const held: Shown = { ...LANDABLE, isDraft: true, more: { ...adr, ...heldOnGitHub(loop.heads.get(built)!), reviewRequests: { nodes: [{ requestedReviewer: { login: "lee" } }] } } }
     for (const _ of [1, 2]) {
@@ -2904,7 +2904,7 @@ describe("the flow on the head's board", () => {
       return stepOf(await flow(), "shelf")
     }
     const steps = [
-      await reads({ kind: "working", verb: "editing" }),
+      await reads({ kind: "working", verb: "editing", silentFor: null }),
       await reads({ kind: "waits", forStep: "background work" }),
       await reads({ kind: "missed", owes: "build.handIn or build.stop", owedTo: null, failure: IDLE_AGAIN, at: stalled.at }),
       await reads({ kind: "stoppedByDaemon", revival: { kind: "untried" } }),
@@ -3053,7 +3053,7 @@ describe("the flow on the head's board", () => {
     const built = await start("shelf", "Build the shelf.")
     const reviewer = await firstRound(loop, built)
     await changesAsked(loop, built, reviewer)
-    g.roster.put({ ...entry(built)!, owing: "nothing", state: { kind: "working", verb: "fixing" } })
+    g.roster.put({ ...entry(built)!, owing: "nothing", state: { kind: "working", verb: "fixing", silentFor: null } })
     const working = standOf(await flow(), "shelf")
     g.roster.put({ ...entry(built)!, owing: "nothing", state: { kind: "idle" } })
     const idle = standOf(await flow(), "shelf")

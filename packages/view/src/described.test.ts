@@ -15,7 +15,7 @@ test("a garden's description travels in a list of its own, so a Tendy's state ch
   const planted = fixture()
   const tendy = planted.tendies[0]!.id
   const described: Data = { ...planted, descriptions: [{ tendy, text: GARDEN, kit: 1 }] }
-  const working: Data = { ...described, tendies: described.tendies.map((one) => (one.id === tendy ? { ...one, state: { kind: "working", verb: "shipping" }, line: "Shipping." } : one)) }
+  const working: Data = { ...described, tendies: described.tendies.map((one) => (one.id === tendy ? { ...one, state: { kind: "working", verb: "shipping", silentFor: null }, line: "Shipping." } : one)) }
   const rewritten: Data = { ...working, descriptions: [{ tendy, text: `${GARDEN}\n`, kit: 1 }] }
   expect([partsSent(described, working), lineBetween(textsOf(described), textsOf(working), 2).includes("Ship the kitchen"), partsSent(working, rewritten)]).toEqual([["tendies"], false, ["descriptions"]])
 })

@@ -161,7 +161,7 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     const first = g.offer(REMOTE)
     const reviewer = reviewerOf(await assigned(lead, first, 1, "seam.receive"))
     const entry = getTendy(g.roster.roster(), reviewer)!
-    g.roster.put({ ...entry, state: { kind: "working", verb: "reading" } })
+    g.roster.put({ ...entry, state: { kind: "working", verb: "reading", silentFor: null } })
     const second = g.offer(REMOTE)
     await assigned(lead, second, 1, "seam.receive")
     const letter = g.record().mails.find((one) => one.to === reviewer)?.body ?? ""

@@ -27,6 +27,11 @@ import { DUSK_OTTER, JUNIPER, MOSS, NOWHERE_OUTSIDE, NO_TRANSCRIPT, OWN_ASKS, RE
 
 afterEach(cleanup)
 
+const fernAtRest = () => {
+  const data = fixture()
+  return { ...data, tendies: data.tendies.map((tendy) => (tendy.id === "t-fern" ? { ...tendy, state: { kind: "idle" as const } } : tendy)) }
+}
+
 describe("the frame round the gardens", () => {
   const frameOf = () => document.querySelector("[data-shell]") as HTMLElement
   const DESCRIBED = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
@@ -482,7 +487,7 @@ describe("the design's keys", () => {
   })
 
   test("on a page that is no garden no Tendy stands to talk to, and Esc there stops no run", async () => {
-    const working = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === JUNIPER ? { ...one, state: { kind: "working" as const, verb: "tidying" } } : one)) }
+    const working = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === JUNIPER ? { ...one, state: { kind: "working" as const, verb: "tidying", silentFor: null } } : one)) }
     const { client } = mounted({ stream: [working], script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) } })
     await waitFor(() => within(frameOf()).getByRole("navigation", { name: "Gardens" }))
     await act(async () => void fireEvent.keyDown(document.body, { key: ",", metaKey: true }))
@@ -514,7 +519,7 @@ describe("the design's keys", () => {
   })
 
   test("Esc stops a live run first; with nothing running it steps out to the garden around", async () => {
-    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) } })
+    const { client } = mounted({ stream: [fernAtRest()], script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) } })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
     await pressed("Escape", gardenOf())
     await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
@@ -705,7 +710,7 @@ describe("the design's keys", () => {
   test("the person's Stop reads at rest in the sidebar and in the bubble's head as soon as the daemon answers, with no step that says stopping", async () => {
     const withLinden = (state: Data["tendies"][number]["state"]): Data => ({ ...fixture(), asks: fixture().asks.filter((ask) => ask.from !== WREN), tendies: fixture().tendies.map((one) => (one.id === WREN ? { ...one, state } : one)) })
     const daemon: { show: (data: Data) => void } = { show: () => {} }
-    const { client } = mounted({ stream: [withLinden({ kind: "working", verb: "working" })], script: { ...NO_TRANSCRIPT, "tendies.stop": () => {
+    const { client } = mounted({ stream: [withLinden({ kind: "working", verb: "working", silentFor: null })], script: { ...NO_TRANSCRIPT, "tendies.stop": () => {
       daemon.show(withLinden({ kind: "idle" }))
       return answered({ kind: "stopped", withdrawn: [] })
     } } })
@@ -822,7 +827,7 @@ describe("the design's keys", () => {
   })
 
   test("with nothing running, Esc in the garden folds the bubble first and gives the keyboard to the Tendy, whose words show; Esc puts the words away and the next steps out to the garden around", async () => {
-    mounted({ script: NO_TRANSCRIPT })
+    mounted({ stream: [fernAtRest()], script: NO_TRANSCRIPT })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Fern" }))
     await pressed("s", gardenOf())
     expect(body().getByRole("dialog", { name: "Talking to Fern" })).toBeDefined()

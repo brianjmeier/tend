@@ -157,7 +157,7 @@ const bench = (shape: Shape) => {
       entries.set(tendy, { ...entries.get(tendy)!, result })
     },
     working: (tendy: Tendy): void => {
-      entries.set(tendy, { ...entries.get(tendy)!, state: { kind: "working", verb: "reading" } })
+      entries.set(tendy, { ...entries.get(tendy)!, state: { kind: "working", verb: "reading", silentFor: null } })
     },
     cut: (tendy: Tendy): void => {
       entries.set(tendy, { ...entries.get(tendy)!, state: { kind: "stoppedByDaemon", revival: { kind: "untried" } } })
@@ -309,7 +309,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
   test("a child a restart cut excuses its starter while its revival is untried, and not once the revival is refused", async () => {
     const b = bench({
       parts: new Map([[LEAD, started(TOP)], [CHILD, started(LEAD)]]),
-      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading" })],
+      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading", silentFor: null })],
     })
     b.cut(CHILD)
     await b.turn(LEAD, IDLE)
@@ -323,7 +323,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
   test("a starter excused by a working child is reminded once when a restart cuts the child and its revival is refused, and neither the restart nor a second refusal sends more", async () => {
     const b = bench({
       parts: new Map([[LEAD, started(TOP)], [CHILD, started(LEAD)]]),
-      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading" })],
+      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading", silentFor: null })],
     })
     await b.turn(LEAD, IDLE)
     const excused = [...b.sent]
@@ -340,7 +340,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
   test("a child stopped by the person closes its round, and its starter, excused until then and at rest, is reminded once", async () => {
     const b = bench({
       parts: new Map([[LEAD, started(TOP)], [CHILD, started(LEAD)]]),
-      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading" })],
+      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading", silentFor: null })],
     })
     await b.turn(LEAD, IDLE)
     const excused = [...b.sent]
@@ -352,7 +352,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
   test("a child started for an earlier assignment does not excuse the result owed for the assignment that followed", async () => {
     const b = bench({
       parts: new Map([[LEAD, started(TOP)], [CHILD, { ...started(LEAD), starterRound: 1 }]]),
-      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading" })],
+      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading", silentFor: null })],
     })
     await b.turn(LEAD, IDLE)
     const waited = [...b.sent]
@@ -395,7 +395,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     const BY_TOP: Begun = { kind: "tendy", tendy: TOP }
     const b = bench({
       parts: new Map([[LEAD, started(TOP)], [CHILD, { ...started(LEAD), starterRound: 1 }], [GRAND, { ...started(LEAD), starterRound: 2 }]]),
-      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "idle" }), entry(GRAND, LEAD, null, { kind: "working", verb: "reading" })],
+      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "idle" }), entry(GRAND, LEAD, null, { kind: "working", verb: "reading", silentFor: null })],
     })
     await b.leave(CHILD, DONE)
     await b.leave(LEAD, resultOf("r-lead", "done", "The first shelf is up."))
@@ -570,7 +570,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
   test("a grandchild's result mails its own starter only", async () => {
     const b = bench({
       parts: new Map([[CHILD, started(LEAD)], [GRAND, started(CHILD)]]),
-      entries: [entry(LEAD, null, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading" }), entry(GRAND, CHILD, null, { kind: "idle" })],
+      entries: [entry(LEAD, null, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading", silentFor: null }), entry(GRAND, CHILD, null, { kind: "idle" })],
     })
     await b.leave(GRAND, DONE)
     await b.stop()
@@ -722,7 +722,7 @@ describe("what holds a reminder back and what does not, one owed result at a tim
   const lead = () =>
     bench({
       parts: new Map([[LEAD, started(TOP)], [CHILD, started(LEAD)]]),
-      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading" })],
+      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading", silentFor: null })],
     })
 
   test("a wait for a reply and a command still running stay quiet; a command that ends with nothing left is reminded once; a promise to fix that ends the turn is the miss, told once with what it owes; later idle ends send nothing", async () => {
@@ -911,7 +911,7 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
   })
 
   test("an unrelated child at work and a background command running excuse the result the Tendy owes but never a keyed obligation", async () => {
-    const b = bench({ parts: new Map([[CHILD, started(LEAD)]]), entries: [entry(LEAD, null, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading" })] })
+    const b = bench({ parts: new Map([[CHILD, started(LEAD)]]), entries: [entry(LEAD, null, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading", silentFor: null })] })
     b.runs.add(LEAD)
     await b.oblige(LEAD, "lid", "h1", LID)
     await b.turn(LEAD, IDLE)

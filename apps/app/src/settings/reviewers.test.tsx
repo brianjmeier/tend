@@ -67,21 +67,21 @@ const withSedge = (data: Data, change: (sedge: Tendy) => Tendy): Data => ({ ...d
 
 const factsIn = (view: ReturnType<typeof render>): string => view.getByRole("listitem").textContent ?? ""
 
-test("a reviewer that is neither idle nor working says its state in its row, so a stuck one is seen where reviewers are listed", () => {
+test("a reviewer that is neither idle nor plainly working says its state in its row, so a stuck or long-quiet one is seen where reviewers are listed", () => {
   const seen = [
     { kind: "held", until: { kind: "checking" } } as const,
-    { kind: "stalled", silentFor: 20 * 60_000 } as const,
-    { kind: "working", verb: "judging a check" } as const,
+    { kind: "working", verb: "working", silentFor: 20 * 60_000 } as const,
+    { kind: "working", verb: "judging a check", silentFor: null } as const,
     { kind: "idle" } as const,
   ].map((state) => {
     const { view } = drawn(withSedge(oneReviewer(fixture()), (sedge) => ({ ...sedge, state: state as never })))
     const facts = factsIn(view)
     cleanup()
-    return [facts.includes("Waiting for an agent"), facts.includes("Silent 20 min"), facts.includes("orking"), facts.includes("dle")]
+    return [facts.includes("Waiting for an agent"), facts.includes("Working · quiet 20 min"), facts.includes("orking"), facts.includes("dle")]
   })
   expect(seen).toEqual([
     [true, false, false, false],
-    [false, true, false, false],
+    [false, true, true, false],
     [false, false, false, false],
     [false, false, false, false],
   ])
@@ -99,7 +99,7 @@ test("a reviewer moved to the next card while Settings is open shows the program
   const view = render(<Reviewers data={first} now={FIXTURE_NOW} hosting={hostingOf(client.call)} onOpen={() => {}} />)
   await waitFor(() => expect(factsIn(view)).toContain("opus-mid"))
   hosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), credential: null, model: "deepseek-v4", modelShown: "deepseek-v4", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi" }] }
-  const moved = withSedge(first, (sedge) => ({ ...sedge, state: { kind: "working", verb: "judging a check" } }))
+  const moved = withSedge(first, (sedge) => ({ ...sedge, state: { kind: "working", verb: "judging a check", silentFor: null } }))
   await act(async () => void view.rerender(<Reviewers data={moved} now={FIXTURE_NOW} hosting={hostingOf(client.call)} onOpen={() => {}} />))
   await waitFor(() => expect(factsIn(view)).toContain("Pi\u00a0· deepseek-v4"))
 })

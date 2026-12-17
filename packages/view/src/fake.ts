@@ -237,15 +237,15 @@ export const planted = (data: Data, added: readonly Tendy[]): Data => ({ ...data
 const tendies = (): readonly Tendy[] =>
   [
     { ...plant(JUNIPER, GARDENER, null, { kind: "idle" }), board: homeBoard(), readings: [{ source: { name: LEASES, params: {} }, every: 60_000, read: { kind: "read" as const, value: LEASES_VALUE, at: FIXTURE_AT } }] },
-    { ...plant(MOSS, BUILDER, JUNIPER, { kind: "working", verb: "shipping slice 3" }), line: "Slice 3 is up; the rounding cap waits on you.", board: withPlan() },
+    { ...plant(MOSS, BUILDER, JUNIPER, { kind: "working", verb: "shipping slice 3", silentFor: null }), line: "Slice 3 is up; the rounding cap waits on you.", board: withPlan() },
     plant(TIDAL_WREN, FIXER, MOSS, { kind: "waitingOnYou", ask: ASK_CAP, since: "2026-11-11T10:49:00Z" }),
     plant(QUIET_HERON, FIXER, MOSS, { kind: "waits", forStep: "spec" }),
     plant(CALM_MOTH, PLAN, QUIET_HERON, { kind: "waitingOnYou", ask: ASK_GATE, since: "2026-11-11T10:00:00Z" }),
     plant(DUSK_OTTER, FIXER, MOSS, { kind: "idle" }),
-    { ...plant(FERN, BUILDER, JUNIPER, { kind: "stalled", silentFor: 18 * 60_000 }), board: withRemoval() },
+    { ...plant(FERN, BUILDER, JUNIPER, { kind: "working", verb: "working", silentFor: 18 * 60_000 }), board: withRemoval() },
     { ...plant(EMBER, FIXER, FERN, { kind: "stoppedByDaemon", revival: { kind: "untried" } }), machine: "devbox" },
     plant(REED, BUILDER, MOSS, { kind: "idle" }),
-    { ...plant(STILL_SEDGE, SAFETY_REVIEWER, FERN, { kind: "working", verb: "judging a check" }), helping: SAFETY_RULES },
+    { ...plant(STILL_SEDGE, SAFETY_REVIEWER, FERN, { kind: "working", verb: "judging a check", silentFor: null }), helping: SAFETY_RULES },
     { ...plant(PALE_RUSH, SAFETY_REVIEWER, REED, { kind: "idle" }), helping: SAFETY_RULES },
   ].map(tendyOf)
 

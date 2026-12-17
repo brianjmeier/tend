@@ -1164,7 +1164,7 @@ describe("taken back when unused", () => {
     const connected = (g: Planted): void => g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|1\n", ""))
     const working = (g: Planted, tendy: TendyId): void => {
       const entry = g.roster.roster().entries.find((one) => one.id === tendy)!
-      g.roster.put({ ...entry, state: { kind: "working", verb: "testing" } })
+      g.roster.put({ ...entry, state: { kind: "working", verb: "testing", silentFor: null } })
     }
     const failing = (g: Planted): void => g.world.processes.scriptArgs("docker", ["exec"], ends(1, "", "Error response from daemon: container is not running\n"))
     expect([await kept(moving), await kept(connected), await kept(working), await kept(failing)]).toEqual(["ready", "ready", "ready", "ready"])

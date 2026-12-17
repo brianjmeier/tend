@@ -147,6 +147,8 @@ const topics = async (tend: Tend): Promise<Json> => ({
 
 const WAITS_EXAMPLE: WorkState = { kind: "waits", forStep: "Fern" }
 
+const QUIET_EXAMPLE: WorkState = { kind: "working", verb: "working", silentFor: 18 * 60_000 }
+
 const STALL_EXAMPLE: WorkState = { kind: "missed", owes: "review.post", owedTo: "Fern", failure: "it went idle again after its reminder", at: "2026-12-17T09:00:00.000Z" }
 
 export default defineToolkit({
@@ -196,7 +198,7 @@ export default defineToolkit({
       call: async (tend, input) => tend.resultOf(input.of),
     },
     peers: {
-      says: `You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state, status and result. status is its state in words, such as "${workWords(WAITS_EXAMPLE)}" or "${workWords(STALL_EXAMPLE)}". A Tendy at rest has state.kind idle, or missed when it stalled owing work; a missed state also holds owes (what it owes), owedTo (the Tendy told of it, or null), failure (why it stalled) and at (when). result is the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.`,
+      says: `You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state, status and result. status is its state in words, such as "${workWords(WAITS_EXAMPLE)}", "${workWords(QUIET_EXAMPLE)}" or "${workWords(STALL_EXAMPLE)}". A Tendy in a turn has state.kind working, and silentFor is how long its turn has said nothing, in milliseconds, or null: a quiet turn may be waiting on a helper or a background run, so it is still working. A Tendy at rest has state.kind idle, or missed when it stalled owing work; a missed state also holds owes (what it owes), owedTo (the Tendy told of it, or null), failure (why it stalled) and at (when). result is the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.`,
       input: {},
       onlyReads: true,
       call: async (tend) =>

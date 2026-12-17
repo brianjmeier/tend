@@ -12,12 +12,12 @@ const OWED = { kind: "missed", owes: "garden.leaveResult", owedTo: "Juniper", fa
 describe("a face", () => {
   const NEEDS: Face = { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
   const cases: readonly (readonly [string, WorkState, boolean, Face])[] = [
-    ["working", { kind: "working", verb: "reading" }, false, { state: "working", dot: "none", pose: "working", word: "working" }],
+    ["working", { kind: "working", verb: "reading", silentFor: null }, false, { state: "working", dot: "none", pose: "working", word: "working" }],
     ["waiting on the person, with a call on them", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, true, NEEDS],
     ["waiting on the person, its ask gone", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, false, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
     ["choosing a machine, with a call on the person", { kind: "chooses", to: "devbox" }, true, NEEDS],
-    ["stalled under an hour", { kind: "stalled", silentFor: 18 * 60_000 }, false, { state: "idle", dot: "stall", pose: "quiet", word: "silent 18 min" }],
-    ["stalled for hours", { kind: "stalled", silentFor: 150 * 60_000 }, false, { state: "idle", dot: "stall", pose: "quiet", word: "silent 2 h" }],
+    ["working but quiet under an hour", { kind: "working", verb: "working", silentFor: 18 * 60_000 }, false, { state: "working", dot: "none", pose: "working", word: "working · quiet 18 min" }],
+    ["working but quiet for hours", { kind: "working", verb: "working", silentFor: 150 * 60_000 }, false, { state: "working", dot: "none", pose: "working", word: "working · quiet 2 h" }],
     ["owing a result after a reminder", OWED, false, { state: "idle", dot: "stall", pose: "quiet", word: "Stalled · owes garden.leaveResult to Juniper · it went idle again with no result after its reminder" }],
     ["owing a result, with a call on the person", OWED, true, NEEDS],
     ["waiting for a step", { kind: "waits", forStep: "spec" }, false, { state: "idle", dot: "none", pose: "quiet", word: "waits for spec" }],
@@ -39,14 +39,14 @@ describe("a face", () => {
 describe("what a Tendy is doing", () => {
   const of = (id: string) => activityOf(fixture(), TendyId.spelled(id))
 
-  test("a turn in flight is working, a silent, held or cut Tendy is stuck, and every other is resting", () => {
+  test("a turn in flight is working however quiet, a Tendy stalled on its result, held or cut is stuck, and every other is resting", () => {
     expect([of("t-moss"), of("t-ember"), of("t-dusk-otter"), of("t-quiet-heron"), of("t-tidal-wren")]).toEqual(["working", "stuck", "resting", "resting", "resting"])
     const turned = (state: WorkState): Activity => {
       const data = fixture()
       const otter = TendyId.spelled("t-dusk-otter")
       return activityOf({ tendies: data.tendies.map((tendy) => (tendy.id === otter ? { ...tendy, state } : tendy)) }, otter)
     }
-    expect([turned({ kind: "stalled", silentFor: 18 * 60_000 }), turned({ ...OWED, owedTo: null }), turned({ kind: "held", until: { kind: "checking" } }), turned({ kind: "stoppedByDaemon", revival: { kind: "untried" } }), turned({ kind: "waits", forStep: "Fern" })]).toEqual(["stuck", "stuck", "stuck", "stuck", "resting"])
+    expect([turned({ kind: "working", verb: "working", silentFor: 18 * 60_000 }), turned({ ...OWED, owedTo: null }), turned({ kind: "held", until: { kind: "checking" } }), turned({ kind: "stoppedByDaemon", revival: { kind: "untried" } }), turned({ kind: "waits", forStep: "Fern" })]).toEqual(["working", "stuck", "stuck", "stuck", "resting"])
   })
 
   test("a Tendy whose helper is at work is working, whatever it is itself", () => {

@@ -97,9 +97,10 @@ test("a folded garden says what it does itself and what is under it, so a screen
   const gate = base.asks.find((ask) => ask.from === MAPLE)!
   expect([
     foldedRowan({ ...base, asks: [...base.asks, { ...gate, id: AskId.spelled("ask-rowan"), from: ROWAN }] }),
-    foldedRowan(quiet({ kind: "working", verb: "reading" })),
-    foldedRowan(quiet({ kind: "stalled", silentFor: 18 * 60_000 })),
-  ]).toEqual(["waits on you, and inside: Maple", "working inside", "not moving inside"])
+    foldedRowan(quiet({ kind: "working", verb: "reading", silentFor: null })),
+    foldedRowan(quiet({ kind: "working", verb: "working", silentFor: 18 * 60_000 })),
+    foldedRowan(quiet({ kind: "held", until: { kind: "checking" } })),
+  ]).toEqual(["waits on you, and inside: Maple", "working inside", "working inside", "not moving inside"])
 })
 
 test("the garden in view shows its leaf standing up when it waits on you, on the selected ground", () => {

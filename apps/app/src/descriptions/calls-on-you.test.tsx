@@ -176,7 +176,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
 
   test("a snoozed Tendy with no question waiting shows its real state", () => {
     const data = snoozedFixture()
-    const asked: Data = { ...data, asks: data.asks.filter((ask) => ask.from !== QUIET_HERON), tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, state: { kind: "working", verb: "writing" } } : one)) }
+    const asked: Data = { ...data, asks: data.asks.filter((ask) => ask.from !== QUIET_HERON), tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, state: { kind: "working", verb: "writing", silentFor: null } } : one)) }
     const { view } = drawnLive('root = Stack("stack", [Gardens("Gardens")])', asked)
     const row = rowIn(view.container, asked, QUIET_HERON)
     expect([row.getAttribute("aria-label"), row.querySelector("[data-row-wake]"), gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, asked, FIXTURE_NOW).header.facts[0]]).toEqual(["Rowan, wakes Fri 9:00", null, "working"])
@@ -193,9 +193,9 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
       const row = tendyRowOf(as(state), FIXTURE_NOW, QUIET_HERON)!
       return [row.state, row.wake, gardenFactsOf({ kind: "tendy", tendy: QUIET_HERON }, as(state), FIXTURE_NOW).header.facts[0]]
     }
-    expect([shown({ kind: "working", verb: "writing" }), shown({ kind: "stalled", silentFor: 3 * 3_600_000 })]).toEqual([
+    expect([shown({ kind: "working", verb: "writing", silentFor: null }), shown({ kind: "working", verb: "working", silentFor: 3 * 3_600_000 })]).toEqual([
       ["working", null, "working"],
-      ["idle", null, "silent 3 h"],
+      ["working", null, "working · quiet 3 h"],
     ])
   })
 

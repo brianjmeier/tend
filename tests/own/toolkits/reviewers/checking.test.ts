@@ -13,7 +13,7 @@ const posting = (...bodies: readonly string[]) => ({ kind: "post", posting: { su
 
 const IDLE: Reader = { kind: "living", state: { kind: "idle" }, turns: 0 }
 
-const WORKING: Reader = { kind: "living", state: { kind: "working", verb: "reading" }, turns: 1 }
+const WORKING: Reader = { kind: "living", state: { kind: "working", verb: "reading", silentFor: null }, turns: 1 }
 
 describe("what is due on a review's draft once its reader has judged, failed, or gone quiet", () => {
   test.each([

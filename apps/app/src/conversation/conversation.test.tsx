@@ -974,7 +974,7 @@ describe("the conversation region", () => {
   })
 
   test("while the program compacts the leaf reads Compacting…, standing still, and says so to a reader", async () => {
-    talking({ ...hostingScript(HOSTING) }, MOSS, resting(fixture(), MOSS, { kind: "working", verb: "compacting" }), [])
+    talking({ ...hostingScript(HOSTING) }, MOSS, resting(fixture(), MOSS, { kind: "working", verb: "compacting", silentFor: null }), [])
     await box()
     expect([body().getByRole("status", { name: "compacting" }).textContent, body().queryByRole("status", { name: "working" })]).toEqual(["Compacting…", null])
   })
@@ -1337,21 +1337,19 @@ describe("the conversation region", () => {
     expect([first, second, callsOf(client.calls, "tendies.stop")]).toEqual([false, true, 1])
   })
 
-  test("Escape on a stalled Tendy with a message queued is left to the bubble and withdraws nothing; its Stop takes the queue back", async () => {
+  test("Escape on a working Tendy gone quiet stops it as any turn, and takes its queued message back", async () => {
     const { client } = talking(
       { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [{ words: "and also this", files: [] }] }) },
       MOSS,
-      resting(fixture(), MOSS, { kind: "stalled", silentFor: 18 * 60_000 }),
+      resting(fixture(), MOSS, { kind: "working", verb: "working", silentFor: 18 * 60_000 }),
       [],
       [{ id: ID_1, words: "and also this", files: [], pointed: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }],
     )
     const field = await box()
     expect(await body().findByText("Waits for the turn to end")).toBeDefined()
     const left = fireEvent.keyDown(field, { key: "Escape" })
-    const afterEsc = callsOf(client.calls, "tendies.stop")
-    fireEvent.click(body().getByRole("button", { name: "Stop Moss" }))
     await waitFor(() => expect(field.value).toBe("and also this"))
-    expect([left, afterEsc, callsOf(client.calls, "tendies.stop")]).toEqual([true, 0, 1])
+    expect([left, callsOf(client.calls, "tendies.stop")]).toEqual([false, 1])
   })
 
   test("Escape on a resting Tendy with nothing queued stops nothing", async () => {
@@ -1570,7 +1568,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
     expect([
       await refusals(HOSTING, REED, fixture()),
       await refusals(RELOADS, MOSS, fixture()),
-      await refusals(RELOADS, REED, resting(fixture(), REED, { kind: "working", verb: "compacting" })),
+      await refusals(RELOADS, REED, resting(fixture(), REED, { kind: "working", verb: "compacting", silentFor: null })),
     ]).toEqual([
       [{ words: "The program declares no reload command.", tone: "error" }],
       [{ words: "Reload after the current run settles.", tone: "error" }],
@@ -1650,7 +1648,7 @@ describe("going back to an earlier message (from SessionSurface.tsx forkAt and k
   test("the pencil stands on the person's own messages only, never on mail, never before the last start over, and on none while the Tendy works", async () => {
     const { show } = talking({}, REED, fixture(), [{ kind: "person", words: "before", id: null, files: [], pointed: [], how: { kind: "typed" } }, { kind: "startedOver" }, ...TALK])
     await waitFor(() => expect(pencils()).toEqual(["2", "5"]))
-    show(resting(fixture(), REED, { kind: "working", verb: "shelving" }))
+    show(resting(fixture(), REED, { kind: "working", verb: "shelving", silentFor: null }))
     await waitFor(() => expect(pencils()).toEqual([]))
     show(resting(fixture(), REED, { kind: "waitingOnYou", ask: GO_ON.id, since: "2026-11-11T11:00:00.000Z" }))
     expect(pencils()).toEqual([])
@@ -1889,7 +1887,7 @@ describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun a
     await box()
     const nothing = body().queryByRole("button", { name: "Continue interrupted turn" })
     cleanup()
-    talking(hostingScript(STOPPED), REED, resting(quiet(), REED, { kind: "working", verb: "working" }), [])
+    talking(hostingScript(STOPPED), REED, resting(quiet(), REED, { kind: "working", verb: "working", silentFor: null }), [])
     await box()
     const working = body().queryByRole("button", { name: "Continue interrupted turn" })
     cleanup()

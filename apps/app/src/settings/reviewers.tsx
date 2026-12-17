@@ -50,7 +50,7 @@ const reviewedName = (data: Data, reviewer: Tendy): string => {
 }
 
 const stateFacts = (data: Data, reviewer: Tendy): readonly string[] => {
-  if (reviewer.state.kind === "idle" || reviewer.state.kind === "working") return []
+  if (reviewer.state.kind === "idle" || (reviewer.state.kind === "working" && reviewer.state.silentFor === null)) return []
   const word = faceIn(data, reviewer).word
   return [`${word.slice(0, 1).toUpperCase()}${word.slice(1)}`]
 }

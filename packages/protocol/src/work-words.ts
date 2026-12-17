@@ -19,9 +19,7 @@ const missedWords = (state: Extract<WorkState, { readonly kind: "missed" }>): st
 export const workWords = (state: WorkState): string => {
   switch (state.kind) {
     case "working":
-      return "working"
-    case "stalled":
-      return `silent ${span(state.silentFor)}`
+      return state.silentFor === null ? "working" : `working · quiet ${span(state.silentFor)}`
     case "missed":
       return missedWords(state)
     case "waits":

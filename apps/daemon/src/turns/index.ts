@@ -1395,10 +1395,9 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     compactWhenSettled: (keep) => job(() => compactWhenSettled(keep)),
     offers: () => ({ can: { steer: can.steer, compact: can.compact }, commands }),
     state: () => {
-      if (compacting) return { kind: "working", verb: COMPACTING }
+      if (compacting) return { kind: "working", verb: COMPACTING, silentFor: null }
       if (turn === null && !closing) return { kind: "idle" }
-      if (stalled) return { kind: "stalled", silentFor: clock.now() - heard }
-      return { kind: "working", verb: "working" }
+      return { kind: "working", verb: "working", silentFor: stalled ? clock.now() - heard : null }
     },
     pace: () => {
       if (turn !== null || opening) return RUNS

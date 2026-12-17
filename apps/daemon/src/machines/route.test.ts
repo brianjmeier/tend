@@ -62,7 +62,7 @@ const REFUSED_SETTING = "hours.never"
 const REFUSED_WRITE: Read<unknown> = { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "nothing declares the setting hours.never" } } }
 
 const HERE_ANSWERS: Readonly<Record<string, unknown>> = {
-  "tendies.state": { kind: "working", verb: "here" },
+  "tendies.state": { kind: "working", verb: "here", silentFor: null },
   "tendies.list": [],
   "machines.press": done("pressed", "here"),
   "tools.call": done("called", "here"),
@@ -155,7 +155,7 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
 
   test("a Tendy here: the handler here answers in the caller's hand, and nothing is sent", async () => {
     const b = await bench({ reachable: true })
-    expect(await b.run("tendies.state", { tendy: NEAR })).toEqual({ kind: "read", answer: { kind: "working", verb: "here" } })
+    expect(await b.run("tendies.state", { tendy: NEAR })).toEqual({ kind: "read", answer: { kind: "working", verb: "here", silentFor: null } })
     b.life.abort()
     expect([b.here, b.away]).toEqual([[{ name: "tendies.state", as: APP }], []])
   })

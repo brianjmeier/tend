@@ -281,7 +281,7 @@ describe("board.draw", () => {
       kind: "stack",
       items: [
         { kind: "card", items: [{ kind: "heading", text: "Ready", level: 2 }, { kind: "prose", markdown: "It **ships**." }] },
-        { kind: "row", items: [{ kind: "chip", state: { kind: "working", verb: "reading" } }, { kind: "word", words: "late", tone: "amber" }] },
+        { kind: "row", items: [{ kind: "chip", state: { kind: "working", verb: "reading", silentFor: null } }, { kind: "word", words: "late", tone: "amber" }] },
         { kind: "list", items: [{ kind: "note", by: "fern", at: "2026-11-24T09:30:00.000Z", text: "seen" }, { kind: "progress", value: 2, max: 5 }, { kind: "timeLeft", startedAt: "2026-11-24T09:30:00.000Z", ms: 60_000 }] },
         { kind: "opens", label: "Settings", subject: { kind: "settings" } },
         { kind: "grid", columns: [{ label: "PR", beside: [] }], rows: [] },

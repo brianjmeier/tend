@@ -1,10 +1,12 @@
 [
   {
     "kind": "working",
-    "verb": "reading"
+    "verb": "reading",
+    "silentFor": null
   },
   {
-    "kind": "stalled",
+    "kind": "working",
+    "verb": "working",
     "silentFor": 1080000
   },
   {

@@ -156,7 +156,8 @@
         "parent": "t-juniper",
         "state": {
           "kind": "working",
-          "verb": "shipping slice 3"
+          "verb": "shipping slice 3",
+          "silentFor": null
         },
         "machine": "local",
         "line": "Slice 3 is up; the rounding cap waits on you.",
@@ -512,7 +513,8 @@
         "role": "builder",
         "parent": "t-juniper",
         "state": {
-          "kind": "stalled",
+          "kind": "working",
+          "verb": "working",
           "silentFor": 1080000
         },
         "machine": "local",
@@ -836,7 +838,8 @@
         "parent": "t-fern",
         "state": {
           "kind": "working",
-          "verb": "judging a check"
+          "verb": "judging a check",
+          "silentFor": null
         },
         "machine": "local",
         "line": "",

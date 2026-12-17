@@ -12,7 +12,7 @@ import { openWriter, type Writer } from "../state/index"
 import { ticksOf } from "./far"
 import { partKey } from "../runtime/stores"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
-import { FAR_LISTED, LISTED_WAIT_MS, farLine, farListing, listingFor, listings, READ_AGAIN_MS, READS_STALLS, type FarArchived, type FarListing, type FarTendy, type Listings } from "./listings"
+import { FAR_LISTED, LISTED_WAIT_MS, farLine, farListing, listingFor, listings, READ_AGAIN_MS, READS, READS_STALLS, type FarArchived, type FarListing, type FarTendy, type Listings } from "./listings"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -348,13 +348,21 @@ describe("Home keeps the last listing of each linked machine", () => {
     expect([states(earlier), states(listingFor(READS_STALLS, listing)), decodeWith(farListing, JSON.parse(JSON.stringify(earlier))).kind]).toEqual([["idle", "idle", "idle"], ["missed", "idle", "missed"], "decoded"])
   })
 
-  test("Home asks each linked machine for its listing saying it reads stalls", async () => {
+  test("a machine serves a quiet turn as stalled to a daemon that does not say it reads one as working, so an earlier daemon still reads the whole listing, and as working to one that does", () => {
+    const quiet = { kind: "working", verb: "working", silentFor: 18 * 60_000 } as const
+    const listing = { ...liveOnly([{ ...tendy("t-a"), state: quiet }, { ...tendy("t-b"), state: { kind: "working", verb: "reading", silentFor: null } }]), relayed: { line: { ...tendy("t-root"), parent: null, state: quiet }, settings: [] } }
+    const states = (served: FarListing): readonly unknown[] => [...served.live, ...(served.relayed === null ? [] : [served.relayed.line])].map((one) => one.state)
+    const then = [{ kind: "stalled", silentFor: 18 * 60_000 }, { kind: "working", verb: "reading" }, { kind: "stalled", silentFor: 18 * 60_000 }]
+    expect([states(listingFor({}, listing)), states(listingFor(READS_STALLS, listing)), states(listingFor(READS, listing))]).toEqual([then, then, [quiet, { kind: "working", verb: "reading", silentFor: null }, quiet]])
+  })
+
+  test("Home asks each linked machine for its listing saying it reads stalls and reads a quiet turn as working", async () => {
     const b = await bench()
     b.far.listed = liveOnly([tendy("t-a")])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
-    expect([b.far.inputs.length > 0, b.far.inputs.every((one) => JSON.stringify(one) === JSON.stringify(READS_STALLS))]).toEqual([true, true])
+    expect([b.far.inputs.length > 0, b.far.inputs.every((one) => JSON.stringify(one) === JSON.stringify(READS))]).toEqual([true, true])
   })
 
   test("a line the machine says runs elsewhere is not kept: a machine lists only what it runs", async () => {
