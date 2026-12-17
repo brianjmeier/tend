@@ -267,7 +267,9 @@ const drawnOf = (route: Route): Drawn => ({ account: route.credential === null |
 
 const waitingWords = (waiting: Waiting): string => `${waiting.program} is spent, so this conversation moved down its fallbacks.${waiting.back === null ? "" : ` ${waiting.program} is free again at ${waiting.back}.`}`
 
-const stuckWords = (stuck: Stuck): string => `Every fallback is spent; nothing can run${stuck.back === null ? "" : ` until ${stuck.back}`}. Open the fallbacks to wait or pick another model.`
+const spentWhat = (stuck: Stuck): string => (stuck.fallbacks ? "Every fallback is spent" : "This route is spent")
+
+const stuckWords = (stuck: Stuck): string => `${spentWhat(stuck)}; nothing can run${stuck.back === null ? "" : ` until ${stuck.back}`}. Open the fallbacks to wait or pick another model.`
 
 const pressedOf = (shown: RouteShown, fallen: Fallen): Pressed => {
   if (shown.kind === "chosen" || shown.kind === "stale") {
@@ -373,8 +375,8 @@ function StuckLine({ stuck, routing }: { readonly stuck: Stuck; readonly routing
   return (
     <p role="alert" data-route-stuck-line="" className="m-0 flex flex-wrap items-baseline gap-x-2 px-[6px] pt-[5px] text-meta text-red touch:px-3">
       <span>
-        Every fallback is spent. Nothing runs until {stuck.back === null ? "one is free again" : <span className="font-mono text-fact">{stuck.back}</span>}
-        {stuck.back === null || stuck.program === null ? "" : `, when ${stuck.program} is free`}.
+        {spentWhat(stuck)}. Nothing runs until {stuck.back === null ? (stuck.fallbacks ? "one is free again" : "it is free again") : <span className="font-mono text-fact">{stuck.back}</span>}
+        {stuck.back === null || stuck.program === null || !stuck.fallbacks ? "" : `, when ${stuck.program} is free`}.
       </span>
       {routing === null ? null : (
         <button type="button" className={cx("cursor-pointer rounded-chip border-0 bg-transparent p-0 text-meta text-red underline decoration-red/40 underline-offset-2 hover:decoration-red touch:min-h-11", FOCUS_RING)} onClick={routing.pick}>
