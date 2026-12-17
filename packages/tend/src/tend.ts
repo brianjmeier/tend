@@ -166,6 +166,8 @@ export type ReadingHere = ReadingAt | { readonly kind: "refused"; readonly why: 
 export type OwnFolder = { readonly kind: "folder"; readonly path: string } | { readonly kind: "refused"; readonly why: string }
 export type StartAsked = Omit<TendyStart, "role"> & { readonly role: string }
 
+export type Assignment = { readonly key: string; readonly generation: string }
+
 export type Tend = {
   readonly caller: Caller
   readonly madeBy: MadeBy
@@ -204,7 +206,8 @@ export type Tend = {
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(to: TendyId, body: string): Promise<Answer>
-  assign(to: TendyId, words: string): Promise<Answer>
+  assign(to: TendyId, words: string, about?: Assignment): Promise<Answer>
+  settled(to: TendyId, key: string): Promise<Answer>
   draw(region: string, view: View, words: DrawnWords): Promise<Answer>
   fyi(to: TendyId, body: string): Promise<Answer>
   unfyi(to: TendyId, fyi: string): Promise<Answer>
@@ -281,7 +284,8 @@ export type Host = {
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(tend: Tend, toolkit: ToolkitId | null, to: TendyId, body: string): Promise<Answer>
-  assign(tend: Tend, to: TendyId, words: string): Promise<Answer>
+  assign(tend: Tend, toolkit: ToolkitId, to: TendyId, words: string, about: Assignment | null): Promise<Answer>
+  settled(tend: Tend, toolkit: ToolkitId, to: TendyId, key: string): Promise<Answer>
   fyi(tend: Tend, toolkit: ToolkitId | null, to: TendyId, body: string): Promise<Answer>
   unfyi(tend: Tend, to: TendyId, fyi: string): Promise<Answer>
   draw(tend: Tend, toolkit: ToolkitId | null, region: RegionId, view: View): Promise<Answer>
@@ -593,7 +597,8 @@ export const openTend = (opening: Opening): Opened => {
     withdraw: (ask, why) => (madeBy.kind === "offered" ? Promise.resolve(refused("denied", OFFERED_SETTLES_NO_QUESTION)) : act(() => host.withdraw(tend, ask, why))),
     close: (ask, why, answeredElsewhere) => (madeBy.kind === "offered" ? Promise.resolve(refused("denied", OFFERED_SETTLES_NO_QUESTION)) : act(() => host.close(tend, ask, why, answeredElsewhere))),
     mail: (to, body) => act(() => host.mail(tend, toolkit, to, body)),
-    assign: (to, words) => (toolkit === null ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT)) : act(() => host.assign(tend, to, words))),
+    assign: (to, words, about) => (toolkit === null ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT)) : act(() => host.assign(tend, toolkit, to, words, about ?? null))),
+    settled: (to, key) => (toolkit === null ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT)) : act(() => host.settled(tend, toolkit, to, key))),
     draw: (region, view, words) => {
       if (words === "own") return spelled(RegionId, region, (id) => host.draw(tend, toolkit, id, view))
       if (words === "caller") return inItsOwnName(() => spelled(RegionId, region, (id) => host.draw(tend, null, id, view)))

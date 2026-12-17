@@ -230,6 +230,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     items: () => [],
     mail: async (_from, to) => done("mailed", to),
     assign: async (_from, to) => done("mailed", to),
+    settled: async (_from, to) => done("settled", to),
     fyi: async (_from, to) => done("fyi", to),
     unfyi: async (_by, _to, id) => done("unfyied", id),
     told: async () => ({ kind: "told", told: { brief: null, said: [], pressed: [] } }),

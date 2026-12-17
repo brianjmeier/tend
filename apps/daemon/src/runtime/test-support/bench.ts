@@ -431,6 +431,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     },
     mail: (from, to, body, code) => send(from, to, body, null, toldBy(code, "mail")),
     assign: (from, to, body) => send(from, to, body, null, ABOUT_NOTHING),
+    settled: async (_from, to, obligation) => done("settled", { to, key: obligation.key }),
     fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
     told: (tendy) => roster.told(tendy),

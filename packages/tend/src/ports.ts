@@ -38,7 +38,9 @@ export type Owing = "nothing" | "open" | "reminded" | "missed"
 
 export type Cause = { readonly kind: "start" | "assign" | "followUp"; readonly by: Hand }
 
-export type Stall = { readonly owes: readonly CallName[]; readonly cause: Cause | null; readonly failure: string; readonly at: At }
+export type Obligated = { readonly toolkit: ToolkitId; readonly key: string }
+
+export type Stall = { readonly owes: readonly CallName[]; readonly cause: Cause | null; readonly failure: string; readonly at: At; readonly of: Obligated | null }
 
 export type Roster = { readonly entries: readonly RosterEntry[] }
 

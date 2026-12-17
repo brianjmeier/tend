@@ -6,7 +6,7 @@ import { done, queued, refused } from "../../../../packages/tend/src/answers"
 import { callName, ToolkitId, ToolName, type CallName } from "../../../../packages/tend/src/ids"
 import type { Cause, RosterEntry } from "../../../../packages/tend/src/ports"
 import { finishedOf, firstRound, type Finishing } from "../tendies/finishing"
-import { finishedWords, finishing, IDLE_AGAIN, idleReminder, idleTwiceWords, unremindedFailure, unremindedWords } from "./index"
+import { finishedWords, finishing, IDLE_AGAIN, idleReminder, idleTwiceWords, stillOwedWords, unremindedFailure, unremindedWords } from "./index"
 
 const TOP = TendyId.spelled("t-top")
 const LEAD = TendyId.spelled("t-lead")
@@ -24,6 +24,8 @@ const HAND_IN = callName(ToolkitId.spelled("build"), ToolName.spelled("handIn"))
 const STOP = callName(ToolkitId.spelled("build"), ToolName.spelled("stop"))
 
 const ASSIGNER: Hand = { kind: "tendy", tendy: TOP }
+
+const CHORES = ToolkitId.spelled("chores")
 
 const AT = Date.parse("2026-12-07T12:00:00.000Z")
 
@@ -120,7 +122,18 @@ const bench = (shape: Shape) => {
     reported,
     owed,
     assigned: async (tendy: Tendy): Promise<void> => {
-      owned.assigned(tendy, ASSIGNER)
+      owned.assigned(tendy, ASSIGNER, null)
+      await settle()
+    },
+    oblige: async (tendy: Tendy, key: string, generation: string, words: string): Promise<"held" | "assigned"> => {
+      const about = { toolkit: CHORES, key, generation, words }
+      const held = owned.again(tendy, about)
+      if (!held) owned.assigned(tendy, ASSIGNER, about)
+      await settle()
+      return held ? "held" : "assigned"
+    },
+    clear: async (tendy: Tendy, key: string): Promise<void> => {
+      owned.settled(tendy, { toolkit: CHORES, key })
       await settle()
     },
     turn: async (tendy: Tendy, ...events: readonly TurnEvent[]): Promise<void> => {
@@ -483,7 +496,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
       1,
       [`finishing/${CHILD}/1/reminder`, `finishing/${CHILD}/1/idle`],
       [{ to: LEAD, words: unremindedWords("moss", "the conversation is closed"), key: `finishing/${CHILD}/1/idle` }],
-      { owing: "missed", generation: 1, stall: { owes: [HAND_IN], cause: startCause(LEAD), failure: unremindedFailure("the conversation is closed"), at: "2026-12-07T12:01:00.000Z" } },
+      { owing: "missed", generation: 1, stall: { owes: [HAND_IN], cause: startCause(LEAD), failure: unremindedFailure("the conversation is closed"), at: "2026-12-07T12:01:00.000Z", of: null } },
     ])
   })
 
@@ -497,7 +510,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.stop()
     expect([reminded, finishedOf(b.parts.get(CHILD) ?? "none")]).toEqual([
       { owing: "reminded", generation: 1, stall: null },
-      { owing: "missed", generation: 1, stall: { owes: [HAND_IN], cause: startCause(LEAD), failure: IDLE_AGAIN, at: "2026-12-07T12:05:00.000Z" } },
+      { owing: "missed", generation: 1, stall: { owes: [HAND_IN], cause: startCause(LEAD), failure: IDLE_AGAIN, at: "2026-12-07T12:05:00.000Z", of: null } },
     ])
   })
 
@@ -638,7 +651,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.turn(CHILD, IDLE)
     await b.leave(CHILD, DONE)
     await b.stop()
-    expect([b.sent, b.parts.get(CHILD)]).toEqual([[], { starter: LEAD, starterRound: 1, round: { n: 1, state: "closed", cause: startCause(LEAD), miss: null }, told: { kind: "result", id: DONE.id }, sending: [] }])
+    expect([b.sent, b.parts.get(CHILD)]).toEqual([[], { starter: LEAD, starterRound: 1, round: { n: 1, state: "closed", cause: startCause(LEAD), miss: null }, told: { kind: "result", id: DONE.id }, sending: [], obligations: [] }])
   })
 
   test("at start, an idle Tendy with a result not yet told is mailed; a judgement a crash kept nothing of is made again at the next start and mailed once", async () => {
@@ -717,7 +730,7 @@ describe("what holds a reminder back and what does not, one owed result at a tim
       [],
       [REMINDER],
       [REMINDER, TOLD_IDLE],
-      { owing: "missed", generation: 1, stall: { owes: [HAND_IN, STOP], cause: startCause(LEAD), failure: IDLE_AGAIN, at: "2026-12-07T12:01:00.000Z" } },
+      { owing: "missed", generation: 1, stall: { owes: [HAND_IN, STOP], cause: startCause(LEAD), failure: IDLE_AGAIN, at: "2026-12-07T12:01:00.000Z", of: null } },
     ])
   })
 
@@ -811,5 +824,129 @@ describe("a Tendy whose work owes a result left with its toolkit's calls", () =>
     expect([roundOf(b.parts.get(LONE)), b.parts.get(LONE)?.told, b.tried]).toEqual([
       { n: 1, state: "closed" }, { kind: "result", id: DONE.id }, [`finishing/${LONE}/1/reminder`],
     ])
+  })
+})
+
+describe("work a toolkit assigns under its own key is owed on its own, beside the result and beside other keys", () => {
+  const LID = "Tighten the lid."
+  const LABEL = "Write the label."
+  const keyed = (tendy: Tendy, key: string, n: number): string => `finishing/${tendy}/chores/${key}/${n}/reminder`
+  const lone = () => bench({ parts: new Map(), entries: [entry(LONE, null, null, { kind: "idle" })] })
+  const obligationsOf = (part: Finishing | undefined) => part?.obligations.map((one) => ({ key: one.key, generation: one.generation, n: one.round.n, state: one.round.state, idle: one.idle })) ?? []
+
+  test("the same key and generation assigned again is held, sends nothing and keeps the round; a new generation opens the next round", async () => {
+    const b = lone()
+    const answers = [await b.oblige(LONE, "lid", "h1 ci", LID), await b.oblige(LONE, "lid", "h1 ci", LID), await b.oblige(LONE, "lid", "h2 ci", LID)]
+    await b.stop()
+    expect([answers, obligationsOf(b.parts.get(LONE)), finishedOf(b.parts.get(LONE) ?? "none")]).toEqual([["assigned", "held", "assigned"], [{ key: "lid", generation: "h2 ci", n: 2, state: "open", idle: false }], { owing: "nothing", generation: 0, stall: null }])
+  })
+
+  test("a turn end alone reminds nothing; the toolkit seeing the same work still owed after it reminds once, and seeing it again after the next end stalls it, naming the key", async () => {
+    const b = lone()
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.turn(LONE, IDLE)
+    const quiet = [...b.sent]
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.oblige(LONE, "lid", "h1", LID)
+    const once = b.sent.map((one) => one.key)
+    b.advance(60_000)
+    await b.turn(LONE, IDLE)
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.stop()
+    expect([quiet, once, b.sent, finishedOf(b.parts.get(LONE) ?? "none").stall]).toEqual([
+      [],
+      [keyed(LONE, "lid", 1)],
+      [{ to: LONE, words: stillOwedWords(LID), key: keyed(LONE, "lid", 1) }],
+      { owes: [], cause: { kind: "assign", by: ASSIGNER }, failure: IDLE_AGAIN, at: "2026-12-07T12:01:00.000Z", of: { toolkit: CHORES, key: "lid" } },
+    ])
+  })
+
+  test("work settled after the turn ended and before the toolkit looked again is never reminded", async () => {
+    const b = lone()
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.turn(LONE, IDLE)
+    await b.clear(LONE, "lid")
+    await b.stop()
+    expect([b.sent, obligationsOf(b.parts.get(LONE))]).toEqual([[], []])
+  })
+
+  test("two keys on one Tendy: settling one leaves the other owed, reminded and stalled on its own, and the result it owes is untouched", async () => {
+    const b = owing()
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.oblige(LONE, "label", "h1", LABEL)
+    await b.turn(LONE, IDLE)
+    await b.clear(LONE, "lid")
+    await b.oblige(LONE, "label", "h1", LABEL)
+    await b.turn(LONE, IDLE)
+    await b.oblige(LONE, "label", "h1", LABEL)
+    await b.stop()
+    expect([b.sent.map((one) => one.key), obligationsOf(b.parts.get(LONE)), finishedOf(b.parts.get(LONE) ?? "none")]).toEqual([
+      [`finishing/${LONE}/1/reminder`, keyed(LONE, "label", 1)],
+      [{ key: "label", generation: "h1", n: 1, state: "missed", idle: false }],
+      { owing: "missed", generation: 1, stall: { owes: [HAND_IN, STOP], cause: startCause(LEAD), failure: IDLE_AGAIN, at: "2026-12-07T12:00:00.000Z", of: null } },
+    ])
+  })
+
+  test("an unrelated child at work and a background command running excuse the result the Tendy owes but never a keyed obligation", async () => {
+    const b = bench({ parts: new Map([[CHILD, started(LEAD)]]), entries: [entry(LEAD, null, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading" })] })
+    b.runs.add(LEAD)
+    await b.oblige(LEAD, "lid", "h1", LID)
+    await b.turn(LEAD, IDLE)
+    await b.oblige(LEAD, "lid", "h1", LID)
+    await b.stop()
+    expect(b.sent).toEqual([{ to: LEAD, words: stillOwedWords(LID), key: keyed(LEAD, "lid", 1) }])
+  })
+
+  test("the toolkit looking while the Tendy's next turn still runs holds the reminder until that turn ends", async () => {
+    const b = lone()
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.turn(LONE, IDLE, startedBy(BY_TEND))
+    await b.oblige(LONE, "lid", "h1", LID)
+    const during = [...b.sent]
+    await b.turn(LONE, IDLE)
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.stop()
+    expect([during, b.sent.map((one) => one.key)]).toEqual([[], [keyed(LONE, "lid", 1)]])
+  })
+
+  test("a turn ended with more queued, or a turn the person began, does not count as the Tendy resting on it", async () => {
+    const b = lone()
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.turn(LONE, ended(BY_TEND, "queued"), ended({ kind: "person" }, "nothing"))
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.stop()
+    expect([b.sent, obligationsOf(b.parts.get(LONE))]).toEqual([[], [{ key: "lid", generation: "h1", n: 1, state: "open", idle: false }]])
+  })
+
+  test("a turn the person stops closes the obligation; the same work seen again stays quiet, and new work opens the next round", async () => {
+    const b = lone()
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.turn(LONE, ended(BY_TEND, "nothing", "stopped"))
+    const again = await b.oblige(LONE, "lid", "h1", LID)
+    const closedRound = obligationsOf(b.parts.get(LONE))
+    const next = await b.oblige(LONE, "lid", "h2", LID)
+    await b.stop()
+    expect([again, closedRound, next, obligationsOf(b.parts.get(LONE)), b.sent]).toEqual(["held", [{ key: "lid", generation: "h1", n: 1, state: "closed", idle: false }], "assigned", [{ key: "lid", generation: "h2", n: 2, state: "open", idle: false }], []])
+  })
+
+  test("a refused reminder stalls the obligation at once with the refusal as its failure", async () => {
+    const b = lone()
+    b.answers.set(LONE, async () => refused("denied", "the conversation is closed"))
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.turn(LONE, IDLE)
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.stop()
+    expect(finishedOf(b.parts.get(LONE) ?? "none").stall).toEqual({ owes: [], cause: { kind: "assign", by: ASSIGNER }, failure: unremindedFailure("the conversation is closed"), at: "2026-12-07T12:00:00.000Z", of: { toolkit: CHORES, key: "lid" } })
+  })
+
+  test("a restart keeps what is owed and that the Tendy rested on it, so the toolkit's next look reminds once", async () => {
+    const b = lone()
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.turn(LONE, IDLE)
+    await b.restart()
+    await b.oblige(LONE, "lid", "h1", LID)
+    await b.stop()
+    expect(b.sent.map((one) => one.key)).toEqual([keyed(LONE, "lid", 1)])
   })
 })
