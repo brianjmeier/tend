@@ -18,6 +18,10 @@ describe("a program's facts and the limit a Tendy is served with", () => {
     expect([tokensOf(950), tokensOf(29_097), tokensOf(150_400), tokensOf(1_000_000), tokensOf(1_540_000)]).toEqual(["950", "29.1k", "150k", "1M", "1.5M"])
   })
 
+  test("a count that rounds to a thousand k reads in M", () => {
+    expect([tokensOf(999_499), tokensOf(999_500), tokensOf(1_000_000)]).toEqual(["999k", "1M", "1M"])
+  })
+
   test("the kind of a limit is the provider's own when it said one, else its window's, else the window's name as a limit", () => {
     expect(limitKindWords("five_hour", "You've hit your individual spend limit")).toBe("individual spend limit")
     expect(limitKindWords("five_hour", null)).toBe("five-hour window")
