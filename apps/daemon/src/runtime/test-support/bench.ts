@@ -468,11 +468,12 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     onMachine: (_machine, within, call, input, signal) => calls.run(within, call, input, signal),
     proxied: async () => refused("unreachable", "no MCP server is proxied on this bench"),
     give: async () => refused("unreachable", "no file is given in this test"),
-    raiseOn: (toolkit, owner, trouble) => asks.raiseFor(toolkit, owner, trouble),
+    raiseOn: (toolkit, owner, trouble, named) => asks.raiseFor(toolkit, owner, trouble, named),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     offered: (toolkit, by) => offers.offered(toolkit, by),
     troubles: () => [...troubles],
     openAsks: () => asks.open(),
+    troubleOpen: (toolkit) => asks.troubleOpen(toolkit),
   })
   const looking = listeners({
     shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry.toolkits())),

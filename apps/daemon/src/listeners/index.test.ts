@@ -266,6 +266,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     offered: () => [],
     troubles: () => [],
     openAsks: () => [],
+    troubleOpen: () => [],
   })
   const schedule = listeners({
     world: fake.world,

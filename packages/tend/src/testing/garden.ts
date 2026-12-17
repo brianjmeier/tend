@@ -590,6 +590,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   type PicksRun = { readonly tendy: TendyId; readonly toolkit: ToolkitId; readonly calls: ReadonlyMap<string, OfferedCall | null> }
   const picksRun = new Map<AskId, PicksRun>()
   const answering = new Set<AskId>()
+  const openTrouble = (toolkit: ToolkitId, tendy: TendyId, key: string): Ask | undefined => kept.asks.find((one) => one.from === tendy && one.key === key && openAsks.has(one.id) && picksRun.get(one.id)?.toolkit === toolkit)
   const raisedRunning = (tendy: TendyId, toolkit: ToolkitId, trouble: Trouble, askedBy: RaisedAs): AskId => {
     const id = raisedId(tendy, raisingOf(trouble), askedBy)
     picksRun.set(id, { tendy, toolkit, calls: new Map(trouble.questions.flatMap((one) => one.options.map((option) => [option.label, option.call] as const))) })
@@ -1287,7 +1288,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.asks[kept.asks.indexOf(was)] = revised(was, revision, at())
       return queued("the person to answer the changed question", { kind: "asks", asks: [was.id] })
     },
-    trouble: async (_tend, toolkit, by, trouble) => queued("the person to answer", { kind: "asks", asks: [raisedRunning(by, toolkit, trouble, "tendy")] }),
+    trouble: async (_tend, toolkit, by, trouble, named) => queued("the person to answer", { kind: "asks", asks: [(named === "garden" ? openTrouble(toolkit, by, trouble.key)?.id : undefined) ?? raisedRunning(by, toolkit, trouble, "tendy")] }),
     offer: async (_tend, toolkit, by, choices) => offerNow(by, toolkit, choices),
     offered: (_tend, toolkit, by) => offeredOf(by, toolkit).map(([, held]) => held.choice),
     withdraw: async (tend, ask) => withdrawNow(tend, ask),
@@ -1531,6 +1532,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     calls: readCalls,
     troubles: () => [...troubles],
     openAsks: () => kept.asks.filter((one) => openAsks.has(one.id)),
+    troubleOpen: (_tend, toolkit) => kept.asks.filter((one) => openAsks.has(one.id) && picksRun.get(one.id)?.toolkit === toolkit),
   }
 
   const heldPages = (tendy: TendyId): HeldPage[] => {

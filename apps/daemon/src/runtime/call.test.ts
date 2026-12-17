@@ -497,6 +497,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     offered: () => [],
     troubles: () => [],
     openAsks: () => [],
+    troubleOpen: () => [],
   })
   return {
     ...shared,

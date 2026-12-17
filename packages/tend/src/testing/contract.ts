@@ -1,4 +1,5 @@
 import { actsFor } from "../ports"
+import { ASKS_OPEN_READ_BY_A_TOOLKIT } from "../open-asks"
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer } from "../answers"
 import { keptText } from "../describe"
@@ -2727,6 +2728,8 @@ export const handing = (make: MakeBench): void => {
         trouble: { says: "Shows trouble to the caller.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(STUCK) },
         offer: { says: "Offers the person to clear the shelf.", input: {}, onlyReads: false, call: async (tend) => tend.offer([SHELF_CHOICE]) },
         troubleRuns: { says: "Shows trouble whose options run the toolkit's own tools.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(CLUTTERED) },
+        gardenTrouble: { says: "Shows trouble whose options run the toolkit's own tools in the name of the caller's garden.", input: {}, onlyReads: false, call: async (tend) => tend.gardenTrouble(CLUTTERED) },
+        asksOpen: { says: "Reads the open questions its trouble raised.", input: {}, onlyReads: true, call: async (tend) => done("open", tend.asksOpen() as never) },
         troubleOthers: { says: "Shows trouble whose option runs a tool of another toolkit.", input: {}, onlyReads: false, call: async (tend) => tend.trouble({ ...CLUTTERED, questions: [{ ...CLUTTERED.questions[0]!, options: [{ ...CLUTTERED.questions[0]!.options[0]!, call: { tool: "crew.start", input: {} } }] }] }) },
         jam: { says: "Jams the shelf door.", input: {}, onlyReads: false, call: async () => refused("invalid", JAMMED_SHELF) },
         troubleShuts: { says: "Shows trouble whose option shuts the shelf and closes the question it was asked by.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(SHUTTING) },
@@ -2776,7 +2779,29 @@ export const handing = (make: MakeBench): void => {
       },
     })
 
-    const roles = [plain("lead", ["chore.trouble", "chore.troubleRuns", "chore.troubleOthers", "chore.troubleShuts", "chore.troubleTwice", "chore.troubleSeveral", "chore.troubleMissing", "chore.troubleTwin", "chore.troubleWaits", "chore.troubleOld", "chore.troubleOldBeside", "chore.offer", "chore.offerOthers", "chore.offerMissing", "chore.offerShut", "chore.offerTwin", "chore.held", "chore.withdraw"])]
+    const crate = defineToolkit({
+      id: "crate",
+      name: "Crate",
+      needs: "Needs nothing beside it.",
+      settings: [],
+      secrets: [],
+      listens: [],
+      words: {}, publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+      tools: {
+        asksOpen: { says: "Reads the open questions its trouble raised.", input: {}, onlyReads: true, call: async (tend) => done("open", tend.asksOpen() as never) },
+        troubleRuns: { says: "Shows trouble under the chore's key whose option runs the crate's own tool.", input: {}, onlyReads: false, call: async (tend) => tend.trouble({ ...CLUTTERED, questions: [{ ...CLUTTERED.questions[0]!, options: [{ ...CLUTTERED.questions[0]!.options[0]!, call: { tool: "crate.clear", input: {} } }] }] }) },
+        gardenTrouble: { says: "Shows trouble under the chore's key in the name of the caller's garden whose option runs the crate's own tool.", input: {}, onlyReads: false, call: async (tend) => tend.gardenTrouble({ ...CLUTTERED, questions: [{ ...CLUTTERED.questions[0]!, options: [{ ...CLUTTERED.questions[0]!.options[0]!, call: { tool: "crate.clear", input: {} } }] }] }) },
+        clear: { says: "Clears the crate.", input: {}, onlyReads: false, call: async () => done("cleared", true) },
+      },
+    })
+
+    const roles = [plain("lead", ["crate.asksOpen", "crate.troubleRuns", "crate.gardenTrouble", "chore.gardenTrouble", "chore.asksOpen", "chore.trouble", "chore.troubleRuns", "chore.troubleOthers", "chore.troubleShuts", "chore.troubleTwice", "chore.troubleSeveral", "chore.troubleMissing", "chore.troubleTwin", "chore.troubleWaits", "chore.troubleOld", "chore.troubleOldBeside", "chore.offer", "chore.offerOthers", "chore.offerMissing", "chore.offerShut", "chore.offerTwin", "chore.held", "chore.withdraw"])]
     const answeredOf = async (tend: Tend): Promise<readonly string[] | string> => {
       const told = await tend.told(tendyOf(tend))
       return told.kind === "told" ? told.told.said.filter((line) => line.how.kind === "answered").map((line) => line.line) : told.refusal.why
@@ -2806,6 +2831,72 @@ export const handing = (make: MakeBench): void => {
       const asked = b.asks().filter((ask) => ask.context === CLUTTERED.context)
       const picked = await b.answer(asked[0]!.id, "Clear it")
       expect([shown.kind === "refused", asked.map((ask) => [ask.from, ask.askedBy]), picked.kind === "refused", cleared, await answeredOf(lead)]).toEqual([false, [[tendyOf(lead), "tendy"]], false, ["person offered"], ["Clear it"]])
+    })
+
+    test("trouble shown again in the garden's name under the same key while its question is open answers that question and raises no second; once it is answered, it raises a new one", async () => {
+      cleared.length = 0
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      const child = await b.tendOf(field(await lead.start({ role: "lead", parent: actsFor(lead.caller), name: null, brief: "Mind the shelf.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }), "started") as TendyId)
+      const first = await child.call("chore.gardenTrouble", {})
+      const again = await child.call("chore.gardenTrouble", {})
+      await b.advance(0)
+      const before = b.asks().filter((ask) => ask.context === CLUTTERED.context).map((ask) => ask.id)
+      await b.answer(before[0]!, "Clear it")
+      const after = await child.call("chore.gardenTrouble", {})
+      await b.advance(0)
+      const raised = after.kind === "queued" && after.condition.on.kind === "asks" ? after.condition.on.asks[0]! : null
+      expect([before.length, again, first, raised === before[0], openOf(lead).filter((one) => one === raised || one === before[0]).length]).toEqual([1, queued("the person to answer", { kind: "asks", asks: [before[0]!] }), again, false, 1])
+    })
+
+    test("trouble a Tendy shows as itself raises a question for every showing, even under a key it already has open", async () => {
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      const first = await lead.call("chore.troubleRuns", {})
+      const second = await lead.call("chore.troubleRuns", {})
+      await b.advance(0)
+      const idOf = (answer: Answer): AskId | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? answer.condition.on.asks[0]! : null)
+      expect([idOf(first) !== null, idOf(second) !== null, idOf(first) === idOf(second), b.asks().filter((ask) => ask.context === CLUTTERED.context).length]).toEqual([true, true, false, 2])
+    })
+
+    test("trouble a toolkit's code shows in its garden's name is asked as the Tendy whose garden that code runs in, stays open when the Tendy that showed it ends, and the pick runs as the person in that garden", async () => {
+      cleared.length = 0
+      const b = await make([chore], roles)
+      const lead = await b.wear("lead")
+      const child = field(await lead.start({ role: "lead", parent: actsFor(lead.caller), name: null, brief: "Mind the shelf.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }), "started") as TendyId
+      const shown = await (await b.tendOf(child)).call("chore.gardenTrouble", {})
+      await b.advance(0)
+      const raised = b.asks().filter((ask) => ask.context === CLUTTERED.context)
+      const ended = await lead.end(child, "the shelf is minded")
+      await b.advance(0)
+      const stillOpen = openOf(lead)
+      const picked = await b.answer(raised[0]!.id, "Clear it")
+      expect([shown.kind === "refused", raised.map((ask) => ask.from), ended.kind, stillOpen, picked.kind, cleared]).toEqual([false, [tendyOf(lead)], "done", [raised[0]!.id], "done", ["person offered"]])
+    })
+
+    test("a toolkit's code reads the open questions its own trouble raised, with who asked them, and neither another toolkit's nor a Tendy's agent's", async () => {
+      const b = await make([chore, crate], roles)
+      const lead = await b.wear("lead")
+      const kept = await lead.call("chore.troubleRuns", {})
+      const answered = await lead.call("chore.trouble", {})
+      await lead.call("crate.troubleRuns", {})
+      await lead.ask({ key: "own-question", holdsUp: null, context: "Which shelf?", questions: [{ question: "Which shelf?", options: [{ label: "Top", consequence: "The top one.", lean: true, whole: null }, { label: "Bottom", consequence: "The bottom one.", lean: false, whole: null }], several: false }], wait: { kind: "nothing" }, answerBy: "2030-01-01T00:00:00.000Z", argument: { kind: "none" }, field: { kind: "choice" } })
+      await b.advance(0)
+      const idOf = (answer: Answer): AskId | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? answer.condition.on.asks[0]! : null)
+      await b.answer(idOf(answered)!, "Leave it")
+      const read = await lead.call("chore.asksOpen", {})
+      expect([read, lead.asksOpen()]).toEqual([done("open", { kind: "asks", asks: [{ key: CLUTTERED.key, ask: idOf(kept)!, from: tendyOf(lead) }] }), { kind: "refused", why: ASKS_OPEN_READ_BY_A_TOOLKIT }])
+    })
+
+    test("trouble another toolkit shows in the same garden's name under the same key raises a question of its own", async () => {
+      const b = await make([chore, crate], roles)
+      const lead = await b.wear("lead")
+      const child = await b.tendOf(field(await lead.start({ role: "lead", parent: actsFor(lead.caller), name: null, brief: "Mind the shelf.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }), "started") as TendyId)
+      const mine = await child.call("chore.gardenTrouble", {})
+      const theirs = await child.call("crate.gardenTrouble", {})
+      await b.advance(0)
+      const idOf = (answer: Answer): AskId | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? answer.condition.on.asks[0]! : null)
+      expect([idOf(mine) !== null, idOf(theirs) !== null, idOf(mine) === idOf(theirs), openOf(lead).filter((one) => one === idOf(mine) || one === idOf(theirs)).length]).toEqual([true, true, false, 2])
     })
 
     test("a picked option's tool runs as the person yet clears no question, not even the one it answers, which the answer then settles: the same holds for an offered choice", async () => {

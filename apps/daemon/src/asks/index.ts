@@ -74,7 +74,7 @@ import { drawnBy, knownOf, raisingOf as drawnRaising, type Drawn, type KnownAsk 
 import type { DrawnAsk } from "../../../../packages/tend/src/describe"
 import type { OfferedCall } from "../../../../packages/tend/src/offer"
 import { ASK_RAISED_BY_ITS_TENDY, ASK_REVISED_BY_ITS_TENDY } from "../../../../packages/tend/src/tend"
-import { ANSWER_UNDER_WAY, callsOfOptions, raisingOf, type CodeRaising, type Trouble } from "../../../../packages/tend/src/trouble"
+import { ANSWER_UNDER_WAY, callsOfOptions, raisingOf, type CodeRaising, type Trouble, type TroubleIn } from "../../../../packages/tend/src/trouble"
 import { askedId, type AskAnswer, type Asked, type AskedQuestion, type AskTaken, type Reply, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { getTendy, HOME_NAME, type Roster, type TendyLookup } from "../../../../packages/tend/src/ports"
@@ -166,7 +166,7 @@ export type SecretsAsking = { readonly garden: TendyId; readonly context: string
 export type Asks = {
   raise(by: Hand, asked: Raising): Promise<Answer>
   raiseAs(tendy: TendyId, raised: CodeRaising, by: RaisedAs): Promise<Answer>
-  raiseFor(toolkit: ToolkitId, tendy: TendyId, trouble: Trouble): Promise<Answer>
+  raiseFor(toolkit: ToolkitId, tendy: TendyId, trouble: Trouble, named: TroubleIn): Promise<Answer>
   raiseSecrets(tendy: TendyId, asking: SecretsAsking): Promise<Answer>
   stateAs(tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<void>
   revise(by: Hand, revision: Revision): Promise<Answer>
@@ -180,6 +180,7 @@ export type Asks = {
   close(by: Hand, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   cleared(ask: AskId, how: ClearedByCode): Promise<void>
   open(): readonly Ask[]
+  troubleOpen(toolkit: ToolkitId): readonly Ask[]
   answered(): readonly AnsweredAsk[]
   belongsTo(ask: AskId): TendyId | null
   kept(ask: AskId): AskKept | null
@@ -715,13 +716,20 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return opening(tendy, { askedBy, key, holdsUp, argument, context, questions, wait, answerBy, field }, raisedBy, null, runs, waitsFor)
   }
 
-  const raisedByCode = (tendy: TendyId, raised: Omit<Raised, "argument">, by: RaisedAs, runs: PicksRun | null): Promise<Answer> => raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by, runs, "the person to answer")
+  const CODE_WAITS_FOR = "the person to answer"
+
+  const raisedByCode = (tendy: TendyId, raised: Omit<Raised, "argument">, by: RaisedAs, runs: PicksRun | null): Promise<Answer> => raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by, runs, CODE_WAITS_FOR)
+
+  const openTrouble = (toolkit: ToolkitId, tendy: TendyId, key: string): Part | null => openParts.find((part) => part.runs?.toolkit === toolkit && part.ask.from === tendy && part.ask.key === key) ?? null
 
   const raiseAs = (tendy: TendyId, raised: CodeRaising, by: RaisedAs): Promise<Answer> => serial(() => raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, by, null))
 
-  const raiseFor = (toolkit: ToolkitId, tendy: TendyId, trouble: Trouble): Promise<Answer> => {
+  const raiseFor = (toolkit: ToolkitId, tendy: TendyId, trouble: Trouble, named: TroubleIn): Promise<Answer> => {
     const raised = raisingOf(trouble)
-    return serial(() => raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, "tendy", { toolkit, calls: callsOfOptions(trouble) }))
+    return serial(async () => {
+      const open = named === "garden" ? openTrouble(toolkit, tendy, raised.key) : null
+      return open === null ? raisedByCode(tendy, { ...raised, questions: raised.questions.map(raisedQuestion) }, "tendy", { toolkit, calls: callsOfOptions(trouble) }) : queued(CODE_WAITS_FOR, { kind: "asks", asks: [open.ask.id] })
+    })
   }
 
   const raiseSecrets = (tendy: TendyId, asking: SecretsAsking): Promise<Answer> =>
@@ -1065,6 +1073,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       close,
       cleared,
       open: () => openParts.map((part) => part.ask),
+      troubleOpen: (toolkit) => openParts.filter((part) => part.runs?.toolkit === toolkit).map((part) => part.ask),
       answered: () => [...parts.values()].flatMap(answeredOf).sort((a, b) => b.order - a.order).map(({ order: _order, ...one }) => one),
       belongsTo: (id) => parts.get(id)?.ask.from ?? null,
       kept: (id) => {

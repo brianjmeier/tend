@@ -848,11 +848,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const entry = getTendy(roster.roster(), tendy)
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
     },
-    raiseOn: (toolkit, owner, trouble) => asks.raiseFor(toolkit, owner, trouble),
+    raiseOn: (toolkit, owner, trouble, named) => asks.raiseFor(toolkit, owner, trouble, named),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     offered: (toolkit, by) => offers.offered(toolkit, by),
     troubles: () => troubleGroups(),
     openAsks: () => asks.open(),
+    troubleOpen: (toolkit) => asks.troubleOpen(toolkit),
   })
   const healthGroups = (): readonly LogGroup[] => [...outageGroups(running.outages(), { garden: (garden) => getTendy(roster.roster(), garden)?.name ?? "a garden no longer listed", program: reviewerProgram, machine: machineWords(machine) }), ...diagnostics.groups()]
   const troubleGroups = () => [...reportedGroupsOf(healthGroups()), ...strayGroups(unowned.shown())]
