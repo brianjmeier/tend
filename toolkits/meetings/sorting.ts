@@ -134,7 +134,6 @@ export const sorted = async (tend: Tend, input: Received): Promise<Answer> => {
 
 export const sortedSays = `Receives the verdicts the Reader of a garden's meetings gave one meeting, from reading.answer: { key, item, about, answer } with answer { verdicts: [{ section, to, kind, reason }] }, each reason at most ${REASON_AT_MOST} characters. It keeps them; the next look sends, asks the person about or notes each section.`
 
-
 const free = (claim: Claim | null, at: number): boolean => claim === null || at - claim.at >= CLAIM_MS
 
 export const owed = (route: Route, at: number, open: ReadonlySet<string> | null): boolean => {
@@ -271,7 +270,7 @@ const notWaiting = (meeting: string, section: number): Answer => refused("gone",
 
 const UNKEPT = refused("unreachable", "the call ended before meetings could keep the answer; answer again")
 
-const endedWords = (garden: string, section: number): string => `${garden} has ended, so section ${section} is asked about again on the next look`
+const endedWords = (garden: string, section: number): string => `${garden} has ended, so section ${section} still waits for another answer on this question`
 
 type Waiting = { readonly meeting: Meeting; readonly placed: Placed; readonly offered: readonly Offered[] }
 
@@ -302,12 +301,8 @@ export const route = async (tend: Tend, input: { readonly meeting: string; reado
   if (picked.kind === "drop") return (await answered(tend, garden, at, { kind: "dropped" })) ? doneAll({ dropped: input.section }) : UNKEPT
   if (picked.kind === "start") return started(tend, garden, at)
   if (!at.offered.some((one) => one.id === picked.garden)) return refused("invalid", unknownGardenWords(picked.garden, at.offered))
-  if (!(await answered(tend, garden, at, { kind: "send", garden: picked.garden, claim: null }))) return UNKEPT
-  const failed = await sending(tend, garden, at.meeting.id)
-  if (failed !== null) return { kind: "refused", refusal: failed }
-  const now = await meetingOf(tend, garden, at.meeting.id)
-  const sent = now !== null && placedIn(now).some((one) => one.verdict.section === input.section && one.route.kind === "sent")
-  return sent ? doneAll({ sent: picked.garden }) : refused("gone", endedWords(picked.garden, input.section))
+  if (getTendy(tend.roster(), picked.garden as TendyId) === null) return refused("gone", endedWords(picked.garden, input.section))
+  return (await answered(tend, garden, at, { kind: "send", garden: picked.garden, claim: null })) ? doneAll({ sending: picked.garden }) : UNKEPT
 }
 
 export const routeSays = "Sends a section of a meeting to a garden, starts a new garden on it, or drops it: the person's answer to the question Tend asked about it. choice is { kind: \"send\", garden }, { kind: \"start\" } or { kind: \"drop\" }."

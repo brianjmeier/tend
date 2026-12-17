@@ -182,6 +182,8 @@ describe("meetings, carried by the head of a garden of its own", () => {
     expect([asks().length, mails()]).toEqual([3, []])
     expect(asks()[0]!.questions[0]!.options.map((option) => option.label)).toEqual(["Send to Billing", "Send to Signup", "Start a new garden", "Drop"])
     const picked = [await answered(1, "Send to Signup"), await answered(2, "Start a new garden"), await answered(3, "Drop")]
+    expect(mails()).toEqual([])
+    await look()
     const builder = g.record().starts.find((one) => one.role === "builder")
     expect([picked.map(kindOf), mails().map((mail) => mail.to), g.roster.roster().entries.find((entry) => entry.id === builder?.tendy)?.parent]).toEqual([["done", "done", "done"], [signup], head])
     expect(mails()[0]!.body).toContain("> Sam: The signup page needs work, point 1.")
@@ -314,6 +316,20 @@ describe("meetings, carried by the head of a garden of its own", () => {
     await g.leave(billing, { kind: "person" })
     await look()
     expect([mails(), asks().length, asks()[0]!.questions[0]!.options.map((option) => option.label)]).toEqual([[], 1, ["Send to Signup", "Start a new garden", "Drop"]])
+  })
+
+  test("a person who picks a garden that has ended since the question was raised is told so, and the same question still takes another answer", async () => {
+    const { g, look, sort, held, billing, signup, mails, asks, answered } = await planted()
+    held("m-1", "Weekly", [...SIGNUP])
+    await look()
+    await sort([{ section: 1, to: { kind: "unsure", gardens: [signup, billing] }, kind: "fyi", reason: "Maybe signup." }])
+    await look()
+    await g.leave(billing, { kind: "person" })
+    const ended = await answered(1, "Send to Billing")
+    const again = await answered(1, "Send to Signup")
+    await look()
+    await look()
+    expect([kindOf(ended), kindOf(again), asks().length, mails().map((mail) => mail.to)]).toEqual(["gone", "done", 1, [signup]])
   })
 
   test("a meeting older than 7 days stays while its question is open, and goes once it is closed", async () => {
