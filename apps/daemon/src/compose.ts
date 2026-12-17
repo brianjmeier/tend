@@ -691,7 +691,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const told = stored.read(PERSON_ZONE)
     return zoneOr(told.kind === "read" ? told.answer.value : null, world.clock.zone())
   }
-  const snoozing = snoozesOn({ clock: world.clock, ids: world.ids, writer, roster, joined: showing.roster, named: tendyNamed, asks: () => asking?.open() ?? [], raise: (tendy, notice) => (asking === null ? Promise.resolve(refused("unreachable", "the asks are not open yet")) : asking.raiseAs(tendy, notice, "reminder")), grownAbove: showing.grownAbove, zone: personZone, role: () => {
+  const snoozing = snoozesOn({ clock: world.clock, ids: world.ids, writer, roster, joined: showing.roster, named: tendyNamed, asks: () => asking?.open() ?? [], show: (tendy, look) => (asking === null ? Promise.resolve(refused("unreachable", "the asks are not open yet")) : asking.showAs(tendy, look, "reminder")), grownAbove: showing.grownAbove, zone: personZone, role: () => {
     const home = roster.root()
     return snoozeRoleOf(home === null ? null : settings.read(home, SNOOZE_ROLE))
   }, fyi: (to, body) => letters.fyi(TEND_HAND, to, body, null), mail: toldByTend, own: (what, work) => ownTask(runtime.scope("runs"), what, report, work), proposed: (tendy) => proposals.later(tendy), report })
@@ -772,6 +772,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     kept: (tendy) => roster.finishing(tendy),
     keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
     send: (to, words, key) => letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
+    show: (tendy, look) => asks.showAs(tendy, look, "reminder"),
     owes: (entry) => resultsHeld(registry(), held.holds(entry)),
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
     now: () => world.clock.now(),
@@ -805,7 +806,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       schedule?.readShown(REFUSED)
       return refusals.refused(refused)
     },
-    heard: (heard) => refusals.heard(heard),
+    heard: (heard) => {
+      refusals.heard(heard)
+      if (heard.kind === "spoke") void asks.wroteTo(heard.tendy).catch((error: unknown) => report(`clearing the looks on ${heard.tendy}, whom the person wrote to`, error))
+    },
     writer,
     worktree: worktreeActs(lookup, repo),
     fetched: (garden) => fetchedIn(worksOf(garden), standsOn(garden), machine, fetches),

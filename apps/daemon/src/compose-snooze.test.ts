@@ -486,6 +486,8 @@ const noticesOf = async (daemon: Daemon, garden: TendyId): Promise<readonly Call
 
 const noticed = (daemon: Daemon, garden: TendyId, count: number): Promise<readonly Call[]> => until(() => noticesOf(daemon, garden), (seen) => seen.length >= count)
 
+const whatOf = (call: Call | undefined): string | null => (call?.wants.kind === "look" ? call.wants.what : null)
+
 const keptWoken = async (daemon: Posted, g: TendyId, m: TendyId, id: string): Promise<void> => {
   const opened = await openWriter(realWorld(), `${daemon.under}/state`, "the compose test")
   if (opened.kind !== "opened") throw new Error("the state did not open")
@@ -495,7 +497,7 @@ const keptWoken = async (daemon: Posted, g: TendyId, m: TendyId, id: string): Pr
 }
 
 describe("the wake notice", () => {
-  test("two decisions made alone and one question waiting inside G give one notice on G when it wakes, a reminder that says where it went back to and leans on no option, since no Tendy wrote it", async () => {
+  test("two decisions made alone and one question waiting inside G give one look on G when it wakes, shown in Tend's name, that says where it went back to and asks nothing", async () => {
     const { daemon, m, b, g } = await threeUnderM()
     const t = await startUnder(daemon, "builder", g)
     const [byG, byT] = [await tokenOf(daemon, g), await tokenOf(daemon, t)]
@@ -508,7 +510,7 @@ describe("the wake notice", () => {
     const lines = await linesOf(daemon)
     const named = (id: TendyId): string => lines.find((one) => one.id === id)!.name
     await daemon.stop()
-    expect(notices.map((one) => [one.key?.endsWith("-woke"), questionsOf(one).map((question) => [question.question, question.options.map((option) => [option.label, option.lean])])])).toEqual([[true, [["Back from the Backyard: 2 decisions made alone, 1 question waiting.", [["Noted", false]]]]]])
+    expect(notices.map((one) => [one.key?.endsWith("-woke"), whatOf(one), questionsOf(one)])).toEqual([[true, "Back from the Backyard: 2 decisions made alone, 1 question waiting.", []]])
     expect([notices[0]?.context, waitOf(notices[0]!), notices[0]?.askedBy]).toEqual([backInWords(named(m), named(b)), { kind: "nothing" }, "reminder"])
   })
 
@@ -522,7 +524,7 @@ describe("the wake notice", () => {
     await snooze(daemon, g, AWAKE)
     const [notice] = await noticed(daemon, g, 1)
     await daemon.stop()
-    expect(questionsOf(notice!)[0]?.question).toBe("Back from the Backyard: 1 decision made alone, no questions waiting.")
+    expect(whatOf(notice)).toBe("Back from the Backyard: 1 decision made alone, no questions waiting.")
   })
 
   test("F, snoozed inside G, that wakes back inside G while G still sleeps raises no notice of its own, and G's wake raises one that counts F's question", async () => {
@@ -540,7 +542,7 @@ describe("the wake notice", () => {
     const fromF = await noticesOf(daemon, f)
     await daemon.stop()
     expect([whileAsleep, fromF]).toEqual([[], []])
-    expect(questionsOf(notice!)[0]?.question).toBe("Back from the Backyard: no decisions made alone, 1 question waiting.")
+    expect(whatOf(notice)).toBe("Back from the Backyard: no decisions made alone, 1 question waiting.")
   })
 
   test("with the garden G grew in ended, the notice says so and where it went instead", async () => {
@@ -552,7 +554,7 @@ describe("the wake notice", () => {
     daemon.clock.advance(9 * HOUR_MS)
     const [notice] = await noticed(daemon, g, 1)
     await daemon.stop()
-    expect(questionsOf(notice!)[0]?.question).toBe("Back from the Backyard: no decisions made alone, no questions waiting.")
+    expect(whatOf(notice)).toBe("Back from the Backyard: no decisions made alone, no questions waiting.")
     expect(notice?.context).toBe(grewEndedWords(named.get(m)!, "Home", named.get(d)!))
   })
 

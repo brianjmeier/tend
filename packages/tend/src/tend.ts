@@ -364,6 +364,8 @@ export const ASK_RAISED_BY_ITS_TENDY = "an ask is raised by a Tendy, as its own"
 
 export const ASK_REVISED_BY_ITS_TENDY = "an ask is revised by the Tendy that raised it, as its own"
 
+export const LOOK_SHOWN_BY_ITS_TENDY = "a look is shown by a Tendy, as its own"
+
 export const ONLY_A_TENDY_LISTENS = "only a Tendy adds a listener, for itself: a toolkit and a role declare their own in listens"
 
 const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds one, and a toolkit or a role declares its own"

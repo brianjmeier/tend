@@ -30,7 +30,7 @@ import { daemonStop, STOP_GRACE_MS, type Ending } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
 import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
-import { finishedWords, IDLE_AGAIN, idleReminder, idleTwiceWords, stillOwedWords } from "./finishing/index"
+import { finishedWords, RESULT_LOOK, IDLE_AGAIN, idleReminder, idleTwiceWords, stillOwedWords } from "./finishing/index"
 import { landedLetter } from "../../../toolkits/review-loop/words"
 import { skillDescription } from "../../../packages/tend/src/role"
 import type { CallName } from "../../../packages/tend/src/ids"
@@ -1481,6 +1481,25 @@ export default defineToolkit({
     const id = left.kind === "done" ? (left.done["left"] as { readonly id: Json }).id : null
     expect([typeof id, left, line?.result, line?.state.kind]).toEqual(["string", done("left", { id, outcome: "done", at }), { id, outcome: "done", at }, "idle"] as never)
     expect([read, peer === builder]).toEqual([done("result", { id, outcome: "done", words: "Shelf built.", at }), false] as never)
+  })
+
+  test("a Tendy the person started leaves a result, and the person is shown it as a look on that Tendy, in Tend's name, which clears when the person writes to it", async () => {
+    const clock = manualClock(FAKE_START)
+    const code = await resultCode()
+    const shelf = await readFile(`${code}/toolkits/shelf.ts`, "utf8")
+    await writeFile(`${code}/toolkits/shelf.ts`, shelf.replace("results: [],", `results: ["put"],`).replace("call: async (tend, input) => {", "call: async (tend, input) => {\n        await tend.leaveResult(\"done\", input.item)"))
+    const under = await scratch()
+    const daemon = await openedOn(code, under, clock, sourcesCounted())
+    const home = await homeOf(daemon)
+    const builder = await startUnder(daemon, "builder", home)
+    const name = (await linesOf(daemon)).find((one) => one.id === builder)!.name
+    await tool(daemon, tendyToken(daemon, 0), "shelf.put", { item: "Shelf built." })
+    const shown = await until(() => rpcAnswer(daemon, "asks.list", daemon.app, {}), (asks) => asks.some((one) => one.from === builder))
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: builder, words: "thanks", id: sayOf("thanks"), goes: "now", files: [], pointed: [] })
+    const left = await until(() => rpcAnswer(daemon, "asks.list", daemon.app, {}), (asks) => asks.every((one) => one.from !== builder))
+    await daemon.stop()
+    expect(shown.filter((one) => one.from === builder).map((one) => [one.askedBy, one.key, one.wants])).toEqual([["reminder", RESULT_LOOK, { kind: "look", what: finishedWords(name, "done", "Shelf built."), at: { kind: "none" } }]])
+    expect(left.filter((one) => one.from === builder)).toEqual([])
   })
 
   test("on two linked daemons, a Builder on devbox leaves a result on devbox; Home lists it with the result and its id; a Tendy at Home reads its words as devbox listed them, by garden.result and in its peers; and a turn it ends on devbox is counted on Home's line", async () => {

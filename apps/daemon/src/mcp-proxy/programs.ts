@@ -4,11 +4,10 @@ import { KINDS, type ProgramEntry } from "../../../../packages/programs/src/entr
 import type { AdapterKind } from "../../../../packages/programs/src/index"
 import type { McpPlace, NativeMcp } from "../../../../packages/programs/src/mcp"
 import type { SettingDecl } from "../../../../packages/tend/src/declare"
-import { noticeRaising } from "../../../../packages/tend/src/trouble"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Roster } from "../../../../packages/tend/src/ports"
 import type { World } from "../../../../packages/world/src/index"
-import { statedSame, takenOf, type Asks, type InName, type Stated } from "../asks/index"
+import { reminderStated, statedSame, takenOf, type Asks, type InName, type Stated } from "../asks/index"
 import { pulse } from "../serve/pulse"
 import type { Settings } from "../settings/index"
 
@@ -112,7 +111,7 @@ export const programMcps = ({ world, machine, adapters, settings, programs, serv
       { label: USE_TEND, consequence: `Turn off ${called}’s connection to ${host} from its next Tend launch on ${machine}.`, lean: false, whole: null },
       { label: BOTH, consequence: "Leave both connections available.", lean: false, whole: null },
     ]
-    return { ...noticeRaising(PREFIX + keyOf({ program, host }), question, context, world.clock.now()), questions: [{ question, options, several: false, settings: null }] }
+    return reminderStated(PREFIX + keyOf({ program, host }), context, { question, options, several: false, settings: null }, world.clock.now())
   }
 
   const duplicates = async () => {

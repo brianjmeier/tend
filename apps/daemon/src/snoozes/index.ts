@@ -1,8 +1,8 @@
-import { waitOf, at, decodeWith, growsFrom, list, nullable, PERSON, struct, text, TendyId, untilOf, whenWords, wokeKey, wokeQuestion, SNOOZE_LONGEST_MS, type Answer, type Call, type At, type Hand, type Json, type RoleId, type Snoozing } from "../../../../packages/protocol/src/index"
+import { waitOf, at, decodeWith, growsFrom, list, nullable, PERSON, struct, text, TendyId, untilOf, whenWords, wokeKey, wokeQuestion, SNOOZE_LONGEST_MS, type Answer, type Call, type At, type Showing, type Hand, type Json, type RoleId, type Snoozing } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { ItsTendyWords } from "../../../../packages/tend/src/tend"
-import { noticeRaising, type CodeRaising } from "../../../../packages/tend/src/trouble"
+import { lookRaising } from "../../../../packages/tend/src/trouble"
 import { nowAt, stampOf, type Clock, type Ids } from "../../../../packages/world/src/index"
 import { decidedBy, type Source } from "../proposals/index"
 import { partKey } from "../runtime/stores"
@@ -20,7 +20,7 @@ export type SnoozesOptions = {
   readonly joined: () => Roster
   readonly named: (tendy: TendyId) => string
   readonly asks: () => readonly Call[]
-  readonly raise: (tendy: TendyId, notice: CodeRaising) => Promise<Answer>
+  readonly show: (tendy: TendyId, look: Showing) => Promise<Answer>
   readonly grownAbove: (garden: TendyId) => readonly TendyId[]
   readonly zone: () => string
   readonly role: () => RoleId
@@ -168,17 +168,17 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
 
   const lateOf = (woke: Awoke): string | null => (woke.why !== "asked" && Date.parse(woke.woke) - Date.parse(woke.until) > LATE_MS ? lateWords(when(woke.woke), when(woke.until), woke.why === "start") : null)
 
-  const noticeOf = (woke: Awoke): CodeRaising => {
+  const lookOf = (woke: Awoke): Showing => {
     const into = placeName(woke.parent)
     const after = woke.after === null ? null : nameOf(woke.after)
     const place = woke.parent === woke.grewIn ? backInWords(into, after) : grewEndedWords(nameOf(woke.grewIn), into, after)
-    return noticeRaising(wokeKey(woke.id), wokeQuestion(woke), [place, lateOf(woke)].filter((line) => line !== null).join(" "), clock.now())
+    return lookRaising(wokeKey(woke.id), wokeQuestion(woke), [place, lateOf(woke)].filter((line) => line !== null).join(" "))
   }
 
   const noticed = async (woke: Awoke): Promise<void> => {
     const head = getTendy(joined(), woke.grown)
     if (head !== null && holderOf(woke.grown) === null && !options.asks().some((one) => one.from === woke.grown && one.key === wokeKey(woke.id))) {
-      const raised = await options.raise(woke.grown, noticeOf(woke))
+      const raised = await options.show(woke.grown, lookOf(woke))
       if (raised.kind === "refused") return report(`telling the person that ${head.name} woke`, new Error(raised.refusal.why))
     }
     await roster.wokenTold(woke.id)

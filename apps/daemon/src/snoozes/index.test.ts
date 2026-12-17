@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { PERSON, RoleId, TendyId, type Answer, type At, type Raising } from "../../../../packages/protocol/src/index"
+import { PERSON, RoleId, TendyId, type Answer, type At } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
@@ -43,7 +43,7 @@ describe("a garden whose wake is refused", () => {
       joined: () => ({ entries: [] }),
       named: (tendy) => tendy,
       asks: () => [],
-      raise: async () => done("raised", null),
+      show: async () => done("shown", null),
       grownAbove: () => [],
       zone: () => "UTC",
       role: () => RoleId.spelled("gardener"),
@@ -104,7 +104,7 @@ const proposing = async (mailed: (to: TendyId, body: string) => Promise<Answer> 
     joined: () => ROSTER,
     named: (tendy) => tendy,
     asks: () => [],
-    raise: async () => done("raised", null),
+    show: async () => done("shown", null),
     grownAbove: () => [],
     zone: () => "UTC",
     role: () => RoleId.spelled("gardener"),
@@ -218,8 +218,8 @@ describe("a garden the person wakes past its time", () => {
       joined: () => ROSTER,
       named: (tendy) => tendy,
       asks: () => [],
-      raise: async (_tendy, notice: Omit<Raising, "argument">) => {
-        said.push(`notice: ${notice.context}`)
+      show: async (_tendy, look) => {
+        said.push(`notice: ${look.context}`)
         return done("raised", null)
       },
       grownAbove: () => [],

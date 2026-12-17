@@ -68,6 +68,8 @@ import {
   type Described,
   type Call,
   type Raising,
+  type Showing,
+  type Wants,
   type AskKept,
   type CardNaming,
   type CallId,
@@ -573,6 +575,18 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const unasked = questionsRefusal(raising.questions)
     return unasked !== null ? refused("invalid", unasked) : queued("the person to answer", { kind: "asks", asks: [raisedId(tendy, raising, askedBy)] })
   }
+  const showAs = (tendy: TendyId, look: Showing, askedBy: RaisedAs): Answer => {
+    const wants: Wants = { kind: "look", what: look.what, at: look.at }
+    const open = kept.asks.find((one) => one.from === tendy && one.askedBy === askedBy && one.key === look.key && one.wants.kind === "look" && openAsks.has(one.id))
+    if (open !== undefined) {
+      kept.asks[kept.asks.indexOf(open)] = { ...open, context: look.context, wants, version: open.version + 1 }
+      return done("shown", open.id)
+    }
+    const id = `ask-${mint()}` as CallId
+    openAsks.set(id, { kind: "tendy", tendy })
+    kept.asks.push({ id, from: tendy, askedBy, key: look.key, holdsUp: null, version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: look.context, raisedAt: at(), answerBy: at(), wants })
+    return done("shown", id)
+  }
   type PicksRun = { readonly tendy: TendyId; readonly toolkit: ToolkitId; readonly calls: ReadonlyMap<string, OfferedCall | null> }
   const picksRun = new Map<CallId, PicksRun>()
   const answering = new Set<CallId>()
@@ -820,7 +834,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.fyis.push({ id, by: { kind: "tend" }, to, body })
       return done("fyi", id)
     },
-    raise: async (tendy, trouble) => raiseAs(tendy, trouble, "reminder"),
+    show: async (tendy, look) => showAs(tendy, look, "reminder"),
     report: (what, error) => {
       throw new Error(`${what}: ${String(error)}`)
     },

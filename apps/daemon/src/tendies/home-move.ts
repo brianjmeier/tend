@@ -1,7 +1,7 @@
-import { closest, decodeWith, placeWordsOf, isRecord, list, struct, TendyId, text, union, whole, words, type Answer, type Json, type MoveChoice } from "../../../../packages/protocol/src/index"
+import { closest, decodeWith, placeWordsOf, isRecord, list, struct, TendyId, text, union, whole, words, type Answer, type Json, type MoveChoice, type Showing } from "../../../../packages/protocol/src/index"
 import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
-import { sleep, stampOf, type Clock, type Files, type Ids, type MachineId } from "../../../../packages/world/src/index"
-import type { CodeRaising } from "../../../../packages/tend/src/trouble"
+import { sleep, type Clock, type Files, type Ids, type MachineId } from "../../../../packages/world/src/index"
+import { lookRaising } from "../../../../packages/tend/src/trouble"
 import type { Asks } from "../asks/index"
 import type { Link } from "../link/index"
 import { startingWords } from "../machines/far"
@@ -62,7 +62,7 @@ export type HomeMoveOptions = {
   readonly machine: MachineId
   readonly roster: Pick<Tendies, "homeMoving" | "homeHeld" | "homeStill" | "homeStep" | "homeOn" | "root">
   readonly copy: Pick<HomeCopy, "keysOf" | "payloadOf" | "send" | "read">
-  readonly asks: () => Pick<Asks, "took" | "gave" | "raiseAs"> | null
+  readonly asks: () => Pick<Asks, "took" | "gave" | "showAs"> | null
   readonly files: Pick<Files, "list" | "kind" | "writePrivate" | "createDirAll" | "remove">
   readonly conversations: string
   readonly link: (machine: MachineId) => Link | null
@@ -110,16 +110,8 @@ export const homeUnreadWords = (to: string): string => `Home's conversation to b
 
 export const NO_COPY_HERE = "No copy of Home is kept here, so Home cannot move here until the machine it runs on answers."
 
-const ASIDE_ANSWER_MS = 7 * 24 * 60 * 60 * 1000
-
-const asideTrouble = (folder: string, now: number): CodeRaising => ({
-  key: `home-aside-${folder}`,
-  holdsUp: null,
-  context: `Home now runs here, from the copy of Home kept here. When the machine Home ran on answers again, what Home said there after that copy is set aside on it, in ${folder} in Tend's state folder.`,
-  questions: [{ question: "What should happen to what was set aside?", options: [{ label: "Leave it set aside", consequence: "It stays in that folder on the machine Home ran on.", lean: true, whole: null }], several: false }],
-  wait: { kind: "nothing" },
-  answerBy: stampOf(now + ASIDE_ANSWER_MS),
-})
+const asideLook = (folder: string): Showing =>
+  lookRaising(`home-aside-${folder}`, "What Home said on the machine it ran on, after its copy here, is set aside there.", `Home now runs here, from the copy of Home kept here. When the machine Home ran on answers again, what Home said there after that copy is set aside on it, in ${folder} in Tend's state folder.`)
 
 export const homeOlderWords = (to: string): string => `Home stays where it runs: ${placeWordsOf(to)} runs an older Tend that cannot take Home, so update Tend there first, then move Home again.`
 
@@ -388,7 +380,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const took = await serial(() => taking(kept.home as unknown as Json, (home, sent) => ({ kind: "claim", home, copy: sent.at, by: machine })))
     if (took.kind === "refused") return refused("invalid", took.why === "another" ? homeRefusedThereWords(machine, "another") : homeThereWords(machine))
     const held = roster.homeHeld()
-    if (held !== null) await options.asks()?.raiseAs(held.tendy, asideTrouble(asideFolderOf(kept.home.at), options.clock.now()), "reminder")
+    if (held !== null) await options.asks()?.showAs(held.tendy, asideLook(asideFolderOf(kept.home.at)), "reminder")
     return took.missing.length === 0 ? doneAll({ claimed: machine }) : doneAll({ claimed: machine, secrets: secretsAgainWords(machine, took.missing) })
   }
 

@@ -64,6 +64,7 @@ import {
   type RegionId,
   type Revision,
   type SettingEdit,
+  type Showing,
   SettingId,
   type StatedQuestion,
   TendyId,
@@ -73,12 +74,13 @@ import {
   waitOf,
   withQuestions,
   type Wait,
+  type Wants,
 } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
 import { drawnBy, knownOf, raisingOf as drawnRaising, type Drawn, type KnownAsk } from "../../../../packages/tend/src/drawn-asks"
 import type { DrawnAsk } from "../../../../packages/tend/src/describe"
 import type { OfferedCall } from "../../../../packages/tend/src/offer"
-import { ASK_RAISED_BY_ITS_TENDY, ASK_REVISED_BY_ITS_TENDY } from "../../../../packages/tend/src/tend"
+import { ASK_RAISED_BY_ITS_TENDY, ASK_REVISED_BY_ITS_TENDY, LOOK_SHOWN_BY_ITS_TENDY } from "../../../../packages/tend/src/tend"
 import { ANSWER_UNDER_WAY, callsOfOptions, raisingOf, type CodeRaising, type Trouble, type TroubleIn } from "../../../../packages/tend/src/trouble"
 import { askedId, type AskAnswer, type Asked, type AskedQuestion, type AskTaken, type Reply, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
@@ -122,6 +124,10 @@ export const STATED_CHANGED = "what it holds changed"
 
 export const SAID_INSTEAD = "The person said something to the Tendy now, which dismissed it."
 
+export const SHOWN_CHANGED = "what it shows changed"
+
+export const LOOK_UNANSWERED = "a look asks the person to look, not to answer: they clear it once they have seen it"
+
 const ranThenWords = (settled: string): string => `What you picked was done, and then ${settled}`
 
 export type Chose = { readonly labels: readonly string[]; readonly edits: readonly SettingEdit[] }
@@ -135,6 +141,10 @@ const NOTHING_TAKEN: TakenWhole = { kind: "taken", said: [] }
 export const takenOf = (refused: Refusal | null): Taken => (refused === null ? { kind: "taken", said: [] } : { kind: "refused", refusal: refused })
 
 export type Stated = Omit<CodeRaising, "questions"> & { readonly questions: readonly StatedQuestion[] }
+
+const REMINDER_LASTS_MS = 24 * 60 * 60 * 1000
+
+export const reminderStated = (key: string, context: string, question: StatedQuestion, now: number): Stated => ({ key, holdsUp: null, context, questions: [question], wait: { kind: "nothing" }, answerBy: stampOf(now + REMINDER_LASTS_MS) })
 
 export type AsksOptions = {
   readonly world: Pick<World, "clock" | "ids">
@@ -173,6 +183,8 @@ export type Asks = {
   raiseAs(tendy: TendyId, raised: CodeRaising, by: RaisedAs): Promise<Answer>
   raiseFor(toolkit: ToolkitId, tendy: TendyId, trouble: Trouble, named: TroubleIn): Promise<Answer>
   raiseSecrets(tendy: TendyId, asking: SecretsAsking): Promise<Answer>
+  show(by: Hand, look: Showing): Promise<Answer>
+  showAs(tendy: TendyId, look: Showing, by: RaisedAs): Promise<Answer>
   stateAs(tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<void>
   revise(by: Hand, revision: Revision): Promise<Answer>
   known(tendy: TendyId, ask: CallId): KnownAsk | null
@@ -184,6 +196,7 @@ export type Asks = {
   withdraw(by: Hand, ask: CallId, why: string): Promise<Answer>
   close(by: Hand, ask: CallId, why: string, answeredElsewhere: string | null): Promise<Answer>
   cleared(ask: CallId, how: ClearedByCode): Promise<void>
+  wroteTo(tendy: TendyId): Promise<void>
   open(): readonly Call[]
   troubleOpen(toolkit: ToolkitId): readonly Call[]
   answered(): readonly AnsweredCall[]
@@ -326,7 +339,9 @@ const utc = (stamp: At): string => `${stamp.slice(11, 16)} UTC`
 
 const header = (tag: string, ask: Call): string => `[${tag}] ${ask.id} — asked ${utc(ask.raisedAt)}${ask.context === "" ? "" : `, while: ${ask.context}`}`
 
-const isNotice = (ask: Call): boolean => ask.askedBy === "reminder" && waitOf(ask).kind === "nothing"
+const isLook = (ask: Call): boolean => ask.wants.kind === "look"
+
+const tellsNobody = (ask: Call): boolean => ask.askedBy === "reminder" && waitOf(ask).kind === "nothing"
 
 const assumed = (ask: Call): readonly string[] => {
   const waited = waitOf(ask)
@@ -643,7 +658,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   }
 
   const timed = (part: Part): void => {
-    if (part.ask.askedBy === "program" || isNotice(part.ask) || part.state.kind !== "open" || part.ask.overdue) return
+    if (part.ask.askedBy === "program" || tellsNobody(part.ask) || isLook(part.ask) || part.state.kind !== "open" || part.ask.overdue) return
     const was = deadlines.get(part.ask.id)
     if (was !== undefined) world.clock.clearTimeout(was)
     deadlines.set(part.ask.id, world.clock.setTimeout(() => pastItsTime(part.ask.id), Math.max(0, Date.parse(part.ask.answerBy) - world.clock.now())))
@@ -695,7 +710,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const raisedOf = (raised: Raising): Raised => ({ ...raised, questions: raised.questions.map(raisedQuestion) })
 
-  const opening = async (tendy: TendyId, opened: Opened, raisedBy: RaisedBy, secrets: SecretsFor | null, runs: PicksRun | null, waitsFor: string): Promise<Answer> => {
+  const opening = async (tendy: TendyId, opened: Opened, raisedBy: RaisedBy, secrets: SecretsFor | null, runs: PicksRun | null, told: (id: CallId) => Answer): Promise<Answer> => {
     const asker = lookup.get(tendy)
     if (asker === null) return refused("gone", `${tendy} is not on the roster, so nothing would hear the answer`)
     const id = CallId.spelled(`ask-${world.ids.mint()}`)
@@ -705,8 +720,10 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     await keep([part])
     await seenWhenAsked(ask)
     timed(part)
-    return queued(waitsFor, { kind: "asks", asks: [id] })
+    return told(id)
   }
+
+  const waitsOn = (waitsFor: string) => (id: CallId): Answer => queued(waitsFor, { kind: "asks", asks: [id] })
 
   const waitsForOwn = (tendy: TendyId, what: string, safeChoice: "offered" | "none", awake: string): string => {
     const wake = options.wakes(tendy)
@@ -717,7 +734,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     const unasked = questionsRefusal(raised.questions)
     if (unasked !== null) return refused("invalid", unasked)
     const { key, holdsUp, context, questions, wait, answerBy, argument } = raised
-    return opening(tendy, { askedBy, key, holdsUp, argument, context, wants: { kind: "answer", questions, wait }, answerBy }, raisedBy, null, runs, waitsFor)
+    return opening(tendy, { askedBy, key, holdsUp, argument, context, wants: { kind: "answer", questions, wait }, answerBy }, raisedBy, null, runs, waitsOn(waitsFor))
   }
 
   const CODE_WAITS_FOR = "the person to answer"
@@ -744,7 +761,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
         "code",
         { garden: asking.garden, ids: asking.secrets.map((one) => one.id) },
         null,
-        waitsForOwn(tendy, "them", "none", "the person to type them"),
+        waitsOn(waitsForOwn(tendy, "them", "none", "the person to type them")),
       ),
     )
 
@@ -784,7 +801,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     }
   }
 
-  const ownKeyed = (tendy: TendyId, key: string) => (part: Part): boolean => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key
+  const ownKeyed = (tendy: TendyId, key: string) => (part: Part): boolean => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key && !isLook(part.ask)
 
   const keyed = (tendy: TendyId, key: string): Part | null => openParts.find(ownKeyed(tendy, key)) ?? null
 
@@ -808,6 +825,26 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const raiseOwn = (tendy: TendyId, asked: Raising): Promise<Answer> => serial(() => raisedOwn(tendy, asked))
 
   const raise = (by: Hand, asked: Raising): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, asked) : Promise.resolve(refused("denied", ASK_RAISED_BY_ITS_TENDY)))
+
+  const shown = (id: CallId): Answer => done("shown", id)
+
+  const showing = async (tendy: TendyId, look: Showing, raisedBy: RaisedBy, askedBy: AskedBy): Promise<Answer> => {
+    const wants: Wants = { kind: "look", what: look.what, at: look.at }
+    const open = openParts.find((part) => part.ask.from === tendy && part.raisedBy === raisedBy && part.ask.askedBy === askedBy && part.ask.key === look.key && isLook(part.ask))
+    if (open === undefined) return opening(tendy, { askedBy, key: look.key, holdsUp: null, argument: { kind: "none" }, context: look.context, answerBy: nowAt(world.clock), wants }, raisedBy, null, null, shown)
+    if (open.ask.context === look.context && sameJson(open.ask.wants as unknown as Json, wants as unknown as Json)) return shown(open.ask.id)
+    const at = nowAt(world.clock)
+    await changedTo(open, { ...open.ask, context: look.context, wants, version: open.ask.version + 1, changes: [...open.ask.changes, { at, why: SHOWN_CHANGED, options: "kept" }] })
+    return shown(open.ask.id)
+  }
+
+  const show = (by: Hand, look: Showing): Promise<Answer> =>
+    serial(async () => {
+      if (by.kind !== "tendy") return refused("denied", LOOK_SHOWN_BY_ITS_TENDY)
+      return (look.at.kind === "page" ? argumentRefusal(by.tendy, { kind: "page", region: look.at.region }) : null) ?? showing(by.tendy, look, "itself", "tendy")
+    })
+
+  const showAs = (tendy: TendyId, look: Showing, by: RaisedAs): Promise<Answer> => serial(() => showing(tendy, look, "code", by))
 
   const revise = (by: Hand, revision: Revision): Promise<Answer> =>
     serial(async () => {
@@ -874,6 +911,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const seen = found(given.ask)
       if (!isPart(seen)) return refusedRead(seen)
       if (seen.state.kind !== "open") return refusedRead(refusal("gone", settledWords(named(seen), seen.state)))
+      if (isLook(seen.ask)) return refusedRead(refusal("invalid", LOOK_UNANSWERED))
       if (answering.has(seen.ask.id)) return refusedRead(refusal("invalid", ANSWER_UNDER_WAY))
       if (given.version !== seen.ask.version) return refusedRead(refusal("invalid", changedSince(seen)))
       const edited = questionsOf(seen.ask).map((one, at) => editsRefusal(one, given.replies[at] ?? null)).find((why): why is string => why !== null)
@@ -906,12 +944,12 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const answered = async (seen: Part, given: Answering, replies: readonly CallReply[], taken: TakenWhole): Promise<AnswerRead> => {
     const now = nowAt(world.clock)
-    const notice = isNotice(seen.ask)
-    const letter: Letter | null = notice || taken.kind === "spoken" ? null : { from: TEND_HAND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, replies, taken.said), about: ABOUT_ANSWER, handed: false }
+    const untold = tellsNobody(seen.ask)
+    const letter: Letter | null = untold || taken.kind === "spoken" ? null : { from: TEND_HAND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, replies, taken.said), about: ABOUT_ANSWER, handed: false }
     const page = pageNow(seen.ask)
     const settled = await settle(seen, { kind: "answered", at: now, replies, order: nextOrder(), letter })
     if (taken.kind !== "spoken") await heardPicks(seen.ask, given.replies, now, page)
-    if (!notice) await resume(seen.ask.from).catch((error: unknown) => report(`${seen.ask.from} was not resumed by the answer to ${seen.ask.id}`, error))
+    if (!untold) await resume(seen.ask.from).catch((error: unknown) => report(`${seen.ask.from} was not resumed by the answer to ${seen.ask.id}`, error))
     send(settled)
     return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: given.replies, undoUntil: now } }
   }
@@ -977,7 +1015,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const raisedByTend = (part: Part): Answer => refused("denied", `${part.ask.id} was raised by Tend in ${askerNow(part)}'s name, so only the person clears it`)
 
   const clearNow = async (part: Part): Promise<Answer> => {
-    const letter: Letter | null = raisedInName(part.ask.askedBy) === null ? { from: TEND_HAND, key: `ask-cleared-${part.ask.id}`, body: clearBody(part.ask), about: ABOUT_NOTHING, handed: false } : null
+    const letter: Letter | null = raisedInName(part.ask.askedBy) === null && !isLook(part.ask) ? { from: TEND_HAND, key: `ask-cleared-${part.ask.id}`, body: clearBody(part.ask), about: ABOUT_NOTHING, handed: false } : null
     send(await settle(part, { kind: "cleared", at: nowAt(world.clock), how: "cleared", order: nextOrder(), letter }))
     heldOf(part.ask)?.clearing(part.ask)
     return done("cleared", part.ask.id)
@@ -1016,6 +1054,12 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const part = openOf(id)
       if (part === null || raisedInName(part.ask.askedBy) === null || answering.has(id)) return
       await settle(part, { kind: "cleared", at: nowAt(world.clock), how, order: nextOrder(), letter: null })
+    })
+
+  const wroteTo = (tendy: TendyId): Promise<void> =>
+    serial(async () => {
+      const looks = openParts.filter((part) => part.ask.from === tendy && isLook(part.ask))
+      if (looks.length > 0) await settleAll(looks, (_part, at, order) => ({ kind: "cleared", at, how: "wrote", order, letter: null }))
     })
 
   const dismissAll = (tendy: TendyId, why: string): Promise<void> =>
@@ -1066,6 +1110,8 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       raiseAs,
       raiseFor,
       raiseSecrets,
+      show,
+      showAs,
       stateAs,
       revise,
       known,
@@ -1077,6 +1123,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       withdraw,
       close,
       cleared,
+      wroteTo,
       open: () => openParts.map((part) => part.ask),
       troubleOpen: (toolkit) => openParts.filter((part) => part.runs?.toolkit === toolkit).map((part) => part.ask),
       answered: () => [...parts.values()].flatMap(answeredOf).sort((a, b) => b.order - a.order).map(({ order: _order, ...one }) => one),

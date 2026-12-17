@@ -1,17 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { NO_QUESTIONS, questionsOf, PERSON, TEND_HAND, CallId, pickedReply, RegionId, RoleId, SettingId, TendyId, ToolkitId, type Answer, type AnswerPick, type CallOption, type Answering, type Call, type Hand, type Json, type KeptReply, type Question, type Raising, type Revision, type Wait, statedQuestion } from "../../../../packages/protocol/src/index"
+import { ARGUMENT_WITHOUT_PAGE, NO_ASK_KEYED, NO_QUESTIONS, questionsOf, PERSON, TEND_HAND, CallId, pickedReply, RegionId, RoleId, SettingId, TendyId, ToolkitId, type Answer, type AnswerPick, type CallOption, type Answering, type Call, type Hand, type Json, type KeptReply, type Question, type Raising, type Revision, type Showing, type Wait, statedQuestion } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
 import { askedId, type AskAnswer, type Asked, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { OfferedCall } from "../../../../packages/tend/src/offer"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { ANSWER_UNDER_WAY, type Trouble } from "../../../../packages/tend/src/trouble"
+import { LOOK_SHOWN_BY_ITS_TENDY } from "../../../../packages/tend/src/tend"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openWriter, parsePartKey, type PartKey, type Writer } from "../state/index"
-import { ASKS_KEPT, hiddenAnswer, type AnswerRead, IN_THEIR_WORDS, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, takenOf, type Asks, type AsksOptions, type InName } from "./index"
+import { ASKS_KEPT, hiddenAnswer, type AnswerRead, IN_THEIR_WORDS, LOOK_UNANSWERED, SHOWN_CHANGED, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, takenOf, type Asks, type AsksOptions, type InName } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const BUILDER = RoleId.spelled("builder")
@@ -707,6 +708,95 @@ describe("the person clearing an ask without answering it", () => {
     await b.asks.dismiss(cleared)
     await settle()
     expect([withdrawn, b.asks.open(), mail.sent.map((one) => [one.to, one.key])]).toEqual([done("withdrawn", kept), [], [[FERN.id, `ask-cleared-${cleared}`]]])
+  })
+})
+
+describe("a look, which calls the person to see something and asks nothing", () => {
+  const DEMO: Showing = { key: "demo", what: "The demo of the refunds page is recorded.", context: "recording the refunds demo", at: { kind: "link", url: "https://example.com/demo.mp4" } }
+  const lookOf = (ask: Call) => [ask.from, ask.askedBy, ask.key, ask.version, ask.context, ask.wants]
+
+  test("a Tendy shows one by key, and showing it again under that key changes it in place, a second change of nothing leaving it as it is; it holds up no turn and asks no question", async () => {
+    const b = await bench(recording().send)
+    const first = await b.asks.show(handOf(FERN), DEMO)
+    const id = b.asks.open()[0]!.id
+    const same = await b.asks.show(handOf(FERN), DEMO)
+    const changed = await b.asks.show(handOf(FERN), { ...DEMO, what: "The demo now shows refunds by hour." })
+    await b.asks.show(handOf(FERN), { ...DEMO, what: "The demo now shows refunds by hour." })
+    expect([first, same, changed]).toEqual([done("shown", id), done("shown", id), done("shown", id)])
+    expect([b.asks.open().map(lookOf), b.asks.open()[0]!.changes.map((one) => [one.why, one.options]), b.asks.waiting(FERN.id), questionsOf(b.asks.open()[0]!)]).toEqual([
+      [[FERN.id, "tendy", "demo", 2, DEMO.context, { kind: "look", what: "The demo now shows refunds by hour.", at: DEMO.at }]],
+      [[SHOWN_CHANGED, "kept"]],
+      null,
+      [],
+    ] as never)
+  })
+
+  test("a look and an ask under one key are apart: neither revises the other, and messages.revise finds no ask in a look", async () => {
+    const b = await bench(recording().send)
+    await b.asks.show(handOf(FERN), { ...DEMO, key: "refunds" })
+    const asked = await b.asks.raise(handOf(FERN), { ...askOf(FERN, BLOCKS), key: "refunds" })
+    const revised = await b.asks.revise(handOf(FERN), { ...askOf(FERN, BLOCKS), key: "demo", change: "it is hourly now" })
+    expect([kindOf(asked), revised, b.asks.open().map((ask) => ask.wants.kind)]).toEqual(["queued", refused("invalid", NO_ASK_KEYED("demo")), ["look", "answer"]])
+  })
+
+  test("only a Tendy shows its own, and a page it points at must be on its board", async () => {
+    const b = await bench(recording().send)
+    const byPerson = await b.asks.show(PERSON, DEMO)
+    const pageless = await b.asks.show(handOf(MOSS), { ...DEMO, at: { kind: "page", region: RegionId.spelled("notes") } })
+    const paged = await b.asks.show(handOf(FERN), { ...DEMO, at: { kind: "page", region: RegionId.spelled("notes") } })
+    expect([byPerson, pageless, kindOf(paged), b.asks.open().map((ask) => ask.from)]).toEqual([refused("denied", LOOK_SHOWN_BY_ITS_TENDY), refused("invalid", ARGUMENT_WITHOUT_PAGE("notes")), "done", [FERN.id]])
+  })
+
+  test("the person clearing it has seen it: the Tendy gets no letter and is not resumed, and it takes no answer", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    await b.asks.show(handOf(FERN), DEMO)
+    const id = b.asks.open()[0]!.id
+    const answered = await b.asks.answer({ ask: id, version: 1, replies: [] })
+    const seen = await b.asks.dismiss(id)
+    await settle()
+    expect([answered, seen, b.asks.open(), b.asks.answered().map((one) => [one.ask.id, one.closed]), mail.sent, b.resumed]).toEqual([
+      { kind: "refused", refusal: refusal("invalid", LOOK_UNANSWERED) },
+      done("cleared", id),
+      [],
+      [[id, "cleared"]],
+      [],
+      [],
+    ] as never)
+  })
+
+  test("the person writing to the Tendy clears its looks and leaves its asks and every other Tendy's looks open", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    await b.asks.show(handOf(FERN), DEMO)
+    const look = b.asks.open()[0]!.id
+    const ask = await raised(b, FERN, BLOCKS)
+    await b.asks.show(handOf(MOSS), DEMO)
+    const other = b.asks.open().find((one) => one.from === MOSS.id)!.id
+    await b.asks.wroteTo(FERN.id)
+    await settle()
+    expect([b.asks.open().map((one) => one.id), b.asks.answered().map((one) => [one.ask.id, one.closed]), mail.sent, b.resumed]).toEqual([[ask, other], [[look, "wrote"]], [], []] as never)
+  })
+
+  test("the Tendy withdraws its own, and its looks close when it ends", async () => {
+    const b = await bench(recording().send)
+    await b.asks.show(handOf(FERN), DEMO)
+    const id = b.asks.open()[0]!.id
+    const withdrawn = await b.asks.withdraw(handOf(FERN), id, "the demo was replaced")
+    await b.asks.show(handOf(FERN), DEMO)
+    const again = b.asks.open()[0]!.id
+    b.roster.remove(FERN.id)
+    await settle()
+    expect([withdrawn, again === id, b.asks.open(), b.asks.kept(again)?.waiting]).toEqual([done("withdrawn", id), false, [], false])
+  })
+
+  test("Tend shows one in a Tendy's name apart from the Tendy's own under the same key, and the Tendy cannot withdraw it", async () => {
+    const b = await bench(recording().send)
+    await b.asks.show(handOf(FERN), DEMO)
+    const shown = await b.asks.showAs(FERN.id, DEMO, "reminder")
+    const ofTend = b.asks.open().find((one) => one.askedBy === "reminder")!
+    const withdrawn = await b.asks.withdraw(handOf(FERN), ofTend.id, "seen")
+    expect([shown, b.asks.open().length, withdrawn]).toEqual([done("shown", ofTend.id), 2, refused("denied", `${ofTend.id} was raised by Tend in quiet fern's name, so only the person clears it`)])
   })
 })
 

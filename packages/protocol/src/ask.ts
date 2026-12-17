@@ -51,6 +51,8 @@ export type LookAt = { readonly kind: "page"; readonly region: RegionId } | { re
 
 export const lookAt = union<LookAt>({ page: { region: RegionId }, link: { url: text }, file: { path: text }, none: {} })
 
+export type Showing = { readonly key: string; readonly what: string; readonly context: string; readonly at: LookAt }
+
 export type CallTrouble =
   | { readonly kind: "refused"; readonly call: WaitingCall; readonly why: string }
   | { readonly kind: "unrevived"; readonly why: string }
