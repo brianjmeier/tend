@@ -390,6 +390,106 @@ test("a startup timeout is distinguishable from any attempt to deliver a link", 
   expect(result.log).not.toContain("link-verified")
 })
 
+const runners = (attempts: readonly string[], call: string) => {
+  const dir = mkdtempSync(join(root, "runner-"))
+  const result = probe(`
+  scratch="$TMPDIR"
+  family=iPhone
+  udid=fixture
+  peer="$scratch/iPhone"
+  mkdir -p "$scratch/tests/Build/Products" "$peer"
+  touch "$scratch/tests/Build/Products/fixture.xctestrun"
+  ln -s "${shared}/mobile-ios-ok" "$scratch/mobile-ios"
+  start_peer() { :; }
+  attempts=(${attempts.map(one => `"${one}"`).join(" ")})
+  bounded() {
+    [[ "$2" == xcodebuild ]] || return 0
+    local bundle=\${!#} at
+    at=$(wc -l <"$scratch/runs" 2>/dev/null || echo 0)
+    echo run >>"$scratch/runs"
+    [[ ! -e "$bundle" ]] || { echo stale-result-bundle; return 9; }
+    mkdir -p "$bundle"
+    case "\${attempts[at]}" in
+      watchdog) touch "$UI_WATCHDOG"; return 143 ;;
+      exit70) return 70 ;;
+      exit65) return 65 ;;
+      entered70) echo "TEND_PAIR_STAGE runner-started"; return 70 ;;
+      ready) echo "TEND_PAIR_STAGE runner-started"; echo "TEND_PAIR_STAGE runner-ready"; echo "TEND_PAIR_STAGE case-passed" ;;
+    esac
+  }
+  ${call}
+`, dir)
+  return { ...result, runs: readFileSync(join(dir, "runs"), "utf8").split("\n").filter(Boolean).length }
+}
+
+test("a UI runner that never entered its test because the simulator was slow starts once more clean and passes", () => {
+  for (const startup of ["watchdog", "exit70"]) {
+    const result = runners([startup, "ready"], "warm_ios")
+    expect([result.code, result.runs, result.log.includes("stale-result-bundle")]).toEqual([0, 2, false])
+    expect(result.log).toContain("iPhone preflight: retrying once with a clean UI runner")
+  }
+})
+
+test("a UI runner that fails to start twice fails the gate in words", () => {
+  const result = runners(["watchdog", "exit70", "ready"], "warm_ios")
+  expect(result.code).toBe(1)
+  expect(result.log).toContain("iPhone UI runner startup failed before pairing")
+  expect(result.runs).toBe(2)
+})
+
+test("a runner that entered its test, or failed in another way, is never started again", () => {
+  for (const failure of ["entered70", "exit65"]) {
+    const result = runners([failure, "ready"], "warm_ios")
+    expect([result.code, result.log.includes("retrying"), result.runs]).toEqual([1, false, 1])
+  }
+})
+
+test("a pairing run is never retried, even when it stalls before entering its test", () => {
+  for (const failure of ["watchdog", "exit70"]) {
+    const result = runners([failure, "ready"], "pair_ios")
+    expect([result.code, result.log.includes("retrying"), result.runs]).toEqual([1, false, 1])
+  }
+})
+
+const boots = (outcomes: readonly number[]) => probe(`
+  TEND_IOS_FAMILY=iPhone
+  prepare_ios() {
+    make_scratch
+    trap ios_cleanup EXIT
+    ln -s "${shared}/mobile-ios-device" "$scratch/mobile-ios"
+  }
+  outcomes=(${outcomes.join(" ")})
+  bounded() {
+    case "$4" in
+      create) echo "create" >>"$TMPDIR/made"; printf '%08d-2222-3333-4444-555555555555\\n' "$(wc -l <"$TMPDIR/made")" ;;
+      bootstatus) echo "boot" >>"$TMPDIR/booted"; return "\${outcomes[$(( $(wc -l <"$TMPDIR/booted") - 1 ))]}" ;;
+      shutdown|delete) echo "$4 \${5%%-*}" >>"$TMPDIR/cleanup" ;;
+    esac
+  }
+  build_ui_runner() { :; }
+  build_apps() { :; }
+  ios_preflight() { :; }
+  run_ios_device() { echo "test $1 on \${udid%%-*}"; }
+  run_ios build_apps
+`)
+
+test("a simulator that does not boot is replaced once by a fresh one, and both are deleted", () => {
+  const result = boots([1, 0])
+  expect([result.code, result.log.includes("test iPhone on 00000002")]).toEqual([0, true])
+  expect(result.log).toMatch(/iPhone boot failed after \d+s/)
+  expect(result.log).toContain("iPhone did not boot; retrying once on a fresh simulator")
+  expect(readFileSync(join(root, "cleanup"), "utf8").trim().split("\n")).toEqual(["shutdown 00000001", "delete 00000001", "shutdown 00000002", "delete 00000002"])
+})
+
+test("a second simulator that does not boot fails the gate and leaves neither behind", () => {
+  const result = boots([1, 1, 0])
+  expect(result.code).toBe(1)
+  expect(result.log).toContain("mobile-upgrade failed: iPhone did not boot")
+  expect(result.log).not.toContain("test iPhone")
+  expect(readFileSync(join(root, "booted"), "utf8")).toBe("boot\nboot\n")
+  expect(readFileSync(join(root, "cleanup"), "utf8").trim().split("\n")).toEqual(["shutdown 00000001", "delete 00000001", "shutdown 00000002", "delete 00000002"])
+})
+
 test("the initialized app must receive the system link and show its exact code before the only tap", () => {
   const swift = readFileSync(resolve(import.meta.dir, "pairing/Pairing.swift"), "utf8")
   const order = [
@@ -397,7 +497,7 @@ test("the initialized app must receive the system link and show its exact code b
     "XCUIDevice.shared.system.open(offer.url)", 'stage("link-foreground")',
     'stage("offer-resumed")', "pair.waitForExistence(timeout: remaining)",
     "offer.matches", 'stage("code-confirmed")', "pair.tap()",
-    'stage("confirmed")', 'stage("original-board")',
+    'stage("confirmed")', "XCTAssertTrue(pair.waitForNonExistence(timeout: 30))", 'stage("offer-dismissed")', 'stage("original-board")',
   ].map(item => swift.indexOf(item))
   expect(order.every(index => index >= 0)).toBe(true)
   expect(order).toEqual([...order].sort((a, b) => a - b))
@@ -540,22 +640,6 @@ test("a build failure reaps boot and deletes only the simulator made for that ru
     "shutdown 11111111-2222-3333-4444-555555555555",
     "delete 11111111-2222-3333-4444-555555555555",
   ])
-})
-
-test("boot failure cannot run the app or leave the scratch owner waiting forever", () => {
-  const result = probe(`
-    TEND_IOS_FAMILY=iPhone
-    prepare_ios() { :; }
-    begin_ios_boot() { family=$1; (exit 7) & booting=$!; }
-    build_ui_runner() { :; }
-    build_apps() { :; }
-    ios_preflight() { :; }
-    run_ios_device() { echo unexpected-install; }
-    run_ios build_apps
-  `)
-  expect(result.code).toBe(1)
-  expect(result.log).toContain("iPhone did not boot")
-  expect(result.log).not.toContain("unexpected-install")
 })
 
 test("the simulator must reach its relay before the authenticated stream and board can count", async () => {
