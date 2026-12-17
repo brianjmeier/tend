@@ -61,7 +61,7 @@ const reportBody = (report: DaemonReport, here: BuildId | null, now: number, vie
   const trouble: ReportedGroup[] = []
   const history: ReportedGroup[] = []
   for (const group of report.groups) {
-    const starting = group.kind === "link" && group.reason === "start"
+    const starting = group.kind === "link" && (group.reason === "start" || group.reason === "look")
     const later = (restored.get(group.subject) ?? -Infinity) > Date.parse(group.lastSeen)
     const recovered = group.kind === "downloads" && (group.reason === "reached" || (group.reason === "unreachable" && later))
     if (starting || recovered) history.push(group)

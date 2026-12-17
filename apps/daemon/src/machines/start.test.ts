@@ -7,7 +7,7 @@ import { stampOf, type MachineId, type Output } from "../../../../packages/world
 import { LISTS_NOTHING, link, mintLinkCredential, PING_WAIT_MS, serveLink, type Link, type LinkCredential, type LinkState, type Served } from "../link/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Answer } from "../../../../packages/protocol/src/index"
-import { keepStarted, lookFar, next, START_PATIENCE_MS, startFar, startScript, type Decision, type Event, type FarCommand, type Started, type Starts, type Watch } from "./start"
+import { keepStarted, lookFar, next, RETRY_MOST_MS, START_PATIENCE_MS, startFar, startScript, type Decision, type Event, type FarCommand, type Started, type Starts, type Watch } from "./start"
 import { parking } from "./stop"
 
 const devbox = "devbox" as MachineId
@@ -352,5 +352,42 @@ describe("a far daemon that is only slow is not started over", () => {
     await pass(clock, START_PATIENCE_MS)
     expect(asked).toEqual(["start", "look"])
     life.abort()
+  })
+
+  test("refused looks back off exponentially up to RETRY_MOST_MS, and reset once the link connects", async () => {
+    const { clock, near, asked, life } = keptBy({ now: false }, UNREACHED, STARTS)
+    await settle()
+    near.down(SILENT)
+    await settle()
+    await pass(clock, PING_WAIT_MS)
+    expect(asked).toEqual(["start", "look"])
+    await pass(clock, START_PATIENCE_MS - 1_000)
+    expect(asked.length).toBe(2)
+    await pass(clock, 1_000)
+    expect(asked.length).toBe(3)
+    await pass(clock, 2 * START_PATIENCE_MS - 1_000)
+    expect(asked.length).toBe(3)
+    await pass(clock, 1_000)
+    expect(asked.length).toBe(4)
+    await pass(clock, 4 * START_PATIENCE_MS - 1_000)
+    expect(asked.length).toBe(4)
+    await pass(clock, 1_000)
+    expect(asked.length).toBe(5)
+    await pass(clock, 8 * START_PATIENCE_MS)
+    expect(asked.length).toBe(6)
+    await pass(clock, RETRY_MOST_MS - 1_000)
+    expect(asked.length).toBe(6)
+    await pass(clock, 1_000)
+    expect(asked.length).toBe(7)
+    near.connected()
+    await settle()
+    near.down(SILENT)
+    await settle()
+    await pass(clock, PING_WAIT_MS)
+    expect(asked.length).toBe(8)
+    await pass(clock, START_PATIENCE_MS)
+    expect(asked.length).toBe(9)
+    life.abort()
+    expect(reported.splice(0).length).toBe(8)
   })
 })

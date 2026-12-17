@@ -12,6 +12,8 @@ export type FarCommand = { readonly helper: readonly string[]; readonly daemon: 
 
 export const START_PATIENCE_MS = 60_000
 
+export const RETRY_MOST_MS = 15 * 60_000
+
 export const MACHINE_FLAG = "--machine"
 
 export const CREDENTIAL_FLAG = "--link-credential-on-input"
@@ -123,8 +125,12 @@ export const next = (watch: Watch, event: Event, now: number): Stepped => {
 
 const SAID: Record<Exclude<Decision, "nothing">, string> = { start: "start", look: "start if free, link down", replace: `replace, alive ${SILENT_MS / 60_000} min with no link` }
 
+const patienceOf = (failures: number): number =>
+  failures <= 1 ? START_PATIENCE_MS : Math.min(START_PATIENCE_MS * 2 ** (failures - 1), RETRY_MOST_MS)
+
 export const keepStarted = async (machine: MachineId, link: Watched, starts: Starts, parked: Parking, clock: Clock, log: (entry: Entry) => void, report: Report, signal: AbortSignal): Promise<void> => {
   let watch: Watch = { kind: "waiting" }
+  let failures = 0
   const step = async (event: Event): Promise<void> => {
     const { watch: stepped, decision } = next(watch, event, clock.now())
     watch = stepped
@@ -132,14 +138,24 @@ export const keepStarted = async (machine: MachineId, link: Watched, starts: Sta
     const state = link.state()
     log({ kind: "link", reason: decision, subject: machine, words: `${machine}: ${SAID[decision]}${"why" in state ? `; ${state.why}` : ""}` })
     const answer = decision === "look" ? await starts.look(signal) : await starts.start(signal)
-    if (answer.kind === "refused" && !signal.aborted) report(`${machine}: ${SAID[decision]} refused`, new Error(answer.refusal.why))
+    if (answer.kind === "refused") {
+      failures += 1
+      if (!signal.aborted) report(`${machine}: ${SAID[decision]} refused`, new Error(answer.refusal.why))
+    } else {
+      failures = 0
+    }
     await step({ kind: "answered", decision, answer: answer.kind })
   }
   while (!signal.aborted) {
-    if (parked.parked()) await parked.until(signal).catch(() => undefined)
-    else await step({ kind: "due", starting: starts.starting() })
-    let waited = await until(link, clock, START_PATIENCE_MS, signal, connected)
+    if (parked.parked()) {
+      failures = 0
+      await parked.until(signal).catch(() => undefined)
+    } else {
+      await step({ kind: "due", starting: starts.starting() })
+    }
+    let waited = await until(link, clock, patienceOf(failures), signal, connected)
     while (waited === "up") {
+      failures = 0
       watch = next(watch, CONNECTED, clock.now()).watch
       const left = await until(link, clock, null, signal, notConnected)
       waited = left === "up" ? await until(link, clock, PING_WAIT_MS, signal, connected) : left

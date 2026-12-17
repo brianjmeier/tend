@@ -106,11 +106,19 @@ const bytesOf = (part: Part): number => new TextEncoder().encode(JSON.stringify(
 
 const unreadWords = (name: string): string => `${name}'s comment threads are kept in a shape this version cannot read, so they are left as they are`
 
+const decodedComments = new WeakMap<object, Held>()
+
 const heldAt = (doc: Doc, tendy: TendyId): Held => {
   const part = doc.part(commentsKey(tendy))
   if (part === null) return { kind: "kept", part: EMPTY }
+  if (typeof part === "object") {
+    const kept = decodedComments.get(part)
+    if (kept !== undefined) return kept
+  }
   const read = decodeWith(partCodec, part)
-  return read.kind === "decoded" ? { kind: "kept", part: read.value } : { kind: "unread" }
+  const held: Held = read.kind === "decoded" ? { kind: "kept", part: read.value } : { kind: "unread" }
+  if (typeof part === "object") decodedComments.set(part, held)
+  return held
 }
 
 const tendiesKept = (doc: Doc): readonly TendyId[] =>
