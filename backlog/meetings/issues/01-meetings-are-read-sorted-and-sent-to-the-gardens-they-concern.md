@@ -1,5 +1,5 @@
 ID: MEET-1
-Status: needs-ruling
+Status: in-review
 Type: feature
 Created: 2026-12-17
 Project: meetings
@@ -62,3 +62,7 @@ The layers stay apart: code talks to Fireflies, a cheap model only sorts, code d
 **Confirm while building**: Fireflies' GraphQL schema for listing the person's own transcripts since a date, and whether a transcript carries topics or chapters for cutting sections. Context7 and the Fireflies MCP were not reachable when this was written.
 
 **How it is proved**: `toolkits/meetings/index.test.ts` with a fake Fireflies client: a quiet look calls no model; a new transcript makes one record and assigns it to one Reader; a verdict naming an unknown section or garden is refused; a `garden` verdict that meets the send rule mails once and a second look mails nothing; an `unsure` verdict raises one ask, and its answer sends or drops; `meetings.look` and the listener give the same result.
+
+## Comments
+
+- 2026-12-17: Built as ruled: `toolkits/meetings` with a Fireflies client (`fireflies.ts`: list since a time, read one) over `tend.world.http`, the secret `meetings.fireflies.key`, a look every 10 minutes and `meetings.look` behind the board's "Check my meetings". The head of the Meetings garden carries it; its Reader stands under that head (`reading.assign` with `under: "caller"`), and `meetings.sorted` is the `then`. Fireflies gives no chapters, so a section is a run of 30 sentences, numbered from 1. The look lists from a day before the last mark, so a meeting Fireflies finishes late is not missed, and never further back than 7 days; records older than 7 days are dropped. A garden is "for" its role: the roster holds no purpose, so the Reader is shown each garden beside or below the Meetings garden, as `garden.peers` reaches them, by id, name and role. The send rule is the garden's name, as a whole word in any case, in the meeting's title or that section's words. A question whose options run a tool asks one question (`runsOneTool`), so the person is asked once per section, not once per meeting; each offers the gardens, a new garden or Drop, and a new garden starts as a Builder under the Meetings garden.

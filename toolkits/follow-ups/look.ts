@@ -247,7 +247,7 @@ const askOf = (link: string, one: Placed, now: number): Trouble => ({
   field: { kind: "choice" },
 })
 
-const askedId = (answer: Answer): string | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? (answer.condition.on.asks[0] ?? null) : null)
+export const askedId = (answer: Answer): string | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? (answer.condition.on.asks[0] ?? null) : null)
 
 const settledAsks = async (tend: Tend, link: string, now: Follow): Promise<Outcome> => {
   const asked = placedOf(now).flatMap((one) => (one.ticket.answered.kind === "asked" ? [one.ticket.answered.ask] : []))
