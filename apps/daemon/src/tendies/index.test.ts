@@ -2538,6 +2538,17 @@ describe("a start given a repository", () => {
     expect([outside, count, b.writer.doc().part(gardenPart(inside)), recordOf(b, beside).parent, b.writer.doc().part(gardenPart(beside))]).toEqual([refused("denied", words), 3, { repository: String(REMOTE) }, root, { repository: String(REMOTE) }] as never)
     await b.stop()
   })
+
+  test("a press of a start a Tendy drew acts as that Tendy: starting beside it in the garden it stands in with a repository the machine holds starts there, and the new garden holds the repository", async () => {
+    const b = await bench(fakeWorld(FAKE_START), worktreeSetup())
+    const root = b.roster.root()!
+    const lead = startedTendy(await b.roster.start({ name: null, role: GARDENER, parent: root, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))
+    const pressed = { label: "Start", tool: "garden.start", input: {}, region: RegionId.spelled("main"), drawnBy: { kind: "tendy", tendy: lead }, at: "2026-11-30T10:00:00.000Z" as At } as const
+    const answer = await b.roster.startWith({ name: null, role: BUILDER, parent: root, brief: "", machine: "local", route: null, repository: String(REMOTE), once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null, pressed, null, null)
+    const started = startedTendy(answer)
+    expect([recordOf(b, started).parent, b.writer.doc().part(gardenPart(started))]).toEqual([root, { repository: String(REMOTE) }] as never)
+    await b.stop()
+  })
 })
 
 describe("a role whose Tendies read the code", () => {
