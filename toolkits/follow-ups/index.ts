@@ -8,23 +8,23 @@ const FOLLOW_UPS = "follow-ups"
 
 const SHOWN_EVERY_MS = 60_000
 
-export const WAITING_FOR_WORDS = "Waiting for words"
+const WAITING_FOR_WORDS = "Waiting for words"
 
-export const NO_TICKET_GROUP = "No ticket"
+const NO_TICKET_GROUP = "No ticket"
 
-export const OVER_CAP_GROUP = "Not filed"
+const OVER_CAP_GROUP = "Not filed"
 
 export const OVER_CAP = `${TICKETS_PER_PULL} follow-up tickets are filed from this pull request, so this one waits and nothing more is filed from it`
 
-export const FILING = "Filing"
+const FILING = "Filing"
 
-export const FILED = "Filed"
+const FILED = "Filed"
 
-export const ASKED = "Asked"
+const ASKED = "Asked"
 
-export const STARTED = "Started"
+const STARTED = "Started"
 
-export const LATER_GROUP = "Later"
+const LATER_GROUP = "Later"
 
 const GROUPS: readonly Json[] = [
   { name: ASKED, waits: true },

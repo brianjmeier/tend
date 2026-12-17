@@ -1,4 +1,4 @@
-import { decodeWith, isRecord, json, list, nullable, stampOf, struct, text, TOOL_DEADLINE_MS, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type Trouble } from "tend"
+import { decodeWith, isRecord, json, list, nullable, outcomeOf, stampOf, struct, text, TOOL_DEADLINE_MS, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type Trouble } from "tend"
 
 import { quoted, sameLogin, type PrFacts } from "../github/facts"
 import { client } from "../github/client"
@@ -107,7 +107,7 @@ type Known = { readonly kind: "known"; readonly follows: string | null; readonly
 const knownOf = async (tend: Tend, named: readonly string[]): Promise<Known> => {
   if (named.length === 0) return { kind: "known", follows: null, why: NO_TICKET }
   const answer = await tend.call("tickets.closed", { tickets: [...named] })
-  if (answer.kind === "refused") return { kind: "failed", outcome: { kind: "failed", refusal: answer.refusal } }
+  if (answer.kind === "refused") return { kind: "failed", outcome: outcomeOf(answer) }
   const read = valueOf(answer, "closed", list(closing))
   if (read.kind !== "value") return { kind: "failed", outcome: SETTLED }
   const follows = named.find((one) => !read.value.some((closed) => closed.ticket === one && closed.closing.kind === "gone")) ?? null
@@ -151,7 +151,7 @@ const filedAll: Step = async (tend, at, now) => {
   for (const one of placedOf(now).filter((each) => each.ticket.filed === null && each.written.follows !== null && !over.has(placeOf(each)))) {
     if (!(await holds(tend, at))) return SETTLED
     const answer = await tend.call("tickets.file", { key: fileKey(held, one), as: { kind: "followUp", follows: one.written.follows }, title: one.ticket.title, description: descriptionOf(held, one) })
-    if (answer.kind === "refused") return sourceWaits(tend, held.link, one.source.source, `Linear did not take its ticket: ${answer.refusal.why}`, { kind: "failed", refusal: answer.refusal })
+    if (answer.kind === "refused") return sourceWaits(tend, held.link, one.source.source, `Linear did not take its ticket: ${answer.refusal.why}`, outcomeOf(answer))
     const filed = valueOf(answer, "ticket", text)
     if (filed.kind !== "value") return SETTLED
     const done = await changed(tend, held.link, (was) => {
@@ -190,7 +190,7 @@ const replied: Step = async (tend, at, now) => {
   if (!(await marked(tend, held.link, pending.filter((one) => named.has(one.ticket.filed!)), (ticket) => ({ ...ticket, replied: true })))) return UNKEPT
   if (toPost.length === 0 || !(await holds(tend, at))) return SETTLED
   const answer = await tend.call("pr.reply", { owner: held.owner, repo: held.repo, number: held.number, replies: [{ outcome: "comment", body: replyOf(toPost) }] })
-  if (answer.kind === "refused") return sourceWaits(tend, held.link, toPost[0]!.source.source, `GitHub did not take the reply naming its tickets: ${answer.refusal.why}`, { kind: "failed", refusal: answer.refusal })
+  if (answer.kind === "refused") return sourceWaits(tend, held.link, toPost[0]!.source.source, `GitHub did not take the reply naming its tickets: ${answer.refusal.why}`, outcomeOf(answer))
   const posted = valueOf(answer, "posted", whole)
   if (posted.kind !== "value" || posted.value === 0) return sourceWaits(tend, held.link, toPost[0]!.source.source, "GitHub did not take the reply naming its tickets", SETTLED)
   return (await marked(tend, held.link, toPost, (ticket) => ({ ...ticket, replied: true }))) ? SETTLED : UNKEPT
@@ -208,7 +208,7 @@ const notedOn = async (tend: Tend, at: Moving, follows: string, pending: readonl
   if (!(await marked(tend, held.link, pending.filter((one) => named.has(one.ticket.filed!)), (ticket) => ({ ...ticket, noted: true })))) return UNKEPT
   if (toPost.length === 0 || !(await holds(tend, at))) return SETTLED
   const answer = await tend.call("tickets.comment", { issueId: follows, body: noteOf(held, toPost) })
-  if (answer.kind === "refused") return sourceWaits(tend, held.link, toPost[0]!.source.source, `Linear did not take the comment on ${follows}: ${answer.refusal.why}`, { kind: "failed", refusal: answer.refusal })
+  if (answer.kind === "refused") return sourceWaits(tend, held.link, toPost[0]!.source.source, `Linear did not take the comment on ${follows}: ${answer.refusal.why}`, outcomeOf(answer))
   if (answer.kind !== "done") return SETTLED
   return (await marked(tend, held.link, toPost, (ticket) => ({ ...ticket, noted: true }))) ? SETTLED : UNKEPT
 }
@@ -285,7 +285,7 @@ const asked: Step = async (tend, at, now) => {
     }
     if (!(await ticketAs(tend, held.link, one, (ticket) => (toAsk(ticket) ? { ...ticket, answered: { kind: "asking", by: garden } } : ticket)))) return UNKEPT
     const raised = await tend.gardenTrouble(askOf(held.link, one, tend.world.clock.now()))
-    if (raised.kind === "refused") return { kind: "failed", refusal: raised.refusal }
+    if (raised.kind === "refused") return outcomeOf(raised)
     const ask = askedId(raised)
     if (ask === null) return SETTLED
     if (!(await ticketAs(tend, held.link, one, (ticket) => (ticket.answered.kind === "asking" && ticket.answered.by === garden ? { ...ticket, answered: { kind: "asked", by: garden, ask } } : ticket)))) return UNKEPT
@@ -333,7 +333,7 @@ const untended = async (tend: Tend, held: Pull): Promise<boolean> => {
   return read.kind === "value" && read.value === null
 }
 
-export const forgotten = async (tend: Tend, held: Pull): Promise<Outcome> => {
+const forgotten = async (tend: Tend, held: Pull): Promise<Outcome> => {
   const now = await followOf(tend, held.link)
   if (now === null || !allDone(now) || !(await untended(tend, held))) return SETTLED
   return kept(await changed(tend, held.link, (was) => (was !== null && allDone(was) ? null : "same")), SETTLED)
@@ -368,7 +368,7 @@ export const waitsForAFixer = (why: string): string => `waits for a Fixer: ${why
 
 export const finishedUntended = async (tend: Tend, ended: string): Promise<void> => {
   if (!(await rehomed(tend, ended))) throw new Error(`follow-ups could not hand what ${ended}'s garden kept to the garden it grew in, so this end runs again`)
-  if ((await tend.store.get(scribingKey(ended))) !== null) await tend.store.update(scribingKey(ended), () => null)
+  await tend.store.remove(scribingKey(ended))
   const until = tend.world.clock.now() + ENDED_WITHIN_MS
   const ending: Run = { inTime: () => tend.world.clock.now() < until, whenHeld: failedWith(ANOTHER_MOVE) }
   for (const one of await followsIn(tend, tend.caller.garden)) {
@@ -385,7 +385,7 @@ export const lookThen = async (tend: Tend, looked: Looked): Promise<Outcome> => 
   for (const held of looked.tended) outcomes.push(await movedTended(tend, held, LOOKING))
   const tended = new Set(looked.tended.map((one) => one.link))
   for (const one of await followsIn(tend, garden)) if (!tended.has(one.pull.link) && (await untended(tend, one.pull))) outcomes.push(await movedUntended(tend, one.pull, LOOKING))
-  outcomes.push(await scribed(tend, garden, await followsIn(tend, garden)))
+  outcomes.push(await scribed(tend, garden))
   return outcomes.find((one) => one.kind !== "settled") ?? SETTLED
 }
 

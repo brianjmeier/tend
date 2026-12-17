@@ -2654,6 +2654,8 @@ export const gardens = (make: MakeBench): void => {
   })
 }
 
+const askIdOf = (answer: Answer): AskId | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? answer.condition.on.asks[0]! : null)
+
 export const handing = (make: MakeBench): void => {
   describe("a toolkit's code raises trouble and offers choices as the Tendy it acts as", () => {
     const STUCK: Trouble = {
@@ -2855,8 +2857,7 @@ export const handing = (make: MakeBench): void => {
       const first = await lead.call("chore.troubleRuns", {})
       const second = await lead.call("chore.troubleRuns", {})
       await b.advance(0)
-      const idOf = (answer: Answer): AskId | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? answer.condition.on.asks[0]! : null)
-      expect([idOf(first) !== null, idOf(second) !== null, idOf(first) === idOf(second), b.asks().filter((ask) => ask.context === CLUTTERED.context).length]).toEqual([true, true, false, 2])
+      expect([askIdOf(first) !== null, askIdOf(second) !== null, askIdOf(first) === askIdOf(second), b.asks().filter((ask) => ask.context === CLUTTERED.context).length]).toEqual([true, true, false, 2])
     })
 
     test("trouble a toolkit's code shows in its garden's name is asked as the Tendy whose garden that code runs in, stays open when the Tendy that showed it ends, and the pick runs as the person in that garden", async () => {
@@ -2882,10 +2883,9 @@ export const handing = (make: MakeBench): void => {
       await lead.call("crate.troubleRuns", {})
       await lead.ask({ key: "own-question", holdsUp: null, context: "Which shelf?", questions: [{ question: "Which shelf?", options: [{ label: "Top", consequence: "The top one.", lean: true, whole: null }, { label: "Bottom", consequence: "The bottom one.", lean: false, whole: null }], several: false }], wait: { kind: "nothing" }, answerBy: "2030-01-01T00:00:00.000Z", argument: { kind: "none" }, field: { kind: "choice" } })
       await b.advance(0)
-      const idOf = (answer: Answer): AskId | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? answer.condition.on.asks[0]! : null)
-      await b.answer(idOf(answered)!, "Leave it")
+      await b.answer(askIdOf(answered)!, "Leave it")
       const read = await lead.call("chore.asksOpen", {})
-      expect([read, lead.asksOpen()]).toEqual([done("open", { kind: "asks", asks: [{ key: CLUTTERED.key, ask: idOf(kept)!, from: tendyOf(lead) }] }), { kind: "refused", why: ASKS_OPEN_READ_BY_A_TOOLKIT }])
+      expect([read, lead.asksOpen()]).toEqual([done("open", { kind: "asks", asks: [{ key: CLUTTERED.key, ask: askIdOf(kept)!, from: tendyOf(lead) }] }), { kind: "refused", why: ASKS_OPEN_READ_BY_A_TOOLKIT }])
     })
 
     test("trouble another toolkit shows in the same garden's name under the same key raises a question of its own", async () => {
@@ -2895,8 +2895,7 @@ export const handing = (make: MakeBench): void => {
       const mine = await child.call("chore.gardenTrouble", {})
       const theirs = await child.call("crate.gardenTrouble", {})
       await b.advance(0)
-      const idOf = (answer: Answer): AskId | null => (answer.kind === "queued" && answer.condition.on.kind === "asks" ? answer.condition.on.asks[0]! : null)
-      expect([idOf(mine) !== null, idOf(theirs) !== null, idOf(mine) === idOf(theirs), openOf(lead).filter((one) => one === idOf(mine) || one === idOf(theirs)).length]).toEqual([true, true, false, 2])
+      expect([askIdOf(mine) !== null, askIdOf(theirs) !== null, askIdOf(mine) === askIdOf(theirs), openOf(lead).filter((one) => one === askIdOf(mine) || one === askIdOf(theirs)).length]).toEqual([true, true, false, 2])
     })
 
     test("a picked option's tool runs as the person yet clears no question, not even the one it answers, which the answer then settles: the same holds for an offered choice", async () => {
