@@ -50,6 +50,14 @@ const sourceOf = (id: string, kept: unknown): ListenerSource | null => {
   return { id: parsed.id, every, when, then }
 }
 
+// The SDK a listener was written for. One kept before Tend kept that was written before stalls had a word.
+export const BEFORE_STALLS_SDK = 47
+
+export const writtenForIn = (doc: Doc, tendy: TendyId, id: ListenerId): number => {
+  const kept = doc.part(writtenPart(tendy, id))
+  return isRecord(kept) && typeof kept.sdk === "number" ? kept.sdk : BEFORE_STALLS_SDK
+}
+
 export const writtenBy = (doc: Doc, tendy: TendyId): readonly ListenerSource[] => {
   const prefix = `${partKey(["listeners", "written", tendy])}/`
   return doc

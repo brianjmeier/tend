@@ -20,6 +20,7 @@ import { type Build } from "./loader/index"
 import { handedLinkCredential, mintLinkCredential } from "./link/index"
 import type { ThisMachine } from "./machines/here"
 import { partKey } from "./runtime/stores"
+import { lookPart, writtenPart } from "./runtime/written"
 import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, readState, type PartKey } from "./state/index"
 import { diagnostics } from "./diagnostics/index"
 import { runIsolateChild } from "./isolate/child"
@@ -1067,13 +1068,18 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
   const lettersTo = async (daemon: Daemon, tendy: TendyId, words: string): Promise<readonly string[]> => (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" && row.words.includes(words) ? [row.words] : []))
 
 
-  const watching = (peer: TendyId, every: number) => ({
+  const RESTS = `peer.state.kind !== "idle" && peer.state.kind !== "missed"`
+
+  // How a listener written before stalls had a word asked whether its peer rests.
+  const RESTS_BEFORE_STALLS = `peer.state.kind !== "idle"`
+
+  const watching = (peer: TendyId, every: number, rests = RESTS) => ({
     id: "review-back",
     every,
     when: `async (tend) => {
       const peers = await tend.call("garden.peers", {})
       const peer = peers.kind === "done" ? peers.done.peers.find((one) => one.id === "${peer}") : undefined
-      if (peer === undefined || (peer.state.kind !== "idle" && peer.state.kind !== "missed")) return null
+      if (peer === undefined || (${rests})) return null
       const handled = await tend.store.get("handled")
       if (peer.result !== null && (handled === null || peer.result.at > handled)) return { kind: "result", at: peer.result.at }
       if (peer.result === null && (await tend.store.get("chased")) === null) return { kind: "chase" }
@@ -1432,6 +1438,29 @@ export default defineToolkit({
     await daemon.stop()
     expect([rested.find((one) => one.id === peer)?.result, chased.length, toPeer.length, moved]).toEqual([null, 1, 1, []])
     expect(woken.map((words) => words.slice(words.indexOf(CAME_BACK)))).toEqual([`${CAME_BACK} approved: The shelf holds; the jam lid is tight.`])
+  })
+
+  test("a listener kept before stalls had a word, which waits for its peer to rest as idle, still sees a peer stalled on its result rest and chases it", async () => {
+    const clock = manualClock(FAKE_START)
+    const code = await resultCode()
+    const under = await scratch()
+    const first = await openedOn(code, under, clock, sourcesCounted())
+    const builder = await startUnder(first, "builder", await homeOf(first))
+    const peer = await peerBeside(first, tendyToken(first, 0))
+    await settled(async () => first.program.deliveries().filter((one) => one.text.includes(idleTwiceWords("Review the shelf"))), (told) => told.length === 1, "the Builder was not told the peer went idle twice")
+    await settled(() => linesOf(first), (lines) => lines.find((line) => line.id === peer)?.state.kind === "missed", "the peer did not read stalled")
+    await first.stop()
+    const kept = watching(peer, LOOK_EVERY_MS, RESTS_BEFORE_STALLS)
+    const writing = await openWriter(realWorld(), `${under}/state`, "the compose test, as a listener kept before stalls")
+    if (writing.kind !== "opened") throw new Error(writing.kind)
+    await writing.writer.commit(() => new Map<PartKey, Json | null>([[writtenPart(builder, kept.id as never), { every: kept.every, when: kept.when, then: kept.then }], [lookPart(builder, kept.id as never), clock.now()]]))
+    await writing.writer.close()
+    const sources = sourcesCounted()
+    const second = await openedOn(code, under, clock, sources)
+    await lookedOnce(clock, sources, LOOK_EVERY_MS)
+    const seen = await settled(async () => ({ toPeer: await lettersTo(second, peer, CHASE), running: sources.running() }), (one) => one.toPeer.length >= 1 && one.running === 0, "the listener kept before stalls did not chase the stalled peer")
+    await second.stop()
+    expect(seen.toPeer.length).toBe(1)
   })
 
   test("a result is there after the daemon restarts: its line shows the outcome and when, and a peer reads the words", async () => {

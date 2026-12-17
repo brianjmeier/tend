@@ -65,6 +65,7 @@ import { partKey, partKeyIn, storeOver } from "./stores"
 import type { Fate } from "../worktrees/index"
 import { serially } from "../scope/serial"
 import { openRecentCalls } from "./calls"
+import { SDK_INTERFACE } from "../../../../packages/tend/src/version"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
 
 export type Assigned = Obligated & { readonly generation: Assignment["generation"]; readonly quiet: boolean }
@@ -428,7 +429,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     let answer = automations(tendy) === "on" ? doneAll({ listening: source.id, firstLook: stampOf(written + source.every) }) : doneAll({ kept: source.id, looks: AUTOMATIONS_OFF })
     await writer.commit((doc) => {
       const own = writtenBy(doc, tendy)
-      if (own.length < LISTENERS_AT_MOST || own.some((one) => one.id === source.id)) return new Map<PartKey, Json | null>([[writtenPart(tendy, source.id), { every: source.every, when: source.when, then: source.then }], [lookPart(tendy, source.id), written]])
+      if (own.length < LISTENERS_AT_MOST || own.some((one) => one.id === source.id)) return new Map<PartKey, Json | null>([[writtenPart(tendy, source.id), { every: source.every, when: source.when, then: source.then, sdk: SDK_INTERFACE }], [lookPart(tendy, source.id), written]])
       answer = refused("invalid", `a Tendy holds at most ${LISTENERS_AT_MOST} listeners, and you hold ${own.length}: remove one with unlisten before you add ${source.id}`)
       return new Map()
     })

@@ -1,5 +1,5 @@
 import { beforeCommentPanes, withSourceTones } from "../../../../packages/kit/src/language"
-import { answeredAsk, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, tendyHosting, dataLine, declaredIn, decodeWith, health, isRecord, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Called, type Decoder, type Fact, type Grown, type KeptName, type Lists, type LiveChange, type LimitShown, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type RunsOn, type TendyHosting, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { answeredAsk, beforeStalls, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, tendyHosting, dataLine, declaredIn, decodeWith, health, isRecord, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Called, type Decoder, type Fact, type Grown, type KeptName, type Lists, type LiveChange, type LimitShown, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type RunsOn, type TendyHosting, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { replyWords } from "../../../../packages/view/src/asks"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
@@ -172,12 +172,7 @@ const itemsThen = (reader: Reader, part: string, items: readonly unknown[]): rea
   return items
 }
 
-// Before stalls had a word, a Tendy that owed its result after a reminder read as idle.
-const IDLE_THEN = { kind: "idle" }
-
-const stateThen = (state: unknown): unknown => (isRecord(state) && state.kind === "missed" ? IDLE_THEN : state)
-
-const stalledThen = (item: unknown): unknown => (isRecord(item) && isRecord(item.state) ? { ...item, state: stateThen(item.state) } : item)
+const stalledThen = (item: unknown): unknown => (isRecord(item) && isRecord(item.state) ? { ...item, state: beforeStalls(item.state) } : item)
 
 const stallsThen = (now: Lists): Lists => Object.fromEntries(Object.entries(now).map(([part, items]) => [part, part === "tendies" ? items.map(stalledThen) : items]))
 
@@ -228,7 +223,7 @@ const healthFor = (mark: string) => wholeThen((text) => ({ ...readAs(health, "th
 
 const STATE_PATH = "/v1/rpc/tendies.state"
 
-const stateAnswerThen = wholeThen((text) => stateThen(JSON.parse(text)))
+const stateAnswerThen = wholeThen((text) => beforeStalls(JSON.parse(text)))
 
 const transcriptsThen = (reader: Reader, mark: string): Readonly<Record<string, (served: Served) => Served>> => ({
   [HEALTH_PATH]: healthFor(mark),
