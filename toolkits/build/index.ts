@@ -319,12 +319,12 @@ export default defineToolkit({
   secrets: [],
   tools: {
     assign: {
-      says: "Gives a Builder its work under a key. A brief starts one Builder in the role named, under you, telling nobody; the same key and brief again answer the same Builder. Findings wake the key's live Builder with them and open its next round. then names the tool that receives each result as { key, round, result }, or null for the default, which opens a draft pull request from the Builder's branch.",
+      says: "Gives a Builder its work under a key. A brief starts one Builder in the role named, under you, telling nobody; the same key and brief again answer the same Builder. Findings wake the key's live Builder with them and open its next round. then names the tool that receives each result as { key, round, result }, or null for the default, which opens a draft pull request from the Builder's branch. A result reaches then at least once: when build could not keep that then answered, the Builder's next hand-in calls it again with the same key, round and result, so then answers that as it answered the first.",
       input: {
         key: "string",
         role: "string",
         work: { type: "schema", schema: { type: "object" }, description: '{ kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }] }' },
-        then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the result, or null" },
+        then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the result at least once per key and round, or null" },
       },
       onlyReads: false,
       call: assign,
