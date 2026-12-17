@@ -14,9 +14,9 @@ permissions, checkout, signing environment or artifacts. Its successful
 completion starts the [default branch workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
 That workflow verifies the request came from this repository, the workflow
 path, the event and the tag. The tag must resolve to the commit being
-checked out, which was main's tip when the request completed. A request for
-an older or unrelated commit fails. Later jobs only require that commit to
-stay on main, so landing on main during delivery spends nothing. Every build and artifact transfer takes place in the trusted run.
+checked out, which must be main's tip when the request completes. A request
+for an older or unrelated commit fails, and spends its tag. Once the trusted
+run has started, its later checks require only that the commit stays on main. Every build and artifact transfer takes place in the trusted run.
 
 ## Using a desktop update
 
@@ -227,15 +227,25 @@ be run by hand. When main has commits since the latest published release, it
    rerunning only the iPhone and iPad in-place upgrades, at most twice,
 4. opens a pull request, waits for CI's own pull request run to pass and
    rebase-merges the tested commit, provided main has not moved,
-5. checks the merge commit holds the tested tree, pushes `vX.Y.Z` on it and watches the trusted
+5. checks the merge commit holds the tested tree and is still main's tip, pushes `vX.Y.Z` on it and watches the trusted
    release, again rerunning only the flaky phone upgrades at most twice.
 
 Each step that fails stops the cut and names the failing jobs and run in the
 job summary. Until the tag is pushed nothing is released and nothing is spent.
 Each job has one time budget shared by all its waits, inside its timeout; when
-it runs out, the summary says what was still pending. Landing on main while a
-cut runs is safe: before the tag the cut stops and the next run cuts again,
-and after it delivery only needs the tag to stay on main.
+it runs out, the summary says what was still pending.
+
+Landing on main while a cut runs is safe, except from the cut's merge until
+the trusted release run has started (Request Tend release has finished),
+because the trusted path requires the tag to be main's tip at that point.
+Before the merge, a moved main stops the cut and the next run cuts again.
+Between the merge and the tag push, the cut pushes no tag and asks for a
+re-cut with `retry`. Between the tag push and the trusted run's start, a
+landing makes the release request fail and spends the tag.
+
+`retry` overrides three refusals: it deletes a release branch already tried
+on this main, cuts past a spent tag and re-pins over main's untagged pin.
+A retry's summary lists, by name, each one that run overrode.
 
 When the cut stops, its summary says why. Rows marked failed turn the run red:
 
@@ -246,7 +256,7 @@ When the cut stops, its summary says why. Rows marked failed turn the run red:
 | Failed: the release branch was already tried on this main | Read the earlier failed run. Once fixed on main, the next daily run cuts again. To retry the same main, run Cut a release by hand with `retry`, which deletes the branch first. |
 | Failed: the rehearsal or CI on the pull request failed | The branch and any pull request stay for inspection. Fix on main, or rerun by hand with `retry`. |
 | Main moved during the cut, or while merging | Nothing. The next run cuts again from the new main and replaces the old branch. |
-| Failed: the merge does not hold the tested tree, or the tag push failed | Nothing was tagged, and main now pins the version untagged. Run Cut a release by hand with `retry`: it pins the next patch on top of main and rehearses it. Never tag the untested tree by hand. |
+| Failed: the merge does not hold the tested tree, main moved on past it before the tag, or the tag push failed | Nothing was tagged, and main now pins the version untagged. Run Cut a release by hand with `retry`: it pins the next patch on top of main and rehearses it. Never tag the untested tree by hand. |
 | Failed: main pins X.Y.Z without its tag | As above: run by hand with `retry`. |
 | Failed: vX.Y.Z is above the latest published release | That tag is spent: its trusted run failed. Each daily run fails the same way until a person looks at the run, any draft release and any TestFlight build, then runs by hand with `retry` to cut the next patch. |
 | Failed: the trusted release run failed | The tag is spent. Inspect any draft or TestFlight build, then run by hand with `retry`. |
