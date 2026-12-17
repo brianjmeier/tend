@@ -118,7 +118,7 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
   ].join("\n"),
   work: [
     "Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Graph(name, nodes, edges), Explain(8 fields).",
-    'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a published source and keeps current with no turn of yours. params is one string of name=value pairs joined by &, giving exactly the parameters the source takes, as "change=41". To cite where one of your asks stands, name it in Fact(id, label, "garden.ask", "ask=<the ask\'s id>", "state"); to ask the person something, draw an Ask. Cited(id, [fact ids], "text") marks your words as written against those facts, and shows when they may be stale; give each Cited in a note its own id.',
+    'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a source board.sources lists and keeps current with no turn of yours. params is one string of name=value pairs joined by &, giving exactly the parameters the source takes, as "change=41". To cite where one of your asks stands, name it in Fact(id, label, "garden.ask", "ask=<the ask\'s id>", "state"); to ask the person something, draw an Ask. Cited(id, [fact ids], "text") marks your words as written against those facts, and shows when they may be stale; give each Cited in a note its own id.',
     "",
     "Example:",
     VISUAL_KIT_RECIPES.work.statements,

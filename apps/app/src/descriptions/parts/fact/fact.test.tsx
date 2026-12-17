@@ -96,8 +96,9 @@ test("the same note text shows the new value when Tend's reading moves, with no 
 
 test("two notes with a Cited of the same id each show their own passage's staleness", () => {
   const passage = (fact: string, change: string) => ['root = Stack("stack", [f, summary])', `f = Fact("${fact}", "${fact}", "shop.change", "change=${change}", "state")`, `summary = Cited("summary", ["${fact}"], "Change ${change} is open.")`].join("\n")
-  const one = noted('root = Stack("stack", [page])\npage = Stack("stack", [])', { kind: "note", name: "a", title: "A", statements: passage("rel", "41") })
-  const both = noted(one, { kind: "note", name: "b", title: "B", statements: passage("other", "42") })
+  const shop = (name: string): readonly string[] | null => (name === "shop.change" ? ["change"] : null)
+  const one = noted('root = Stack("stack", [page])\npage = Stack("stack", [])', { kind: "note", name: "a", title: "A", statements: passage("rel", "41") }, shop)
+  const both = noted(one, { kind: "note", name: "b", title: "B", statements: passage("other", "42") }, shop)
   const { view } = drawnLive(
     both,
     withNotes({

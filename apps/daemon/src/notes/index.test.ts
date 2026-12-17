@@ -30,6 +30,7 @@ type Bench = {
   readonly asks: Map<string, AskHeld>
   readonly reads: () => number
   readonly shown: Map<TendyId, Described>
+  readonly gone: Set<string>
   write(tendy: TendyId, describing: Describing): Promise<void>
 }
 
@@ -42,6 +43,7 @@ const bench = async (): Promise<Bench> => {
   const shown = new Map<TendyId, Described>([[FERN, { kind: "described", text: GARDEN, kit: 8 }], [REED, { kind: "described", text: GARDEN, kit: 8 }]])
   const values = new Map<string, SourceRead>()
   const asks = new Map<string, AskHeld>()
+  const gone = new Set<string>()
   let reads = 0
   const made = notes({
     describer: KIT_DESCRIBER,
@@ -55,7 +57,7 @@ const bench = async (): Promise<Bench> => {
       })
     },
     ask: (id) => asks.get(id) ?? null,
-    takes: SHOP_TAKES,
+    takes: (name) => (gone.has(name) ? null : SHOP_TAKES(name)),
   })
   return {
     notes: made,
@@ -63,6 +65,7 @@ const bench = async (): Promise<Bench> => {
     asks,
     reads: () => reads,
     shown,
+    gone,
     write: async (tendy, describing) => {
       await writer.commit((doc) => {
         const written = describedBy(KIT_DESCRIBER, (shown.get(tendy) as { text: string }).text, describing, { standingOf: () => "here", kept: () => [] }, SHOP_TAKES)
@@ -130,10 +133,11 @@ describe("a note's live facts", () => {
     ])
   })
 
-  test("a source no toolkit publishes is unavailable, never pending forever", async () => {
+  test("a source no toolkit publishes any longer is unavailable, never pending forever", async () => {
     const on = await bench()
-    await on.write(FERN, plan('root = Fact("gone", "Gone", "old.thing", "", "state")'))
-    expect(on.notes.facts(FERN).facts.map((one) => one.observed)).toEqual([{ kind: "unavailable", why: "no toolkit in use publishes old.thing" }])
+    await on.write(FERN, plan('root = Fact("gone", "Gone", "shop.jobs", "", "state")'))
+    on.gone.add("shop.jobs")
+    expect(on.notes.facts(FERN).facts.map((one) => one.observed)).toEqual([{ kind: "unavailable", why: "no toolkit in use publishes shop.jobs" }])
   })
 })
 

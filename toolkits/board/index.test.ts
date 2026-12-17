@@ -42,6 +42,23 @@ const refusedListed = defineToolkit({
   ended: async () => {},
 })
 
+const shopListed = defineToolkit({
+  id: "shop",
+  name: "Shop",
+  needs: "Needs nothing beside it.",
+  settings: [],
+  secrets: [],
+  tools: {},
+  listens: [],
+  words: {}, publishes: { change: { shape: "list", every: 60_000, params: ["change"], read: async () => ({ from: "Shop", items: [] }) } },
+  base: false,
+  supervises: null,
+  skills: [],
+  components: {},
+  results: [],
+  ended: async () => {},
+})
+
 const roleOn = (id: string, tools: readonly string[], board: string) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -817,7 +834,7 @@ describe("board.note", () => {
   })
 
   const noting = () => {
-    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed], roles: [roleOn("noter", ["board.note", "board.erase"], "board.garden")] }, KIT_DESCRIBER)
+    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed, shopListed], roles: [roleOn("noter", ["board.note", "board.erase"], "board.garden")] }, KIT_DESCRIBER)
     const noter = g.wear("noter")
     const tendy = tendyOf(noter.caller.who)
     const text = (): string => {
@@ -905,6 +922,14 @@ describe("board.note", () => {
     expect([first.kind, kindOf(twice), kindOf(stray), text()]).toEqual(["done", "invalid", "invalid", before] as never)
     expect(twice.kind === "refused" && twice.refusal.why).toContain('two Facts have the id "release"')
     expect(stray.kind === "refused" && stray.refusal.why).toContain('Cited "summary" names the Fact "shipped"')
+  })
+
+  test("refuses a Fact naming a source no toolkit publishes, pointing to board.sources, as board.add refuses a region's, and the board keeps what it showed", async () => {
+    const { noter, text } = noting()
+    const before = text()
+    const unknown = await noter.call("board.note", { ...PLAN, statements: 'Fact("gone", "Gone", "old.thing", "", "state")' })
+    expect([kindOf(unknown), text()]).toEqual(["invalid", before])
+    expect(whyOf(unknown)).toContain('the Fact "gone" reads old.thing, which no toolkit in use publishes: board.sources lists the sources a Fact can read, with what each takes')
   })
 
   test("in the test garden, a Fact on an Ask says withdrawn once it is withdrawn, and words cited against it are marked as written while it waited", async () => {

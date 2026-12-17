@@ -47,7 +47,8 @@ export const factParamWords = (facts: readonly NoteFact[], takes: SourceTakes): 
   facts.flatMap((fact) => {
     if (fact.source.kind !== "source") return []
     const params = takes(fact.source.binding.name)
-    return params === null ? [] : paramWords(fact.source.binding.name, params, fact.source.binding.params).map((words) => `the Fact "${fact.id}" reads ${words} Give them as name=value pairs joined by &`)
+    if (params === null) return [`the Fact "${fact.id}" reads ${fact.source.binding.name}, which no toolkit in use publishes: board.sources lists the sources a Fact can read, with what each takes`]
+    return paramWords(fact.source.binding.name, params, fact.source.binding.params).map((words) => `the Fact "${fact.id}" reads ${words} Give them as name=value pairs joined by &`)
   })
 
 export const takenBinding = (binding: SourceBinding, params: readonly string[]): SourceBinding | null =>
