@@ -940,8 +940,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return far.helping === null ? null : helperParent(far.name, far.helping)
   }
 
+  const outOfBackyardWords = (by: Hand): string => {
+    if (by.kind !== "tendy") return "start it in a garden"
+    const own = find(by.tendy)
+    const far = elsewhere().find((one) => one.id === by.tendy)
+    const stands = own !== null ? aboveLive(own) : far === undefined ? undefined : tendyAbove(far)
+    if (stands === undefined) return "start it in a garden"
+    if (stands === null) return `start it inside your own garden, under your own id ${by.tendy}`
+    return `start it beside you in the garden you stand in, ${find(stands)?.name ?? elsewhere().find((one) => one.id === stands)?.name ?? stands} (${stands})`
+  }
+
   const parentRefusal = (id: TendyId, by: Hand, asked: Asked): Refusal | null => {
-    if (id === backyardId || options.backyardsElsewhere().includes(id)) return refusal("invalid", `${intoBackyardWords(BACKYARD_NAME)}: start it in a garden`)
+    if (id === backyardId || options.backyardsElsewhere().includes(id)) return refusal("invalid", `${intoBackyardWords(BACKYARD_NAME)}: ${outOfBackyardWords(by)}`)
     const own = find(id)
     const stands = asked.helping !== null || asked.beside
     const far = own === null ? elsewhere().find((one) => one.id === id) : undefined

@@ -34,7 +34,7 @@ import { type Role } from "../../../../packages/tend/src/role"
 import { holding, programToolsFor, programToolsOf, resultsHeld, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { BACKYARD_NAME } from "./snoozes"
-import { BACK_ASKED, BACK_PERSON, BACKGROUND_WORK, CONTINUE_WORDS, RECORD_WAIT_MS, UNSTARTED_WRITE, DELETION_PROPOSED_BY_A_TENDY, homeRunsThereWords, homeRunsWords, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
+import { BACK_ASKED, BACK_PERSON, BACKGROUND_WORK, CONTINUE_WORDS, RECORD_WAIT_MS, UNSTARTED_WRITE, DELETION_PROPOSED_BY_A_TENDY, homeRunsThereWords, homeRunsWords, intoBackyardWords, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import type { Stamp } from "./home-rule"
 import { nameOf, PLANT_NAMES } from "./names"
 import { callName, ListenerId, ToolkitId, ToolName } from "../../../../packages/tend/src/ids"
@@ -7331,14 +7331,24 @@ describe("a garden snoozed in this machine's Backyard", () => {
     await b.stop()
   })
 
-  test("while G sleeps, its own Tendy starts a new Tendy beside itself in M, the garden it grew in, and never in the Backyard", async () => {
+  test("while G sleeps, its own Tendy starts a new Tendy beside itself in M, the garden it grew in, and never in the Backyard: a start there is refused naming the garden the asker stands in, by name and id", async () => {
     const b = await bench(fakeWorld(FAKE_START))
-    const m = await builderUnder(b, b.roster.root()!)
+    const home = b.roster.root()!
+    const m = await builderUnder(b, home)
     const g = await builderUnder(b, m)
     await b.roster.snoozeInto({ garden: g, until: UNTIL, by: PERSON, why: "", above: [], role: GARDENER })
     const besideG = await builderUnder(b, m, { kind: "tendy", tendy: g })
-    const inYard = await b.roster.start({ name: null, role: BUILDER, parent: b.roster.backyard()!, brief: "build the shelf", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, { kind: "tendy", tendy: g }, null)
-    expect([recordOf(b, besideG).parent, kindOf(inYard)]).toEqual([m, "invalid"])
+    const yard = b.roster.backyard()!
+    const inYard = (by: Hand): Promise<Answer> => b.roster.start({ name: null, role: BUILDER, parent: yard, brief: "build the shelf", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, by, null)
+    const nameOf = (id: TendyId): string => b.roster.roster().entries.find((one) => one.id === id)!.name
+    const holds = intoBackyardWords(BACKYARD_NAME)
+    expect([recordOf(b, besideG).parent, refusalOf(await inYard({ kind: "tendy", tendy: g })), refusalOf(await inYard({ kind: "tendy", tendy: yard })), refusalOf(await inYard({ kind: "tendy", tendy: home })), refusalOf(await inYard(PERSON))]).toEqual([
+      m,
+      ["invalid", `${holds}: start it beside you in the garden you stand in, ${nameOf(m)} (${m})`],
+      ["invalid", `${holds}: start it beside you in the garden you stand in, ${nameOf(home)} (${home})`],
+      ["invalid", `${holds}: start it inside your own garden, under your own id ${home}`],
+      ["invalid", `${holds}: start it in a garden`],
+    ])
     await b.stop()
   })
 
