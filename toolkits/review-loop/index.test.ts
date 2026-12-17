@@ -2083,6 +2083,53 @@ describe("the plan says what waits on what", () => {
     ] as never)
   })
 
+  test("M1: a waiting ticket kept by the earlier version reads its step and line from one observation, starts nothing by being read, starts once what it waits on lands, and one that does not read is left as it is", async () => {
+    const loop = loopGarden()
+    const { g, lead, head, start, look, shows, flow, standOf } = loop
+    const shelf = await start("shelf", "Build the shelf.")
+    const earlier = defineToolkit({
+      id: "review-loop", name: "Review loop", needs: "Needs nothing beside it.",
+      settings: [], secrets: [], listens: [], base: false, supervises: null, words: {}, publishes: {},
+      skills: [], components: {}, results: [], ended: async () => {},
+      tools: {
+        keep: {
+          says: "Keeps two waiting tickets as the earlier version did, one of them no longer readable.",
+          input: {}, onlyReads: false,
+          call: async (tend: Tend) => {
+            await tend.store.put(`wait/${head}/jars`, { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"], ask: "none", starting: false })
+            await tend.store.put(`wait/${head}/lids`, { key: "lids", brief: 3, waitsOn: "shelf" })
+            return done("kept", 2)
+          },
+        },
+      },
+    })
+    g.swap({ kind: "toolkit", toolkit: earlier })
+    await lead.call("seam.ask", { call: "review-loop.keep", input: {} })
+    g.swap({ kind: "toolkit", toolkit: reviewLoop })
+    await look()
+    await look()
+    const kept = [standOf(await flow(), "jars"), g.record().starts.filter((one) => one.brief.includes("jars")).length]
+    await firstRound(loop, shelf)
+    shows(shelf, { state: "MERGED" })
+    await look()
+    await look()
+    expect([kept, g.record().starts.filter((one) => one.brief.includes("jars")).length, (await g.keys("review-loop")).includes(`wait/${head}/lids`)]).toEqual([[["waiting", "Waiting for shelf to land", ""], 0], 1, true] as never)
+  })
+
+  for (const after of [0, 1, 2]) test(`M1: a store that closes after ${after} writes of the look that frees a waiting ticket starts its Builder once, on a later look`, async () => {
+    const loop = loopGarden()
+    const { g, lead, start, look, shows } = loop
+    const shelf = await start("shelf", "Build the shelf.")
+    doneOf(await lead.call("review-loop.start", { key: "jars", brief: "Put the jars on the shelf.", waitsOn: ["shelf"] }))
+    await firstRound(loop, shelf)
+    g.breakOnce({ keep: "review-loop" }, after)
+    for (let i = 0; i < 4; i++) {
+      shows(shelf, { state: "MERGED" })
+      await look()
+    }
+    expect(g.record().starts.filter((one) => one.brief.includes("jars")).length).toBe(1)
+  })
+
   test("a ticket waiting before any Builder exists stays on the board across restarts while what it waits on ends and starts again: the ask closes, it starts nothing meanwhile, and starts once when that lands", async () => {
     const loop = loopGarden()
     const { g, lead, start, look, shows, found, asked, flow, stepOf } = loop

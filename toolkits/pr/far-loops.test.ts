@@ -7,7 +7,7 @@ import { answer, detailOf, ok, pull, signedIn, TEND, why, type Pull } from "../g
 import { FAR_CHECK_MS } from "./far-checks"
 import { OWED_PREFIX } from "./far"
 import { doneOf, keeping, planted, REST } from "./fixtures"
-import { keyOf } from "./record"
+import { EMPTY, keyOf, NOT_BLOCKED } from "./record"
 
 const A = { owner: "o", repo: "r", number: 1 }
 const B = { owner: "o", repo: "r", number: 2 }
@@ -283,5 +283,41 @@ describe("a linked machine on an older Tend, which has no pr.waitsHere", () => {
       "refused",
       "Tend cannot tell whether o/r#1 waiting for o/r#2 closes a loop, so nothing was changed: devbox runs an older Tend, which reads no pull request waits for another machine: update Tend there; laptop is not answering (Tend is still reaching it), so the pull request waits it keeps cannot be read: try again once it answers",
     ])
+  })
+})
+
+describe("M1: waits older versions kept, read across machines", () => {
+  const OLD = (pr: number): Json => ({ ...EMPTY, blocked: { ...NOT_BLOCKED, blocks: [{ block: { kind: "pr", pr }, by: "tendy:t-old", at: 10 }], unmet: [{ kind: "pr", pr }] } }) as unknown as Json
+  const C = { owner: "o", repo: "r", number: 3 }
+  const train = (from: typeof A, to: typeof A): Json => ({ members: [from, to].map((pull) => ({ pull, by: "tendy:t-old", at: 5, merges: { kind: "waitsForPerson" } })), edges: [{ from, to, kind: "after", steps: [], by: "tendy:t-old", at: 15 }] }) as unknown as Json
+
+  test("a 0.0.7 wait and an arrow its train kept on the devbox, never converted there, close a loop read from here with the path, and the devbox's store is left as it was", async () => {
+    const g = plantable()
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    const far = onDevbox(g)
+    doneOf(await far.call("pr.plant", { key: keyOf(B), value: JSON.stringify(OLD(1)) }))
+    doneOf(await far.call("pr.plant", { key: keyOf(C), value: JSON.stringify(OLD(2)) }))
+    doneOf(await far.call("pr.plant", { key: "train:t-old", value: JSON.stringify(train(B, C)) }))
+    const before = await Promise.all([keyOf(B), keyOf(C), "train:t-old"].map((key) => peeked(far, key)))
+    const near = g.wear("fixer")
+    const closing = await blocked(g, near, 1, 3)
+    const after = await Promise.all([keyOf(B), keyOf(C), "train:t-old"].map((key) => peeked(far, key)))
+    expect([refusal(closing), after]).toEqual([["refused", "o/r#1 cannot wait for o/r#3: o/r#3 waits for o/r#2, which waits for o/r#1, so that would close a loop"], before])
+  })
+
+  test("a commit here over waits an older version kept, closed before it is kept, keeps nothing and converts nothing; tried again it converts once and keeps the wait with no check left owed", async () => {
+    const g = plantable()
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    onDevbox(g)
+    const near = g.wear("fixer")
+    doneOf(await near.call("pr.plant", { key: keyOf(C), value: JSON.stringify(OLD(2)) }))
+    doneOf(await near.call("pr.plant", { key: "train:t-old", value: JSON.stringify(train(B, C)) }))
+    const before = await Promise.all([keyOf(A), keyOf(C), "train:t-old"].map((key) => peeked(near, key)))
+    g.breakOnce({ keep: "pr" }, 2)
+    const cut = await blocked(g, near, 1, 4)
+    const left = await Promise.all([keyOf(A), keyOf(C), "train:t-old"].map((key) => peeked(near, key)))
+    const again = await blocked(g, near, 1, 4)
+    const edges = (await peeked(near, "train:t-old")) as { readonly edges: Json } | null
+    expect([refusal(cut), left, again.kind, edges?.edges ?? null, await owedKeys(g)]).toEqual([["refused", "the call ended before pr could keep o/r#1; nothing was kept"], before, "done", [], []] as never)
   })
 })
