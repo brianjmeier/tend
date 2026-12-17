@@ -961,7 +961,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
 describe("a Tendy leaves a result and a listener another Tendy wrote reads it, through the daemon's socket", () => {
   const MINUTE_MS = 60_000
   const LOOK_EVERY_MS = 90_000
-  const PICKS = `"shelf.put", "tendy.listen", "tendy.listeners", "messages.mail"]`
+  const PICKS = `"shelf.put", "tendy.listen", "tendy.unlisten", "tendy.listeners", "messages.mail"]`
   const CHASE = "Your turn ended with no result: leave one with garden.leaveResult."
   const CAME_BACK = "The review came back"
 
@@ -1161,6 +1161,106 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
       const looks = listening.kind === "done" ? (listening.done.listeners as readonly { readonly next: string | null }[]).map((one) => one.next !== null) : JSON.stringify(listening)
       expect(rows.some((row) => row.kind === "tool" && row.tool === "tendy.listen" && row.outcome.kind === "done")).toBe(true)
       expect([looks, reminded.length, told.length, (await lettersTo(daemon, child, idleReminder([], name))).length]).toEqual([[true], 1, 1, 1])
+    } finally {
+      await daemon.stop()
+    }
+  })
+
+  const working = (daemon: Daemon, tendy: TendyId): Promise<readonly TendyLine[]> => until(() => linesOf(daemon), (lines) => lines.find((one) => one.id === tendy)?.state.kind === "working")
+
+  test("a child that left its result and is mailed again by its starter excuses that starter while it works: the starter's idle end is not reminded and its row waits on the child, and the child is reminded once when it rests without a new result", async () => {
+    const daemon = await openedOn(await resultCode(), await scratch(), manualClock(FAKE_START), sourcesCounted())
+    try {
+      const top = await startUnder(daemon, "builder", await homeOf(daemon))
+      const topName = (await linesOf(daemon)).find((one) => one.id === top)!.name
+      daemon.program.play([{ kind: "agent", name: "lead-held" }])
+      const lead = await startChild(daemon, tendyToken(daemon, 0), top, "Lead")
+      daemon.program.play([{ kind: "call", tool: "garden_leaveResult" }, { kind: "say", text: "Done." }])
+      const child = await startChild(daemon, tendyToken(daemon, 1), lead, "Moss")
+      await until(() => linesOf(daemon), (lines) => { const line = lines.find((one) => one.id === child); return line?.state.kind === "idle" && line.result !== null })
+      daemon.program.play([{ kind: "agent", name: "moss-held" }])
+      const mailed = await tool(daemon, tendyToken(daemon, 1), "messages.mail", { to: child, body: "Check the lid too." })
+      await working(daemon, child)
+      daemon.program.report("lead-held")
+      const finished = await deliveredWith(daemon, finishedWords("Moss", "approved", "The shelf holds; the jam lid is tight."))
+      const waits = await until(() => linesOf(daemon), (lines) => { const line = lines.find((one) => one.id === lead); return line?.state.kind === "waits" && (line.state as { readonly forStep: string }).forStep === "Moss" })
+      const leadReminded = await lettersTo(daemon, lead, idleReminder([], topName))
+      daemon.program.report("moss-held")
+      const childReminded = await deliveredWith(daemon, idleReminder([], "Lead"))
+      expect([mailed.kind, finished.length, waits.find((one) => one.id === lead)?.state, leadReminded, childReminded.length, (await lettersTo(daemon, lead, idleReminder([], topName))).length]).toEqual(["done", 1, { kind: "waits", forStep: "Moss" }, [], 1, 0])
+    } finally {
+      await daemon.stop()
+    }
+  })
+
+  const EVERY_MINUTE = 60_000
+
+  const listenerCases: readonly (readonly [string, (daemon: Daemon, token: string, clock: ManualClock, sources: Sources) => Promise<Json>])[] = [
+    ["throws on its look", async (daemon, token, clock, sources) => {
+      await tool(daemon, token, "tendy.listen", { id: "eyes", every: EVERY_MINUTE, when: "async () => { throw new Error('the feed is down') }", then: "async () => null" })
+      clock.advance(EVERY_MINUTE)
+      const lasts = async (): Promise<Json> => {
+        const listed = await tool(daemon, token, "tendy.listeners", {})
+        return listed.kind === "done" ? (listed.done.listeners as readonly { readonly last: { readonly answered: string } | null }[]).map((one) => one.last?.answered ?? null) : JSON.stringify(listed)
+      }
+      return settled(lasts, (seen) => JSON.stringify(seen) === JSON.stringify(["threw"]), "the listener did not throw on its look")
+    }],
+    ["was removed", async (daemon, token) => {
+      await tool(daemon, token, "tendy.listen", { id: "eyes", every: EVERY_MINUTE, when: "async () => null", then: "async () => null" })
+      const unlistened = await tool(daemon, token, "tendy.unlisten", { id: "eyes" })
+      if (unlistened.kind !== "done") return JSON.stringify(unlistened)
+      const listed = await tool(daemon, token, "tendy.listeners", {})
+      return listed.kind === "done" ? (listed.done.listeners as readonly Json[]).length : JSON.stringify(listed)
+    }],
+    ["changed its cadence to once an hour", async (daemon, token) => {
+      await tool(daemon, token, "tendy.listen", { id: "eyes", every: EVERY_MINUTE, when: "async () => null", then: "async () => null" })
+      await tool(daemon, token, "tendy.listen", { id: "eyes", every: 60 * EVERY_MINUTE, when: "async () => null", then: "async () => null" })
+      const listed = await tool(daemon, token, "tendy.listeners", {})
+      return listed.kind === "done" ? (listed.done.listeners as readonly { readonly every: number }[]).map((one) => one.every) : JSON.stringify(listed)
+    }],
+  ]
+
+  const LISTENER_SEEN: Readonly<Record<string, Json>> = { "throws on its look": ["threw"], "was removed": 0, "changed its cadence to once an hour": [60 * EVERY_MINUTE] }
+
+  for (const [how, arranged] of listenerCases) {
+    test(`a child whose listener ${how} is reminded once when it rests with no result, and then its starter is told: no listener holds the reminder back, and none is needed for it`, async () => {
+      const sources = sourcesCounted()
+      const clock = manualClock(FAKE_START)
+      const daemon = await openedOn(await resultCode(), await scratch(), clock, sources)
+      try {
+        const parent = await startUnder(daemon, "builder", await homeOf(daemon))
+        const name = (await linesOf(daemon)).find((one) => one.id === parent)!.name
+        daemon.program.play([{ kind: "agent", name: "spruce-held" }])
+        const child = await startChild(daemon, tendyToken(daemon, 0), parent, "Spruce")
+        const seen = await arranged(daemon, tendyToken(daemon, 1), clock, sources)
+        daemon.program.report("spruce-held")
+        const reminded = await deliveredWith(daemon, idleReminder([], name))
+        const told = await deliveredWith(daemon, idleTwiceWords("Spruce"))
+        expect([seen, reminded.length, told.length, (await lettersTo(daemon, child, idleReminder([], name))).length]).toEqual([LISTENER_SEEN[how] ?? null, 1, 1, 1])
+      } finally {
+        await daemon.stop()
+      }
+    })
+  }
+
+  test("a starter whose child works for three days stays quiet the whole time, with its row waiting on the child, and is told the child's result once when it comes", async () => {
+    const clock = manualClock(FAKE_START)
+    const daemon = await openedOn(await resultCode(), await scratch(), clock, sourcesCounted())
+    try {
+      const top = await startUnder(daemon, "builder", await homeOf(daemon))
+      const topName = (await linesOf(daemon)).find((one) => one.id === top)!.name
+      daemon.program.play([{ kind: "agent", name: "lead-held" }])
+      const lead = await startChild(daemon, tendyToken(daemon, 0), top, "Lead")
+      daemon.program.play([{ kind: "agent", name: "moss-held" }])
+      const child = await startChild(daemon, tendyToken(daemon, 1), lead, "Moss")
+      daemon.program.report("lead-held")
+      await until(() => linesOf(daemon), (lines) => lines.find((one) => one.id === lead)?.state.kind === "waits")
+      for (let day = 0; day < 3 * 24; day += 1) clock.advance(60 * EVERY_MINUTE)
+      const meanwhile = [(await linesOf(daemon)).find((one) => one.id === lead)?.state, await lettersTo(daemon, lead, idleReminder([], topName)), await lettersTo(daemon, top, idleTwiceWords("Lead"))]
+      await tool(daemon, tendyToken(daemon, 2), "garden.leaveResult", { outcome: "approved", words: "The lid holds." })
+      daemon.program.report("moss-held")
+      const finished = await deliveredWith(daemon, finishedWords("Moss", "approved", "The lid holds."))
+      expect([meanwhile, finished.length, (await lettersTo(daemon, lead, finishedWords("Moss", "approved", "The lid holds."))).length, child === lead]).toEqual([[{ kind: "waits", forStep: "Moss" }, [], []], 1, 1, false])
     } finally {
       await daemon.stop()
     }
