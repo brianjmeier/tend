@@ -70,7 +70,8 @@ import {
   ToolkitId,
 } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
-import type { KnownAsk } from "../../../../packages/tend/src/drawn-asks"
+import { drawnBy, knownOf, raisingOf as drawnRaising, type Drawn, type KnownAsk } from "../../../../packages/tend/src/drawn-asks"
+import type { DrawnAsk } from "../../../../packages/tend/src/describe"
 import type { OfferedCall } from "../../../../packages/tend/src/offer"
 import { ASK_RAISED_BY_ITS_TENDY, ASK_REVISED_BY_ITS_TENDY } from "../../../../packages/tend/src/tend"
 import { ANSWER_UNDER_WAY, callsOfOptions, raisingOf, type CodeRaising, type Trouble } from "../../../../packages/tend/src/trouble"
@@ -170,7 +171,7 @@ export type Asks = {
   stateAs(tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<void>
   revise(by: Hand, revision: Revision): Promise<Answer>
   known(tendy: TendyId, ask: AskId): KnownAsk | null
-  openKeyed(tendy: TendyId, key: string): KnownAsk | null
+  draw(tendy: TendyId, drawn: readonly DrawnAsk[], shown: readonly KnownAsk[], title: string): Promise<Drawn>
   answer(answering: Answering): Promise<AnswerRead>
   undo(ask: AskId): Promise<Refusal>
   dismiss(ask: AskId): Promise<Answer>
@@ -783,15 +784,16 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const argumentRefusal = (tendy: TendyId, argument: AskArgument): Answer | null => (argument.kind === "page" && !holdsPage(tendy, argument.region) ? refused("invalid", ARGUMENT_WITHOUT_PAGE(argument.region)) : null)
 
-  const raiseOwn = (tendy: TendyId, asked: Raising): Promise<Answer> =>
-    serial(async () => {
-      const same = keyed(tendy, asked.key)
-      if (same !== null) return refused("invalid", REVISE_THE_ASK(asked.key, same.ask.id))
-      const pageless = argumentRefusal(tendy, asked.argument)
-      if (pageless !== null) return pageless
-      const raised = raisedOf(asked)
-      return raising(tendy, raised, "itself", "tendy", null, waitsForOwn(tendy, "it", safeChoiceOf(raised.wait), "the person to answer"))
-    })
+  const raisedOwn = async (tendy: TendyId, asked: Raising): Promise<Answer> => {
+    const same = keyed(tendy, asked.key)
+    if (same !== null) return refused("invalid", REVISE_THE_ASK(asked.key, same.ask.id))
+    const pageless = argumentRefusal(tendy, asked.argument)
+    if (pageless !== null) return pageless
+    const raised = raisedOf(asked)
+    return raising(tendy, raised, "itself", "tendy", null, waitsForOwn(tendy, "it", safeChoiceOf(raised.wait), "the person to answer"))
+  }
+
+  const raiseOwn = (tendy: TendyId, asked: Raising): Promise<Answer> => serial(() => raisedOwn(tendy, asked))
 
   const raise = (by: Hand, asked: Raising): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, asked) : Promise.resolve(refused("denied", ASK_RAISED_BY_ITS_TENDY)))
 
@@ -807,17 +809,25 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       return queued(waitsForOwn(by.tendy, "the changed question", safeChoiceOf(revision.wait), "the person to answer the changed question"), { kind: "asks", asks: [part.ask.id] })
     })
 
-  const knownOf = (part: Part): KnownAsk => ({ id: part.ask.id, key: part.ask.key, open: part.state.kind === "open" })
+  const knownPart = (part: Part): KnownAsk => knownOf(part.ask, part.state.kind === "open")
 
   const known = (tendy: TendyId, ask: AskId): KnownAsk | null => {
     const part = parts.get(ask)
-    return part === undefined || part.ask.from !== tendy || part.raisedBy !== "itself" ? null : knownOf(part)
+    return part === undefined || part.ask.from !== tendy || part.raisedBy !== "itself" ? null : knownPart(part)
   }
 
-  const openKeyed = (tendy: TendyId, key: string): KnownAsk | null => {
-    const part = keyed(tendy, key)
-    return part === null ? null : knownOf(part)
-  }
+  const draw = (tendy: TendyId, drawn: readonly DrawnAsk[], shown: readonly KnownAsk[], title: string): Promise<Drawn> =>
+    serial(() =>
+      drawnBy(
+        drawn,
+        shown,
+        (key) => {
+          const part = keyed(tendy, key)
+          return part === null ? null : knownPart(part)
+        },
+        (one) => raisedOwn(tendy, drawnRaising(one, title, world.clock.now())),
+      ),
+    )
 
   const changedSince = (part: Part): string => {
     const last = part.ask.changes.at(-1)
@@ -1046,7 +1056,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       stateAs,
       revise,
       known,
-      openKeyed,
+      draw,
       answer,
       undo,
       dismiss,

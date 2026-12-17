@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react"
 
-import { askIn, useLive, type Live } from "./live"
+import { askIn, settledIn, useLive, type Live } from "./live"
 import { chipLook } from "./parts/badge/chip"
 
 export type Asked = { readonly about: ReadonlyMap<string, readonly string[]>; readonly drawn: ReadonlySet<string> }
@@ -15,8 +15,8 @@ type Standing = { readonly words: string; readonly tone: "waits" | "good" | "pla
 
 const standingOf = (live: Live, ask: string): Standing => {
   if (askIn(live, ask) !== null) return { words: "Waits on your answer", tone: "waits" }
-  const settled = live.data.answered.find((one) => one.ask.id === ask)
-  if (settled === undefined) return { words: "Question withdrawn", tone: "plain" }
+  const settled = settledIn(live, ask)
+  if (settled === null) return { words: "Question withdrawn", tone: "plain" }
   return settled.closed === "answered" ? { words: "Answered", tone: "good" } : { words: "Question closed", tone: "plain" }
 }
 

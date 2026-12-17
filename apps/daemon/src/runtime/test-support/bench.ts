@@ -259,9 +259,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   }
   const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words, key) => send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: {
     known: (tendy, ask) => asked().known(tendy, ask),
-    openKeyed: (tendy, key) => asked().openKeyed(tendy, key),
-    raise: (tendy, raising) => asked().raise({ kind: "tendy", tendy }, raising),
-  }, now: () => world.clock.now() })
+    draw: (tendy, drawn, shown, title) => asked().draw(tendy, drawn, shown, title),
+  } })
   const tending = await openTendies({
     world,
     machine,

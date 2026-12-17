@@ -41,6 +41,10 @@ describe("an Ask drawn in a note", () => {
     expect(said(bound)).toEqual([])
   })
 
+  test("is not read from words that only say Ask( inside a text", () => {
+    expect(drawnAsksIn('Text("Ask (later) about the plan", "body")')).toEqual({ kind: "drawn", asks: [] })
+  })
+
   test("is refused written inline, with two leaning options, about words that name no statement, or under a key used twice", () => {
     expect(drawnAsksIn('Ask("k", "Go?", [["Yes", "", ""]], "the plan", "", 60, [])')).toEqual({ kind: "refused", reasons: [expect.stringContaining("its own statement")] })
     const leaning = NOTE.replace('"Waits on two tickets.", ""]], "the cycle', '"Waits on two tickets.", "lean"]], "the cycle')

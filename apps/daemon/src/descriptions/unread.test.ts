@@ -43,8 +43,7 @@ const opened = async (): Promise<{ readonly describing: Descriptions; readonly w
       return done("told", tendy)
     },
     template: () => FIVE_FIELDS,
-    asks: { known: () => null, openKeyed: () => null, raise: async () => refused("invalid", "no asks are drawn in the unread descriptions test") },
-    now: () => FAKE_START,
+    asks: { known: () => null, draw: async () => ({ kind: "refused", answer: refused("invalid", "no asks are drawn in the unread descriptions test") }) },
     kept: () => [],
   })
   return { describing, writer: answer.writer, told }

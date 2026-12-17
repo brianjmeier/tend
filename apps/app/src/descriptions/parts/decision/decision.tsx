@@ -15,7 +15,7 @@ import { useShowWords } from "../../../asks/shown-page"
 import { Sprite } from "../../../face/sprite"
 import { RoleChip } from "../../../kit/role-chip"
 import { cx, Icon } from "../../../kit/icons"
-import { ownAskIn, Reading, useLive, type Live } from "../../live"
+import { ownAskIn, Reading, settledIn, useLive, type Live } from "../../live"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { FIELD } from "../../../kit/field"
 import { GlyphPress } from "../../../kit/glyph-press"
@@ -109,9 +109,9 @@ const goneOf = (view: AskView, replies: readonly AskReply[]): Answered => {
 }
 
 const settledOf = (live: Live, ask: string): Answered | null => {
-  const settled = live.data.answered.find((one) => one.ask.id === ask)
-  const view = settled === undefined ? undefined : answeredBy(live.data, [settled.ask.from], live.now).find((one) => one.key === ask)
-  return settled === undefined || view === undefined ? null : { heading: settled.closed === "answered" ? "Answered" : "Closed", question: view.title, said: `${view.said}.` }
+  const settled = settledIn(live, ask)
+  const view = settled === null ? undefined : answeredBy(live.data, [settled.ask.from], live.now).find((one) => one.key === ask)
+  return settled === null || view === undefined ? null : { heading: settled.closed === "answered" ? "Answered" : "Closed", question: view.title, said: `${view.said}.` }
 }
 
 function ShowPress({ shown, asker, live }: { readonly shown: ShownPage; readonly asker: string; readonly live: Live }) {
