@@ -528,6 +528,20 @@ describe("the registry over several folders", () => {
     ] as never)
   })
 
+  test("a toolkit or role of yours holding a file that is a copy of one Tend ships is refused for yours alone, naming the file it copies, under any id", async () => {
+    const helper = new TextEncoder().encode("export const shelved = (item: string): string => `${item} is on the shelf`\n")
+    const { files, load } = await planted({ "/code/toolkits/shelf/index.ts": { default: shelf }, "/code/toolkits/shelf/words.ts": {}, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/mine/toolkits/cupboard/index.ts": { default: { ...shelf, id: ToolkitId.spelled("cupboard") } }, "/mine/toolkits/cupboard/words.ts": {}, "/mine/toolkits/lamp/index.ts": { default: lit }, "/mine/roles/peeker.ts": { default: bare("peeker", ["shelf.peek"]) } })
+    await files.writeAtomic("/code/toolkits/shelf/words.ts", helper)
+    await files.writeAtomic("/mine/toolkits/cupboard/words.ts", helper)
+    const loaded = await loadRegistry(files, load, ["/code", "/mine"], [])
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    expect([loaded.refused, loaded.from("/mine").toolkits, loaded.from("/mine").names.roles]).toEqual([
+      [{ entry: "/mine/toolkits/cupboard/index.ts", name: "toolkits/cupboard", why: "holds toolkits/cupboard/words.ts, a copy of Tend's toolkits/shelf/words.ts: Tend ships it, so load Tend's by name and keep only your settings and skills here", needs: null }],
+      ["lamp"],
+      ["peeker"],
+    ] as never)
+  })
+
   test("the Gardener is looked for over every folder: one in yours alone loads, one in none is refused naming each roles folder", async () => {
     const yours = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/keeper.ts": { default: bare("keeper", []) }, "/mine/roles/gardener.ts": { default: bare(GARDENER, ["shelf.peek"]) } })
     const none = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/keeper.ts": { default: bare("keeper", []) }, "/mine/roles/peeker.ts": { default: bare("peeker", []) } })
