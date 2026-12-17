@@ -214,8 +214,9 @@ export const shipsFrom = (updates: Updates): string | null => {
   return slash > 0 ? updates.feed.slice(0, slash) : null
 }
 
-const shipArchives = async (files: Files, dest: string, build: Manifest["build"], archives: readonly Archive[], from: string | null): Promise<void> => {
+const shipArchives = async (files: Files, at: string, dest: string, build: Manifest["build"], archives: readonly Archive[], from: string | null): Promise<void> => {
   const listed: Archive[] = archives.map((archive) => ({ ...archive, path: archiveName(archive.system) }))
+  if (from === null) for (const archive of archives) await files.writeAtomic(`${dest}/${archiveName(archive.system)}`, await files.read(`${at}/${archive.path}`))
   const ships: Manifest = from === null ? { build, files: [], archives: listed } : { build, files: [], from, archives: listed }
   await files.writeAtomic(`${dest}/${MANIFEST}`, encoded(`${JSON.stringify(ships, null, 2)}\n`))
 }
@@ -242,7 +243,7 @@ const macBundle: AppBundle = {
     await files.writeAtomic(`${contents}/Resources/icon.icns`, await files.read(`${asked.repo}/${MAC_ICON}`))
     await files.writeAtomic(`${contents}/Resources/${PLACE}`, encoded(`${JSON.stringify(daemonPlace("macos"), null, 2)}\n`))
     await copyCode(files, at, `${contents}/Resources`, manifest)
-    await shipArchives(files, `${contents}/Resources/${SHIPS}`, manifest.build, manifest.archives, shipsFrom(asked.updates))
+    await shipArchives(files, at, `${contents}/Resources/${SHIPS}`, manifest.build, manifest.archives, shipsFrom(asked.updates))
     const signed = await processes.run(signing(asked.codesign, app, SIGN, env), null)
     if (!succeeded(signed)) return `${appName(conf)} was not signed: ${wordsOf(signed)}`
     const verified = await processes.run(signing(asked.codesign, app, VERIFY, env), null)
@@ -267,7 +268,7 @@ const linuxBundle = (target: Exclude<TargetFolder, "macos-arm64">): AppBundle =>
     await files.writeAtomic(`${share}/${PLACE}`, encoded(`${JSON.stringify(daemonPlace("other"), null, 2)}\n`))
     await files.writeAtomic(`${share}/icon.png`, await files.read(`${asked.repo}/${LINUX_ICON}`))
     await copyCode(files, at, share, manifest)
-    if (manifest.archives.length > 0) await shipArchives(files, `${share}/${SHIPS}`, manifest.build, manifest.archives, shipsFrom(asked.updates))
+    if (manifest.archives.length > 0) await shipArchives(files, at, `${share}/${SHIPS}`, manifest.build, manifest.archives, shipsFrom(asked.updates))
     return null
   },
 })
