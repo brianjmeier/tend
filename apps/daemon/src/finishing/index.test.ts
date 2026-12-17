@@ -27,6 +27,10 @@ const ASSIGNER: Hand = { kind: "tendy", tendy: TOP }
 
 const AT = Date.parse("2026-12-07T12:00:00.000Z")
 
+const REMINDER = `finishing/${CHILD}/1/reminder`
+
+const TOLD_IDLE = `finishing/${CHILD}/1/idle`
+
 const ended = (begun: Begun, after: After, how: "itself" | "stopped" = "itself"): TurnEvent => ({ kind: "ended", of: "work", how, on: ON, begun, after })
 
 const BY_TEND: Begun = { kind: "tend" }
@@ -395,9 +399,6 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     expect(b.sent.map((one) => one.key)).toEqual([`finishing/${CHILD}/1/reminder`, `finishing/${CHILD}/1/idle`])
   })
 
-  const REMINDER = `finishing/${CHILD}/1/reminder`
-  const TOLD_IDLE = `finishing/${CHILD}/1/idle`
-
   test("a reminder judged but never kept is lost with the crash, and the next idle end after the restart is reminded instead", async () => {
     const b = family(null)
     b.failing.keep = true
@@ -690,6 +691,70 @@ const owing = () => {
   b.owed.set(LONE, [HAND_IN, STOP])
   return b
 }
+
+describe("what holds a reminder back and what does not, one owed result at a time", () => {
+  const lead = () =>
+    bench({
+      parts: new Map([[LEAD, started(TOP)], [CHILD, started(LEAD)]]),
+      entries: [entry(TOP, null, null, { kind: "idle" }), entry(LEAD, TOP, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "working", verb: "reading" })],
+    })
+
+  test("a wait for a reply and a command still running stay quiet; a command that ends with nothing left is reminded once; a promise to fix that ends the turn is the miss, told once with what it owes; later idle ends send nothing", async () => {
+    const b = family(null)
+    b.owed.set(CHILD, [HAND_IN, STOP])
+    await b.turn(CHILD, ended(BY_STARTER, "queued"))
+    await b.turn(CHILD, startedBy(BY_TEND), ended(BY_TEND, "background"))
+    b.runs.add(CHILD)
+    const quiet = [...b.sent]
+    b.runs.delete(CHILD)
+    await b.turn(CHILD, { kind: "background", work: "none" })
+    const reminded = b.sent.map((one) => one.key)
+    b.advance(60_000)
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE)
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE, IDLE)
+    await b.stop()
+    expect([quiet, reminded, b.sent.map((one) => one.key), finishedOf(b.parts.get(CHILD) ?? "none")]).toEqual([
+      [],
+      [REMINDER],
+      [REMINDER, TOLD_IDLE],
+      { owing: "missed", generation: 1, stall: { owes: [HAND_IN, STOP], cause: startCause(LEAD), failure: IDLE_AGAIN, at: "2026-12-07T12:01:00.000Z" } },
+    ])
+  })
+
+  test("a child working for an earlier assignment and a command of its own: the command holds the reminder back while it runs, the child never does, so the starter is reminded once the command ends", async () => {
+    const b = lead()
+    await b.assigned(LEAD)
+    b.runs.add(LEAD)
+    await b.turn(LEAD, ended(BY_TEND, "background"))
+    const running = [...b.sent]
+    b.runs.delete(LEAD)
+    await b.turn(LEAD, { kind: "background", work: "none" })
+    await b.stop()
+    expect([running, b.sent.map((one) => one.key)]).toEqual([[], [`finishing/${LEAD}/2/reminder`]])
+  })
+
+  test("a Tendy whose turn ends while it waits for a free turn is not reminded; the turn it then gets is judged when it ends", async () => {
+    const b = family(null)
+    b.runs.add(CHILD)
+    await b.turn(CHILD, IDLE)
+    const paced = [...b.sent]
+    b.runs.delete(CHILD)
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE)
+    await b.stop()
+    expect([paced, b.sent.map((one) => one.key)]).toEqual([[], [REMINDER]])
+  })
+
+  test("a reminder to a snoozed Tendy that the mail queues counts as sent once, and its waking turn ending with nothing is the miss", async () => {
+    const b = family(null)
+    b.answers.set(CHILD, async () => queued("the garden to wake", { kind: "asks", asks: [] }))
+    await b.turn(CHILD, IDLE)
+    b.answers.delete(CHILD)
+    const snoozed = [roundOf(b.parts.get(CHILD)), b.parts.get(CHILD)?.sending]
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE)
+    await b.stop()
+    expect([snoozed, b.tried, roundOf(b.parts.get(CHILD))]).toEqual([[{ n: 1, state: "reminded" }, []], [REMINDER, TOLD_IDLE], { n: 1, state: "missed" }])
+  })
+})
 
 describe("a Tendy whose work owes a result left with its toolkit's calls", () => {
   test("without a starter, one reminder leaves the result outstanding and later idle turns send nothing", async () => {
