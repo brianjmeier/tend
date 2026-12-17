@@ -86,6 +86,8 @@ export const recheck = async (tend: Tend, { key, owed }: OwedAt, onUnread: OnUnr
     owed.waits,
     (repo): Edited<Rechecked> | Refused => {
       if (repo.kept(key) === null) return unedited({ kind: "clear" })
+      const record = recordOf(repo, owed.waits)
+      if (record.kind === "record" && !reasonsAt(record.record, owed.on).some((one) => exactly(one, owed.reason))) return settledWith(key, { kind: "clear" })
       if (far.kind === "unread" && onUnread === "keep") return unedited({ kind: "owed", why: far.why })
       const loop = loopRefusal(repo, owed, far)
       if (loop === null) return settledWith(key, { kind: "clear" })

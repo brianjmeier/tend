@@ -250,6 +250,22 @@ describe("the second read of the linked machines is owed until it is kept", () =
   })
 })
 
+describe("an owed check whose wait has already come off", () => {
+  test("is cleared on the next look, and its setter is not told a wait came off that others still hold", async () => {
+    const g = plantable()
+    g.link(DEVBOX, { kind: "answers", held: [] })
+    const far = onDevbox(g)
+    const near = g.wear("fixer")
+    const waitingOn = (pr: number): string => JSON.stringify({ ...EMPTY, blocked: { ...NOT_BLOCKED, blocks: [{ block: { kind: "pr", pr }, reasons: [{ kind: "hand", by: "person", at: 5 }] }], unmet: [{ kind: "pr", pr }] } })
+    doneOf(await near.call("pr.plant", { key: keyOf(A), value: waitingOn(2) }))
+    doneOf(await far.call("pr.plant", { key: keyOf(B), value: waitingOn(1) }))
+    doneOf(await near.call("pr.plant", { key: `${OWED_PREFIX}lifted`, value: JSON.stringify({ waits: A, on: B, reason: { kind: "hand", by: `tendy:${idOf(near)}`, at: 1 } }) }))
+    await g.advance(FAR_CHECK_MS)
+    await g.acted()
+    expect([await owedKeys(g), g.record().mails.filter((one) => one.to === idOf(near)), reasonsOn(await peeked(near, keyOf(A)))]).toEqual([[], [], [{ kind: "hand", by: "person", at: 5 }]])
+  })
+})
+
 describe("a linked machine on an older Tend, which has no pr.waitsHere", () => {
   test("a pull request wait or after arrow is refused, naming that machine and to update Tend there, and a wait kept before it was linked still comes off", async () => {
     const g = planted("t0ken")
