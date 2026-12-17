@@ -66,6 +66,8 @@ const routeOf = (spawn: ReturnType<Models["resolveSpawn"]>): Route => {
   return spawn.route
 }
 
+const whyOf = (spawn: ReturnType<Models["resolveSpawn"]>): string | null => (spawn.kind === "refused" ? spawn.refusal.why : null)
+
 const spentAt = (resets: string | null): ModelRefusal => ({ kind: "spent", window: WindowName.spelled("five_hour"), resets, reason: null })
 
 describe("spawn resolution", () => {
@@ -111,7 +113,6 @@ describe("spawn resolution", () => {
     setup.refusing.set(CLAUDE, { kind: "elsewhere", why: "the program claude-code is listed for devbox, not for the machine you sit at, where this Tendy runs" })
     setup.ladders = [ladder("main", [first], [BUILDER])]
     const { models } = await bench(setup)
-    const whyOf = (spawn: ReturnType<Models["resolveSpawn"]>): string | null => (spawn.kind === "refused" ? spawn.refusal.why : null)
     const map = "The Accounts map main has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks."
     const fitting = ' To start it anyway, give garden.start a route: a program kept and turned on in this garden that fits the role builder, with the credential {"kind":"own"} for its own sign-in, and model and effort null for the program\'s own.'
     expect([
@@ -126,7 +127,6 @@ describe("spawn resolution", () => {
     const setup: Setup = { ...standard(), ladders: [], pools: [{ kind: "fallbacks", name: LadderName.spelled("shared"), applies: { kind: "everything" }, accounts: [{ program: CLAUDE, credential: { kind: "own" } }], models: [] }] }
     setup.refusing.set(CLAUDE, { kind: "elsewhere", why: "the program claude-code is listed for devbox, not for the machine you sit at, where this Tendy runs" })
     const { models } = await bench(setup)
-    const whyOf = (spawn: ReturnType<Models["resolveSpawn"]>): string | null => (spawn.kind === "refused" ? spawn.refusal.why : null)
     const pool = "No account in the fallback pool shared can run the role builder on birchwood."
     expect([whyOf(models().startSpawn(GARDEN, BUILDER, null, { kind: "tendy", runsOn: PI })), whyOf(models().startSpawn(GARDEN, BUILDER, null, PERSON)), models().held(GARDEN, BUILDER)]).toEqual([
       `${pool} To start it anyway, give garden.start the route {"program":"pi","credential":{"kind":"own"},"model":null,"effort":null}: pi, the program you run on, with its own sign-in.`,
