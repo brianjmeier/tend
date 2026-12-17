@@ -48,8 +48,9 @@ const pullState = shape<{ readonly merged: boolean; readonly state: string }>({ 
 const mergedFact = (pull: PrRef, number: number): Fact => ({ source: "github.pull", key: keyOf({ ...pull, number }), generation: "merged" })
 
 // One look at a waited-on pull request is one observation, shared by every wait on it this look.
-const seenOf = async (github: Client, pull: PrRef, number: number, at: number): Promise<Seen> => {
-  const read = await github.rest("GET", `${repoPath(pull)}/pulls/${number}`, null)
+const seenOf = async (github: Client, waited: PrRef, at: number): Promise<Seen> => {
+  const number = waited.number
+  const read = await github.rest("GET", `${repoPath(waited)}/pulls/${number}`, null)
   if (read.kind === "fault" && isMissing(read.fault)) return { kind: "impossible", at, why: LEFT.missing }
   if (read.kind === "fault") return { kind: "unknown", at: null, why: `#${number} could not be read: ${faultRefusal(read.fault).why}` }
   const decoded = decodeWith(pullState, read.value)
@@ -58,8 +59,8 @@ const seenOf = async (github: Client, pull: PrRef, number: number, at: number): 
   return decoded.value.state === "open" ? { kind: "pending", at, resume: { kind: "look", every: AFTERS_LOOK_MS } } : { kind: "impossible", at, why: LEFT.closed }
 }
 
-const factsOf = (looked: readonly Looked[]): readonly Fact[] =>
-  looked.flatMap((one) => aftersOf(one.book).filter((set) => !one.book.merged.includes(numberOf(set))).map((set) => mergedFact(one.pull, numberOf(set))))
+const waitedOn = (looked: readonly Looked[]): ReadonlyMap<string, PrRef> =>
+  new Map(looked.flatMap((one) => aftersOf(one.book).filter((set) => !one.book.merged.includes(numberOf(set))).map((set) => [mergedFact(one.pull, numberOf(set)).key, { ...one.pull, number: numberOf(set) }] as const)))
 
 const removersOf = (tend: Tend, set: SetBlock, number: number): string => {
   const unblock = `pr.unblock #${number}`
@@ -157,7 +158,8 @@ const keepAll = async (tend: Tend, looked: readonly Looked[]): Promise<Outcome> 
   if (me === null) return SETTLED
   const github = client(tend)
   const now = tend.world.clock.now()
-  const seen = await seenOnce(factsOf(looked), new Map(), now, AFTERS_LOOK_MS, (fact) => seenOf(github, refOfKey(fact.key)!, refOfKey(fact.key)!.number, now))
+  const waited = waitedOn(looked)
+  const seen = await seenOnce([...waited.values()].map((pull) => mergedFact(pull, pull.number)), new Map(), now, AFTERS_LOOK_MS, (fact) => seenOf(github, waited.get(fact.key)!, now))
   const troubles: string[] = []
   for (const one of looked) troubles.push(...(await lookAt(tend, me, github, seen, one)))
   return troubles.length === 0 ? SETTLED : { kind: "failed", refusal: refusal("unreachable", troubles.join("; ")) }

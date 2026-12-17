@@ -173,9 +173,9 @@ const isLive = (one: Lease, now: number): boolean => one.state.kind === "asked" 
 
 export const aheadOf = (leases: Leases, held: Lease, now: number): number => Object.values(leases).filter((one) => one.tendy !== held.tendy && isWaiting(one) && isLive(one, now) && isAheadOf(one, held)).length
 
-export const ROOM_SOURCE = "databases.leases"
+const ROOM_SOURCE = "databases.leases"
 
-export type Room = { readonly standing: Standing; readonly waits: Waits }
+type Room = { readonly standing: Standing; readonly waits: Waits }
 
 const FREE: Standing = { kind: "free" }
 
