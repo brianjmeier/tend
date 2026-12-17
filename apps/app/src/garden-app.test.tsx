@@ -482,7 +482,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(await body().findByRole("tabpanel", { name: "Home" })).toBeDefined()
     expect(selected()).toBe("Home")
     expect([...sideTree().querySelectorAll('[role="treeitem"][aria-level="2"]')].map((line) => line.getAttribute("data-garden"))).toEqual([MOSS, TendyId.spelled("t-fern")])
-    expect(headed("Databases").textContent).toContain("waiting for room: 8 of 8 are running")
+    expect(headed("Databases").textContent).toContain("Waiting for room: 8 of 8 are running")
     expect([...document.querySelectorAll("nav, aside")].map((one) => one.getAttribute("aria-label"))).toEqual(["Gardens"])
   })
 
