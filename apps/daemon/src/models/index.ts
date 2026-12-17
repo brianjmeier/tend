@@ -470,13 +470,14 @@ export const models = (options: ModelsOptions): Models => {
   const steps = (tendy: TendyId, role: RoleId, on: Route | null): readonly Rung[] => {
     const walk = walkFor(tendy, role)
     const now = ledger()
-    const isNow = (route: Route): boolean => on !== null && sameAccount(accountOf(route), accountOf(on))
-    const rungOf = (route: Route): Rung => {
-      if (isNow(route)) return { route: on ?? route, state: "now", frees: null }
+    const ordered = orderOf(walk, kept(tendy).wanted)
+    const nowAt = on === null ? -1 : ordered.findIndex((route) => sameAccount(accountOf(route), accountOf(on)))
+    const rungOf = (route: Route, at: number): Rung => {
+      if (on !== null && at === nowAt) return { route: on, state: "now", frees: null }
       if (isFree(now, accountOf(route))) return { route, state: "free", frees: null }
       return { route, state: "spent", frees: knownEnd(freeAt(now, accountOf(route))) }
     }
-    const runnable = orderOf(walk, kept(tendy).wanted).map(rungOf)
+    const runnable = ordered.map(rungOf)
     const away = walk.accounts.cards.filter((card, at, all) => !card.usable && all.findIndex((one) => sameAccount(one, card)) === at && !runnable.some((rung) => sameAccount(accountOf(rung.route), card)))
     const elsewhere = away.map((card): Rung => ({ route: { program: card.program, credential: card.credential, model: null, effort: null }, state: "elsewhere", frees: null }))
     const unlisted: readonly Rung[] = on === null || runnable.some((rung) => rung.state === "now") ? [] : [{ route: on, state: "now", frees: null }]

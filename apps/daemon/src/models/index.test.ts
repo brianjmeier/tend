@@ -867,6 +867,13 @@ describe("the fallback steps a Tendy's route press shows", () => {
     ])
   })
 
+  test("two steps on the account it runs on mark only the first as now", async () => {
+    const card = (id: string, credential: Credential) => ({ id: CardId.spelled(id), program: PI, credential, serves: [{ kind: "default" } as const], restore: true, at: { x: 0, y: 0 } })
+    const twice: FallbackItem = { kind: "accounts", name: LadderName.spelled("main"), applies: { kind: "roles", roles: [BUILDER] }, start: CardId.spelled("a"), cards: [card("a", tag("two")), card("b", tag("two")), card("c", tag("three"))], lines: [] }
+    const { models } = await bench({ ...standard(), ladders: [twice] })
+    expect(models().steps(tendy("builder-1"), BUILDER, second).map((one) => one.state)).toEqual(["now", "free", "free"])
+  })
+
   test("a route it runs on that its map does not reach leads the steps, and the map's free accounts follow it", async () => {
     const { models } = await bench(standard())
     const away = route(CLAUDE, home("five"), "big")
