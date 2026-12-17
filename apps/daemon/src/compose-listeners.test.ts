@@ -1266,6 +1266,26 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     }
   })
 
+  test("a child the person stops is not reminded, and its starter, which waited on it at rest, is reminded once that nothing it started still works toward its result", async () => {
+    const daemon = await openedOn(await resultCode(), await scratch(), manualClock(FAKE_START), sourcesCounted())
+    try {
+      const top = await startUnder(daemon, "builder", await homeOf(daemon))
+      const topName = (await linesOf(daemon)).find((one) => one.id === top)!.name
+      daemon.program.play([{ kind: "agent", name: "lead-held" }])
+      const lead = await startChild(daemon, tendyToken(daemon, 0), top, "Lead")
+      daemon.program.play([{ kind: "agent", name: "moss-held" }])
+      const child = await startChild(daemon, tendyToken(daemon, 1), lead, "Moss")
+      daemon.program.report("lead-held")
+      await until(() => linesOf(daemon), (lines) => lines.find((one) => one.id === lead)?.state.kind === "waits")
+      const quiet = await lettersTo(daemon, lead, idleReminder([], topName))
+      await rpc(daemon, "tendies.stop", daemon.app, { tendy: child })
+      const reminded = await deliveredWith(daemon, idleReminder([], topName))
+      expect([quiet, reminded.length, await lettersTo(daemon, child, idleReminder([], "Lead"))]).toEqual([[], 1, []])
+    } finally {
+      await daemon.stop()
+    }
+  })
+
   test("a Tendy started inside that goes idle with no result is reminded once, and when it goes idle again its starter is told", async () => {
     const daemon = await openedOn(await resultCode(), await scratch(), manualClock(FAKE_START), sourcesCounted())
     const parent = await startUnder(daemon, "builder", await homeOf(daemon))
