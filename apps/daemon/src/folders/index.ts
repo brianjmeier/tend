@@ -48,13 +48,18 @@ export const foldersUnder = async (reading: FolderReading, asked: string | null)
   return { kind: "listed", listing: { at: found.at, folders, known: reading.known() } }
 }
 
+const inside = (at: string, name: string): string => `${at === "/" ? "" : at}/${name}`
+
+export const isRepositoryAt = async (standing: (at: string) => Promise<boolean>, at: string): Promise<boolean> =>
+  (await standing(inside(at, ".git"))) || ((await standing(inside(at, "HEAD"))) && (await standing(inside(at, "objects"))))
+
 export type FolderLook = { readonly kind: "looked"; readonly folder: FolderLooked } | { readonly kind: "refused"; readonly why: string }
 
 export const folderLooked = async (files: FolderReading["files"], named: string): Promise<FolderLook> => {
   const found = await folderFound(files, named)
   if (found.kind === "refused") return found
-  const git = await files.kind(`${found.at === "/" ? "" : found.at}/.git`).catch(() => ({ kind: "missing" }) as const)
-  return { kind: "looked", folder: { at: found.at, kind: git.kind === "missing" ? "plain" : "repository" } }
+  const standing = async (path: string): Promise<boolean> => (await files.kind(path).catch(() => ({ kind: "missing" }) as const)).kind !== "missing"
+  return { kind: "looked", folder: { at: found.at, kind: (await isRepositoryAt(standing, found.at)) ? "repository" : "plain" } }
 }
 
 const namedFolder = (listed: ListedSetting): readonly string[] => {

@@ -4,6 +4,7 @@ import type { Role } from "../../../../packages/tend/src/role"
 import { heldRefusal, HERE, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
+import { isRepositoryAt } from "../folders/index"
 
 export type Place = { readonly kind: "folder" } | { readonly kind: "given"; readonly at: string } | { readonly kind: "worktree"; readonly remote: Remote } | { readonly kind: "reading"; readonly remote: Remote | null }
 
@@ -66,7 +67,7 @@ export type FolderCheck = { readonly standing: (at: string) => Promise<boolean>;
 const repositoryFolderPlace = async (role: Pick<Role, "worksIn">, remote: Remote, path: string, check: FolderCheck, lead: string): Promise<Placing> => {
   const folder = await folderPlace(path, check, lead)
   if (folder.kind === "refused") return folder
-  if (await check.standing(`${path === "/" ? "" : path}/.git`)) return placed(role, remote)
+  if (await isRepositoryAt(check.standing, path)) return placed(role, remote)
   return { kind: "refused", refusal: refusal("invalid", `${lead}, as ${path} is not a git repository: choose a folder that is one, or start it in the folder as it is`) }
 }
 

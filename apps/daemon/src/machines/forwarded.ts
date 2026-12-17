@@ -15,13 +15,21 @@ const reasonOf = (link: Link, why: string): MachineReason => {
 
 export const endedRefusal = (name: string, machine: MachineId): Refusal => refusal("gone", `${name} has ended on ${machine}`)
 
+export const unservedWords = (procedure: string): string => `this machine serves no ${procedure} over its link`
+
+const olderThere = (to: MachineId, name: string): Refusal => refusal({ kind: "unknown", closest: [] }, `${to} runs an older Tend, which serves no ${name}: update Tend there`)
+
 const machineRefusal = (fault: MachineFault): Refusal => refusal({ kind: "machine", fault }, machineFaultWords(fault))
 
 export const forwarded = async <A>(reached: Link | null, to: MachineId, id: string, name: string, input: Json, by: Hand, signal: AbortSignal, decoder: Decoder<A>, clock: Pick<Clock, "now">): Promise<Sent<A>> => {
   const began = clock.now()
   if (reached === null) return { kind: "refused", refusal: machineRefusal({ id: to, procedure: name, reason: { kind: "unreachable" }, waited: 0 }) }
   const sent = await reached.request(id, by, name, input, signal)
-  if (sent.kind === "fault") return { kind: "refused", refusal: machineRefusal({ id: to, procedure: name, reason: reasonOf(reached, sent.fault.reason), waited: clock.now() - began }) }
+  if (sent.kind === "fault") {
+    const reason = reasonOf(reached, sent.fault.reason)
+    if (reason.kind === "refused" && reason.why.startsWith(`${unservedWords(name)}:`)) return { kind: "refused", refusal: olderThere(to, name) }
+    return { kind: "refused", refusal: machineRefusal({ id: to, procedure: name, reason, waited: clock.now() - began }) }
+  }
   const read = decodeWith(decoder, sent.value)
   if (read.kind === "refused") return { kind: "refused", refusal: refusal("invalid", `${to} answered ${name} with something this machine does not read: ${read.why}`) }
   return { kind: "answered", value: read.value }

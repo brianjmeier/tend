@@ -41,13 +41,16 @@ describe("the folders directly under a path, read by the daemon of the machine a
     expect(await foldersUnder(reading(files, HOME, [`${HOME}/code/tend`]), `${HOME}/Music`)).toEqual({ kind: "listed", listing: { at: `${HOME}/Music`, folders: [], known: [`${HOME}/code/tend`] } })
   })
 
-  test("a folder looked at says whether it is a git repository, a worktree's .git file counting as one, so a new Tendy can be offered a worktree of it", async () => {
+  test("a folder looked at says whether it is a git repository, a worktree's .git file and a bare repository counting as one, so a new Tendy can be offered a worktree of it", async () => {
     const files = await bench()
     await files.createDirAll(`${HOME}/code/tend/.git`)
     await files.writeAtomic(`${HOME}/code/shelf/.git`, new TextEncoder().encode("gitdir: /Users/you/code/tend/.git/worktrees/shelf"))
-    expect(await Promise.all([`${HOME}/code/tend/`, `${HOME}/code/shelf`, `${HOME}/code`, `${HOME}/work`].map((at) => folderLooked(files, at)))).toEqual([
+    await files.createDirAll(`${HOME}/code/shed.git/objects`)
+    await files.writeAtomic(`${HOME}/code/shed.git/HEAD`, new TextEncoder().encode("ref: refs/heads/main"))
+    expect(await Promise.all([`${HOME}/code/tend/`, `${HOME}/code/shelf`, `${HOME}/code/shed.git`, `${HOME}/code`, `${HOME}/work`].map((at) => folderLooked(files, at)))).toEqual([
       { kind: "looked", folder: { at: `${HOME}/code/tend`, kind: "repository" } },
       { kind: "looked", folder: { at: `${HOME}/code/shelf`, kind: "repository" } },
+      { kind: "looked", folder: { at: `${HOME}/code/shed.git`, kind: "repository" } },
       { kind: "looked", folder: { at: `${HOME}/code`, kind: "plain" } },
       { kind: "looked", folder: { at: `${HOME}/work`, kind: "plain" } },
     ])

@@ -9,6 +9,7 @@ import { LISTS_NOTHING, link, mintLinkCredential, serveLink, type Link, type Ser
 import { handOf, reading, type Caller, type Handler, type Opens, type Read } from "../serve/index"
 import { appliedOn } from "./applied"
 import { farServed } from "./far"
+import { unservedWords } from "./forwarded"
 import { openWriter } from "../state/index"
 import { forPeers, route, type Host, type RouteOptions } from "./route"
 import { listings, LISTED_WAIT_MS } from "./listings"
@@ -90,6 +91,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
       farSignals.push(signal)
       await farHeld
       if (signal.aborted) return { kind: "failed", why: "the caller dropped the call before it ran, so nothing was done" }
+      if (name === OLDER_THERE) return { kind: "failed", why: `${unservedWords(name)}: it serves tendies.start and its socket's own procedures` }
       away.push({ name, by, input })
       return { kind: "answered", value: (isRecord(input) && input.id === REFUSED_SETTING ? REFUSED_WRITE : (AWAY_ANSWERS[name] ?? null)) as Json }
     },
@@ -104,7 +106,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
       return { kind: "read", answer: answer() as never }
     })
   const answering = (name: ProcedureName): unknown => HERE_ANSWERS[name] ?? done("here", name)
-  const names: readonly ProcedureName[] = ["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "accounts.list"]
+  const names: readonly ProcedureName[] = ["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "accounts.list", OLDER_THERE]
   const routing: RouteOptions = {
     machine: home,
     host: (tendy) => {
@@ -140,6 +142,8 @@ const bench = async (options: { readonly reachable: boolean }) => {
   await connected(near)
   return { here, away, run, runUntil, holdFar, farSignals, life, handlers, sentUnder, caught, catchUp, clock }
 }
+
+const OLDER_THERE = "folders.look"
 
 const connected = async (reached: Link): Promise<void> => {
   for (let tick = 0; tick < 30 && reached.state().kind !== "connected"; tick += 1) await new Promise((resolve) => { setImmediate(resolve) })
@@ -373,6 +377,13 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     expect([b.here.map((one) => [one.name, one.as]), b.away]).toEqual([[["tendies.start", APP]], [{ name: "tendies.start", by: { kind: "person" }, input: start }]])
   })
 
+  test("a procedure the machine named serves none of, as one on an older Tend, is refused as unknown in words saying that machine runs an older Tend", async () => {
+    const b = await bench({ reachable: true })
+    const looked = await b.run(OLDER_THERE, { on: { kind: "machine", machine: devbox }, at: "/home/you/burrow" })
+    b.life.abort()
+    expect([looked, b.away]).toEqual([{ kind: "refused", error: "unknown", why: "devbox runs an older Tend, which serves no folders.look: update Tend there" }, []])
+  })
+
   test("an account listing from devbox one build apart, without the sign-in fields, reads as accounts devbox must be updated to sign in, and nothing fails", async () => {
     const b = await bench({ reachable: true })
     const listed = await b.run("accounts.list", { machine: devbox })
@@ -461,7 +472,7 @@ describe("what is never sent", () => {
   test("a handler keeps its name and whom it opens to", async () => {
     const b = await bench({ reachable: true })
     b.life.abort()
-    expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "accounts.list"].map((name) => `${name} opens to the app`).concat("tendies.end opens to the runtime", "tools.run opens to the runtime"))
+    expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "accounts.list", OLDER_THERE].map((name) => `${name} opens to the app`).concat("tendies.end opens to the runtime", "tools.run opens to the runtime"))
   })
 })
 
