@@ -2054,7 +2054,7 @@ describe("the plan says what waits on what", () => {
     expect([dropped, recovered, g.record().starts.filter((one) => String(one.role) === "builder").map((one) => one.brief).filter((brief) => brief.includes("jars")), standing(), asked("waits-on-closed-jars").length]).toEqual([[1, "waits on you"], [0, 1, "waiting"], ["Put the jars on the shelf."], 0, 1] as never)
   })
 
-  test("a waiting ticket's line and its ask read one observation of what it waits on: landed ones drop out, and one that cannot land is named first in the same words", async () => {
+  test("a waiting ticket's line, its step and its ask read one observation of what it waits on: landed ones drop out, one that cannot land is named first in the same words, and once the person takes it the step reads stalled like its line", async () => {
     const loop = loopGarden()
     const { g, lead, start, look, shows, flow, standOf } = loop
     const shelf = await start("shelf", "Build the shelf.")
@@ -2070,10 +2070,14 @@ describe("the plan says what waits on what", () => {
     await look()
     const stalled = standOf(await flow(), "jars")
     const ask = loop.asked("waits-on-closed-jars")[0]
-    expect([both, one, stalled, ask?.context.includes("desk"), g.record().starts.filter((s) => s.brief.includes("jars")).length]).toEqual([
+    expect((await g.answer(ask!.id, "I do it")).kind).toBe("done")
+    await look()
+    const answered = standOf(await flow(), "jars")
+    expect([both, one, stalled, answered, ask?.context.includes("desk"), g.record().starts.filter((s) => s.brief.includes("jars")).length]).toEqual([
       ["waiting", "Waiting for desk to land · 1 more", ""],
       ["waiting", "Waiting for desk to land", ""],
       ["waits on you", "Stalled · desk's Builder ended, no pull request", ""],
+      ["stalled", "Stalled · desk's Builder ended, no pull request", ""],
       true,
       0,
     ] as never)
@@ -2807,7 +2811,7 @@ describe("the flow on the head's board", () => {
     expect([asked, waits, closing.stepOf(await closing.flow(), "jars")]).toEqual([
       ["waits on you", REVIEWER_ENDED_LINE, LINK],
       "waits on you",
-      "waiting",
+      "stalled",
     ] as never)
   })
 

@@ -254,7 +254,7 @@ describe("another Tendy's result is a fact like any other", () => {
 
 describe("one observation serves every action that needs it", () => {
   test("D3: three actions on one reply and one on another look twice a minute however often boards and Tendies read, and only the actions whose every fact is met go", async () => {
-    const { g, gets, look } = planted(true)
+    const { g, gets, mailsTo, look } = planted(true)
     const tends = [g.wear("owner"), g.wear("owner"), g.wear("owner")]
     for (const [at, tend] of tends.entries()) await tend.call("errands.awaitReply", { action: `step ${at + 1}`, thread: "launch", sender: "maya", after: "c1", followUpInMs: 0 })
     await tends[2]!.call("errands.awaitReply", { action: "step 4", thread: "launch", sender: "fern", after: "c2", followUpInMs: 0 })
@@ -266,6 +266,11 @@ describe("one observation serves every action that needs it", () => {
     const afterLook = gets()
     for (const tend of tends) for (const _ of [1, 2, 3]) await waitsOf(tend)
     for (const _ of [1, 2, 3]) g.reading(g.home, "errands.waits", {})
-    expect([afterLook, gets(), await waitsOf(tends[2]!)]).toEqual([2, 2, [{ action: "step 4", lines: ["Waiting for fern’s reply in #launch"] }]] as never)
+    expect([afterLook, gets(), await Promise.all(tends.map(waitsOf)), tends.map((tend) => mailsTo(idOf(tend)))]).toEqual([
+      2,
+      2,
+      [0, 1, 2].map(() => [{ action: "step 4", lines: ["Waiting for fern’s reply in #launch"] }]),
+      [["Nothing holds step 1 now."], ["Nothing holds step 2 now."], ["Nothing holds step 3 now."]],
+    ] as never)
   })
 })

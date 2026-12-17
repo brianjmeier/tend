@@ -1174,7 +1174,7 @@ const changeOf = async (tend: Tend, garden: TendyId, loop: Loop, own: boolean, d
 
 const waitingStep = (waiting: Waiting, seen: Observed): Step => {
   if (waiting.ask === "open") return "waits on you"
-  return seen.closed !== null && waiting.ask === "none" ? "stalled" : "waiting"
+  return seen.closed !== null ? "stalled" : "waiting"
 }
 
 const waitingChange = (garden: TendyId, waiting: Waiting, seen: Observed, now: number): Change => ({
