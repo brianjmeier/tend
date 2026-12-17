@@ -1,7 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { ProgramName, type RunsOn, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
@@ -49,6 +49,12 @@ describe("the row for a move to another program", () => {
     ])
   })
 
+  test("reads to a screen reader as the old program, to, then the new one", () => {
+    const view = drawn(OUT)
+    const headline = view.container.querySelector<HTMLElement>("[data-switch-routes]")!
+    expect(within(headline).getAllByRole("img").map((one) => one.getAttribute("aria-label"))).toEqual(["Claude Code", "to", "Pi"])
+  })
+
   test("says in a plain sentence why it moved and when the old route frees, on the viewer's clock", () => {
     const view = drawn(OUT)
     expect(view.container.querySelector("[data-switch-why]")!.textContent).toBe("team-seat's spend limit is used up until 16:30, so this conversation moved to Pi. Details")
@@ -61,6 +67,7 @@ describe("the row for a move to another program", () => {
     fireEvent.click(details)
     const shown = view.container.querySelector("[data-switch-details]")!
     expect([details.getAttribute("aria-expanded"), shown.querySelector("p")!.textContent, shown.querySelector("[data-switch-said]")!.textContent]).toEqual(["true", HANDED, `Claude Code said: ${SAID}`])
+    expect(document.getElementById(details.getAttribute("aria-controls") ?? "") === shown).toBe(true)
   })
 
   test("the move back says the account is free again, with nothing to open when there is nothing more to say", () => {
