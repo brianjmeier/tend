@@ -758,8 +758,22 @@ describe("the stricter outvote rule the pr settings can choose", () => {
     await look(g, [waiting, waiting, waiting, waiting])
     const stale = STALE.slice(0, 7)
     expect(writesSent(g)).toEqual([
-      dismissedWith(`🌱 Tendy here.\n\nOutvoted: this change request was made on ${stale}, and 2 approvals stand on ${AT.slice(0, 7)}, by @ana, @lee.\n\n@wren's findings:\n- kettle.ts:12: "the lid never closes", resolved\nThe commits pushed since ${stale}: ${LINK}/files/${STALE}..${AT}`),
+      dismissedWith(`🌱 Tendy here.\n\nOutvoted: this change request was made on ${stale}, and 2 approvals stand on ${AT.slice(0, 7)}, by @ana, @lee.\n\n@wren's findings:\n- kettle.ts line 12, resolved\nThe commits pushed since ${stale}: ${LINK}/files/${STALE}..${AT}`),
       { method: "POST", url: REQUESTED, body: { reviewers: ["wren"], team_reviewers: [] } },
     ])
+  })
+
+  test("the dismissal names a thread with no file as a review thread, as follow-ups do, and never mentions whoever replied in it", async () => {
+    const { g } = await held()
+    g.choose("pr.dismissalListsFindings", true)
+    g.world.http.respond("POST", REQUESTED, ok({}))
+    const said = (login: string, body: string): Json => ({ author: { __typename: "User", login }, body, pullRequestReview: { state: "CHANGES_REQUESTED" } })
+    const replied: Pull = { reviewThreads: { nodes: [{ id: "T1", isResolved: false, path: null, line: null, comments: { totalCount: 2, nodes: [said("wren", "the lid never closes")] }, latest: { nodes: [said("wren", "the lid never closes"), said("quill", "it closes for me")] } }] } }
+    const before = shown(APPROVALS, false, { ...QUEUED, ...replied })
+    const after = shown(APPROVALS, true, { ...QUEUED, ...replied })
+    await look(g, [before, before, before, DISMISS_OK, after, after, after, after, after])
+    const stale = STALE.slice(0, 7)
+    const message = `🌱 Tendy here.\n\nOutvoted: this change request was made on ${stale}, and 2 approvals stand on ${AT.slice(0, 7)}, by @ana, @lee.\n\n@wren's findings:\n- a review thread, not resolved\nThe commits pushed since ${stale}: ${LINK}/files/${STALE}..${AT}`
+    expect([writesSent(g)[0], JSON.stringify(writesSent(g)).includes("@quill")]).toEqual([dismissedWith(message), false])
   })
 })
