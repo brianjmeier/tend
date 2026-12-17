@@ -178,6 +178,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
       },
       mail: { says: "Mails a Tendy.", input: { to: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(TendyId.spelled(input.to), input.body) },
       ask: { says: "Asks the person.", input: {}, onlyReads: false, call: async (tend) => tend.ask(askBy(tend)) },
+      show: { says: "Shows the person a look.", input: {}, onlyReads: false, call: async (tend) => tend.show({ key: "demo", what: "the demo is up", context: "", at: { kind: "link", url: "https://example.com/demo" } }) },
       withdraw: { says: "Withdraws an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.withdraw(CallId.spelled(input.ask), "found it") },
       close: { says: "Closes an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.close(CallId.spelled(input.ask), "answered in the thread", "hourly") },
       page: { says: "Pages into a region.", input: { region: "string", page: "string" }, onlyReads: false, call: async (tend, input) => tend.page(input.region, input.page, { kind: "markdown", markdown: "# Plan" }) },
@@ -254,7 +255,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     results: [],
     ended: async () => {},
   })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.stall", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.real", "git.push", "git.squash", "git.land", "git.move", "git.where"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.stall", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.show", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.real", "git.push", "git.squash", "git.land", "git.move", "git.where"]
   return {
     toolkits: [shelf, probe, git, { ...safetyRulesToolkit, supervises: null }, watch],
     roles: [role(GARDENER, []), role("builder", builds), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict", "git.move"])],
@@ -430,6 +431,10 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     revise: async (by, revision) => {
       asked.push(`${handWords(by)} revised ${revision.key}: ${revision.change}`)
       return done("revised", revision.key)
+    },
+    show: async (by, look) => {
+      asked.push(`${handWords(by)} showed ${look.key}: ${look.what}`)
+      return done("shown", look.key)
     },
     withdraw: async (by, ask, why) => {
       asked.push(`${handWords(by)} withdrew ${ask}: ${why}`)
@@ -786,11 +791,11 @@ describe("a supervisor's helpers", () => {
     expect([again, b.starts.length, [...b.writer.doc().keys()].filter((key) => key.startsWith("starts/"))]).toEqual([first, 1, [`starts/supervisor/${BUILDER}/watch/for-the-builder`]])
   })
 
-  test("a tool's tend.ask, tend.withdraw and tend.close reach the owner of asks in the caller's hand, and answer what it answers", async () => {
+  test("a tool's tend.ask, tend.show, tend.withdraw and tend.close reach the owner of asks in the caller's hand, and answer what it answers", async () => {
     const b = await bench(asIs)
-    const answers = [await call(b, "probe.ask", {}), await call(b, "probe.withdraw", { ask: "ask-1" }), await call(b, "probe.close", { ask: "ask-2" })]
-    expect(answers).toEqual([done("asked", "shelving"), done("withdrawn", "ask-1"), done("closed", "ask-2")])
-    expect(b.asked).toEqual([`${BUILDER} asked shelving`, `${BUILDER} withdrew ask-1: found it`, `${BUILDER} closed ask-2: answered in the thread (hourly)`])
+    const answers = [await call(b, "probe.ask", {}), await call(b, "probe.show", {}), await call(b, "probe.withdraw", { ask: "ask-1" }), await call(b, "probe.close", { ask: "ask-2" })]
+    expect(answers).toEqual([done("asked", "shelving"), done("shown", "demo"), done("withdrawn", "ask-1"), done("closed", "ask-2")])
+    expect(b.asked).toEqual([`${BUILDER} asked shelving`, `${BUILDER} showed demo: the demo is up`, `${BUILDER} withdrew ask-1: found it`, `${BUILDER} closed ask-2: answered in the thread (hourly)`])
   })
 
   test("tend.told answers what the daemon's told says of a Tendy", async () => {

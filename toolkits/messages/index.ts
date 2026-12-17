@@ -1,4 +1,4 @@
-import { actsFor, ambiguousTendy, closest, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, seenFrom, stampOf, type Answer, type Ask, type AskId, type Json, type Raising, type RegionId, type Tend, type TendyId } from "tend"
+import { actsFor, ambiguousTendy, closest, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, seenFrom, stampOf, type Answer, type Ask, type AskId, type Json, type LookAt, type Raising, type RegionId, type Tend, type TendyId } from "tend"
 
 const FLOOR_MINUTES = 10
 
@@ -117,6 +117,32 @@ const revise = async (tend: Tend, input: AskInput & { readonly change: string })
   return tend.revise({ ...raising, change: input.change })
 }
 
+type AtInput = { readonly kind: "page" | "link" | "file" | "none"; readonly region?: string; readonly url?: string; readonly path?: string }
+
+type ShowInput = { readonly key: string; readonly what: string; readonly at: AtInput }
+
+const NO_LOOK_KEY = "key is a short name for this look, unique among your open looks, by which you change it later: give one and show again"
+
+const NO_WHAT = "what says in a line what the person should look at and why: give it and show again"
+
+const NO_AT = "at is kind page with the region of your board that holds the page you put up with board.page, link with its url, file with its absolute path, or none with nothing beside it: give one of these and show again"
+
+const lookAtOf = (at: AtInput): LookAt | null => {
+  const beside = [at.region, at.url, at.path].filter((one) => one !== undefined)
+  if (at.kind === "none") return beside.length === 0 ? { kind: "none" } : null
+  const value = at.kind === "page" ? at.region : at.kind === "link" ? at.url : at.path
+  if (beside.length !== 1 || value === undefined || value.trim() === "") return null
+  return at.kind === "page" ? { kind: "page", region: value as RegionId } : at.kind === "link" ? { kind: "link", url: value } : { kind: "file", path: value }
+}
+
+const show = async (tend: Tend, input: ShowInput): Promise<Answer> => {
+  if (input.key.trim() === "") return refused("invalid", NO_LOOK_KEY)
+  if (input.what.trim() === "") return refused("invalid", NO_WHAT)
+  const at = lookAtOf(input.at)
+  if (at === null) return refused("invalid", NO_AT)
+  return tend.show({ key: input.key, what: input.what, context: "", at })
+}
+
 const option = {
   type: "object",
   properties: {
@@ -180,8 +206,14 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => revise(tend, input),
     },
+    show: {
+      says: "Shows the person something to look at, with no question: when you finish something the person should see, such as a demo, a pull request to check or a page of your board, show it with this, never only in chat. what says in a line what to look at and why. at points at it: page with the region of your board that holds the page you put up with board.page, link with its url, file with its absolute path, or none. Shown again under the same key, it changes the look in place. It waits for the person until they mark it seen or write to you, you withdraw it with messages.withdraw by the id this answers, or you end; nothing comes back to you. A question is never a look: ask it with messages.ask.",
+      input: { key: "string", what: "string", at: { type: "object", properties: { kind: { type: "string", enum: ["page", "link", "file", "none"] }, region: { type: "string", optional: true }, url: { type: "string", optional: true }, path: { type: "string", optional: true } } } },
+      onlyReads: false,
+      call: async (tend, input) => show(tend, input),
+    },
     withdraw: {
-      says: "Closes an ask, saying why: your own, or another Tendy's that went stale or was answered elsewhere, whose asker then hears answeredElsewhere in your words. Not for an ask the person answered on its card: that answer has already gone to its asker.",
+      says: "Closes an ask or a look, saying why: your own, or another Tendy's that went stale or was answered elsewhere, whose asker then hears answeredElsewhere in your words. Not for an ask the person answered on its card: that answer has already gone to its asker.",
       input: { ask: "string", why: "string", answeredElsewhere: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => tend.close(input.ask as AskId, input.why, input.answeredElsewhere ?? null),

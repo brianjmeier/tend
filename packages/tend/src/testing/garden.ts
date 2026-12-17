@@ -182,7 +182,7 @@ import {
   type Ruled,
 } from "../ports"
 import { findWords, detailOfWord, type Words as WordSources } from "../live-words"
-import { ASK_RAISED_BY_ITS_TENDY, ASK_REVISED_BY_ITS_TENDY, AUTOMATIONS_OFF, awayCallsWords, hear, notHeldWords, reservedBranchWords, nobodyRuled, noToolWords, notItsOwnWords, notPinnedWords, notReadWords, ONLY_A_TENDY_LISTENS, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { ASK_RAISED_BY_ITS_TENDY, ASK_REVISED_BY_ITS_TENDY, AUTOMATIONS_OFF, LOOK_SHOWN_BY_ITS_TENDY, awayCallsWords, hear, notHeldWords, reservedBranchWords, nobodyRuled, noToolWords, notItsOwnWords, notPinnedWords, notReadWords, ONLY_A_TENDY_LISTENS, openTend, pinnedByWords, refusedBy, TOOLKIT_MOVES_OFF, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { runTool, settleTool, UNWATCHED } from "../run"
 import { ownCommand, ownFetch, type OwnActs, type OwnJudged } from "../own-acts"
 import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
@@ -1285,6 +1285,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     ask: async (tend, raising) => {
       const who = tend.caller.who
       return who.kind === "tendy" ? raiseOwn(who.tendy, raising) : refused("denied", ASK_RAISED_BY_ITS_TENDY)
+    },
+    show: async (tend, look) => {
+      const who = tend.caller.who
+      if (who.kind !== "tendy") return refused("denied", LOOK_SHOWN_BY_ITS_TENDY)
+      return (look.at.kind === "page" ? pageless(who.tendy, { kind: "page", region: look.at.region }) : null) ?? showAs(who.tendy, look, "tendy")
     },
     revise: async (tend, revision) => {
       const who = tend.caller.who

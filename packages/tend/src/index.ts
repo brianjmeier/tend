@@ -87,6 +87,8 @@ export type {
   Raising,
   RegionId,
   Revision,
+  Showing,
+  LookAt,
   At,
   BoardEdit,
   ComponentName,

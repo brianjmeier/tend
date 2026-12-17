@@ -871,6 +871,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     told: async (tendy) => toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND_HAND))),
     ask: (by, ask) => asks.raise(by, ask),
     revise: (by, revision) => asks.revise(by, revision),
+    show: (by, look) => asks.show(by, look),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
     draw: (tendy, region, view, made) => drawing.draw(tendy, region, view, made),

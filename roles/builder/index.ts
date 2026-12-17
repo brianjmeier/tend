@@ -57,6 +57,7 @@ export default defineRole({
     "files.give",
     "messages.ask",
     "messages.revise",
+    "messages.show",
     "messages.withdraw",
     "tendy.listen",
     "tendy.unlisten",

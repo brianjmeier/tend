@@ -344,6 +344,7 @@ export default defineRole({
     "board.resolve",
     "messages.ask",
     "messages.revise",
+    "messages.show",
     "messages.withdraw",
     "tendy.listen",
     "tendy.unlisten",

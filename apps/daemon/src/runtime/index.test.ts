@@ -118,6 +118,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     told: async () => ({ kind: "told", told: { brief: null, said: [], pressed: [] } }),
     ask: async () => refused("unreachable", "no asks in this test"),
     revise: async () => refused("unreachable", "no asks in this test"),
+    show: async () => refused("unreachable", "no asks in this test"),
     withdraw: async () => refused("unreachable", "no asks in this test"),
     close: async () => refused("unreachable", "no asks in this test"),
     draw: async () => refused("unreachable", "no draws in this test"),

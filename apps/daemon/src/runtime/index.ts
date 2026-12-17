@@ -1,4 +1,4 @@
-import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, GARDEN_WORKS, readingAt, startedBy, startWorks, type StartWorks, filledSince, hand as handCodec, isRecord, shaped, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Call, type Raising, type Revision, type Automations, type CallId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type NoteFacts, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, GARDEN_WORKS, readingAt, startedBy, startWorks, type StartWorks, filledSince, hand as handCodec, isRecord, shaped, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Call, type Raising, type Revision, type Showing, type Automations, type CallId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type NoteFacts, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
@@ -122,6 +122,7 @@ export type RuntimeOptions = {
   readonly openAsks: () => readonly Call[]
   readonly troubleOpen: (toolkit: ToolkitId) => readonly Call[]
   readonly revise: (by: Hand, revision: Revision) => Promise<Answer>
+  readonly show: (by: Hand, look: Showing) => Promise<Answer>
   readonly withdraw: (by: Hand, ask: CallId, why: string) => Promise<Answer>
   readonly close: (by: Hand, ask: CallId, why: string, answeredElsewhere: string | null) => Promise<Answer>
   readonly draw: (tendy: TendyId, region: RegionId, view: View, made: Maker) => Promise<Answer>
@@ -248,7 +249,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, fate, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, assign, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks, settled, troubleOpen, noteFacts } = options
+  const { world, folders, machine, build, builtFrom, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, fetched, report, holding, start, homeUnheard, end, moveReading, readingOf, rename, proposeDeletion, archived, above, endedBy, fate, takeRole, startable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, assign, fyi, unfyi, told, ask, revise, show, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, erase, place, described, board, sources, code, comments, held, listened, listening, automations, root, onMachine, give, raiseOn, offer, offered, troubles, openAsks, settled, troubleOpen, noteFacts } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -534,6 +535,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     compact: async (_tend, by, keep) => compactItself(by, keep),
     ask: (tend, raised) => ask(tend.caller.who, raised),
     revise: (tend, revision) => revise(tend.caller.who, revision),
+    show: (tend, look) => show(tend.caller.who, look),
     trouble: (_tend, toolkit, by, trouble, named) => raiseOn(toolkit, by, trouble, named),
     offer: (_tend, toolkit, by, choices) => offer(toolkit, by, choices),
     offered: (_tend, toolkit, by) => offered(toolkit, by),

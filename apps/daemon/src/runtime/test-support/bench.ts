@@ -443,6 +443,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     told: (tendy) => roster.told(tendy),
     ask: (by, ask) => asks.raise(by, ask),
     revise: (by, revision) => asks.revise(by, revision),
+    show: (by, look) => asks.show(by, look),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
     draw: (tendy, region, view, made) => drawing.draw(tendy, region, view, made),

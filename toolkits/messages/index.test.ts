@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, doneAll, queued, type Answer, type AskId, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, done, doneAll, queued, type Answer, type AskId, type Json, type RegionId, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import board from "../board/index"
@@ -9,7 +9,7 @@ import messages from "./index"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const planted = () => garden({ toolkits: [messages, board], roles: [role("talker", ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw", "board.page"]), role("quiet", [])] })
+const planted = () => garden({ toolkits: [messages, board], roles: [role("talker", ["messages.mail", "messages.ask", "messages.revise", "messages.show", "messages.withdraw", "board.page"]), role("quiet", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -349,6 +349,74 @@ describe("messages.revise", () => {
   })
 })
 
+const DEMO = { key: "refunds-demo", what: "The refunds demo is recorded", at: { kind: "link", url: "https://example.com/refunds.mp4" } } as const
+
+const shown = async (tend: Tend, input: Json = DEMO): Promise<AskId> => {
+  const answer = await tend.call("messages.show", input)
+  if (answer.kind !== "done") throw new Error(`the look was not shown: ${JSON.stringify(answer)}`)
+  return answer.done.shown as AskId
+}
+
+describe("messages.show", () => {
+  test("shows the caller's look under its key with no question, and shown again under that key it changes in place", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const id = await shown(talker)
+    expect(await shown(talker, { ...DEMO, what: "The refunds demo is recorded again, with sound" })).toBe(id)
+    expect(g.record().asks).toEqual([
+      expect.objectContaining({ id, from: tendyOf(talker), key: "refunds-demo", version: 2, wants: { kind: "look", what: "The refunds demo is recorded again, with sound", at: { kind: "link", url: "https://example.com/refunds.mp4" } } }),
+    ])
+  })
+
+  test("points at a page on the caller's board, a file or nothing, and a region holding no page of the caller's is refused", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await talker.call("board.page", { region: "canvas", page: "refunds-measured", markdown: "Hourly took 41 s at scale." })
+    await shown(talker, { key: "page", what: "The measurements", at: { kind: "page", region: "canvas" } })
+    await shown(talker, { key: "file", what: "The report", at: { kind: "file", path: "/work/report.pdf" } })
+    await shown(talker, { key: "none", what: "The refunds page is live", at: { kind: "none" } })
+    expect(kindOf(await talker.call("messages.show", { key: "elsewhere", what: "Nothing", at: { kind: "page", region: "elsewhere" } }))).toBe("invalid")
+    expect(g.record().asks.map((one) => one.wants)).toEqual([
+      { kind: "look", what: "The measurements", at: { kind: "page", region: "canvas" as RegionId } },
+      { kind: "look", what: "The report", at: { kind: "file", path: "/work/report.pdf" } },
+      { kind: "look", what: "The refunds page is live", at: { kind: "none" } },
+    ])
+  })
+
+  test("a look and an ask under the same key stand apart, and messages.revise never finds the look", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    await shown(talker, { ...DEMO, key: ASKING.key })
+    expect(kindOf(await talker.call("messages.revise", { ...ASKING, change: "weekly now" }))).toBe("invalid")
+    await raise(talker)
+    expect(g.record().asks.map((one) => [one.key, one.wants.kind])).toEqual([[ASKING.key, "look"], [ASKING.key, "answer"]])
+  })
+
+  test("an empty key or what, and an at whose fields do not fit its kind, are refused, and nothing is shown", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const inputs: readonly Json[] = [
+      { ...DEMO, key: " " },
+      { ...DEMO, what: "" },
+      { ...DEMO, at: { kind: "link" } },
+      { ...DEMO, at: { kind: "link", url: " " } },
+      { ...DEMO, at: { kind: "link", path: "/work/report.pdf" } },
+      { ...DEMO, at: { kind: "page", region: "canvas", url: "https://example.com" } },
+      { ...DEMO, at: { kind: "none", region: "canvas" } },
+    ]
+    for (const input of inputs) expect(kindOf(await talker.call("messages.show", input))).toBe("invalid")
+    expect(g.record().asks).toEqual([])
+  })
+
+  test("the caller withdraws its look by the id it answered, once", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const id = await shown(talker)
+    expect(await talker.call("messages.withdraw", { ask: id, why: "the demo moved" })).toEqual(done("withdrawn", id))
+    expect(kindOf(await talker.call("messages.withdraw", { ask: id, why: "again" }))).toBe("gone")
+  })
+})
+
 describe("messages.withdraw", () => {
   test("withdraws the caller's own ask, once", async () => {
     const g = planted()
@@ -392,6 +460,7 @@ describe("admission", () => {
       ["messages.mail", { to: tendyOf(talker), body: "hi" }],
       ["messages.ask", ASKING],
       ["messages.revise", { ...ASKING, change: "Hourly was measured too slow" }],
+      ["messages.show", DEMO],
       ["messages.withdraw", { ask: id, why: "stale" }],
     ]
     for (const [call, input] of inputs) {
@@ -411,6 +480,10 @@ describe("its words", () => {
 
   test("mail says to begin with the person's own words quoted, before anything of the caller's, and says it once", () => {
     expect([messages.tools.mail.says.includes("When the words are the person's, begin with them in quotation marks, before anything of yours."), messages.tools.mail.says.includes("marked as theirs")]).toEqual([true, false])
+  })
+
+  test("show is for what the person should see once finished, never left only in chat, and never for a question", () => {
+    expect([messages.tools.show.says.includes("when you finish something the person should see"), messages.tools.show.says.includes("never only in chat"), messages.tools.show.says.includes("A question is never a look")]).toEqual([true, true, true])
   })
 
   test("ask makes an ask of a choice the person may want otherwise, not of every choice", () => {
