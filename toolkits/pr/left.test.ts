@@ -164,7 +164,7 @@ describe("pr.take picks a left pull request up again", () => {
   test("the head leaves one a Tendy one level down tends, and that Tendy's take is refused: it stays left", async () => {
     const g = planted()
     const lead = g.tendOf(g.home)
-    const started = await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Build it.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Build it.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const builder = (started.kind === "done" ? started.done.started : "") as TendyId
     await openedBy(g, g.tendOf(builder))
     await lead.call("pr.leave", { ...ONE, why: "the person said to leave it" })
@@ -202,7 +202,7 @@ describe("pr.leave lets a Tendy leave a pull request alone", () => {
   test("the head of the garden leaves one a Tendy one level down tends, and that Tendy is told it tends it no longer", async () => {
     const g = planted()
     const lead = g.tendOf(g.home)
-    const started = await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Build it.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Build it.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const builder = (started.kind === "done" ? started.done.started : "") as TendyId
     await openedBy(g, g.tendOf(builder))
     const left = await lead.call("pr.leave", { ...ONE, why: "the person said to leave it" })

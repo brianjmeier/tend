@@ -98,7 +98,7 @@ const ran = async (root: string): Promise<Seen> => {
     const home = (await listed()).find((tendy) => tendy.parent === null)!
     await running.rpc("settings.write", { tendy: home.id, id: "safety-rules.rules", path: [], value: [{ bash: { allow: [] }, tend: { tend: { allow: ["board.scripted *"] } } }] })
     await running.rpc("settings.write", { tendy: home.id, id: "repository", path: [], value: remote })
-    const id = startedBy((await running.rpc("tendies.start", { name: null, role: "gardener", parent: home.id, brief: "keep the page", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
+    const id = startedBy((await running.rpc("tendies.start", { name: null, role: "gardener", parent: home.id, brief: "keep the page", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
     if (id === null) throw new Error("the Gardener did not start")
     await running.waits.until("the Gardener's answer to its brief", async () => agentWords(await rowsOf(running, id)), (said) => said.includes("I heard: keep the page"))
     const gardener = (await listed()).find((tendy) => tendy.id === id)!

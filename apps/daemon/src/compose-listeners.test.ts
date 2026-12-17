@@ -528,7 +528,7 @@ export default defineRole({
   }
 
   const startOn = async (pair: Pair, role: string, machine: string): Promise<TendyId> => {
-    const answer = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role, parent: await homeOf(pair.home), brief: "", machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const answer = await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role, parent: await homeOf(pair.home), brief: "", machine, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const started = startedBy(answer)
     if (started === null) throw new Error(JSON.stringify(answer))
     await listedOn(pair.home, started)
@@ -921,7 +921,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const home = await homeOf(daemon)
     const builder = await startUnder(daemon, "builder", home)
     const builderToken = tendyToken(daemon, 0)
-    const under = (name: string) => ({ role: "builder", parent: builder, name, brief: `${name}.`, machine: null, route: null, repository: null, once: null })
+    const under = (name: string) => ({ role: "builder", parent: builder, name, brief: `${name}.`, machine: null, route: null, works: { kind: "garden" }, once: null })
     const shelf = startedBy(await tool(daemon, builderToken, "garden.start", under("Check the second shelf")))
     const bench = startedBy(await tool(daemon, builderToken, "garden.start", under("Sand the bench")))
     if (shelf === null || bench === null) throw new Error("the Builder started no Tendy")
@@ -1098,7 +1098,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
   })
 
   const peerBeside = async (daemon: Daemon, token: string): Promise<TendyId> => {
-    const started = startedBy(await tool(daemon, token, "garden.start", { role: "builder", parent: await homeOf(daemon), name: "Review the shelf", brief: "Review the shelf.", machine: null, route: null, repository: null, once: null }))
+    const started = startedBy(await tool(daemon, token, "garden.start", { role: "builder", parent: await homeOf(daemon), name: "Review the shelf", brief: "Review the shelf.", machine: null, route: null, works: { kind: "garden" }, once: null }))
     if (started === null) throw new Error("the Builder started no peer")
     await until(async () => daemon.program.deliveries().map((one) => one.text), (texts) => texts.some((text) => text.includes("Review the shelf.")))
     return started
@@ -1132,7 +1132,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
   })
 
   const startChild = async (daemon: Daemon, token: string, parent: TendyId, name: string): Promise<TendyId> => {
-    const started = startedBy(await tool(daemon, token, "garden.start", { role: "builder", parent, name, brief: `${name}: advise.`, machine: null, route: null, repository: null, once: null }))
+    const started = startedBy(await tool(daemon, token, "garden.start", { role: "builder", parent, name, brief: `${name}: advise.`, machine: null, route: null, works: { kind: "garden" }, once: null }))
     if (started === null) throw new Error(`${name} was not started`)
     await until(async () => daemon.program.deliveries().map((one) => one.text), (texts) => texts.some((text) => text.includes(`${name}: advise.`)))
     return started
@@ -2851,7 +2851,7 @@ describe("a Tendy's name, through the daemon's socket, with the real Builder rol
   test("a start under a name another Tendy goes by starts nothing and says why", async () => {
     const daemon = await buildersAtHome()
     const taken = await nameOn(daemon, daemon.builder)
-    const answer = (await rpc(daemon, "tendies.start", daemon.app, { name: taken, role: "builder", parent: daemon.home, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body
+    const answer = (await rpc(daemon, "tendies.start", daemon.app, { name: taken, role: "builder", parent: daemon.home, brief: "", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })).body
     const lines = await linesOf(daemon)
     await daemon.stop()
     expect([answer, lines.length]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `${taken} is taken by ${taken}: type a name no other Tendy here goes by.` } }, 2])

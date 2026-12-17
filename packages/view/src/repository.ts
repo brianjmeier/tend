@@ -1,6 +1,6 @@
-import type { From, GardenRepository, TendyId } from "../../protocol/src/index"
+import { folderPathOf, type From, type GardenRepository, type TendyId } from "../../protocol/src/index"
 import { rolesOn, type Data, type RoleOn } from "./index"
-import { machineWords } from "./machines"
+import { hereMachineOf, machineWords, machineWordsAt } from "./machines"
 import { nameIn } from "./waiting"
 
 export type RepositoryLine = {
@@ -46,17 +46,25 @@ export const repositoryLineOf = (data: Data, garden: TendyId): RepositoryLine | 
   }
 }
 
-export type SpawnRepository = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly words: string } | { readonly kind: "asks"; readonly title: string; readonly words: string; readonly where: string }
+export type SpawnRepository = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly words: string } | { readonly kind: "asks"; readonly words: string }
+
+const machineOfChoice = (data: Data, garden: TendyId, kept: GardenRepository): string | null => {
+  const chosenAt = kept.from.kind === "chosen" ? kept.from.at : garden
+  return data.tendies.find((one) => one.id === chosenAt)?.machine ?? null
+}
 
 export const spawnRepositoryOf = (data: Data, garden: TendyId, on: RoleOn): SpawnRepository => {
   const worksIn = rolesOn(data, on.machine).find((one) => one.id === on.role)?.worksIn
   if (worksIn !== "worktree") return { kind: "folder" }
   const kept = repositoryOfGarden(data, garden)
   const name = nameIn(data, garden)
-  if (kept !== null && kept.repository !== "") return { kind: "worktree", words: `Works in a worktree of ${kept.repository}` }
-  return { kind: "asks", title: `The repository ${name}'s Tendies work in`, words: `${name} has none yet. The one you choose is kept for ${name}.`, where: machineOfGarden(data, garden) }
+  if (kept === null || kept.repository === "") return { kind: "asks", words: `${name} has no repository yet: choose the folder this Tendy works in.` }
+  const owner = folderPathOf(kept.repository) === null ? on.machine : machineOfChoice(data, garden, kept)
+  if (owner === on.machine) return { kind: "worktree", words: `Works in a worktree of ${kept.repository}` }
+  const named = machineWordsAt(hereMachineOf(data))
+  return { kind: "asks", words: `${name}'s repository ${kept.repository} is on ${owner === null ? GONE_MACHINE : named(owner)}: choose a folder on ${named(on.machine)}.` }
 }
 
 export const repositoryName = (repository: string): string => repository.replace(/\/+$/, "").split(/[/:]/).at(-1)!.replace(/\.git$/, "")
 
-export const repositoryNeeded = (repository: SpawnRepository, given: string): boolean => repository.kind === "asks" && given.trim() === ""
+export const repositoryNeeded = (repository: SpawnRepository, chosen: boolean): boolean => repository.kind === "asks" && !chosen

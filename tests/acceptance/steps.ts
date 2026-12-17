@@ -38,7 +38,7 @@ export const homeTendy = async (daemon: Daemon): Promise<TendyId> => {
 }
 
 export const start = async (daemon: Daemon, parent: TendyId, roleName: string, brief: string, machine: string, as: Hand): Promise<TendyId> => {
-  const answer = await daemon.call("tendies.start", { name: null, role: role(roleName), parent, brief, machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, as)
+  const answer = await daemon.call("tendies.start", { name: null, role: role(roleName), parent, brief, machine, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }, as)
   const started = startedBy(answer)
   if (started === null) throw new Error(`tendies.start ${roleName}: ${answer.kind === "refused" ? answer.refusal.why : answer.kind}`)
   return started

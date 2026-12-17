@@ -12,7 +12,7 @@ afterEach(cleanup)
 
 const PICK = 'root = Stack("stack", [FolderPick("Your folder", "/work/shop", "folder", @Do("Use the folder the person chose as their folder."))])'
 
-const LISTED: FolderListing = { at: "/work/shop", folders: ["api", "web"], known: [] }
+const LISTED: FolderListing = { at: "/work/shop", folders: ["api", "web"], known: [], repository: false }
 
 const folders = (asked: (string | null)[]): FoldersOn => ({ kind: "on", where: "the Mac", browse: async (at) => (asked.push(at), { kind: "read", listing: { ...LISTED, at: at ?? LISTED.at } }) })
 

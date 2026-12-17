@@ -48,7 +48,7 @@ const ran = async (root: string): Promise<Seen> => {
     }
     const home = (await list()).find((tendy) => tendy.parent === null)?.id ?? null
     if (home === null) throw new Error("tendies.list shows no Tendy in Home")
-    const started = await call("tendies.start", { name: null, role: RoleId.spelled("builder"), parent: home, brief: "build the shelf", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await call("tendies.start", { name: null, role: RoleId.spelled("builder"), parent: home, brief: "build the shelf", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const builder = isRefused(started) ? null : startedBy(started)
     if (builder === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(started)}`)
     const rows = async (): Promise<readonly TranscriptRow[]> => {

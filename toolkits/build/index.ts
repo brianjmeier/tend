@@ -149,7 +149,7 @@ const startBuilder = async (tend: Tend, key: string, role: string, brief: string
   if (claimed.kind === "refused") return claimed.answer
   const kept = claimed.kept
   if (alive(tend, kept.builder)) return done("started", kept.builder)
-  const started = valueOf(await tend.start({ role, parent: actsFor(tend.caller), name: nameOf(key, kept.starts), brief, machine: null, route: null, repository: null, once: `${key}#${kept.starts}`, reads: { kind: "tip" }, tells: "nobody" }), "started", text)
+  const started = valueOf(await tend.start({ role, parent: actsFor(tend.caller), name: nameOf(key, kept.starts), brief, machine: null, route: null, works: { kind: "garden" }, once: `${key}#${kept.starts}`, reads: { kind: "tip" }, tells: "nobody" }), "started", text)
   if (started.kind !== "value") return started
   const builder = started.value as TendyId
   const indexed = await tend.store.update(builderKey(builder), (raw) => {

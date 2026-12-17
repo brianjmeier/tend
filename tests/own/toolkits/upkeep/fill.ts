@@ -105,7 +105,7 @@ export const briefedStart = async (tend: Tend, ticket: Briefed, n: number, keepe
   const brief = await briefFor(tend, ticket)
   if (brief.kind === "unread") return brief
   if (brief.kind === "too long") return { kind: "refused", by: "upkeep", why: brief.why }
-  const answer = await tend.start({ role: BUILDER_ROLE, parent: keeper, name: null, brief: brief.brief, machine: null, route: null, repository: null, once: onceOf(ticket.path, ticket.blob, n), reads: { kind: "tip" }, tells: "nobody" })
+  const answer = await tend.start({ role: BUILDER_ROLE, parent: keeper, name: null, brief: brief.brief, machine: null, route: null, works: { kind: "garden" }, once: onceOf(ticket.path, ticket.blob, n), reads: { kind: "tip" }, tells: "nobody" })
   const started = valueOf(answer, "started", text)
   if (started.kind === "value") return { kind: "started", tendy: started.value }
   return { kind: "refused", by: "tend", why: answer.kind === "refused" ? answer.refusal.why : TEND_GAVE_NOTHING }

@@ -87,6 +87,7 @@ import {
   type LadderStep,
   type TendyLine,
   type TendyResult,
+  type StartWorks,
   type TendyStart,
   type Revival,
   type WorkState,
@@ -127,7 +128,8 @@ import { ranOn, type RouteNames, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Con
 import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading as FolderRead, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { BACKYARD, BACKYARD_NAME, backyardIn, earlierOf, placeBack, snoozesIn, snoozesPart, SNOOZES, WOKEN, wokenIn, wokenPart, type Grounds, type Replanted, type Snoozed, type Snoozes, type Awoke, type WakeTold } from "./snoozes"
-import { givenPlace, placeOf, type HeldRepositories, type Place, type Placing, type Reader } from "./place"
+import { givenFolderIn, folderPart } from "./folder"
+import { folderPlace, givenPlace, placeOf, type HeldRepositories, type Place, type Placing, type Reader } from "./place"
 import { gardenPart, HOME_PART } from "../settings/index"
 import type { FirstHome } from "../settings/first-home"
 import { inFlight, serially, singleFlight } from "../scope/serial"
@@ -1000,6 +1002,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const checkedOut = async (entry: Kept, place: Place, failed: (remote: Remote, why: string) => string, from: BranchFrom, reads: ReadingAt): Promise<CheckedOut> => {
     if (reads.kind === "commit" && place.kind !== "reading") return refusedWith("invalid", `${entry.name} reads no checkout of its own, so there is none to put at a commit`)
     if (place.kind === "reading") return pinnedOut(entry, place.remote, reads)
+    if (place.kind === "given") return { kind: "checked-out", at: place.at }
     if (place.kind !== "worktree") return { kind: "checked-out", at: null }
     const branch = parseBranch(entry.id)
     if (typeof branch !== "string") return refusedWith("invalid", failed(place.remote, `its id ${entry.id} cannot name a branch`))
@@ -1020,8 +1023,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return gave
   }
 
+  const ownFolder = (entry: Kept): boolean => givenFolderIn(writer.doc(), entry.id) !== null
+
   const releasing = async (entry: Live): Promise<void> => {
-    if (entry.worktree === null) return
+    if (entry.worktree === null || ownFolder(entry)) return
     if (reads(entry.role)) {
       await unreading(entry)
       return
@@ -1030,19 +1035,22 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (released.kind !== "removed" && released.kind !== "missing") report(`giving back the worktree ${entry.worktree} of ${entry.name}`, new Error(released.kind === "unpushed" ? "it has commits" : faultWords(released)))
   }
 
+  const placeGiven = async (role: Role, works: Exclude<StartWorks, { readonly kind: "garden" }>): Promise<Placing> =>
+    works.kind === "folder" ? folderPlace(works.at, worktrees.standing) : givenPlace(role, works.repository, await options.repositoriesHeld())
+
   const started = async (start: TendyStart, by: Hand, asked: Asked): Promise<Answer> => {
     const fence = fenced()
     if (fence !== null) return refused("invalid", fence)
     const refusing = startRefusal(start, by, asked)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
     const chooser = chooserOf(by, asked.pressed)
-    const choosing = start.repository === null || chooser.kind !== "tendy" || besideOf(start, chooser) ? null : chooserRefusal(rosterNow(), chooser.tendy, start.parent)
+    const choosing = start.works.kind !== "repository" || chooser.kind !== "tendy" || besideOf(start, chooser) ? null : chooserRefusal(rosterNow(), chooser.tendy, start.parent)
     if (choosing !== null) return refused("denied", choosing)
     const given = start.name === null ? null : tidiedName(start.name)
     const misnamed = given === null ? null : refusedName(given, "the new Tendy", null)
     if (misnamed !== null) return refused("invalid", misnamed)
     const role = registry().role(start.role)!
-    const place = start.repository === null ? placeIn(role, start.parent, readerOf(by, start.parent)) : givenPlace(role, start.repository, await options.repositoriesHeld())
+    const place = start.works.kind === "garden" ? placeIn(role, start.parent, readerOf(by, start.parent)) : await placeGiven(role, start.works)
     if (place.kind === "refused") return place
     const picked: PinnedOn | null = start.route === null ? null : { kind: "route", route: start.route }
     const spawn = models.startSpawn(start.parent, start.role, picked === null ? null : { on: picked, by: chooserOf(by, asked.pressed) }, askerOf(by))
@@ -1089,7 +1097,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const listed = await inTurn(async () => {
       const written = launching.get(entry.id)!
-      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], readsPart(entry.id, start.reads), ...(start.repository === null ? [] : [[gardenPart(entry.id), { [REPOSITORY]: start.repository }] as const]), ...partAtStart(written, start, by), ...(asked.claim === null ? [] : [asked.claim(entry.id)]), ...(asked.fork === null ? [] : [[forkKey(entry.id), { of: asked.fork.starter }] as const])]))
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], readsPart(entry.id, start.reads), folderPart(entry.id, place.kind === "given" ? place.at : null), ...(start.works.kind === "repository" ? [[gardenPart(entry.id), { [REPOSITORY]: start.works.repository }] as const] : []), ...partAtStart(written, start, by), ...(asked.claim === null ? [] : [asked.claim(entry.id)]), ...(asked.fork === null ? [] : [[forkKey(entry.id), { of: asked.fork.starter }] as const])]))
       const latest = launching.get(entry.id)!
       records.set(entry.id, latest)
       order.push(entry.id)
@@ -1538,7 +1546,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const goneWords = (entry: Live, at: string, why: string): string => `${entry.name}'s folder ${at} is gone, and Tend could not make it again: ${why}`
 
   const madeAgain = async (entry: Live, role: Role, at: string): Promise<CheckedOut | null> => {
-    if (await worktrees.standing(at)) return null
+    if (ownFolder(entry) || (await worktrees.standing(at))) return null
     if (role.worksIn.kind === "reading") {
       return placedReading(entry, role).then(
         (made): CheckedOut => ({ kind: "checked-out", at: made }),
@@ -1870,7 +1878,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const givenUp = (entry: Live): Promise<GaveUp | null> => {
-    if (entry.worktree === null) return Promise.resolve(null)
+    if (entry.worktree === null || ownFolder(entry)) return Promise.resolve(null)
     return reads(entry.role) ? unreading(entry) : worktrees.giveUp(heldAt(entry.worktree, entry.id), null)
   }
 
@@ -1940,7 +1948,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const placed = placedUnder(record)
     if (placed.kind === "refused") return placed
     const role = registry().role(record.role)!
-    const place = placeIn(role, placed.parent, readerOf(by, placed.parent))
+    const folder = givenFolderIn(writer.doc(), record.id)
+    const place = folder === null ? placeIn(role, placed.parent, readerOf(by, placed.parent)) : await folderPlace(folder, worktrees.standing)
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(placed.parent, record.role, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
@@ -2814,7 +2823,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const moveReading = async (tendy: TendyId, at: ReadingAt, signal: AbortSignal | null): Promise<Answer> => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
-    if (!reads(entry.role) || entry.worktree === null) return refused("invalid", `${entry.name} reads no checkout of its own, so there is none to put at a commit`)
+    if (!reads(entry.role) || entry.worktree === null || ownFolder(entry)) return refused("invalid", `${entry.name} reads no checkout of its own, so there is none to put at a commit`)
     const place = placeIn(registry().role(entry.role)!, entry.id, PERSON_READS)
     const remote = place.kind === "reading" ? place.remote : null
     if (remote === null) return refused("invalid", `${entry.name}'s garden has no repository, so there is no checkout to put at a commit`)
@@ -2918,7 +2927,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       void changed(tendy, leave(tendy, talk.retire(), TEND_HAND, forNewRole)).catch((error: unknown) => report(`refreshing the tools of ${entry.name}`, error))
       return null
     }
-    if (entry.worktree === null || !reads(entry.role)) return null
+    if (entry.worktree === null || !reads(entry.role) || ownFolder(entry)) return null
     const bounded = new AbortController()
     const timer = world.clock.setTimeout(() => bounded.abort(new Error(`it took longer than ${READ_MS / 1000} seconds`)), READ_MS)
     try {

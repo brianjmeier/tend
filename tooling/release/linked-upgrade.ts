@@ -478,7 +478,7 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   holds(before.length === 1 && before[0]!.command.startsWith(`${oldPlace.program} `) && before[0]!.command.includes(`--under ${farData.install.dataDir} `), `the far home runs ${JSON.stringify(before)}, not one ${oldPlace.program} under ${farData.install.dataDir}`)
   progress(`devbox linked on ${oldLink?.build}, its daemon pid ${before[0]!.pid}`)
 
-  const start = async (): Promise<Answer> => (await first.send("tendies.start", { name: null, role: "builder", parent: tendyOfHome, brief: "", machine: "devbox", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
+  const start = async (): Promise<Answer> => (await first.send("tendies.start", { name: null, role: "builder", parent: tendyOfHome, brief: "", machine: "devbox", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
   const started = await first.waits.until("a Tendy started on devbox", start, (seen) => seen.kind === "done")
   const tendy = startedBy(started)
   if (tendy === null) throw new Gate(`no Tendy started on devbox: ${JSON.stringify(started)}`)

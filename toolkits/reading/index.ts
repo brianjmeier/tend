@@ -198,7 +198,7 @@ const indexed = async (tend: Tend, stored: string, reader: TendyId, once: string
 const start = async (tend: Tend, stored: string, kept: Kept, once: string): Promise<Answer> => {
   const orphan = await orphanOf(tend, kept.parent)
   if (orphan !== null) return (await indexed(tend, stored, orphan, once, [])) ? told(tend, stored, orphan, { ...kept, told: [] }) : refused("unreachable", UNKEPT_START)
-  const started = await tend.start({ role: READER_ROLE, parent: kept.parent as TendyId, name: null, brief: READER_BRIEF, machine: null, route: null, repository: null, once: `${stored}@${once}`, reads: { kind: "tip" }, tells: "nobody" })
+  const started = await tend.start({ role: READER_ROLE, parent: kept.parent as TendyId, name: null, brief: READER_BRIEF, machine: null, route: null, works: { kind: "garden" }, once: `${stored}@${once}`, reads: { kind: "tip" }, tells: "nobody" })
   const reader = valueOf(started, "started", text)
   if (reader.kind !== "value") {
     await settled(tend, stored, (now) => (startedBy(now, once) ? { ...now, starting: null } : now))

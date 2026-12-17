@@ -77,7 +77,7 @@ const answering = async (tend: Tend, ticket: string, act: (asked: AskedOne) => P
 
 const start = (tend: Tend, ticket: string): Promise<Answer> =>
   answering(tend, ticket, async (asked) => {
-    const started = await tend.start({ role: "builder", parent: tend.caller.garden, name: null, brief: briefOf(asked.follow.pull.link, asked.placed), machine: null, route: null, repository: null, once: `follow-up ${ticket}`, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await tend.start({ role: "builder", parent: tend.caller.garden, name: null, brief: briefOf(asked.follow.pull.link, asked.placed), machine: null, route: null, works: { kind: "garden" }, once: `follow-up ${ticket}`, reads: { kind: "tip" }, tells: "nobody" })
     if (started.kind !== "done") return started
     return (await answered(tend, asked, "started")) ? started : UNKEPT
   })

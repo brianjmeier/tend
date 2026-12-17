@@ -76,7 +76,7 @@ const planted = async (facts: Json, served = 300) => {
   serve(facts, served)
   const lead = g.wear("lead")
   expect(g.carry(idOf(lead), "fixer", "follow-ups").kind).toBe("done")
-  const startFixer = async (): Promise<TendyId> => startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
+  const startFixer = async (): Promise<TendyId> => startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
   const fixer = await startFixer()
   expect((await g.tendOf(fixer).call("pr.take", { owner: "o", repo: "r", number: 1 })).kind).toBe("done")
   const since = { ms: 0 }
@@ -611,7 +611,7 @@ describe("one owner, the pull request", () => {
     await ended(fixer)
     const other = g.wear("lead")
     expect(g.carry(idOf(other), "fixer", "follow-ups").kind).toBe("done")
-    const moved = startedBy(await other.start({ role: "fixer", parent: actsFor(other.caller), name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
+    const moved = startedBy(await other.start({ role: "fixer", parent: actsFor(other.caller), name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
     expect((await g.tendOf(moved).call("pr.take", { owner: "o", repo: "r", number: 1 })).kind).toBe("done")
     await look()
     const writes = readers().length
@@ -679,9 +679,9 @@ describe("one owner, the pull request", () => {
 
   test("a garden that ends hands its pull requests' follow-ups to the garden it stood in, which asks their questions again as its own", async () => {
     const { g, lead, fixer, look, written, files, replied, commented, asks, answered, builders, ended } = await planted(factsOf({}))
-    const sub = startedBy(await lead.start({ role: "lead", parent: actsFor(lead.caller), name: null, brief: "Tend the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
+    const sub = startedBy(await lead.start({ role: "lead", parent: actsFor(lead.caller), name: null, brief: "Tend the kettle.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
     expect(g.carry(sub, "fixer", "follow-ups").kind).toBe("done")
-    const inner = startedBy(await g.tendOf(sub).start({ role: "fixer", parent: sub, name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
+    const inner = startedBy(await g.tendOf(sub).start({ role: "fixer", parent: sub, name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
     await ended(fixer)
     expect((await g.tendOf(inner).call("pr.take", { owner: "o", repo: "r", number: 1 })).kind).toBe("done")
     await look()
@@ -753,7 +753,7 @@ describe("one owner, the pull request", () => {
     expect((await g.tendOf(fixer).call("pr.leave", { owner: "o", repo: "r", number: 1, why: "another garden takes it" })).kind).toBe("done")
     const other = g.wear("lead")
     expect(g.carry(idOf(other), "fixer", "follow-ups").kind).toBe("done")
-    const moved = startedBy(await other.start({ role: "fixer", parent: actsFor(other.caller), name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
+    const moved = startedBy(await other.start({ role: "fixer", parent: actsFor(other.caller), name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
     expect((await g.tendOf(moved).call("pr.take", { owner: "o", repo: "r", number: 1 })).kind).toBe("done")
     await look()
     const start = await answered("GAR-50", START_NOW)
@@ -762,11 +762,11 @@ describe("one owner, the pull request", () => {
 
   const between = async (planting: Awaited<ReturnType<typeof planted>>) => {
     const { g, lead, fixer, look, readers } = planting
-    const mid = startedBy(await lead.start({ role: "lead", parent: actsFor(lead.caller), name: null, brief: "Mind the kettle's fixes.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
+    const mid = startedBy(await lead.start({ role: "lead", parent: actsFor(lead.caller), name: null, brief: "Mind the kettle's fixes.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
     expect(g.carry(mid, "fixer", "follow-ups").kind).toBe("done")
     expect((await g.tendOf(fixer).call("pr.leave", { owner: "o", repo: "r", number: 1, why: "the garden below takes it" })).kind).toBe("done")
     const minding = g.tendOf(mid)
-    const inner = startedBy(await minding.start({ role: "fixer", parent: actsFor(minding.caller), name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
+    const inner = startedBy(await minding.start({ role: "fixer", parent: actsFor(minding.caller), name: null, brief: "Fix what the kettle's pull request owes.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
     expect((await g.tendOf(inner).call("pr.take", { owner: "o", repo: "r", number: 1 })).kind).toBe("done")
     await look()
     for (const one of [inner, ...readers()]) expect((await minding.end(one, "done")).kind).toBe("done")

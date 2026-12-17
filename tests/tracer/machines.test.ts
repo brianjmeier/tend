@@ -97,7 +97,7 @@ const waitingAtHome = async (): Promise<unknown> => (await readState(realWorld()
 const answeredBy = (of: string, holds: (rows: readonly TranscriptRow[]) => boolean): Promise<readonly TranscriptRow[]> => heard(`${of}'s answer`, () => rowsOf(of), holds)
 
 const builderOn = async (machine: string): Promise<string> => {
-  const answer = (await running().send("tendies.start", { name: null, role: "builder", parent: tendy, brief: "", machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
+  const answer = (await running().send("tendies.start", { name: null, role: "builder", parent: tendy, brief: "", machine, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
   const id = startedBy(answer)
   if (id === null) throw new Error(`tendies.start did not start a Builder on ${machine}: ${JSON.stringify(answer)}`)
   if (machine === "local") return id

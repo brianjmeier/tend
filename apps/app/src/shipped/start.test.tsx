@@ -52,7 +52,7 @@ test("New Tendy opened with ⌘N reads what the role may run on, says what each 
   fireEvent.input(within(dialog()).getByRole("textbox", { name: "Name" }), { target: { value: "Thistle" } })
   fireEvent.input(within(dialog()).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
   await act(async () => void fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
-  await waitFor(() => expect(callsTo("tendies.start")).toEqual([{ role: "builder", parent: "t-juniper", name: "Thistle", brief: "Add the products test", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }]))
+  await waitFor(() => expect(callsTo("tendies.start")).toEqual([{ role: "builder", parent: "t-juniper", name: "Thistle", brief: "Add the products test", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }]))
   expect([page().queryByRole("region", { name: "New Tendy in Home" }), page().getByText("Started Thistle in Home.").textContent]).toEqual([null, "Started Thistle in Home."])
 })
 
@@ -132,7 +132,7 @@ test("opening Settings from the folder picker unmounts that dialog so Jump still
   const repositories = data.repositories.map((one) => ({ ...one, repository: "", from: { kind: "default" }, above: { kind: "default" } }) as const)
   pageOn({ ...data, repositories }, {})
   fireEvent.click(await page().findByRole("button", { name: "New Tendy" }))
-  await act(async () => void fireEvent.click(within(dialog()).getByRole("button", { name: "Choose a repository" })))
+  await act(async () => void fireEvent.click(within(dialog()).getByRole("button", { name: "Choose a folder" })))
   const picker = await page().findByRole("dialog")
   await act(async () => void fireEvent.keyDown(picker, { key: ",", metaKey: true }))
   expect(document.querySelector("[data-folder-picker]")).toBeNull()

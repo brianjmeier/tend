@@ -57,7 +57,7 @@ const plant = async (toolkit: Toolkit) => {
   const keeper = g.wear("keeper")
   const head = idOf(keeper)
   expect(g.carry(head, "keeper", "meetings").kind).toBe("done")
-  const grown = async (name: string): Promise<TendyId> => startedBy(await keeper.start({ role: "worker", parent: head, name, brief: `Work on ${name}.`, machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
+  const grown = async (name: string): Promise<TendyId> => startedBy(await keeper.start({ role: "worker", parent: head, name, brief: `Work on ${name}.`, machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))!
   const billing = await grown("Billing")
   const signup = await grown("Signup")
   const look = async (): Promise<void> => {

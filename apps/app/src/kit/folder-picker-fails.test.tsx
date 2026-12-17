@@ -19,7 +19,7 @@ const failingOnce = (): (() => Frame) => {
       throw new Error("the socket closed")
     },
   ]
-  return () => (lists.shift() ?? (() => answered({ at: `${ME}/code`, folders: ["shelf", "tend"], known: [] })))()
+  return () => (lists.shift() ?? (() => answered({ at: `${ME}/code`, folders: ["shelf", "tend"], known: [], repository: false })))()
 }
 
 const client = () => {
