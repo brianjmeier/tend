@@ -4,7 +4,8 @@ import { Window } from "happy-dom"
 import { roleHeld } from "../../../packages/tend/src/holding"
 import { WORDS } from "../../../toolkits/garden/words"
 import { shipped } from "../../../tooling/guidance"
-import { COPIED, reference } from "./reference"
+import { qrCodeOf, qrPathOf } from "../../../packages/view/src/qr"
+import { COPIED, PHONE, reference } from "./reference"
 
 let registry: Awaited<ReturnType<typeof shipped>>
 let files: Map<string, string>
@@ -73,4 +74,11 @@ test("the AI door lists every docs page once, and every stop on the human map op
   }
   for (const ref of human.querySelectorAll(".ref")) expect(human.getElementById(ref.getAttribute("href")!.slice(1))).not.toBeNull()
   for (const link of human.querySelectorAll(".link")) expect(link.getAttribute("aria-hidden")).toBe("true")
+})
+
+test("the built front page carries a code that opens the phone page", () => {
+  const front = files.get("index.html")!
+  expect(front).not.toContain("<!-- phone -->")
+  expect(front).toContain(`<path d="${qrPathOf(qrCodeOf(PHONE)!)}"`)
+  expect(COPIED).toContain("phone")
 })

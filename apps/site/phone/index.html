@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tend on your phone</title>
+<link rel="icon" href="../tendy/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../tendy/touch-icon.png">
+<script src="../theme-toggle.js"></script>
+<style>
+:root { color-scheme: light dark; --paper: light-dark(#f4f7f4, #101e18); --node: light-dark(#ffffff, #1d3026); --ink: light-dark(#132b22, #e6ede0); --muted: light-dark(#4a5950, #aebbae); --line-strong: light-dark(#b4c2a9, #42564a); --accent: light-dark(#0c6046, #91dcbc); --on-accent: light-dark(#ffffff, #10190f); }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--paper); color: var(--ink); font: 17px/1.5 system-ui, sans-serif; }
+main { max-width: 340px; padding: 24px; text-align: center; }
+img { width: 120px; height: auto; }
+h1 { margin: 8px 0 6px; font-size: 26px; letter-spacing: -.02em; }
+p { margin: 0 0 18px; color: var(--muted); }
+.cta { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin: 0 0 10px; padding: 10px 18px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--node); color: var(--ink); font-weight: 600; text-decoration: none; }
+.cta.lead { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.g { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <img src="../tendy/standing.png" alt="" width="240" height="256">
+  <h1>Tend on your phone</h1>
+  <p>The phone app pairs with Tend on your computer, so you can answer your Tendies from anywhere.</p>
+  <a class="cta lead" id="android" href="https://github.com/brianjmeier/tend/releases/latest"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>Download for Android</a>
+  <p id="iphone">The iPhone and iPad app isn’t public yet.</p>
+</main>
+<script>
+const ANDROID = /Android/i.test(navigator.userAgent)
+const RELEASE = "https://api.github.com/repos/brianjmeier/tend/releases/latest"
+const apkOf = (release) => release.assets.find((asset) => asset.name.endsWith(".apk"))?.browser_download_url
+if (ANDROID) {
+  document.getElementById("iphone").hidden = true
+  fetch(RELEASE).then((answer) => answer.ok ? answer.json() : null).then((release) => {
+    const apk = release && apkOf(release)
+    if (apk) location.replace(apk)
+  }).catch(() => {})
+}
+</script>
+</body>
+</html>

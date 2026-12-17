@@ -277,6 +277,13 @@ export const qrVersionFor = (length: number): number | null => {
   return null
 }
 
+export const QR_QUIET_ZONE = 4
+
+export const qrSideOf = (qr: QrCode): number => qr.size + QR_QUIET_ZONE * 2
+
+export const qrPathOf = (qr: QrCode): string =>
+  qr.dark.flatMap((row, y) => row.flatMap((dark, x) => (dark ? [`M${x + QR_QUIET_ZONE} ${y + QR_QUIET_ZONE}h1v1h-1z`] : []))).join("")
+
 export const qrCodeOf = (text: string): QrCode | null => {
   const bytes = new TextEncoder().encode(text)
   const version = qrVersionFor(bytes.length)

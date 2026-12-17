@@ -4,6 +4,7 @@ import { join } from "node:path"
 import type { Skill } from "../../../packages/protocol/src/index"
 import { roleHeld } from "../../../packages/tend/src/holding"
 import { skillDescription } from "../../../packages/tend/src/role"
+import { qrCodeOf, qrPathOf, qrSideOf } from "../../../packages/view/src/qr"
 import { WORDS } from "../../../toolkits/garden/words"
 import { shipped } from "../../../tooling/guidance"
 
@@ -12,6 +13,15 @@ type Registry = Awaited<ReturnType<typeof shipped>>
 const site = join(import.meta.dir, "..")
 const escape = (text: string) => Bun.escapeHTML(text)
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+export const PHONE = "https://tend.brianmeier.dev/phone/"
+
+const scanOf = (text: string, label: string) => {
+  const qr = qrCodeOf(text)
+  if (qr === null) throw new Error(`${text} is too long for a code`)
+  const side = qrSideOf(qr)
+  return `<svg class="scan" role="img" aria-label="${escape(label)}" viewBox="0 0 ${side} ${side}" shape-rendering="crispEdges"><rect width="${side}" height="${side}" fill="#fff"/><path d="${qrPathOf(qr)}" fill="#132b22"/></svg>`
+}
+
 const marked = (text: string) => escape(text).replace(/`([^`]+)`/g, "<code>$1</code>")
 
 const skillsOf = (kind: "roles" | "toolkits", owner: string, skills: readonly Skill[]) =>
@@ -58,9 +68,9 @@ export const reference = async (registry: Registry) => {
   ].join("\n"))
 
   const render = async (page: string, marker: string, html: string) => {
-    const source = await Bun.file(join(site, "docs", page)).text()
+    const source = await Bun.file(join(site, page)).text()
     if (!source.includes(marker)) throw new Error(`Missing ${marker} in ${page}`)
-    files.set("docs/" + page, source.replace(marker, () => html))
+    files.set(page, source.replace(marker, () => html))
   }
   const cards = skills.map(s => {
     const label = `${s.owner} / ${s.name}`
@@ -76,12 +86,13 @@ export const reference = async (registry: Registry) => {
       <details><summary>Read instructions</summary><pre>${escape(files.get(s.path)!)}</pre></details>
     </article>`
   })
-  await render("ai.html", "<!-- skills -->", cards.join("\n"))
-  await render("words.html", "<!-- words -->", WORDS.map(({ word, says }) =>
+  await render("index.html", "<!-- phone -->", scanOf(PHONE, "A code to scan with your phone to get the Tend phone app"))
+  await render("docs/ai.html", "<!-- skills -->", cards.join("\n"))
+  await render("docs/words.html", "<!-- words -->", WORDS.map(({ word, says }) =>
     `<dt id="${slug(word)}">${escape(word)}</dt><dd>${marked(says)}</dd>`
   ).join("\n"))
-  await render("toolkits.html", "<!-- toolkits -->", library.toolkits.map(id => `<code>${escape(id)}</code>`).join(", "))
-  await render("roles.html", "<!-- roles -->", held.map(role => {
+  await render("docs/toolkits.html", "<!-- toolkits -->", library.toolkits.map(id => `<code>${escape(id)}</code>`).join(", "))
+  await render("docs/roles.html", "<!-- roles -->", held.map(role => {
     const links = role.skills.map(path => `<a href="../${path}">${escape(path.split("/").at(-2)!)}</a>`)
     const workspaces = { reading: "Read-only checkout", worktree: "Own worktree", folder: "Folder" }
     return `<tr><td>${escape(role.name)}</td><td>${links.join(", ")}</td><td>${workspaces[role.workspace]}</td></tr>`
@@ -89,7 +100,7 @@ export const reference = async (registry: Registry) => {
   return files
 }
 
-export const COPIED = ["index.html", "landed.js", "theme-toggle.js", "fonts", "tendy", "scenes"]
+export const COPIED = ["index.html", "landed.js", "theme-toggle.js", "fonts", "tendy", "scenes", "phone"]
 
 if (import.meta.main) {
   const out = join(site, "dist")
