@@ -2506,7 +2506,7 @@ describe("a start given a repository", () => {
     await b.stop()
   })
 
-  test("a Tendy gives one only to a garden it starts inside its own garden; under another garden it is refused, and nothing starts", async () => {
+  test("a Tendy gives one to a garden it starts inside its own garden or beside itself in the garden it stands in; under another garden it is refused, and nothing starts", async () => {
     const b = await bench(fakeWorld(FAKE_START), worktreeSetup())
     const root = b.roster.root()!
     const gardener = async (): Promise<TendyId> => startedTendy(await b.roster.start({ name: null, role: GARDENER, parent: root, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }, PERSON, null))
@@ -2514,12 +2514,13 @@ describe("a start given a repository", () => {
     const other = await gardener()
     const by: Hand = { kind: "tendy", tendy: lead }
     const asked = (parent: TendyId): Promise<Answer> => b.roster.start({ name: null, role: BUILDER, parent, brief: "", machine: "local", route: null, repository: String(REMOTE), once: null, reads: { kind: "tip" }, tells: "nobody" }, by, null)
-    const outside = await Promise.all([asked(root), asked(other)])
+    const outside = await asked(other)
     const count = b.roster.roster().entries.length
     const inside = startedTendy(await asked(lead))
+    const beside = startedTendy(await asked(root))
     const nameOf = (id: TendyId): string => b.roster.roster().entries.find((one) => one.id === id)!.name
-    const words = (id: TendyId): string => `${nameOf(id)} is neither your own garden nor one inside it: choose for your own garden or one inside it`
-    expect([outside, count, b.writer.doc().part(gardenPart(inside))]).toEqual([[refused("denied", words(root)), refused("denied", words(other))], 3, { repository: String(REMOTE) }] as never)
+    const words = `${nameOf(other)} is neither your own garden nor one inside it: choose for your own garden or one inside it`
+    expect([outside, count, b.writer.doc().part(gardenPart(inside)), recordOf(b, beside).parent, b.writer.doc().part(gardenPart(beside))]).toEqual([refused("denied", words), 3, { repository: String(REMOTE) }, root, { repository: String(REMOTE) }] as never)
     await b.stop()
   })
 })
