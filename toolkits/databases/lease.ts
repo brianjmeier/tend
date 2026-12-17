@@ -1,4 +1,4 @@
-import { decodedOr, decodeWith, filledSince, flag, isRecord, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
+import { decodedOr, decodeWith, factKey, filledSince, flag, isRecord, list, nullable, standingOf, standingWords, struct, text, whole, words, type Decoder, type Fact, type Json, type Seen, type Standing } from "tend"
 
 import { BLOCKS, NEEDS, type Connect, type Missing, type Needs } from "./supabase"
 
@@ -173,7 +173,25 @@ const isLive = (one: Lease, now: number): boolean => one.state.kind === "asked" 
 
 export const aheadOf = (leases: Leases, held: Lease, now: number): number => Object.values(leases).filter((one) => one.tendy !== held.tendy && isWaiting(one) && isLive(one, now) && isAheadOf(one, held)).length
 
-export const hasRoom = (leases: Leases, held: Lease, most: number, now: number): boolean => runningBesides(leases, held.tendy) + aheadOf(leases, held, now) < most
+export const ROOM_SOURCE = "databases.leases"
+
+export type Room = { readonly standing: Standing; readonly waits: Waits }
+
+const FREE: Standing = { kind: "free" }
+
+const roomFact = (held: Lease): Fact => ({ source: ROOM_SOURCE, key: held.tendy, generation: String(sinceOf(held)) })
+
+// What an asked lease waits for before it builds is room. The leases are the observation, read where this toolkit keeps them: the build, the ask for room and the row all decide from this one standing.
+export const roomOf = (leases: Leases, held: Lease, most: number, now: number): Room => {
+  const running = runningBesides(leases, held.tendy)
+  const waits: Waits = { running, kept: Object.values(leases).filter((one) => one.tendy !== held.tendy && isRunning(one) && one.kept).length, ahead: aheadOf(leases, held, now), most }
+  if (!isWaiting(held)) return { standing: FREE, waits }
+  const fact = roomFact(held)
+  const seen: Seen = waits.running + waits.ahead < most ? { kind: "met", at: now } : { kind: "pending", at: now, resume: { kind: "look", every: LIVE_WAIT_MS } }
+  return { standing: standingOf([{ fact, waitsFor: roomWords(waits) }], new Map([[factKey(fact), seen]]), now, Number.POSITIVE_INFINITY), waits }
+}
+
+export const roomLine = (room: Room, now: number): string | null => standingWords(room.standing, now)[0] ?? null
 
 export const freeBlock = (leases: Leases, tendy: string, tried: readonly number[]): number | null => {
   const held = new Set(Object.values(leases).flatMap((one) => (one.tendy === tendy || one.block === null ? [] : [one.block])))
@@ -207,10 +225,8 @@ export const heldOf = (held: Lease | null, leases: Leases, most: number, now: nu
   if (state.kind === "stopped") return { kind: "stopped", needs: held.needs, unusedFor: state.unusedFor }
   if (state.kind === "failed") return { kind: "failed", needs: held.needs, why: state.why }
   if (state.kind === "leaving") return gaveUp(state) ? { kind: "failed", needs: held.needs, why: `it ${unremovedWords(state)}` } : { kind: "leaving", needs: held.needs }
-  const running = runningBesides(leases, held.tendy)
-  const kept = Object.values(leases).filter((one) => one.tendy !== held.tendy && isRunning(one) && one.kept).length
-  const ahead = aheadOf(leases, held, now)
-  return { kind: "building", needs: held.needs, waits: !state.building && running + ahead >= most ? { running, kept, ahead, most } : null }
+  const room = roomOf(leases, held, most, now)
+  return { kind: "building", needs: held.needs, waits: room.standing.kind === "waits" ? room.waits : null }
 }
 
 export const nextToAsk = (candidates: readonly Lease[]): Lease | null => [...candidates].sort((left, right) => left.touchedAt - right.touchedAt || left.tendy.localeCompare(right.tendy))[0] ?? null
@@ -250,15 +266,15 @@ export const unremoved = (held: Lease, now: number, why: string): Unremoved | nu
   return { lease: { ...held, state }, words: unremovedWords(state) }
 }
 
-const waitsWords = (waits: Waits): string => {
-  const running = `waiting for room: ${waits.running} of ${waits.most} are running`
+const roomWords = (waits: Waits): string => {
+  const running = `room: ${waits.running} of ${waits.most} are running`
   const kept = waits.kept === 0 ? running : `${running}, ${waits.kept} of them kept`
   return waits.ahead === 0 ? kept : `${kept}, ${waits.ahead} waiting ahead of it`
 }
 
-export const heldWords = (held: Held): string => {
+export const heldWords = (held: Held, waiting: string | null): string => {
   if (held.kind === "none") return "no database"
-  if (held.kind === "building") return held.waits === null ? "being built" : waitsWords(held.waits)
+  if (held.kind === "building") return waiting ?? "being built"
   if (held.kind === "ready") return "ready"
   if (held.kind === "stopped") return `stopped after ${durationWords(held.unusedFor)} unused`
   if (held.kind === "failed") return held.why

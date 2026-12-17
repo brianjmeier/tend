@@ -143,7 +143,7 @@ export const standInName = (id: TendyId): string => {
   return name
 }
 
-export const LEASES_VALUE: Json = { from: "Databases", groups: [{ name: "Databases", waits: false }], items: [leaseRow(MOSS, standInName(MOSS), "database only", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, standInName(FERN), "database, API and sign-in", "waiting for room: 8 of 8 are running", "plain", null)] }
+export const LEASES_VALUE: Json = { from: "Databases", groups: [{ name: "Databases", waits: false }], items: [leaseRow(MOSS, standInName(MOSS), "database only", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, standInName(FERN), "database, API and sign-in", "Waiting for room: 8 of 8 are running", "plain", null)] }
 
 const tendyOf = (planted: Planted): Tendy => ({ ...planted, name: standInName(planted.id), startedAt: "2026-11-11T09:00:00.000Z" })
 
@@ -530,7 +530,7 @@ const FAILED_LISTENER: TendyHolds = {
   looking: { kind: "looks" },
 }
 
-const WAITING_FOR_ROOM: Json = { from: "Databases", groups: [{ name: "Databases", waits: false }], items: [leaseRow(MOSS, standInName(MOSS), "database only", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, standInName(FERN), "database, API and sign-in", "waiting for room: 8 of 8 are running", "waits", null)] }
+const WAITING_FOR_ROOM: Json = { from: "Databases", groups: [{ name: "Databases", waits: false }], items: [leaseRow(MOSS, standInName(MOSS), "database only", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, standInName(FERN), "database, API and sign-in", "Waiting for room: 8 of 8 are running", "waits", null)] }
 
 export const waitsBehindDetailsFixture = (): Data => {
   const base = fixture()
