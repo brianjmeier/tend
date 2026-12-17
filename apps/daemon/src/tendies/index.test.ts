@@ -829,16 +829,19 @@ describe("the roster", () => {
     expect([shownOnce, finishingReads.length > 0, Math.max(...finishingReads)]).toEqual([3, true, 1])
   })
 
-  test("a Tendy whose obligation a toolkit holds stalls reads stalled with that obligation, owed to no Tendy", async () => {
+  test("a Tendy whose obligation a toolkit holds stalls reads stalled with the words its toolkit gave, up to their first colon and never its key, owed to no Tendy", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const lead = await unbriefedUnder(b, b.roster.root()!)
     const at = "2026-12-14T09:00:00.000Z"
-    const failure = "it went idle again with no result after its reminder"
+    const failure = "it went idle again after its reminder"
     const closed = { n: 0, state: "closed" as const, cause: null, miss: null }
-    await b.roster.keepFinishing(lead, { starter: null, starterRound: null, round: closed, told: { kind: "none" }, sending: [], obligations: [{ toolkit: "pr" as never, key: "pr:acme/shop#7", generation: "abc", words: "acme/shop#7 still owes: CI fails.", round: { n: 1, state: "missed", cause: null, miss: { at, owes: [], failure } }, idle: false }] })
+    const owing = (words: string) => b.roster.keepFinishing(lead, { starter: null, starterRound: null, round: closed, told: { kind: "none" }, sending: [], obligations: [{ toolkit: "pr" as never, key: "pr:acme/shop#7", generation: "abc", words, round: { n: 1, state: "missed", cause: null, miss: { at, owes: [], failure } }, idle: false }] })
+    await owing("the fixes acme/shop#7 still needs: CI fails. Read what it owes with `pr.owes` and do it.")
     const state = b.roster.state(lead)
+    await owing(`the label ${"x".repeat(80)} still needs`)
+    const long = b.roster.state(lead)
     await b.stop()
-    expect(state).toEqual({ kind: "missed", owes: "what pr holds as pr:acme/shop#7", owedTo: null, failure, at })
+    expect([state, long.kind === "missed" ? long.owes : long]).toEqual([{ kind: "missed", owes: "the fixes acme/shop#7 still needs", owedTo: null, failure, at }, `the label ${"x".repeat(49)}…`])
   })
 
   test("a Tendy whose turn ended reads waits, not idle, while its program's background work runs or a Tendy it started still owes its result, at work or at rest, and idle once neither is; it runs only while its own background work does", async () => {

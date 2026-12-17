@@ -928,7 +928,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (kept === "none" || stall === null) return null
     const starter = stall.of === null && kept.starter !== null ? find(kept.starter) : null
     const owedTo = starter?.kind === "live" ? starter.name : null
-    return { kind: "missed", owes: owedWords(stall), owedTo, failure: stall.failure, at: stall.at }
+    return { kind: "missed", owes: owedWords(kept, stall), owedTo, failure: stall.failure, at: stall.at }
   }
 
   const state = (tendy: TendyId): WorkState => ownWork(tendy) ?? waitsOnStarted(tendy) ?? missedOf(tendy) ?? IDLE
