@@ -1,4 +1,4 @@
-import { actsFor, atRest, decodeWith, defineToolkit, done, getTendy, json, list, nullable, parseCommitId, parseRefName, real, refused, resultRefusal, struct, text, TOOL_DEADLINE_MS, union, valueOf, whole, words, type Answer, type CommitId, type Json, type ReadingAt, type RefName, type Tend, type TendyId } from "tend"
+import { actsFor, atRest, decodeWith, defineToolkit, done, getTendy, json, list, nullable, parseCommitId, parseRefName, real, quoted, refused, resultRefusal, struct, text, TOOL_DEADLINE_MS, union, valueOf, whole, words, type Answer, type CommitId, type Json, type ReadingAt, type RefName, type Tend, type TendyId } from "tend"
 
 export type Finding = { readonly path: string; readonly line: number; readonly body: string }
 
@@ -116,7 +116,6 @@ export const receivingWords = (head: string, round: number): string => `round ${
 
 export const otherReviewWords = (head: string, round: number): string => `round ${round} at ${head} is already reviewed, and differently: a new review waits for a new head or round`
 
-export const quoted = (words: string): string => words.split(/\r\n|[\r\n\u2028\u2029\u0085]/).map((line) => `> ${line}`).join("\n")
 
 const findingLines = (findings: readonly Finding[]): readonly string[] => findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`)
 

@@ -8,16 +8,20 @@ export const PAGE = 50
 
 const PAGES_AT_MOST = 20
 
+export const LISTED_AT_MOST = PAGE * PAGES_AT_MOST
+
 export const NO_KEY = `Fireflies needs an API key: set the secret ${KEY}`
 
 export type Listed = { readonly id: string; readonly title: string; readonly date: number }
+
+export type Listing = { readonly meetings: readonly Listed[]; readonly cut: boolean }
 
 export type Said = { readonly speaker: string; readonly words: string }
 
 export type Transcript = Listed & { readonly attendees: readonly string[]; readonly overview: string; readonly actions: string; readonly link: string | null; readonly said: readonly Said[] }
 
 export type Fireflies = {
-  list(since: number): Promise<Got<readonly Listed[]>>
+  list(since: number): Promise<Got<Listing>>
   read(id: string): Promise<Got<Transcript>>
 }
 
@@ -129,16 +133,16 @@ const asked = async (tend: Tend, query: string, variables: Json): Promise<Got<un
   return { kind: "value", value: at(body, "data") }
 }
 
-const listed = async (tend: Tend, since: number): Promise<Got<readonly Listed[]>> => {
+const listed = async (tend: Tend, since: number): Promise<Got<Listing>> => {
   const found: Listed[] = []
   for (const page of Array.from({ length: PAGES_AT_MOST }, (_, n) => n)) {
     const read = await asked(tend, LIST_QUERY, { fromDate: stampOf(since), limit: PAGE, skip: page * PAGE })
     if (read.kind !== "value") return read
     const rows = listAt(read.value, "transcripts")
     found.push(...rows.flatMap((one) => listedOf(one) ?? []))
-    if (rows.length < PAGE) break
+    if (rows.length < PAGE) return { kind: "value", value: { meetings: found, cut: false } }
   }
-  return { kind: "value", value: found }
+  return { kind: "value", value: { meetings: found, cut: true } }
 }
 
 const NOT_READY = "Fireflies has no transcript for it yet"
