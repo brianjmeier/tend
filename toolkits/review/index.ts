@@ -116,7 +116,6 @@ export const receivingWords = (head: string, round: number): string => `round ${
 
 export const otherReviewWords = (head: string, round: number): string => `round ${round} at ${head} is already reviewed, and differently: a new review waits for a new head or round`
 
-
 const findingLines = (findings: readonly Finding[]): readonly string[] => findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`)
 
 const earlierOf = (kept: Kept): readonly Finding[] => [...kept.rounds].reverse().find((one) => one.review !== null)?.review?.findings ?? []
