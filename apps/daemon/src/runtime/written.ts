@@ -50,12 +50,13 @@ const sourceOf = (id: string, kept: unknown): ListenerSource | null => {
   return { id: parsed.id, every, when, then }
 }
 
-// The SDK a listener was written for. One kept before Tend kept that was written before stalls had a word.
-export const BEFORE_STALLS_SDK = 47
+// The SDK stalls arrived in: the version atRest and WorkState are recorded at in packages/tend/src/sdk.signature.ts.
+export const STALLS_SINCE_SDK = 48
 
+// The SDK a listener was written for. One kept before Tend kept that was written before stalls had a word.
 export const writtenForIn = (doc: Doc, tendy: TendyId, id: ListenerId): number => {
   const kept = doc.part(writtenPart(tendy, id))
-  return isRecord(kept) && typeof kept.sdk === "number" ? kept.sdk : BEFORE_STALLS_SDK
+  return isRecord(kept) && typeof kept.sdk === "number" ? kept.sdk : STALLS_SINCE_SDK - 1
 }
 
 export const writtenBy = (doc: Doc, tendy: TendyId): readonly ListenerSource[] => {
