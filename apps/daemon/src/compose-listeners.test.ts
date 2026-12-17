@@ -1153,9 +1153,9 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
       const parent = await startUnder(daemon, "builder", await homeOf(daemon))
       const name = (await linesOf(daemon)).find((one) => one.id === parent)!.name
       daemon.program.play([{ kind: "call", tool: "tendy_listen" }, { kind: "say", text: "I will look later." }])
-      const child = await startChild(daemon, tendyToken(daemon, 0), parent, "Spruce")
+      const child = await startChild(daemon, tendyToken(daemon, 0), parent, "Shelf reader")
       const reminded = await deliveredWith(daemon, idleReminder([], name))
-      const told = await deliveredWith(daemon, idleTwiceWords("Spruce"))
+      const told = await deliveredWith(daemon, idleTwiceWords("Shelf reader"))
       const rows = await rowsOf(daemon, child)
       expect(rows.some((row) => row.kind === "tool" && row.tool === "tendy.listen" && row.outcome.kind === "done")).toBe(true)
       expect([reminded.length, told.length, (await lettersTo(daemon, child, idleReminder([], name))).length]).toEqual([1, 1, 1])
