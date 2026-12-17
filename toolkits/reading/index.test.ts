@@ -199,6 +199,16 @@ describe("reading.assign gives items to one Reader under a key", () => {
     expect([before, after, next !== waits, readers(g).length]).toEqual([[`assigned/${idOf(lead)}/done`, `assigned/${idOf(lead)}/waits`, `reader/${done}`, `reader/${waits}`].sort(), [`assigned/${idOf(lead)}/waits`], true, 3] as never)
   })
 
+  test("an assigner that ends with items still waiting leaves none of its keys behind", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const other = g.wear("lead")
+    await assigned(lead, [item("a")], "caller", "mine")
+    await assigned(other, [item("b")], "caller", "theirs")
+    await g.leave(idOf(lead), { kind: "person" })
+    expect((await g.keys("reading")).filter((one) => one.startsWith("assigned/"))).toEqual([`assigned/${idOf(other)}/theirs`])
+  })
+
   test("a Reader that could not start is answered as unstarted, with why", async () => {
     const g = planted()
     g.unload("reader")
