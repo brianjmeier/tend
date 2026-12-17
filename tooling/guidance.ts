@@ -2,13 +2,14 @@ import { resolve } from "node:path"
 
 import { loadRegistry, type Registry } from "../apps/daemon/src/registry/index"
 import { forInspection } from "../apps/daemon/src/registry/provided"
+import { guidanceHeld, releasedOf } from "../apps/daemon/src/launched-with/index"
 import { launchGuidance } from "../apps/daemon/src/runs/index"
 import { PROCEDURES, type RoleId } from "../packages/protocol/src/index"
 import { roleHeld } from "../packages/tend/src/holding"
 import { CallName, toolkitOf } from "../packages/tend/src/ids"
 import { shapeHintOf } from "../packages/tend/src/tool-schema"
 import { realWorld } from "../packages/world/src/real"
-import { WORDS } from "../toolkits/garden/words"
+import { WORDS, wordsHeld } from "../toolkits/garden/words"
 
 const USAGE = [
   "bun run guidance find <text>",
@@ -16,6 +17,7 @@ const USAGE = [
   "bun run guidance <toolkit> <skill>",
   "bun run guidance <toolkit.tool>",
   "bun run guidance about <word>",
+  "bun run guidance released <version>",
 ].join("\n")
 
 export const shipped = async (): Promise<Registry> => {
@@ -77,9 +79,18 @@ const findGuidance = (code: Registry, query: string): string => {
   return found.map((args) => `bun run guidance ${args}`).join("\n")
 }
 
+const released = (code: Registry, version: string): string => {
+  const roles = code.roles().map(({ id }) => {
+    const held = roleHeld(code, id)
+    return { role: id, guidance: guidanceHeld(held, code.role(id)!.programTools, wordsHeld(held.tools.map((one) => one.call))) }
+  })
+  return JSON.stringify(releasedOf(version, roles), null, 2)
+}
+
 export const guidance = (code: Registry, args: readonly string[]): string => {
   const [name, detail] = args
   if (name === undefined) return index(code)
+  if (name === "released" && detail !== undefined) return released(code, detail)
   if (name === "find") return findGuidance(code, args.slice(1).join(" "))
   if (name === "about") {
     const word = args.slice(1).join(" ")
