@@ -131,7 +131,7 @@ import { gardenPart, HOME_PART } from "../settings/index"
 import type { FirstHome } from "../settings/first-home"
 import { inFlight, serially, singleFlight } from "../scope/serial"
 import { readsIn, readsKey, readsPart } from "./reads"
-import { excuses, finishedOf, finishingIn, finishingKey, finishingPart, firstRound, roundAhead, type Finishing } from "./finishing"
+import { excuses, finishedOf, finishingIn, owedWords, finishingKey, finishingPart, firstRound, roundAhead, type Finishing } from "./finishing"
 
 import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
 
@@ -912,8 +912,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const missedOf = (tendy: TendyId): WorkState | null => {
     const kept = finishingIn(writer.doc(), tendy)
-    if (kept === "none" || finishedOf(kept).stall === null) return null
-    return { kind: "missed", owedTo: kept.starter === null ? null : (find(kept.starter)?.name ?? null) }
+    const stall = finishedOf(kept).stall
+    if (kept === "none" || stall === null) return null
+    const owedTo = stall.of === null && kept.starter !== null ? (find(kept.starter)?.name ?? null) : null
+    return { kind: "missed", owes: owedWords(stall), owedTo, failure: stall.failure, at: stall.at }
   }
 
   const state = (tendy: TendyId): WorkState => ownWork(tendy) ?? waitsOnStarted(tendy) ?? missedOf(tendy) ?? IDLE
@@ -2713,10 +2715,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
+  const activeOf = (state: WorkState, entry: Live): string => {
+    if (state.kind === "waitingOnYou") return state.since
+    if (state.kind === "missed") return state.at
+    return conversations.edge(entry.id)?.at ?? entry.startedAt
+  }
+
   const tendyOf = (knownBy: KnownByOf, names: (garden: TendyId) => RouteNames, code: Registry, doc: Doc, catalogue: ReturnType<typeof loadedCatalogue>) => (entry: Live): Tendy => {
     const currentState = state(entry.id)
     const shown = { id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: currentState }
-    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: currentState.kind === "waitingOnYou" ? currentState.since : (conversations.edge(entry.id)?.at ?? entry.startedAt), ...boardShown(entry, code, doc, catalogue), holds: options.holds(rosterEntryWith(entry, doc, currentState, names)), knownBy: knownBy(entry.id) }
+    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: activeOf(currentState, entry), ...boardShown(entry, code, doc, catalogue), holds: options.holds(rosterEntryWith(entry, doc, currentState, names)), knownBy: knownBy(entry.id) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {

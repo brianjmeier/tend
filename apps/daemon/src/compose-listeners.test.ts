@@ -1393,7 +1393,7 @@ export default defineToolkit({
     const peer = peers.kind === "done" ? (peers.done.peers as readonly { readonly id: string; readonly state: Json; readonly status: string }[]).find((one) => one.id === child) : null
     await daemon.stop()
     expect([reminded.length, told.length, toChild.length]).toEqual([1, 1, 1])
-    expect([line.find((one) => one.id === child)?.state, peer?.state, peer?.status]).toEqual([{ kind: "missed", owedTo: parentName }, { kind: "missed", owedTo: parentName }, `Stalled · No result for ${parentName} after a reminder`])
+    expect([line.find((one) => one.id === child)?.state, peer?.state, peer?.status]).toEqual([{ kind: "missed", owes: "garden.leaveResult", owedTo: parentName, failure: IDLE_AGAIN, at: expect.any(String) }, { kind: "missed", owes: "garden.leaveResult", owedTo: parentName, failure: IDLE_AGAIN, at: expect.any(String) }, `Stalled · owes garden.leaveResult to ${parentName} · ${IDLE_AGAIN}`])
   })
 
   test("a Tendy started beside its starter wakes that starter with its result, not the head of the garden they stand in", async () => {

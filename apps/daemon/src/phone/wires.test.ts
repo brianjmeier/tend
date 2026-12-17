@@ -95,7 +95,9 @@ const beforeSwitchesWire: WireParts = { ...BEFORE_SERVED, calls: { ...BEFORE_SER
 const previousCalls: ReadonlySet<string> = PHONE_CALLS_BEFORE_PICKER
 const previous = { ...beforeSwitchesWire, calls: Object.fromEntries(Object.entries(beforeSwitchesWire.calls).filter(([name]) => previousCalls.has(name))) }
 
-const missedTendy = (id: string) => ({ ...currentData[0]!.tendies[0]!, id, state: { kind: "missed", owedTo: "Juniper" } })
+const MISSED = { kind: "missed", owes: "garden.leaveResult", owedTo: "Juniper", failure: "it went idle again with no result after its reminder", at: "2026-12-14T09:00:00.000Z" }
+
+const missedTendy = (id: string) => ({ ...currentData[0]!.tendies[0]!, id, state: MISSED })
 
 const idleTendy = (id: string) => ({ ...currentData[0]!.tendies[0]!, id, state: { kind: "idle" } })
 
@@ -109,7 +111,7 @@ test("the phone before stalls had a word reads exactly today's data and answers,
 })
 
 test("every prior phone that asks for a Tendy's state reads a Tendy stalled on its result as idle, and any other state as it is", () => {
-  const missed = { kind: "missed", owedTo: "Juniper" }
+  const missed = MISSED
   const working = { kind: "working", verb: "reading" }
   const wires = phoneWires(WIRE_MARK)
   const read = (wire: { served(path: string, served: Served): Served }, state: unknown) => bodyOf(wire.served("/v1/rpc/tendies.state", whole(200, state)))
@@ -164,7 +166,7 @@ test("a phone on a prior wire is told its own mark in health only on the wire th
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "4ch3gjwt25c2m", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "m67cherbcrvye", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {

@@ -14,7 +14,7 @@ export const NEEDS_YOU = "needs you"
 
 const STALLED = "Stalled"
 
-const missedWords = (owedTo: string | null): string => `${STALLED} · No result${owedTo === null ? "" : ` for ${owedTo}`} after a reminder`
+const missedWords = (state: Extract<WorkState, { readonly kind: "missed" }>): string => `${STALLED} · owes ${state.owes}${state.owedTo === null ? "" : ` to ${state.owedTo}`} · ${state.failure}`
 
 export const workWords = (state: WorkState): string => {
   switch (state.kind) {
@@ -23,7 +23,7 @@ export const workWords = (state: WorkState): string => {
     case "stalled":
       return `silent ${span(state.silentFor)}`
     case "missed":
-      return missedWords(state.owedTo)
+      return missedWords(state)
     case "waits":
       return `waits for ${state.forStep}`
     case "idle":

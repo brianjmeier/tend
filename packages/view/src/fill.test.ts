@@ -227,11 +227,15 @@ describe("the board filled for a Tendy", () => {
     expect(viewOf(filled(held, HOME), "gardens", "tendies").tendies[0]).toMatchObject({ id: MOSS, line: "waiting for an agent", state: "idle" })
   })
 
-  test("a row that owes its result after a reminder says Stalled and whom it owes in place of what it last said, on its row, in the tree and in its own header, and asks nothing of the person", () => {
-    const missed = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "missed", owedTo: "Juniper" } as const } : tendy)) }
-    const said = "Stalled · No result for Juniper after a reminder"
+  test("a row stalled owing its result says Stalled, what it owes, to whom and why in place of what it last said, on its row, in the tree and in its own header, with how long ago it stalled, and asks nothing of the person", () => {
+    const at = new Date(FIXTURE_NOW - 12 * 60_000).toISOString()
+    const state = { kind: "missed", owes: "garden.leaveResult", owedTo: "Juniper", failure: "it went idle again with no result after its reminder", at } as const
+    const missed = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state, activeAt: at } : tendy)) }
+    const said = "Stalled · owes garden.leaveResult to Juniper · it went idle again with no result after its reminder"
     const row = viewOf(filled(missed, HOME), "gardens", "tendies").tendies[0]!
-    expect([row.line, row.state, gardenTreeOf(missed, FIXTURE_NOW)!.gardens[0]!.line, gardenFactsOf(opened(MOSS), missed, FIXTURE_NOW).header.facts[0]]).toEqual([said, "idle", said, said])
+    const facts = gardenFactsOf(opened(MOSS), missed, FIXTURE_NOW)
+    expect([row.line, row.age, row.state, gardenTreeOf(missed, FIXTURE_NOW)!.gardens[0]!.line, facts.header.facts[0]]).toEqual([said, "12m", "idle", said, said])
+    expect(facts.details.state.startsWith(`${said} · 12m`)).toBe(true)
   })
 
   test("lists the asks of the Tendy and every Tendy inside its garden, and no other", () => {

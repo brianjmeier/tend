@@ -1145,7 +1145,7 @@ describe("taken back when unused", () => {
     const { g, tend, tendy } = await idleReady()
     g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
     const entry = g.roster.roster().entries.find((one) => one.id === tendy)!
-    g.roster.put({ ...entry, state: { kind: "missed", owedTo: "Yarrow" } })
+    g.roster.put({ ...entry, state: { kind: "missed", owes: "garden.leaveResult", owedTo: "Yarrow", failure: "it went idle again with no result after its reminder", at: "2026-12-14T09:00:00.000Z" as never } })
     await look(g, IDLE_LIMIT + IDLE_LOOK_MS)
     expect(stateOf(await tend.call("databases.held", {}))).toBe("stopped")
   })

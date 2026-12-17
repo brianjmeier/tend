@@ -400,11 +400,11 @@ describe("garden.peers", () => {
     const builder = g.wear("builder")
     const home = g.roster.roster().entries[0]!
     g.roster.put({ ...home, id: "t-waits" as TendyId, name: "Fern", role: "bare" as RoleId, parent: tendyOf(builder), state: { kind: "waits", forStep: "Sorrel" } })
-    g.roster.put({ ...home, id: "t-missed" as TendyId, name: "Sorrel", role: "bare" as RoleId, parent: tendyOf(builder), state: { kind: "missed", owedTo: "sprout 1" } })
+    g.roster.put({ ...home, id: "t-missed" as TendyId, name: "Sorrel", role: "bare" as RoleId, parent: tendyOf(builder), state: { kind: "missed", owes: "garden.leaveResult", owedTo: "sprout 1", failure: "it went idle again with no result after its reminder", at: "2026-12-14T09:00:00.000Z" as never } })
     g.roster.put({ ...home, id: "t-asks" as TendyId, name: "Reed", role: "bare" as RoleId, parent: tendyOf(builder), state: { kind: "waitingOnYou", ask: "ask-1" as never, since: "2026-12-14T09:00:00.000Z" as never } })
     const answer = await builder.call("garden.peers", {})
     const listed = answer.kind === "done" ? (answer.done.peers as readonly { readonly id: string; readonly status: string }[]) : []
-    expect(["t-waits", "t-missed", "t-asks"].map((id) => listed.find((one) => one.id === id)?.status)).toEqual(["waits for Sorrel", "Stalled · No result for sprout 1 after a reminder", "needs you"])
+    expect(["t-waits", "t-missed", "t-asks"].map((id) => listed.find((one) => one.id === id)?.status)).toEqual(["waits for Sorrel", "Stalled · owes garden.leaveResult to sprout 1 · it went idle again with no result after its reminder", "needs you"])
   })
 
   test("a garden sleeping in the Backyard is listed with the garden it grew in as its parent, never the Backyard", async () => {
