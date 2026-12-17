@@ -2,33 +2,26 @@ import { actsFor, refusal, valueOf, type Got, type Outcome, type Refusal, type T
 
 import { readingState } from "../reading/index"
 import type { Fireflies, Listed, Transcript } from "./fireflies"
-import { changed, looked, lookOf, meetingFrom, meetingsIn, placedIn, WINDOW_MS, type Meeting } from "./kept"
-import { itemOf, owed, peersFor, readingKey, routed, SORTED, type Item } from "./sorting"
+import { keptRead, looked, lookOf, meetingsIn, placedIn, readFrom, refusalOf, removed, sectionsIn, unkept, WINDOW_MS, type Meeting, type Read } from "./kept"
+import { closedAsk, itemOf, openAsks, peersFor, readingKey, routed, routes, SORTED, type Item, type Open } from "./sorting"
 
 export const LOOK_MS = 10 * 60_000
 
-export const UNREADY_AGAIN_MS = 60 * 60_000
+const UNREADY_AGAIN_MS = 60 * 60_000
 
-export type Seen = { readonly kind: "listed"; readonly fresh: readonly Listed[]; readonly cut: boolean; readonly at: number } | { readonly kind: "failed"; readonly refusal: Refusal }
+export type Seen = { readonly kind: "listed"; readonly fresh: readonly Listed[]; readonly cut: boolean; readonly at: number; readonly kept: readonly Meeting[] } | { readonly kind: "failed"; readonly refusal: Refusal }
 
 export type Reach = (tend: Tend) => Fireflies
 
 const SETTLED: Outcome = { kind: "settled" }
 
-const refusalOf = <T>(got: Exclude<Got<T>, { readonly kind: "value" }>): Refusal => (got.kind === "refused" ? got.refusal : refusal("unreachable", got.condition.waitsFor))
+const asksOpenOn = (one: Meeting, open: Open): boolean => placedIn(one).some((placed) => placed.route.kind === "asked" && !closedAsk(placed.route, open))
 
-const openAsks = (tend: Tend): ReadonlySet<string> | null => {
-  const read = tend.asksOpen()
-  return read.kind === "asks" ? new Set(read.asks.map((one) => one.ask)) : null
-}
-
-const asksOpenOn = (one: Meeting, open: ReadonlySet<string> | null): boolean => placedIn(one).some((placed) => placed.route.kind === "asked" && (open === null || open.has(placed.route.ask)))
-
-const stale = (one: Meeting, at: number, open: ReadonlySet<string> | null): boolean => one.date < at - WINDOW_MS && !asksOpenOn(one, open)
+const stale = (one: Meeting, at: number, open: Open): boolean => one.date < at - WINDOW_MS && !asksOpenOn(one, open)
 
 const due = (one: Meeting, at: number): boolean => one.stage.kind === "unready" && at - one.stage.at >= UNREADY_AGAIN_MS
 
-const owes = (one: Meeting, at: number, open: ReadonlySet<string> | null): boolean => stale(one, at, open) || one.stage.kind === "reading" || due(one, at) || placedIn(one).some((placed) => owed(placed.route, at, open))
+const owes = (one: Meeting, at: number, open: Open): boolean => stale(one, at, open) || one.stage.kind === "reading" || due(one, at) || routes(one, at, open)
 
 export const looking =
   (reach: Reach) =>
@@ -42,17 +35,17 @@ export const looking =
     const fresh = listed.value.meetings.filter((one) => one.date >= at - WINDOW_MS && !kept.some((was) => was.id === one.id))
     const open = openAsks(tend)
     const quiet = fresh.length === 0 && look.why === null && look.cut === listed.value.cut && !kept.some((one) => owes(one, at, open))
-    return quiet ? null : { kind: "listed", fresh, cut: listed.value.cut, at }
+    return quiet ? null : { kind: "listed", fresh, cut: listed.value.cut, at, kept }
   }
 
-const unreadyFrom = (garden: string, one: Listed, why: string, at: number): Meeting => ({ id: one.id, garden, title: one.title, date: one.date, attendees: [], overview: "", actions: "", link: null, sections: [], stage: { kind: "unready", why, at } })
+const unreadFrom = (one: Listed, why: string, at: number): Read => ({ meeting: { id: one.id, title: one.title, date: one.date, attendees: [], overview: "", actions: "", link: null, stage: { kind: "unready", why, at } }, sections: [] })
 
-const readOf = async (reach: Reach, tend: Tend, garden: string, one: Listed, at: number): Promise<Meeting> => {
+const readOf = async (reach: Reach, tend: Tend, one: Listed, at: number): Promise<Read> => {
   const got: Got<Transcript> = await reach(tend).read(one.id)
-  return got.kind === "value" ? meetingFrom(garden, got.value, at) : unreadyFrom(garden, one, refusalOf(got).why, at)
+  return got.kind === "value" ? readFrom(got.value, at) : unreadFrom(one, refusalOf(got).why, at)
 }
 
-const UNKEPT = refusal("unreachable", "meetings could not keep what it read, so it reads it again on its next look")
+const UNKEPT = unkept("what it read", "it reads it again on its next look")
 
 export const readerFailedWords = (why: string): string => `the Reader of these meetings failed, as ${why}, so a new Reader reads them on the next look`
 
@@ -63,8 +56,7 @@ const shownFailed = async (tend: Tend, garden: string, why: string): Promise<Out
   return { kind: "failed", refusal: refusal("unreachable", why) }
 }
 
-const assigned = async (tend: Tend, garden: string): Promise<Outcome> => {
-  const waiting = (await meetingsIn(tend, garden)).filter((one) => one.stage.kind === "reading")
+const assigned = async (tend: Tend, garden: string, waiting: readonly Read[]): Promise<Outcome> => {
   const gardens = peersFor(tend, garden)
   const assign = (items: readonly Item[]) => tend.call("reading.assign", { key: readingKey(garden), under: "caller", items, then: SORTED })
   const state = valueOf(await assign(waiting.map((one) => itemOf(one, gardens))), "state", readingState)
@@ -75,10 +67,8 @@ const assigned = async (tend: Tend, garden: string): Promise<Outcome> => {
   return shownFailed(tend, garden, ended.kind === "refused" ? `${readerFailedWords(state.value.why)}; ending it was refused: ${ended.refusal.why}` : readerFailedWords(state.value.why))
 }
 
-const dropped = async (tend: Tend, garden: string, at: number): Promise<void> => {
-  const open = openAsks(tend)
-  for (const one of await meetingsIn(tend, garden)) if (stale(one, at, open)) await changed(tend, garden, one.id, (now) => (now === null || !stale(now, at, open) ? "same" : null))
-}
+const waitingIn = (tend: Tend, garden: string, meetings: readonly Meeting[], reads: ReadonlyMap<string, Read>): Promise<readonly Read[]> =>
+  Promise.all(meetings.filter((one) => one.stage.kind === "reading").map(async (one) => reads.get(one.id) ?? { meeting: one, sections: await sectionsIn(tend, garden, one.id) }))
 
 export const lookThen =
   (reach: Reach) =>
@@ -89,18 +79,24 @@ export const lookThen =
       return { kind: "failed", refusal: seen.refusal }
     }
     const outcomes: Outcome[] = []
-    await dropped(tend, garden, seen.at)
+    const open = openAsks(tend)
+    const gone = new Set<string>()
+    for (const one of seen.kept) if (stale(one, seen.at, open) && (await removed(tend, garden, one.id, (now) => stale(now, seen.at, open))) === "changed") gone.add(one.id)
+    const reads = new Map<string, Read>()
     for (const one of seen.fresh) {
-      const meeting = await readOf(reach, tend, garden, one, seen.at)
-      if ((await changed(tend, garden, one.id, (now) => (now === null ? meeting : "same"))) === "unkept") outcomes.push({ kind: "failed", refusal: UNKEPT })
+      const read = await readOf(reach, tend, one, seen.at)
+      const kept = await keptRead(tend, garden, read, (now) => now === null)
+      if (kept === "unkept") outcomes.push({ kind: "failed", refusal: UNKEPT })
+      if (kept === "changed") reads.set(one.id, read)
     }
-    for (const one of (await meetingsIn(tend, garden)).filter((each) => due(each, seen.at))) {
-      const meeting = await readOf(reach, tend, garden, one, seen.at)
-      await changed(tend, garden, one.id, (now) => (now === null || !due(now, seen.at) ? "same" : meeting))
+    for (const one of seen.kept.filter((each) => !gone.has(each.id) && due(each, seen.at))) {
+      const read = await readOf(reach, tend, one, seen.at)
+      if ((await keptRead(tend, garden, read, (now) => now !== null && due(now, seen.at))) === "changed") reads.set(one.id, read)
     }
     if (outcomes.length === 0) await looked(tend, garden, () => ({ mark: seen.at, why: null, cut: seen.cut }))
-    for (const one of await meetingsIn(tend, garden)) if (one.stage.kind === "sorted") outcomes.push(await routed(tend, garden, one.id))
-    outcomes.push(await assigned(tend, garden))
+    const meetings = [...seen.kept.filter((one) => !gone.has(one.id) && !reads.has(one.id)), ...[...reads.values()].map((read) => read.meeting)]
+    for (const one of meetings) if (routes(one, seen.at, open)) outcomes.push(await routed(tend, garden, one.id, open))
+    outcomes.push(await assigned(tend, garden, await waitingIn(tend, garden, meetings, reads)))
     return outcomes.find((one) => one.kind !== "settled") ?? SETTLED
   }
 

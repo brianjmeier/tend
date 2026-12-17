@@ -1,4 +1,4 @@
-import { actsFor, defineToolkit, doneAll, own, stampOf, type Answer, type Ending, type Json, type Tend } from "tend"
+import { actsFor, defineToolkit, doneAll, getTendy, own, stampOf, type Answer, type Ending, type Json, type Tend, type TendyId } from "tend"
 
 import { THEN_INPUT, type Received } from "../reading/index"
 import { firefliesOver, KEY, LISTED_AT_MOST } from "./fireflies"
@@ -8,13 +8,13 @@ import { MEETINGS, route, routeSays, sorted, sortedSays } from "./sorting"
 
 const SHOWN_EVERY_MS = 60_000
 
-export const FIREFLIES_GROUP = "Fireflies"
+const FIREFLIES_GROUP = "Fireflies"
 
-export const WAITS_GROUP = "Waits on you"
+const WAITS_GROUP = "Waits on you"
 
-export const MEETINGS_GROUP = "Meetings"
+const MEETINGS_GROUP = "Meetings"
 
-export const CHECK = "Check my meetings"
+const CHECK = "Check my meetings"
 
 export const CUT = `Fireflies listed more than ${LISTED_AT_MOST} meetings in the last 7 days, so a look reads only the ${LISTED_AT_MOST} it lists first`
 
@@ -24,7 +24,7 @@ const GROUPS: readonly Json[] = [
   { name: FIREFLIES_GROUP, waits: false },
 ]
 
-const nameIn = (tend: Tend, id: string): string => tend.roster().entries.find((entry) => entry.id === id)?.name ?? id
+const nameIn = (tend: Tend, id: string): string => getTendy(tend.roster(), id as TendyId)?.name ?? id
 
 const placedWords = (tend: Tend, one: Placed): string => {
   const n = `Section ${one.verdict.section}`
@@ -39,47 +39,53 @@ const placedWords = (tend: Tend, one: Placed): string => {
 const stageWords = (tend: Tend, one: Meeting): string => {
   if (one.stage.kind === "unready") return one.stage.why
   if (one.stage.kind === "reading") return "being read"
-  const placed = placedIn(one)
-  const rest = one.sections.length - placed.length
-  const words = [...placed.map((each) => placedWords(tend, each)), ...(rest > 0 ? [`${rest === one.sections.length ? "every section" : "the rest"} noted`] : [])]
+  const placed = one.stage.placed
+  const rest = one.stage.sections - placed.length
+  const words = [...placed.map((each) => placedWords(tend, each)), ...(rest > 0 ? [`${rest === one.stage.sections ? "every section" : "the rest"} noted`] : [])]
   return words.join("; ")
 }
 
 const waits = (one: Meeting): boolean => placedIn(one).some((each) => each.route.kind === "ask" || each.route.kind === "asked")
 
-const meetingRow = (tend: Tend, one: Meeting): Json => ({
-  id: one.id,
-  title: one.title,
-  end: stampOf(one.date),
-  word: stageWords(tend, one),
-  tone: one.stage.kind === "unready" ? "warn" : waits(one) ? "waits" : "plain",
-  address: one.link,
-  opens: null,
-  asks: null,
-  press: null,
-  also: null,
-  group: waits(one) ? WAITS_GROUP : MEETINGS_GROUP,
-  tags: [],
-  progress: null,
-})
+const meetingRow = (tend: Tend, one: Meeting): Json => {
+  const waiting = waits(one)
+  return {
+    id: one.id,
+    title: one.title,
+    end: stampOf(one.date),
+    word: stageWords(tend, one),
+    tone: one.stage.kind === "unready" ? "warn" : waiting ? "waits" : "plain",
+    address: one.link,
+    opens: null,
+    asks: null,
+    press: null,
+    also: null,
+    group: waiting ? WAITS_GROUP : MEETINGS_GROUP,
+    tags: [],
+    progress: null,
+  }
+}
 
 const lookWords = (look: Look): string | null => look.why ?? (look.cut ? CUT : null)
 
-const fireflyRow = (look: Look): Json => ({
-  id: "fireflies",
-  title: FIREFLIES_GROUP,
-  end: look.mark === null ? "not looked yet" : `looked at ${stampOf(look.mark)}`,
-  word: lookWords(look),
-  tone: lookWords(look) === null ? "plain" : "warn",
-  address: null,
-  opens: null,
-  asks: null,
-  press: { label: CHECK, tool: "meetings.look", input: {}, open: [], glyph: "play" },
-  also: null,
-  group: FIREFLIES_GROUP,
-  tags: [],
-  progress: null,
-})
+const fireflyRow = (look: Look): Json => {
+  const word = lookWords(look)
+  return {
+    id: "fireflies",
+    title: FIREFLIES_GROUP,
+    end: look.mark === null ? "not looked yet" : `looked at ${stampOf(look.mark)}`,
+    word,
+    tone: word === null ? "plain" : "warn",
+    address: null,
+    opens: null,
+    asks: null,
+    press: { label: CHECK, tool: "meetings.look", input: {}, open: [], glyph: "play" },
+    also: null,
+    group: FIREFLIES_GROUP,
+    tags: [],
+    progress: null,
+  }
+}
 
 const shown = async (tend: Tend): Promise<Json> => {
   const garden = actsFor(tend.caller)

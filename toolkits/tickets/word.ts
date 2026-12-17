@@ -1,4 +1,4 @@
-import { decodeWith, defineTool, done, flag, list, nullable, real, refused, struct, text, type LiveWord, type Tend, type WordDetail } from "tend"
+import { answeredByThePerson, decodeWith, defineTool, done, flag, list, nullable, real, refused, struct, text, type LiveWord, type Tend, type WordDetail } from "tend"
 
 import { cardRequest, fieldsAt, statusKey } from "./linear"
 
@@ -184,9 +184,6 @@ const MOVE = `mutation TicketMove($id: String!, $input: IssueUpdateInput!) {
   issueUpdate(id: $id, input: $input) { success issue { id identifier state { id name type } } }
 }`
 
-const confirmed = (tend: Tend): boolean =>
-  tend.caller.kind === "person" && tend.madeBy.kind === "offered" && tend.madeBy.toolkit === "tickets" && tend.madeBy.by === tend.caller.garden
-
 const denied = () => refused("denied", "Only a person confirming a Linear ticket action can do this.")
 
 const byToolkitCode = (tend: Tend): boolean => tend.madeBy.kind === "listener" || tend.madeBy.kind === "toolkit"
@@ -200,7 +197,7 @@ export const comment = defineTool({
   input: { issueId: "string", body: "string" },
   onlyReads: false,
   call: async (tend, { issueId, body }) => {
-    if (!confirmed(tend) && !byToolkitCode(tend)) return refused("denied", COMMENT_DENIED)
+    if (!answeredByThePerson(tend, "tickets") && !byToolkitCode(tend)) return refused("denied", COMMENT_DENIED)
     if (!body.trim() || body.length > 10_000) return refused("invalid", "Write a comment of up to 10,000 characters.")
     const read = await cardRequest(tend, COMMENT, { input: { issueId, body } })
     if (read.kind !== "value") return read
@@ -218,7 +215,7 @@ export const move = defineTool({
   input: { identifier: "string", issueId: "string", stateId: "string" },
   onlyReads: false,
   call: async (tend, { identifier, issueId, stateId }) => {
-    if (!confirmed(tend)) return denied()
+    if (!answeredByThePerson(tend, "tickets")) return denied()
     const key = statusKey(tend, identifier)
     if (key === null) return refused("invalid", "Set a Linear API key to change this status.")
     const seen = seenBy.get(tend.world)?.get(key)

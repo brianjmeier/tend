@@ -166,6 +166,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["workWords", 49],
   ["quoted", 51],
   ["askedId", 51],
+  ["answeredByThePerson", 51],
 ]
 
 export const GONE: readonly (readonly [name: string, since: number, goneAt: number])[] = [

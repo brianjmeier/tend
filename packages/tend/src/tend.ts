@@ -119,6 +119,8 @@ const itsHand = (caller: Caller, madeBy: MadeBy, personsCard: ToolkitId | null):
   return drawnBy.kind === "toolkit" && drawnBy.toolkit === personsCard ? { kind: "hand", hand: caller.who } : { kind: "refused", why: "undrawn" }
 }
 
+export const answeredByThePerson = (tend: Tend, toolkit: string): boolean => tend.caller.kind === "person" && tend.madeBy.kind === "offered" && String(tend.madeBy.toolkit) === toolkit && tend.madeBy.by === tend.caller.garden
+
 export const asItsTendy = async (tend: Tend, words: ItsTendyWords, personsCard: ToolkitId | null, act: (by: Hand) => Promise<Answer>): Promise<Answer> => {
   const its = itsHand(tend.caller, tend.madeBy, personsCard)
   return its.kind === "hand" ? act(its.hand) : refused("denied", words[its.why])
