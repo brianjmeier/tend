@@ -1,4 +1,4 @@
-import { askedFor, type AsksHere, type KnownAsk } from "../drawn-asks"
+import { askedFor, drawnBy, knownOf as knownAskOf, raisingOf as drawnRaising, writtenAnswer, type AsksHere, type KnownAsk } from "../drawn-asks"
 import {
   AUTOMATIONS_OPTIONS,
   type TendyStart,
@@ -1101,25 +1101,35 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     kept.asks.push({ ...raising, questions: raising.questions.map(raisedQuestion), id, from: tendy, askedBy: "tendy", raisedAt: at(), version: 1, changes: [], overdue: false })
     return queued("the person to answer", { kind: "asks", asks: [id] })
   }
-  const knownOf = (one: Ask): KnownAsk => ({ id: one.id, key: one.key, open: openAsks.has(one.id) })
+  const knownHere = (one: Ask): KnownAsk => knownAskOf(one, openAsks.has(one.id))
   const asksHere: AsksHere = {
     known: (tendy, ask) => {
       const one = kept.asks.find((raised) => raised.id === ask && raised.from === tendy && ownAsks.has(raised.id))
-      return one === undefined ? null : knownOf(one)
+      return one === undefined ? null : knownHere(one)
     },
-    openKeyed: (tendy, key) => {
-      const one = openKeyed(tendy, key)
-      return one === undefined ? null : knownOf(one)
-    },
-    raise: raiseOwn,
+    draw: (tendy, drawn, shown, title) =>
+      drawnBy(
+        drawn,
+        shown,
+        (key) => {
+          const one = openKeyed(tendy, key)
+          return one === undefined ? null : knownHere(one)
+        },
+        (one) => raiseOwn(tendy, drawnRaising(one, title, now())),
+      ),
   }
 
   const describeOn = async (tendy: TendyId, asked: Describing): Promise<Answer> => {
-    const read = await askedFor(tendy, asked, describer, keptText(gardenShows(tendy)), asksHere, now())
+    const tendies = { standingOf, kept: () => roster.roster().entries }
+    const wouldWrite = (describing: Describing): Answer | null => {
+      const would = describedBy(describer, keptText(gardenShows(tendy)), describing, tendies)
+      return would.described === null ? would.answer : null
+    }
+    const read = await askedFor(tendy, asked, describer, keptText(gardenShows(tendy)), asksHere, wouldWrite)
     if (read.kind === "refused") return read.answer
-    const written = describedBy(describer, keptText(gardenShows(tendy)), read.describing, { standingOf, kept: () => roster.roster().entries })
+    const written = describedBy(describer, keptText(gardenShows(tendy)), read.describing, tendies)
     if (written.described !== null) descriptions.set(tendy, written.described)
-    return written.answer
+    return writtenAnswer(written.answer, read.raised)
   }
 
   const erasedBy = eraser({

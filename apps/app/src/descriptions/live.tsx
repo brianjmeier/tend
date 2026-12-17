@@ -71,6 +71,8 @@ export const whoIn = (data: Data, id: string): AskWho | null => {
   return tendy === null ? null : askWhoOf(data, tendy)
 }
 
+export const settledIn = ({ data }: Live, id: string): Data["answered"][number] | null => data.answered.find((one) => one.ask.id === id) ?? null
+
 export const askIn = ({ data, now }: Live, id: string): AskView | null => {
   const ask = data.asks.find((one) => one.id === id)
   const asker = ask === undefined ? null : tendyIn(data, ask.from)

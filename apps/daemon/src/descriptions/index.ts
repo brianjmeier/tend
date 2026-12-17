@@ -1,11 +1,11 @@
 import { decodeWith, described as describedCodec, NOT_DESCRIBED, TendyId as TendyIds, type Answer, type Described, type GardenDescription, type GardenPress, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { shownKey } from "../../../../packages/tend/src/shown"
-import { describedBy, keptText, pressFoundIn, type DescribedBy, type Describer, type Describing, type KeptTendy, type TendyKept } from "../../../../packages/tend/src/describe"
+import { describedBy, keptText, pressFoundIn, type DescribedBy, type Describer, type Describing, type KeptTendy, type TendyKept, type TendiesKept } from "../../../../packages/tend/src/describe"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
-import { askedFor, type AsksHere } from "../../../../packages/tend/src/drawn-asks"
+import { askedFor, writtenAnswer, type AsksHere } from "../../../../packages/tend/src/drawn-asks"
 import type { Doc, PartKey, Writer } from "../state/index"
 
 export type DescriptionsOptions = {
@@ -18,7 +18,6 @@ export type DescriptionsOptions = {
   readonly template: (tendy: TendyId) => string | null
   readonly kept: () => readonly KeptTendy[]
   readonly asks: AsksHere
-  readonly now: () => number
 }
 
 export type Descriptions = {
@@ -67,18 +66,23 @@ const unreadWords = (reasons: readonly string[]): string =>
     "Rewrite the named parts with board.describe in the shape shown, or use board.erase to remove a broken note. You can still edit other notes.",
   ].join("\n")
 
-export const descriptions = ({ describer, unread, writer, place, touched, tell, template, kept, asks, now }: DescriptionsOptions): Descriptions => ({
+export const descriptions = ({ describer, unread, writer, place, touched, tell, template, kept, asks }: DescriptionsOptions): Descriptions => ({
   write: async (tendy, asked) => {
     const placed = placedOf(place(tendy), tendy, "described")
     if (placed.kind === "refused") return placed.answer
     const shown = shownOf(writer.doc(), tendy, describer, template)
-    const written = await askedFor(tendy, asked, describer, shown.kind === "described" ? shown.text : "", asks, now())
+    const tendies: TendiesKept = { standingOf: (id) => standingIn(id, place), kept }
+    const wouldWrite = (describing: Describing): Answer | null => {
+      const would = describedBy(describer, keptText(shownOf(writer.doc(), tendy, describer, template)), describing, tendies)
+      return would.described === null ? would.answer : null
+    }
+    const written = await askedFor(tendy, asked, describer, shown.kind === "described" ? shown.text : "", asks, wouldWrite)
     if (written.kind === "refused") return written.answer
-    const { describing } = written
+    const { describing, raised } = written
     const outcome: { written: DescribedBy | null } = { written: null }
     try {
       await writer.commit((doc) => {
-        const written = describedBy(describer, keptText(shownOf(doc, tendy, describer, template)), describing, { standingOf: (id) => standingIn(id, place), kept })
+        const written = describedBy(describer, keptText(shownOf(doc, tendy, describer, template)), describing, tendies)
         outcome.written = written
         return written.described === null ? new Map() : new Map([[descriptionKey(tendy), written.described]])
       })
@@ -87,7 +91,7 @@ export const descriptions = ({ describer, unread, writer, place, touched, tell, 
     }
     if (outcome.written === null) return refused("unreachable", `${placed.name}'s description was not read`)
     if (outcome.written.described !== null) touched()
-    return outcome.written.answer
+    return writtenAnswer(outcome.written.answer, raised)
   },
   read: (tendy) => shownOf(writer.doc(), tendy, describer, template),
   shown: (live) => {

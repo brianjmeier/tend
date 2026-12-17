@@ -784,6 +784,7 @@ const describingFake: MakeDescribingBench = async (toolkits, roles) => {
     described: async (tendy) => g.described(tendy),
     pressDescribed: g.pressDescribed,
     letters: async (tendy) => g.record().mails.filter((one) => one.to === tendy).map((one) => one.body),
+    answer: g.answer,
     restart: async () => g.restart(),
   }
 }
@@ -935,7 +936,7 @@ describe("board.note", () => {
     const { noter, text } = noting()
     for (const [id, recipe] of Object.entries(VISUAL_KIT_RECIPES)) {
       const drawn = await noter.call("board.note", { name: `recipe-${id}`, title: recipe.title, statements: recipe.statements })
-      expect([id, drawn.kind, problemsIn(text())]).toEqual([id, "done", []] as never)
+      expect([id, drawn.kind === "refused", problemsIn(text())]).toEqual([id, false, []] as never)
     }
   })
 

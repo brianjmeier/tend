@@ -500,7 +500,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     noSignIn: (route) => accountsHere.noSignIn(accountOf(route)),
   })
   await steps.next("the Tendies")
-  const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words, key) => letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: { known: (tendy, ask) => asks.known(tendy, ask), openKeyed: (tendy, key) => asks.openKeyed(tendy, key), raise: (tendy, raising) => asks.raise({ kind: "tendy", tendy }, raising) }, now: () => world.clock.now() })
+  const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words, key) => letters.send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: { known: (tendy, ask) => asks.known(tendy, ask), draw: (tendy, drawn, shown, title) => asks.draw(tendy, drawn, shown, title) } })
   const opening = await openTendies({
     world,
     machine,

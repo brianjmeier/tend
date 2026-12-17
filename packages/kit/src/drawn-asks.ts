@@ -30,8 +30,9 @@ const drawnOf = (placed: Placed): DrawnAsk | string => {
 
 export const drawnAsksIn = (statements: string): DrawnAsks => {
   if (!callsAsk(statements)) return { kind: "drawn", asks: [] }
-  if (statementsIn(statements.trim()).length === 0) return { kind: "refused", reasons: [OWN_STATEMENT] }
-  const placed = placedDeepIn(KIT_LANGUAGE.parse(statements).root).filter((one) => one.part === Ask.name)
+  const single = statementsIn(statements.trim()).length === 0
+  const placed = placedDeepIn(KIT_LANGUAGE.parse(single ? `root = ${statements.trim()}` : statements).root).filter((one) => one.part === Ask.name)
+  if (single) return placed.length === 0 ? { kind: "drawn", asks: [] } : { kind: "refused", reasons: [OWN_STATEMENT] }
   const read = placed.map(drawnOf)
   const reasons = read.filter((one) => typeof one === "string")
   if (reasons.length > 0) return { kind: "refused", reasons: [...new Set(reasons)] }

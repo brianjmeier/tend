@@ -112,6 +112,7 @@ export type DescribingBench = {
   described(tendy: TendyId): Promise<Described>
   pressDescribed(press: GardenPress): Promise<Answer>
   letters(tendy: TendyId): Promise<readonly string[]>
+  answer(ask: AskId, label: string): Promise<Answer>
   restart(): Promise<void>
 }
 
@@ -4650,7 +4651,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
     ].join("\n")
     const noters = () => make([board], [plain("noter", ["board.note", "board.describe"])])
     const textOf = (described: Described): string => (described.kind === "described" ? described.text : "")
-    const openUnder = (tend: Tend, key: string): readonly string[] => {
+    const openUnder = (tend: Tend, key: string): readonly AskId[] => {
       const open = tend.openAsks()
       return open.kind === "asks" ? open.asks.filter((one) => one.key === key).map((one) => one.ask) : []
     }
@@ -4661,7 +4662,34 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const drawn = await noter.call("board.note", { name: "plan", title: "Dashboards plan", statements: ASKED })
       const [ask] = openUnder(noter, "first-dashboard")
       const text = textOf(await b.described(tendyOf(noter)))
-      expect([drawn.kind, ask !== undefined, text.includes(`plan__first = Decision(${JSON.stringify(ask)}, [plan__ke, plan__ops])`), text.includes("Ask(")]).toEqual(["done", true, true, false])
+      const waitsOn = drawn.kind === "queued" ? drawn.condition.on : null
+      expect([waitsOn, ask !== undefined, text.includes(`plan__first = Decision(${JSON.stringify(ask)}, [plan__ke, plan__ops])`), text.includes("Ask(")]).toEqual([{ kind: "asks", asks: [ask!] }, true, true, false])
+    })
+
+    test("a note the board refuses raises nothing", async () => {
+      const b = await noters()
+      const noter = await b.wear("noter")
+      const written = await noter.call("board.note", { name: "plan", title: "Dashboards plan", statements: ASKED.replace('"Waits on two tickets.", "trade-off", []', '"Waits on two tickets."') })
+      expect([kindOf(written), openUnder(noter, "first-dashboard")]).toEqual(["invalid", []])
+    })
+
+    test("other words under the key of an open ask are refused, pointing to messages.revise, and the ask stays as it was", async () => {
+      const b = await noters()
+      const noter = await b.wear("noter")
+      await noter.call("board.note", { name: "plan", title: "Dashboards plan", statements: ASKED })
+      const first = openUnder(noter, "first-dashboard")
+      const reworded = await noter.call("board.note", { name: "plan", title: "Dashboards plan", statements: ASKED.replace("Which dashboard is built first?", "Which dashboard ships first?") })
+      expect([refusedSaying(reworded, "messages.revise"), openUnder(noter, "first-dashboard")]).toEqual([["invalid", true], first])
+    })
+
+    test("an answered ask the note still draws is kept when the note is written again, and is never asked again", async () => {
+      const b = await noters()
+      const noter = await b.wear("noter")
+      await noter.call("board.note", { name: "plan", title: "Dashboards plan", statements: ASKED })
+      const [ask] = openUnder(noter, "first-dashboard")
+      await b.answer(ask!, "K&E report")
+      const again = await noter.call("board.note", { name: "plan", title: "Dashboards plan", statements: ASKED })
+      expect([again.kind, openUnder(noter, "first-dashboard"), textOf(await b.described(tendyOf(noter))).includes(`Decision(${JSON.stringify(ask)}`)]).toEqual(["done", [], true])
     })
 
     test("writing the same note again keeps the one ask its key names, and never asks twice", async () => {
