@@ -70,12 +70,12 @@ test("authored words whose cited value changed keep the author's text and say wh
         { id: "release", note: null, label: "Release", observed: { kind: "now", value: "open", at: "2026-12-16T10:00:00.000Z" } },
         { id: "decision", note: null, label: "Decision", observed: { kind: "now", value: "answered", at: null } },
       ],
-      cited: [{ id: "summary", note: null, facts: ["release", "decision"], cited: { kind: "stale", changed: [{ fact: "decision", label: "Decision", was: "waits on the person", now: "answered" }] } }],
+      cited: [{ id: "summary", note: null, facts: ["release", "decision"], cited: { kind: "stale", changed: [{ fact: "decision", label: "Decision", was: "unanswered", now: "answered" }] } }],
     }),
   )
   const summary = within(view.getByRole("group", { name: "Written against Release, Decision" }))
   expect(summary.getByText("Waiting for your decision before the release.")).toBeTruthy()
-  expect(summary.getByText("May be stale · Decision was waits on the person when written, now answered")).toBeTruthy()
+  expect(summary.getByText("May be stale · Decision was unanswered when written, now answered")).toBeTruthy()
 })
 
 test("markup-like data in a value stays words", () => {
@@ -137,7 +137,7 @@ test("an Ask's Fact reads the ask's standing from the same live asks, in the sam
     cleanup()
     return [fact, mark]
   }
-  expect([read(atWren(fixture(), "waits on the person")), read(atWren(answered(), "answered"))]).toEqual([
+  expect([read(atWren(fixture(), "unanswered")), read(atWren(answered(), "answered"))]).toEqual([
     ["DecisionWaits on your answer", "Waits on your answer"],
     ["DecisionAnswered", "Answered"],
   ])

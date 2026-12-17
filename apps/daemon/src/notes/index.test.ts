@@ -100,7 +100,7 @@ describe("a note's live facts", () => {
     expect(on.notes.facts(FERN).facts.map((one) => one.observed)).toEqual([
       { kind: "now", value: "open", at: AT },
       { kind: "now", value: "2", at: AT },
-      { kind: "now", value: "waits on the person", at: null },
+      { kind: "now", value: "unanswered", at: null },
     ])
   })
 
@@ -152,7 +152,7 @@ describe("authored words on a note", () => {
     expect([first[0]?.cited, unrelated[0]?.cited, answered[0]?.cited]).toEqual([
       { kind: "current" },
       { kind: "current" },
-      { kind: "stale", changed: [{ fact: "decision", label: "Decision", was: "waits on the person", now: "answered" }] },
+      { kind: "stale", changed: [{ fact: "decision", label: "Decision", was: "unanswered", now: "answered" }] },
     ])
   })
 

@@ -185,13 +185,13 @@ describe("the letter a Tendy is mailed", () => {
 
   test("a comment on a note with live facts carries what Tend showed on it when the person commented, and where to read what it shows now", () => {
     const thread: Thread = { ...threadOf("th-5", commentOf({ kind: "part", name: "plan", on: WHOLE }, "Can we move forward?")) }
-    const seen: SeenOn = (one) => (one.about.kind === "part" && one.about.name === "plan" ? ["plan/decision, Decision: waits on the person, kept current by Tend", "plan/summary may be stale: Release was open when written, now closed"] : [])
+    const seen: SeenOn = (one) => (one.about.kind === "part" && one.about.name === "plan" ? ["plan/decision, Decision: unanswered, kept current by Tend", "plan/summary may be stale: Release was open when written, now closed"] : [])
     expect(letterWords([thread], named, PERSON, WRENS, seen).split("\n\n")[1]).toBe(
       [
         "Thread th-5, on plan:",
         "On plan: Can we move forward?",
         "When Tend took the comment, the note showed:",
-        "- plan/decision, Decision: waits on the person, kept current by Tend",
+        "- plan/decision, Decision: unanswered, kept current by Tend",
         "- plan/summary may be stale: Release was open when written, now closed",
         "Tend keeps these current with no turn of yours: board.description reads what they show now.",
       ].join("\n"),

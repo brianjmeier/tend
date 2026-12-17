@@ -41,7 +41,7 @@ const now = (value: string): NoteObserved => ({ kind: "now", value, at: "2026-12
 
 const summary = (facts: readonly string[], words = "Waiting for your decision."): NoteCited => ({ id: "summary", note: "plan", facts, words })
 
-const SEEN: Readonly<Record<string, NoteObserved>> = { release: now("open"), started: now("0"), decision: now("waits on the person") }
+const SEEN: Readonly<Record<string, NoteObserved>> = { release: now("open"), started: now("0"), decision: now("unanswered") }
 
 const SUMMARY = citedKey(summary([]))
 
@@ -52,7 +52,7 @@ describe("authored words that cite facts", () => {
   const authored = written.against
 
   test("the evidence an author wrote against is the value of each fact the words cite, not its read time", () => {
-    expect(authored).toEqual({ release: "open", started: "0", decision: "waits on the person" })
+    expect(authored).toEqual({ release: "open", started: "0", decision: "unanswered" })
     const later = writtenAgainst({}, [release], [summary(["release"])], null, () => ({ kind: "now", value: "open", at: "2026-12-17T10:00:00.000Z" }))
     expect(writtenOf(later).against).toEqual({ release: "open" })
   })
@@ -75,7 +75,7 @@ describe("authored words that cite facts", () => {
 
   test("stale once one cited value changes, naming what changed and from what to what", () => {
     const observed = (fact: NoteFact): NoteObserved => (fact.id === "decision" ? now("answered") : now("open"))
-    expect(citedOf(summary(["release", "decision"]), [release, decision], written, observed)).toEqual({ kind: "stale", changed: [{ fact: "decision", label: "Decision", was: "waits on the person", now: "answered" }] })
+    expect(citedOf(summary(["release", "decision"]), [release, decision], written, observed)).toEqual({ kind: "stale", changed: [{ fact: "decision", label: "Decision", was: "unanswered", now: "answered" }] })
   })
 
   test("a change to a fact the words do not cite leaves them current", () => {
@@ -101,7 +101,7 @@ describe("authored words that cite facts", () => {
   })
 
   test("words whose cited Fact left the board say which, and a change among the rest still reads stale", () => {
-    expect([citedOf(summary(["release", "decision"]), [decision], written, () => now("waits on the person")), citedOf(summary(["release", "decision"]), [decision], written, () => now("answered")).kind]).toEqual([{ kind: "gone", gone: ["release"] }, "stale"])
+    expect([citedOf(summary(["release", "decision"]), [decision], written, () => now("unanswered")), citedOf(summary(["release", "decision"]), [decision], written, () => now("answered")).kind]).toEqual([{ kind: "gone", gone: ["release"] }, "stale"])
   })
 
   test("Cited words of one id in two notes are kept apart", () => {

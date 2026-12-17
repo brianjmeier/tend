@@ -916,7 +916,7 @@ describe("board.note", () => {
     await noter.call("messages.withdraw", { ask, why: "settled elsewhere" })
     const described = await noter.call("board.description", {})
     const live = described.kind === "done" ? ((described.done as { readonly live?: readonly string[] }).live ?? []) : []
-    expect(live).toEqual(["plan/decision, Decision: withdrawn, kept current by Tend", "plan/summary may be stale: Decision was waits on the person when written, now withdrawn"])
+    expect(live).toEqual(["plan/decision, Decision: withdrawn, kept current by Tend", "plan/summary may be stale: Decision was unanswered when written, now withdrawn"])
   })
 
   const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", "", ""], ["page", "Event page", "", "", "", ""]], [["rule", "page", "used by"]])'

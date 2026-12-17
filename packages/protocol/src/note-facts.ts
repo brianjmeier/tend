@@ -169,7 +169,7 @@ export const ASK_FACT = "garden.ask"
 export type AskStanding = "open" | "answered" | "handed" | "withdrawn" | "closed" | "ended" | "dismissed" | "settled" | "cleared"
 
 const ASK_WORDS: Readonly<Record<AskStanding, string>> = {
-  open: "waits on the person",
+  open: "unanswered",
   answered: "answered",
   handed: "answered",
   withdrawn: "withdrawn",

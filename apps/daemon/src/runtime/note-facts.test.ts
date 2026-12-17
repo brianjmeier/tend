@@ -114,12 +114,12 @@ describe("on the daemon, a note's facts stay current with no turn of its Tendy",
     await b.acted()
     const after = b.noteFacts(me)
     expect([unread.kind, unchecked, written.kind]).toEqual(["done", { kind: "unverified", unread: ["Release"] }, "done"])
-    expect([valueOf(before.notes, "decision"), valueOf(before.notes, "release"), before.notes.cited[0]?.cited.kind]).toEqual(["waits on the person", "open", "current"])
+    expect([valueOf(before.notes, "decision"), valueOf(before.notes, "release"), before.notes.cited[0]?.cited.kind]).toEqual(["unanswered", "open", "current"])
     expect([valueOf(after, "decision"), valueOf(after, "release"), valueOf(after, "other")]).toEqual(["answered", "closed", "merged"])
     expect(after.cited[0]?.cited).toEqual({
       kind: "stale",
       changed: [
-        { fact: "decision", label: "Decision", was: "waits on the person", now: "answered" },
+        { fact: "decision", label: "Decision", was: "unanswered", now: "answered" },
         { fact: "release", label: "Release", was: "open", now: "closed" },
       ],
     })
@@ -259,7 +259,7 @@ describe("on the daemon, a comment on a part inside a note", () => {
     const on = async (name: string, key: string): Promise<boolean> => {
       await b.comment({ kind: "comments", to: me, comments: [{ about: { kind: "part", name, on: { kind: "page" } }, body: `About ${name}` }] }, key)
       await b.advance(MINUTE)
-      return (await b.letters(me)).find((one) => one.includes(`About ${name}`))?.includes("- plan/decision, Decision: waits on the person") ?? false
+      return (await b.letters(me)).find((one) => one.includes(`About ${name}`))?.includes("- plan/decision, Decision: unanswered") ?? false
     }
     expect([written.kind, await on("Jobs", "c-1"), await on("Blocked in Jobs", "c-2"), await on("Start (a) in Flow", "c-3")]).toEqual(["done", true, true, true])
   })
@@ -342,7 +342,7 @@ describe("B1 on the daemon, the mixed note", () => {
     await b.acted()
     const after = b.noteFacts(me)
     expect([valueOf(after, "decision"), valueOf(after, "started"), valueOf(after, "release"), valueOf(after, "other")]).toEqual(["answered", "2", "closed", "merged"])
-    expect(after.cited[0]?.cited.kind === "stale" ? after.cited[0].cited.changed.map((one) => [one.fact, one.was, one.now]) : []).toEqual([["decision", "waits on the person", "answered"], ["started", "0", "2"], ["release", "open", "closed"]])
+    expect(after.cited[0]?.cited.kind === "stale" ? after.cited[0].cited.changed.map((one) => [one.fact, one.was, one.now]) : []).toEqual([["decision", "unanswered", "answered"], ["started", "0", "2"], ["release", "open", "closed"]])
     expect([await b.described(me), b.asks().some((one) => one.id === ask)]).toEqual([written, false])
     expect([before, answered.letters - before.letters, await quiet()]).toEqual([{ turns: 0, letters: 0, delivered: 0, fyis: 0 }, 1, answered])
   })
@@ -538,7 +538,7 @@ describe("B9 on the daemon, what a shipped role reads and what the board shows",
       recovered: true,
       midTurn: [true, true, 0, true],
       owner: LIVE_FACTS,
-      next: "plan/decision, Decision: waits on the person, kept current by Tend",
+      next: "plan/decision, Decision: unanswered, kept current by Tend",
     })
   })
 })
@@ -561,7 +561,7 @@ describe("B10 on the daemon, a comment on a row retired before the Tendy reads i
     const letter = (await b.letters(me)).find((one) => one.includes(words)) ?? ""
     const now = await liveOf(await b.tendOf(me))
     const open = b.asks().filter((one) => one.from === me)
-    expect([letter.includes(`On Blocked in Jobs: ${words}`), letter.includes("- plan/decision, Decision: waits on the person"), now.live.includes("plan/decision, Decision: answered, kept current by Tend")]).toEqual([true, true, true])
+    expect([letter.includes(`On Blocked in Jobs: ${words}`), letter.includes("- plan/decision, Decision: unanswered"), now.live.includes("plan/decision, Decision: answered, kept current by Tend")]).toEqual([true, true, true])
     expect([duty.kind, open.length, open[0]?.key, await b.described(me)]).toEqual(["queued", 1, "own-duty", rewritten])
   })
 })
