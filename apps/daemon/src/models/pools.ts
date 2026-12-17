@@ -1,0 +1,227 @@
+import {
+  isModelBanned,
+  matchModelOffer,
+  modelOfTarget,
+  sameTarget,
+  targetOf,
+  type FallbackPool,
+  type LadderName,
+  type MapApplies,
+  type ModelBan,
+  type ModelOffer,
+  type ModelStep,
+  type ModelTarget,
+  type PoolAccount,
+  type RoleId,
+  type TendyId,
+} from "../../../../packages/protocol/src/index"
+import { sameRoute, type Credential, type Route } from "../../../../packages/programs/src/index"
+import { accountOf, freeAt, isFree, sameAccount, type Account, type Free, type Ledger } from "./ledger"
+import { fencedBy, type Decision, type Fence, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
+
+export type Pool = FallbackPool<Credential>
+
+export type PoolAccountLive = {
+  readonly account: Account
+  readonly usable: boolean
+  readonly offers: readonly ModelOffer[]
+}
+
+export type PoolWalk = {
+  readonly name: LadderName | null
+  readonly accounts: readonly PoolAccountLive[]
+  readonly models: readonly ModelStep[]
+  readonly pinnedModel: ModelStep | null
+  readonly bans: readonly ModelBan<Credential>[]
+  readonly fence: Fence
+}
+
+type Want =
+  | { readonly kind: "pinned"; readonly step: ModelStep }
+  | { readonly kind: "list"; readonly at: number; readonly locked: boolean }
+
+type Placed = { readonly at: number; readonly route: Route }
+
+const STAY: Decision = { kind: "stay" }
+
+const DEFAULT_STEP: ModelStep = { target: { kind: "default" }, effort: null }
+
+const earliest = (ends: readonly Free[]): Free | null =>
+  ends.reduce<Free | null>((first, end) => (first === null || Date.parse(end.at) < Date.parse(first.at) ? end : first), null)
+
+const appliesToRole = (applies: MapApplies, role: RoleId): boolean => applies.kind === "roles" && applies.roles.includes(role)
+
+const appliesToEverything = (applies: MapApplies): boolean => applies.kind === "everything"
+
+const appliesToGarden = (applies: MapApplies, garden: TendyId): boolean => applies.kind === "gardens" && applies.gardens.includes(garden)
+
+const nearestPool = (pools: readonly Pool[], around: readonly TendyId[], fits: (pool: Pool) => boolean): Pool | null =>
+  around.flatMap((garden) => pools.filter((pool) => appliesToGarden(pool.applies, garden) && fits(pool)))[0] ?? null
+
+export const poolCrossesFence = (pool: Pool, fence: Fence): boolean =>
+  pool.accounts.some((step) => fencedBy(fence, { program: step.program, credential: step.credential, model: null, effort: null }) !== null)
+
+export type ServingPools = {
+  readonly accounts: Pool | null
+  readonly models: Pool | null
+}
+
+export const servingPoolsOf = (pools: readonly Pool[], role: RoleId, around: readonly TendyId[], fence: Fence): ServingPools => {
+  const withAccounts = pools.filter((pool) => pool.accounts.length > 0)
+  const withModels = pools.filter((pool) => pool.models.length > 0)
+  const uncrossed = (pool: Pool): boolean => !poolCrossesFence(pool, fence)
+  return {
+    accounts:
+      withAccounts.find((pool) => appliesToRole(pool.applies, role))
+      ?? nearestPool(withAccounts, around, uncrossed)
+      ?? withAccounts.find((pool) => appliesToEverything(pool.applies) && uncrossed(pool))
+      ?? null,
+    models:
+      withModels.find((pool) => appliesToRole(pool.applies, role))
+      ?? nearestPool(withModels, around, () => true)
+      ?? withModels.find((pool) => appliesToEverything(pool.applies))
+      ?? null,
+  }
+}
+
+export const poolAccountOf = (step: PoolAccount<Credential>): Account => ({ program: step.program, credential: step.credential })
+
+const resolveStepOn = (walk: PoolWalk, one: PoolAccountLive, step: ModelStep): Route | null => {
+  if (!one.usable) return null
+  const context = { pool: walk.name, program: one.account.program, credential: one.account.credential }
+  if (one.offers.length > 0) {
+    const allowedOffers = one.offers.filter((offer) => isModelBanned(walk.bans, offer.id, [offer], context) === null)
+    if (step.target.kind === "default") {
+      const preferred = one.offers.find((offer) => offer.preferred) ?? null
+      if (preferred !== null && isModelBanned(walk.bans, preferred.id, [preferred], context) !== null) return null
+    }
+    const matched = matchModelOffer(step.target, step.effort, allowedOffers)
+    if (matched === null) return null
+    const route: Route = { program: one.account.program, credential: one.account.credential, model: matched.model, effort: matched.effort }
+    return fencedBy(walk.fence, route) === null ? route : null
+  }
+  const model = modelOfTarget(step.target)
+  if (isModelBanned(walk.bans, model, [], context) !== null) return null
+  const route: Route = { program: one.account.program, credential: one.account.credential, model, effort: step.effort }
+  return fencedBy(walk.fence, route) === null ? route : null
+}
+
+const wantOf = (walk: PoolWalk, wanted: Wanted | null): Want | null => {
+  if (wanted !== null && wanted.locked && wanted.map === walk.name) {
+    const kept = walk.models.findIndex((step) => sameTarget(step.target, wanted.target) && step.effort === wanted.effort)
+    if (kept >= 0) return { kind: "list", at: kept, locked: true }
+  }
+  if (walk.pinnedModel !== null) return { kind: "pinned", step: walk.pinnedModel }
+  if (wanted !== null && wanted.map === walk.name) {
+    const kept = walk.models.findIndex((step) => sameTarget(step.target, wanted.target) && step.effort === wanted.effort)
+    if (kept >= 0) return { kind: "list", at: kept, locked: wanted.locked }
+  }
+  return walk.models.length === 0 ? null : { kind: "list", at: 0, locked: false }
+}
+
+const wantedOf = (walk: PoolWalk, want: Want | null): Wanted | null => {
+  if (want === null || walk.name === null) return null
+  if (want.kind === "pinned") return null
+  const step = walk.models[want.at]
+  return step === undefined ? null : { map: walk.name, target: step.target, effort: step.effort, locked: want.locked }
+}
+
+const triedSteps = (walk: PoolWalk, want: Want | null): readonly ModelStep[] => {
+  if (want === null) return [DEFAULT_STEP]
+  if (want.kind === "pinned") return [want.step]
+  if (want.locked) return walk.models.slice(want.at)
+  const first = walk.models[want.at]
+  if (first === undefined) return [DEFAULT_STEP]
+  return [first, ...walk.models.filter((_, at) => at !== want.at)]
+}
+
+export const runOnPool =
+  (walk: PoolWalk, want: Want | null) =>
+  (one: PoolAccountLive): Route | null => {
+    for (const step of triedSteps(walk, want)) {
+      const route = resolveStepOn(walk, one, step)
+      if (route !== null) return route
+    }
+    return null
+  }
+
+export const orderOnPool = (walk: PoolWalk, wanted: Wanted | null): readonly Route[] => {
+  const runs = runOnPool(walk, wantOf(walk, wanted))
+  return walk.accounts.flatMap((one) => {
+    const route = runs(one)
+    return route === null ? [] : [route]
+  })
+}
+
+const runningAt = (walk: PoolWalk, route: Route): number | null => {
+  const target = targetOf(route.model)
+  const exact = walk.models.findIndex((step) => sameTarget(step.target, target) && step.effort === route.effort)
+  if (exact >= 0) return exact
+  const near = walk.models.findIndex((step) => sameTarget(step.target, target))
+  return near >= 0 ? near : null
+}
+
+const nextAfterBlock = (walk: PoolWalk, current: Route, want: Want | null): Want | null => {
+  if (walk.models.length === 0) return null
+  const at = runningAt(walk, current)
+  if (at !== null) return at + 1 < walk.models.length ? { kind: "list", at: at + 1, locked: true } : null
+  if (want !== null && want.kind === "list") return want.at + 1 < walk.models.length ? { kind: "list", at: want.at + 1, locked: true } : null
+  return { kind: "list", at: 0, locked: true }
+}
+
+export const decideOnPool = (standing: Standing, event: RoutingEvent, walk: PoolWalk, ledger: Ledger): Decision => {
+  const current = standing.route
+  const here = accountOf(current)
+  const want = wantOf(walk, standing.wanted)
+  const freed = (route: Route): boolean => isFree(ledger, accountOf(route))
+  const isHere = (route: Route): boolean => sameAccount(accountOf(route), here)
+  const placedFor = (wanting: Want | null): readonly Placed[] => {
+    const runs = runOnPool(walk, wanting)
+    return walk.accounts.flatMap((one, at) => {
+      const route = runs(one)
+      return route === null ? [] : [{ at, route }]
+    })
+  }
+  const placed = placedFor(want)
+  const routes = placed.map((one) => one.route)
+  const mine = placed.find((one) => isHere(one.route)) ?? null
+  const others = routes.filter((route) => !isHere(route))
+  const spentEnds = [...routes, current].filter((route) => !freed(route)).map((route) => freeAt(ledger, accountOf(route))).filter((end) => end !== null)
+  const hold: Decision = { kind: "hold", until: earliest(spentEnds) }
+  const move = (to: Route, why: Why, wanting: Want | null): Decision => ({ kind: "move", to, wanted: wantedOf(walk, wanting), why })
+
+  if (event.kind === "warned") return STAY
+
+  if (event.kind === "refused") {
+    const why: Why = { kind: "left", refusal: event.refusal }
+    if (event.refusal.kind === "content-refused") {
+      const below = nextAfterBlock(walk, current, want)
+      if (below !== null) {
+        const runsBelow = runOnPool(walk, below)
+        const stays = mine !== null && freed(current) ? runsBelow(walk.accounts[mine.at]!) : null
+        if (stays !== null && !sameRoute(stays, current)) return move(stays, why, below)
+        const onward = placedFor(below).find((one) => freed(one.route) && !sameRoute(one.route, current)) ?? null
+        if (onward !== null) return move(onward.route, why, below)
+      }
+    }
+    const other = others.find(freed) ?? null
+    if (other !== null) return move(other, why, want)
+    return freed(current) ? STAY : hold
+  }
+
+  if (event.kind === "pinned") {
+    const best = routes.find(freed) ?? null
+    if (best === null) return hold
+    return sameRoute(best, current) ? STAY : move(best, { kind: "pinned" }, want)
+  }
+
+  if (event.kind === "wake" && !freed(current)) {
+    const onward = others.find(freed) ?? null
+    return onward === null ? hold : move(onward, { kind: "freed" }, want)
+  }
+
+  const best = routes.find(freed) ?? null
+  if (mine === null) return best !== null && !standing.startedHere ? move(best, { kind: "freed" }, want) : STAY
+  const back = placed.filter((one) => one.at < mine.at).map((one) => one.route).find(freed) ?? null
+  return back === null ? STAY : move(back, { kind: "freed" }, want)
+}

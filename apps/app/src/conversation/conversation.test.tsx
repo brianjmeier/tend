@@ -1082,7 +1082,7 @@ describe("the conversation region", () => {
     "tendies.picks": () => answered(PICKS),
     "tendies.pin": ({ on }) => {
       hosted.current = { ...hosted.current, pinned: on, runsOn: on.kind === "route" ? { program: on.route.program, credential: on.route.credential, model: on.route.model, modelShown: on.route.model, effort: on.route.effort } : hosted.current.runsOn }
-      return answered({ kind: "done", done: { pinned: on.kind === "ladder" ? on.ladder : on.route.program } })
+      return answered({ kind: "done", done: { pinned: on.kind === "ladder" ? on.ladder : on.kind === "model" ? on.model : on.route.program } })
     },
     "tendies.unpin": () => {
       hosted.current = { ...hosted.current, pinned: null }

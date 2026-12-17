@@ -361,65 +361,39 @@ describe("Settings › Fallbacks", () => {
   const RUNG_ONE = { program: "claude", credential: { kind: "home", name: "work" }, model: "opus-x", effort: "high" }
   const RUNG_TWO = { program: "work-pi", credential: { kind: "own" }, model: null, effort: null }
   const AGENTS = { name: "agents", rungs: [RUNG_ONE, RUNG_TWO], onWarning: "stay", returnOnReset: false, onRefusal: null, serves: ["builder"] }
-  const ONE = "Claude Code · account work"
-  const TWO = "Pi · The machine's own sign-in"
 
-  const mapRow = (kind: string, name: string): HTMLElement => document.querySelector(`[data-fallback-map="${name}"][data-kind="${kind}"]`) as HTMLElement
-  const cards = (row: HTMLElement): readonly string[] => within(row).getAllByRole("button").filter((one) => one.hasAttribute("aria-describedby")).map((one) => one.getAttribute("aria-label")!)
+  const poolRow = (name: string): HTMLElement => document.querySelector(`[data-fallback-map="${name}"][data-kind="fallbacks"]`) as HTMLElement
   const written = (shown: ReturnType<typeof daemon>): readonly Readonly<Record<string, unknown>>[] => shown.writes().at(-1)!.value as never
 
-  const fromMenu = async (view: Awaited<ReturnType<typeof opened>>, trigger: HTMLElement, item: string): Promise<void> => {
-    await act(async () => {
-      openMenu(trigger)
-      await frame()
-    })
-    await act(async () => {
-      fireEvent.click(view.getByRole("menuitem", { name: item }))
-      await frame()
-    })
-  }
-
-  test("a kept ladder draws as its Accounts map and its Models map, each card with its program's mark", async () => {
+  test("a kept ladder draws as a fallback pool with its ordered accounts and models", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
     await opened(shown.client)
-    await waitFor(() => expect([cards(mapRow("accounts", "agents")), cards(mapRow("models", "agents"))]).toEqual([[`Starts here: ${ONE}`, TWO], ["Starts here: Opus X · high", "The program's default · default effort"]]))
-    expect(markBeside(within(mapRow("accounts", "agents")).getByRole("button", { name: `Starts here: ${ONE}` }))).toBe(markOf("claude-code"))
+    await waitFor(() => expect(poolRow("agents")).not.toBeNull())
+    const row = poolRow("agents")
+    expect(within(row).getByText("Claude Code")).toBeTruthy()
+    expect(within(row).getByText("Pi")).toBeTruthy()
+    expect(within(row).getByText("Opus X · high")).toBeTruthy()
   })
 
-  test("a change is written to the setting as both maps in the new shape, and the daemon's refusal is said under the map", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, (choice) => ((choice.value as readonly { readonly start: string }[])[0]!.start === "account-2" ? "the daemon will not start there" : null))
-    const view = await opened(shown.client)
-    await waitFor(() => expect(cards(mapRow("accounts", "agents"))).toHaveLength(2))
-    await fromMenu(view, within(mapRow("accounts", "agents")).getByRole("button", { name: TWO }), "Restore here")
+  test("reordering accounts writes the pool in the new shape, and a daemon refusal is shown under the pool", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, () => "the daemon will not take that order")
+    await opened(shown.client)
+    await waitFor(() => expect(poolRow("agents")).not.toBeNull())
+    await press(within(poolRow("agents")).getByRole("button", { name: "Move Pi up" }))
     expect(written(shown).map((one) => [one["kind"], one["name"], one["applies"]])).toEqual([
-      ["accounts", "agents", { kind: "roles", roles: ["builder"] }],
-      ["models", "agents", { kind: "roles", roles: ["builder"] }],
+      ["fallbacks", "agents", { kind: "roles", roles: ["builder"] }],
     ])
-    expect((written(shown)[0]!["cards"] as readonly { readonly restore: boolean }[]).map((one) => one.restore)).toEqual([false, true])
-    await fromMenu(view, within(mapRow("accounts", "agents")).getByRole("button", { name: TWO }), "Start here")
-    await waitFor(() => expect(within(mapRow("accounts", "agents")).getByRole("alert").textContent).toBe("the daemon will not start there"))
+    await waitFor(() => expect(within(poolRow("agents")).getByRole("alert").textContent).toBe("the daemon will not take that order"))
   })
 
-  test("a map applies to the gardens Settings knows, Home first", async () => {
-    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY)
-    const view = await opened(shown.client)
-    await waitFor(() => expect(mapRow("models", "agents")).not.toBeNull())
-    await fromMenu(view, within(mapRow("models", "agents")).getByRole("button", { name: "Change agents" }), "Applies to…")
-    await press(within(mapRow("models", "agents")).getByRole("radio", { name: "Gardens" }))
-    await waitFor(() => expect(within(mapRow("models", "agents")).getByRole("button", { name: "Home" })).toBeDefined())
-    await press(within(mapRow("models", "agents")).getByRole("button", { name: "Home" }))
-    expect(written(shown)[1]!["applies"]).toEqual({ kind: "gardens", gardens: [HOME] })
-  })
-
-  test("Add an Accounts map writes one beside what is kept", async () => {
+  test("Add fallback pool writes a new pool beside what is kept", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
     const view = await opened(shown.client)
-    await press(within(document.querySelector('[data-setting="models.ladders"]') as HTMLElement).getByRole("button", { name: "Add an Accounts map" }))
-    const form = within(view.getByRole("group", { name: "New Accounts map" }))
-    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "solo" } })
-    await press(form.getByRole("button", { name: "Save" }))
+    await press(within(document.querySelector('[data-setting="models.ladders"]') as HTMLElement).getByRole("button", { name: "Add fallback pool" }))
+    fireEvent.change(view.getByRole("textbox", { name: "Pool name" }), { target: { value: "API" } })
+    await press(view.getByRole("button", { name: "Create pool" }))
     expect(shown.writes().at(-1)!.value).toEqual([
-      { kind: "accounts", name: "solo", applies: { kind: "everything" }, start: null, cards: [], lines: [] },
+      { kind: "fallbacks", name: "API", applies: { kind: "everything" }, accounts: [], models: [] },
     ])
   })
 })

@@ -139,7 +139,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
     })
   })
 
-  test("Gardens seats the fallback maps in a section of their own, ending on one add for each kind of map, said once, and no ladder or rung anywhere", async () => {
+  test("Gardens seats the fallback pools in a section of their own, ending on one add, said once, and no ladder or rung anywhere", async () => {
     const shown = daemon()
     const view = await open(shown.client)
     await waitFor(() => expect(document.querySelector('[data-setting="models.ladders"]')).not.toBeNull())
@@ -149,10 +149,10 @@ describe("every row of the inventory can be read and set on the one page", () =>
       inGardens: seat.closest('[data-settings-section="gardens"]') !== null,
       inCard: seat.querySelector("[data-settings-card] [data-setting=\"models.ladders\"]") !== null,
       headings: within(seat).getAllByRole("heading").map((one) => one.textContent),
-      adds: [within(seat).getAllByRole("button", { name: "Add an Accounts map" }).length, within(seat).getAllByRole("button", { name: "Add a Models map" }).length],
+      adds: within(seat).getAllByRole("button", { name: "Add fallback pool" }).length,
       saidOnce: words.split("Fallbacks").length - 1,
       ladder: /ladder|rung/i.test(words),
-    }).toEqual({ inGardens: true, inCard: true, headings: ["Fallbacks"], adds: [1, 1], saidOnce: 1, ladder: false })
+    }).toEqual({ inGardens: true, inCard: true, headings: ["Fallbacks"], adds: 1, saidOnce: 1, ladder: false })
   })
 
   test("a garden's settings opened show every inherited row under Home's once the rest are listed, its own programs and models among them, and write to that garden; Home's writes go to Home", async () => {

@@ -28,6 +28,7 @@ const choiceWords = (choice: RouteChoice | null, picks: Picks): string => {
   if (picks.kind === "reading") return "Reading…"
   if (choice === null) return "Choose a program"
   if (choice.kind === "picked") return pickedWords(choice.picked, picks.kind === "read" ? picks.pickable.entries : [])
+  if (choice.kind === "model") return [choice.model, choice.effort, choice.pool].filter((one) => one !== null).join(" · ")
   return choice.kind === "garden" ? "The garden's fallbacks" : choice.ladder
 }
 

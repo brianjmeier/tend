@@ -21,7 +21,7 @@ const ONE_MAP = {
   cards: [{ id: "a", route: RUNG, at: { x: 0, y: 0 } }],
   lines: [],
 }
-const NOT_A_MAP = "fallback map 3 is not an Accounts map or a Models map: write each as one"
+const NOT_A_MAP = "fallback 3 is not a fallback pool or map: write each as one"
 
 const without = (field: string): Json => Object.fromEntries(Object.entries(WHOLE).filter(([key]) => key !== field)) as Json
 
@@ -111,17 +111,16 @@ describe("the maps as Settings writes them today", () => {
   })
 })
 
-describe("a fallback map's fields", () => {
-  test("are drawable, its name typed and the rest kept as JSON for the maps' own editor, start as an Accounts map, and take every ladder and map of a kind kept", () => {
+describe("a fallback pool's fields", () => {
+  test("are drawable, its name typed and the rest kept as JSON for the pools' own editor, start as a fallback pool, and take every pool, ladder and map kept", () => {
     expect(fieldsRefusal(LADDERS_LIST)).toBeNull()
     expect(LADDERS_LIST.fields.map((field) => [field.path.join("."), field.control.kind])).toEqual([
       ["name", "text"],
       ["kind", "json"],
       ["applies", "json"],
-      ["start", "json"],
-      ["cards", "json"],
-      ["lines", "json"],
+      ["accounts", "json"],
+      ["models", "json"],
     ])
-    expect([LADDERS_LIST.starts, kindRefusal(LADDERS_LIST, [WHOLE, MAP, ...PAIR])]).toEqual([{ kind: "accounts", name: "", applies: { kind: "everything" }, start: null, cards: [], lines: [] }, null])
+    expect([LADDERS_LIST.starts, kindRefusal(LADDERS_LIST, [WHOLE, MAP, ...PAIR])]).toEqual([{ kind: "fallbacks", name: "", applies: { kind: "everything" }, accounts: [], models: [] }, null])
   })
 })

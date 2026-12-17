@@ -227,7 +227,9 @@ const lastSaid = (rows: readonly Row[]): number => rows.filter((one) => one.row.
 
 const choiceOf = (on: PinnedOn | null): RouteChoice => {
   if (on === null) return { kind: "garden" }
-  return on.kind === "ladder" ? { kind: "ladder", ladder: on.ladder } : { kind: "picked", picked: on.route }
+  if (on.kind === "ladder") return { kind: "ladder", ladder: on.ladder }
+  if (on.kind === "model") return { kind: "model", pool: on.pool, model: on.model, effort: on.effort }
+  return { kind: "picked", picked: on.route }
 }
 
 const chosenOf = (hosting: Hosting): RouteChoice | null => {
@@ -749,7 +751,12 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const choose = (choice: RouteChoice): void => {
     setPicking(null)
     if (choice.kind === "garden") return void pinned(client.call("tendies.unpin", { tendy: tendy.id }), procedureWords("tendies.unpin", tendy.name))
-    const on: PinnedOn = choice.kind === "ladder" ? { kind: "ladder", ladder: choice.ladder } : { kind: "route", route: choice.picked }
+    const on: PinnedOn =
+      choice.kind === "ladder"
+        ? { kind: "ladder", ladder: choice.ladder }
+        : choice.kind === "model"
+          ? { kind: "model", pool: choice.pool, model: choice.model, effort: choice.effort }
+          : { kind: "route", route: choice.picked }
     void pinned(client.call("tendies.pin", { tendy: tendy.id, on }), procedureWords("tendies.pin", tendy.name))
   }
 
