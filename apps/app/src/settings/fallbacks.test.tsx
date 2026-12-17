@@ -125,4 +125,45 @@ describe("FallbackMaps (ordered pool editor)", () => {
       },
     ])
   })
+
+  test("edits a pool's name and scope inline and adds an account directly", async () => {
+    const written: (readonly Json[])[] = []
+    const maps: readonly KeptMap[] = [
+      {
+        keptAbove: null,
+        value: {
+          kind: "fallbacks",
+          name: "Default",
+          applies: { kind: "everything" },
+          accounts: [{ program: "claude-code", credential: { kind: "home", name: "work" } }],
+          models: [],
+        },
+      },
+    ]
+    render(
+      <FallbackMaps
+        maps={maps}
+        was={null}
+        offers={OFFERS}
+        picker={PICKER}
+        measure={MEASURE}
+        write={async (next) => {
+          written.push(next)
+          return null
+        }}
+      />,
+    )
+
+    const card = document.querySelector('[data-fallback-map="Default"]') as HTMLElement
+    fireEvent.click(within(card).getByRole("button", { name: "Edit" }))
+    fireEvent.change(within(card).getByRole("textbox", { name: "Edit pool name" }), { target: { value: "API" } })
+    fireEvent.click(within(card).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(written.length).toBe(1))
+    expect((written[0]![0] as { name: string }).name).toBe("API")
+
+    fireEvent.click(within(card).getByRole("button", { name: "Add account" }))
+    fireEvent.click(within(card).getByRole("button", { name: /Pi · key tag api-key/i }))
+    await waitFor(() => expect(written.length).toBe(2))
+    expect((written[1]![0] as { accounts: readonly { program: string }[] }).accounts.map((a) => a.program)).toEqual(["claude-code", "pi"])
+  })
 })

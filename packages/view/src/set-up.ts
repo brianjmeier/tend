@@ -1,4 +1,4 @@
-import { DIALING_MACHINE, NEW_HOME_UNSAID, isRecord, placeWordsOf, type AwayTo, type NewHome, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts, type Unreached, roleNameOf, type TendyId } from "../../protocol/src/index"
+import { DIALING_MACHINE, NEW_HOME_UNSAID, isRecord, placeWordsOf, type AwayTo, type NewHome, LadderName, linkRuns, machineStartWords, OWN_SIGN_IN, poolOfChain, ProgramName, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts, type Unreached, roleNameOf, type TendyId } from "../../protocol/src/index"
 import { homeOf, type Data, type Tendy } from "./index"
 import { heardSince } from "./machines"
 import { ladderMaps } from "./safety-setup"
@@ -315,7 +315,7 @@ export const programOffersOf = (machines: readonly MachineChoice[], reads: Reado
   notes: machines.flatMap((machine) => unreadNote(machine, reads.get(machine.value))),
 })
 
-const hasRung = (ladder: { readonly [key: string]: Json }): boolean => listOf(ladder["rungs"]).length > 0 || listOf(ladder["cards"]).length > 0
+const hasRung = (ladder: { readonly [key: string]: Json }): boolean => listOf(ladder["rungs"]).length > 0 || listOf(ladder["cards"]).length > 0 || listOf(ladder["accounts"]).length > 0
 
 export const homeRuns = (programs: Json): boolean => listedEntries(programs).some((one) => one["on"] === true)
 
@@ -326,8 +326,8 @@ const STANDARD = LadderName.spelled("Standard")
 export const laddersFor = (ladders: Json, program: string): Json | null => {
   if (listedEntries(ladders).some(hasRung)) return null
   const others = listOf(ladders).filter((one) => !isRecord(one) || ![MAIN, STANDARD].includes((one as { readonly [key: string]: Json })["name"] as LadderName))
-  const main = pairOfChain(STANDARD, [{ program: ProgramName.spelled(program), credential: OWN_SIGN_IN, model: null, effort: null }], [REST], samePicked)
-  return [...others.flatMap(ladderMaps), ...main]
+  const main = poolOfChain(STANDARD, [{ program: ProgramName.spelled(program), credential: OWN_SIGN_IN }], [])
+  return [...others.flatMap(ladderMaps), main as unknown as Json]
 }
 
 const lineOf = (reads: SetUpReads, adapter: string, machine: string, path: string): Pick<ProgramLine, "added" | "programs" | "ladders"> => {

@@ -10,6 +10,7 @@ import { Confirm, type Confirmed } from "../kit/confirm"
 import { useScroll } from "../transcript/scroll"
 import { editOf, isHere, ownEdit, shown, shownItems, type Shown } from "./edits"
 import { FallbackMaps, type KeptMap } from "./fallbacks"
+import { BannedModelsEditor, type KeptBan } from "./banned-models"
 import { ListRows } from "./list-items"
 import type { MachinePicks } from "./machine-picks"
 import { Note } from "./note"
@@ -253,6 +254,20 @@ export function FallbackSetting({ listed, state, at, picks }: { readonly listed:
   return (
     <div data-setting={setting.id}>
       <FallbackMaps maps={maps} was={was} offers={{ picks, machines: at.facts.machines, roles: at.facts.mapRoles, gardens: at.facts.gardens }} picker={at.calls.picker} measure={useScroll()} write={(own) => state.save(setting, own)} />
+      <RowNote setting={setting} state={state} />
+    </div>
+  )
+}
+
+export function BannedModelsSetting({ listed, state, at, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: GardenRowAt; readonly picks: MachinePicks }) {
+  const { setting } = listed
+  const items: readonly KeptBan[] = shownItems(listed, state.edits.get(setting.id), at.here).map((item) => ({
+    value: item.value,
+    keptAbove: isHere(item.from, at.here) || item.from.kind === "default" ? null : (sourceOf(item.from, at) ?? NOT_HEARD),
+  }))
+  return (
+    <div data-setting={setting.id}>
+      <BannedModelsEditor items={items} pools={[]} picks={picks} readOnly={at.drawn.kind === "held"} write={(own) => state.save(setting, own)} />
       <RowNote setting={setting} state={state} />
     </div>
   )

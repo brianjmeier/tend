@@ -96,11 +96,11 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "program",
-    says: "The agent program a Tendy runs on, such as Claude Code, Pi or OpenCode, with an account, a model and an effort. The person chooses them: for each role on a garden's fallback maps, or pinned for one Tendy. No tool changes what you run on. A Tendy you start runs on what its garden chooses, unless `garden.start` names a route among the programs the person kept and turned on in that garden.",
+    says: "The agent program a Tendy runs on, such as Claude Code, Pi or OpenCode, with an account, a model and an effort. The person chooses them through the garden's fallback pools (ordered priority lists of accounts, such as Default or API), or by picking a model or route for one Tendy. No tool changes what you run on. A Tendy you start runs on what its garden chooses, unless `garden.start` names a route among the programs the person kept and turned on in that garden.",
   },
   {
     word: "fallback",
-    says: "When what you run on is spent, rate limited, overloaded, signed out or refuses, Tend moves this conversation to the next on the garden's fallback map and tells you from what, to what and why. Near a usage limit you are first asked for a hand-off: write it whole, since the agent that continues may read only that.",
+    says: "When the account you run on is spent, rate limited, overloaded, signed out or refuses, Tend moves this conversation to the next free account in its fallback pool — staying on the same model even across programs — and tells you from what, to what and why. Tend stays on an account until it is actually spent or refused, and automatically returns to higher-priority accounts once they reset.",
   },
   {
     word: "fork",

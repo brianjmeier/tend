@@ -59,7 +59,7 @@ describe("the words for a call that waits", () => {
       "tendies.answerMove": "Answer the move asked of Fern",
       "tendies.order": "Place Fern among the Tendies beside it",
       "tendies.snooze": "Snooze or wake Fern",
-      "tendies.pin": "Pin Fern to an Accounts map",
+      "tendies.pin": "Pin Fern to a fallback pool",
       "tendies.unpin": "Unpin Fern",
       "asks.answer": "An answer to Linden's ask",
       "asks.dismiss": "Clearing Linden's ask",

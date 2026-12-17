@@ -1257,7 +1257,7 @@ describe("the conversation region", () => {
   test("a pin that waits for a link informs on the strip with what waits, not as an error", async () => {
     const { notices } = talking({ ...pinning({ current: HOSTING }), "tendies.pin": () => waiting("call-7", "devbox") }, REED, fixture(), [])
     await follow(await picker(), "us-only")
-    await waitFor(() => expect(notices).toEqual([{ words: "Pin Thistle to an Accounts map waits for the link to devbox.", tone: "info" }]))
+    await waitFor(() => expect(notices).toEqual([{ words: "Pin Thistle to a fallback pool waits for the link to devbox.", tone: "info" }]))
   })
 
   test("with no program on, the picker's one press opens the settings of the garden the Tendy stands in", async () => {

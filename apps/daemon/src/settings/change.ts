@@ -12,7 +12,7 @@ import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Sett
 import type { Hosting } from "../machines/route"
 import { runChangeOf, type RoleRuns, type RunChange, type Worded } from "./roles"
 import { MODELS_BANNED_SETTING, MODELS_LADDERS, MODELS_LADDERS_SETTING, valueOf, type GardenRefusal } from "./tend"
-import { laddersIn } from "../models/ladders"
+import { laddersIn, poolsIn } from "../models/ladders"
 import type { FallbackItem } from "../models/routing"
 import type { SecretsAsking } from "../asks/index"
 import { decidedBy, type Choice, type Decided } from "../proposals/index"
@@ -310,9 +310,20 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const maps = chosen.find((one) => one.id === MODELS_LADDERS)
     const banned = options.banned(garden)
     if (maps === undefined || banned.length === 0) return null
-    const before = laddersIn(maps.was)
-    const changed = laddersIn(maps.value).filter((map) => !before.some((was) => sameJson(was, map)))
-    return changed.flatMap((map) => modelsOn(map).flatMap((model) => (banned.includes(model) ? [{ map: map.name, model }] : []))).at(0) ?? null
+    const beforeMaps = laddersIn(maps.was)
+    const changedMaps = laddersIn(maps.value).filter((map) => !beforeMaps.some((was) => sameJson(was, map)))
+    const mapHit = changedMaps.flatMap((map) => modelsOn(map).flatMap((model) => (banned.includes(model) ? [{ map: map.name, model }] : []))).at(0)
+    if (mapHit !== undefined) return mapHit
+    const beforePools = poolsIn(maps.was)
+    const changedPools = poolsIn(maps.value).filter((pool) => !beforePools.some((was) => sameJson(was as unknown as Json, pool as unknown as Json)))
+    return changedPools
+      .flatMap((pool) =>
+        pool.models.flatMap((step) => {
+          const model = step.target.kind === "model" ? step.target.model : null
+          return model !== null && banned.includes(model) ? [{ map: pool.name, model }] : []
+        }),
+      )
+      .at(0) ?? null
   }
 
   const check = async (changer: Changer, input: SettingsChange): Promise<Checked> => {

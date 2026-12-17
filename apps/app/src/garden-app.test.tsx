@@ -1538,8 +1538,7 @@ describe("the garden shell on the daemon's data", () => {
       const ON = { name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }
       const LADDER = { name: "agents", rungs: [{ program: "claude-code", credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }
       const mainOn = (program: string) => [
-        { kind: "accounts", name: "Standard", applies: { kind: "everything" }, start: "account-1", cards: [{ id: "account-1", program, credential: { kind: "own" }, serves: [{ kind: "default" }], restore: true, at: { x: 0, y: 0 } }], lines: [] },
-        { kind: "models", name: "Standard", applies: { kind: "everything" }, start: "model-1", cards: [{ id: "model-1", target: { kind: "default" }, effort: null, at: { x: 0, y: 0 } }], lines: [] },
+        { kind: "fallbacks", name: "Standard", applies: { kind: "everything" }, accounts: [{ program, credential: { kind: "own" } }], models: [] },
       ]
       const QUESTION = "Which programs should Tendies use?"
       const SAFETY_QUESTION = "Should Safety check each call?"

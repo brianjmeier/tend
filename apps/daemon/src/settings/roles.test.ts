@@ -53,4 +53,28 @@ describe("a role's set rebuilds only that role's own map", () => {
     expect(older).toEqual({ kind: "refused", why: "Builder's models cannot be set by a Tendy in Shed: its Fallbacks hold fallback map 1 in an older form, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Fallbacks: ask them to, then set it again, so nothing was changed" })
     expect(unreadable).toEqual({ kind: "refused", why: "Builder's models cannot be set by a Tendy in Shed: its Fallbacks hold fallback map 2, which does not read, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Fallbacks: ask them to, then set it again, so nothing was changed" })
   })
+
+  test("in a garden holding fallback pools, a role's model set composes a FallbackPool instead of legacy maps", async () => {
+    const pool = {
+      kind: "fallbacks",
+      name: "Default",
+      applies: { kind: "everything" },
+      accounts: [{ program: "lamp", credential: { kind: "own" } }],
+      models: [{ target: { kind: "model", model: "lamp-large" }, effort: null }],
+    }
+    const composed = await runsOver([pool]).compose(GARDEN, [SMALL_FOR_BUILDER], (label) => `${label} moved`)
+    expect(composed.kind).toBe("composed")
+    if (composed.kind === "composed") {
+      expect(composed.own).toEqual([
+        pool,
+        {
+          kind: "fallbacks",
+          name: "Builder",
+          applies: { kind: "roles", roles: ["builder"] },
+          accounts: [],
+          models: [{ target: { kind: "model", model: "lamp-small" }, effort: null }],
+        },
+      ])
+    }
+  })
 })

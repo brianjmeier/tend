@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 import type { ListedSetting, Plain } from "../../../../../../packages/protocol/src/index"
 import { CarryRows } from "../../../settings/carrying"
-import { FallbackSetting, ListRow, markOf, SecretRow, ValueRow } from "../../../settings/declared"
+import { BannedModelsSetting, FallbackSetting, ListRow, markOf, SecretRow, ValueRow } from "../../../settings/declared"
 import type { MachinePicks } from "../../../settings/machine-picks"
 import { ProgramRows } from "../../../settings/programs"
 import type { GardenRowAt, RowAt } from "../../../settings/row-at"
@@ -10,7 +10,7 @@ import { SafetyRow } from "../../../settings/safety-row"
 import { StartRows } from "../../../settings/starting"
 import type { DeclaredState } from "../../../settings/use-declared"
 
-export const routesPicks = (listed: ListedSetting): boolean => listed.setting.control.kind === "programs" || listed.setting.control.kind === "fallbacks"
+export const routesPicks = (listed: ListedSetting): boolean => listed.setting.control.kind === "programs" || listed.setting.control.kind === "fallbacks" || String(listed.setting.id) === "models.banned"
 
 export const standsApart = (listed: ListedSetting): boolean => listed.setting.control.kind === "fallbacks"
 
@@ -30,6 +30,7 @@ export function PlainRow({ listed, control, state, at }: { readonly listed: List
 }
 
 export function ByKind({ listed, state, at, picks }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly at: GardenRowAt; readonly picks: MachinePicks }): ReactNode {
+  if (String(listed.setting.id) === "models.banned") return <BannedModelsSetting listed={listed} state={state} at={at} picks={picks} />
   const control = listed.setting.control
   switch (control.kind) {
     case "programs":

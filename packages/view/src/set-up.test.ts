@@ -216,13 +216,12 @@ describe("whether Home can answer", () => {
     expect([homeRuns([ON]), homeRuns([ON, { ...ON, name: "pi", on: false }]), homeRuns([]), homeRuns([{ ...ON, on: false }]), homeRuns(null)]).toEqual([true, true, false, false, false])
   })
 
-  test("a program added where no fallback map is kept brings the Accounts map and the Models map Standard for everything: that program on the machine's own sign-in, restoring, and the model it chooses", () => {
+  test("a program added where no fallback pool is kept brings the Standard pool for everything on that program's own sign-in", () => {
     expect(laddersFor([], "pi")).toEqual([
-      { kind: "accounts", name: "Standard", applies: { kind: "everything" }, start: "account-1", cards: [{ id: "account-1", program: "pi", credential: { kind: "own" }, serves: [{ kind: "default" }], restore: true, at: { x: 0, y: 0 } }], lines: [] },
-      { kind: "models", name: "Standard", applies: { kind: "everything" }, start: "model-1", cards: [{ id: "model-1", target: { kind: "default" }, effort: null, at: { x: 0, y: 0 } }], lines: [] },
+      { kind: "fallbacks", name: "Standard", applies: { kind: "everything" }, accounts: [{ program: "pi", credential: { kind: "own" } }], models: [] },
     ])
     expect(laddersFor(null, "pi")).toEqual(laddersFor([], "pi"))
-    expect([laddersFor([LADDER], "pi"), laddersFor([MAP], "pi")]).toEqual([null, null])
+    expect([laddersFor([LADDER], "pi"), laddersFor([MAP], "pi"), laddersFor(laddersFor([], "pi"), "pi")]).toEqual([null, null, null])
   })
 
   test("where nothing kept has a card, Standard is added beside the ones kept, in place of empty ones of its name, a kept ladder written as its two maps", () => {
