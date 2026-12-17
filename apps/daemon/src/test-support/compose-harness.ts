@@ -2343,7 +2343,7 @@ export default defineToolkit({
   ended: async () => {},
 })
 `
-export const ONCE_TAKEN = "the key shelf already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine, route and reading"
+export const ONCE_TAKEN = "the key shelf already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine, route, reading and folder"
 export const SHELF_BRIEF = "\"Check the second shelf.\" Count what stands on it."
 export const NAMED = { first: "Shelf check", second: "Jam shelf", third: "Pantry door", fourth: "Spice rack" } as const
 export const oneStart = (parent: TendyId, name: string | null, once: string | null, machine: string | null): Json => ({ role: "builder", parent, name, brief: SHELF_BRIEF, machine, route: null, works: { kind: "garden" }, once })

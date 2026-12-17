@@ -90,12 +90,18 @@ describe("the repository the Spawn dialog asks for", () => {
     ])
   })
 
-  test("an address git fetches from is offered on every machine", () => {
-    const data = withRepositories(kept(EMBER, "git@github.com:you/shelf.git", at(EMBER), NONE))
-    expect([spawnRepositoryOf(data, EMBER, { machine: "local", role: BUILDER }), spawnRepositoryOf(data, EMBER, { machine: "devbox", role: BUILDER })]).toEqual([
-      { kind: "worktree", words: "Works in a worktree of git@github.com:you/shelf.git" },
-      { kind: "worktree", words: "Works in a worktree of git@github.com:you/shelf.git" },
+  test("a file address or a path not from the root is a folder of the machine it was chosen on, so it is not offered on another", () => {
+    const words = (repository: string) => spawnRepositoryOf(withRepositories(kept(EMBER, repository, at(EMBER), NONE)), EMBER, { machine: "local", role: BUILDER })
+    expect(["file:///home/you/monorepo", "~/monorepo"].map(words)).toEqual([
+      { kind: "asks", words: "Poppy's repository file:///home/you/monorepo is on devbox: choose a folder on this machine." },
+      { kind: "asks", words: "Poppy's repository ~/monorepo is on devbox: choose a folder on this machine." },
     ])
+  })
+
+  test("an address git fetches from is offered on every machine", () => {
+    const offered = (repository: string) => spawnRepositoryOf(withRepositories(kept(EMBER, repository, at(EMBER), NONE)), EMBER, { machine: "local", role: BUILDER })
+    const addresses = ["git@github.com:you/shelf.git", "https://github.com/you/shelf.git", "ssh://git.example/shelf.git"]
+    expect(addresses.map(offered)).toEqual(addresses.map((one) => ({ kind: "worktree", words: `Works in a worktree of ${one}` })))
   })
 })
 

@@ -159,7 +159,7 @@ export type TendiesOptions = {
   readonly unanswered: () => readonly string[]
   readonly homeGoes: (tendy: TendyId, machine: MachineId) => Promise<void>
   readonly setAside: (tendy: TendyId, by: Stamp) => Promise<void>
-  readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp" | "read" | "unread" | "standing">
+  readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp" | "read" | "unread" | "standing" | "holds">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly repositoriesHeld: () => Promise<HeldRepositories>
   readonly starts: (tendy: TendyId) => readonly KeptStart[]
@@ -1036,7 +1036,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const placeGiven = async (role: Role, works: Exclude<StartWorks, { readonly kind: "garden" }>): Promise<Placing> =>
-    works.kind === "folder" ? folderPlace(works.at, worktrees.standing) : givenPlace(role, works.repository, await options.repositoriesHeld())
+    works.kind === "folder" ? folderPlace(works.at, worktrees, "The new Tendy was not started") : givenPlace(role, works.repository, await options.repositoriesHeld())
 
   const started = async (start: TendyStart, by: Hand, asked: Asked): Promise<Answer> => {
     const fence = fenced()
@@ -1091,7 +1091,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const held = startingHeld(placed)
     const launched = asked.fork === null ? await runs.launch({ tendy: entry.id, tools: callsOf(held), worktree: placed.worktree, skills: held.skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new" }) : null
     if (launched !== null && launched.kind === "refused") {
-      await releasing(placed)
+      if (place.kind !== "given") await releasing(placed)
       launching.delete(entry.id)
       return { kind: "refused", refusal: refusal("unreachable", `${entry.name} was not started in the role ${role.id}: ${launched.why}`) }
     }
@@ -1106,7 +1106,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }).catch((error: unknown) => thrownWords(error))
     if (typeof listed === "string") {
       await runs.end(entry.id, { kind: "tend" })
-      await releasing(placed)
+      if (place.kind !== "given") await releasing(placed)
       launching.delete(entry.id)
       uncall(asked.fork === null ? null : asked.fork.starter, entry.id)
       return refused("unreachable", `${entry.name} was not started: its record could not be kept, so its run was stopped (${listed})`)
@@ -1949,7 +1949,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (placed.kind === "refused") return placed
     const role = registry().role(record.role)!
     const folder = givenFolderIn(writer.doc(), record.id)
-    const place = folder === null ? placeIn(role, placed.parent, readerOf(by, placed.parent)) : await folderPlace(folder, worktrees.standing)
+    const place = folder === null ? placeIn(role, placed.parent, readerOf(by, placed.parent)) : await folderPlace(folder, worktrees, `${record.name} was not restored`)
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(placed.parent, record.role, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }

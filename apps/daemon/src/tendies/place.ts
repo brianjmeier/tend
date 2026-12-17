@@ -60,8 +60,11 @@ export const givenPlace = (role: Pick<Role, "worksIn">, repository: string, held
   return placed(role, parsed)
 }
 
-export const folderPlace = async (at: string, standing: (at: string) => Promise<boolean>): Promise<Placing> => {
+export type FolderCheck = { readonly standing: (at: string) => Promise<boolean>; readonly holds: (at: string) => boolean }
+
+export const folderPlace = async (at: string, check: FolderCheck, lead: string): Promise<Placing> => {
   const path = folderPathOf(at)
-  if (path !== null && (await standing(path))) return { kind: "given", at: path }
-  return { kind: "refused", refusal: refusal("invalid", `The new Tendy was not started, as ${at} is not a folder on ${HERE}: choose a folder ${HERE} has`) }
+  if (path !== null && check.holds(path)) return { kind: "refused", refusal: refusal("invalid", `${lead}, as ${path} is a folder Tend keeps for its Tendies' own checkouts: choose a folder of your own`) }
+  if (path !== null && (await check.standing(path))) return { kind: "given", at: path }
+  return { kind: "refused", refusal: refusal("invalid", `${lead}, as ${at} is not a folder on ${HERE}: choose a folder ${HERE} has`) }
 }
