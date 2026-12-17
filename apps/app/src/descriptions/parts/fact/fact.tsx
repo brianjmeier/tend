@@ -3,7 +3,7 @@ import { createContext, useContext } from "react"
 import { Fact } from "../../../../../../packages/kit/src/parts/fact/fact"
 import { Cited } from "../../../../../../packages/kit/src/parts/cited/cited"
 import { askOfFact } from "../../../../../../packages/kit/src/facts"
-import { changedWords, failingWords, NO_NOTE_FACTS, type NoteFacts, type Observed } from "../../../../../../packages/protocol/src/index"
+import { changedWords, failingWords, NO_NOTE_FACTS, type NoteFacts, type NoteObserved } from "../../../../../../packages/protocol/src/index"
 import { Markdown as Shown } from "../../../transcript/markdown"
 import { askStandingIn } from "../../asked-about"
 import { tendyIn, useLive, type Live } from "../../live"
@@ -17,9 +17,9 @@ const useNotes = (): NoteFacts => {
   return tendyIn(live.data, live.here)?.notes ?? NO_NOTE_FACTS
 }
 
-const valueOf = (observed: Observed | null): string | null => (observed !== null && (observed.kind === "now" || observed.kind === "kept") ? observed.value : null)
+const valueOf = (observed: NoteObserved | null): string | null => (observed !== null && (observed.kind === "now" || observed.kind === "kept") ? observed.value : null)
 
-const ageOf = (observed: Observed | null): string | null => {
+const ageOf = (observed: NoteObserved | null): string | null => {
   if (observed === null || observed.kind === "pending") return "Not read yet"
   if (observed.kind === "unavailable") return `Unavailable: ${observed.why}`
   if (observed.kind === "failed") return `No value: ${failingWords(observed.since, observed.why)}`
@@ -27,7 +27,7 @@ const ageOf = (observed: Observed | null): string | null => {
   return `${observed.at === null ? "Last value kept" : `Last read ${observed.at}`}; ${failingWords(observed.since, observed.why)}`
 }
 
-const askObservedIn = (live: Live, ask: string | null, observed: Observed | null): Observed | null =>
+const askObservedIn = (live: Live, ask: string | null, observed: NoteObserved | null): NoteObserved | null =>
   ask === null || observed?.kind === "unavailable" ? observed : { kind: "now", value: askStandingIn(live, ask).words, at: null }
 
 function FactShown({ id, label, ask }: { readonly id: string; readonly label: string; readonly ask: string | null }) {

@@ -117,7 +117,7 @@ import {
   resolvedNoteFacts,
   type NoteFact,
   type NoteFacts,
-  type Observed,
+  type NoteObserved,
   type AskStanding,
   type AuthoredWords,
   writtenAgainst,
@@ -1625,7 +1625,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const noteObserver =
     (tendy: TendyId) =>
-    (fact: NoteFact): Observed => {
+    (fact: NoteFact): NoteObserved => {
       const source = fact.source
       if (source.kind === "source") return { kind: "unavailable", why: "the test garden reads no sources for notes" }
       const asked = kept.asks.find((one) => one.id === source.ask)

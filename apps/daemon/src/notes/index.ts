@@ -1,4 +1,4 @@
-import { askObserved, authoredWords, NO_NOTE_FACTS, noteFactsOf, takenBinding, type SourceTakes, decodeWith, eachSourceOnce, observedOf, readingOf, resolvedNoteFacts, writtenAgainst, type AskHeld, type AuthoredWords, type Described, type Json, type NoteFact, type NoteFacts, type Observed, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
+import { askObserved, authoredWords, NO_NOTE_FACTS, noteFactsOf, takenBinding, type SourceTakes, decodeWith, eachSourceOnce, observedOf, readingOf, resolvedNoteFacts, writtenAgainst, type AskHeld, type AuthoredWords, type Described, type Json, type NoteFact, type NoteFacts, type NoteObserved, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
 import { keptText, type Describer, type Describing } from "../../../../packages/tend/src/describe"
 import type { Shown } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -38,7 +38,7 @@ export const notes = ({ describer, writer, described, readings, ask, takes }: No
 
   const sourcesIn = (facts: readonly NoteFact[]): readonly SourceBinding[] => eachSourceOnce(facts.flatMap((fact) => bindingOf(fact) ?? []))
 
-  const observer = (tendy: TendyId, facts: readonly NoteFact[]): ((fact: NoteFact) => Observed) => {
+  const observer = (tendy: TendyId, facts: readonly NoteFact[]): ((fact: NoteFact) => NoteObserved) => {
     const read = readings(tendy, sourcesIn(facts))
     return (fact) => {
       if (fact.source.kind === "ask") return askObserved(ask(fact.source.ask), fact.source.ask, tendy)
