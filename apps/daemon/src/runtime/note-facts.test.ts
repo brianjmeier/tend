@@ -3,9 +3,10 @@ import { describe, expect, test } from "bun:test"
 import type { AskId, Json, Tend, TendyId } from "../../../../packages/tend/src/index"
 import { factWords, type NoteFacts } from "../../../../packages/protocol/src/index"
 import { LIVE_FACTS } from "../../../../packages/tend/src/tend"
-import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
+import { defineRole, defineToolkit, ToolkitId } from "../../../../packages/tend/src/index"
 import board from "../../../../toolkits/board/index"
 import messages from "../../../../toolkits/messages/index"
+import gardener from "../../../../roles/gardener/index"
 import { readingDaemon } from "./test-support/bench"
 
 const MINUTE = 60_000
@@ -80,10 +81,10 @@ const valueOf = (notes: NoteFacts, id: string): string => {
   return observed === undefined ? "missing" : observed.kind === "now" || observed.kind === "kept" ? observed.value : observed.kind
 }
 
-const planted = async () => {
+const planted = async (role: string = "noter") => {
   const shop: Shop = { states: new Map([["41", "open"], ["42", "open"]]), reads: [], started: 0, jobsRead: 0, held: null }
-  const b = await readingDaemon([board, messages, shopOf(shop)], [noter])
-  const tend = await b.wear("noter")
+  const b = await readingDaemon([board, messages, shopOf(shop)], [noter, { ...gardener, carries: [...gardener.carries, ToolkitId.spelled("shop")] }])
+  const tend = await b.wear(role)
   if (tend.caller.who.kind !== "tendy") throw new Error("the bench wore no Tendy")
   const me: TendyId = tend.caller.who.tendy
   const turns = async (): Promise<number> => (await b.tendOf(b.home)).roster().entries.find((one) => one.id === me)?.turns ?? 0
@@ -507,9 +508,9 @@ describe("B8 on the daemon, a display and a work dependency on one Ask", () => {
   })
 })
 
-describe("B9 on the daemon, what the Tendy reads and what the board shows", () => {
-  test("the Tendy's read of its notes is the board's resolved facts line for line after a quiet update, a failed read and its recovery, and a change mid-turn is read with no read of the Tendy's own", async () => {
-    const { shop, b, tend, me } = await planted()
+describe("B9 on the daemon, what a shipped role reads and what the board shows", () => {
+  test("a Gardener's read of its notes is the board's resolved facts line for line after a quiet update, a failed read and its recovery, and a change mid-turn is read with no read of its own", async () => {
+    const { shop, b, tend, me } = await planted("gardener")
     const ask = await askOf(tend)
     await tend.call("board.note", { name: "plan", title: "Plan", statements: planOf(ask) })
     await b.advance(MINUTE)

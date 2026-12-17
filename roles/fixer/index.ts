@@ -322,6 +322,7 @@ export default defineRole({
     "messages.unfyi",
     "files.give",
     "board.note",
+    "board.description",
     "board.erase",
     "board.kit",
     "board.export",

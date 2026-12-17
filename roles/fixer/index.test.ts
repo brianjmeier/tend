@@ -84,6 +84,7 @@ const PICKS = [
   "pr.close",
   "pr.requestReview",
   "board.note",
+  "board.description",
   "board.erase",
   "board.kit",
   "board.export",

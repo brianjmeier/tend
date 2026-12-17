@@ -96,7 +96,7 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
   })
 
   test("it picks pr.unread and pr.judge, and board.note, board.erase and board.kit to show on its board, has its one skill, and carries nothing, listens to nothing, has no setting, secret or helper", () => {
-    expect([reader.tools, reader.carries, reader.listens, reader.skills.map((one) => one.name), reader.settings, reader.secrets, reader.helpers, reader.board, reader.worksIn]).toEqual([["pr.unread", "pr.judge", "board.note", "board.erase", "board.kit", "board.export"], [], [], ["role"], [], [], [], "board.garden", { kind: "folder" }] as never)
+    expect([reader.tools, reader.carries, reader.listens, reader.skills.map((one) => one.name), reader.settings, reader.secrets, reader.helpers, reader.board, reader.worksIn]).toEqual([["pr.unread", "pr.judge", "board.note", "board.description", "board.erase", "board.kit", "board.export"], [], [], ["role"], [], [], [], "board.garden", { kind: "folder" }] as never)
   })
 
   test("pr.unread only reads and pr.judge writes: both are the pr toolkit's own tools, and the Reviewer's role picks neither", () => {
@@ -141,7 +141,7 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     const { g, fixing, handed, started, read } = await readerGarden(INJECTED)
     const entry = g.roster.roster().entries.find((one) => one.id === read) ?? null
     const calls = entry === null ? [] : g.holds(entry).tools.map((one) => String(one.call)).sort()
-    expect([doneOf(handed), started.map((one) => [one.brief, one.place]), entry?.parent, entry?.role, calls]).toEqual([{ waiting: 3 }, [[READER_BRIEF, "inside"]], fixing, "reader", ["board.erase", "board.export", "board.kit", "board.note", "pr.judge", "pr.unread"]] as never)
+    expect([doneOf(handed), started.map((one) => [one.brief, one.place]), entry?.parent, entry?.role, calls]).toEqual([{ waiting: 3 }, [[READER_BRIEF, "inside"]], fixing, "reader", ["board.description", "board.erase", "board.export", "board.kit", "board.note", "pr.judge", "pr.unread"]] as never)
   })
 
   test("pr.unread shows each kind in turn, a review's comments, a comment in the conversation and a thread on a line: who wrote it, where, their words, and how many wait; nothing it shows names a Tendy", async () => {
