@@ -1,9 +1,9 @@
 import type { ReactNode } from "react"
 
-import { Explain, explainedOf, type Answered, type Change, type Choice, type Claim, type Mark, type Risk, type Seen } from "../../../../../../packages/kit/src/parts/explain/explain"
+import { Explain, explainedOf, type Answered, type Change, type Claim, type Mark, type Risk, type Seen } from "../../../../../../packages/kit/src/parts/explain/explain"
 import { cx } from "../../../kit/icons"
 import { Trouble } from "../../could-not-draw"
-import { chipLook, TONE_LOOK } from "../badge/badge"
+import { chipLook, TONE_LOOK } from "../badge/chip"
 import { drawn } from "../drawing"
 
 const WRAPS = "[overflow-wrap:anywhere]"
@@ -104,16 +104,6 @@ function RiskRow({ risk, at }: { readonly risk: Risk; readonly at: number }) {
   )
 }
 
-function DecisionRow({ choice, at }: { readonly choice: Choice; readonly at: number }) {
-  return (
-    <li data-decision={at} className={cx("flex min-w-0 flex-col gap-0.5 rounded-card border border-line px-3 py-2", WRAPS)}>
-      <p className={STRONG}>{choice.decision}</p>
-      <p className={LINE}>Recommended: {choice.recommend}</p>
-      <p className={cx(LINE, "text-muted")}>Why: {choice.why}</p>
-    </li>
-  )
-}
-
 function PlainRow({ line }: { readonly line: string }) {
   return <li className={LINE}>{line}</li>
 }
@@ -123,7 +113,7 @@ const shownWhen = (count: number, field: ReactNode): ReactNode => (count === 0 ?
 export const DrawnExplain = drawn(Explain, ({ props }) => {
   const read = explainedOf(props)
   if (read.kind === "wrong") return <Trouble words={`The explanation could not draw: ${read.reasons.join("; ")}`} />
-  const { finding, questions, context, uses, change, open, risks, untested, decisions } = read.value
+  const { finding, questions, context, uses, change, open, risks, untested } = read.value
   return (
     <section data-explain="" className="@container/explain flex w-full min-w-0 flex-col gap-4">
       <div data-claim="finding" className={ROW}>
@@ -137,7 +127,6 @@ export const DrawnExplain = drawn(Explain, ({ props }) => {
       {shownWhen(open.length, <Field heading="Still open">{open.map((line, at) => <PlainRow key={at} line={line} />)}</Field>)}
       {shownWhen(risks.length, <Field heading="Risks">{risks.map((risk, at) => <RiskRow key={at} risk={risk} at={at + 1} />)}</Field>)}
       {shownWhen(untested.length, <Field heading="Not tested">{untested.map((line, at) => <PlainRow key={at} line={line} />)}</Field>)}
-      {shownWhen(decisions.length, <Field heading="Yours to decide">{decisions.map((choice, at) => <DecisionRow key={at} choice={choice} at={at + 1} />)}</Field>)}
     </section>
   )
 })

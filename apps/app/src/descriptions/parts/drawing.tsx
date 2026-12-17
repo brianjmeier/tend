@@ -9,6 +9,7 @@ import { usePresses } from "../presses"
 import { useCanvasSeat } from "../selection"
 import { usePhoneApp } from "../../kit/offered"
 import { onPhone } from "./tendy/sizes"
+import { MarkedIfAsked } from "../asked-about"
 
 const NOTHING_HERE = "Nothing here."
 
@@ -126,7 +127,9 @@ const drawnWith = <S extends z.ZodObject, const N extends string>(part: Part<S, 
       props: part.props,
       component: ({ props, renderNode, statementId }) => (
         <Guarding name={part.name} given={[props]}>
-          <Drawn props={props} renderNode={renderNode} statement={statementId ?? null} />
+          <MarkedIfAsked statement={statementId ?? null}>
+            <Drawn props={props} renderNode={renderNode} statement={statementId ?? null} />
+          </MarkedIfAsked>
         </Guarding>
       ),
     }),

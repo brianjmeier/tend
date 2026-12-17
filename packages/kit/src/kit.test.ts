@@ -6,7 +6,7 @@ import { Do } from "./language"
 import { actionsOf, part, shown, words, type Control } from "./part"
 import { pressesIn } from "./presses"
 import { said, saidShipped } from "./said"
-import { KIT_NUMBERED, signatureProblems } from "./signature"
+import { goneIn, KIT_NUMBERED, signatureProblems } from "./signature"
 import { KIT_VERSION } from "./version"
 
 describe("the part list", () => {
@@ -36,7 +36,7 @@ describe("the part list", () => {
 
 describe("the kit's signatures", () => {
   test("every part's props match its signature record, and KIT_VERSION is the latest version recorded", () => {
-    expect(signatureProblems(KIT.map((part) => ({ name: part.name, folder: part.name.toLowerCase(), signed: part.signed, gone: [], now: Object.keys(part.props.shape), shapes: [], shapesNow: [] })), KIT_VERSION, KIT_NUMBERED)).toEqual([])
+    expect(signatureProblems(KIT.map((part) => ({ name: part.name, folder: part.name.toLowerCase(), signed: part.signed, gone: goneIn(part.signed), now: Object.keys(part.props.shape), shapes: [], shapesNow: [] })), KIT_VERSION, KIT_NUMBERED)).toEqual([])
   })
 })
 

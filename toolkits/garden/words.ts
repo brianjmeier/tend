@@ -56,7 +56,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "ask",
-    says: "A question only the person can answer. With `messages.ask`, choose `blocks` when the work needs their answer. If you go ahead, choose `assumption` and say what you are doing meanwhile. The person sees it on the board. A `lean` marks your recommendation. Their answer comes back as a message. Check what it changes in work you already did.",
+    says: "A question only the person can answer. With `messages.ask`, choose `blocks` when the work needs their answer. If you go ahead, choose `assumption` and say what you are doing meanwhile. When it belongs beside parts of your board, draw it there as an `Ask` in `board.note` instead: it is the same ask. The person sees it at the top of the board and answers it there or where it is drawn. A `lean` marks your recommendation. Their answer comes back as a message. Check what it changes in work you already did.",
   },
   {
     word: "mail",

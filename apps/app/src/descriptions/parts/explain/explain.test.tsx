@@ -9,7 +9,7 @@ afterEach(cleanup)
 
 const FULL = [
   'root = Stack("stack", [orchard])',
-  "orchard = Explain(finding, questions, context, uses, change, open, risks, untested, decisions)",
+  "orchard = Explain(finding, questions, context, uses, change, open, risks, untested)",
   'finding = ["Nets in Orchard are now ordered before they are hung.", "tested"]',
   'questions = [["Does Fern see the change?", "Only in the order of her rows.", "read in code"]]',
   'context = [["Orchard hung nets in the order they arrived.", "read in code"], ["Two crews saw rows out of turn.", "assumed"]]',
@@ -18,10 +18,9 @@ const FULL = [
   'open = ["Whether the phone list follows the same order."]',
   'risks = [["A crew on an old app", "Rows show in the old order until it updates.", "unseen", "assumed"], ["Fern", "A row with no number hangs last.", "seen", "read in code"]]',
   'untested = ["A garden of more than forty rows."]',
-  'decisions = [["Ship it now or wait for the phone list?", "Ship it now.", "The phone list reads the same order."]]',
 ].join("\n")
 
-const THREE = ['root = Stack("stack", [orchard])', 'orchard = Explain(["Nets in Orchard are now ordered before they are hung.", "tested"], [], [], [], [], ["Whether the phone list follows the same order."], [], [], [["Ship it now?", "Ship it now.", "The phone list reads the same order."]])'].join("\n")
+const TWO = ['root = Stack("stack", [orchard])', 'orchard = Explain(["Nets in Orchard are now ordered before they are hung.", "tested"], [], [], [], [], ["Whether the phone list follows the same order."], [], [])'].join("\n")
 
 const headingsOf = (view: ReturnType<typeof drawnFrom>) => [...view.container.querySelectorAll("[data-explain] h3, [data-explain] h4")].map((heading) => heading.textContent)
 
@@ -30,7 +29,7 @@ const marksOf = (view: ReturnType<typeof drawnFrom>) => [...view.container.query
 test("an Explain draws the finding first and each field under a heading that says what it holds, in the order written, with no problems", () => {
   const view = drawnFrom(FULL)
   expect(problemsOf(view)).toEqual([])
-  expect(headingsOf(view)).toEqual(["Nets in Orchard are now ordered before they are hung.", "Your questions", "Context", "What it does for a user", "Before and after", "Still open", "Risks", "Not tested", "Yours to decide"])
+  expect(headingsOf(view)).toEqual(["Nets in Orchard are now ordered before they are hung.", "Your questions", "Context", "What it does for a user", "Before and after", "Still open", "Risks", "Not tested"])
 })
 
 test("every claim says in words how it is known, on the claim itself, and nothing on the card explains the marks", () => {
@@ -49,20 +48,19 @@ test("every claim says in words how it is known, on the claim itself, and nothin
   expect([...view.container.querySelectorAll("[data-mark]")].every((mark) => mark.getAttribute("data-tone") !== null)).toBe(true)
 })
 
-test("a question stands beside its answer, a change shows before and after, a risk says who meets it, what happens and whether it would be seen, a decision its recommendation and why", () => {
+test("a question stands beside its answer, a change shows before and after, a risk says who meets it, what happens and whether it would be seen", () => {
   const view = drawnFrom(FULL)
   const text = (selector: string) => view.container.querySelector(selector)?.textContent
   expect(text('[data-claim="question 1"]')).toBe("Does Fern see the change?Only in the order of her rows.read in code")
   expect(text('[data-claim="change 1"]')).toBe("BeforeRows hung as they arrived.AftertestedRows hung by their number.")
   expect(text('[data-claim="risk 1"]')).toBe("A crew on an old appRows show in the old order until it updates.would go unseenassumed")
   expect(text('[data-claim="risk 2"]')).toBe("FernA row with no number hangs last.would be seenread in code")
-  expect(text('[data-decision="1"]')).toBe("Ship it now or wait for the phone list?Recommended: Ship it now.Why: The phone list reads the same order.")
 })
 
 test("a field written [] is left out of the drawing, heading and all", () => {
-  const view = drawnFrom(THREE)
+  const view = drawnFrom(TWO)
   expect(problemsOf(view)).toEqual([])
-  expect(headingsOf(view)).toEqual(["Nets in Orchard are now ordered before they are hung.", "Still open", "Yours to decide"])
+  expect(headingsOf(view)).toEqual(["Nets in Orchard are now ordered before they are hung.", "Still open"])
 })
 
 test("every line wraps anywhere, so a phone never scrolls sideways and no word is cut, and the Explain has no press of its own", () => {

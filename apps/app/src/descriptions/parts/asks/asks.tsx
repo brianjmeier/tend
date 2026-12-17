@@ -15,6 +15,7 @@ import { AlertMark, NeedLine } from "../need/need"
 import { PressButton } from "../press/press"
 import { Card, useCard } from "../../card"
 import { DrawingCard } from "../../region-kinds/regions"
+import { showAsk, useDrawnHere } from "../../asked-about"
 
 type Reach = "own" | "inside"
 
@@ -58,6 +59,11 @@ function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly o
   )
 }
 
+function ShowWhereAsked({ ask }: { readonly ask: string }) {
+  if (!useDrawnHere(ask)) return null
+  return <PressButton look="plain" glyph="file" tells={{ word: "Show where it is asked", sentence: "Bring the question into view where it is drawn on the board, beside what it is about", act: () => showAsk(ask) }} />
+}
+
 function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Live }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const { shows } = useWindowPorts()
@@ -76,6 +82,7 @@ function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Li
       {waiting.own.map((ask, at) => (
         <Card key={ask.key} tendy={TendyId.spelled(ask.who.id)} about={{ kind: "ask", ask: ask.ask }} name={ask.title} proposals={[]} erases={null} as="div" look="flex min-w-0 flex-col rounded-card" marks={{}}>
           {isOpen(ask, at) ? <Decided ask={ask.ask} /> : <Closed ask={ask} own={ask.who.id === live.here} onOpen={() => setOpened(new Set([...opened, ask.key]))} onAct={live.act} />}
+          <ShowWhereAsked ask={ask.ask} />
         </Card>
       ))}
       {waiting.inside.length === 0 ? null : (

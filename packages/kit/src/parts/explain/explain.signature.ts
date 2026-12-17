@@ -9,5 +9,5 @@ export const SIGNED: Signed = [
   ["open", 4],
   ["risks", 4],
   ["untested", 4],
-  ["decisions", 4],
+  ["decisions", 4, 8],
 ]

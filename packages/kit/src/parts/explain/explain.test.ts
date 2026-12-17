@@ -7,9 +7,9 @@ import { CONTEXT_SENTENCES, CONTEXT_WORDS, EXPLAIN_ROWS, EXPLAIN_WORDS, FINDING_
 
 const words = (count: number): string => Array.from({ length: count }, (_, at) => `w${at}`).join(" ")
 
-type Fields = { readonly finding: string; readonly questions: string; readonly context: string; readonly uses: string; readonly change: string; readonly open: string; readonly risks: string; readonly untested: string; readonly decisions: string }
+type Fields = { readonly finding: string; readonly questions: string; readonly context: string; readonly uses: string; readonly change: string; readonly open: string; readonly risks: string; readonly untested: string }
 
-const NONE: Fields = { finding: '["Rows in Moss hang by their number.", "tested"]', questions: "[]", context: "[]", uses: "[]", change: "[]", open: "[]", risks: "[]", untested: "[]", decisions: "[]" }
+const NONE: Fields = { finding: '["Rows in Moss hang by their number.", "tested"]', questions: "[]", context: "[]", uses: "[]", change: "[]", open: "[]", risks: "[]", untested: "[]" }
 
 const FULL: Fields = {
   finding: '["Nets in Orchard are now ordered before they are hung, so a row never hangs out of turn.", "tested"]',
@@ -20,10 +20,9 @@ const FULL: Fields = {
   open: '["Whether the phone list follows the same order."]',
   risks: '[["A crew on an old app", "Rows show in the old order until it updates.", "unseen", "assumed"]]',
   untested: '["A garden of more than forty rows."]',
-  decisions: '[["Ship it now or wait for the phone list?", "Ship it now.", "The phone list reads the same order already."]]',
 }
 
-const explain = (fields: Fields): string => inStack(`Explain(${[fields.finding, fields.questions, fields.context, fields.uses, fields.change, fields.open, fields.risks, fields.untested, fields.decisions].join(", ")})`)
+const explain = (fields: Fields): string => inStack(`Explain(${[fields.finding, fields.questions, fields.context, fields.uses, fields.change, fields.open, fields.risks, fields.untested].join(", ")})`)
 
 const marked = (said: string): string => JSON.stringify([said, "tested"])
 
@@ -33,7 +32,7 @@ describe("an Explain", () => {
   })
 
   test("takes only some fields, the rest written []", () => {
-    expect(said(explain({ ...NONE, finding: FULL.finding, open: FULL.open, decisions: FULL.decisions }))).toEqual([])
+    expect(said(explain({ ...NONE, finding: FULL.finding, open: FULL.open }))).toEqual([])
   })
 
   test("takes a finding alone, and refuses an Explain with no finding, since the finding is always given", () => {
@@ -86,7 +85,7 @@ describe("an Explain", () => {
 
   test(`refuses a word past ${WORD_CHARS} characters, since a phone cannot break it`, () => {
     const long = "w".repeat(WORD_CHARS + 1)
-    expect(said(explain({ ...NONE, decisions: JSON.stringify([["Ship it?", `Ship ${long} now.`, "It is ready."]]) }))).toEqual([`In root, Explain "decisions": a word is at most ${WORD_CHARS} characters, and the recommendation of decision 1 has one of ${WORD_CHARS + 1}: say it in shorter words`])
+    expect(said(explain({ ...NONE, uses: JSON.stringify([[`Ship ${long} now.`, "tested"]]) }))).toEqual([`In root, Explain "uses": a word is at most ${WORD_CHARS} characters, and row 1 of uses has one of ${WORD_CHARS + 1}: say it in shorter words`])
   })
 
   test("names every fault at once, field by field, so one try mends them all", () => {
@@ -96,13 +95,13 @@ describe("an Explain", () => {
           ...FULL,
           finding: marked("Nets are ordered. Rows hang in turn."),
           context: JSON.stringify([["One.", "tested"], ["Two.", "tested"], ["Three.", "tested"], ["Four.", "tested"]]),
-          decisions: '[["Ship it?", "Ship it.", "It is ready. The list reads it."]]',
+          uses: '[["It is ready. The list reads it.", "tested"]]',
         }),
       ),
     ).toEqual([
       'In root, Explain "finding": the finding is one sentence, and "Nets are ordered. Rows hang in turn." holds 2: say the rest in context or in the rows',
       `In root, Explain "context": context is at most ${CONTEXT_SENTENCES} sentences, and this one holds 4: keep the ${CONTEXT_SENTENCES} the person needs`,
-      'In root, Explain "decisions": why for decision 1 is one sentence, and "It is ready. The list reads it." holds 2: a row is a line, never a paragraph',
+      'In root, Explain "uses": row 1 of uses is one sentence, and "It is ready. The list reads it." holds 2: a row is a line, never a paragraph',
     ])
   })
 

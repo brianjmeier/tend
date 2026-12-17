@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { KIT_DESCRIBER, refusedIn } from "../../../../packages/kit/src/index"
-import { done, doneAll } from "../../../../packages/tend/src/answers"
+import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { eraser } from "../../../../packages/tend/src/erase"
 import { TendyId, type Answer } from "../../../../packages/protocol/src/index"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
@@ -43,6 +43,8 @@ const opened = async (): Promise<{ readonly describing: Descriptions; readonly w
       return done("told", tendy)
     },
     template: () => FIVE_FIELDS,
+    asks: { known: () => null, openKeyed: () => null, raise: async () => refused("invalid", "no asks are drawn in the unread descriptions test") },
+    now: () => FAKE_START,
     kept: () => [],
   })
   return { describing, writer: answer.writer, told }

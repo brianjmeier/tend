@@ -9,7 +9,7 @@ import { useWords } from "../../../transcript/markdown"
 import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
 import { useLive } from "../../live"
-import { TONE_LOOK } from "../badge/badge"
+import { TONE_LOOK } from "../badge/chip"
 import { drawn } from "../drawing"
 
 type DiffMark = "plain" | "added" | "removed" | "changed"

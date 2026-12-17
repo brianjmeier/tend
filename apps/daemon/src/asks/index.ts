@@ -70,6 +70,7 @@ import {
   ToolkitId,
 } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
+import type { KnownAsk } from "../../../../packages/tend/src/drawn-asks"
 import type { OfferedCall } from "../../../../packages/tend/src/offer"
 import { ASK_RAISED_BY_ITS_TENDY, ASK_REVISED_BY_ITS_TENDY } from "../../../../packages/tend/src/tend"
 import { ANSWER_UNDER_WAY, callsOfOptions, raisingOf, type CodeRaising, type Trouble } from "../../../../packages/tend/src/trouble"
@@ -168,6 +169,8 @@ export type Asks = {
   raiseSecrets(tendy: TendyId, asking: SecretsAsking): Promise<Answer>
   stateAs(tendy: TendyId, key: string, raised: Stated | null, by: RaisedAs, identical: "keep" | "replace"): Promise<void>
   revise(by: Hand, revision: Revision): Promise<Answer>
+  known(tendy: TendyId, ask: AskId): KnownAsk | null
+  openKeyed(tendy: TendyId, key: string): KnownAsk | null
   answer(answering: Answering): Promise<AnswerRead>
   undo(ask: AskId): Promise<Refusal>
   dismiss(ask: AskId): Promise<Answer>
@@ -804,6 +807,18 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       return queued(waitsForOwn(by.tendy, "the changed question", safeChoiceOf(revision.wait), "the person to answer the changed question"), { kind: "asks", asks: [part.ask.id] })
     })
 
+  const knownOf = (part: Part): KnownAsk => ({ id: part.ask.id, key: part.ask.key, open: part.state.kind === "open" })
+
+  const known = (tendy: TendyId, ask: AskId): KnownAsk | null => {
+    const part = parts.get(ask)
+    return part === undefined || part.ask.from !== tendy || part.raisedBy !== "itself" ? null : knownOf(part)
+  }
+
+  const openKeyed = (tendy: TendyId, key: string): KnownAsk | null => {
+    const part = keyed(tendy, key)
+    return part === null ? null : knownOf(part)
+  }
+
   const changedSince = (part: Part): string => {
     const last = part.ask.changes.at(-1)
     const why = last === undefined ? "" : ` at ${utc(last.at)}: ${last.why}`
@@ -1030,6 +1045,8 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       raiseSecrets,
       stateAs,
       revise,
+      known,
+      openKeyed,
       answer,
       undo,
       dismiss,

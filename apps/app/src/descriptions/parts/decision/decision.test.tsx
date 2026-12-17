@@ -23,7 +23,7 @@ afterEach(cleanup)
 const CAP = AskId.spelled("ask-cap")
 const answer = (label: string): Act => ({ kind: "answer", ask: CAP, version: 2, replies: [{ kind: "picked", labels: [label], words: "" }] })
 const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, WREN)
-const DECIDES = 'root = Stack("stack", [Decision("ask-cap")])'
+const DECIDES = 'root = Stack("stack", [Decision("ask-cap", [])])'
 
 const asking = (change: (ask: Ask) => Ask, data: Data = fixture()): Data => ({ ...data, asks: data.asks.map((one) => (one.id === CAP ? change(one) : one)) })
 const capQuestion = (ask: Ask): Question => ask.questions[0]!
@@ -44,7 +44,7 @@ test("an MCP proposal shows its title once and gives each value a label", () => 
 })
 
 test("a Decision shows the question, why it is asked, and every option with what it leads to, with nothing picked", () => {
-  const { view } = drawnLive('root = Stack("stack", [Decision("ask-cap")])', fixture())
+  const { view } = drawnLive('root = Stack("stack", [Decision("ask-cap", [])])', fixture())
   expect(view.getByRole("heading", { name: "Cap per endpoint, or per plan?" })).toBeTruthy()
   expect(view.getByText("The rate limiter takes one cap.")).toBeTruthy()
   const options = within(view.getByRole("radiogroup", { name: "Cap per endpoint, or per plan?" })).getAllByRole("radio")
@@ -155,7 +155,7 @@ test("a Decision whose description names a new ask starts afresh: what was answe
   fireEvent.click(view.getByRole("button", { name: "Answer" }))
   expect(await view.findByText("You answered: Per endpoint.")).toBeTruthy()
   const planted = asking(withOwnWords)
-  view.rerender(tree('root = Stack("stack", [Decision("ask-later")])', { ...planted, asks: planted.asks.filter((one) => one.id !== "ask-cap") }))
+  view.rerender(tree('root = Stack("stack", [Decision("ask-later", [])])', { ...planted, asks: planted.asks.filter((one) => one.id !== "ask-cap") }))
   expect([view.queryByText("You answered: Per endpoint."), view.getByText("That question is no longer there.") !== null]).toEqual([null, true])
   view.rerender(tree(DECIDES, asking(withOwnWords)))
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
@@ -180,7 +180,7 @@ test("an answer the app refused leaves the Decision open to answer again", async
     return Promise.reject(new Error("refused"))
   }
   const view = render(
-    <Surface text={'root = Stack("stack", [Decision("ask-cap")])'} ports={portsFor({ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: refuse, answers: UNSCRIPTED }), () => {})} />,
+    <Surface text={'root = Stack("stack", [Decision("ask-cap", [])])'} ports={portsFor({ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: refuse, answers: UNSCRIPTED }), () => {})} />,
     { wrapper: Timed },
   )
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
@@ -192,7 +192,7 @@ test("an answer the app refused leaves the Decision open to answer again", async
 })
 
 test("a Decision whose ask is no longer there draws one plain line in words, with no id", () => {
-  const { view } = drawnLive('root = Stack("stack", [Decision("ask-gone")])', fixture())
+  const { view } = drawnLive('root = Stack("stack", [Decision("ask-gone", [])])', fixture())
   expect(view.queryByRole("radio")).toBeNull()
   expect([view.container.querySelector("[data-unread]")?.textContent, view.queryByText("ask-gone")]).toEqual(["That question is no longer there.", null])
 })
@@ -206,7 +206,7 @@ test("a picked option takes the leaf wash and a leaf ring, the colour of the pre
 })
 
 test("an answer that waits for its link is not told as gone: the Decision stays held and says so, and opens again if the wait ends with the ask still here", async () => {
-  const text = 'root = Stack("stack", [Decision("ask-cap")])'
+  const text = 'root = Stack("stack", [Decision("ask-cap", [])])'
   const waiting = (data: Data): Data => ({ ...data, waiting: [...data.waiting, { id: "call-9", procedure: "asks.answer", about: { kind: "kept", what: "ask", id: "ask-cap" }, machine: "devbox", at: "2026-11-11T11:30:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }] })
   const answering = () => Promise.resolve()
   const ports = portsFor({ data: asking(withOwnWords), now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW }, pressPort({ sent: answering, answers: UNSCRIPTED }), () => {})

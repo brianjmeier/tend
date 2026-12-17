@@ -24,6 +24,8 @@ import { SeatsIn, type Seats } from "./seats"
 import { Naming, type Renaming } from "./name-in-place"
 import { SayingsKept } from "./region-kinds/say"
 import { SettingsHere, type SettingsPort } from "./settings-port"
+import { askedAboutIn, askedIn } from "../../../../packages/kit/src/drawn-asks"
+import { AskedAbout } from "./asked-about"
 
 export type { Done, Pressed, Writer } from "../../../../packages/kit/src/index"
 export { NO_SETTINGS, openedFor, sectionCallsOf, type FirstSection, type SettingsPort } from "./settings-port"
@@ -113,9 +115,16 @@ function Drawing({ text, writer, onDo, read }: { readonly text: string; readonly
 
 function Description({ text, writer, onDo }: { readonly text: string; readonly writer: Writer; readonly onDo: (pressed: Pressed) => void }) {
   const reading = useMemo(() => readDescription(text, writer), [text, writer])
+  const about = useMemo(() => ({ about: askedAboutIn(text), drawn: new Set(askedIn(text)) }), [text])
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {reading.drawn ? <Drawing text={text} writer={writer} onDo={onDo} read={reading.problems} /> : <Problems problems={reading.problems} />}
+      {reading.drawn ? (
+        <AskedAbout.Provider value={about}>
+          <Drawing text={text} writer={writer} onDo={onDo} read={reading.problems} />
+        </AskedAbout.Provider>
+      ) : (
+        <Problems problems={reading.problems} />
+      )}
     </div>
   )
 }

@@ -52,9 +52,11 @@ export const VISUAL_KIT_RECIPES = {
   branches: {
     title: "Branching options for discussion (or versions)",
     statements: [
-      'root = Branches("Sync retry strategy", "options", [optA, optB])',
-      'optA = Branch("Option A · Bounded queue", "Coalesces bursts in memory.", ["recommended", "good"], [Text("Drops stale intermediate writes and keeps latest state."), Press("Use Option A", "check", @Do("Use Option A (bounded coalescing queue) for sync retries."))])',
-      'optB = Branch("Option B · Disk WAL", "Zero data loss across crashes.", "trade-off", [Text("Persists every event to disk before sending."), Press("Use Option B", "check", @Do("Use Option B (disk WAL) for sync retries."))])',
+      'root = Stack("stack", [options, pick])',
+      'options = Branches("Sync retry strategy", "options", [optA, optB])',
+      'optA = Branch("Option A · Bounded queue", "Coalesces bursts in memory.", ["recommended", "good"], [Text("Drops stale intermediate writes and keeps latest state.")])',
+      'optB = Branch("Option B · Disk WAL", "Zero data loss across crashes.", "trade-off", [Text("Persists every event to disk before sending.")])',
+      'pick = Ask("sync-retry", "Which retry strategy should sync use?", [["Option A", "Bounded queue; drops stale writes.", "lean"], ["Option B", "Disk WAL; no loss across crashes.", ""]], "the sync retry change", "", 1440, [optA, optB])',
     ].join("\n"),
   },
   work: {
@@ -99,13 +101,13 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
   ].join("\n"),
   branches: [
     'Branches(name, mode: "options" | "versions", [Branch(name, summary, state, children), ...])  // 2 to 8 branches, with Compare toggle',
-    'Optional decision button inside a Branch: Press("Use Option A", "check", @Do("Full sentence to send back to you."))',
+    'Ask(key, question, options: [["label", "what it leads to", "lean" | ""]], holdsUp, assumption: "" | "what you assume meanwhile", minutes, about: [statements])  // its own statement; the person\'s choice, raised as your ask when the note is written',
     "",
     "Example:",
     VISUAL_KIT_RECIPES.branches.statements,
   ].join("\n"),
   work: [
-    "Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Graph(name, nodes, edges), Explain(9 fields).",
+    "Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Graph(name, nodes, edges), Explain(8 fields).",
     "",
     "Example:",
     VISUAL_KIT_RECIPES.work.statements,
@@ -125,7 +127,7 @@ const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 - **"What's the schema / data model / tables?"** → \`Diagram("...", "erd", [Entity(...), Edge(..., "1..*"), Pin(...)])\`
 - **"Walk me through the code / diff" / pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
 - **"Before and after" / comparing two concrete states of one system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
-- **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, **not \`Explain\` or a plain \`Table\`**. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and optional \`Press(..., @Do("..."))\` inside its own \`Branch\`.
+- **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, **not \`Explain\` or a plain \`Table\`**. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and when the person must choose, one \`Ask(..., [optA, optB])\` about the branches, never a question written as text.
 - **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
 
 ## Readability rules (enforced by code)

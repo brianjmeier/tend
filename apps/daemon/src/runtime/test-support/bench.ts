@@ -253,7 +253,15 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
   const trees = worktrees(working, world.files, `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
-  const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words, key) => send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })
+  const asked = (): Asks => {
+    if (asking === null) throw new Error("the bench's asks open before any note is written")
+    return asking
+  }
+  const describing = descriptions({ describer: KIT_DESCRIBER, unread: refusedIn, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words, key) => send(TEND_HAND, tendy, words, key, ABOUT_NOTHING), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries, asks: {
+    known: (tendy, ask) => asked().known(tendy, ask),
+    openKeyed: (tendy, key) => asked().openKeyed(tendy, key),
+    raise: (tendy, raising) => asked().raise({ kind: "tendy", tendy }, raising),
+  }, now: () => world.clock.now() })
   const tending = await openTendies({
     world,
     machine,

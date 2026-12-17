@@ -4639,6 +4639,47 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       expect([refusedSaying(long, 'the value set for "Table" is 131073 characters, and a value holds at most 131072'), refusedSaying(listed, 'the value set for "Reviewers" is 140000 characters'), await b.letters(own)]).toEqual([["invalid", true], ["invalid", true], []])
     })
   })
+
+  describe("an Ask drawn in a note is the Tendy's ask, and the note keeps only a live reference to it", () => {
+    const ASKED = [
+      'root = Stack("stack", [options, first])',
+      'options = Branches("Which dashboard first", "options", [ke, ops])',
+      'ke = Branch("K&E report", "Built this cycle.", "recommended", [])',
+      'ops = Branch("Ops overview", "Waits on two tickets.", "trade-off", [])',
+      'first = Ask("first-dashboard", "Which dashboard is built first?", [["K&E report", "Built this cycle.", "lean"], ["Ops overview", "Waits on two tickets.", ""]], "the cycle plan", "", 1440, [ke, ops])',
+    ].join("\n")
+    const noters = () => make([board], [plain("noter", ["board.note", "board.describe"])])
+    const textOf = (described: Described): string => (described.kind === "described" ? described.text : "")
+    const openUnder = (tend: Tend, key: string): readonly string[] => {
+      const open = tend.openAsks()
+      return open.kind === "asks" ? open.asks.filter((one) => one.key === key).map((one) => one.ask) : []
+    }
+
+    test("writing the note raises the ask under its key, and the note draws it as a Decision about the same parts", async () => {
+      const b = await noters()
+      const noter = await b.wear("noter")
+      const drawn = await noter.call("board.note", { name: "plan", title: "Dashboards plan", statements: ASKED })
+      const [ask] = openUnder(noter, "first-dashboard")
+      const text = textOf(await b.described(tendyOf(noter)))
+      expect([drawn.kind, ask !== undefined, text.includes(`plan__first = Decision(${JSON.stringify(ask)}, [plan__ke, plan__ops])`), text.includes("Ask(")]).toEqual(["done", true, true, false])
+    })
+
+    test("writing the same note again keeps the one ask its key names, and never asks twice", async () => {
+      const b = await noters()
+      const noter = await b.wear("noter")
+      await noter.call("board.note", { name: "plan", title: "Dashboards plan", statements: ASKED })
+      const first = openUnder(noter, "first-dashboard")
+      const again = await noter.call("board.note", { name: "plan", title: "Dashboards plan", statements: ASKED.replace("Built this cycle.\", \"recommended\"", "Built by its owner.\", \"recommended\"") })
+      expect([again.kind, openUnder(noter, "first-dashboard"), textOf(await b.described(tendyOf(noter))).includes(`Decision(${JSON.stringify(first[0])}`)]).toEqual(["done", first, true])
+    })
+
+    test("an Ask written into the garden's description is refused, and nothing is asked", async () => {
+      const b = await noters()
+      const noter = await b.wear("noter")
+      const written = await noter.call("board.describe", { statements: ASKED })
+      expect([kindOf(written), openUnder(noter, "first-dashboard")]).toEqual(["invalid", []])
+    })
+  })
 }
 
 export const recentCalls = (make: MakeBench): void => {

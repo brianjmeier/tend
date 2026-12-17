@@ -127,11 +127,31 @@ type Setting = Extract<Act, { readonly kind: "set" }>
 
 export type Pressable = { readonly word: string; readonly what: string; readonly act: Act }
 
+export type DrawnOption = { readonly label: string; readonly consequence: string; readonly lean: boolean }
+
+export type DrawnAsk = {
+  readonly statement: string
+  readonly key: string
+  readonly question: string
+  readonly options: readonly DrawnOption[]
+  readonly holdsUp: string
+  readonly assumption: string
+  readonly minutes: number
+  readonly about: readonly string[]
+}
+
+export type DrawnAsks = { readonly kind: "drawn"; readonly asks: readonly DrawnAsk[] } | { readonly kind: "refused"; readonly reasons: readonly string[] }
+
+export type BoundAsk = { readonly statement: string; readonly ask: string; readonly about: readonly string[] }
+
 export type Describer = {
   readonly merged: (kept: string, statements: string) => Merged
   readonly pressesIn: (text: string) => readonly Pressable[]
   readonly tendiesIn: (text: string) => readonly string[]
   readonly prepareNote: (statement: string, helpers: string, title: string, statements: string) => PreparedNote
+  readonly drawnAsksIn: (statements: string) => DrawnAsks
+  readonly askedIn: (text: string) => readonly string[]
+  readonly boundIn: (statements: string, bound: readonly BoundAsk[]) => string
   readonly valueChars: number
   readonly kit: number
 }
