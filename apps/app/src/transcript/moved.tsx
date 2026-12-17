@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 
 import { accountNamed, SWITCH_SAID, type RunsOn, type SwitchWhy, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
@@ -50,6 +50,7 @@ function Side({ on, programOf }: { readonly on: RunsOn; readonly programOf: Prog
 export function Moved({ row, programOf }: { readonly row: Switched; readonly programOf: ProgramOf }) {
   const seen = useSeen()
   const [open, setOpen] = useState(false)
+  const region = useId()
   const details = row.handed !== null || row.said !== null
   return (
     <div className="my-2 flex flex-col gap-[2px] text-meta" data-note="switch">
@@ -58,7 +59,7 @@ export function Moved({ row, programOf }: { readonly row: Switched; readonly pro
           <Icon name="swap" size={12} />
         </span>
         <Side on={row.from} programOf={programOf} />
-        <span className="flex text-faint" aria-label="to">
+        <span role="img" aria-label="to" className="flex text-faint">
           <Icon name="right" size={11} />
         </span>
         <Side on={row.to} programOf={programOf} />
@@ -68,7 +69,7 @@ export function Moved({ row, programOf }: { readonly row: Switched; readonly pro
         {details ? (
           <>
             {" "}
-            <button type="button" aria-expanded={open} onClick={() => setOpen((held) => !held)} className={cx("inline-flex cursor-pointer items-center gap-[3px] rounded-chip border-0 bg-transparent p-0 align-baseline text-meta text-faint hover:text-ink touch:min-h-11", FOCUS_RING)}>
+            <button type="button" aria-expanded={open} aria-controls={region} onClick={() => setOpen((held) => !held)} className={cx("inline-flex cursor-pointer items-center gap-[3px] rounded-chip border-0 bg-transparent p-0 align-baseline text-meta text-faint hover:text-ink touch:min-h-11", FOCUS_RING)}>
               <Icon name={open ? "chevron_d" : "chevron_r"} size={10} />
               Details
             </button>
@@ -76,7 +77,7 @@ export function Moved({ row, programOf }: { readonly row: Switched; readonly pro
         ) : null}
       </p>
       {open && details ? (
-        <div className="ml-5 mt-1 flex flex-col gap-1 rounded-chip bg-turn px-2 py-1 text-muted" data-switch-details="">
+        <div id={region} className="ml-5 mt-1 flex flex-col gap-1 rounded-chip bg-turn px-2 py-1 text-muted" data-switch-details="">
           {row.handed === null ? null : <p className="m-0 [overflow-wrap:anywhere]">{row.handed}</p>}
           {row.said === null ? null : (
             <p className="m-0 whitespace-pre-wrap font-mono text-fact [overflow-wrap:anywhere]" data-switch-said="">
