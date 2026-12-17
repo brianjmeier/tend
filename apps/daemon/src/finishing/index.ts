@@ -207,7 +207,7 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, owes, own, no
     open.add(tendy)
     const part = partOf(tendy)
     if (part === "none" || !isOver(part.round) || by.kind !== "tendy" || by.tendy !== part.starter) return
-    settle(tendy, part, { ...nextRound(part, { kind: "followUp", by }), starterRound: roundAhead(partOf(by.tendy)) }, [])
+    settle(tendy, part, { ...nextRound(part, { kind: "mailedAgain", by }), starterRound: roundAhead(partOf(by.tendy)) }, [])
   }
 
   const obliged = (tendy: TendyId, was: Finishing | "none", by: Hand, about: Assigning): void => {

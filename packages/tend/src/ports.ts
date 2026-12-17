@@ -36,7 +36,7 @@ export const AWAKE: Snooze = { kind: "awake" }
 
 export type Owing = "nothing" | "open" | "reminded" | "missed"
 
-export type Cause = { readonly kind: "start" | "assign" | "followUp"; readonly by: Hand }
+export type Cause = { readonly kind: "start" | "assign" | "mailedAgain"; readonly by: Hand }
 
 export type Obligated = { readonly toolkit: ToolkitId; readonly key: string }
 
