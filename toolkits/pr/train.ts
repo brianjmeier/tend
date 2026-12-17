@@ -1,4 +1,4 @@
-import { loopThrough, loopWords, tendyAbove, type Json, type Store, type Tend, type WaitsFor } from "tend"
+import { loopThrough, loopWords, tendyAbove, type Json, type Store, type Stored, type Tend, type WaitsFor } from "tend"
 
 import { client } from "../github/client"
 import { sameBlock, withReason, withSet, type Names } from "./blocks"
@@ -6,7 +6,7 @@ import { arrowsIn, arrowsOf, commitWaits, decodeTrain, loopRefusal, prBlock, rec
 import { callerOf, tenderOf, linkOf, nameOf } from "./tender"
 import { actingHand, namesOf, settleMoved, startedBy, stillWaitsWords, thePerson } from "./landing"
 import { fresh, type PrRef, type Refused } from "./reads"
-import { isTrain, keyOf, NOT_BLOCKED, type PrRecord } from "./record"
+import { decodeRecord, isTrain, keyOf, NOT_BLOCKED, type PrRecord } from "./record"
 import { UNDRAWN_WORDS } from "./acting"
 import { denied, named, wrote, type Wrote } from "./send"
 
@@ -36,15 +36,28 @@ type Read = { readonly kind: "train"; readonly train: Train } | Refused
 
 export const readTrain = async (tend: Tend): Promise<Read> => decodeTrain(trainKey(tend), await tend.store.get(trainKey(tend)))
 
-export type Drawn = { readonly kind: "drawn"; readonly train: Train; readonly arrows: readonly Edge[]; readonly recordAt: RecordAt } | Refused
+export type Drawn = { readonly kind: "drawn"; readonly train: Train; readonly arrows: readonly Edge[]; readonly recordAt: RecordAt; readonly unread: readonly PrRef[] } | Refused
 
-export const drawnAt = async (store: Pick<Store, "get">, key: string): Promise<Drawn> => {
-  const read = decodeTrain(key, await store.get(key))
+const drawnIn = (stored: Stored, key: string): Drawn => {
+  const read = decodeTrain(key, stored.get(key))
   if (read.kind === "refused") return read
-  const values = new Map<string, Json | null>()
-  for (const one of read.train.members) values.set(keyOf(one.pull), await store.get(keyOf(one.pull)))
-  const recordAt = recordAtOf({ get: (pull) => values.get(pull) ?? null })
-  return { kind: "drawn", train: read.train, arrows: arrowsOf(read.train, recordAt), recordAt }
+  const kept = new Map(read.train.members.map((one) => [keyOf(one.pull), decodeRecord(keyOf(one.pull), stored.get(keyOf(one.pull)))] as const))
+  const elsewhere = recordAtOf(stored)
+  const recordAt: RecordAt = (pull) => {
+    const one = kept.get(keyOf(pull))
+    return one === undefined ? elsewhere(pull) : one.kind === "kept" ? one.record : null
+  }
+  const unread = read.train.members.map((one) => one.pull).filter((pull) => kept.get(keyOf(pull))?.kind === "refused")
+  return { kind: "drawn", train: read.train, arrows: arrowsOf(read.train, recordAt), recordAt, unread }
+}
+
+export const drawnAt = async (store: Pick<Store, "transact">, key: string): Promise<Drawn> => {
+  const outcome: { drawn: Drawn | null } = { drawn: null }
+  const read = await store.transact((stored) => {
+    outcome.drawn = drawnIn(stored, key)
+    return new Map()
+  })
+  return read.kind === "closed" || outcome.drawn === null ? unreachable(`the call ended before pr could read ${key}`) : outcome.drawn
 }
 
 export const drawnTrain = (tend: Tend): Promise<Drawn> => drawnAt(tend.store, trainKey(tend))
@@ -55,17 +68,20 @@ const arrow = (edge: { readonly from: PrRef; readonly to: PrRef }): string => `$
 
 const MERGES_WORDS: { readonly [K in Merges["kind"]]: string } = { waitsForPerson: "waits for you" }
 
-export const trainView = (tend: Tend, now: Train, arrows: readonly Edge[]) => {
+export const unreadWords = (pull: PrRef): string => `what pr keeps for ${named(pull)} does not read as this version's record, so the arrows into it cannot be shown`
+
+export const trainView = (tend: Tend, now: Train, arrows: readonly Edge[], unread: readonly PrRef[]) => {
   const names = namesOf(tend)
-  return {
+  const shown = {
     members: now.members.map((one) => ({ pull: named(one.pull), link: linkOf(one.pull), addedBy: names(one.by), merges: MERGES_WORDS[one.merges.kind] })),
     edges: arrows.map((one) => ({ from: named(one.from), to: named(one.to), kind: one.kind, steps: one.steps as unknown as Json, drawnBy: names(one.by) })),
   }
+  return unread.length === 0 ? shown : { ...shown, unread: unread.map(unreadWords).join("; ") }
 }
 
 const answer = async (tend: Tend): Promise<Wrote> => {
   const read = await drawnTrain(tend)
-  return read.kind === "drawn" ? wrote(trainView(tend, read.train, read.arrows)) : read
+  return read.kind === "drawn" ? wrote(trainView(tend, read.train, read.arrows, read.unread)) : read
 }
 
 const actorRefusal = (tend: Tend): Refused | null => (tend.caller.kind === "person" || tend.caller.kind === "tendy" ? null : denied("only the person or a Tendy changes the train"))
