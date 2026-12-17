@@ -4,7 +4,7 @@ import { resultCallsWords } from "../../../../packages/tend/src/holding"
 import type { CallName } from "../../../../packages/tend/src/ids"
 import { getTendy, type Cause, type Obligated, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Report } from "../scope/task"
-import { excuses, isOver, obligationsOnly, openRound, owesNoResult, roundAhead, sameObligation, type Finishing, type Obligation, type Sending } from "../tendies/finishing"
+import { excuses, isOver, LEAVE_RESULT, obligationsOnly, openRound, owesNoResult, roundAhead, sameObligation, type Finishing, type Obligation, type Sending } from "../tendies/finishing"
 
 export type FinishingOptions = {
   readonly turns: Pick<TurnEvents, "subscribe">
@@ -42,8 +42,6 @@ export const IDLE_AGAIN = "it went idle again after its reminder"
 export const stillOwedWords = (words: string): string => `Your turn ended and this is still owed: ${words}`
 
 export const unremindedFailure = (why: string): string => `its reminder could not be delivered: ${why}`
-
-const LEAVE_RESULT = "garden.leaveResult"
 
 export const idleReminder = (calls: readonly CallName[], starter: string | null): string =>
   `Your turn ended with no result, and nothing you run or started still works toward it. When your work is finished, leave your result with ${calls.length === 0 ? LEAVE_RESULT : resultCallsWords(calls)}${starter === null ? "." : `: ${starter}, who started you, is woken by it.`}`

@@ -9,11 +9,17 @@
   },
   {
     "kind": "missed",
-    "owedTo": "Juniper"
+    "owes": "garden.leaveResult",
+    "owedTo": "Juniper",
+    "failure": "it went idle again with no result after its reminder",
+    "at": "2026-12-17T09:00:00.000Z"
   },
   {
     "kind": "missed",
-    "owedTo": null
+    "owes": "review.post",
+    "owedTo": null,
+    "failure": "its reminder could not be delivered: the mail was refused",
+    "at": "2026-12-17T09:00:00.000Z"
   },
   {
     "kind": "waitingOnYou",

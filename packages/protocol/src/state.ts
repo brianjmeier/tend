@@ -11,7 +11,7 @@ export const revival = union<Revival>({ untried: {}, refused: { why: text } })
 export type WorkState =
   | { readonly kind: "working"; readonly verb: string }
   | { readonly kind: "stalled"; readonly silentFor: number }
-  | { readonly kind: "missed"; readonly owedTo: string | null }
+  | { readonly kind: "missed"; readonly owes: string; readonly owedTo: string | null; readonly failure: string; readonly at: At }
   | { readonly kind: "waitingOnYou"; readonly ask: AskId; readonly since: At }
   | { readonly kind: "waits"; readonly forStep: string }
   | { readonly kind: "idle" }
@@ -23,7 +23,7 @@ export type WorkState =
 export const workState = union<WorkState>({
   working: { verb: text },
   stalled: { silentFor: whole },
-  missed: { owedTo: nullable(text) },
+  missed: { owes: text, owedTo: nullable(text), failure: text, at },
   waitingOnYou: { ask: AskId, since: at },
   waits: { forStep: text },
   idle: {},

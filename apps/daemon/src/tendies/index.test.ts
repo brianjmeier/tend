@@ -752,20 +752,39 @@ describe("the roster", () => {
     expect([owing, ...left]).toEqual([{ kind: "waits", forStep: childName }, { kind: "idle" }, "working"])
   })
 
-  test("a Tendy whose round is missed reads stalled with the Tendy it owes, the same state its line and its roster entry give, and reads idle again once a new round opens", async () => {
+  test("a Tendy whose round is missed reads stalled with what it owes, to whom, why and since when, taken from its stall, the same state its line, its roster entry and its shown age give, and reads idle again once a new round opens", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const lead = await unbriefedUnder(b, b.roster.root()!)
     const leadName = b.roster.lines().find((one) => one.id === lead)!.name
     const child = await unbriefedUnder(b, lead, { kind: "tendy", tendy: lead })
-    await b.roster.keepFinishing(child, { starter: lead, starterRound: null, round: { n: 1, state: "missed", cause: null, miss: { at: "2026-12-14T09:00:00.000Z", owes: [], failure: "it went idle again" } }, told: { kind: "none" }, sending: [], obligations: [] })
+    const at = "2026-12-14T09:00:00.000Z"
+    const failure = "it went idle again with no result after its reminder"
+    await b.roster.keepFinishing(child, { starter: lead, starterRound: null, round: { n: 1, state: "missed", cause: null, miss: { at, owes: [], failure } }, told: { kind: "none" }, sending: [], obligations: [] })
     const missed = b.roster.state(child)
     const line = b.roster.lines().find((one) => one.id === child)!.state
-    const entry = b.roster.roster().entries.find((one) => one.id === child)!.state
+    const entry = b.roster.roster().entries.find((one) => one.id === child)!
+    const shown = b.roster.data().tendies.find((one) => one.id === child)!
     const starter = b.roster.state(lead)
+    await b.roster.keepFinishing(child, { starter: lead, starterRound: null, round: { n: 1, state: "missed", cause: null, miss: { at, owes: ["build.handIn" as never, "build.stop" as never], failure } }, told: { kind: "none" }, sending: [], obligations: [] })
+    const calls = b.roster.state(child)
     await b.roster.keepFinishing(child, { starter: lead, starterRound: null, round: { n: 2, state: "open", cause: null, miss: null }, told: { kind: "none" }, sending: [], obligations: [] })
     const reopened = b.roster.state(child)
     await b.stop()
-    expect([missed, line, entry, starter, reopened]).toEqual([{ kind: "missed", owedTo: leadName }, { kind: "missed", owedTo: leadName }, { kind: "missed", owedTo: leadName }, { kind: "idle" }, { kind: "idle" }])
+    const stalled = { kind: "missed" as const, owes: "garden.leaveResult", owedTo: leadName, failure, at }
+    expect([missed, line, entry.state, shown.state, shown.activeAt, entry.stall?.at]).toEqual([stalled, stalled, stalled, stalled, at, at])
+    expect([calls, starter, reopened]).toEqual([{ ...stalled, owes: "build.handIn or build.stop" }, { kind: "idle" }, { kind: "idle" }])
+  })
+
+  test("a Tendy whose obligation a toolkit holds stalls reads stalled with that obligation, owed to no Tendy", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const lead = await unbriefedUnder(b, b.roster.root()!)
+    const at = "2026-12-14T09:00:00.000Z"
+    const failure = "it went idle again with no result after its reminder"
+    const closed = { n: 0, state: "closed" as const, cause: null, miss: null }
+    await b.roster.keepFinishing(lead, { starter: null, starterRound: null, round: closed, told: { kind: "none" }, sending: [], obligations: [{ toolkit: "pr" as never, key: "pr:acme/shop#7", generation: "abc", words: "acme/shop#7 still owes: CI fails.", round: { n: 1, state: "missed", cause: null, miss: { at, owes: [], failure } }, idle: false }] })
+    const state = b.roster.state(lead)
+    await b.stop()
+    expect(state).toEqual({ kind: "missed", owes: "what pr holds as pr:acme/shop#7", owedTo: null, failure, at })
   })
 
   test("a Tendy whose turn ended reads waits, not idle, while its program's background work runs or a Tendy it started still owes its result, at work or at rest, and idle once neither is; it runs only while its own background work does", async () => {

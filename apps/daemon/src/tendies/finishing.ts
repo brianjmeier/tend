@@ -1,4 +1,5 @@
 import { at, decodedOr, filledSince, flag, hand, list, nullable, ResultId, struct, text, TendyId as TendyIdCodec, union, whole, words, type At, type Json, type ResultId as Result, type TendyId, type WorkState } from "../../../../packages/protocol/src/index"
+import { resultCallsWords } from "../../../../packages/tend/src/holding"
 import { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Cause, Obligated, RosterEntry, Stall } from "../../../../packages/tend/src/ports"
 import { partKey } from "../runtime/stores"
@@ -85,6 +86,13 @@ const stallOf = (finishing: Finishing | "none"): Stall | null => {
   if (finishing === "none") return null
   const stalls = [stalled(finishing.round, null), ...finishing.obligations.map((one) => stalled(one.round, { toolkit: one.toolkit, key: one.key }))]
   return stalls.find((one) => one !== null) ?? null
+}
+
+export const LEAVE_RESULT = "garden.leaveResult"
+
+export const owedWords = (stall: Stall): string => {
+  if (stall.of !== null) return `what ${stall.of.toolkit} holds as ${stall.of.key}`
+  return stall.owes.length === 0 ? LEAVE_RESULT : resultCallsWords(stall.owes)
 }
 
 export const finishedOf = (finishing: Finishing | "none"): Pick<RosterEntry, "owing" | "generation" | "stall"> => ({ owing: owingOf(finishing), generation: finishing === "none" ? 0 : finishing.round.n, stall: stallOf(finishing) })
