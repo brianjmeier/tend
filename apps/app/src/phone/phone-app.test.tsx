@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, type Script } from "../../../../packages/client/src/fake"
 import type { Client } from "../../../../packages/client/src/index"
 import { keepPairing, keptPairing, memoryKeep, PAIRING_LINK_MAX_BYTES, UNPAIR_MS, type MemoryKeep } from "../../../../packages/client/src/pairing"
-import { rungOf, STEADY_MS } from "../../../../packages/client/src/relay"
+import { rungOf } from "../../../../packages/client/src/relay"
 import { CODE, sceneDaemon, type SceneDaemon } from "../../../../packages/client/test-support/relay-scene"
 import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
@@ -396,8 +396,9 @@ describe("the phone with a pairing", () => {
     act(() => fake.clock.advance(rungOf(1)))
     await waitFor(() => expect(daemon.held()).toBe(1))
     expect([banner(), gardenShown()]).toEqual([null, true])
+    const servedBefore = daemon.asked.length
     act(() => daemon.quiet(null))
-    await waitFor(() => expect(fake.clock.pending()).toContain(STEADY_MS))
+    await waitFor(() => expect(daemon.asked.length).toBeGreaterThan(servedBefore))
     act(() => fake.clock.advance(5_000))
     expect(banner()).toBeNull()
   })
