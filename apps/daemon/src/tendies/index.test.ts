@@ -2574,6 +2574,40 @@ describe("a start given the folder it works in", () => {
     await b.stop()
   })
 
+  test("a folder Tend keeps for its Tendies' own checkouts, another Tendy's worktree among them, is refused, and that worktree stays", async () => {
+    const setup = worktreeSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.root()!, REMOTE)
+    const moss = await builderUnder(b, b.roster.root()!)
+    const answers = await Promise.all([`${TREES}/${moss}`, TREES, `${TREES}/../worktrees/${moss}`].map((at) => startIn(b, { kind: "folder", at })))
+    expect([answers.map(refusalOf), await heldOwners(b), b.program.launches().length]).toEqual([
+      [`${TREES}/${moss}`, TREES, `${TREES}/${moss}`].map((at) => ["invalid", `The new Tendy was not started, as ${at} is a folder Tend keeps for its Tendies' own checkouts: choose a folder of your own`]),
+      [moss],
+      1,
+    ])
+    await b.stop()
+  })
+
+  test("a folder whose launch is refused is left as it was, and nothing is kept", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, { ...worktreeSetup(), launches: "none" as const })
+    await fake.world.files.createDirAll(NOTES)
+    const answer = await startIn(b, { kind: "folder", at: NOTES })
+    expect([kindOf(answer), (await fake.world.files.kind(NOTES)).kind, b.roster.lines().length]).toEqual(["unreachable", "folder", 1])
+    await b.stop()
+  })
+
+  test("a restore whose folder is gone is refused in a restore's words", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake, worktreeSetup())
+    await fake.world.files.createDirAll(NOTES)
+    const tendy = startedTendy(await startIn(b, { kind: "folder", at: NOTES }))
+    expect(kindOf(await b.roster.end(tendy, PERSON, "done"))).toBe("done")
+    await fake.world.files.remove(NOTES)
+    expect(refusalOf(await b.roster.restore(tendy, PERSON))).toEqual(["invalid", `${nameIn(b, tendy)} was not restored, as ${NOTES} is not a folder on this machine: choose a folder this machine has`])
+    await b.stop()
+  })
+
   test("a worktree of a repository folder on this machine that no garden has chosen yet is checked out, and the new garden works in it as its own", async () => {
     const setup = worktreeSetup()
     setup.repo.serve(SHELF_FOLDER as Remote)

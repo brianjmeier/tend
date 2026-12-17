@@ -1,4 +1,4 @@
-import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, readingAt, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type NoteFacts, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, CheckId, closest, SayId, type Above, type AboveAt, decodeWith, GARDEN_WORKS, readingAt, startedBy, startWorks, type StartWorks, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type NoteFacts, type CardPlace, type Erased, type GateAnswer, type Hand, type OwnCode, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { cancelled, settleTool, type RunWatch } from "../../../../packages/tend/src/run"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Fetched } from "../../../../packages/tend/src/fetched"
@@ -231,13 +231,20 @@ const readsKept = (reads: Json | undefined): ReadingAt | null => {
   return read.kind === "decoded" ? read.value : null
 }
 
+const worksKept = (works: Json | undefined): StartWorks | null => {
+  if (works === undefined) return GARDEN_WORKS
+  const read = decodeWith(startWorks, works)
+  return read.kind === "decoded" ? read.value : null
+}
+
 const keptOf = (part: Json | null): StartedOnce | null => {
   if (!isRecord(part) || typeof part.tendy !== "string" || typeof part.role !== "string" || typeof part.brief !== "string") return null
   const tendy = part.tendy as TendyId
   if (typeof part.parent !== "string" || typeof part.machine !== "string") return { kind: "before", tendy, before: { role: part.role, name: typeof part.name === "string" ? part.name : null, brief: part.brief } }
   const reads = readsKept(part.reads)
-  if (reads === null) return null
-  return { kind: "asked", tendy, asked: { role: part.role, parent: part.parent, name: typeof part.name === "string" ? part.name : null, brief: part.brief, machine: part.machine, route: part.route ?? null, reads } }
+  const works = worksKept(part.works)
+  if (reads === null || works === null) return null
+  return { kind: "asked", tendy, asked: { role: part.role, parent: part.parent, name: typeof part.name === "string" ? part.name : null, brief: part.brief, machine: part.machine, route: part.route ?? null, reads, works } }
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {

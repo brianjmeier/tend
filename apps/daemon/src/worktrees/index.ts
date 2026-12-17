@@ -50,6 +50,7 @@ export type Worktrees = {
   unread(owner: TendyId): Promise<GaveUp>
   readers(): Promise<{ readonly kind: "readers"; readonly readers: readonly { readonly at: string; readonly owner: TendyId }[] } | RepoFault>
   standing(at: string): Promise<boolean>
+  holds(at: string): boolean
 }
 
 export const SWEEP_EVERY_MS = 60 * 60 * 1000
@@ -95,6 +96,8 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
   const pathOf = (owner: TendyId): string => `${root}/${owner}`
 
   const standing = async (at: string): Promise<boolean> => (await files.kind(at)).kind !== "missing"
+
+  const holds = (at: string): boolean => at === root || at.startsWith(`${root}/`)
 
   const ownerOf = (at: string): TendyId | null => {
     if (!at.startsWith(`${root}/`)) return null
@@ -250,7 +253,7 @@ export const worktrees = (repo: Repo, files: Files, root: string): Worktrees | {
     return { kind: "readers", readers: found }
   }
 
-  return { checkout, release, archive, giveUp, held, sweep, read, unread, readers, standing }
+  return { checkout, release, archive, giveUp, held, sweep, read, unread, readers, standing, holds }
 }
 
 export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, fate: (owner: TendyId) => Fate, clock: Timers, report: Report, log: Diagnostics["log"], found: Strays["found"], signal: AbortSignal): Promise<void> => {

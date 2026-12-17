@@ -1387,7 +1387,7 @@ export const tendies = (make: MakeBench): void => {
       expect(lead.roster().entries).toHaveLength(started)
       expect(kindOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the month.", machine: null, route: null, works: { kind: "garden" }, once: "week", reads: { kind: "tip" }, tells: "nobody" }))).toBe("invalid")
       const pinned = await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, works: { kind: "garden" }, once: "week", reads: { kind: "commit", commit: "a".repeat(40) as CommitId, from: { kind: "clone" } }, tells: "nobody" })
-      expect([pinned, lead.roster().entries.length]).toEqual([refused("invalid", "the key week already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine, route and reading"), started])
+      expect([pinned, lead.roster().entries.length]).toEqual([refused("invalid", "the key week already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine, route, reading and folder"), started])
     })
 
     test("on a machine that holds no repository, a Tendy reads none and choosing one for its own garden is refused naming the person", async () => {
@@ -1883,7 +1883,7 @@ export const places = (make: MakeBench): void => {
       const brief = await lead.start({ role: "planner", parent: lead.caller.garden, name: null, brief: "Plan the month.", machine: null, route: null, works: { kind: "garden" }, once: "week", reads: { kind: "tip" }, tells: "nobody" })
       expect([whyOf(other)[0], whyOf(brief)[0]]).toEqual(["invalid", "invalid"])
       expect(whyOf(other)[1]).toBe(whyOf(brief)[1])
-      expect(whyOf(other)[1]).toEndWith("or ask again with the same role, parent, name, brief, machine, route and reading")
+      expect(whyOf(other)[1]).toEndWith("or ask again with the same role, parent, name, brief, machine, route, reading and folder")
       expect(parentIn(lead, startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the day.", machine: null, route: null, works: { kind: "garden" }, once: "day", reads: { kind: "tip" }, tells: "nobody" })))).toBe(tendyOf(lead))
     })
 

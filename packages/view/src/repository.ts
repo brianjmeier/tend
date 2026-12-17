@@ -1,4 +1,4 @@
-import { folderPathOf, type From, type GardenRepository, type TendyId } from "../../protocol/src/index"
+import { type From, type GardenRepository, type TendyId } from "../../protocol/src/index"
 import { rolesOn, type Data, type RoleOn } from "./index"
 import { hereMachineOf, machineWords, machineWordsAt } from "./machines"
 import { nameIn } from "./waiting"
@@ -48,6 +48,8 @@ export const repositoryLineOf = (data: Data, garden: TendyId): RepositoryLine | 
 
 export type SpawnRepository = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly words: string } | { readonly kind: "asks"; readonly words: string }
 
+const fetchedOverTheNetwork = (repository: string): boolean => /^(?!file:)[a-z][a-z0-9+.-]*:\/\//i.test(repository) || /^[^/\s@]+@[^/\s:]+:/.test(repository)
+
 const machineOfChoice = (data: Data, garden: TendyId, kept: GardenRepository): string | null => {
   const chosenAt = kept.from.kind === "chosen" ? kept.from.at : garden
   return data.tendies.find((one) => one.id === chosenAt)?.machine ?? null
@@ -59,7 +61,7 @@ export const spawnRepositoryOf = (data: Data, garden: TendyId, on: RoleOn): Spaw
   const kept = repositoryOfGarden(data, garden)
   const name = nameIn(data, garden)
   if (kept === null || kept.repository === "") return { kind: "asks", words: `${name} has no repository yet: choose the folder this Tendy works in.` }
-  const owner = folderPathOf(kept.repository) === null ? on.machine : machineOfChoice(data, garden, kept)
+  const owner = fetchedOverTheNetwork(kept.repository) ? on.machine : machineOfChoice(data, garden, kept)
   if (owner === on.machine) return { kind: "worktree", words: `Works in a worktree of ${kept.repository}` }
   const named = machineWordsAt(hereMachineOf(data))
   return { kind: "asks", words: `${name}'s repository ${kept.repository} is on ${owner === null ? GONE_MACHINE : named(owner)}: choose a folder on ${named(on.machine)}.` }

@@ -138,9 +138,7 @@ export function SpawnComposer({
   const switchTo = (next: string) => {
     const offered = rolesOf(next)
     setOn(next)
-    machineNow.current = next
-    setGiven(NOTHING_GIVEN)
-    setTrouble(null)
+    unchosen()
     if (!offered.roles.some((each) => each.value === chosen)) setChosen(offered.first)
   }
   const place = machines.find((each) => each.value === on) ?? null
@@ -149,13 +147,23 @@ export function SpawnComposer({
   const [picking, setPicking] = useState(false)
   const [given, setGiven] = useState<Given>(kept?.given ?? NOTHING_GIVEN)
   const [trouble, setTrouble] = useState<string | null>(null)
-  const machineNow = useRef(on)
+  const [reading, setReading] = useState(false)
+  const takes = useRef(0)
   const [choosing, setChoosing] = useState(false)
+  const unchosen = () => {
+    takes.current += 1
+    setGiven(NOTHING_GIVEN)
+    setTrouble(null)
+    setReading(false)
+  }
   const take = (path: string) => {
     setChoosing(false)
-    const asked = on
-    void foldersOn(asked).browse(path).then((answer) => {
-      if (machineNow.current !== asked) return
+    takes.current += 1
+    const mine = takes.current
+    setReading(true)
+    void foldersOn(on).browse(path).then((answer) => {
+      if (takes.current !== mine) return
+      setReading(false)
       if (answer.kind === "refused") {
         setTrouble(answer.why)
         return
@@ -175,7 +183,8 @@ export function SpawnComposer({
   const submits = startWaits(role === null ? null : programsWait(picks), [
     { words: "a role", is: role === null },
     { words: "a program to run on", is: role !== null && choice === null },
-    { words: "a folder", is: repositoryNeeded(repository, given.kind === "chosen") },
+    { words: "a folder", is: !reading && repositoryNeeded(repository, given.kind === "chosen") },
+    { words: "the folder to be read", is: reading },
     { words: "what it is for", is: purpose === "" },
   ])
   const start = () => {
@@ -241,8 +250,7 @@ export function SpawnComposer({
                     options={location.options}
                     onChoose={(parent) => {
                       if (parent === location.parent) return
-                      setGiven(NOTHING_GIVEN)
-                      setTrouble(null)
+                      unchosen()
                       setChoosing(false)
                       location.change(parent)
                     }}

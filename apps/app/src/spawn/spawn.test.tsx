@@ -477,6 +477,32 @@ describe("the folder the new Tendy works in", () => {
     expect([cleared, browsedOn.at(-1), repositories]).toEqual([[null, true], "devbox", [{ kind: "repository", repository: "/home/you/burrow" }]])
   })
 
+  test("while a folder chosen is read Start waits, and of two folders chosen in turn the last one stands, however the reads come back", async () => {
+    const held: { readonly at: string; readonly answer: () => void }[] = []
+    const slow: FoldersOn = { kind: "on", where: "the machine you sit at", browse: (at) => new Promise((done) => held.push({ at: at ?? "", answer: () => done({ kind: "read", listing: { at: at ?? "/Users/you", folders: [], known: [], repository: false } }) })) }
+    const view = render(
+      <SpawnComposer location={null} onDraft={() => {}} onHide={() => {}} garden="Home" rolesOf={() => ({ roles: roles("Builder"), first: OFFERED_FIRST })} machines={ONE_MACHINE} machine="local" unstarted={null}
+        readPicks={async () => ({ kind: "read", readFor: new Map(), pickable: SERVED })} host={pickerHost(heldRecents([], []), NEVER_ASKED)} repositoryOf={IN_FOLDERS} foldersOn={() => slow}
+        onSettings={() => {}} onStart={() => {}} onCancel={() => {}} />,
+      { wrapper: Timed },
+    )
+    const dialog = () => view.getByRole("region", { name: "New Tendy in Home" })
+    const take = async (path: string) => {
+      fireEvent.click(within(dialog()).getByRole("button", { name: /^(Choose a folder|Change)$/ }))
+      const picker = view.getByRole("dialog", { name: "The folder the new Tendy works in" })
+      fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: path } })
+      await act(async () => fireEvent.click(within(picker).getAllByRole("button").find((press) => press.textContent?.startsWith("Choose"))!))
+    }
+    await typed(dialog(), "Sort the notes")
+    await take("/Users/you/notes")
+    await take("/Users/you/code")
+    const reading = within(dialog()).queryByText("Start waits for the folder to be read.") !== null
+    const taken = held.filter((one) => one.at !== "" && !one.at.endsWith("/you"))
+    await act(async () => taken.find((one) => one.at === "/Users/you/code")!.answer())
+    await act(async () => taken.find((one) => one.at === "/Users/you/notes")!.answer())
+    expect([reading, within(dialog()).queryByText("/Users/you/code") !== null, within(dialog()).queryByText("/Users/you/notes")]).toEqual([true, true, null])
+  })
+
   test("a folder chosen is led by its name, so however long its path is cut, which one it is stays readable", async () => {
     const long = "/Users/you/code/clients/the-long-running-client/archive/2026/shelf"
     const { dialog, view } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", SERVING, ASKS)
