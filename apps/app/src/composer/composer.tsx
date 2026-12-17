@@ -269,7 +269,7 @@ const waitingWords = (waiting: Waiting): string => `${waiting.program} is spent,
 
 const spentWhat = (stuck: Stuck): string => (stuck.fallbacks ? "Every fallback is spent" : "This route is spent")
 
-const stuckWords = (stuck: Stuck): string => `${spentWhat(stuck)}; nothing can run${stuck.back === null ? "" : ` until ${stuck.back}`}. Open the fallbacks to wait or pick another model.`
+const stuckWords = (stuck: Stuck): string => `${spentWhat(stuck)}; nothing can run${stuck.back === null ? "" : ` until ${stuck.back}`}. ${stuck.fallbacks ? "Open the fallbacks to wait or pick another model." : "Open the picker to pick another model."}`
 
 const pressedOf = (shown: RouteShown, fallen: Fallen): Pressed => {
   if (shown.kind === "chosen" || shown.kind === "stale") {
@@ -347,7 +347,7 @@ function RoutePress({ route, fallen, refused, ...given }: { readonly route: Rout
         {fallen.stuck === null ? null : (
           <span data-route-stuck="" className="flex flex-none items-center gap-[4px] whitespace-nowrap pl-1 text-red">
             <span className="text-red/50">·</span>
-            <span>{fallen.stuck.back === null ? "all spent" : "all spent until"}</span>
+            <span>{`${fallen.stuck.fallbacks ? "all spent" : "spent"}${fallen.stuck.back === null ? "" : " until"}`}</span>
             {fallen.stuck.back === null ? null : <span className="font-mono text-fact">{fallen.stuck.back}</span>}
           </span>
         )}
