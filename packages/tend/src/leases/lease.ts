@@ -53,7 +53,6 @@ const REMOVE_TRIES = 6
 const TRY_LIMIT_MS = 10 * MINUTE
 
 const kinded = <T extends { readonly kind: string }>(variants: { readonly [K in T["kind"]]: Decoder<Extract<T, { readonly kind: K }>> }): Decoder<T> => ({
-  shape: { kinds: Object.fromEntries(Object.entries(variants).map(([kind, decoder]) => [kind, (decoder as Decoder<unknown>).shape])) },
   decode: (value, where, refuse) => {
     const kind = isRecord(value) ? value.kind : undefined
     const variant = typeof kind === "string" && Object.hasOwn(variants, kind) ? variants[kind as T["kind"]] : undefined

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { WHOLE } from "./comments"
-import { lazy, list, shaped, shapeNamed, struct, text, type CodecShape, type Decoder } from "./decode"
+import { lazy, list, shaped, shapeNamed, struct, text, type CodecShape, type Shaped } from "./decode"
 import { BuildId } from "./health"
 import { PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED } from "./phone"
 import { PROCEDURES } from "./procedures"
@@ -89,7 +89,7 @@ test("every fixture of a shape is part of the mark, and the procedures' fixtures
   expect(Object.keys(WIRE_SHAPES).sort()).toEqual(names.filter((name) => !name.startsWith("procedure-")).sort())
 })
 
-type Codec = { readonly input: Decoder<unknown>; readonly answer: Decoder<unknown> }
+type Codec = { readonly input: Shaped<unknown>; readonly answer: Shaped<unknown> }
 
 type Shapes = { readonly input: CodecShape; readonly answer: CodecShape }
 

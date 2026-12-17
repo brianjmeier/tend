@@ -1,4 +1,4 @@
-import { at, droppedSince, flag, kindFilledSince, list, nullable, struct, text, union, whole, words, type At, type Decoder } from "./decode"
+import { at, droppedSince, flag, kindFilledSince, list, nullable, struct, text, union, whole, words, type At, type Shaped } from "./decode"
 import { BuildId } from "./health"
 import { RoleId, TendyId } from "./ids"
 import { DIALING_MACHINE } from "./garden-home"
@@ -64,7 +64,7 @@ const entryShape = union<MachineEntry>({
 
 export const NEW_HOME_UNSAID: NewHome = { kind: "waiting", machines: [] }
 
-export const machineEntry: Decoder<MachineEntry> = droppedSince(["listed"], kindFilledSince("here", { newHome: NEW_HOME_UNSAID, unreached: null }, entryShape))
+export const machineEntry: Shaped<MachineEntry> = droppedSince(["listed"], kindFilledSince("here", { newHome: NEW_HOME_UNSAID, unreached: null }, entryShape))
 
 export type StorageSizes = { readonly kind: "measured"; readonly heldBytes: number; readonly diskBytes: number } | { readonly kind: "unmeasured"; readonly why: string }
 

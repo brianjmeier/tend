@@ -1,4 +1,4 @@
-import { decodeWith, eitherShape, isRecord, shaped, struct, text, type Decoder } from "./decode"
+import { decodeWith, eitherShape, isRecord, shaped, struct, text, type Shaped } from "./decode"
 import { BuildId } from "./health"
 
 export const HOLD_PATHS = { whenIdle: "/v1/update/hold-when-idle", forced: "/v1/update/force-hold", now: "/v1/update/hold" } as const
@@ -56,7 +56,7 @@ export type UpdateManifest = {
   readonly platforms: LocalPlatforms | PublicPlatforms
 }
 
-export const updateManifest: Decoder<UpdateManifest> = struct<UpdateManifest>({
+export const updateManifest: Shaped<UpdateManifest> = struct<UpdateManifest>({
   version: text,
   notes: text,
   pub_date: text,

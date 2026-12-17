@@ -41,7 +41,7 @@ import view from "../fixtures/view.json"
 import workState from "../fixtures/work-state.json"
 import workflowShape from "../fixtures/workflow-shape.json"
 import sealCases from "./seal-framing-cases.json"
-import { NAMED, type Decoder, type CodecShape } from "./decode"
+import { NAMED, type Shaped, type CodecShape } from "./decode"
 import { MARK_LETTERS, markOf } from "./marked"
 import { HEALTH_PATH, newerVersion, versionOfBuild, type BuildId } from "./health"
 import { LINE_ID_LIMIT, LINE_PATH_BOUND, LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, pairMessage, PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_STREAMS, PHONE_UNPAIRED, proveMessage } from "./phone"
@@ -74,7 +74,7 @@ const lifted = (shape: CodecShape, into: Lifted): CodecShape => {
 
 const sortedRecord = <T>(entries: readonly (readonly [string, T])[]): Readonly<Record<string, T>> => Object.fromEntries([...entries].sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0)))
 
-export const codecsOf = (procedures: Readonly<Record<string, { readonly input: Decoder<unknown>; readonly answer: Decoder<unknown> }>>): WireCodecs => {
+export const codecsOf = (procedures: Readonly<Record<string, { readonly input: Shaped<unknown>; readonly answer: Shaped<unknown> }>>): WireCodecs => {
   const into: Lifted = { named: new Map(), asked: new Set() }
   const each = Object.entries(procedures).map(([name, procedure]) => [name, { input: lifted(procedure.input.shape, into), answer: lifted(procedure.answer.shape, into) }] as const)
   const unnamed = [...into.asked].filter((name) => !into.named.has(name)).sort()

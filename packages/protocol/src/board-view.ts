@@ -1,5 +1,5 @@
 import { hand, type Hand } from "./answer"
-import { struct, text, union, whole, type Decoder, type Json, type Schemed } from "./decode"
+import { struct, text, union, whole, type Shaped, type Json, type Schemed } from "./decode"
 import { RegionId, TendyId } from "./ids"
 
 export type BoardView =
@@ -15,7 +15,7 @@ export type ViewAsked = { readonly garden: TendyId; readonly view: BoardView; re
 
 export const ZOOM_PERCENT = { least: 10, most: 1000 } as const
 
-const said = <T>(decoder: Decoder<T>, schema: Json): Schemed<T> => ({ ...decoder, schema })
+const said = <T>(decoder: Shaped<T>, schema: Json): Schemed<T> => ({ ...decoder, schema })
 
 const boardView = union<BoardView>({
   zoom: { percent: said(whole, { type: "integer", minimum: ZOOM_PERCENT.least, maximum: ZOOM_PERCENT.most, description: "The size to show the board at, in percent: 100 is its own size." }) },

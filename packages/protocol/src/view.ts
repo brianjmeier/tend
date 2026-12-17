@@ -1,4 +1,4 @@
-import { at, decodeWith, filledSince, flag, isRecord, json, keptSince, lazy, list, NAMED, nullable, shaped, shapeNamed, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, decodeWith, filledSince, flag, isRecord, json, keptSince, lazy, list, NAMED, nullable, shaped, shapeNamed, struct, text, union, whole, words, type At, type Decoder, type Shaped, type Json } from "./decode"
 import { AskId, PageId, RegionId, TendyId, ToolkitId } from "./ids"
 import { settingFields, type Setting } from "./settings"
 import { workState, type WorkState } from "./state"
@@ -17,7 +17,7 @@ const keptAsAction = (value: unknown): unknown => {
   return { ...rest, tool: action }
 }
 
-export const press: Decoder<Press> = keptSince("action read as tool", pressNow, (value, where, refuse) => pressNow.decode(keptAsAction(value), where, refuse))
+export const press: Shaped<Press> = keptSince("action read as tool", pressNow, (value, where, refuse) => pressNow.decode(keptAsAction(value), where, refuse))
 
 export type FieldTakes = { readonly kind: "text" } | { readonly kind: "number" } | { readonly kind: "toggle" } | { readonly kind: "choice"; readonly of: readonly Json[] } | { readonly kind: "json" }
 
@@ -35,7 +35,9 @@ export const isToolkitCard = (region: string, made: Maker): boolean => made.kind
 
 const UNKNOWN_MAKER: Maker = { kind: "unknown" }
 
-export const drawnFromBefore = <T>(codec: Decoder<T>): Decoder<T> => filledSince({ made: UNKNOWN_MAKER, at: null }, codec)
+type DrawnFromBefore = { <T>(codec: Shaped<T>): Shaped<T>; <T>(codec: Decoder<T>): Decoder<T> }
+
+export const drawnFromBefore = (<T>(codec: Decoder<T>): Decoder<T> => filledSince({ made: UNKNOWN_MAKER, at: null }, codec)) as DrawnFromBefore
 
 export type Pressed = { readonly label: string; readonly tool: string; readonly input: Json; readonly region: RegionId; readonly drawnBy: Maker; readonly at: At }
 
@@ -98,7 +100,7 @@ type Entry<K extends View["kind"]> = Omit<Extract<View, { readonly kind: K }>, "
 
 const views = list(lazy("view", () => nestedView))
 
-const ENTRIES: { readonly [K in View["kind"]]: Decoder<Entry<K>> } = {
+const ENTRIES: { readonly [K in View["kind"]]: Shaped<Entry<K>> } = {
   stack: struct({ items: views }),
   row: struct({ items: views }),
   card: struct({ items: views }),
@@ -152,15 +154,15 @@ const decodeNested = (value: unknown): View => {
   const unknown: View = { kind: "unknown", value: raw }
   if (!isRecord(value) || !isKnown(value.kind)) return unknown
   const { kind, ...rest } = value
-  const entry = decodeWith(ENTRIES[kind] as Decoder<object>, rest)
+  const entry = decodeWith(ENTRIES[kind] as Shaped<object>, rest)
   return entry.kind === "decoded" ? ({ kind, ...entry.value } as View) : unknown
 }
 
-const nestedView: Decoder<View> = shaped({ [NAMED]: "view" }, (value) => decodeNested(value))
+const nestedView: Shaped<View> = shaped({ [NAMED]: "view" }, (value) => decodeNested(value))
 
 export const decodeView = (value: unknown): View => (viewTooDeep(value) ? { kind: "unknown", value: DEEPER } : decodeNested(value))
 
-export const view: Decoder<View> = shapeNamed("view", shaped({ kinds: Object.fromEntries(Object.entries(ENTRIES).map(([kind, entry]) => [kind, entry.shape])), otherwise: "unknown" }, (value) => decodeView(value)))
+export const view: Shaped<View> = shapeNamed("view", shaped({ kinds: Object.fromEntries(Object.entries(ENTRIES).map(([kind, entry]) => [kind, entry.shape])), otherwise: "unknown" }, (value) => decodeView(value)))
 
 const within = (drawn: View): readonly View[] => {
   if (drawn.kind === "stack" || drawn.kind === "row" || drawn.kind === "card" || drawn.kind === "list") return drawn.items

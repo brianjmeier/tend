@@ -1,5 +1,5 @@
 import type { ReadingAt } from "../../world/src/index"
-import { at, decodeWith, dict, eitherShape, empty, filledSince, flag, isRecord, json, list, nullable, refined, shaped, struct, text, union, whole, words, type At, type Decoder, type Json, type Schemed } from "./decode"
+import { at, decodeWith, dict, eitherShape, empty, filledSince, flag, isRecord, json, list, nullable, refined, shaped, struct, text, union, whole, words, type At, type Shaped, type Json, type Schemed } from "./decode"
 import { readingAt } from "./reading-at"
 import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
@@ -45,7 +45,7 @@ import { storedChange, storedFact, storedNext, storedOf, storedWrite } from "./s
 
 export type NoInput = {}
 
-export const noInput: Decoder<NoInput> = empty
+export const noInput: Shaped<NoInput> = empty
 
 export type TendyOf = { readonly tendy: TendyId }
 export const tendyOf = struct<TendyOf>({ tendy: TendyId })
@@ -54,7 +54,7 @@ export type Said = { readonly line: string; readonly answered: string | null; re
 
 export type Told = { readonly brief: string | null; readonly said: readonly Said[]; readonly pressed: readonly PressKept[] }
 
-const toldWithNonePressed: Decoder<Told> = filledSince({ pressed: [] }, struct<Told>({ brief: nullable(text), said: list(filledSince({ how: TYPED }, struct<Said>({ line: text, answered: nullable(text), at, how: howSaid }))), pressed: list(pressKept) }))
+const toldWithNonePressed: Shaped<Told> = filledSince({ pressed: [] }, struct<Told>({ brief: nullable(text), said: list(filledSince({ how: TYPED }, struct<Said>({ line: text, answered: nullable(text), at, how: howSaid }))), pressed: list(pressKept) }))
 
 export type Telling = { readonly kind: "told"; readonly told: Told } | { readonly kind: "refused"; readonly refusal: Refusal }
 export const telling = union<Telling>({
@@ -197,7 +197,7 @@ export type HomeStart = PlacedHome | LocalHome
 
 const placedHome = struct<PlacedHome>({ machine: text })
 const localHome = struct<LocalHome>({ machine: words(["local"]), program: text })
-export const homeStart: Decoder<HomeStart> = shaped(eitherShape([localHome, placedHome]), (value, where, refuse) => (isRecord(value) && Object.hasOwn(value, "program") ? localHome : placedHome).decode(value, where, refuse))
+export const homeStart: Shaped<HomeStart> = shaped(eitherShape([localHome, placedHome]), (value, where, refuse) => (isRecord(value) && Object.hasOwn(value, "program") ? localHome : placedHome).decode(value, where, refuse))
 
 export type HomeMove = { readonly machine: string }
 
@@ -369,13 +369,13 @@ export type Silent = "refused" | "kept"
 
 export type ToolOf = { readonly calls: readonly string[]; readonly says: string; readonly onlyReads: boolean }
 
-export type Procedure<I, A, S extends Silent> = { readonly input: Decoder<I>; readonly answer: Decoder<A>; readonly addresses: (input: I) => Addressing; readonly silent: S; readonly tool: ToolOf | null }
+export type Procedure<I, A, S extends Silent> = { readonly input: Shaped<I>; readonly answer: Shaped<A>; readonly addresses: (input: I) => Addressing; readonly silent: S; readonly tool: ToolOf | null }
 
 export type ToolProcedure<I, A, S extends Silent, T extends ToolOf> = Procedure<I, A, S> & { readonly input: Schemed<I>; readonly tool: T }
 
-const procedure = <I, A, S extends Silent>(input: Decoder<I>, answer: Decoder<A>, addresses: (input: I) => Addressing, silent: S): Procedure<I, A, S> => ({ input, answer, addresses, silent, tool: null })
+const procedure = <I, A, S extends Silent>(input: Shaped<I>, answer: Shaped<A>, addresses: (input: I) => Addressing, silent: S): Procedure<I, A, S> => ({ input, answer, addresses, silent, tool: null })
 
-const withTool = <I, A, S extends Silent, const T extends ToolOf>(input: Schemed<I>, answer: Decoder<A>, addresses: (input: I) => Addressing, silent: S, tool: T): ToolProcedure<I, A, S, T> => ({ input, answer, addresses, silent, tool })
+const withTool = <I, A, S extends Silent, const T extends ToolOf>(input: Schemed<I>, answer: Shaped<A>, addresses: (input: I) => Addressing, silent: S, tool: T): ToolProcedure<I, A, S, T> => ({ input, answer, addresses, silent, tool })
 
 const unkept = "refused"
 
@@ -602,6 +602,6 @@ export type WaitingCall = { readonly id: string; readonly procedure: KeptName; r
 
 export const waitingCall = struct<WaitingCall>({ id: text, procedure: words<KeptName>(KEPT_NAMES), about, machine: text, at, hand, from: letterFromCodec, refused: nullable(refusal) })
 
-export type InputOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly input: Decoder<infer I> } ? I : never
+export type InputOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly input: Shaped<infer I> } ? I : never
 
-export type AnswerOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly answer: Decoder<infer A> } ? A : never
+export type AnswerOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly answer: Shaped<infer A> } ? A : never

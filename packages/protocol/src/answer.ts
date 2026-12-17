@@ -1,4 +1,4 @@
-import { at, expectRecord, flag, json, list, shaped, shapeNamed, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, expectRecord, flag, json, list, shaped, shapeNamed, struct, text, union, whole, words, type At, type Shaped, type Json } from "./decode"
 import { AskId, CheckId, RoleId, TendyId } from "./ids"
 import { placeWordsOf } from "./machines"
 
@@ -10,7 +10,7 @@ export const done = (field: string, value: Json): Done => ({ [field]: value }) a
 
 export const doneWith = (base: Done, field: string, value: Json): Done => ({ ...base, [field]: value }) as Done
 
-export const doneCodec: Decoder<Done> = shaped("done", (value, where, refuse) => {
+export const doneCodec: Shaped<Done> = shaped("done", (value, where, refuse) => {
   const record = expectRecord(value, where, refuse)
   if (Object.keys(record).length === 0) refuse(`${where}: a done answer must say what happened`)
   if (record["kind"] === "refused") refuse(`${where}: a done answer never says it was refused`)

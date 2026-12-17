@@ -1,5 +1,5 @@
 import { bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, regionWords, expandedBoard, type Edited, givenIn, goneWords, isComponent, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type Refused, type Region, type Template } from "./garden-template"
-import { isRecord, expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, shaped, struct, text, union, whole, type Decoder, type Refuse } from "./decode"
+import { isRecord, expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, shaped, struct, text, union, whole, type Shaped, type Refuse } from "./decode"
 import { ComponentId, RegionId } from "./ids"
 
 export type Proposer =
@@ -237,7 +237,7 @@ export const decodeEdit = (value: unknown, where: string, refuse: Refuse): Board
   return edit
 }
 
-export const boardEdit: Decoder<BoardEdit> = shaped({ edit: Object.fromEntries(Object.entries(EDIT_KEYS).map(([kind, keys]) => [kind, [...keys]])), ...REGION_SHAPE }, decodeEdit)
+export const boardEdit: Shaped<BoardEdit> = shaped({ edit: Object.fromEntries(Object.entries(EDIT_KEYS).map(([kind, keys]) => [kind, [...keys]])), ...REGION_SHAPE }, decodeEdit)
 
 const decodeProposer = (value: unknown, where: string, refuse: Refuse): Proposer => {
   const kind = expectOneOf(expectRecord(value, where, refuse).kind, ["person", "tendy", "role"] as const, `${where}.kind`, refuse)
@@ -299,4 +299,4 @@ export const decodeGardenBoard = (kept: unknown, where: string, refuse: Refuse):
   return { template: decodeTemplate(record.template, `${where}.template`, refuse), proposals, places: expectList(record.places, `${where}.places`, refuse, cardPlace.decode) }
 }
 
-export const gardenBoard: Decoder<GardenBoard> = shaped("gardenBoard", decodeGardenBoard)
+export const gardenBoard: Shaped<GardenBoard> = shaped("gardenBoard", decodeGardenBoard)

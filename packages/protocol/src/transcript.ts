@@ -1,4 +1,4 @@
-import { at, filledSince, isRecord, json, keptSince, kindFilledSince, list, nullable, shapeNamed, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, filledSince, isRecord, json, keptSince, kindFilledSince, list, nullable, shapeNamed, struct, text, union, whole, words, type At, type Shaped, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
 import { pickedCredential, type PickedCredential } from "./picks"
 import { AskId, ProgramName, RegionId, SayId, TendyId } from "./ids"
@@ -19,7 +19,7 @@ export type RunsOn = { readonly program: ProgramName; readonly credential: Picke
 
 const BEFORE_CREDENTIAL: Pick<RunsOn, "credential"> = { credential: null }
 
-const shownWhenUnsaid = (codec: Decoder<RunsOn>): Decoder<RunsOn> =>
+const shownWhenUnsaid = (codec: Shaped<RunsOn>): Shaped<RunsOn> =>
   keptSince("modelShown worked out from model", codec, (value, where, refuse) => codec.decode(isRecord(value) && !Object.hasOwn(value, "modelShown") ? { ...value, modelShown: typeof value.model === "string" ? shortModel(value.model) : null } : value, where, refuse))
 
 export const runsOn = shownWhenUnsaid(filledSince(BEFORE_CREDENTIAL, struct<RunsOn>({ program: ProgramName, credential: nullable(pickedCredential), model: nullable(text), modelShown: nullable(text), effort: nullable(text) })))
@@ -67,7 +67,7 @@ export type Called =
   | { readonly kind: "program"; readonly does: ProgramKind; readonly title: string; readonly gist: string; readonly served: ServedTool | null }
   | { readonly kind: "code"; readonly code: string; readonly cut: Cut; readonly calls: readonly InnerCall[]; readonly took: Took; readonly mailed: readonly SentMail[] }
 
-export const called: Decoder<Called> = kindFilledSince("program", { served: null }, union<Called>({ tend: {}, agent: {}, asked: {}, program: { does: words(PROGRAM_KINDS), title: text, gist: text, served: nullable(servedTool) }, code: { code: text, cut, calls: list(innerCall), took, mailed: list(sentMail) } }))
+export const called: Shaped<Called> = kindFilledSince("program", { served: null }, union<Called>({ tend: {}, agent: {}, asked: {}, program: { does: words(PROGRAM_KINDS), title: text, gist: text, served: nullable(servedTool) }, code: { code: text, cut, calls: list(innerCall), took, mailed: list(sentMail) } }))
 
 export type ToolOutcome =
   | { readonly kind: "done" }
@@ -103,7 +103,7 @@ const countedEdits = struct<Edits>({ files: fileEdits, cut, added: whole, remove
 
 const uncountedEdits = struct<Pick<Edits, "files" | "cut">>({ files: fileEdits, cut })
 
-export const edits: Decoder<Edits> = keptSince("added and removed counted from files", countedEdits, (value, where, refuse) => {
+export const edits: Shaped<Edits> = keptSince("added and removed counted from files", countedEdits, (value, where, refuse) => {
   if (!isRecord(value) || Object.hasOwn(value, "added")) return countedEdits.decode(value, where, refuse)
   const before = uncountedEdits.decode(value, where, refuse)
   return { ...before, ...linesChanged(before.files) }
@@ -129,7 +129,7 @@ const pickedFields = { ask: AskId, context: text, question: text, options: list(
 
 const howSaidKinds = union<HowSaid>({ typed: {}, pressed: { pressed }, answered: pickedFields })
 
-export const howSaid: Decoder<HowSaid> = kindFilledSince("answered", { words: "" }, howSaidKinds)
+export const howSaid: Shaped<HowSaid> = kindFilledSince("answered", { words: "" }, howSaidKinds)
 
 export type AnswerPick = { readonly line: string; readonly how: PickedHow }
 
@@ -190,14 +190,14 @@ const rowKinds = union<TranscriptRow>({
   compacted: { summary },
 })
 
-const calledWhenUnsaid = (codec: Decoder<TranscriptRow>): Decoder<TranscriptRow> =>
+const calledWhenUnsaid = (codec: Shaped<TranscriptRow>): Shaped<TranscriptRow> =>
   keptSince("called worked out from tool", codec, (value, where, refuse) =>
     codec.decode(isRecord(value) && value.kind === "tool" && !Object.hasOwn(value, "called") ? { ...value, called: { kind: "program", does: "other", title: typeof value.tool === "string" ? value.tool : "", gist: "", served: null } } : value, where, refuse),
   )
 
 const BEFORE_WHY: Readonly<Record<string, null>> = { why: null, frees: null, said: null, handed: null }
 
-export const transcriptRow: Decoder<TranscriptRow> = shapeNamed("transcriptRow", kindFilledSince("switched", BEFORE_WHY, kindFilledSince("person", { pointed: [], how: TYPED }, calledWhenUnsaid(rowKinds))))
+export const transcriptRow: Shaped<TranscriptRow> = shapeNamed("transcriptRow", kindFilledSince("switched", BEFORE_WHY, kindFilledSince("person", { pointed: [], how: TYPED }, calledWhenUnsaid(rowKinds))))
 
 export type Cursor = { readonly kind: "before"; readonly row: number } | { readonly kind: "after"; readonly row: number }
 

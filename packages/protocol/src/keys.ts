@@ -1,5 +1,5 @@
 import { AGREE_PUBLIC_BYTES, KEY_SECRET_BYTES, SIGN_PUBLIC_BYTES, type KeyPair, type KeyUse } from "../../world/src/index"
-import { isRecord, shaped, type Decoder } from "./decode"
+import { isRecord, shaped, type Shaped } from "./decode"
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
 const BASE64_URL = /^[A-Za-z0-9_-]*$/
@@ -69,4 +69,4 @@ export const decodeKeyPair = (value: unknown, use: KeyUse): KeyPair | null => {
   return secret === null || publicKey === null ? null : { secret, public: publicKey }
 }
 
-export const keptKeyPairOf = (use: KeyUse): Decoder<KeyPair> => shaped({ keyPair: use }, (value, _where, refuse) => decodeKeyPair(value, use) ?? refuse(`a kept ${use} key pair`))
+export const keptKeyPairOf = (use: KeyUse): Shaped<KeyPair> => shaped({ keyPair: use }, (value, _where, refuse) => decodeKeyPair(value, use) ?? refuse(`a kept ${use} key pair`))

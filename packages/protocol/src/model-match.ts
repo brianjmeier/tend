@@ -1,4 +1,4 @@
-import { filledSince, refined, struct, text, union, type Decoder, type Json } from "./decode"
+import { filledSince, refined, struct, text, union, type Shaped, type Json } from "./decode"
 import { Effort, LadderName, ModelId, ProgramName } from "./ids"
 import { shortModel } from "./model-names"
 import type { ModelOffer, PickedCredential } from "./picks"
@@ -65,7 +65,7 @@ export type ModelBan<C = PickedCredential> = {
 
 export const EVERYWHERE_BAN: BanScope<never> = { kind: "everywhere" }
 
-export const banScopeCodec = <C>(credential: Decoder<C>): Decoder<BanScope<C>> =>
+export const banScopeCodec = <C>(credential: Shaped<C>): Shaped<BanScope<C>> =>
   union<BanScope<C>>({
     everywhere: {},
     pool: { pool: LadderName },
@@ -73,14 +73,14 @@ export const banScopeCodec = <C>(credential: Decoder<C>): Decoder<BanScope<C>> =
     account: { program: ProgramName, credential },
   })
 
-const banPattern: Decoder<string> = refined(text, (value) => {
+const banPattern: Shaped<string> = refined(text, (value) => {
   const trimmed = value.trim()
   if (trimmed === "") return "a banned model pattern cannot be blank"
   if (/\s/.test(trimmed)) return "a banned model pattern cannot contain spaces"
   return null
 })
 
-export const modelBanCodec = <C>(credential: Decoder<C>): Decoder<ModelBan<C>> => {
+export const modelBanCodec = <C>(credential: Shaped<C>): Shaped<ModelBan<C>> => {
   const scope = banScopeCodec(credential)
   return filledSince({ on: EVERYWHERE_BAN }, struct<ModelBan<C>>({ model: banPattern, on: scope }))
 }

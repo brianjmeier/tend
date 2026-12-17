@@ -1,4 +1,4 @@
-import { flag, isRecord, json, list, nullable, shapeNamed, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
+import { flag, isRecord, json, list, nullable, shapeNamed, struct, text, union, whole, words, type Shaped, type Json } from "./decode"
 import { ComponentId, ONE_WORD, ProgramName, RoleId, SettingId, TendyId, ToolkitId } from "./ids"
 
 export type SelectOption = { readonly value: string; readonly words: string }
@@ -85,7 +85,7 @@ export const fieldControl = union<FieldControl>({
 
 const applies = struct<Applies>({ path: list(text), is: list(text) })
 
-const itemField: Decoder<ItemField> = shapeNamed("itemField", struct<ItemField>({ path: list(text), label: text, control: fieldControl, when: nullable(applies) }))
+const itemField: Shaped<ItemField> = shapeNamed("itemField", struct<ItemField>({ path: list(text), label: text, control: fieldControl, when: nullable(applies) }))
 
 const LIST = { titledBy: text, shows: list(list(text)), starts: json, fields: list(itemField) }
 

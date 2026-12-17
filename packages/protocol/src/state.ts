@@ -1,4 +1,4 @@
-import { at, isRecord, keptSince, kindFilledSince, nullable, text, union, whole, type At, type Decoder } from "./decode"
+import { at, isRecord, keptSince, kindFilledSince, nullable, text, union, whole, type At, type Shaped } from "./decode"
 import { AskId } from "./ids"
 import { until, type Until } from "./landing"
 
@@ -34,7 +34,7 @@ const workStateNow = kindFilledSince("working", { silentFor: null }, union<WorkS
 // Before a quiet turn read as working it read stalled: a linked machine, a kept line or an older listener may still say so.
 const quietNow = (state: unknown): unknown => (isRecord(state) && state.kind === "stalled" ? { kind: "working", verb: "working", silentFor: state.silentFor } : state)
 
-export const workState: Decoder<WorkState> = keptSince("stalled read as working", workStateNow, (value, where, refuse) => workStateNow.decode(quietNow(value), where, refuse))
+export const workState: Shaped<WorkState> = keptSince("stalled read as working", workStateNow, (value, where, refuse) => workStateNow.decode(quietNow(value), where, refuse))
 
 // Code that reads states from before a quiet turn read as working, an older phone, machine or listener, reads it stalled, as it did then.
 export const beforeQuiet = (state: unknown): unknown => {
