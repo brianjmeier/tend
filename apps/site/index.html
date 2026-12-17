@@ -54,7 +54,7 @@ header.site .tapped { transform: scale(.9); }
 
 .greeting { text-align: center; padding: 6px 0 0; }
 .greeting h1 { margin: 0 0 6px; font: 490 clamp(34px, 4.4vw, 58px)/1.15 var(--key); letter-spacing: -.035em; }
-.greeting p { margin: 0 auto; max-width: 34ch; font-size: clamp(17px, 1.7vw, 22px); line-height: 1.45; text-wrap: balance; }
+.greeting p { margin: 0 auto; max-width: none; font-size: clamp(17px, 1.7vw, 22px); line-height: 1.45; text-wrap: pretty; }
 
 .pin { position: sticky; top: calc(var(--head) + 6px); z-index: 0; display: flex; justify-content: center; pointer-events: none; user-select: none; }
 .board { position: relative; isolation: isolate; width: var(--bw); max-width: 100%; padding: var(--pad) 0 10px; transition: transform .7s cubic-bezier(.45, .05, .3, 1); }
@@ -173,9 +173,9 @@ pre.hl { outline: 2px solid var(--waits-text); outline-offset: 1px; }
 
 .greeting .get-it { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 18px 0 0; }
 .greeting .get-it .cta { margin: 0; }
-.greeting .for { margin-top: 10px; font-size: 14px; color: var(--faint); }
+.greeting .for { margin-top: 12px; max-width: none; font-size: 14px; color: var(--faint); }
 .greeting .get-it { align-items: center; }
-.greeting .phone { display: inline-flex; align-items: center; gap: 10px; color: var(--accent-text); font-size: 14px; font-weight: 600; line-height: 1.25; text-align: left; text-decoration: none; }
+.greeting .phone { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; color: var(--accent-text); font-size: 14px; font-weight: 600; line-height: 1.25; text-align: left; text-decoration: none; }
 .greeting .phone .scan { width: 72px; height: 72px; border: 1px solid var(--line); border-radius: 10px; }
 .greeting .phone .tap-it { display: none; }
 @media (pointer: coarse), (max-width: 640px) {
@@ -184,7 +184,7 @@ pre.hl { outline: 2px solid var(--waits-text); outline-offset: 1px; }
 }
 .wordmark:has(+ .alpha) { margin-right: 0; }
 .alpha { margin-right: auto; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-.greeting .risk { margin-top: 10px; font-size: 15px; color: var(--muted); }
+.greeting .risk { margin-top: 10px; max-width: none; font-size: 15px; color: var(--muted); }
 .cta { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 10px 18px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--node); font-weight: 600; text-decoration: none; margin-right: 10px; }
 .cta.lead { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 footer { padding: 34px 0 48px; color: var(--faint); font-size: 14px; }
@@ -194,6 +194,10 @@ footer { padding: 34px 0 48px; color: var(--faint); font-size: 14px; }
   .cue { margin-top: 8px; }
   .greeting h1 { font-size: 38px; margin: 0; }
   .greeting p { font-size: 17px; max-width: none; }
+}
+@media (max-width: 640px) {
+  .greeting br.wide { display: none; }
+  .greeting p { text-wrap: balance; }
 }
 @media (max-width: 1040px) {
   .pin { position: static; }
@@ -229,12 +233,12 @@ footer { padding: 34px 0 48px; color: var(--faint); font-size: 14px; }
 <main>
   <div class="greeting wrap">
     <h1>Hi, I’m Tendy.</h1>
-    <p>I <span class="t">tend</span> your agents. Each one has a <span class="t">garden</span> to work in, and the calls stay yours.</p>
+    <p>I <span class="t">tend</span> your agents.<br class="wide"> Each one has a <span class="t">garden</span> to work in, and the calls stay yours.</p>
     <p class="risk">Tend is in alpha, so expect rough edges. Adopt it at your own risk.</p>
     <div class="get-it">
       <a class="cta lead" href="https://github.com/brianjmeier/tend/releases/latest"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>Download Tend</a>
       <a class="cta" href="https://github.com/brianjmeier/tend"><svg class="g" viewBox="0 0 16 16"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></svg>View the source</a>
-      <a class="phone" href="phone/"><!-- phone --><span class="scan-it">Scan for<br>the phone app</span><span class="tap-it">Get the phone app</span></a>
+      <a class="phone" href="phone/"><!-- phone --><span class="scan-it">Scan for the phone app</span><span class="tap-it">Get the phone app</span></a>
     </div>
     <p class="for">For Apple silicon Macs and Linux. Runs your agents on Claude Code, Pi and OpenCode.</p>
   </div>
