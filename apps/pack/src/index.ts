@@ -110,7 +110,7 @@ export type Carried = { readonly kind: "carried"; readonly paths: readonly strin
 
 export type SdkDigest = { readonly kind: "digest"; readonly digest: string } | { readonly kind: "refused"; readonly why: string }
 
-export const filesUnder = async (files: Files, folder: string, keep: (path: string) => boolean): Promise<readonly string[]> => {
+export const filesUnder = async (files: Pick<Files, "list" | "kind">, folder: string, keep: (path: string) => boolean): Promise<readonly string[]> => {
   const nested = await Promise.all(
     (await files.list(folder)).map(async (path): Promise<readonly string[]> => {
       const kind = (await files.kind(path)).kind

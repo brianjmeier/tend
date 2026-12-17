@@ -5,7 +5,7 @@ import { isAbsolute, resolve } from "node:path"
 
 import { hostTarget, MANIFEST, PROGRAM as TEND, type Archive, type TargetFolder } from "../../apps/pack/src/index"
 import { handedAt } from "../../apps/daemon/src/machines/handed"
-import { readShips } from "../../apps/daemon/src/machines/placer"
+import { packedHere, readShips } from "../../apps/daemon/src/machines/placer"
 import { standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { lines } from "../../packages/programs/src/lines"
 import { BuildId, decodeWith, startedBy, yourFolder, type Answer, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
@@ -61,7 +61,7 @@ export const candidatesOf = (folder: string, system: TargetFolder): readonly Can
   return [built, { from: "Tend", folder, daemon: `${app}/bin/${TEND}`, code: `${app}/share/tend/code`, ships: `${app}/share/tend/ships` }]
 }
 
-type Readable = Pick<Files, "kind" | "read">
+type Readable = Pick<Files, "kind" | "read" | "list">
 
 const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
@@ -99,6 +99,8 @@ const laidFrom = async (files: Readable, candidate: Candidate, system: TargetFol
     if (sha256 !== archive.sha256) return refused(`${path} has sha256 ${sha256}, where ${manifest} lists ${archive.sha256}`)
   } else if (candidate.from === "build folder") {
     return refused(`${manifest} lists ${archive.path}, and ${path} is not there`)
+  } else {
+    return { kind: "laid", layout: { ...candidate, build, archive: { ...archive, sha256: (await packedHere(files, candidate.daemon, candidate.code)).sha256 } } }
   }
   return { kind: "laid", layout: { ...candidate, build, archive } }
 }
