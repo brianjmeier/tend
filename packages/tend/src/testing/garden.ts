@@ -1186,8 +1186,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     proxied: (_tend, toolkit, tool, input) => proxied(toolkit, tool, input),
     onMachine: async (tend, within, machine, call, input) => {
       if (brokeOnce("onMachine")) return BROKE
-      const tool = toolAt(call)
-      if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, noToolWords(call))
+      const linked = links.get(machine)
+      const lacks = linked?.kind === "answers" ? (linked.lacks ?? []) : []
+      const tool = lacks.includes(call) ? null : toolAt(call)
+      if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls().filter((one) => !lacks.includes(one))) }, noToolWords(call))
       const over = overOf(tend.caller, tend.madeBy)
       const refusal = over.length === 0 ? null : await refusedOver(over, tend.caller, tend.madeBy, call, tool, input, tend.machine)
       if (refusal !== null) return refusal
