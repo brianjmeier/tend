@@ -37,6 +37,9 @@ a single feature from Tendy's question to the message that ships it, on a
 loop that starts by itself. Scrolling pins the board and Tendy explains roles,
 toolkits, listeners, MCP servers, the board and gardens on that same example.
 Nothing on it reaches a daemon, and every name and number is sample data.
+The downloads sit outside the story: one button under the greeting, a
+header link, and a still "Want me on your computer?" card after the last
+section. Its Android code is drawn at build time and opens `phone/`.
 
 The board is drawn by the page, not by the app's own components, so it can
 drift from the app. When the app's look or words change, change the page too.
