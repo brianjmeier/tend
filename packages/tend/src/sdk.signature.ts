@@ -176,7 +176,7 @@ export const SHAPES: readonly (readonly [type: string, at: number, shape: string
   ["Ask", 32, "3533303606efabc6"],
   ["AskId", 23, "8fb789f2ef5b5da2"],
   ["AskedFar", 23, "bd9ea885df3c4662"],
-  ["Assignment", 46, "1bbc07328772c4d7"],
+  ["Assignment", 46, "fe7da00f769f5770"],
   ["At", 23, "81d19a99046dd8cf"],
   ["BoardEdit", 23, "e822282bc2b4ccb4"],
   ["BoardRead", 23, "e53cfa3eebfd1e7b"],

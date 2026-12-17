@@ -67,7 +67,7 @@ import { serially } from "../scope/serial"
 import { openRecentCalls } from "./calls"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
 
-export type Assigned = Obligated & Pick<Assignment, "generation">
+export type Assigned = Obligated & { readonly generation: Assignment["generation"]; readonly quiet: boolean }
 
 export type RuntimeOptions = {
   readonly world: World
@@ -531,7 +531,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, toolkit, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(tend.caller.who, to, body, ownCodeOf(tend, toolkit, to)))),
-    assign: async (tend, toolkit, to, words, about) => unheard(tend.caller, to) ?? assign(tend.caller.who, to, words, about === null ? null : { toolkit, ...about }),
+    assign: async (tend, toolkit, to, words, about) => unheard(tend.caller, to) ?? assign(tend.caller.who, to, words, about === null ? null : { toolkit, key: about.key, generation: about.generation, quiet: about.quiet === true }),
     settled: (tend, toolkit, to, key) => settled(tend.caller.who, to, { toolkit, key }),
     fyi: async (tend, toolkit, to, body) => unheard(tend.caller, to) ?? fyi(tend.caller.who, to, body, ownCodeOf(tend, toolkit, to)),
     unfyi: async (tend, to, id) => {

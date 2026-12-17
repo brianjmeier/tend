@@ -166,7 +166,7 @@ export type ReadingHere = ReadingAt | { readonly kind: "refused"; readonly why: 
 export type OwnFolder = { readonly kind: "folder"; readonly path: string } | { readonly kind: "refused"; readonly why: string }
 export type StartAsked = Omit<TendyStart, "role"> & { readonly role: string }
 
-export type Assignment = { readonly key: string; readonly generation: string }
+export type Assignment = { readonly key: string; readonly generation: string; readonly quiet?: boolean }
 
 export type Tend = {
   readonly caller: Caller

@@ -1286,6 +1286,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     assign: async (tend, toolkit, to, words, about) => {
       const held = about === null ? null : `${to} ${toolkit} ${about.key}`
       if (held !== null && about !== null && obligations.get(held) === about.generation) return done("held", { to, key: about.key, generation: about.generation })
+      if (held !== null && about !== null && about.quiet === true) {
+        if (getTendy(roster.roster(), to) === null) return refused("invalid", `no Tendy ${to} is on the roster`)
+        obligations.set(held, about.generation)
+        return done("assigned", { to, key: about.key, generation: about.generation })
+      }
       const mailed = await host.mail(tend, null, to, words)
       if (mailed.kind === "done" && held !== null && about !== null) obligations.set(held, about.generation)
       if (mailed.kind === "done" && about === null) roster.put({ ...entryOf(to), owing: "open", generation: entryOf(to).generation + 1 })

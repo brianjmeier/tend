@@ -1296,6 +1296,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     owe: { says: "Assigns a chore under its key.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation }) },
+    record: { says: "Records a chore the Tendy was told of another way.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation, quiet: true }) },
     clear: { says: "Settles a chore.", input: { to: "string", key: "string" }, onlyReads: false, call: async (tend, input) => tend.settled(input.to as TendyId, input.key) },
     look: { says: "Reads what a Tendy's stall names.", input: { of: "string" }, onlyReads: true, call: async (tend, input) => done("stall", (getTendy(tend.roster(), input.of as TendyId)?.stall ?? null) as never) },
   },
@@ -1315,7 +1316,7 @@ export default defineToolkit({
     const code = await resultCode()
     await writeFile(`${code}/toolkits/chores.ts`, CHORES_TOOL)
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
-    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"messages.mail"]`, `"messages.mail", "chores.owe", "chores.clear", "chores.look"]`))
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"messages.mail"]`, `"messages.mail", "chores.owe", "chores.record", "chores.clear", "chores.look"]`))
     return code
   }
 
@@ -1348,6 +1349,32 @@ export default defineToolkit({
       const still = (await linesOf(daemon)).find((one) => one.id === grandchild)?.state.kind
       expect([owed.map((one) => one.kind), looked.kind === "done" ? Object.keys(looked.done) : looked, reminded.length, await lettersTo(daemon, child, stillOwedWords("Tighten the lid.")), still]).toEqual([["done", "done"], ["held"], 1, [], "working"])
       expect(stall.kind === "done" ? stall.done.stall : stall).toEqual({ owes: [], cause: { kind: "assign", by: { kind: "tendy", tendy: parent } }, failure: IDLE_AGAIN, at: expect.any(String), of: { toolkit: "chores", key: "label" } })
+    } finally {
+      await daemon.stop()
+    }
+  })
+
+  test("a chore recorded quietly sends the Tendy no letter of its own: after the Tendy rests on work it was told of another way, the chore seen again reminds it once in the chore's words, and seen again after the next rest stalls", async () => {
+    const daemon = await openedOn(await choresCode(), await scratch(), manualClock(FAKE_START), sourcesCounted())
+    try {
+      const parent = await startUnder(daemon, "builder", await homeOf(daemon))
+      daemon.program.play([{ kind: "call", tool: "garden_leaveResult" }, { kind: "say", text: "Done." }])
+      const child = await startChild(daemon, tendyToken(daemon, 0), parent, "Jar keeper")
+      await until(() => linesOf(daemon), (lines) => { const line = lines.find((one) => one.id === child); return line?.state.kind === "idle" && line.result !== null })
+      const seal = { to: child, key: "jar", generation: "h1", words: "Seal the jar." }
+      const recorded = await tool(daemon, tendyToken(daemon, 0), "chores.record", seal)
+      const before = await turnsOf(daemon, child)
+      daemon.program.play([{ kind: "call", tool: "garden_leaveResult" }, { kind: "say", text: "Looked at the jar." }])
+      await tool(daemon, tendyToken(daemon, 0), "messages.mail", { to: child, body: "The jar is open; seal it." })
+      await restedAfter(daemon, child, before)
+      const rested = await turnsOf(daemon, child)
+      const seen = await tool(daemon, tendyToken(daemon, 0), "chores.record", seal)
+      const reminded = await deliveredWith(daemon, stillOwedWords("Seal the jar."))
+      await restedAfter(daemon, child, rested)
+      await tool(daemon, tendyToken(daemon, 0), "chores.record", seal)
+      const stall = await until(() => tool(daemon, tendyToken(daemon, 0), "chores.look", { of: child }), (one) => one.kind === "done" && one.done.stall !== null)
+      expect([recorded.kind === "done" ? Object.keys(recorded.done) : recorded, seen.kind === "done" ? Object.keys(seen.done) : seen, reminded.length, await lettersTo(daemon, child, "Seal the jar.")]).toEqual([["assigned"], ["held"], 1, [stillOwedWords("Seal the jar.")]])
+      expect(stall.kind === "done" ? (stall.done.stall as { readonly of: unknown }).of : stall).toEqual({ toolkit: "chores", key: "jar" })
     } finally {
       await daemon.stop()
     }
