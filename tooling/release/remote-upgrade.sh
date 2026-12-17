@@ -34,4 +34,4 @@ else
   [[ -S "$XDG_RUNTIME_DIR/bus" ]] || exit 1
   xvfb-run -a "${runner[@]}" --systemd
 fi
-bun tooling/release/linked-upgrade.ts "$dir/old" "$dir/signed" --transport ssh
+bun tooling/release/linked-upgrade.ts "$dir/old" "$dir/old-requests.ts" "$dir/signed" --transport ssh

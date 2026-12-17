@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises"
 import { packedHere } from "../../apps/daemon/src/machines/placer"
 import { BuildId } from "../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld } from "../../packages/world/src/fake"
-import { askedOf, checkPersonal, clientConfig, editPersonal, farShell, laidOut, pairOf, sshdConfig, standInPipe, USAGE, type Laid, type Loopback } from "./linked-upgrade"
+import { askedOf, checkPersonal, clientConfig, editPersonal, farShell, laidOut, pairOf, requestsIn, sshdConfig, standInPipe, USAGE, type Laid, type Loopback } from "./linked-upgrade"
+import { HOME_REQUESTS } from "./requests"
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 
@@ -39,16 +40,28 @@ const benched = async (build: string) => {
 }
 
 describe("what the linked upgrade gate is asked", () => {
-  test("two absolute build folders, old then new, reach the far machine over loopback ssh unless the pipe is named", () => {
-    expect(askedOf(["/b/old", "/b/new"])).toEqual({ kind: "asked", old: "/b/old", next: "/b/new", transport: "ssh" })
-    expect(askedOf(["--transport", "pipe", "/b/old/", "/b/new"])).toEqual({ kind: "asked", old: "/b/old", next: "/b/new", transport: "pipe" })
+  test("the old build folder, the requests it reads and the new build folder reach the far machine over loopback ssh unless the pipe is named", () => {
+    expect(askedOf(["/b/old", "/b/old-requests.ts", "/b/new"])).toEqual({ kind: "asked", old: "/b/old", oldRequests: "/b/old-requests.ts", next: "/b/new", transport: "ssh" })
+    expect(askedOf(["--transport", "pipe", "/b/old/", "/b/old-requests.ts", "/b/new"])).toEqual({ kind: "asked", old: "/b/old", oldRequests: "/b/old-requests.ts", next: "/b/new", transport: "pipe" })
   })
 
-  test("a relative folder, one folder, the same folder twice or an unknown transport is refused before anything runs", () => {
-    expect(askedOf(["b/old", "/b/new"])).toEqual({ kind: "refused", why: `b/old is not an absolute path; ${USAGE}` })
-    expect(askedOf(["/b/old"])).toEqual({ kind: "refused", why: USAGE })
-    expect(askedOf(["/b/old", "/b/old/"])).toEqual({ kind: "refused", why: "the old and the new build folder are both /b/old" })
-    expect(askedOf(["/b/old", "/b/new", "--transport", "carrier-pigeon"])).toEqual({ kind: "refused", why: `--transport is ssh or pipe, and it was "carrier-pigeon"; ${USAGE}` })
+  test("a relative path, no requests file, the same folder twice or an unknown transport is refused before anything runs", () => {
+    expect(askedOf(["/b/old", "b/old-requests.ts", "/b/new"])).toEqual({ kind: "refused", why: `b/old-requests.ts is not an absolute path; ${USAGE}` })
+    expect(askedOf(["/b/old", "/b/new"])).toEqual({ kind: "refused", why: USAGE })
+    expect(askedOf(["/b/old", "/b/old-requests.ts", "/b/old/"])).toEqual({ kind: "refused", why: "the old and the new build folder are both /b/old" })
+    expect(askedOf(["/b/old", "/b/old-requests.ts", "/b/new", "--transport", "carrier-pigeon"])).toEqual({ kind: "refused", why: `--transport is ssh or pipe, and it was "carrier-pigeon"; ${USAGE}` })
+  })
+
+  test("the old Home is asked from a requests file only when it offers every request the gate sends", async () => {
+    const root = await mkdtemp("/tmp/tl-requests-")
+    try {
+      await Bun.write(`${root}/whole.ts`, await Bun.file(`${import.meta.dir}/requests-before.ts`).text())
+      await Bun.write(`${root}/short.ts`, "export const HOME_REQUESTS = { tendies: () => ({ procedure: \"tendies.list\", input: {} }) }\n")
+      expect(Object.keys(await requestsIn(`${root}/whole.ts`)).sort()).toEqual(Object.keys(HOME_REQUESTS).sort())
+      await expect(requestsIn(`${root}/short.ts`)).rejects.toThrow(`${root}/short.ts offers no links, write, writeHere, yours, start, say, transcript`)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })
 
@@ -130,12 +143,13 @@ describe("the edited toolkit on the linked Tendy", () => {
     let message = ""
     let id = ""
     const home: Parameters<typeof checkPersonal>[0] = {
+      requests: HOME_REQUESTS,
       waits: { until: async (what, look, holds) => {
         const result = await look()
         if (!holds(result)) throw new Error(what)
         return result
       } },
-      send: async (procedure, input) => {
+      send: async ({ procedure, input }) => {
         if (procedure === "code.yours") {
           const { machine } = input as { machine: string }
           asked.push(machine)

@@ -13,14 +13,15 @@ import { installForHome, installUnder, programPlace, type System } from "../../p
 import type { Files } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import { PROGRAM as STAND_IN_PROGRAM, programmed, sender, standingIn, waiting, withoutGitHubSignIn, type Waiting } from "../../tests/tracer/daemon"
+import { HOME_REQUESTS, type HomeRequest, type HomeRequests } from "./requests"
 
-export const USAGE = "bun tooling/release/linked-upgrade.ts <absolute old build folder> <absolute new build folder> [--transport ssh|pipe]"
+export const USAGE = "bun tooling/release/linked-upgrade.ts <absolute old build folder> <absolute file of the requests the old build reads> <absolute new build folder> [--transport ssh|pipe]"
 
 export type Transport = "ssh" | "pipe"
 
 type Refused = { readonly kind: "refused"; readonly why: string }
 
-export type Asked = { readonly kind: "asked"; readonly old: string; readonly next: string; readonly transport: Transport } | Refused
+export type Asked = { readonly kind: "asked"; readonly old: string; readonly oldRequests: string; readonly next: string; readonly transport: Transport } | Refused
 
 const refused = (why: string): Refused => ({ kind: "refused", why })
 
@@ -33,12 +34,12 @@ export const askedOf = (args: readonly string[]): Asked => {
   const told = at < 0 ? "ssh" : (args[at + 1] ?? "")
   const folders = at < 0 ? args : args.filter((_, index) => index !== at && index !== at + 1)
   if (!isTransport(told)) return refused(`--transport is ssh or pipe, and it was ${JSON.stringify(told)}; ${USAGE}`)
-  if (folders.length !== 2) return refused(USAGE)
-  const [old, next] = folders as [string, string]
-  const relative = [old, next].find((folder) => !isAbsolute(folder))
+  if (folders.length !== 3) return refused(USAGE)
+  const [old, oldRequests, next] = folders as [string, string, string]
+  const relative = [old, oldRequests, next].find((folder) => !isAbsolute(folder))
   if (relative !== undefined) return refused(`${relative} is not an absolute path; ${USAGE}`)
   if (resolve(old) === resolve(next)) return refused(`the old and the new build folder are both ${old}`)
-  return { kind: "asked", old: resolve(old), next: resolve(next), transport: told }
+  return { kind: "asked", old: resolve(old), oldRequests: resolve(oldRequests), next: resolve(next), transport: told }
 }
 
 export type From = "build folder" | "Tend.app" | "Tend"
@@ -312,11 +313,11 @@ export const standInPipe = async (root: string, farHome: string, path: string): 
   return { alias, bin, stop: async () => {} }
 }
 
-type Home = { readonly daemon: Bun.Subprocess<"ignore", "pipe", Bun.BunFile>; readonly waits: Waiting; readonly send: (procedure: string, input: unknown) => Promise<unknown>; readonly log: string }
+type Home = { readonly daemon: Bun.Subprocess<"ignore", "pipe", Bun.BunFile>; readonly waits: Waiting; readonly requests: HomeRequests; readonly send: (request: HomeRequest) => Promise<unknown>; readonly log: string }
 
 type Bench = { readonly root: string; readonly near: string; readonly farHome: string; readonly under: string; readonly env: Readonly<Record<string, string>>; readonly system: System; readonly reach: Reach; readonly cut: AbortSignal; readonly files: Files }
 
-const startHome = async (bench: Bench, layout: Layout, name: string): Promise<Home> => {
+const startHome = async (bench: Bench, layout: Layout, name: string, requests: HomeRequests): Promise<Home> => {
   const log = `${bench.root}/logs/${name}.log`
   const daemon = Bun.spawn([layout.daemon, "--under", bench.under, "--code", layout.code, "--ships", layout.ships], { env: { ...bench.env }, cwd: bench.near, stdin: "ignore", stdout: "pipe", stderr: Bun.file(log) })
   const first = await Promise.race([lines(daemon.stdout).next(), Bun.sleep(SAID_MS).then(() => null)])
@@ -328,7 +329,7 @@ const startHome = async (bench: Bench, layout: Layout, name: string): Promise<Ho
   const app = (await readFile(`${bench.under}/credentials/app`, "utf8")).trim()
   const send = sender(socket)
   const waits = await waiting(socket, app, bench.cut)
-  return { daemon, waits, log, send: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
+  return { daemon, waits, log, requests, send: async (request) => (await send("POST", `/v1/rpc/${request.procedure}`, app, request.input)).body }
 }
 
 const stopHome = async (home: Home, name: string): Promise<void> => {
@@ -343,23 +344,23 @@ const stopHome = async (home: Home, name: string): Promise<void> => {
 const done = (what: string, answer: unknown): void => holds((answer as Answer).kind === "done", `${what} was refused: ${JSON.stringify(answer)}`)
 
 const gardener = async (home: Home): Promise<string> => {
-  const root = ((await home.send("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)
+  const root = ((await home.send(home.requests.tendies())) as readonly TendyLine[]).find((one) => one.parent === null)
   if (root === undefined) throw new Gate("Home lists no Gardener")
   return root.id
 }
 
-const devbox = (home: Home) => async (): Promise<MachineLink | null> => ((await home.send("machines.links", {})) as readonly MachineLink[]).find((one) => one.machine === "devbox") ?? null
+const devbox = (home: Home) => async (): Promise<MachineLink | null> => ((await home.send(home.requests.links())) as readonly MachineLink[]).find((one) => one.machine === "devbox") ?? null
 
 const linkedOn = (build: BuildId) => (one: MachineLink | null): boolean => one?.link.kind === "connected" && one.build === build && one.start.kind === "steady"
 
-type Calls = Pick<Home, "send" | "waits">
+type Calls = Pick<Home, "send" | "waits" | "requests">
 
-const rowsOf = async (home: Calls, tendy: string): Promise<readonly TranscriptRow[]> => ((await home.send("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
+const rowsOf = async (home: Calls, tendy: string): Promise<readonly TranscriptRow[]> => ((await home.send(home.requests.transcript(tendy))) as TranscriptPage).rows.map((one) => one.row)
 
 const heard = (words: string) => (rows: readonly TranscriptRow[]): boolean => rows.some((row) => row.kind === "agent" && row.words === `I heard: ${words}`)
 
 const deliver = async (home: Calls, tendy: string, words: string, id: string): Promise<void> => {
-  const answer = await home.waits.until(`"${words}" taken by the far Tendy`, async () => (await home.send("tendies.say", { tendy, words, id, goes: "now", files: [], pointed: [] })) as Answer, (seen) => seen.kind === "done")
+  const answer = await home.waits.until(`"${words}" taken by the far Tendy`, async () => (await home.send(home.requests.say(tendy, words, id))) as Answer, (seen) => seen.kind === "done")
   done(`tendies.say ${words}`, answer)
 }
 
@@ -398,7 +399,7 @@ export const editPersonal = async (files: Pick<Files, "writeAtomic">, folder: st
 
 const loadedPersonal = async (home: Calls, personal: Personal, machine: "local" | "devbox"): Promise<void> => {
   const from = machine === "local" ? "here" : "handed"
-  const report = await until(async () => decodeWith(yourFolder, await home.send("code.yours", { machine })), (seen) => seen.kind === "refused" || seen.value.kind !== "loading", SAID_MS)
+  const report = await until(async () => decodeWith(yourFolder, await home.send(home.requests.yours(machine))), (seen) => seen.kind === "refused" || seen.value.kind !== "loading", SAID_MS)
   if (report.kind === "refused") throw new Gate(`personal toolkit report on ${machine}: ${report.why}`)
   const current = report.value
   holds(current.kind === "current" && current.from === from && current.folder === personal.folder && current.refused.length === 0 && current.toolkits.includes(personal.label),
@@ -455,22 +456,22 @@ const progress = (line: string): void => console.log(`linked-upgrade: ${line}`)
 
 export type Passed = { readonly old: BuildId; readonly next: BuildId; readonly system: TargetFolder; readonly transport: Transport; readonly tendy: string }
 
-const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair" }>, system: TargetFolder, transport: Transport): Promise<Passed> => {
+const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair" }>, oldRequests: HomeRequests, system: TargetFolder, transport: Transport): Promise<Passed> => {
   const { old, next } = pair
   const farData = installForHome(bench.farHome, bench.system)
   if (farData.kind === "refused") throw new Gate(farData.why)
   const stamp = crypto.randomUUID().slice(0, 8)
 
   progress(`starting the old Home ${old.build} from its ${old.from}`)
-  const first = await startHome(bench, old, "old")
+  const first = await startHome(bench, old, "old", oldRequests)
   await programmed(installUnder(bench.under).socket, (await readFile(`${bench.under}/credentials/app`, "utf8")).trim(), standingIn(`${bench.root}/program`, ["local", "devbox"]))
   const tendyOfHome = await gardener(first)
-  done("gate.safety", await first.send("settings.write", { tendy: tendyOfHome, id: "gate.safety", path: [], value: "yolo" }))
-  done("repository", await first.send("settings.write", { tendy: tendyOfHome, id: "repository", path: [], value: await madeRemote(bench.root) }))
+  done("gate.safety", await first.send(first.requests.write(tendyOfHome, "gate.safety", "yolo")))
+  done("repository", await first.send(first.requests.write(tendyOfHome, "repository", await madeRemote(bench.root))))
   const personal = await editPersonal(bench.files, `${bench.near}/personal`, crypto.randomUUID())
-  done("code.own", await first.send("settings.writeHere", { id: "code.own", path: [], value: personal.folder }))
+  done("code.own", await first.send(first.requests.writeHere("code.own", personal.folder)))
   await loadedPersonal(first, personal, "local")
-  done("machines.linked", await first.send("settings.writeHere", { id: "machines.linked", path: [], value: { devbox: bench.reach.alias } }))
+  done("machines.linked", await first.send(first.requests.writeHere("machines.linked", { devbox: bench.reach.alias })))
   const oldLink = await first.waits.until(`devbox linked on ${old.build}`, devbox(first), linkedOn(old.build))
   const oldPlace = programPlace(bench.farHome, old.build)
   holds((await readFile(`${oldPlace.folder}/placed`, "utf8")).trim() === old.archive.sha256, `the far ${oldPlace.folder}/placed does not name ${old.archive.sha256}`)
@@ -478,11 +479,11 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   holds(before.length === 1 && before[0]!.command.startsWith(`${oldPlace.program} `) && before[0]!.command.includes(`--under ${farData.install.dataDir} `), `the far home runs ${JSON.stringify(before)}, not one ${oldPlace.program} under ${farData.install.dataDir}`)
   progress(`devbox linked on ${oldLink?.build}, its daemon pid ${before[0]!.pid}`)
 
-  const start = async (): Promise<Answer> => (await first.send("tendies.start", { name: null, role: "builder", parent: tendyOfHome, brief: "", machine: "devbox", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
+  const start = async (): Promise<Answer> => (await first.send(first.requests.start(tendyOfHome, "devbox"))) as Answer
   const started = await first.waits.until("a Tendy started on devbox", start, (seen) => seen.kind === "done")
   const tendy = startedBy(started)
   if (tendy === null) throw new Gate(`no Tendy started on devbox: ${JSON.stringify(started)}`)
-  await first.waits.until("the far Tendy's safety written", async () => ((await first.send("settings.write", { tendy, id: "gate.safety", path: [], value: "yolo" })) as Answer).kind, (kind) => kind === "done")
+  await first.waits.until("the far Tendy's safety written", async () => ((await first.send(first.requests.write(tendy, "gate.safety", "yolo"))) as Answer).kind, (kind) => kind === "done")
   const kept = `kept across the upgrade ${stamp}`
   await say(first, tendy, kept)
   await checkPersonal(first, bench.files, personal, oldPlace.folder, old.build, tendy, crypto.randomUUID())
@@ -492,7 +493,7 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   holds(processes().some((one) => one.pid === before[0]!.pid), `the far daemon ${before[0]!.pid} ended with the old Home, before any upgrade`)
 
   progress(`starting the new Home ${next.build} from its ${next.from} on the same data`)
-  const second = await startHome(bench, next, "new")
+  const second = await startHome(bench, next, "new", HOME_REQUESTS)
   const newLink = await second.waits.until(`devbox linked on ${next.build}`, devbox(second), linkedOn(next.build))
   const nextPlace = programPlace(bench.farHome, next.build)
   const oldGone = await until(() => exists(oldPlace.folder), (there) => !there, 60_000)
@@ -503,7 +504,7 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
   holds(after.length === 1 && after[0]!.command.startsWith(`${nextPlace.program} `) && after[0]!.command.includes(`--under ${farData.install.dataDir} `), `the far home runs ${JSON.stringify(after)}, not one ${nextPlace.program} under ${farData.install.dataDir}`)
   progress(`devbox linked on ${newLink?.build}, its daemon pid ${after[0]!.pid}`)
 
-  const listed = ((await second.send("tendies.list", {})) as readonly TendyLine[]).some((one) => one.id === tendy)
+  const listed = ((await second.send(second.requests.tendies())) as readonly TendyLine[]).some((one) => one.id === tendy)
   holds(listed, `the new Home does not list the far Tendy ${tendy}`)
   holds(heard(kept)(await rowsOf(second, tendy)), `the far Tendy ${tendy} lost "${kept}" in the upgrade`)
   await say(second, tendy, `answered after the upgrade ${stamp}`)
@@ -519,6 +520,13 @@ const upgraded = async (bench: Bench, pair: Extract<Pair, { readonly kind: "pair
     }
   }
   return { old: old.build, next: next.build, system, transport, tendy }
+}
+
+export const requestsIn = async (file: string): Promise<HomeRequests> => {
+  const offered = ((await import(file)) as { readonly HOME_REQUESTS: Readonly<Record<string, unknown>> | undefined }).HOME_REQUESTS
+  const missing = Object.keys(HOME_REQUESTS).filter((name) => typeof offered?.[name] !== "function")
+  if (missing.length > 0) throw new Gate(`${file} offers no ${missing.join(", ")}, which the gate asks the old Home in its own words`)
+  return offered as HomeRequests
 }
 
 const cleaned = async (root: string, reach: Reach | null): Promise<string | null> => {
@@ -545,6 +553,7 @@ export const gate = async (asked: Extract<Asked, { readonly kind: "asked" }>): P
   const files = realWorld().files
   const pair = pairOf(await laidOut(files, asked.old, target.folder), await laidOut(files, asked.next, target.folder))
   if (pair.kind === "refused") throw new Gate(pair.why)
+  const oldRequests = await requestsIn(asked.oldRequests)
   const root = await mkdtemp("/tmp/tl-")
   let reach: Reach | null = null
   try {
@@ -558,7 +567,7 @@ export const gate = async (asked: Extract<Asked, { readonly kind: "asked" }>): P
     await writeFile(`${root}/program`, STAND_IN_PROGRAM)
     await chmod(`${root}/program`, 0o755)
     const bench: Bench = { root, near, farHome, under: `${near}/data`, env: Object.fromEntries(Object.entries(env).filter((pair): pair is [string, string] => pair[1] !== undefined)), system: target.folder === "macos-arm64" ? "macos" : "other", reach, cut: AbortSignal.timeout(WHOLE_MS), files }
-    return await upgraded(bench, pair, target.folder, asked.transport)
+    return await upgraded(bench, pair, oldRequests, target.folder, asked.transport)
   } catch (error) {
     const logs = await readdir(`${root}/logs`).catch(() => [] as string[])
     for (const log of logs) console.error(`--- ${log}\n${await tailOf(`${root}/logs/${log}`)}`)
