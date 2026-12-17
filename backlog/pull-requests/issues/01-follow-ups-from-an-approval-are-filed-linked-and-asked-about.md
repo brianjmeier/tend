@@ -24,3 +24,4 @@ Project: pull-requests
 ## Comments
 
 - 2026-12-17: Follow-up state is one record per pull request; whoever tends it moves it, one mover at a time by a claim in that record. The question is raised in the garden's name (`gardenTrouble`, `asksOpen`, SDK_INTERFACE 46), and only the person's answer starts a Builder. The ended hook tries once inside a time budget and says on the board why a pull request waits. The example toolkit and its README section are gone. Off until a person adds Follow-ups to the Fixer in a garden's settings.
+- 2026-12-17: The Scribe role was folded into the Reader by ROLE-1: follow-ups assigns each source through `reading.assign`, and `follow-ups.written` keeps the tickets.

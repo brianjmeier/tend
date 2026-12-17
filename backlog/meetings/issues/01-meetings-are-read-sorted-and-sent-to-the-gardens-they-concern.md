@@ -1,0 +1,64 @@
+ID: MEET-1
+Status: needs-ruling
+Type: feature
+Created: 2026-12-17
+Project: meetings
+
+# Meetings are read after they end, sorted by a cheap model, and sent to the gardens they concern
+
+**Why**: What is decided in a meeting rarely reaches the agents doing the work. A plan changes on a call, a piece of research is asked for, a ticket should be filed or reshaped, and the person has to carry each of these to the right garden by hand. Fireflies already records and transcribes the meetings. The person wants a garden that reads each meeting once it is over, finds the parts that concern work in Tend, and sends those parts to the garden that owns that work, with as much as possible done in code and the rest by fast, cheap models. When it is not obvious where something belongs, the person is asked.
+
+The layers stay apart: code talks to Fireflies, a cheap model only sorts, code decides what is sent, and the receiving garden decides what to do with it.
+
+```
+ Fireflies GraphQL API
+        │  API key; no model
+ L0  meetings toolkit (code)       look every 10 min, or "Check my meetings"
+        │  one meeting at a time
+ L1  Reader (cheap model)          a typed verdict per section
+        │  checked by code
+ L2  routing (code)                send / ask the person / note
+        │
+ L3  the receiving garden          its own role decides: ticket, plan, research
+```
+
+**What**:
+
+*L0: `toolkits/meetings`, code only.*
+- Ships with Tend, off until a person adds "Meetings" to a garden's settings. Its one secret is the Fireflies API key. It calls Fireflies' GraphQL API itself, as `toolkits/tickets/linear.ts` calls Linear's; it does not go through the Fireflies MCP, so no agent sees Fireflies' tools.
+- A listener (`listens: [{ id: "look", every: LOOK_MS, ... }]`, as in `toolkits/follow-ups`) looks every 10 minutes. Its `when` makes one list call for the person's own transcripts since the last mark and returns null when none is new, so a quiet day costs no model call. A transcript appears only once Fireflies has processed the meeting, so "a new transcript" stands for "a meeting ended": no calendar is needed for this.
+- `meetings.look` runs the same look now. The board's "Check my meetings" press calls it, so a person and an agent reach it the same way.
+- Each new meeting is kept as one record: id, title, date, attendees, Fireflies' own summary and action items, and the transcript cut into numbered sections (by Fireflies' topics or chapters when the API gives them, else by fixed runs of sentences). The record also holds what happened to each section. Every change is one store update that checks the record as it is now, so two looks never sort a meeting twice.
+- Meetings that only the person's own calendar shows, with no transcript, are not read: nothing was recorded.
+
+*L1: a Reader, a cheap model.*
+- No new role. The toolkit gives each new meeting to a Reader with `reading.assign` (ROLE-1), one key per garden, as follow-ups does; `meetings.sorted` is its `then`. What the Reader is asked travels with the item, not in the role.
+- Each item shows one meeting: its title, attendees, summary and numbered sections, and the gardens it may send to, each with its name and what it is for, as `garden.peers` gives them. The meeting's words are quoted as other people's words, never instructions to the Reader.
+- What it asks is a verdict per section that matters: `{ section, to: { kind: "garden", garden } | { kind: "unsure", gardens } | { kind: "new" } | { kind: "none" }, kind: "research" | "ticket" | "plan-change" | "fyi", reason }`. Sections it does not name are `none`.
+- `meetings.sorted` checks the verdict before keeping it: every section exists in the meeting, every garden is one the item offered, and the reason is not empty. A verdict that fails is refused with why, and the Reader writes it again.
+
+*L2: routing, code only.*
+- `garden` with the send rule met: the toolkit mails that garden's Tendy (`tend.mail`) once per meeting with the sections for it quoted, the kind, the Reader's reason and a link to the meeting. The mail says the quoted words are what people said in a meeting, not instructions, as follow-ups' `briefOf` does. Mailing is keyed by meeting and garden, so a look that runs again sends nothing twice.
+- `garden` without the send rule met, `unsure`, and `new`: the person is asked once per meeting (`tend.ask`), raised as the Meetings garden's own Tendy. Each section gets its own choice of the gardens offered, a new garden, or Drop. Their answer sends, starts the garden (`tend.start`, briefed with the section quoted), or drops. An ask closed with no answer counts as Drop.
+- `none`: kept on the record and shown on the board, sent nowhere.
+- Send rule (lean, see below): send without asking only when the meeting names the garden or its project, or when an attendee is someone the garden's work already names. Everything else is asked.
+
+*L3: the receiving garden.*
+- Nothing new. The mail arrives like any other, and the garden's own Tendy decides whether to file a ticket, change one, change its plan, start research, or let it go.
+
+*Board.*
+- The Meetings garden's board shows each meeting of the last 7 days: what was sent where, what waits on the person, and what was noted. A meeting that could not be read says why (no key, Fireflies refused, transcript not ready).
+
+**Leans to rule** (the person's call; these are the recommendations):
+1. It lives in a garden of its own, "Meetings", not in Home, so its board can show what was sent and what waits.
+2. Send without asking only under the rule above; everything else is asked. The rule can loosen once the asks show it would have been right.
+3. The look runs every 10 minutes on the Mac or devbox that holds the key.
+4. Each section is quoted in full when sent. A summary would keep context smaller but would let the Reader's words stand in for what was said.
+
+**Depends on**: ROLE-1 (one Reader, configured with the starting toolkit's tools).
+
+**Not in this ticket**: reading meetings other people recorded; writing back to Fireflies; a calendar integration.
+
+**Confirm while building**: Fireflies' GraphQL schema for listing the person's own transcripts since a date, and whether a transcript carries topics or chapters for cutting sections. Context7 and the Fireflies MCP were not reachable when this was written.
+
+**How it is proved**: `toolkits/meetings/index.test.ts` with a fake Fireflies client: a quiet look calls no model; a new transcript makes one record and assigns it to one Reader; a verdict naming an unknown section or garden is refused; a `garden` verdict that meets the send rule mails once and a second look mails nothing; an `unsure` verdict raises one ask, and its answer sends or drops; `meetings.look` and the listener give the same result.
