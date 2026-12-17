@@ -99,6 +99,15 @@ test("a sprout that stops working mid-gust keeps its breeze until the gust ends 
   expect(leaf().hasAttribute("data-swaying")).toBe(false)
 })
 
+test("a sprout that starts waiting on you mid-gust stops at once to raise its leaves, and never finishes that gust later", () => {
+  const { leaf, becomes, began } = drawn("working")
+  began()
+  becomes("waits")
+  const waiting = leaf().hasAttribute("data-swaying")
+  becomes("resting")
+  expect([waiting, leaf().hasAttribute("data-swaying")]).toEqual([false, false])
+})
+
 test("a sprout that stops working before its first beat lets its breeze go at once, so a short turn never sways after it ends, nor where motion is reduced and no breeze starts", () => {
   const { leaf, becomes } = drawn("working")
   becomes("waits")

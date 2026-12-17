@@ -39,8 +39,9 @@ const breezesIn = (leaf: Element): void =>
 
 export function Leaf({ glyph, look, palette, ink }: LeafProps) {
   const [gusting, setGusting] = useState(false)
+  if (gusting && look === "waits") setGusting(false)
   const sways = glyph === "sprout" && look === "working"
-  const swaying = sways || gusting
+  const swaying = sways || (gusting && look !== "waits")
   const drawn = useRef<HTMLSpanElement | null>(null)
   useLayoutEffect(() => {
     if (swaying && drawn.current !== null) breezesIn(drawn.current)
