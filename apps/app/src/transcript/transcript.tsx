@@ -10,7 +10,7 @@ import { Loader } from "../kit/loader"
 import { Press } from "../kit/primitives"
 import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
-import { stretchesOf, timeOf, type Drawn, type Stretch } from "./calls"
+import { stretchesOf, type Drawn } from "./calls"
 import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type LetterWaits, type ProgramOf, type NameOf } from "./rows"
 import { RESTING, WorkStretch, type Working } from "./work-stretch"
 import { Quoting } from "./quote"
@@ -68,17 +68,10 @@ const rowsIn = (drawn: Drawn): readonly Row[] => (drawn.kind === "row" ? [drawn.
 
 const keyOf = (drawn: Drawn): string => (drawn.kind === "row" ? String(drawn.row.n) : drawn.kind === "stretch" ? drawn.stretch.key : drawn.open.item)
 
-const lastAt = (rows: readonly Row[]): number | null => {
-  const last = rows.at(-1)
-  return last === undefined ? null : timeOf(last)
-}
-
-const stillWorking = (rows: readonly Row[]): Stretch => ({ key: "working", rows: [], steps: [], from: lastAt(rows), to: null })
-
 function Rows({ rows, open, working, keys, gaps, loading, onGap, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly open: readonly OpenItem[]; readonly working: Working; readonly keys: Keys; readonly gaps: readonly number[]; readonly loading: boolean; readonly onGap: (after: number) => void; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
   const times = useMemo(() => turnTimesOf(rows), [rows])
   const aboveOf = useMemo(() => new Map(rows.map((one, index) => [one.n, rows[index - 1]])), [rows])
-  const drawn = useMemo(() => stretchesOf(rows, gaps, open), [rows, gaps, open])
+  const drawn = useMemo(() => stretchesOf(rows, gaps, open, working.kind === "working"), [rows, gaps, open, working.kind])
   const tail = drawn.at(-1)
   const runs = working.kind === "working" && tail?.kind === "stretch" ? tail : null
   return (
@@ -111,7 +104,6 @@ function Rows({ rows, open, working, keys, gaps, loading, onGap, nameOf, program
           </div>
         )
       })}
-      {working.kind === "working" && runs === null ? <WorkStretch key="working" stretch={stillWorking(rows)} working={working} nameOf={nameOf} programOf={programOf} /> : null}
     </>
   )
 }

@@ -89,20 +89,20 @@ describe("a stretch of work", () => {
       { kind: "switched", from: { program: ProgramName.spelled("a"), credential: null, model: null, modelShown: null, effort: null }, to: { program: ProgramName.spelled("b"), credential: null, model: null, modelShown: null, effort: null }, why: "pinned", frees: null, said: null, handed: null, caveats: [] },
       command("date"),
     ])
-    expect(shapeOf(stretchesOf(rows, [], []))).toEqual(["person", "stretch 1,2,3 / 1,2,3", "agent", "stretch 5 / 5", "mail", "stretch 7 / 7", "note", "stretch 9 / 9", "switched", "stretch 11 / 11"])
+    expect(shapeOf(stretchesOf(rows, [], [], false))).toEqual(["person", "stretch 1,2,3 / 1,2,3", "agent", "stretch 5 / 5", "mail", "stretch 7 / 7", "note", "stretch 9 / 9", "switched", "stretch 11 / 11"])
   })
 
   test("folds thinking in as a step, and thinking with no words in as a row with no step", () => {
     const rows = evenly([asked, thinking("Reading the ask"), command("ls"), thinking(" "), command("pwd")])
-    expect(shapeOf(stretchesOf(rows, [], []))).toEqual(["person", "stretch 1,2,3,4 / 1,2,4"])
+    expect(shapeOf(stretchesOf(rows, [], [], false))).toEqual(["person", "stretch 1,2,3,4 / 1,2,4"])
   })
 
   test("of a single call is still one stretch", () => {
-    expect(shapeOf(stretchesOf(evenly([asked, command("ls"), said("Done.")]), [], []))).toEqual(["person", "stretch 1 / 1", "agent"])
+    expect(shapeOf(stretchesOf(evenly([asked, command("ls"), said("Done.")]), [], [], false))).toEqual(["person", "stretch 1 / 1", "agent"])
   })
 
   test("ends at a gap in the history", () => {
-    expect(shapeOf(stretchesOf(evenly([command("ls"), command("pwd"), command("whoami")]), [1], []))).toEqual(["stretch 0,1 / 0,1", "stretch 2 / 2"])
+    expect(shapeOf(stretchesOf(evenly([command("ls"), command("pwd"), command("whoami")]), [1], [], false))).toEqual(["stretch 0,1 / 0,1", "stretch 2 / 2"])
   })
 
   test.each([
@@ -110,25 +110,25 @@ describe("a stretch of work", () => {
     ["a question", { kind: "tool", tool: "messages.ask", called: TEND, input: { kind: "said", input: { questions: [{ question: "Which shelf?" }] } }, output: "", outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }],
     ["a given file", { kind: "tool", tool: GIVE_CALL, called: TEND, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output: JSON.stringify({ kind: "done", done: { id: "0a13cbcf", name: "sheet.csv", bytes: 2048 } }), outcome: DONE, cut: { kind: "whole" }, edits: NO_EDITS }],
   ] as const)("ends at %s, which draws on its own", (_, breaker) => {
-    expect(shapeOf(stretchesOf(evenly([command("ls"), breaker as TranscriptRow, command("pwd")]), [], []))).toEqual(["stretch 0 / 0", "tool", "stretch 2 / 2"])
+    expect(shapeOf(stretchesOf(evenly([command("ls"), breaker as TranscriptRow, command("pwd")]), [], [], false))).toEqual(["stretch 0 / 0", "tool", "stretch 2 / 2"])
   })
 
   test("keeps failed and blocked calls as steps", () => {
-    expect(shapeOf(stretchesOf(evenly([command("ls"), call("Bash", shell("rm -r jars"), "rm -r jars", { kind: "blocked", why: "Safety said no" }), call("Bash", shell("bun build"), "bun build", { kind: "failed", why: "broke" })]), [], []))).toEqual(["stretch 0,1,2 / 0,1,2"])
+    expect(shapeOf(stretchesOf(evenly([command("ls"), call("Bash", shell("rm -r jars"), "rm -r jars", { kind: "blocked", why: "Safety said no" }), call("Bash", shell("bun build"), "bun build", { kind: "failed", why: "broke" })]), [], [], false))).toEqual(["stretch 0,1,2 / 0,1,2"])
   })
 
   test("takes the open thinking and calls as its last steps, and open words close it", () => {
     const open: readonly OpenItem[] = [{ kind: "thinking", item: "i-think", words: "Testing next" }, RUNNING, { kind: "message", item: "i-words", words: "Jam is" }, { kind: "thinking", item: "i-after", words: "Then the lids" }]
-    expect(shapeOf(stretchesOf(evenly([asked, command("ls")]), [], open))).toEqual(["person", "stretch 1 / 1,i-think,i-running", "said", "stretch  / i-after"])
+    expect(shapeOf(stretchesOf(evenly([asked, command("ls")]), [], open, false))).toEqual(["person", "stretch 1 / 1,i-think,i-running", "said", "stretch  / i-after"])
   })
 
   test("of open calls alone starts when the last row was written", () => {
-    const [drawn] = stretchesOf(timed([[0, asked], [3, said("On it.")]]), [], [RUNNING]).slice(-1)
-    expect(drawn?.kind === "stretch" ? [drawn.stretch.from, drawn.stretch.to, drawn.stretch.key] : null).toEqual([START + 3000, null, "open-i-running"])
+    const [drawn] = stretchesOf(timed([[0, asked], [3, said("On it.")]]), [], [RUNNING], false).slice(-1)
+    expect(drawn?.kind === "stretch" ? [drawn.stretch.from, drawn.stretch.to, drawn.stretch.key] : null).toEqual([START + 3000, null, "after-1"])
   })
 
   test("runs from the row before it to its last row, each step taking the time since the row before it", () => {
-    const [, drawn] = stretchesOf(timed([[0, asked], [4, thinking("Find the jam")], [6.5, command("ls")], [78, mail]]), [], [])
+    const [, drawn] = stretchesOf(timed([[0, asked], [4, thinking("Find the jam")], [6.5, command("ls")], [78, mail]]), [], [], false)
     expect(drawn?.kind === "stretch" ? [drawn.stretch.from, drawn.stretch.to, drawn.stretch.steps.map((step) => (step.kind === "row" ? step.took : null))] : null).toEqual([START, START + 78_000, [4000, 2500, 71_500]])
   })
 })
@@ -238,6 +238,23 @@ describe("the stretch the Tendy is working in", () => {
   test("before any step is the stretch the Tendy has just begun, from the last row", () => {
     const view = render(page(manualClock(START + 3_000), timed([[0, asked]]), [], WORKING))
     expect([view.container.querySelectorAll("[data-work-stretch='running']").length, titleOf(view.container), quietOf(view.container)]).toEqual([1, "Tending for 3s", null])
+  })
+
+  test("stays the same open group when its running call lands as a row", () => {
+    const clock = manualClock(START + 42_000)
+    const view = render(page(clock, timed([[0, asked]]), [RUNNING], WORKING))
+    const group = view.container.querySelector("[data-work-stretch]")
+    fireEvent.click(headOf(view.container))
+    view.rerender(page(clock, timed([[0, asked], [40, command("bun test")]]), [], WORKING))
+    expect([view.container.querySelector("[data-work-stretch]") === group, headOf(view.container).getAttribute("aria-expanded")]).toEqual([true, "true"])
+  })
+
+  test("before any step is the same group its first row lands in", () => {
+    const clock = manualClock(START + 3_000)
+    const view = render(page(clock, timed([[0, asked]]), [], WORKING))
+    const group = view.container.querySelector("[data-work-stretch]")
+    view.rerender(page(clock, timed([[0, asked], [2, command("ls")]]), [], WORKING))
+    expect([group === null, view.container.querySelector("[data-work-stretch]") === group]).toEqual([false, true])
   })
 
   test("is only the last stretch: the ones above it are done", () => {
