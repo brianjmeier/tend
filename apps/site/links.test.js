@@ -67,3 +67,10 @@ test("the first-run and toolkit guides take readers to actual install and update
   for (const term of ["plugin.json", "plugins.lock", "Look at it", "Install", "Update", "local edits"]) expect(guide.includes(term)).toBe(true)
   expect(guide.includes("Not yet")).toBe(false)
 })
+
+test("the phone page sends Android to the latest public release", async () => {
+  const phone = await readFile(new URL("phone/index.html", import.meta.url), "utf8")
+  expect(phone).toContain('href="https://github.com/brianjmeier/tend/releases/latest"')
+  expect(phone).toContain("https://api.github.com/repos/brianjmeier/tend/releases/latest")
+  expect(phone).not.toMatch(/tend(?:-app|-deprecated)\b/)
+})
