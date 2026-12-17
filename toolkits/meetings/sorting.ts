@@ -270,7 +270,7 @@ const answered = async (tend: Tend, garden: string, at: Waiting, to: Route): Pro
 
 const started = async (tend: Tend, garden: string, at: Waiting): Promise<Answer> => {
   const read: Read = { meeting: at.meeting, sections: await sectionsIn(tend, garden, at.meeting.id) }
-  const start = await tend.start({ role: NEW_ROLE, parent: garden as TendyId, name: null, brief: briefOf(read, at.placed), machine: null, route: null, repository: null, once: askKey(at.meeting.id, at.placed.verdict.section), reads: { kind: "tip" }, tells: "nobody" })
+  const start = await tend.start({ role: NEW_ROLE, parent: garden as TendyId, name: null, brief: briefOf(read, at.placed), machine: null, route: null, works: { kind: "garden" }, once: askKey(at.meeting.id, at.placed.verdict.section), reads: { kind: "tip" }, tells: "nobody" })
   const tendy = valueOf(start, "started", text)
   if (tendy.kind !== "value") return start
   return (await answered(tend, garden, at, { kind: "started", tendy: tendy.value })) ? start : UNKEPT

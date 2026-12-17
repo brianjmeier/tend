@@ -2,8 +2,8 @@ import { Activity, lazy, memo, Suspense, useContext, type ComponentType, useCall
 import { namingIn } from "./comments/naming"
 import { TouchSheets, useTouchBack } from "./screen/back"
 
-import { isWaits, type Client, type Refused, type Waits } from "../../../packages/client/src/index"
-import { DIALING_MACHINE, REPOSITORY, SayId, shownRegions, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
+import { type Client, type Refused, type Waits } from "../../../packages/client/src/index"
+import { DIALING_MACHINE, SayId, shownRegions, startedBy, whenWords, type Answer, type At, type AskId, type Picked, type StartWorks, type Answered, type BoardChanged, type KeptName, type RoleId, type SettingId, type Subject, TendyId } from "../../../packages/protocol/src/index"
 import { onCanvas } from "../../../packages/kit/src/presses"
 import { movableRow } from "../../../packages/view/src/fill"
 import { asksCalling } from "../../../packages/view/src/calls"
@@ -12,7 +12,7 @@ import { HomeOutScreen } from "./home-out"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords, type HomeKnown, type HomeOut } from "../../../packages/view/src/set-up"
 import { actOffered, DONE_ON_THE_COMPUTER } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, NEW_TENDY, homeOf, isListed, offeredOn, shownNameOf, type Act, type Data, type Tendy } from "../../../packages/view/src/index"
-import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
+import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { isBackyard, snoozeOf } from "../../../packages/view/src/snooze"
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
@@ -89,7 +89,7 @@ import { useOrdering, type Ordering } from "./shell/ordering"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { ArchiveSearchKept, keptSearch } from "./shell/archive-search"
 import { GardenDraft } from "./shell/garden-draft"
-import { PEEK, SpawnComposer, type Draft, type ReadPicks, type Unstarted } from "./spawn/spawn"
+import { PEEK, SpawnComposer, NOTHING_GIVEN, type Draft, type ReadPicks, type Unstarted } from "./spawn/spawn"
 import { ArrivingTendy, type Arriving } from "./descriptions/arriving"
 import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
 import type { TerminalOutside } from "./terminal/panel"
@@ -493,7 +493,7 @@ function Shell(props: ShellProps) {
     const machine = parents.find((one) => one.id === parent)?.machine ?? home.machine
     const offered = offeredOn(data, machine)
     const role = offered.roles.find((one) => one.value === prior?.role)?.value ?? offered.first
-    const draft = prior === undefined ? null : { ...prior, machine, role, given: "", choice: null }
+    const draft = prior === undefined ? null : { ...prior, machine, role, given: NOTHING_GIVEN, choice: null }
     return { ...held, parent, unstarted: draft === null ? null : { draft, notice: null } }
   })
   const [renaming, setRenaming] = useState<Renaming | null>(null)
@@ -956,12 +956,8 @@ function Shell(props: ShellProps) {
   const startingId = startingIn?.id ?? null
   const readStartPicks = useCallback<ReadPicks>(async (role, machine) => (startingId === null ? { kind: "reading" } : readPicks(client.call, { kind: "start", parent: startingId, role, machine })), [client, startingId])
 
-  const started = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null, turned: Promise<void>): Promise<Notice | null> => {
-    const kept = repository === null ? null : await client.call("settings.write", { tendy: parent.id, id: REPOSITORY, path: [], value: repository })
-    if (kept !== null && isWaits(kept)) return { words: `${waitsWords("The repository", kept.machine)}, so nothing was started: start it again once ${kept.machine} is linked.`, tone: "info" }
-    const unkept = kept === null ? null : noticeOf(kept)
-    if (unkept !== null) return { words: unkept, tone: "error" }
-    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
+  const started = async (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, works: StartWorks, turned: Promise<void>): Promise<Notice | null> => {
+    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route, works, once: null, reads: { kind: "tip" }, tells: "nobody" }))
     if (outcome.kind === "refused") return { words: outcome.why, tone: "error" }
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { words: outcome.answer.refusal.why, tone: "error" }
     const waitsFor = waitsForOf(outcome)
@@ -981,12 +977,12 @@ function Shell(props: ShellProps) {
     return null
   }
 
-  const start = (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null, draft: Draft): void => {
+  const start = (parent: Tendy, role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, works: StartWorks, draft: Draft): void => {
     if (startInFlight.current) return
     startInFlight.current = true
     const turned = turn(() => setStarting((now) => now === null ? null : { ...now, pending: draft }))
     void asked(
-      () => started(parent, role, name, brief, machine, route, repository, turned),
+      () => started(parent, role, name, brief, machine, route, works, turned),
       (notice) => notice,
       (why): Notice => ({ words: `Nothing was started: ${FAILED}: ${why}`, tone: "error" }),
     ).then((notice) => {
@@ -1206,7 +1202,7 @@ function Shell(props: ShellProps) {
           hideDraft()
           programsOf(startingIn.id)
         }}
-        onStart={(role, name, brief, machine, route, repository, draft) => start(startingIn, role, name, brief, machine, route, repository, draft)}
+        onStart={(role, name, brief, machine, route, works, draft) => start(startingIn, role, name, brief, machine, route, works, draft)}
         onCancel={() => setStarting(null)}
       />
     )

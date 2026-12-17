@@ -39,7 +39,8 @@ export const foldersUnder = async (reading: FolderReading, asked: string | null)
   }
   const folders = await namesIn(reading.files, at)
   if (typeof folders === "string") return refusedWith(folders)
-  return { kind: "listed", listing: { at, folders, known: reading.known() } }
+  const git = await reading.files.kind(`${at === "/" ? "" : at}/.git`).catch(() => ({ kind: "missing" }) as const)
+  return { kind: "listed", listing: { at, folders, known: reading.known(), repository: git.kind !== "missing" } }
 }
 
 const namedFolder = (listed: ListedSetting): readonly string[] => {

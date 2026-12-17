@@ -1057,7 +1057,7 @@ const checkerKey = (draft: Draft): string => `checker of ${draft.link} at ${draf
 type Started = { readonly kind: "reading"; readonly reader: string } | { readonly kind: "held"; readonly why: string }
 
 const readerFor = async (tend: Tend, me: TendyId, draft: Draft): Promise<Started> => {
-  const start = await tend.start({ role: CHECKER_ROLE, parent: me, name: null, brief: checkerBrief(draft.link), machine: null, route: null, repository: null, once: checkerKey(draft), reads: { kind: "tip" }, tells: "nobody" })
+  const start = await tend.start({ role: CHECKER_ROLE, parent: me, name: null, brief: checkerBrief(draft.link), machine: null, route: null, works: { kind: "garden" }, once: checkerKey(draft), reads: { kind: "tip" }, tells: "nobody" })
   if (start.kind === "done" && "ended" in start.done) return { kind: "held", why: CHECKED_BEFORE }
   const reader = valueOf(start, "started", text)
   return reader.kind === "value" ? { kind: "reading", reader: reader.value } : { kind: "held", why: unstartedWhy(whyNot(start)) }

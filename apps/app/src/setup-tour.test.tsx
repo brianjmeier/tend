@@ -28,7 +28,7 @@ const withFern: Data = { ...whole, tendies: whole.tendies.filter((one) => one.id
 const folders = (input: FoldersAsked): Frame => {
   const at = input.at ?? ME
   const held = TREE[at]
-  return held === undefined ? failed(400, "invalid", `${at} is not there`) : answered({ at, folders: held, known: [] })
+  return held === undefined ? failed(400, "invalid", `${at} is not there`) : answered({ at, folders: held, known: [], repository: false })
 }
 const done = (): Frame => answered({ kind: "done", done: { started: FERN } })
 const refusing = (why: string) => (): Frame => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } })
@@ -81,7 +81,7 @@ test("picking a project creates an idle Gardener with its own repository without
   await page.press("Let me show you")
   await takeTend(page.view)
   const [{ brief, ...asked }] = page.inputs("tendies.start") as [Record<string, unknown>]
-  expect(asked).toEqual({ role: "gardener", parent: JUNIPER, name: null, machine: home.machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+  expect(asked).toEqual({ role: "gardener", parent: JUNIPER, name: null, machine: home.machine, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
   expect(brief).toBe("")
   expect(page.inputs("tendies.say")).toEqual([])
   expect(page.presses()).toEqual(["Got it"])

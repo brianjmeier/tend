@@ -104,7 +104,7 @@ const ran = async (root: string): Promise<Seen> => {
     await first.rpc("settings.write", { tendy: home, id: "repository", path: [], value: `file://${bare}` })
     await first.rpc("settings.write", { tendy: home, id: "gate.safety", path: [], value: "yolo" })
     const startOn = async (running: Running): Promise<string> => {
-      const id = startedBy((await running.rpc("tendies.start", { name: null, role: "builder", parent: home, brief: "keep the shelf", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
+      const id = startedBy((await running.rpc("tendies.start", { name: null, role: "builder", parent: home, brief: "keep the shelf", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
       if (id === null) throw new Error("the Builder did not start")
       return id
     }

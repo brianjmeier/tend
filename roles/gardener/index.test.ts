@@ -94,7 +94,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
   test("Home starts a Tendy for a piece of work in its own garden, and sees it among its peers", async () => {
     const g = garden({ toolkits: [gardenToolkit, messagesToolkit], roles: [gardener, builder] })
     const home = g.tendOf(g.home)
-    const started = await home.call("garden.start", { role: "builder", parent: actsFor(home.caller), name: "Build the shelf", brief: "build the shelf", machine: null, route: null, repository: null, once: null })
+    const started = await home.call("garden.start", { role: "builder", parent: actsFor(home.caller), name: "Build the shelf", brief: "build the shelf", machine: null, route: null, works: { kind: "garden" }, once: null })
     const peers = await home.call("garden.peers", {})
     const first = g.record().starts[0]!
     expect([started.kind, first.role, first.brief, g.roster.roster().entries.find((entry) => entry.id === first.tendy)?.parent]).toEqual(["done", "builder", "build the shelf", g.home] as never)
@@ -108,7 +108,7 @@ describe("a Gardener's one-off, such as the order of its projects and a table of
 
   test("is shown on a lead's board with board.note, as a card after the Tendies working there, and raises no change for the person to keep or drop", async () => {
     const g = planted()
-    const started = await g.tendOf(g.home).call("garden.start", { role: "gardener", parent: g.home, name: "Orchard and shop", brief: "order the projects", machine: null, route: null, repository: null, once: null })
+    const started = await g.tendOf(g.home).call("garden.start", { role: "gardener", parent: g.home, name: "Orchard and shop", brief: "order the projects", machine: null, route: null, works: { kind: "garden" }, once: null })
     const leadId = (started.kind === "done" ? started.done.started : "") as never
     const noted = await g.tendOf(leadId).call("board.note", ORDER)
     const shown = JSON.stringify(g.described(leadId))
@@ -138,9 +138,9 @@ describe("a Gardener inside another garden", () => {
   test("is started there by a Builder, holds the garden toolkit, starts, ends and proposes deleting a Tendy of its own", async () => {
     const g = garden({ toolkits: [gardenToolkit, messagesToolkit], roles: [gardener, builder] })
     const lead = g.wear("builder")
-    const started = await lead.call("garden.start", { role: "gardener", parent: actsFor(lead.caller), name: "Oversee the shelf work", brief: "oversee the shelf work", machine: null, route: null, repository: null, once: null })
+    const started = await lead.call("garden.start", { role: "gardener", parent: actsFor(lead.caller), name: "Oversee the shelf work", brief: "oversee the shelf work", machine: null, route: null, works: { kind: "garden" }, once: null })
     const head = g.tendOf((started.kind === "done" ? started.done.started : "") as never)
-    const own = await head.call("garden.start", { role: "builder", parent: actsFor(head.caller), name: "Build the shelf", brief: "build the shelf", machine: null, route: null, repository: null, once: null })
+    const own = await head.call("garden.start", { role: "builder", parent: actsFor(head.caller), name: "Build the shelf", brief: "build the shelf", machine: null, route: null, works: { kind: "garden" }, once: null })
     const ownId = own.kind === "done" ? String(own.done.started) : ""
     const ended = await head.call("garden.end", { of: ownId, why: "the shelf is built" })
     const proposed = await head.call("garden.proposeDeletion", { of: ownId, why: "nothing in it is needed again" })

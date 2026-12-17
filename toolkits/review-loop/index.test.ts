@@ -1423,7 +1423,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const { loop, built } = await endedFixer()
     await lookedAs(loop, built, LANDABLE, 2)
     const raised = openOf(loop)
-    const started = await loop.lead.start({ role: "fixer", parent: actsFor(loop.lead.caller), name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await loop.lead.start({ role: "fixer", parent: actsFor(loop.lead.caller), name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     doneOf(await loop.g.tendOf(String(doneOf(started).started) as TendyId).call("seam.take", { owner: "o", repo: "r", number: 1 }))
     await lookedAs(loop, built, LANDABLE, 1)
     await lookedAs(loop, built, LANDABLE, 1)
@@ -1482,7 +1482,7 @@ describe("the flow lands what it approved, from the head's look", () => {
   test("a taken pull request whose Fixer ended raises no ask that its Builder ended", async () => {
     const loop = loopGarden()
     const { g, lead, look } = loop
-    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: "Kettle", brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: "Kettle", brief: "Fix the kettle.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const fixer = String(doneOf(started).started) as TendyId
     doneOf(await g.tendOf(fixer).call("seam.take", { owner: "o", repo: "r", number: 1 }))
     const offered = g.offer(REMOTE)
@@ -1614,7 +1614,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       const shown = adrOf({ ...LANDABLE, more: { isMergeQueueEnabled: queued } })
       await lookedAs(loop, built, shown, 2)
       const { g, lead } = loop
-      const started = await lead.start({ role: "fixer", parent: loop.head, name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+      const started = await lead.start({ role: "fixer", parent: loop.head, name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
       const next = String(doneOf(started).started) as TendyId
       const ref = { owner: "o", repo: "r", number: 1 }
       const { send } = g.world.http
@@ -1705,7 +1705,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     await lookedAs(loop, built, ADR_READY, 2)
     const ref = { owner: "o", repo: "r", number: 1 }
     doneOf(await loop.lead.call("seam.ask", { call: "pr.leave", input: { ...ref, why: "A different Fixer is taking this." } }))
-    const started = await loop.lead.start({ role: "fixer", parent: loop.head, name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await loop.lead.start({ role: "fixer", parent: loop.head, name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     doneOf(await loop.g.tendOf(String(doneOf(started).started) as TendyId).call("seam.take", ref))
     await lookedAs(loop, built, ADR_READY, 2)
     await lookedAs(loop, built, ADR_READY, 2)
@@ -1735,7 +1735,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     await lookedAs(loop, built, ADR_READY, 2)
     expect(openOf(loop)).toEqual([adrAskKey("o", "r", 1, at)])
     await loop.g.leave(built, { kind: "person" })
-    const started = await loop.lead.start({ role: "fixer", parent: actsFor(loop.lead.caller), name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await loop.lead.start({ role: "fixer", parent: actsFor(loop.lead.caller), name: "Kettle", brief: "Fix the shelf.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const next = String(doneOf(started).started) as TendyId
     doneOf(await loop.g.tendOf(next).call("seam.take", { owner: "o", repo: "r", number: 1 }))
     await lookedAs(loop, built, ADR_READY, 1)
@@ -2403,7 +2403,7 @@ describe("the plan says what waits on what", () => {
 
 describe("review-loop.take puts work already in progress in", () => {
   const plantedFixer = async (loop: ReturnType<typeof loopGarden>, name: string): Promise<TendyId> => {
-    const started = await loop.lead.start({ role: "fixer", parent: actsFor(loop.lead.caller), name, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await loop.lead.start({ role: "fixer", parent: actsFor(loop.lead.caller), name, brief: "Fix the kettle.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     return String(doneOf(started).started) as TendyId
   }
 
@@ -2694,7 +2694,7 @@ describe("review-loop.take puts work already in progress in", () => {
 })
 
 const gardenUnder = async (loop: ReturnType<typeof loopGarden>, name: string): Promise<TendyId> =>
-  String(doneOf(await loop.lead.start({ role: "lead", parent: loop.head, name, brief: "Run the beds.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).started) as TendyId
+  String(doneOf(await loop.lead.start({ role: "lead", parent: loop.head, name, brief: "Run the beds.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })).started) as TendyId
 
 const startIn = async (loop: ReturnType<typeof loopGarden>, garden: TendyId, key: string): Promise<TendyId> => {
   const builder = String(doneOf(await loop.g.tendOf(garden).call("review-loop.start", { key, brief: `Build the ${key}.`, waitsOn: [] })).started) as TendyId

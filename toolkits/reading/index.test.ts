@@ -319,7 +319,7 @@ const CRASHES = defineToolkit({
       onlyReads: false,
       call: async (tend, input) => {
         const parent = tend.caller.garden
-        if (input.started) await tend.start({ role: "reader", parent: parent as TendyId, name: null, brief: READER_BRIEF, machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+        if (input.started) await tend.start({ role: "reader", parent: parent as TendyId, name: null, brief: READER_BRIEF, machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
         const kept = { parent, then: "seam.receive", reader: null, starting: { by: actsFor(tend.caller), at: tend.world.clock.now(), once: "crashed" }, receiving: null, waiting: [item("a")], answered: [], told: [], shown: null }
         await tend.store.put(`assigned/${parent}/shelf`, kept as unknown as Json)
         return done("crashed", "shelf")

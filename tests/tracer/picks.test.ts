@@ -64,7 +64,7 @@ const ran = async (): Promise<Seen> => {
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-    const started = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: { program: "claude-code", credential: { kind: "own" }, model: "stand-in-large", effort: "high" }, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
+    const started = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: { program: "claude-code", credential: { kind: "own" }, model: "stand-in-large", effort: "high" }, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Answer
     const builder = startedBy(started)
     if (builder === null) throw new Error(`tendies.start did not start a builder on its route: ${JSON.stringify(started)}`)
     const rowsNow = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row).filter((row) => row.kind !== "turn")

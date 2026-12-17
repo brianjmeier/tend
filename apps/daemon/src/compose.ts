@@ -815,7 +815,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     start: (by, begun, helping, pressed, claim, fork) => roster.startWith(begun, by, helping, pressed, claim, fork),
     homeUnheard: (garden) => gating.started(garden),
     startIn: async (by, made, input, signal) => linkWaited(outcomeIn(await askedAs("tendies.start", input, callerOf(by, made, null), signal))),
-    fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "starter" }, starter),
+    fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "starter" }, starter),
     end: async (by, tendy, why) => linkWaited(outcomeIn(await asked("tendies.end", { tendy, why }, by))),
     moveReading: (tendy, at, signal) => roster.moveReading(tendy, at, signal),
     readingOf: (tendy) => roster.readingOf(tendy),

@@ -71,7 +71,7 @@ const gated = async (root: string): Promise<Seen> => {
     await programmed(socket, app, standingIn(program, ["local"]))
     const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
-    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer
+    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer
     const builder = startedBy(answer)
     if (builder === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
 

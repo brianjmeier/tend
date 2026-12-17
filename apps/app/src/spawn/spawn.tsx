@@ -1,20 +1,24 @@
-import { useId, useLayoutEffect, useState, type KeyboardEvent } from "react"
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
 
-import type { Picked, RoleId } from "../../../../packages/protocol/src/index"
+import { GARDEN_WORKS, type Picked, type RoleId, type StartWorks } from "../../../../packages/protocol/src/index"
 import { NEW_TENDY, type Choice, type Offered, type RoleOn } from "../../../../packages/view/src/index"
 import { repositoryName, repositoryNeeded, type SpawnRepository } from "../../../../packages/view/src/repository"
 import { cx, Icon } from "../kit/icons"
 import { IntakeChoice, type Submits, IntakeLine } from "../kit/intake"
 import type { DraftPlace } from "../shell/garden-draft"
 import { NOTICE_LOOK, noticeRole, type Notice } from "../kit/refusal"
-import { COMPOSER_BOX, FOCUS_RING, LABELLED_PRESS, Press, pressClass } from "../kit/primitives"
+import { choiceClass, COMPOSER_BOX, FOCUS_RING, LABELLED_PRESS, Press, pressClass } from "../kit/primitives"
 import { fromPress } from "../kit/dropdown"
 import { ChosenRoute, NO_LADDER, NOT_STARTED, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
 import { kindIn } from "../kit/program-mark"
 import { FolderPicker, type FoldersOn } from "../kit/folder-picker"
 import { useRoutePicks, type ReadPicks } from "./use-route-picks"
 
-export type Draft = { readonly role: RoleId | null; readonly machine: string; readonly name: string; readonly brief: string; readonly given: string; readonly choice: RouteChoice | null }
+export type Given = { readonly kind: "none" } | { readonly kind: "chosen"; readonly at: string; readonly repository: boolean; readonly works: "worktree" | "folder" }
+
+export const NOTHING_GIVEN: Given = { kind: "none" }
+
+export type Draft = { readonly role: RoleId | null; readonly machine: string; readonly name: string; readonly brief: string; readonly given: Given; readonly choice: RouteChoice | null }
 
 export type Unstarted = { readonly draft: Draft; readonly notice: Notice | null }
 
@@ -23,6 +27,22 @@ export type { ReadPicks } from "./use-route-picks"
 export const PEEK = new URL("./tendy-peek.webp", import.meta.url).href
 
 const PICKER_TITLE = "What the new Tendy runs on"
+
+const FOLDER_TITLE = "The folder the new Tendy works in"
+
+const WORKS_AS: readonly { readonly works: "worktree" | "folder"; readonly words: string }[] = [
+  { works: "worktree", words: "A worktree of it" },
+  { works: "folder", words: "The folder itself" },
+]
+
+const inWorktree = (given: Extract<Given, { readonly kind: "chosen" }>, repository: SpawnRepository): boolean => given.repository && repository.kind !== "folder"
+
+const worksOf = (given: Given, repository: SpawnRepository): StartWorks => {
+  if (given.kind === "none") return GARDEN_WORKS
+  return inWorktree(given, repository) && given.works === "worktree" ? { kind: "repository", repository: given.at } : { kind: "folder", at: given.at }
+}
+
+const unchosenWords = (repository: SpawnRepository): string => (repository.kind === "folder" ? "Works in a folder of its own" : repository.words)
 
 const choiceWords = (choice: RouteChoice | null, picks: Picks): string => {
   if (picks.kind === "reading") return "Reading…"
@@ -50,25 +70,28 @@ const startWaits = (programs: string | null, missing: readonly { readonly words:
   return named.length === 0 ? { kind: "ready" } : { kind: "waits", words: `Start waits for ${listed(named)}.` }
 }
 
-function RepositoryAsked({ asked, given, onChoose }: { readonly asked: Extract<SpawnRepository, { readonly kind: "asks" }>; readonly given: string; readonly onChoose: () => void }) {
+function FolderChosen({ given, offered, onWorks }: { readonly given: Extract<Given, { readonly kind: "chosen" }>; readonly offered: boolean; readonly onWorks: (works: "worktree" | "folder") => void }) {
   return (
-    <div data-spawn-repository="asks" className="flex flex-col gap-1">
-      <div className="flex min-w-0 items-center gap-2">
-        {given === "" ? null : (
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span data-repository-name="" className="flex-none text-meta font-medium text-ink">
-              {repositoryName(given)}
-            </span>
-            <span title={given} className="min-w-0 truncate font-mono text-meta text-muted">
-              {given}
-            </span>
-          </span>
-        )}
-        <Press kind="quiet" icon="folder" onClick={onChoose}>
-          {given === "" ? "Choose a repository" : "Change"}
-        </Press>
-      </div>
-      <span className="text-meta text-muted">{asked.words}</span>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span data-repository-name="" className="flex-none text-meta font-medium text-ink">
+          {repositoryName(given.at)}
+        </span>
+        <span title={given.at} className="min-w-0 truncate font-mono text-meta text-muted">
+          {given.at}
+        </span>
+      </span>
+      {offered ? (
+        <div role="radiogroup" aria-label="How it works in the folder" className="flex min-w-0 flex-wrap gap-1.5">
+          {WORKS_AS.map((one) => (
+            <button key={one.works} type="button" role="radio" aria-checked={given.works === one.works} className={choiceClass(given.works === one.works)} onClick={() => onWorks(one.works)}>
+              {one.words}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <span className="text-meta text-muted">The folder as it is</span>
+      )}
     </div>
   )
 }
@@ -103,7 +126,7 @@ export function SpawnComposer({
   readonly repositoryOf: (on: RoleOn) => SpawnRepository
   readonly foldersOn: (machine: string) => FoldersOn
   readonly onSettings: () => void
-  readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null, draft: Draft) => void
+  readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, works: StartWorks, draft: Draft) => void
   readonly onCancel: () => void
 }) {
   const kept = unstarted?.draft ?? null
@@ -115,15 +138,32 @@ export function SpawnComposer({
   const switchTo = (next: string) => {
     const offered = rolesOf(next)
     setOn(next)
-    setGiven("")
+    machineNow.current = next
+    setGiven(NOTHING_GIVEN)
+    setTrouble(null)
     if (!offered.roles.some((each) => each.value === chosen)) setChosen(offered.first)
   }
   const place = machines.find((each) => each.value === on) ?? null
   const [name, setName] = useState(kept?.name ?? "")
   const [brief, setBrief] = useState(kept?.brief ?? "")
   const [picking, setPicking] = useState(false)
-  const [given, setGiven] = useState(kept?.given ?? "")
+  const [given, setGiven] = useState<Given>(kept?.given ?? NOTHING_GIVEN)
+  const [trouble, setTrouble] = useState<string | null>(null)
+  const machineNow = useRef(on)
   const [choosing, setChoosing] = useState(false)
+  const take = (path: string) => {
+    setChoosing(false)
+    const asked = on
+    void foldersOn(asked).browse(path).then((answer) => {
+      if (machineNow.current !== asked) return
+      if (answer.kind === "refused") {
+        setTrouble(answer.why)
+        return
+      }
+      setTrouble(null)
+      setGiven({ kind: "chosen", at: answer.listing.at, repository: answer.listing.repository, works: answer.listing.repository ? "worktree" : "folder" })
+    })
+  }
   const hint = useId()
   const purpose = brief.trim()
   const asking = role?.value ?? null
@@ -135,12 +175,12 @@ export function SpawnComposer({
   const submits = startWaits(role === null ? null : programsWait(picks), [
     { words: "a role", is: role === null },
     { words: "a program to run on", is: role !== null && choice === null },
-    { words: "a repository", is: repositoryNeeded(repository, given) },
+    { words: "a folder", is: repositoryNeeded(repository, given.kind === "chosen") },
     { words: "what it is for", is: purpose === "" },
   ])
   const start = () => {
     if (role === null || submits.kind === "waits") return
-    onStart(role.value, name.trim() === "" ? null : name, purpose, on, routeOf(choice), repository.kind === "asks" ? given.trim() : null, { role: role.value, machine: on, name, brief, given, choice })
+    onStart(role.value, name.trim() === "" ? null : name, purpose, on, routeOf(choice), worksOf(given, repository), { role: role.value, machine: on, name, brief, given, choice })
   }
   const words = choiceWords(choice, picks)
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
@@ -201,7 +241,8 @@ export function SpawnComposer({
                     options={location.options}
                     onChoose={(parent) => {
                       if (parent === location.parent) return
-                      setGiven("")
+                      setGiven(NOTHING_GIVEN)
+                      setTrouble(null)
                       setChoosing(false)
                       location.change(parent)
                     }}
@@ -253,27 +294,26 @@ export function SpawnComposer({
             </div>
             {picks.kind === "refused" ? <p role="alert" className="m-0 px-4 pb-2 text-meta text-red">{picks.why}</p> : null}
             {picks.kind === "read" && choice === null ? <p className="m-0 px-4 pb-2 text-meta text-muted">No Accounts map serves this role here: pick a program for it to run on.</p> : null}
-            {repository.kind === "folder" ? null : (
+            {role === null ? null : (
               <div className="flex min-w-0 items-start gap-2 px-4 pb-3 text-meta text-muted">
                 <span className="mt-0.5 flex flex-none"><Icon name="folder" size={14} /></span>
-                <span className="sr-only">Repository</span>
-                {repository.kind === "worktree" ? (
-                  <span data-spawn-repository="" className="min-w-0 wrap-anywhere">{repository.words}</span>
-                ) : (
-                  <RepositoryAsked asked={repository} given={given} onChoose={() => setChoosing(true)} />
-                )}
+                <span className="sr-only">Folder</span>
+                <div data-spawn-repository={given.kind === "chosen" ? "chosen" : repository.kind} className="flex min-w-0 flex-1 flex-col gap-1">
+                  {given.kind === "chosen" ? <FolderChosen given={given} offered={inWorktree(given, repository)} onWorks={(works) => setGiven({ ...given, works })} /> : <span className="min-w-0 wrap-anywhere">{unchosenWords(repository)}</span>}
+                  {trouble === null ? null : <span role="alert" className="text-meta text-red">{trouble}</span>}
+                </div>
+                <Press kind="quiet" icon="folder" onClick={() => setChoosing(true)}>
+                  {given.kind === "chosen" ? "Change" : "Choose a folder"}
+                </Press>
               </div>
             )}
-            {choosing && repository.kind === "asks" ? (
+            {choosing ? (
               <FolderPicker
-                title={repository.title}
-                value={given}
-                takes="repository"
+                title={FOLDER_TITLE}
+                value={given.kind === "chosen" ? given.at : ""}
+                takes="folder"
                 place={foldersOn(on)}
-                onTake={(path) => {
-                  setChoosing(false)
-                  setGiven(path)
-                }}
+                onTake={take}
                 onClose={() => setChoosing(false)}
               />
             ) : null}

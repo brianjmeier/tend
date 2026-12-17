@@ -549,7 +549,7 @@ describe("the garden shell on the daemon's data", () => {
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
 
     expect(callsTo(client, "tendies.picks")).toContainEqual({ kind: "start", parent: JUNIPER, role: "builder", machine: "local" })
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }])
     expect(body().queryByRole("dialog")).toBeNull()
     const before = fixture()
     act(() => client.show(planted(before, [sprout])))
@@ -667,7 +667,7 @@ describe("the garden shell on the daemon's data", () => {
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Tidy the README" } })
     await act(async () => fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "What it is for" }), { key: "Enter", metaKey: true }))
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: MOSS, name: null, brief: "Tidy the README", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: MOSS, name: null, brief: "Tidy the README", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }])
     expect(await body().findByText("no procedure tendies.start")).toBeDefined()
   })
 
@@ -687,35 +687,38 @@ describe("the garden shell on the daemon's data", () => {
     expect([whileHeld, (await body().findByText("Started Thistle in Home.")).textContent]).toEqual([["Starting Thistle…", 1, null], "Started Thistle in Home."])
   })
 
-  test("a Builder spawned where no repository is chosen asks for one; the one given is kept for that garden before the start, a refused write opens the dialog again in the daemon's words with nothing started, and a write that waits for a link says in the informing tone that nothing was started", async () => {
-    const spawned = async (write: () => ReturnType<typeof answered>) => {
+  test("a Builder spawned where no repository is chosen asks for a folder; the one given goes with the start and no garden's repository is written, and a refused start opens the dialog again in the daemon's words", async () => {
+    const spawned = async (start: () => ReturnType<typeof answered>) => {
       const data = fixture()
       const none = { ...data, repositories: data.repositories.map((one) => ({ ...one, repository: "", from: { kind: "default" }, above: { kind: "default" } }) as const) }
-      const { client, view } = mounted({ stream: [none], script: { ...NO_TRANSCRIPT, "settings.write": write, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
+      const listed = (input: unknown) => {
+        const at = (input as { readonly at: string | null }).at
+        return answered({ at: at ?? "/Users/you", folders: [], known: [], repository: at !== null })
+      }
+      const { client, view } = mounted({ stream: [none], script: { ...NO_TRANSCRIPT, "folders.list": listed, "tendies.start": start } })
       await waitFor(() => gardenLine(MOSS))
       startTendy()
       const dialog = body().getByRole("region", { name: "New Tendy in Home" })
       await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
       fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
       const waited = within(dialog).getByRole("button", { name: /^Start/ }).getAttribute("aria-disabled") === "true"
-      fireEvent.click(within(dialog).getByRole("button", { name: "Choose a repository" }))
-      const picker = body().getByRole("dialog", { name: "The repository Home's Tendies work in" })
-      fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "git@github.com:you/shelf.git" } })
-      await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose git@github.com:you/shelf.git" })))
+      fireEvent.click(within(dialog).getByRole("button", { name: "Choose a folder" }))
+      const picker = body().getByRole("dialog", { name: "The folder the new Tendy works in" })
+      fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "/Users/you/code/shelf" } })
+      await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose shelf" })))
+      await act(async () => {})
       await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
       await act(async () => {})
       const again = body().queryByRole("region", { name: "New Tendy in Home" })
-      const shown = { order: client.calls.map((call) => call.name).filter((name) => name === "settings.write" || name === "tendies.start"), writes: callsTo(client, "settings.write"), starts: callsTo(client, "tendies.start").length, open: again !== null, words: again?.textContent ?? null, told: again === null ? null : (within(again).queryByRole("status")?.textContent ?? null) }
+      const shown = { writes: callsTo(client, "settings.write"), starts: callsTo(client, "tendies.start").map((one) => (one as { readonly works: unknown }).works), open: again !== null, words: again?.textContent ?? null }
       view.unmount()
       return { waited, ...shown }
     }
-    const why = '"git@github.com:you/shelf.git" is not a repository git can fetch: name a folder from the root, like /Users/you/code, or the address git fetches it from'
-    const kept = await spawned(() => answered({ kind: "done", done: { written: "repository" } }))
-    const refused = await spawned(() => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }))
-    expect([kept.waited, kept.order, kept.writes, kept.open]).toEqual([true, ["settings.write", "tendies.start"], [{ tendy: JUNIPER, id: "repository", path: [], value: "git@github.com:you/shelf.git" }], false])
-    expect([refused.starts, refused.open, refused.words?.includes(why)]).toEqual([0, true, true])
-    const held = await spawned(() => waiting("c-1", "devbox"))
-    expect([held.starts, held.open, held.told]).toEqual([0, true, "The repository waits for the link to devbox, so nothing was started: start it again once devbox is linked."])
+    const why = "/Users/you/code/shelf could not be read, so Tend cannot tell which repository it is a checkout of: it is not there"
+    const kept = await spawned(() => answered({ kind: "done", done: { started: SPROUT } }))
+    const refused = await spawned(() => answered({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why } }))
+    expect([kept.waited, kept.writes, kept.starts, kept.open]).toEqual([true, [], [{ kind: "repository", repository: "/Users/you/code/shelf" }], false])
+    expect([refused.open, refused.words?.includes(why)]).toEqual([true, true])
   })
 
   test("a name typed in the spawn dialog goes with the start, and a name the daemon refuses opens the dialog again with its words and the name typed", async () => {
@@ -729,7 +732,7 @@ describe("the garden shell on the daemon's data", () => {
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: "Thistle", brief: "Add the products test", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: "Thistle", brief: "Add the products test", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }])
     const again = await body().findByRole("region", { name: "New Tendy in Home" })
     await within(again).findByText(why)
     expect((within(again).getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("Thistle")
@@ -1916,6 +1919,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   const EMBER = TendyId.spelled("t-ember")
   const STARTED = { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) }
   const LAST = "last heard 5m ago"
+  const fetched = (data: Data): Data => ({ ...data, repositories: data.repositories.map((one) => ({ ...one, repository: "git@github.com:you/shelf.git" })) })
   const connectedFromDevbox = (): Data => ({ ...fromDevboxFixture(), machines: [{ kind: "here", machine: "devbox", newHome: { kind: "offered" }, unreached: null }, { kind: "connected", machine: "local" }] })
   const spawnOnHome = async (): Promise<HTMLElement> => {
     await waitFor(() => gardenLine(MOSS))
@@ -1939,30 +1943,30 @@ describe("where a new Tendy runs, and what is as last heard", () => {
     const dialog = await spawnOnHome()
     expect(within(dialog).queryByText("Machine")).toBeNull()
     await startWith(dialog)
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }])
   })
 
   test("with two it offers each machine, the parent's chosen at first, and the start goes to the machine chosen", async () => {
-    const { client } = mounted({ stream: [fixture()], script: STARTED })
+    const { client } = mounted({ stream: [fetched(fixture())], script: STARTED })
     const dialog = await spawnOnHome()
     expect(await choose(dialog, "This machine", "devbox")).toEqual(["This machine", "devbox"])
     await startWith(dialog)
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "devbox", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "devbox", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }])
   })
 
   test("a Tendy spawned under one on devbox has devbox chosen at first", async () => {
-    const { client } = mountedOn({ script: STARTED }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), { runs: [] })
+    const { client } = mountedOn({ script: STARTED, stream: [fetched(fixture())] }, openingOf([{ kind: "tendy", tendy: EMBER }], { kind: "tendy", tendy: EMBER }), { runs: [] })
     await waitFor(() => expect(selected()).toBe("Poppy"))
     startTendy()
     const dialog = body().getByRole("region", { name: "New Tendy in Poppy" })
     expect(within(dialog).getByRole("button", { name: "devbox" })).toBeDefined()
     await startWith(dialog)
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: EMBER, name: null, brief: "Add the products test", machine: "devbox", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: EMBER, name: null, brief: "Add the products test", machine: "devbox", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }])
   })
 
   test("a machine whose link is down is still offered and says so, and choosing it is answered by the daemon's refusal, in the dialog opened again on that machine", async () => {
     const why = "the link to devbox is down, so tendies.start got no answer"
-    mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(503, "machine", why) }, stream: [linkDownFixture()] })
+    mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(503, "machine", why) }, stream: [fetched(linkDownFixture())] })
     const dialog = await spawnOnHome()
     expect(await choose(dialog, "This machine", `devbox · ${LAST}`)).toEqual(["This machine", `devbox · ${LAST}`])
     await startWith(dialog)

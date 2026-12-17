@@ -165,7 +165,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
       relay: { says: "Calls probe.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("probe.who", {}) },
       far: { says: "Runs probe.who on devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "probe.who", { from: "far" }) },
       real: { says: "Calls a real tool of the server probe redefines.", input: {}, onlyReads: true, call: async (tend) => tend.proxied("run_query", { dataset: "tea" }) },
-      start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: input.role, parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, repository: null, once: input.key, reads: { kind: "tip" }, tells: "nobody" }) },
+      start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: input.role, parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: input.key, reads: { kind: "tip" }, tells: "nobody" }) },
       end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(TendyId.spelled(input.tendy), "done with it") },
       setting: {
         says: "Reads a setting.",
@@ -761,7 +761,7 @@ describe("a supervisor's helpers", () => {
 
   test("a supervisor starts a helper its toolkit lists, under the Tendy it judges and in Tend's hand, helping its tool", async () => {
     const b = await bench(asIs)
-    const answer = await asSupervisor(b, (tend) => tend.start({ role: "fixer", parent: actsFor(tend.caller), name: null, brief: "fix what the watch sees", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
+    const answer = await asSupervisor(b, (tend) => tend.start({ role: "fixer", parent: actsFor(tend.caller), name: null, brief: "fix what the watch sees", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))
     expect([kindOf(answer as Answer), b.starts]).toEqual(["done", [`the tend started fixer under ${BUILDER}, helping watch: fix what the watch sees`]])
   })
 
@@ -773,14 +773,14 @@ describe("a supervisor's helpers", () => {
 
   test("a supervisor's start of a role its toolkit does not list is refused naming the list, and nothing starts", async () => {
     const b = await bench(asIs)
-    const answer = (await asSupervisor(b, (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "build", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))) as Answer
+    const answer = (await asSupervisor(b, (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "build", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))) as Answer
     expect([kindOf(answer), whyOf(answer), b.starts]).toEqual(["denied", "watch starts only the helpers its supervises lists, and builder is not one: it lists fixer", []])
   })
 
   test("a supervisor's start kept under a key starts once for the Tendy it judges and that supervising toolkit", async () => {
     const b = await bench(asIs)
-    const first = await asSupervisor(b, (tend) => tend.start({ role: "fixer", parent: actsFor(tend.caller), name: null, brief: "fix it", machine: null, route: null, repository: null, once: "for-the-builder", reads: { kind: "tip" }, tells: "nobody" }))
-    const again = await asSupervisor(b, (tend) => tend.start({ role: "fixer", parent: actsFor(tend.caller), name: null, brief: "fix it", machine: null, route: null, repository: null, once: "for-the-builder", reads: { kind: "tip" }, tells: "nobody" }))
+    const first = await asSupervisor(b, (tend) => tend.start({ role: "fixer", parent: actsFor(tend.caller), name: null, brief: "fix it", machine: null, route: null, works: { kind: "garden" }, once: "for-the-builder", reads: { kind: "tip" }, tells: "nobody" }))
+    const again = await asSupervisor(b, (tend) => tend.start({ role: "fixer", parent: actsFor(tend.caller), name: null, brief: "fix it", machine: null, route: null, works: { kind: "garden" }, once: "for-the-builder", reads: { kind: "tip" }, tells: "nobody" }))
     expect([again, b.starts.length, [...b.writer.doc().keys()].filter((key) => key.startsWith("starts/"))]).toEqual([first, 1, [`starts/supervisor/${BUILDER}/watch/for-the-builder`]])
   })
 

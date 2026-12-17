@@ -37,7 +37,7 @@ const ran = async (root: string): Promise<Seen> => {
     const home = isRefused(listed) ? null : (listed.find((tendy: TendyLine) => tendy.parent === null)?.id ?? null)
     if (home === null) throw new Error("tendies.list shows no Tendy in Home")
     await call("settings.write", { tendy: home, id: SettingId.spelled("gate.safety"), path: [], value: "yolo" })
-    const answer = await call("tendies.start", { name: null, role: RoleId.spelled("builder"), parent: home, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const answer = await call("tendies.start", { name: null, role: RoleId.spelled("builder"), parent: home, brief: "", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const builder: TendyId | null = isRefused(answer) ? null : startedBy(answer)
     if (builder === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
     const hosting = await waits.until(

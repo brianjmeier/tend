@@ -82,13 +82,13 @@ const ran = async (root: string): Promise<Seen> => {
     const home = (await listed()).find((tendy) => tendy.parent === null)!
     await rpc("settings.write", app, { tendy: home.id, id: "repository", path: [], value: `file://${bare}` })
     await rpc("settings.write", app, { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-    const builder = startedBy((await rpc("tendies.start", app, { name: null, role: "builder", parent: home.id, brief: "keep the shelf", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
+    const builder = startedBy((await rpc("tendies.start", app, { name: null, role: "builder", parent: home.id, brief: "keep the shelf", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")
     const work = `${under}/worktrees/${builder}`
     await waits.until("the Builder's token", () => there(`${work}/token`), (seen) => seen)
     const token = await readFile(`${work}/token`, "utf8")
     const called = async (call: string, input: unknown): Promise<Answer> => (await rpc("tools.call", token, { call, input })).body as Answer
-    const started = await called("garden.start", { role: "builder", parent: builder, name: "Check the second shelf", brief: "check the second shelf", machine: null, route: null, repository: null, once: null })
+    const started = await called("garden.start", { role: "builder", parent: builder, name: "Check the second shelf", brief: "check the second shelf", machine: null, route: null, works: { kind: "garden" }, once: null })
     const child = startedBy(started) ?? ""
     const renamed = await called("garden.rename", { of: child, name: "second shelf" })
     const ended = await called("garden.end", { of: "second shelf", why: "the second shelf is checked" })

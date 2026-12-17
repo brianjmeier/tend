@@ -4,7 +4,7 @@ import { folderAimOf, folderPickerView, type FolderRead } from "./folder-picker"
 
 const HOME = "/Users/you"
 
-const read = (at: string, folders: readonly string[], known: readonly string[]): FolderRead => ({ kind: "read", listing: { at, folders, known } })
+const read = (at: string, folders: readonly string[], known: readonly string[]): FolderRead => ({ kind: "read", listing: { at, folders, known, repository: false } })
 
 const LISTED = read(HOME, [".config", "Music", "code", "dev", "tend-code"], [`${HOME}/tend-code`, "/Volumes/work/shelf"])
 

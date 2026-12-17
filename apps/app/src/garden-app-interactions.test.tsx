@@ -1362,7 +1362,7 @@ describe("a press on a garden's board reaches the daemon through the page", () =
   test("taking, on the repository line of a garden that holds its own, the repository Home gives writes null as settings.write, and a refusal is told on the line", async () => {
     const data = fixture()
     const own = { ...data, repositories: data.repositories.map((one) => (one.garden === MOSS ? { ...one, repository: "git@github.com:you/tend.git", from: { kind: "chosen", at: MOSS } as const } : one)) }
-    const folders = (asked: { readonly at: string | null }) => answered({ at: asked.at ?? "/Users/you", folders: asked.at === "/Users/you/code" ? ["shelf"] : [], known: [] })
+    const folders = (asked: { readonly at: string | null }) => answered({ at: asked.at ?? "/Users/you", folders: asked.at === "/Users/you/code" ? ["shelf"] : [], known: [], repository: false })
     const { client } = mountedIn(MOSS, { stream: [own], script: { ...NO_TRANSCRIPT, "folders.list": folders, "settings.write": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "the shelf is gone" } }) } })
     const line = await waitFor(() => document.querySelector("[data-repository-line]") as HTMLElement)
     fireEvent.click(within(line).getByRole("button", { name: /^Repository: tend/ }))
@@ -1374,7 +1374,7 @@ describe("a press on a garden's board reaches the daemon through the page", () =
   })
 
   test("the repository chip at the head's end browses the garden's own machine as folders.list", async () => {
-    const { client } = mountedIn(MOSS, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "folders.list": () => answered({ at: "/Users/you", folders: ["code"], known: [] }) } })
+    const { client } = mountedIn(MOSS, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "folders.list": () => answered({ at: "/Users/you", folders: ["code"], known: [], repository: false }) } })
     const line = await waitFor(() => document.querySelector("[data-head-cluster] [data-repository-line]") as HTMLElement)
     fireEvent.click(within(line).getByRole("button", { name: /^Repository: shelf/ }))
     await waitFor(() => body().getByRole("option", { name: "code" }))
@@ -2306,7 +2306,7 @@ describe("a Tendy on a linked machine", () => {
     expect([offered.includes("Loam sifter"), offered.includes("Bramble weeder")]).toEqual([true, false])
   })
 
-  test("New Tendy in its garden with a role only that machine lists, which works in a repository, asks for a repository on that machine", async () => {
+  test("New Tendy in its garden with a role only that machine lists, which works in a repository, asks for a folder on that machine", async () => {
     const DIGGER = { ...SIFTER, id: RoleId.spelled("root-digger"), name: "Root digger", worksIn: "worktree" } as const
     const held = linked()
     mountedIn(ALDER, { stream: [{ ...held, machineRoles: held.machineRoles.map((one) => (one.machine === "devbox" ? { ...one, roles: [...one.roles, DIGGER] } : one)) }] })
@@ -2315,21 +2315,21 @@ describe("a Tendy on a linked machine", () => {
     const dialog = body().getByRole("region", { name: "New Tendy in Alder" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Root digger" })))
-    fireEvent.click(within(dialog).getByRole("button", { name: "Choose a repository" }))
-    expect(body().getByRole("dialog", { name: "The repository Alder's Tendies work in" }).textContent).toContain("devbox")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose a folder" }))
+    expect(body().getByRole("dialog", { name: "The folder the new Tendy works in" }).textContent).toContain("devbox")
   })
 
-  test("New Tendy in a garden on this machine: a repository picked here is cleared when the Tendy is moved to the linked machine, the picker then lists that machine's folders, and only the path picked there is sent", async () => {
+  test("New Tendy in a garden on this machine: a folder picked here is cleared when the Tendy is moved to the linked machine, the picker then lists that machine's folders, and only the folder picked there goes with the start, with no garden's repository written", async () => {
     const DIGGER = { ...SIFTER, id: RoleId.spelled("root-digger"), name: "Root digger", worksIn: "worktree" } as const
     const held = linked()
     const listed = (input: unknown) => {
       const asked = input as { readonly on: { readonly machine: string }; readonly at: string | null }
       const far = asked.on.machine === "devbox"
-      return answered({ at: asked.at ?? (far ? "/home/you" : "/Users/you"), folders: [far ? "burrow" : "meadow"], known: [] })
+      return answered({ at: asked.at ?? (far ? "/home/you" : "/Users/you"), folders: [far ? "burrow" : "meadow"], known: [], repository: asked.at !== null })
     }
     const { client } = mountedIn(BRACKEN, {
       stream: [{ ...held, machineRoles: held.machineRoles.map((one) => ({ ...one, roles: [...one.roles, DIGGER] })) }],
-      script: { ...NO_TRANSCRIPT, "folders.list": listed, "settings.write": () => answered({ kind: "done", done: { written: "repository" } }), "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) },
+      script: { ...NO_TRANSCRIPT, "folders.list": listed, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) },
     })
     await waitFor(() => expect(headChip()).not.toBeNull())
     startTendy()
@@ -2337,27 +2337,28 @@ describe("a Tendy on a linked machine", () => {
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Root digger" })))
     const picked = async () => {
-      fireEvent.click(within(dialog).getByRole("button", { name: /^(Choose a repository|Change)$/ }))
+      fireEvent.click(within(dialog).getByRole("button", { name: /^(Choose a folder|Change)$/ }))
       const option = await waitFor(() => within(document.querySelector<HTMLElement>("[data-folder-picker]")!).getAllByRole("option").find((one) => !(one.textContent ?? "").startsWith("Up to"))!)
       const listedFirst = option.textContent
       await act(async () => fireEvent.click(option))
       const picker = document.querySelector<HTMLElement>("[data-folder-picker]")!
       const take = await waitFor(() => within(picker).getAllByRole("button").find((press) => press.textContent?.startsWith("Choose"))!)
       await act(async () => fireEvent.click(take))
+      await act(async () => {})
       return listedFirst
     }
     const first = await picked()
     const here = within(dialog).queryByText("/Users/you/meadow") !== null
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "This machine" })))
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: /^devbox/ })))
-    const cleared = [within(dialog).queryByText("/Users/you/meadow") !== null, within(dialog).queryByRole("button", { name: "Choose a repository" }) !== null]
+    const cleared = [within(dialog).queryByText("/Users/you/meadow") !== null, within(dialog).queryByRole("button", { name: "Choose a folder" }) !== null]
     const then = await picked()
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Dig the far bed" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
     await waitFor(() => expect(callsTo(client, "tendies.start")).toHaveLength(1))
     const browsed = callsTo(client, "folders.list").map((one) => (one as { readonly on: unknown }).on)
-    const written = callsTo(client, "settings.write").map((one) => (one as { readonly value: unknown }).value)
-    expect([first, here, cleared, then, browsed.at(-1), written, (callsTo(client, "tendies.start")[0] as { readonly machine: string }).machine]).toEqual(["meadow", true, [false, true], "burrow", { kind: "machine", machine: "devbox" }, ["/home/you/burrow"], "devbox"])
+    const sent = callsTo(client, "tendies.start")[0] as { readonly machine: string; readonly works: unknown }
+    expect([first, here, cleared, then, browsed.at(-1), callsTo(client, "settings.write"), sent.machine, sent.works]).toEqual(["meadow", true, [false, true], "burrow", { kind: "machine", machine: "devbox" }, [], "devbox", { kind: "repository", repository: "/home/you/burrow" }])
   })
 })
 

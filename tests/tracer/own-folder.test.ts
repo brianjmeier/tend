@@ -98,7 +98,7 @@ const told = async (root: string): Promise<Seen> => {
     const after = await rolesOnceThey((ids) => ids.includes("lighter"))
     const yoursAfter = await yoursOnceIt((read) => kindOf(read) !== "loading")
     const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
-    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("lighter"), parent: home.id, name: null, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer
+    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("lighter"), parent: home.id, name: null, brief: "", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })).body as Answer
     const started = startedBy(answer)
     if (started === null) throw new Error(`tendies.start did not start a lighter: ${JSON.stringify(answer)}`)
     const tokenFile = `${under}/work/${started}/token`

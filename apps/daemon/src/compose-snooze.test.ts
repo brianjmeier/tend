@@ -465,7 +465,7 @@ describe("a garden on another machine", () => {
     const snoozed = await snooze(pair.home, far, LATER_TODAY)
     const asleep = await until(() => linesOf(pair.home), (lines) => parentIn(lines, far) !== home)
     const yard = parentIn(asleep, far)!
-    const underYard = refusedWhy((await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "builder", parent: yard, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })).body)
+    const underYard = refusedWhy((await rpc(pair.home, "tendies.start", pair.home.app, { name: null, role: "builder", parent: yard, brief: "", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })).body)
     const woke = await snooze(pair.home, far, AWAKE)
     const awake = await until(() => linesOf(pair.home), (lines) => parentIn(lines, far) === home)
     await pair.stop()

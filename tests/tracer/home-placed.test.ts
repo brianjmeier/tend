@@ -67,7 +67,7 @@ type Seen = {
 }
 
 const builderOn = async (home: string, machine: string): Promise<string> => {
-  const answer = (await until(`a Builder started on ${machine}`, () => running().send("tendies.start", { name: null, role: "builder", parent: home, brief: "", machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }) as Promise<Answer>, (seen) => seen.kind === "done")) as Answer
+  const answer = (await until(`a Builder started on ${machine}`, () => running().send("tendies.start", { name: null, role: "builder", parent: home, brief: "", machine, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }) as Promise<Answer>, (seen) => seen.kind === "done")) as Answer
   const id = startedBy(answer)
   if (id === null) throw new Error(`tendies.start did not start a Builder on ${machine}: ${JSON.stringify(answer)}`)
   return id

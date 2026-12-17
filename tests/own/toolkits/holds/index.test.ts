@@ -25,7 +25,7 @@ type Planted = { readonly g: Garden; readonly lead: Tend; readonly fixer: Tend }
 const planted = async (): Promise<Planted> => {
   const g = garden({ toolkits: [values, holds], roles: [role("lead", []), role("fixer", ["holds.merge"])] })
   const lead = g.wear("lead")
-  const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "merge what the lead says", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }))
+  const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "merge what the lead says", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))
   if (started === null) throw new Error("the lead started no fixer")
   expect(whyOf(await lead.call("values.make", { name: HOLD, label: "Hold merges", control: "toggle", options: [], setting: "on", setBy: "person", region: CANVAS }))).toBe("done")
   return { g, lead, fixer: g.tendOf(started) }

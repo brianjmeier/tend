@@ -57,33 +57,44 @@ describe("the repository line on a garden's board", () => {
 })
 
 describe("the repository the Spawn dialog asks for", () => {
+  const TEND = "/Users/you/code/tend"
+  const MONOREPO = "/home/you/monorepo"
+
   test("a role that works in a folder asks for none", () => {
     const data = withRepositories(kept(MOSS, "", NONE, NONE))
     expect(spawnRepositoryOf(data, MOSS, { machine: "local", role: PLAN })).toEqual({ kind: "folder" })
   })
 
-  test("a role that works in a worktree, where the garden resolves to a repository, says which repository the worktree is of", () => {
-    const data = withRepositories(kept(MOSS, "/Users/you/code/tend", at(JUNIPER), at(JUNIPER)))
-    expect(spawnRepositoryOf(data, MOSS, { machine: "local", role: BUILDER })).toEqual({ kind: "worktree", words: "Works in a worktree of /Users/you/code/tend" })
+  test("a role that works in a worktree, where the garden resolves to a repository on the machine chosen, says which repository the worktree is of", () => {
+    const data = withRepositories(kept(MOSS, TEND, at(JUNIPER), at(JUNIPER)))
+    expect(spawnRepositoryOf(data, MOSS, { machine: "local", role: BUILDER })).toEqual({ kind: "worktree", words: `Works in a worktree of ${TEND}` })
   })
 
-  test("where the garden resolves to none it asks, saying the choice is kept for that garden, and Spawn waits until one is given", () => {
+  test("where the garden resolves to none it asks for a folder, and Spawn waits until one is given", () => {
     const data = withRepositories(kept(MOSS, "", NONE, NONE))
     const asked = spawnRepositoryOf(data, MOSS, { machine: "local", role: BUILDER })
     expect([asked, spawnRepositoryOf(data, JUNIPER, { machine: "local", role: BUILDER })]).toEqual([
-      { kind: "asks", title: "The repository Moss's Tendies work in", words: "Moss has none yet. The one you choose is kept for Moss.", where: "the machine you sit at" },
-      { kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "the machine you sit at" },
+      { kind: "asks", words: "Moss has no repository yet: choose the folder this Tendy works in." },
+      { kind: "asks", words: "Home has no repository yet: choose the folder this Tendy works in." },
     ])
-    expect([repositoryNeeded(asked, ""), repositoryNeeded(asked, "  "), repositoryNeeded(asked, "/Users/you/code/tend"), repositoryNeeded({ kind: "folder" }, "")]).toEqual([true, true, false, false])
+    expect([repositoryNeeded(asked, false), repositoryNeeded(asked, true), repositoryNeeded({ kind: "folder" }, false)]).toEqual([true, false, false])
   })
 
-  test("for a garden hosted on another machine it reads Home's choice, or asks with that garden's words when none is chosen", () => {
-    const inherited = withRepositories(kept(EMBER, "/Users/you/code/tend", at(JUNIPER), at(JUNIPER)))
-    const none = withRepositories(kept(EMBER, "", NONE, NONE))
-    expect([spawnRepositoryOf(inherited, EMBER, { machine: "devbox", role: BUILDER }), spawnRepositoryOf(none, EMBER, { machine: "devbox", role: BUILDER }), spawnRepositoryOf(none, EMBER, { machine: "devbox", role: PLAN })]).toEqual([
-      { kind: "worktree", words: "Works in a worktree of /Users/you/code/tend" },
-      { kind: "asks", title: "The repository Poppy's Tendies work in", words: "Poppy has none yet. The one you choose is kept for Poppy.", where: "devbox" },
-      { kind: "folder" },
+  test("a folder chosen on another machine is never offered: a garden's own or one from above it asks for a folder on the machine chosen, naming where the repository is", () => {
+    const own = withRepositories(kept(EMBER, MONOREPO, at(EMBER), at(JUNIPER)))
+    const inherited = withRepositories(kept(EMBER, TEND, at(JUNIPER), at(JUNIPER)))
+    expect([spawnRepositoryOf(own, EMBER, { machine: "local", role: BUILDER }), spawnRepositoryOf(own, EMBER, { machine: "devbox", role: BUILDER }), spawnRepositoryOf(inherited, EMBER, { machine: "devbox", role: BUILDER })]).toEqual([
+      { kind: "asks", words: `Poppy's repository ${MONOREPO} is on devbox: choose a folder on this machine.` },
+      { kind: "worktree", words: `Works in a worktree of ${MONOREPO}` },
+      { kind: "asks", words: `Poppy's repository ${TEND} is on this machine: choose a folder on devbox.` },
+    ])
+  })
+
+  test("an address git fetches from is offered on every machine", () => {
+    const data = withRepositories(kept(EMBER, "git@github.com:you/shelf.git", at(EMBER), NONE))
+    expect([spawnRepositoryOf(data, EMBER, { machine: "local", role: BUILDER }), spawnRepositoryOf(data, EMBER, { machine: "devbox", role: BUILDER })]).toEqual([
+      { kind: "worktree", words: "Works in a worktree of git@github.com:you/shelf.git" },
+      { kind: "worktree", words: "Works in a worktree of git@github.com:you/shelf.git" },
     ])
   })
 })

@@ -39,7 +39,7 @@ const page = (machines: { readonly [machine: string]: Machine }, here: readonly 
     const held = machine[at]
     if (held === undefined) return failed(400, "invalid", `${at} is not there`)
     if (typeof held === "string") return failed(400, "invalid", held)
-    return answered({ at, folders: held, known })
+    return answered({ at, folders: held, known, repository: false })
   }
   const write = (id: string, value: Json | null): Frame => {
     written.push({ id, value })

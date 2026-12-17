@@ -72,7 +72,7 @@ export function SetupTour({ client, data, home, onYours, onAsk }: {
   const start = (folder: string): void => once(async () => {
     setAt({ kind: "starting", folder, started: null, unkept: null })
     const started = await asked(
-      () => client.call("tendies.start", { role: GARDENER, parent: home.id, name: null, brief: "", machine: home.machine, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" }),
+      () => client.call("tendies.start", { role: GARDENER, parent: home.id, name: null, brief: "", machine: home.machine, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }),
       (called): Started => {
         const why = noticeOf(called)
         if (why !== null) return { kind: "refused", why }

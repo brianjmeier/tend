@@ -1,11 +1,11 @@
-import { orJoined, REPOSITORY, type Answer, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
+import { folderPathOf, orJoined, REPOSITORY, type Answer, type SettingId, type TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/role"
 import { heldRefusal, HERE, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 
-export type Place = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly remote: Remote } | { readonly kind: "reading"; readonly remote: Remote | null }
+export type Place = { readonly kind: "folder" } | { readonly kind: "given"; readonly at: string } | { readonly kind: "worktree"; readonly remote: Remote } | { readonly kind: "reading"; readonly remote: Remote | null }
 
 export type Reader = { readonly kind: "person" } | { readonly kind: "tendy"; readonly chooses: string | null; readonly roles: readonly string[] }
 
@@ -53,8 +53,15 @@ export type HeldRepositories = { readonly kind: "held"; readonly held: readonly 
 export const givenPlace = (role: Pick<Role, "worksIn">, repository: string, held: HeldRepositories): Placing => {
   const parsed = parseRemote(repository)
   if (typeof parsed !== "string") return { kind: "refused", refusal: refusal("invalid", `${JSON.stringify(repository)} is not a repository git can fetch: name one garden.machines lists as held`) }
+  if (folderPathOf(repository) !== null) return placed(role, parsed)
   if (held.kind === "refused") return { kind: "refused", refusal: refusal("unreachable", held.why) }
   const unheld = heldRefusal(repository, held.held, HERE)
   if (unheld !== null) return { kind: "refused", refusal: refusal("invalid", unheld) }
   return placed(role, parsed)
+}
+
+export const folderPlace = async (at: string, standing: (at: string) => Promise<boolean>): Promise<Placing> => {
+  const path = folderPathOf(at)
+  if (path !== null && (await standing(path))) return { kind: "given", at: path }
+  return { kind: "refused", refusal: refusal("invalid", `The new Tendy was not started, as ${at} is not a folder on ${HERE}: choose a folder ${HERE} has`) }
 }

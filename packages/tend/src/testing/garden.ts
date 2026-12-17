@@ -1219,7 +1219,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     start: async (tend, input) => startFrom(tend, input),
     fork: async (tend, _by, role, brief, place, name) => {
-      const started = startFrom(tend, { role, parent: parentOf(tend.caller, place), name, brief, machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "starter" })
+      const started = startFrom(tend, { role, parent: parentOf(tend.caller, place), name, brief, machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "starter" })
       if (started.kind === "done") kept.forks.push(started.done.started as TendyId)
       return started
     },

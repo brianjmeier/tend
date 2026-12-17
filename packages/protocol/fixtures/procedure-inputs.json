@@ -264,7 +264,9 @@
       "model": "sonnet",
       "effort": null
     },
-    "repository": null,
+    "works": {
+      "kind": "garden"
+    },
     "once": null,
     "reads": {
       "kind": "tip"

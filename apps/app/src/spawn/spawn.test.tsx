@@ -4,7 +4,7 @@ import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { Effort, LadderName, ModelId, ProgramName, RoleId, type Pickable, type Picked, type RecentModel, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { Effort, LadderName, ModelId, ProgramName, RoleId, type Pickable, type Picked, type RecentModel, type RoleInfo, type StartWorks } from "../../../../packages/protocol/src/index"
 import { offeredFirstOf, type Choice, type Offered, type RoleOn } from "../../../../packages/view/src/index"
 import type { SpawnRepository } from "../../../../packages/view/src/repository"
 import type { FoldersOn } from "../kit/folder-picker"
@@ -25,7 +25,9 @@ type Repositories = (on: RoleOn) => SpawnRepository
 
 const IN_FOLDERS: Repositories = () => ({ kind: "folder" })
 
-const NO_FOLDERS: FoldersOn = { kind: "on", where: "the machine you sit at", browse: async (at) => ({ kind: "read", listing: { at: at ?? "/Users/you", folders: [], known: [] } }) }
+const REPOSITORIES: ReadonlySet<string> = new Set(["/Users/you/code/shelf", "/home/you/burrow"])
+
+const NO_FOLDERS: FoldersOn = { kind: "on", where: "the machine you sit at", browse: async (at) => ({ kind: "read", listing: { at: at ?? "/Users/you", folders: [], known: [], repository: at !== null && REPOSITORIES.has(at) } }) }
 
 const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
 
@@ -49,11 +51,12 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
   const placed: string[] = []
   const cancelled: string[] = []
   const routes: (Picked | null)[] = []
-  const repositories: (string | null)[] = []
+  const repositories: StartWorks[] = []
   const asked: Asked[] = []
   const settings: string[] = []
   const noted: RecentModel[] = []
   const drafts: Draft[] = []
+  const browsedOn: string[] = []
   const shown = (held: readonly Choice<RoleId>[]) => (
     <SpawnComposer
       location={null}
@@ -70,11 +73,14 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
       }}
       host={pickerHost(heldRecents([], noted), NEVER_ASKED)}
       repositoryOf={repositoryOf}
-      foldersOn={() => NO_FOLDERS}
+      foldersOn={(on) => {
+        browsedOn.push(on)
+        return NO_FOLDERS
+      }}
       onSettings={() => settings.push("settings")}
-      onStart={(role, name, brief, on, route, repository, draft) => {
+      onStart={(role, name, brief, on, route, works, draft) => {
         started.push({ role, name, brief })
-        repositories.push(repository)
+        repositories.push(works)
         placed.push(on)
         routes.push(route)
         drafts.push(draft)
@@ -83,7 +89,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], first: RoleId | null, unst
     />
   )
   const view = render(shown(offered), { wrapper: Timed })
-  return { view, started, placed, cancelled, routes, repositories, asked, settings, drafts, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("region", { name: "New Tendy in Home" }) }
+  return { view, started, placed, cancelled, routes, repositories, asked, settings, drafts, browsedOn, rerender: (held: readonly Choice<RoleId>[]) => view.rerender(shown(held)), dialog: () => view.getByRole("region", { name: "New Tendy in Home" }) }
 }
 
 const SERVING: Offers = () => ({ kind: "read", readFor: new Map(), pickable: SERVED })
@@ -405,63 +411,84 @@ describe("what the new Tendy runs on", () => {
 
 })
 
-describe("the repository the new Tendy works in", () => {
+describe("the folder the new Tendy works in", () => {
   const spawnPress = (dialog: HTMLElement): HTMLButtonElement => within(dialog).getByRole("button", { name: /^Start/ }) as HTMLButtonElement
 
-  test("for a role that works in a worktree, where the garden has a repository, it says which repository the worktree is of and starts with nothing to keep", async () => {
-    const worktree: Repositories = (on) => (on.role === RoleId.spelled("builder") ? { kind: "worktree", words: "Works in a worktree of /Users/you/code/tend" } : { kind: "folder" })
-    const { dialog, view, repositories } = dialogOn(roles("Builder", "Plan"), OFFERED_FIRST, null, ONE_MACHINE, "local", SERVING, worktree)
-    expect(within(dialog()).getByText("Works in a worktree of /Users/you/code/tend")).toBeDefined()
-    await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Builder" })))
-    await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Plan" })))
-    expect(dialog().querySelector("[data-spawn-repository]")).toBeNull()
-    await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Plan" })))
-    await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Builder" })))
-    await typed(dialog(), "Tidy the README")
-    await act(async () => fireEvent.click(spawnPress(dialog())))
-    expect(repositories).toEqual([null])
-  })
+  const ASKS: Repositories = () => ({ kind: "asks", words: "Home has no repository yet: choose the folder this Tendy works in." })
 
-  test("where the garden has none it asks for one, Start waits until one is given, and the repository given goes with the start", async () => {
-    const asks: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "the machine you sit at" })
-    const { dialog, view, repositories } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", SERVING, asks)
-    await typed(dialog(), "Tidy the README")
-    expect([waits(spawnPress(dialog())), within(dialog()).getByText("Home has none yet. The one you choose is kept for Home.") !== null]).toEqual([true, true])
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Choose a repository" }))
-    const picker = view.getByRole("dialog", { name: "The repository Home's Tendies work in" })
-    fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "git@github.com:you/shelf.git" } })
-    await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose git@github.com:you/shelf.git" })))
-    expect([view.queryByRole("dialog", { name: "The repository Home's Tendies work in" }), within(dialog()).getByText("git@github.com:you/shelf.git") !== null, waits(spawnPress(dialog()))]).toEqual([null, true, false])
-    expect(within(dialog()).getAllByRole("button").every((press) => press.querySelector("svg") !== null)).toBe(true)
-    await act(async () => fireEvent.click(spawnPress(dialog())))
-    expect(repositories).toEqual(["git@github.com:you/shelf.git"])
-  })
-
-  const ASKS: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "the machine you sit at" })
-
-  const given = async (dialog: () => HTMLElement, view: ReturnType<typeof render>, typedIn: string) => {
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Choose a repository" }))
-    const picker = view.getByRole("dialog", { name: "The repository Home's Tendies work in" })
-    fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: typedIn } })
+  const chosen = async (dialog: () => HTMLElement, view: ReturnType<typeof render>, path: string) => {
+    fireEvent.click(within(dialog()).getByRole("button", { name: /^(Choose a folder|Change)$/ }))
+    const picker = view.getByRole("dialog", { name: "The folder the new Tendy works in" })
+    fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: path } })
     await act(async () => fireEvent.click(within(picker).getAllByRole("button").find((press) => press.textContent?.startsWith("Choose"))!))
+    await act(async () => {})
   }
 
-  test("a repository given is led by its name, so however long its path is cut, which one it is stays readable", async () => {
+  test("for a role that works in a worktree, where the garden has a repository, it says which repository the worktree is of; a role that works in a folder says it has one of its own; and either starts in what the garden gives", async () => {
+    const worktree: Repositories = (on) => (on.role === RoleId.spelled("builder") ? { kind: "worktree", words: "Works in a worktree of /Users/you/code/tend" } : { kind: "folder" })
+    const { dialog, view, repositories } = dialogOn(roles("Builder", "Plan"), OFFERED_FIRST, null, ONE_MACHINE, "local", SERVING, worktree)
+    const builder = dialog().querySelector("[data-spawn-repository]")?.textContent
+    await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Builder" })))
+    await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Plan" })))
+    const plan = dialog().querySelector("[data-spawn-repository]")?.textContent
+    await typed(dialog(), "Tidy the README")
+    await act(async () => fireEvent.click(spawnPress(dialog())))
+    expect([builder, plan, repositories]).toEqual(["Works in a worktree of /Users/you/code/tend", "Works in a folder of its own", [{ kind: "garden" }]])
+  })
+
+  test("where the garden gives none here, Start waits for a folder; a repository folder chosen is offered as a worktree of it or as itself, and the one picked goes with the start", async () => {
+    const { dialog, view, repositories } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", SERVING, ASKS)
+    await typed(dialog(), "Tidy the README")
+    const waited = [waits(spawnPress(dialog())), within(dialog()).getByText("Start waits for a folder.") !== null]
+    await chosen(dialog, view, "/Users/you/code/shelf")
+    const offered = within(dialog()).getAllByRole("radio").map((one) => [one.getAttribute("aria-label") ?? one.textContent, one.getAttribute("aria-checked") === "true"])
+    await act(async () => fireEvent.click(spawnPress(dialog())))
+    await act(async () => fireEvent.click(within(dialog()).getByRole("radio", { name: "The folder itself" })))
+    await act(async () => fireEvent.click(spawnPress(dialog())))
+    expect([waited, offered, within(dialog()).getByText("/Users/you/code/shelf") !== null, within(dialog()).getAllByRole("button").every((press) => press.querySelector("svg") !== null)]).toEqual([[true, true], [["A worktree of it", true], ["The folder itself", false]], true, true])
+    expect(repositories).toEqual([{ kind: "repository", repository: "/Users/you/code/shelf" }, { kind: "folder", at: "/Users/you/code/shelf" }])
+  })
+
+  test("a folder that is no repository is taken as it is, for any role, with no worktree offered", async () => {
+    const { dialog, view, repositories } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", SERVING, IN_FOLDERS)
+    await chosen(dialog, view, "/Users/you/notes")
+    await typed(dialog(), "Sort the notes")
+    await act(async () => fireEvent.click(spawnPress(dialog())))
+    expect([within(dialog()).queryAllByRole("radio").length, within(dialog()).getByText("The folder as it is") !== null, repositories]).toEqual([0, true, [{ kind: "folder", at: "/Users/you/notes" }]])
+  })
+
+  test("a role that works in a folder takes a repository folder as it is, with no worktree offered", async () => {
+    const { dialog, view, repositories } = dialogOn(roles("Plan"), RoleId.spelled("plan"), null, ONE_MACHINE, "local", SERVING, IN_FOLDERS)
+    await chosen(dialog, view, "/Users/you/code/shelf")
+    await typed(dialog(), "Plan the shelf")
+    await act(async () => fireEvent.click(spawnPress(dialog())))
+    expect([within(dialog()).queryAllByRole("radio").length, within(dialog()).getByText("The folder as it is") !== null, repositories]).toEqual([0, true, [{ kind: "folder", at: "/Users/you/code/shelf" }]])
+  })
+
+  test("a folder chosen on one machine is cleared when the Tendy is moved to another, and the picker then lists that machine's folders", async () => {
+    const { dialog, view, repositories, browsedOn } = dialogOn(roles("Builder"), OFFERED_FIRST, null, TWO_MACHINES, "local", SERVING, ASKS)
+    await chosen(dialog, view, "/Users/you/code/shelf")
+    await act(async () => openMenu(within(dialog()).getByRole("button", { name: "This machine" })))
+    await act(async () => fireEvent.click(view.getByRole("menuitem", { name: /^devbox/ })))
+    const cleared = [within(dialog()).queryByText("/Users/you/code/shelf"), within(dialog()).queryByRole("button", { name: "Choose a folder" }) !== null]
+    await chosen(dialog, view, "/home/you/burrow")
+    await typed(dialog(), "Dig the far bed")
+    await act(async () => fireEvent.click(spawnPress(dialog())))
+    expect([cleared, browsedOn.at(-1), repositories]).toEqual([[null, true], "devbox", [{ kind: "repository", repository: "/home/you/burrow" }]])
+  })
+
+  test("a folder chosen is led by its name, so however long its path is cut, which one it is stays readable", async () => {
     const long = "/Users/you/code/clients/the-long-running-client/archive/2026/shelf"
     const { dialog, view } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", SERVING, ASKS)
-    await given(dialog, view, long)
-    const shown = dialog().querySelector("[data-spawn-repository='asks']")!
+    await chosen(dialog, view, long)
+    const shown = dialog().querySelector("[data-spawn-repository='chosen']")!
     expect([shown.querySelector("[data-repository-name]")?.textContent, shown.querySelector(`[title='${long}']`)?.textContent]).toEqual(["shelf", long])
-    view.unmount()
-    const address = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", SERVING, ASKS)
-    await given(address.dialog, address.view, "git@github.com:you/shelf.git")
-    expect(address.dialog().querySelector("[data-repository-name]")?.textContent).toBe("shelf")
   })
 
   const reopened = async (notice: Unstarted["notice"]) => {
     const first = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", SERVING, ASKS)
     await typed(first.dialog(), "Tidy the README")
-    await given(first.dialog, first.view, "git@github.com:you/shelf.git")
+    await chosen(first.dialog, first.view, "/Users/you/code/shelf")
     await act(async () => fireEvent.click(spawnPress(first.dialog())))
     first.view.unmount()
     const again = dialogOn(roles("Builder"), OFFERED_FIRST, { draft: first.drafts[0]!, notice }, ONE_MACHINE, "local", SERVING, ASKS)
@@ -469,11 +496,11 @@ describe("the repository the new Tendy works in", () => {
     return again.dialog
   }
 
-  test("a start answered that nothing was started because the repository waits for a link opens again in the informing tone, not as a refusal, with the repository kept to spawn again", async () => {
-    const words = "The repository waits for the link to devbox, so nothing was started: start it again once devbox is linked."
+  test("a start answered in the informing tone opens again in that tone, not as a refusal, with the folder kept to spawn again", async () => {
+    const words = "The new Tendy waits for the link to devbox."
     const dialog = await reopened({ words, tone: "info" })
     const told = within(dialog()).getByRole("status")
-    expect([told.textContent, told.dataset.tone, within(dialog()).queryByRole("alert"), waits(spawnPress(dialog()))]).toEqual([words, "info", null, false])
+    expect([told.textContent, told.dataset.tone, within(dialog()).queryByRole("alert"), waits(spawnPress(dialog())), within(dialog()).getByText("/Users/you/code/shelf") !== null]).toEqual([words, "info", null, false, true])
   })
 
   test("a refused start is shown as a refusal", async () => {
@@ -483,7 +510,7 @@ describe("the repository the new Tendy works in", () => {
 })
 
 describe("what a Start that cannot be pressed waits for", () => {
-  const ASKS: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "the machine you sit at" })
+  const ASKS: Repositories = () => ({ kind: "asks", words: "Home has no repository yet: choose the folder this Tendy works in." })
 
   const told = (dialog: HTMLElement): { readonly waits: boolean; readonly says: string | null } => {
     const press = within(dialog).getByRole("button", { name: /^Start/ })
@@ -491,17 +518,17 @@ describe("what a Start that cannot be pressed waits for", () => {
     return { waits: waits(press), says: described === null ? null : (document.getElementById(described)?.textContent ?? null) }
   }
 
-  test("with the Builder role and no repository, the press says it waits for a repository until one is given, and then says nothing", async () => {
+  test("with the Builder role and no repository, the press says it waits for a folder until one is given, and then says nothing", async () => {
     const { dialog, view } = dialogOn(roles("Builder"), OFFERED_FIRST, null, ONE_MACHINE, "local", SERVING, ASKS)
     await typed(dialog(), "Tidy the README")
     const waiting = told(dialog())
-    expect(within(dialog()).getByText("Start waits for a repository.")).toBeDefined()
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Choose a repository" }))
-    const picker = view.getByRole("dialog", { name: "The repository Home's Tendies work in" })
-    fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "git@github.com:you/shelf.git" } })
-    await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose git@github.com:you/shelf.git" })))
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Choose a folder" }))
+    const picker = view.getByRole("dialog", { name: "The folder the new Tendy works in" })
+    fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "/Users/you/code/shelf" } })
+    await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose shelf" })))
+    await act(async () => {})
     expect([waiting, told(dialog()), within(dialog()).queryByText(/^Start waits/)]).toEqual([
-      { waits: true, says: "Start waits for a repository." },
+      { waits: true, says: "Start waits for a folder." },
       { waits: false, says: null },
       null,
     ])
@@ -563,7 +590,7 @@ describe("what a Start that cannot be pressed waits for", () => {
       { waits: true, says: "Start waits for what it is for." },
       { waits: true, says: "Start waits for a role." },
       { waits: true, says: "Start waits for a program to run on." },
-      { waits: true, says: "Start waits for a program to run on, a repository and what it is for." },
+      { waits: true, says: "Start waits for a program to run on, a folder and what it is for." },
     ])
   })
 })

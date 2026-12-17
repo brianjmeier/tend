@@ -43,7 +43,7 @@ const gardenFor = async (tend: Tend, me: string, asked: SetUp): Promise<Read<str
   const name = gardenOf(asked.repository)
   const found = await gardenIdOf(tend, me, name)
   if (found.kind === "refused" || found.value !== null) return found as Read<string>
-  const started = valueOf(await tend.call("garden.start", { role: "gardener", parent: me, name, brief: setUpBrief(asked.repository), machine: asked.machine, route: null, repository: asked.repository, once: null }), "started", text)
+  const started = valueOf(await tend.call("garden.start", { role: "gardener", parent: me, name, brief: setUpBrief(asked.repository), machine: asked.machine, route: null, works: { kind: "repository", repository: asked.repository }, once: null }), "started", text)
   return started.kind === "value" ? { kind: "read", value: started.value } : { kind: "refused", answer: started }
 }
 

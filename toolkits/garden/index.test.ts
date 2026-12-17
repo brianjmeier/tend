@@ -37,7 +37,7 @@ const startedOf = (answer: Answer): TendyId => (answer.kind === "done" ? (answer
 
 const named = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
-const startUnder = (parent: TendyId | null, role: string, brief: string): Json => ({ role, parent, name: named(brief), brief, machine: null, route: null, repository: null, once: null })
+const startUnder = (parent: TendyId | null, role: string, brief: string): Json => ({ role, parent, name: named(brief), brief, machine: null, route: null, works: { kind: "garden" }, once: null })
 
 const inside = (tend: Tend, role: string, brief: string): Json => startUnder(tendyOf(tend), role, brief)
 
@@ -299,7 +299,7 @@ describe("garden.start", () => {
     const g = planted()
     const builder = g.wear("builder")
     const taken = g.roster.roster().entries.find((entry) => entry.id === tendyOf(builder))!.name
-    const nameless = await builder.call("garden.start", { role: "helper", parent: tendyOf(builder), brief: "build the jam shelf", machine: null, route: null, repository: null, once: null })
+    const nameless = await builder.call("garden.start", { role: "helper", parent: tendyOf(builder), brief: "build the jam shelf", machine: null, route: null, works: { kind: "garden" }, once: null })
     const empty = await builder.call("garden.start", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), name: " " })
     const held = await builder.call("garden.fork", { name: taken.toUpperCase(), role: "helper", brief: "build the jam shelf", place: "inside" })
     expect([kindOf(nameless), whyOf(nameless).includes('"name"'), whyOf(empty), whyOf(held), g.record().starts]).toEqual([
@@ -316,7 +316,7 @@ describe("garden.start", () => {
     const builder = g.wear("builder")
     const unnamed = await builder.call("garden.start", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), name: null })
     const unnamedOnce = await builder.call("garden.startOnce", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), name: null, once: "jam" })
-    const byCode = await builder.start({ role: "helper", parent: tendyOf(builder), name: null, brief: "build the jam shelf", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const byCode = await builder.start({ role: "helper", parent: tendyOf(builder), name: null, brief: "build the jam shelf", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     expect([whyOf(unnamed), whyOf(unnamedOnce), byCode.kind, g.record().starts.length]).toEqual([NAMED_BY_A_TENDY, NAMED_BY_A_TENDY, "done", 1])
   })
 

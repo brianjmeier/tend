@@ -796,7 +796,7 @@ describe("a listener of the Tendy that started a pull request's tender merges it
     const g = garden({ toolkits: [github, keeping, merger(heard)], roles: [role("fixer"), lead] })
     signedIn(g.world.processes, "t0ken")
     const starter = g.wear("lead")
-    const started = await starter.start({ role: "fixer", parent: actsFor(starter.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await starter.start({ role: "fixer", parent: actsFor(starter.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const fixer = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
     await call(fixer, "pr.take", ONE)
     const own = await call(starter, "pr.merge", { ...ONE, how: "squash", head: head(1, 1) })
@@ -918,7 +918,7 @@ describe("a Tendy that no longer tends a pull request, or never tended it, neith
   test("a tender whose pull request another took over is refused, naming the one that tends it now, and GitHub is not called", async () => {
     const { g } = planted()
     const lead = g.wear("fixer")
-    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const first = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
     await call(first, "pr.take", ONE)
     await call(lead, "pr.leave", { ...ONE, why: "the person said to leave it" })
@@ -941,7 +941,7 @@ describe("a Tendy that no longer tends a pull request, or never tended it, neith
     const holder = g.wear("fixer")
     await call(holder, "pr.take", ONE)
     const lead = g.wear("fixer")
-    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the lid.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the lid.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const elsewhere = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
     expect([await acts(elsewhere), g.world.http.sent()]).toEqual([refusedFor(nameOf(holder)), []] as never)
   })
@@ -1221,7 +1221,7 @@ const plantedOffering = (offers: Toolkit): Garden => {
 }
 
 const tookUnder = async (g: Garden, by: Tend): Promise<TendyId> => {
-  const started = await by.start({ role: "fixer", parent: actsFor(by.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+  const started = await by.start({ role: "fixer", parent: actsFor(by.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
   const fixer = (started.kind === "done" ? started.done.started : "") as TendyId
   await call(g.tendOf(fixer), "pr.take", ONE)
   return fixer

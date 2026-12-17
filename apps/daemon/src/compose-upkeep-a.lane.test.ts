@@ -154,7 +154,7 @@ test("no read writes a kept fact on the daemon: links, drops, starts, holds and 
     await keeper.call("ask", { ticket: HUM, question: "Fix the hum?", answers: [{ label: "Yes", consequence: "it is fixed" }, { label: "No", consequence: "it hums" }] })
     await seededBuilds(keeper, Date.parse("2026-01-05T09:00:00Z"))
     const seeded = await b.kept(keeper)
-    const lead = TendyId.spelled(fieldOf(Reflect.get(Object(await rpcAnswer(b.pair.home, "tendies.start", b.pair.home.app, { name: null, role: "builder", parent: b.root, brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })), "done"), "started"))
+    const lead = TendyId.spelled(fieldOf(Reflect.get(Object(await rpcAnswer(b.pair.home, "tendies.start", b.pair.home.app, { name: null, role: "builder", parent: b.root, brief: "", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })), "done"), "started"))
     await rpc(b.pair.home, "settings.write", b.pair.home.app, { tendy: lead, id: "repository", path: [], value: await backlogRemote(await scratch(), [HUM]) })
     const elsewhere = await b.keeperOn(lead)
     const elsewhereRead = await minutesUntil(b.pair.clock, () => elsewhere.call("next", {}), (answer) => handedOf(answer).length > 0 && handedOf(answer).every((one) => one.ticket !== FLICKER))
@@ -447,7 +447,7 @@ test("a Builder that holds is told the next look ends it; when Tend refuses that
     const keeper = await b.keeperOn()
     const first = await b.settled(keeper, 1, 1)
     const launchedBefore = b.home.program.launches().length
-    const child = await rpcAnswer(b.home, "tendies.start", b.home.app, { name: null, role: "builder", parent: String(first[0]?.id), brief: "", machine: "local", route: null, repository: null, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const child = await rpcAnswer(b.home, "tendies.start", b.home.app, { name: null, role: "builder", parent: String(first[0]?.id), brief: "", machine: "local", route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
     const childId = fieldOf(Reflect.get(Object(child), "done"), "started")
     await minutesUntil(b.clock, async () => b.home.program.launches().length, (seen) => seen > launchedBefore)
     const childName = (await linesOf(b.home)).find((one) => String(one.id) === childId)?.name
