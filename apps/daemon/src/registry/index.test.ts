@@ -111,10 +111,10 @@ describe("the registry", () => {
     expect(registry.tool(CallName.spelled("shelf.put"))?.says).toBe("Puts an item on the garden's shelf.")
   })
 
-  test("the shipped folder leaves MCP server behavior to the person's configuration", async () => {
+  test("the shipped folder redefines one MCP server, Slack's, through the slack toolkit", async () => {
     const root = resolve(import.meta.dir, "../../../..")
     const shipped = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [root], DERIVED_PROVIDED))
-    expect(shipped.toolkits().flatMap((toolkit) => toolkit.redefines?.host ?? [])).toEqual([])
+    expect(shipped.toolkits().flatMap((toolkit) => (toolkit.redefines === null ? [] : [[String(toolkit.id), toolkit.redefines.host]]))).toEqual([["slack", "mcp.slack.com"]])
   })
 
   test("every shipped role wears the colours it wore when they came from its place among the roles, and a folder whose role ids sort before, between and after theirs changes none of them", async () => {
