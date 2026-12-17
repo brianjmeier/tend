@@ -131,7 +131,7 @@ import { gardenPart, HOME_PART } from "../settings/index"
 import type { FirstHome } from "../settings/first-home"
 import { inFlight, serially, singleFlight } from "../scope/serial"
 import { readsIn, readsKey, readsPart } from "./reads"
-import { excuses, finishingIn, finishingKey, finishingPart, firstRound, owingOf, roundAhead, type Finishing } from "./finishing"
+import { excuses, finishedOf, finishingIn, finishingKey, finishingPart, firstRound, roundAhead, type Finishing } from "./finishing"
 
 import { highest, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Said as HomeSaid, type Stamp, type Stepped } from "./home-rule"
 
@@ -766,9 +766,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const isLive = (read: Live | Refused): read is Live => read.kind === "live"
 
   const partAtStart = (placed: Live, start: TendyStart, by: Hand): readonly (readonly [PartKey, Json])[] => {
-    if (start.tells === "starter" && by.kind === "tendy") return [finishingPart(placed.id, firstRound(by.tendy, roundAhead(finishingIn(writer.doc(), by.tendy))))]
+    if (start.tells === "starter" && by.kind === "tendy") return [finishingPart(placed.id, firstRound(by.tendy, roundAhead(finishingIn(writer.doc(), by.tendy)), { kind: "start", by }))]
     const parent = placed.parent === null ? null : live(placed.parent)
-    return options.owes(placed.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null) ? [finishingPart(placed.id, firstRound(null, null))] : []
+    return options.owes(placed.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null) ? [finishingPart(placed.id, firstRound(null, null, { kind: "start", by }))] : []
   }
 
   const startingHeld = (entry: Live): Worn => {
@@ -2644,7 +2644,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
   }
 
-  const rosterEntryWith = (entry: Live, doc: Doc, currentState: WorkState, names: (garden: TendyId) => RouteNames): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: currentState, helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry))), snooze: snoozeOf(entry), owing: owingOf(finishingIn(doc, entry.id)) })
+  const rosterEntryWith = (entry: Live, doc: Doc, currentState: WorkState, names: (garden: TendyId) => RouteNames): RosterEntry => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine as MachineId, worktree: entry.worktree, state: currentState, helping: entry.helping, turns: entry.turns, result: entry.result, runsOn: runsOnOf(entry.routes?.on ?? null, names(gardenOf(entry))), snooze: snoozeOf(entry), ...finishedOf(finishingIn(doc, entry.id)) })
 
   const rosterEntryOf =
     (names: (garden: TendyId) => RouteNames) =>

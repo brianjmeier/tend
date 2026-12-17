@@ -70,7 +70,7 @@ describe("a garden whose wake is refused", () => {
 
 const T = TendyId.spelled("t-t")
 const BUILDER = RoleId.spelled("builder")
-const entry = (id: TendyId, name: string, parent: TendyId | null): RosterEntry => ({ id, name, role: BUILDER, parent, machine: "local" as never, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, owing: "nothing", snooze: { kind: "awake" } })
+const entry = (id: TendyId, name: string, parent: TendyId | null): RosterEntry => ({ id, name, role: BUILDER, parent, machine: "local" as never, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, owing: "nothing", stall: null, snooze: { kind: "awake" } })
 const ROSTER = { entries: [entry(M, "Moss", null), entry(T, "Tansy", M), entry(G, "Shed", M)] }
 const IN_AN_HOUR = { kind: "at", at: new Date(FAKE_START + 60 * MINUTE_MS).toISOString() as At } as const
 

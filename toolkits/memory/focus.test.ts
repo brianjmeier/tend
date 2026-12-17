@@ -6,7 +6,7 @@ import { RoleId } from "../../packages/protocol/src/index"
 
 import { distanceOf } from "./focus"
 
-const entry = (id: string, parent: string | null): RosterEntry => ({ id: id as TendyId, name: id, role: RoleId.spelled("builder"), parent: parent as TendyId | null, machine: "mac" as never, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing" })
+const entry = (id: string, parent: string | null): RosterEntry => ({ id: id as TendyId, name: id, role: RoleId.spelled("builder"), parent: parent as TendyId | null, machine: "mac" as never, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", stall: null })
 
 const tree = { entries: [entry("home", null), entry("a", "home"), entry("b", "home"), entry("a1", "a"), entry("a2", "a"), entry("b1", "b")] }
 

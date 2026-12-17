@@ -35,6 +35,7 @@ const entryOn = (machine: MachineId): RosterEntry => ({
   result: null,
   runsOn: null, snooze: { kind: "awake" },
   owing: "nothing",
+  stall: null,
 })
 
 type Bench = { readonly fake: FakeWorld; readonly opened: Opened; readonly acts: OwnActs; readonly heard: (readonly [Gated, MadeBy])[]; rule(judged: OwnJudged): void }

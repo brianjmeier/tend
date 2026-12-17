@@ -26,6 +26,7 @@ export type RosterEntry = {
   readonly runsOn: RunsOn | null
   readonly snooze: Snooze
   readonly owing: Owing
+  readonly stall: Stall | null
 }
 
 export type Snooze = { readonly kind: "awake" } | { readonly kind: "snoozed"; readonly until: At; readonly with: TendyId; readonly grewIn: TendyId }
@@ -33,6 +34,10 @@ export type Snooze = { readonly kind: "awake" } | { readonly kind: "snoozed"; re
 export const AWAKE: Snooze = { kind: "awake" }
 
 export type Owing = "nothing" | "open" | "reminded" | "missed"
+
+export type Cause = { readonly kind: "start" | "assign" | "followUp"; readonly by: Hand }
+
+export type Stall = { readonly owes: readonly CallName[]; readonly cause: Cause | null; readonly failure: string; readonly at: At }
 
 export type Roster = { readonly entries: readonly RosterEntry[] }
 
