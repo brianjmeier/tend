@@ -90,8 +90,17 @@ const stallOf = (finishing: Finishing | "none"): Stall | null => {
 
 export const LEAVE_RESULT = "garden.leaveResult"
 
-export const owedWords = (stall: Stall): string => {
-  if (stall.of !== null) return `what ${stall.of.toolkit} holds as ${stall.of.key}`
+const OWED_AT_MOST = 60
+
+// A toolkit's obligation is named by the words it gave assign, up to their first colon: its key is the toolkit's own and never shown.
+const leadOf = (words: string): string => {
+  const lead = (words.split("\n")[0] ?? "").split(":")[0]!.trim()
+  return lead.length <= OWED_AT_MOST ? lead : `${lead.slice(0, OWED_AT_MOST - 1).trimEnd()}…`
+}
+
+export const owedWords = (finishing: Finishing, stall: Stall): string => {
+  const { of } = stall
+  if (of !== null) return leadOf(finishing.obligations.find((one) => sameObligation(one, of))?.words ?? `work ${of.toolkit} gave it`)
   return stall.owes.length === 0 ? LEAVE_RESULT : resultCallsWords(stall.owes)
 }
 
