@@ -65,10 +65,13 @@ export const plan = ({ tag, current, pinned, sha, onMain, baseline }: Input) => 
   return { current, baseline, sha, version, number: String(number), previous: String(previous), repin, release }
 }
 
-export type Refs = { readonly commitOf: (ref: string) => string; readonly contains: (ancestor: string, ref: string) => boolean }
+export type Refs = { readonly commitOf: (ref: string) => string; readonly contains: (ancestor: string, ref: string) => boolean; readonly same: (one: string, other: string, paths: readonly string[]) => boolean }
 
-export const tagOnMain = (refs: Refs, tag: string, sha: string): void => {
+export const RELEASE_TOOLING = [".github", "tooling/release"] as const
+
+export const tagOnMain = (refs: Refs, tag: string, sha: string, workflow: string): void => {
   if (refs.commitOf(`refs/tags/${tag}^{commit}`) !== sha || !refs.contains(sha, "origin/main")) throw new Error("Release requires a pushed tag at this commit, and the commit on main")
+  if (!refs.same(sha, workflow, RELEASE_TOOLING)) throw new Error(`${RELEASE_TOOLING.join(" and ")} changed on main after ${tag}, so main's release workflow cannot build it: cut a new release`)
 }
 
 type Release = { readonly prerelease: boolean; readonly draft: boolean; readonly tag_name: string }
@@ -139,10 +142,11 @@ const workflowPlan = async () => {
   if (process.env.GITHUB_REF_TYPE === "tag") throw new Error("Tagged code cannot run delivery")
   const trusted = process.env.GITHUB_EVENT_NAME === "workflow_run"
   if (trusted && needed("GITHUB_REF") !== "refs/heads/main") throw new Error("Release requires the trusted default branch")
-  const tag = trusted ? requestedVersion(JSON.parse(readFileSync(needed("GITHUB_EVENT_PATH"), "utf8")).workflow_run, needed("GITHUB_REPOSITORY"), needed("GITHUB_SHA")) : null
+  const tag = trusted ? requestedVersion(JSON.parse(readFileSync(needed("GITHUB_EVENT_PATH"), "utf8")).workflow_run, needed("GITHUB_REPOSITORY"), needed("SOURCE")) : null
   const sha = git("rev-parse", "HEAD")
-  if (sha !== needed("GITHUB_SHA")) throw new Error("Checkout differs from the requested commit")
-  if (tag) tagOnMain({ commitOf: (ref) => git("rev-parse", "--verify", ref), contains: (ancestor, ref) => Bun.spawnSync(["git", "merge-base", "--is-ancestor", ancestor, ref], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exitCode === 0 }, tag, sha)
+  if (sha !== needed("SOURCE")) throw new Error("Checkout differs from the requested commit")
+  const quietly = (argv: string[]): boolean => Bun.spawnSync(argv, { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exitCode === 0
+  if (tag) tagOnMain({ commitOf: (ref) => git("rev-parse", "--verify", ref), contains: (ancestor, ref) => quietly(["git", "merge-base", "--is-ancestor", ancestor, ref]), same: (one, other, paths) => quietly(["git", "diff", "--quiet", one, other, "--", ...paths]) }, tag, sha, needed("GITHUB_SHA"))
   const distribution = tag ? needed("DISTRIBUTION") : process.env.DISTRIBUTION ?? ""
   const { current, published } = await fromChannel(distribution)
   const ref = baselineRef(current, published)

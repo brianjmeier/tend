@@ -66,10 +66,12 @@ test("only consistent candidate pins advance to a disposable next build", () => 
 
 test("a release tag must name its commit, which may sit below main's tip so landing during delivery spends nothing", () => {
   const TAGGED = "c".repeat(40)
-  const refs = (tagAt: string, onMain: boolean) => ({ commitOf: (ref: string) => (ref === "refs/tags/v0.2.1^{commit}" ? tagAt : "none"), contains: (ancestor: string, ref: string) => onMain && ancestor === TAGGED && ref === "origin/main" })
-  expect(() => tagOnMain(refs(TAGGED, true), "v0.2.1", TAGGED)).not.toThrow()
-  expect(() => tagOnMain(refs(TAGGED, false), "v0.2.1", TAGGED)).toThrow("on main")
-  expect(() => tagOnMain(refs(base, true), "v0.2.1", TAGGED)).toThrow()
+  const TIP = "d".repeat(40)
+  const refs = (tagAt: string, onMain: boolean, toolingMoved: boolean) => ({ commitOf: (ref: string) => (ref === "refs/tags/v0.2.1^{commit}" ? tagAt : "none"), contains: (ancestor: string, ref: string) => onMain && ancestor === TAGGED && ref === "origin/main", same: (one: string, other: string, paths: readonly string[]) => !toolingMoved && one === TAGGED && other === TIP && paths.join() === ".github,tooling/release" })
+  expect(() => tagOnMain(refs(TAGGED, true, false), "v0.2.1", TAGGED, TIP)).not.toThrow()
+  expect(() => tagOnMain(refs(TAGGED, false, false), "v0.2.1", TAGGED, TIP)).toThrow("on main")
+  expect(() => tagOnMain(refs(base, true, false), "v0.2.1", TAGGED, TIP)).toThrow()
+  expect(() => tagOnMain(refs(TAGGED, true, true), "v0.2.1", TAGGED, TIP)).toThrow(".github and tooling/release changed on main after v0.2.1")
   expect(nextVersion("0.0.11")).toBe("0.0.12")
   expect(nextVersion("0.0.999")).toBe("0.1.0")
 })

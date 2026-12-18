@@ -9,10 +9,10 @@ type Trigger = {
   display_title: string
 }
 
-export const requestedVersion = (run: Trigger, repository: string, main: string) => {
+export const requestedVersion = (run: Trigger, repository: string, source: string) => {
   if (run.event !== "push" || run.conclusion !== "success" || run.path !== ".github/workflows/request-release.yml" ||
-      run.head_repository.full_name !== repository || run.head_sha !== main || !/^v\d+\.\d+\.\d+$/.test(run.display_title)) {
-    throw new Error("Only a successful version tag request on the current main commit can release")
+      run.head_repository.full_name !== repository || run.head_sha !== source || !/^v\d+\.\d+\.\d+$/.test(run.display_title)) {
+    throw new Error("Only a successful version tag request for the source commit can release")
   }
   return run.display_title
 }
@@ -84,7 +84,7 @@ if (import.meta.main) {
   const purpose = process.argv[2] ?? ""
   const targets = requiredEnvironments(purpose, process.argv[3] ?? "")
   const repo = process.env.GITHUB_REPOSITORY
-  const sha = process.env.GITHUB_SHA
+  const sha = process.env.SOURCE
   if (!repo || !sha) throw new Error("Missing repository or source commit")
   const request = signingRequest(purpose, process.env.GITHUB_EVENT_NAME ?? "", repo, sha, () => {
     const path = process.env.GITHUB_EVENT_PATH
@@ -100,7 +100,8 @@ if (import.meta.main) {
     return response.json()
   }
   const main = await get("branches/main")
-  if (main.commit.sha !== sha) throw new Error("Main has moved since this run began")
+  const compared: { status: string } = await get(`compare/${sha}...${main.commit.sha}`)
+  if (compared.status !== "identical" && compared.status !== "ahead") throw new Error("The source commit is not on main")
   const sets: { id: number; target: string; enforcement: string }[] = await get("rulesets?per_page=100")
   const rules = await Promise.all(sets.filter(set => set.target === "tag" && set.enforcement === "active").map(set => get("rulesets/" + set.id)))
   for (const name of targets) {

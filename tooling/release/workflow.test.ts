@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { z } from "zod"
 
@@ -338,4 +339,19 @@ test("Mac notarization signs only from its isolated temporary keychain on a disp
   expect(failure).toContain(">&2")
   expect(failure).toContain("exit 1")
   expect(failure).not.toMatch(/(echo|printf)[^\n]*\$\{?(identities|APPLE_|password)/)
+})
+
+test("delivery builds the tagged commit, not main's tip, so main keeps moving while a release is cut", async () => {
+  const TAGGED = "${{ github.event.workflow_run.head_sha }}"
+  for (const file of ["update.yml", "phone-beta.yml", "ci.yml"]) {
+    const parsed = z.looseObject({ env: z.record(z.string(), z.string()).optional(), jobs: z.record(z.string(), z.looseObject({ steps: z.array(step).optional() })) }).parse(Bun.YAML.parse(await Bun.file(`${root}/.github/workflows/${file}`).text()))
+    const checkouts = Object.values(parsed.jobs).flatMap((one) => one.steps ?? []).filter((one) => one.uses?.startsWith("actions/checkout@"))
+    expect(checkouts.length).toBeGreaterThan(0)
+    expect(checkouts.map((one) => one.with?.ref)).toEqual(checkouts.map(() => TAGGED))
+    if (file !== "ci.yml") expect(parsed.env?.SOURCE).toBe("${{ github.event.workflow_run.head_sha || github.sha }}")
+  }
+  const scripts = new Bun.Glob("tooling/release/*.{ts,sh}").scanSync(root)
+  const readers = [...scripts].filter((path) => !path.endsWith(".test.ts") && readFileSync(`${root}/${path}`, "utf8").includes("GITHUB_SHA") && path !== "tooling/release/upgrade.ts")
+  expect(readers).toEqual([])
+  expect(source).not.toContain("$GITHUB_SHA")
 })

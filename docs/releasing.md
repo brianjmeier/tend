@@ -6,19 +6,21 @@ checks as part of delivery. A maintainer can also start a manual rehearsal
 without signing or publishing. Only a new stable version tag starts delivery. The maintainer’s push is the approval.
 No separate GitHub App or second approver is needed for a tagged release.
 Upgrade and release never creates a source tag. [Cut a release](../.github/workflows/cut-release.yml)
-pushes it with the maintainer's token once the same tree has passed a rehearsal.
+pushes it with the maintainer's token on a main commit that has passed a rehearsal.
 Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
 
 The [tag request](../.github/workflows/request-release.yml) has no token
 permissions, checkout, signing environment or artifacts. Its successful
 completion starts the [default branch workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
 That workflow verifies the request came from this repository, the workflow
-path, the event and the tag. The tag must resolve to the commit being
-checked out, which must be main's tip when the request completes. A request
-for an older or unrelated commit fails, and spends its tag. The trusted run
-checks that main's tip is still that commit twice: when it plans, and again
-when it signs the phones (`Verify source and sign eligible phones / protections`).
-After that it requires only that the commit stays on main. Every build and artifact transfer takes place in the trusted run.
+path, the event and the tag. The workflow's own definition comes from main's
+tip, but every job checks out and builds the tagged commit (`SOURCE`), so main
+keeps moving while a release is cut. When it plans, the trusted run requires
+the tag to resolve to that commit, the commit to be on main, and `.github` and
+`tooling/release` to be unchanged between it and main's tip, so main's
+workflow never drives older release scripts. When it signs the phones it
+checks again that the commit is on main. A request that fails these checks
+spends its tag. Every build and artifact transfer takes place in the trusted run.
 
 ## Using a desktop update
 
@@ -189,21 +191,8 @@ before moving to signed builds.
 5. Add the repository secret `RELEASE_TOKEN` for [Cut a release](../.github/workflows/cut-release.yml):
    a fine-grained personal access token for this repository only, owned by
    the maintainer the tag ruleset lets create `v*` tags, with Contents,
-   Pull requests, Actions and Administration read and write. Its pushes
-   start workflows, which the job token's pushes do not. Administration lets
-   the cut turn the lock ruleset on and off; without it each ruleset call
-   returns 403 and the cut says so. Without the secret the cut fails at once.
-
-   Create the ruleset the cut holds main with, once. It blocks every update
-   to main, has no bypass and starts off:
-
-   ```sh
-   gh api -X POST 'repos/{owner}/{repo}/rulesets' --input - <<'EOF'
-   {"name":"Release cut holds main","target":"branch","enforcement":"disabled","bypass_actors":[],"conditions":{"ref_name":{"include":["refs/heads/main"],"exclude":[]}},"rules":[{"type":"update"}]}
-   EOF
-   ```
-
-   Without it the cut fails before reading main and names this step.
+   Pull requests and Actions read and write. Its pushes start workflows,
+   which the job token's pushes do not. Without the secret the cut fails at once.
 6. Restrict `upgrade-macos-arm64`, `upgrade-linux-x64` and
    `upgrade-linux-arm64` to main. These environments require no secrets.
    Each signed upgrade uses a new hosted runner of the target architecture.
@@ -243,13 +232,19 @@ be run by hand. When main has commits since the latest published release, it
 1. takes the patch after the highest `v*` tag or main's pins, whichever is later,
    so a spent tag is never reused and a version never goes backwards,
 2. pins that version on `codex/public/release-X.Y.Z` from main's exact commit
-   and records what its Tendies read (`released.json`), in one commit,
-3. rehearses [Upgrade and release](../.github/workflows/update.yml) on that branch,
-   rerunning only the iPhone and iPad in-place upgrades, at most twice,
-4. opens a pull request, waits for CI's own pull request run to pass and
-   rebase-merges the tested commit, provided main has not moved,
-5. checks the merge commit holds the tested tree and is still main's tip, pushes `vX.Y.Z` on it and watches the trusted
-   release, again rerunning only the flaky phone upgrades at most twice.
+   and records what its Tendies read (`released.json`), in one commit, and
+   opens a pull request for it,
+3. waits for CI's own pull request run to pass and rebase-merges it like any
+   other pull request, wherever main has moved,
+4. rehearses [Upgrade and release](../.github/workflows/update.yml) on the
+   commit it landed as, through `codex/public/rehearse-X.Y.Z`, rerunning only
+   the iPhone and iPad in-place upgrades, at most twice,
+5. pushes `vX.Y.Z` on that same commit and watches the trusted release, found
+   by the tag it is named after, again rerunning only the flaky phone upgrades
+   at most twice.
+
+The cut never holds main: other pull requests land while it runs, and the
+tag still names exactly the commit that was rehearsed.
 
 Each step that fails stops the cut and names the failing jobs and run in the
 job summary. Until the tag is pushed nothing is released and nothing is spent.
@@ -267,59 +262,19 @@ When the cut stops, its summary says why. Rows marked failed turn the run red:
 | Nothing new since vX.Y.Z | Nothing. |
 | A release is still running | Nothing. The next run cuts once it ends. |
 | Failed: the release branch was already tried on this main | Read the earlier failed run. Once fixed on main, the next daily run cuts again. To retry the same main, run Cut a release by hand with `retry`, which deletes the branch first. |
-| Failed: the rehearsal or CI on the pull request failed | The branch and any pull request stay for inspection. Fix on main, or rerun by hand with `retry`. |
-| Main moved during the cut, or while merging | Nothing. The next run cuts again from the new main and replaces the old branch. |
-| Failed: the merge does not hold the tested tree, main moved on past it before the tag, or the tag push failed | Nothing was tagged, and main now pins the version untagged. Run Cut a release by hand with `retry`: it pins the next patch on top of main and rehearses it. Never tag the untested tree by hand. |
+| Failed: CI on the pull request failed, or the merge was refused | Nothing was merged; the pull request stays open for inspection. Fix on main, or rerun by hand with `retry`. |
+| Failed: the rehearsal of the landed commit failed, or the tag push failed | Nothing was tagged, and main now pins the version untagged. Run Cut a release by hand with `retry`: it pins the next patch on top of main and rehearses it. Never tag an unrehearsed commit by hand. |
 | Failed: main pins X.Y.Z without its tag | As above: run by hand with `retry`. |
 | Failed: vX.Y.Z is above the latest published release | That tag is spent: its trusted run failed. Each daily run fails the same way until a person looks at the run, any draft release and any TestFlight build, then runs by hand with `retry` to cut the next patch. |
-| Failed: the ruleset Release cut holds main already holds main | Check that no cut is running, then clear it with the command in the summary and run again. |
 | Failed: the trusted release run failed | The tag is spent. Inspect any draft or TestFlight build, then run by hand with `retry`. |
 | Failed: out of time | The summary names what was still pending. A trusted run may still publish; follow its link. |
-
-### Main is locked while a cut runs
-
-A release needs main to stay still from the bump until the trusted run's
-last check of main's tip. Every session lands as the same owner, so a bypass
-would not hold them back. Instead the cut turns on the ruleset
-`Release cut holds main`, which blocks every update to main with no bypass:
-
-- The bump turns it on before it reads main, and off again if there is
-  nothing to cut or it stops.
-- It stays on through the rehearsal and CI. The cut turns it off only for
-  its own merge call, then on again at once, before checking the merge
-  holds the tested tree at main's tip and pushing the tag. Anything that
-  lands in that window still stops the tag.
-- The watch turns it off once the trusted run's
-  `Verify source and sign eligible phones / protections` job has passed,
-  and keeps watching.
-- Every stop, failure or timeout turns it off, trying three times. A last
-  job, *Let main move again*, turns it off however the run ended, even when
-  a job was killed, but only when this run turned it on: a hold a person
-  set is left alone.
-
-While it is on, another session's `gh pr merge` or push to main is refused
-with a repository rule violation.
-Nothing is wrong: wait for the cut and land again. The running cut is listed
-under Actions, Cut a release.
-
-If the bump finds the lock already on, no other cut can be running (runs
-queue one at a time), so a cut that died left it on, or a person holds main
-on purpose. The cut fails without touching it, and *Let main move again* is
-skipped. Once no cut is running and main may move, clear it with the
-command the summary prints:
-
-```sh
-gh api -X PUT 'repos/{owner}/{repo}/rulesets/<id>' -f enforcement=disabled
-```
-
-The ruleset's id is in `gh api 'repos/{owner}/{repo}/rulesets'`.
 
 ### Tagging by hand
 
 Use this only when the cut cannot. Choose the reviewed current tip of main
 whose three [version pins](../apps/channel/src/pins.ts) agree. A maintainer
-creates and pushes the matching stable source tag while that commit is
-still main's tip. For example, for a reviewed commit pinned at 0.0.2,
+creates and pushes the matching stable source tag on that commit, which
+must stay on main. For example, for a reviewed commit pinned at 0.0.2,
 the commands would be
 
 ```sh

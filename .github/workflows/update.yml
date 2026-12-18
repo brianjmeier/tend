@@ -1,5 +1,7 @@
 name: Upgrade and release
 
+run-name: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.display_title || github.ref_name }}
+
 on:
   workflow_run:
     workflows: [Request Tend release]
@@ -19,6 +21,7 @@ defaults:
     shell: bash
 
 env:
+  SOURCE: ${{ github.event.workflow_run.head_sha || github.sha }}
   DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
   TEND_UPDATER_PUBLIC_KEY: ${{ vars.TEND_UPDATER_PUBLIC_KEY }}
   CARGO_BUILD_JOBS: '4'
@@ -43,7 +46,7 @@ jobs:
       release: ${{ steps.plan.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile --ignore-scripts
@@ -90,7 +93,7 @@ jobs:
       PUBLISHED: ${{ needs.plan.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - name: Cache Cargo registry and compiled dependencies
@@ -153,7 +156,7 @@ jobs:
       PUBLISHED: ${{ needs.plan.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - run: bash tooling/release/hosted-linux.sh
@@ -212,7 +215,7 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", persist-credentials: false }
       - id: require-package
         env:
           PACKAGE_ID: ${{ needs.package-linux.outputs[matrix.target] }}
@@ -257,7 +260,7 @@ jobs:
       REPIN: ${{ needs.plan.outputs.repin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -332,7 +335,7 @@ jobs:
     env: *phone
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -381,7 +384,7 @@ jobs:
     env: *phone
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - name: Cache Cargo registry and compiled dependencies
@@ -426,7 +429,7 @@ jobs:
     env: *phone
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - name: Cache Cargo registry and compiled dependencies
@@ -469,7 +472,7 @@ jobs:
     env: *phone
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - name: Require both simulator builds from this run
@@ -555,7 +558,7 @@ jobs:
       APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - id: require-packages
@@ -643,7 +646,7 @@ jobs:
         run: |
           [[ "$DESKTOP_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - id: require-package
@@ -683,7 +686,7 @@ jobs:
         run: |
           [[ "$APK_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.mobile.outputs.apk }}
@@ -779,9 +782,9 @@ jobs:
           cd out
           shasum -a 256 -c SHA256SUMS
           shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256"
-          jq -e --arg sha "$GITHUB_SHA" --arg tag "$RELEASE_TAG" '.commit == $sha and ("v" + .version) == $tag and (.platforms | length == 3)' latest.json
+          jq -e --arg sha "$SOURCE" --arg tag "$RELEASE_TAG" '.commit == $sha and ("v" + .version) == $tag and (.platforms | length == 3)' latest.json
           [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
-          notes="Source commit $GITHUB_SHA"
+          notes="Source commit $SOURCE"
           if [[ "$APPLE_MODE" == unsigned ]]; then
             notes="$notes. Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release."
           fi
@@ -816,7 +819,7 @@ jobs:
         run: |
           [[ "$IPA_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -863,7 +866,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.4.5 }
       - env:

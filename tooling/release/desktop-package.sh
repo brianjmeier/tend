@@ -50,7 +50,7 @@ fi
 if [[ "$RELEASE" != true ]]; then
   bash "$pack_script"
 elif [[ "$TARGET" == macos-arm64 ]]; then
-  bun apps/channel/src/release-main.ts build "$DISTRIBUTION" "$GITHUB_SHA" "$VERSION"
+  bun apps/channel/src/release-main.ts build "$DISTRIBUTION" "$SOURCE" "$VERSION"
   cp .cache/tend/release/built.json "$out/"
 else
   bun run build:page
