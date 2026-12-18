@@ -26,6 +26,8 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun onNewIntent(intent: Intent) = Surface.opened(activity, intent)
 
+  override fun onStop() = Nearby.stop()
+
   @Command
   fun surface(invoke: Invoke) {
     val asked = invoke.getArgs()
@@ -39,7 +41,12 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
         "pin" -> done(invoke) { Surface.pin(activity, asked.text("id"), asked.text("name")) }
         "bubble" -> asked.flag("on").let { on -> Surface.bubble(activity, on); withNotifications(invoke, on) }
         "push" -> asked.flag("on").let { on -> Surface.push(activity, on); withNotifications(invoke, on) }
-        "clear" -> done(invoke) { Surface.clear(activity) }
+        "nearby" -> invoke.resolve(Nearby.look(activity))
+        "stopNearby" -> done(invoke) { Nearby.stop() }
+        "clear" -> done(invoke) {
+          Nearby.stop()
+          Surface.clear(activity)
+        }
         else -> invoke.reject("unknown surface request")
       }
     } catch (refused: IllegalArgumentException) {

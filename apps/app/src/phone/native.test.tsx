@@ -62,6 +62,7 @@ const fakeSurface = (first: Partial<SurfaceRead>): FakeSurface => {
       pieces.push(request)
       return request.length === 3 ? "AAEC" : btoa("a".repeat(request.length))
     },
+    nearby: async () => ({ kind: "searching", computers: [] }),
     asks,
     reads: () => read,
     open: (link) => {

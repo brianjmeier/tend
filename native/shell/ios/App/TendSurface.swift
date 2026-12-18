@@ -94,6 +94,11 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     case "push":
       try setPush(try flag(request))
       return [:]
+    case "nearby":
+      return TendNearby.shared.look()
+    case "stopNearby":
+      TendNearby.shared.stop()
+      return [:]
     case "clear":
       try clear()
       return [:]
@@ -178,6 +183,7 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
   }
 
   private func clear() throws {
+    TendNearby.shared.stop()
     try preferences.update { $0 = .empty }
     if let shares, let group {
       try shares.update { queue in

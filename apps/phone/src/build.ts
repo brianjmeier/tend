@@ -56,6 +56,14 @@ const IPAD_TURNS = ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLan
 
 const PERMISSION = /^NS.*UsageDescription$/
 
+const CAMERA = "NSCameraUsageDescription"
+
+const LOCAL_NETWORK = "NSLocalNetworkUsageDescription"
+
+const ASKED_PERMISSIONS: readonly string[] = [CAMERA, LOCAL_NETWORK]
+
+const BONJOUR_SERVICE = "_tend._tcp"
+
 const PROJECT_TEAM = /^\s*DEVELOPMENT_TEAM\s*:\s*["']?([^"'\s]*)["']?\s*$/gm
 
 const SIGNED_TEAM = /^TeamIdentifier=(.*)$/m
@@ -81,6 +89,11 @@ export const infoRefusals = (plist: unknown, conf: Conf): readonly string[] => {
   const info = recordOf(plist)
   if (info === null) return ["it is not a dictionary"]
   const transport = recordOf(info.NSAppTransportSecurity) ?? {}
+  const bonjour = listOf(info.NSBonjourServices)
+  const said = (key: string): boolean => {
+    const why = info[key]
+    return typeof why === "string" && why.trim() !== ""
+  }
   const needs: Needs = [
     [info.CFBundleIdentifier === conf.identifier, `its bundle id is not ${conf.identifier}`],
     [info.CFBundleName === conf.name, `its name is not ${conf.name}`],
@@ -88,14 +101,18 @@ export const infoRefusals = (plist: unknown, conf: Conf): readonly string[] => {
     [transport[LOCAL_NETWORKING] === true, "it does not allow local networking, so the simulator could not reach a relay on this Mac"],
     [BOTH_FAMILIES.every((family) => listOf(info.UIDeviceFamily).includes(family)), "it is not built for both the iPhone and the iPad"],
     [!("UIBackgroundModes" in info), "it asks to run in the background with UIBackgroundModes, and the phone app has nothing to do there: remove it"],
+    [said(CAMERA), `it does not say with ${CAMERA} why it asks for the camera, so scanning a pairing code would stop the app`],
+    [said(LOCAL_NETWORK), `it does not say with ${LOCAL_NETWORK} why it looks on the local network, so it could not find a computer on the Wi-Fi`],
+    [bonjour.includes(BONJOUR_SERVICE), `it does not name ${BONJOUR_SERVICE} in NSBonjourServices, so it could not find a computer on the Wi-Fi`],
   ]
   const unturned = IPAD_TURNS.filter((turn) => !listOf(info["UISupportedInterfaceOrientations~ipad"]).includes(turn))
   const turns = unturned.length === 0 ? [] : [`it does not let the iPad turn to ${unturned.join(", ")}`]
   const permissions = Object.keys(info)
-    .filter((key) => PERMISSION.test(key))
-    .map((key) => `it asks for a permission with ${key}, and the phone app asks for none (a pairing link is opened by the phone's own camera): remove it`)
+    .filter((key) => PERMISSION.test(key) && !ASKED_PERMISSIONS.includes(key))
+    .map((key) => `it asks for a permission with ${key}, and the phone app asks only for the camera and the local network: remove it`)
+  const services = bonjour.filter((service) => service !== BONJOUR_SERVICE).map((service) => `it looks for ${String(service)} with NSBonjourServices, and it may look for ${BONJOUR_SERVICE} only`)
   const transported = Object.keys(transport).filter((key) => key !== LOCAL_NETWORKING).map((key) => `its App Transport Security holds ${key}, and it may allow local networking only`)
-  return [...unmet(needs), ...turns, ...transported, ...permissions]
+  return [...unmet(needs), ...turns, ...transported, ...permissions, ...services]
 }
 
 const tauri = (node: string, cli: string, cwd: string, args: readonly string[], env: Command["env"]): Command => ({ program: node, args: [cli, ...args], cwd, env, stdin: new Uint8Array() })

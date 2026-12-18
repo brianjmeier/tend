@@ -1,0 +1,69 @@
+import { describe, expect, test } from "bun:test"
+
+import type { Shell } from "../shell-bridge"
+import { NO_SURFACE, shellSurface, type NearbyComputer } from "./surface"
+
+const DESK: NearbyComputer = { name: "Studio desk", relay: "https://relay.example", route: "abcdefghijklmnopqrstuvwxyz", seal: "abcdefghijklmnopqrstuvwxyz234567", code: true }
+
+const LAPTOP: NearbyComputer = { name: "Kitchen laptop", relay: "http://127.0.0.1:8787", route: "zyxwvutsrqponmlkjihgfedcba", seal: "765432zyxwvutsrqponmlkjihgfedcba", code: false }
+
+const answering = (answer: (request: unknown) => unknown) => {
+  const asked: unknown[] = []
+  const shell: Shell = {
+    invoke: async (command, args) => {
+      if (command !== "phone_surface") throw new Error(`${command} is not allowed`)
+      asked.push(args)
+      return answer(args["request"])
+    },
+    lines: () => ({ id: 0, channel: null }),
+  }
+  return { surface: shellSurface(shell), asked }
+}
+
+const found = (computers: readonly unknown[]) => answering(() => ({ kind: "searching", computers })).surface.nearby()
+
+describe("the computers the phone finds on the Wi-Fi", () => {
+  test("asking for them sends one nearby request and hands back every computer the phone could pair with", async () => {
+    const host = answering(() => ({ kind: "searching", computers: [DESK, LAPTOP] }))
+    expect([await host.surface.nearby(), host.asked]).toEqual([{ kind: "searching", computers: [DESK, LAPTOP] }, [{ request: { kind: "nearby" } }]])
+  })
+
+  test("a phone the person kept off the local network says so", async () => {
+    expect(await answering(() => ({ kind: "denied" })).surface.nearby()).toEqual({ kind: "denied" })
+  })
+
+  test("an announcement with a place the phone could not pair with, an unreadable name or a repeat is left out", async () => {
+    const shown = await found([
+      DESK,
+      { ...DESK, name: "Same desk again" },
+      { ...LAPTOP, relay: "http://192.168.1.20:8787" },
+      { ...LAPTOP, relay: "https://relay.example/path" },
+      { ...LAPTOP, route: "short" },
+      { ...LAPTOP, seal: "NOT-A-SEAL" },
+      { ...LAPTOP, name: " " },
+      { ...LAPTOP, name: "a".repeat(65) },
+      { ...LAPTOP, name: "desk\u202e" },
+      LAPTOP,
+    ])
+    expect(shown).toEqual({ kind: "searching", computers: [DESK, LAPTOP] })
+  })
+
+  test("an answer that is not what the app promised, or a refused ask, is no list at all", async () => {
+    const odd = [
+      await found([{ ...DESK, extra: true }]),
+      await found([{ ...DESK, code: "1" }]),
+      await answering(() => ({ kind: "searching", computers: [DESK], more: 1 })).surface.nearby(),
+      await answering(() => ({ kind: "blocked" })).surface.nearby(),
+      await answering(() => {
+        throw new Error("nearby is not a kind the surface answers")
+      }).surface.nearby(),
+      await NO_SURFACE.nearby(),
+    ]
+    expect(odd).toEqual([null, null, null, null, null, null])
+  })
+
+  test("stopping the search is an ask that is done on an empty answer", async () => {
+    const host = answering(() => ({}))
+    expect([await host.surface.ask({ kind: "stopNearby" }), host.asked]).toEqual([{ kind: "done" }, [{ request: { kind: "stopNearby" } }]])
+  })
+})

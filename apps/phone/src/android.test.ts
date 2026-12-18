@@ -192,13 +192,28 @@ describe("building the Android phone app", () => {
       'it does not set android:windowSoftInputMode="adjustResize", so the keyboard could bury the composer',
       'it does not set android:allowBackup="false", so a backup could carry the pairing and shared text off the phone',
       "it does not declare the Tendy widget, bubble and share target",
+      "it does not ask for android.permission.CAMERA, so the phone could not scan a pairing code",
+      "it does not mark the camera as optional, so a tablet without one could not install it",
     ])
-    const withCamera = once.replace("INTERNET\" />", 'INTERNET" /><uses-permission android:name="android.permission.CAMERA" />')
-    expect(manifestRefusals(withCamera)).toEqual([
-      "it asks for a permission with android.permission.CAMERA, and the phone app asks for none besides android.permission.INTERNET and android.permission.POST_NOTIFICATIONS: remove it",
+    const besides = "and the phone app asks for none besides android.permission.INTERNET, android.permission.POST_NOTIFICATIONS, android.permission.CAMERA: remove it"
+    const asking = (permission: string) => manifestRefusals(once.replace('INTERNET" />', `INTERNET" /><uses-permission android:name="${permission}" />`))
+    expect(["android.permission.RECORD_AUDIO", "android.permission.ACCESS_FINE_LOCATION", "android.permission.NEARBY_WIFI_DEVICES", "android.permission.CHANGE_WIFI_MULTICAST_STATE", "android.permission.ACCESS_LOCAL_NETWORK"].map(asking)).toEqual([
+      [`it asks for a permission with android.permission.RECORD_AUDIO, ${besides}`],
+      [`it asks for a permission with android.permission.ACCESS_FINE_LOCATION, ${besides}`],
+      [`it asks for a permission with android.permission.NEARBY_WIFI_DEVICES, ${besides}`],
+      [`it asks for a permission with android.permission.CHANGE_WIFI_MULTICAST_STATE, ${besides}`],
+      [`it asks for a permission with android.permission.ACCESS_LOCAL_NETWORK, ${besides}`],
     ])
+    expect([once.includes('<uses-permission android:name="android.permission.CAMERA" />'), once.includes('<uses-feature android:name="android.hardware.camera" android:required="false" />')]).toEqual([true, true])
     const gradle = patchAndroidGradle(GENERATED_GRADLE, 37)
-    expect([patchAndroidGradle(GENERATED_GRADLE, 35).includes("compileSdk = 35"), gradle.startsWith(GENERATED_GRADLE), patchAndroidGradle(gradle, 37)]).toEqual([true, true, gradle])
+    const sdks = (text: string) => [/compileSdk = (\d+)/.exec(text)![1], /targetSdk = (\d+)/.exec(text)![1]]
+    expect([sdks(gradle), sdks(patchAndroidGradle(GENERATED_GRADLE, 38)), sdks(patchAndroidGradle(GENERATED_GRADLE, null)), sdks(patchAndroidGradle(GENERATED_GRADLE, 35))]).toEqual([
+      ["37", "36"],
+      ["37", "36"],
+      ["37", "36"],
+      ["35", "35"],
+    ])
+    expect(patchAndroidGradle(gradle, 37)).toBe(gradle)
   })
 })
 
@@ -315,15 +330,15 @@ describe("starting and opening links on an Android emulator", () => {
 })
 
 describe("the Android surface: widget, bubble, share target and push", () => {
-  test("an ordinary build declares the widget, bubble and share target, asks only for notifications, and hands no Firebase setting to the build", async () => {
+  test("an ordinary build declares the widget, bubble and share target, asks only for notifications and the camera, and hands no Firebase setting to the build", async () => {
     const { bench, world, ran } = await benched()
     expect((await buildForAndroid(world, { repo: REPO, node: NODE })).kind).toBe("built")
     const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`)
     expect([
-      ['android:name=".ShareActivity"', 'android:name=".BubbleActivity"', 'android:name=".TendyWidget"', "android.permission.POST_NOTIFICATIONS", 'android:allowBackup="false"'].map((piece) => manifest.includes(piece)),
+      ['android:name=".ShareActivity"', 'android:name=".BubbleActivity"', 'android:name=".TendyWidget"', "android.permission.POST_NOTIFICATIONS", "android.permission.CAMERA", 'android:allowBackup="false"'].map((piece) => manifest.includes(piece)),
       manifest.includes(".PushService"),
       firebaseNamesHandedOn(ran),
-    ]).toEqual([[true, true, true, true, true], false, ran.map(() => [])])
+    ]).toEqual([[true, true, true, true, true, true], false, ran.map(() => [])])
   })
 
   test("a build given every Firebase setting declares the push service with auto-init off and hands exactly those settings to every Tauri run", async () => {
