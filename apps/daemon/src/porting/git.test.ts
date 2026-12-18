@@ -1,0 +1,86 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { realWorld } from "../../../../packages/world/src/real"
+import { gitFolder, sdkChange, SDK_SOURCE } from "./git"
+
+const made: string[] = []
+
+const GIT_ENV: readonly (readonly [string, string])[] = [
+  ["PATH", process.env.PATH ?? "/usr/bin:/bin"],
+  ["HOME", "/nonexistent"],
+  ["GIT_CONFIG_NOSYSTEM", "1"],
+  ["GIT_CONFIG_GLOBAL", "/dev/null"],
+  ["GIT_AUTHOR_NAME", "Someone"],
+  ["GIT_AUTHOR_EMAIL", "someone@example.com"],
+  ["GIT_COMMITTER_NAME", "Someone"],
+  ["GIT_COMMITTER_EMAIL", "someone@example.com"],
+]
+
+const reach = () => GIT_ENV
+
+const git = (args: readonly string[], cwd: string): string => {
+  const ran = Bun.spawnSync(["git", ...args], { cwd, env: Object.fromEntries(GIT_ENV), stdout: "pipe", stderr: "pipe" })
+  if (ran.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${ran.stderr.toString()}`)
+  return ran.stdout.toString().trim()
+}
+
+const scratch = async (): Promise<string> => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "tend-porting-")))
+  made.push(dir)
+  return dir
+}
+
+const repositoryWithFolder = async (): Promise<{ readonly root: string; readonly folder: string }> => {
+  const root = await scratch()
+  const folder = join(root, "setup", "gardens")
+  await mkdir(join(folder, "toolkits"), { recursive: true })
+  await writeFile(join(folder, "toolkits", "upkeep.ts"), "export const field = 1\n")
+  await writeFile(join(root, "elsewhere.md"), "kept\n")
+  git(["init", "--quiet", "--initial-branch=main"], root)
+  git(["add", "--all"], root)
+  git(["commit", "--quiet", "--message", "Start"], root)
+  return { root, folder }
+}
+
+afterEach(async () => {
+  for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true })
+})
+
+describe("the person's folder, through git", () => {
+  test("the port lands as the person's own commit in their history, holding only the files in their folder", async () => {
+    const { root, folder } = await repositoryWithFolder()
+    const at = gitFolder(realWorld(), folder, reach)
+    expect(await at.state()).toEqual({ kind: "repository", changed: [] })
+    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export const moved = 1\n")
+    await writeFile(join(folder, "toolkits", "new.ts"), "export {}\n")
+    await writeFile(join(root, "elsewhere.md"), "the person's own edit\n")
+    expect(await at.state()).toEqual({ kind: "repository", changed: ["toolkits/new.ts", "toolkits/upkeep.ts"] })
+    const committed = await at.commit("Port this folder to the SDK of Tend build 0.0.14", ["toolkits/new.ts", "toolkits/upkeep.ts"])
+    expect(committed).toEqual({ kind: "committed", commit: git(["rev-parse", "HEAD"], root) })
+    expect(git(["log", "-1", "--format=%an %s"], root)).toBe("Someone Port this folder to the SDK of Tend build 0.0.14")
+    expect(git(["show", "--name-only", "--format=", "HEAD"], root).split("\n")).toEqual(["setup/gardens/toolkits/new.ts", "setup/gardens/toolkits/upkeep.ts"])
+    expect(git(["status", "--porcelain"], root)).toBe("M elsewhere.md")
+  })
+
+  test("a folder outside any repository is said to be one, so nothing is edited there", async () => {
+    const folder = await scratch()
+    expect((await gitFolder(realWorld(), folder, reach).state()).kind).toBe("not-a-repository")
+  })
+
+  test("the SDK change between two builds reads as a diff of their SDK source, with neither path in it", async () => {
+    const running = await scratch()
+    const candidate = await scratch()
+    await mkdir(join(running, SDK_SOURCE), { recursive: true })
+    await mkdir(join(candidate, SDK_SOURCE), { recursive: true })
+    await writeFile(join(running, SDK_SOURCE, "trouble.ts"), "export type Trouble = { readonly field?: string }\n")
+    await writeFile(join(candidate, SDK_SOURCE, "trouble.ts"), "export type Trouble = {}\n")
+    const change = await sdkChange(realWorld(), reach, running, candidate)
+    expect(change).toContain("-export type Trouble = { readonly field?: string }")
+    expect(change).toContain("+export type Trouble = {}")
+    expect(change).not.toContain(running)
+    expect(change).not.toContain(candidate)
+  })
+})

@@ -38,7 +38,7 @@ fn fixture_run(run: Run, name: &str, proof: &str) -> Result<(Run, Arc<AtomicBool
 // The pinned Mac bootstrap predates this example. Compile its private backend
 // unchanged alongside the driver, without adding a hook to the shipped window.
 #[cfg(not(test))]
-use tend_window::{builds, door, platform, update_checks, update_hold, update_stager, updater};
+use tend_window::{builds, door, platform, update_checks, update_hold, update_port, update_stager, updater};
 
 #[cfg(not(test))]
 pub mod host {

@@ -12,3 +12,4 @@ and how to verify it. Give each ticket one row below.
 | [MEET-1 — Meetings are read after they end, sorted by a cheap model, and sent to the gardens they concern](meetings/issues/01-meetings-are-read-sorted-and-sent-to-the-gardens-they-concern.md) | feature | in-review |
 | [ROLE-1 — One Reader with generic reading tools, assigned work the way a Reviewer is; the Scribe role is gone](roles/issues/01-one-generic-reader-reads-for-every-toolkit.md) | refactor | in-review |
 | [STORE-1 — Each tagged release reaches the App Store and Google Play from CD, with every store answer kept in the repository](stores/issues/01-each-release-reaches-the-app-store-and-google-play-from-cd.md) | feature | needs-decision |
+| [UPD-1 — A local agent ports a person's folder when the new SDK breaks it, and the update goes on only when the check comes back clean](updates/issues/01-a-local-agent-ports-a-folder-the-new-sdk-breaks.md) | feature | in-review |

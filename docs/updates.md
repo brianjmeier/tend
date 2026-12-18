@@ -49,10 +49,16 @@ The first action must never perform the second as a side effect.
    and a digest of the inputs. Recheck after taking the update hold. If
    anything changed, release the hold and check again. A forced switch may
    change when turns drain. It may never waive this check.
-5. On new breakage, keep the current app running. Home shows the affected
-   names and the SDK diagnostic together, with a way to ask Home to review
-   the change. Other gardens remain usable. After a fix, retry the same
-   candidate. If activation still fails, return to the previous bundle and
+5. On new breakage, keep the current app running. The shell asks the
+   running daemon to port the folder (`updates.port`): a local agent edits
+   the broken files with the diagnostics, the staged SDK and the SDK's
+   change in hand, and the same comparison runs again against the staged
+   SDK. A clean result is committed in the person's folder as their own
+   commit and the shell prepares the candidate again. Otherwise the agent's
+   edits stay uncommitted, Home raises a call naming what is left, and the
+   refusal stays. Nothing is ported in a folder outside git or with
+   uncommitted edits. Other gardens remain usable. After a fix, retry the
+   same candidate. If activation still fails, return to the previous bundle and
    its matching state before admitting work. Retain the failed copy for
    diagnosis. Never roll an older reader over the newer database.
 

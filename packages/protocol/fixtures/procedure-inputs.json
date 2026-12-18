@@ -41,6 +41,9 @@
   "updates.commit": {
     "lease": "00000000-0000-4000-8000-00000000000a"
   },
+  "updates.port": {
+    "build": "0.0.14+0123456789ab"
+  },
   "machines.links": {},
   "machines.held": {},
   "machines.repositories": {

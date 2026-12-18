@@ -1,6 +1,7 @@
 use crate::builds::{Builds, builds_of};
 use crate::door::Door;
 use crate::update_checks::{Planned, UPDATE_CHECK_SOCKET, next_planned, start_checks};
+use crate::update_port::{Ported, needs_port, port};
 use crate::update_hold::{DaemonUpdatePermit, HOLD_KEEPALIVE, hold_when_idle};
 use crate::update_stager::{HEALTH_BOUND, MIB, Stager, build_document, is_build_identity, layout_of, running_build_id, system_stage_io};
 use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, is_newer_build};
@@ -214,10 +215,17 @@ impl<R: Runtime> Backend for PluginBackend<R> {
 
     fn stage(&self, build: Build, download: Download) -> Preparing {
         let stager = self.stager.clone();
+        let door = self.door.clone();
         Box::pin(async move {
-            tauri::async_runtime::spawn_blocking(move || stager.map_err(StageFailure::Refused)?.stage(&build, &download))
-                .await
-                .map_err(|error| StageFailure::Refused(format!("The preparation stopped: {error}")))?
+            let staged = staged_on(stager.clone(), build.clone(), download.clone()).await;
+            let Err(StageFailure::Refused(why)) = &staged else { return staged };
+            if !needs_port(why) {
+                return staged;
+            }
+            match port(&door, &build.id).await {
+                Ported::Again => staged_on(stager, build, download).await,
+                Ported::Stays(words) => Err(StageFailure::Refused(format!("{words} {why}"))),
+            }
         })
     }
 
@@ -242,6 +250,12 @@ impl<R: Runtime> Backend for PluginBackend<R> {
     fn commit_install(&self, permit: &DaemonUpdatePermit) -> Work<()> {
         permit.commit()
     }
+}
+
+async fn staged_on(stager: Result<Arc<Stager>, String>, build: Build, download: Download) -> Result<PathBuf, StageFailure> {
+    tauri::async_runtime::spawn_blocking(move || stager.map_err(StageFailure::Refused)?.stage(&build, &download))
+        .await
+        .map_err(|error| StageFailure::Refused(format!("The preparation stopped: {error}")))?
 }
 
 pub fn unavailable_reason(config: &tauri::Config, executable: &std::path::Path) -> Option<String> {
