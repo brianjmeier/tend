@@ -1,4 +1,4 @@
-import { limitKindWords, limitOf, MODEL_FACT, tokensOf, type Fact, type LimitKind, type LimitShown } from "../../../../packages/protocol/src/index"
+import { CONTEXT_FACT, limitKindWords, limitOf, MODEL_FACT, tokensOf, type Fact, type LimitKind, type LimitShown } from "../../../../packages/protocol/src/index"
 import type { RingShown, RingTone } from "../kit/usage-ring"
 import { atWords, type ViewerClock } from "../transcript/turn-time"
 
@@ -54,7 +54,7 @@ const usageRing = (limit: LimitShown, who: Teller, now: number, clock: ViewerClo
 }
 
 export const printLineOf = (facts: readonly Fact[], limit: LimitShown | null, who: Teller, now: number, clock: ViewerClock): PrintLine => {
-  const context = facts.find((fact) => fact.id === "context") ?? null
+  const context = facts.find((fact) => fact.id === CONTEXT_FACT) ?? null
   const ring = context === null ? null : contextRing(context, who)
   return {
     facts: facts.filter((fact) => fact.id !== MODEL_FACT && (ring === null || fact !== context)).map(factWords),

@@ -1,4 +1,4 @@
-import { tokensOf, type Fact, type Json } from "../../../protocol/src/index"
+import { CONTEXT_FACT, tokensOf, type Fact, type Json } from "../../../protocol/src/index"
 import { costFact, gaugeOf, saidFact, wholePercent } from "../facts"
 import { countOf, fieldsOf, isFields, listOf, numberOf, parsed, textOf, type Fields } from "../fields"
 import { LAST_REPLY_KEY, pacedBy } from "./pace"
@@ -190,7 +190,7 @@ const contextValue = (stats: Stats): string | null => {
 const piFacts = (stats: Stats, pace: number | null, statuses: ReadonlyMap<string, string>): readonly Fact[] => {
   const context = contextValue(stats)
   return [
-    ...(context === null ? [] : [{ id: "context", label: "context", value: context, gauge: gaugeOf(stats.tokens, stats.window, stats.percent) }]),
+    ...(context === null ? [] : [{ id: CONTEXT_FACT, label: "context", value: context, gauge: gaugeOf(stats.tokens, stats.window, stats.percent) }]),
     ...(stats.cost === null ? [] : [costFact(stats.cost)]),
     ...(stats.cache === null ? [] : [saidFact("cache", "cache", `${stats.cache}%`)]),
     ...(pace === null ? [] : [saidFact("outputRate", "Pace", `${Math.round(pace)} tok/s`)]),
