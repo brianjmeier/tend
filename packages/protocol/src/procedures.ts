@@ -38,7 +38,7 @@ import { DRAFT_BYTES, isLongMessage } from "./long-message"
 import { paletteHistory, paletteRun } from "./palette-history"
 import { download, downloadOf, givenAfter, givenListing, givenPiece, givenRead } from "./given"
 import { terminalLease, terminalOpened, terminalOpening, terminalRead, terminalWriting } from "./terminals"
-import { committing } from "./update"
+import { committing, portingBuild } from "./update"
 import { pushChoice } from "./notifications"
 import { deviceOn, pairing, phoneDevice, phoneOn, phoneShown } from "./phone"
 import { storedChange, storedFact, storedNext, storedOf, storedWrite } from "./stored"
@@ -425,6 +425,7 @@ export const PROCEDURES = {
   "palette.history": procedure(noInput, paletteHistory, daemon, unkept),
   "palette.record": procedure(paletteRun, doneCodec, daemon, unkept),
   "updates.commit": procedure(committing, answer, daemon, unkept),
+  "updates.port": procedure(portingBuild, answer, daemon, unkept),
   "machines.links": procedure(noInput, list(machineLink), daemon, unkept),
   "machines.held": withTool(heldInput, answer, caller, unkept, { calls: ["garden.machines"], says: MACHINES_SAYS, onlyReads: true }),
   "machines.repositories": procedure(accountsOn, answer, itsMachine, unkept),

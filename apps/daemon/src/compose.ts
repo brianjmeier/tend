@@ -122,6 +122,7 @@ import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./te
 import { routing, type Routing } from "./tendies/routing"
 import { conversations, routeNamesOf, type RouteNames } from "./turns/index"
 import { fenced, holdDoor, updates } from "./update/index"
+import { porting } from "./porting/service"
 import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
 import { downloads, localSource, whenEnded, remoteSource, type Asking, type Changed } from "./downloads/index"
 import { gives } from "./gives/index"
@@ -718,6 +719,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     ended: () => {},
   }
+  const porter = porting({
+    world, under, sdk,
+    reach: () => gitReach(world.env),
+    folder: () => here.kind === "dialing" ? named()[0] ?? null : null,
+    home: () => here.kind === "dialing" && roster.homeOn() === machine ? roster.root() : null,
+    start: (start) => roster.start(start, PERSON, null),
+    resultOf: (tendy) => roster.resultOf(tendy),
+    asks: () => asking,
+    say: (tendy, words, id) => roster.say({ tendy, words, id, goes: "after", files: [], pointed: [] }, []),
+  })
   const personal = personalRefusals({
     world, writer, code: loaded.code,
     home: () => here.kind === "dialing" && roster.homeOn() === machine ? roster.root() : null,
@@ -741,7 +752,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     wakes: (tendy) => snoozing.wakes(tendy),
     touched: changes.touch,
     pick: (tendy, toolkit, call) => running.pickOffered(tendy, toolkit, call),
-    inName: { proposal: proposals, safety: refusedHeld, reminder: nativeMcps.reminders(personal.reminders(refusedHeld)) },
+    inName: { proposal: proposals, safety: refusedHeld, reminder: nativeMcps.reminders(personal.reminders(porter.reminders(refusedHeld))) },
     report,
     life: life.signal,
   })
@@ -826,7 +837,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     opensRole: (tendy) => roster.opensRole(tendy),
     leaveResult: async (tendy, outcome, words) => {
       const left = await roster.leaveResult(tendy, outcome, words)
-      if (left.kind === "done") finished.resulted(tendy)
+      if (left.kind === "done") {
+        finished.resulted(tendy)
+        porter.resulted(tendy)
+      }
       return left
     },
     proposeName: (tendy, name) => roster.proposeName(tendy, name),
@@ -1309,6 +1323,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return read.kind === "read" ? answered(read.history) : { kind: "refused", error: "invalid", why: read.why }
       }),
       procedure("updates.commit", "app", async (input) => updating.commit(input.lease)),
+      procedure("updates.port", "app", (input) => porter.port(input.build)),
       reading("palette.record", "app", async (input) => {
         const recorded = await paletteRuns.record(input)
         return recorded.kind === "recorded" ? answered(doneOf("recorded", input.row)) : { kind: "refused", error: "invalid", why: recorded.why }

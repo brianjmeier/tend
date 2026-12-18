@@ -39,6 +39,10 @@ export type Committing = { readonly lease: string }
 
 export const committing = struct<Committing>({ lease: text })
 
+export type Porting = { readonly build: BuildId }
+
+export const portingBuild = struct<Porting>({ build: BuildId })
+
 export type Platform = { readonly url: string; readonly signature: string }
 
 type LocalPlatforms = { readonly "darwin-aarch64": Platform }
