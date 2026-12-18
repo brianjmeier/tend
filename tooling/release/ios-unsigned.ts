@@ -28,7 +28,7 @@ export const checkDeviceInfo = (info: Record<string, unknown>, id: string, reque
 }
 
 export const checkExportCompliance = (info: Record<string, unknown>) => {
-  if (info.ITSAppUsesNonExemptEncryption !== true) throw new Error("The app must declare ITSAppUsesNonExemptEncryption true: it seals with ML-KEM-768 and X25519, which iOS does not provide")
+  if (info.ITSAppUsesNonExemptEncryption !== false) throw new Error("The app must declare ITSAppUsesNonExemptEncryption false: it uses only standard algorithms and is not sold in France, so App Store Connect has no documentation or code to give it")
 }
 
 export const checkPrivacyManifest = (manifest: Record<string, unknown>) => {
