@@ -564,6 +564,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     setting: (garden, id) => settings.read(garden, id),
     starts: (tendy) => keptStarts(settings.items(tendy, ROLES_BOARD)),
     touched: changes.touch,
+    touches: changes.sequence,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
     held: (tendy) => (routed === null ? null : routed.held(tendy)),
     turnOwed: (tendy) => routed !== null && routed.owes(tendy),

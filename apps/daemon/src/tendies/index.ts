@@ -125,6 +125,7 @@ import { forkWaitingWords } from "../../../../packages/tend/src/starting"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from "../state/index"
+import { RevisedMap, RevisedSet, revision } from "./revised"
 import { ranOn, type RouteNames, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
 import { faultWords, givenOf, type Fate, type GaveUp, type GivenUp, type Reading as FolderRead, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
@@ -165,6 +166,7 @@ export type TendiesOptions = {
   readonly repositoriesHeld: () => Promise<HeldRepositories>
   readonly starts: (tendy: TendyId) => readonly KeptStart[]
   readonly touched: () => void
+  readonly touches: () => number
   readonly waiting: (tendy: TendyId) => { readonly ask: CallId; readonly since: At; readonly program: boolean } | null
   readonly held: (tendy: TendyId) => Until | null
   readonly turnOwed: (tendy: TendyId) => boolean
@@ -703,9 +705,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const { world, writer, own, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, turnOwed, dismissAsks, repinned, fenced, holding: wearing } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => nowAt(world.clock)
-  const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
+  const rosterRevision = revision()
+  const revised = rosterRevision.revise
+  const records = new RevisedMap<TendyId, Kept>(first.map((record) => [record.id, record]), revised)
   const order: TendyId[] = first.map((record) => record.id)
-  const launching = new Map<TendyId, Live>()
+  const launching = new RevisedMap<TendyId, Live>([], revised)
   const { pending: relaunching, run: launchOnce } = singleFlight<TendyId, Taken>()
   const relaunched = async (tendy: TendyId): Promise<void> => {
     await relaunching.get(tendy)?.catch(() => undefined)
@@ -723,15 +727,15 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const uncall = (starter: TendyId | null, fork: TendyId): void => {
     if (starter !== null) keepCalled(starter, (one) => one !== fork)
   }
-  const ending = new Set<TendyId>()
-  const unrevived = new Map<TendyId, string>()
+  const ending = new RevisedSet<TendyId>(revised)
+  const unrevived = new RevisedMap<TendyId, string>([], revised)
   const startingOver = singleFlight<TendyId, Answer>()
   const goingBack = serially<TendyId>()
   const setAside = new Map<TendyId, Held>()
   const startedOverFrom = new Map<TendyId, RunRecord["id"]>()
   const { pending: changing, track: trackChange } = inFlight<TendyId, void>()
   const owed = new Set<TendyId>()
-  const snoozed = snoozesIn(writer.doc())
+  const snoozed = new RevisedMap(snoozesIn(writer.doc()), revised)
   let woke = wokenIn(writer.doc())
   let backyardId = backyardIn(writer.doc())
   let hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
@@ -1102,6 +1106,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       const latest = launching.get(entry.id)!
       records.set(entry.id, latest)
       order.push(entry.id)
+      revised()
       launching.delete(entry.id)
       return { written, latest }
     }).catch((error: unknown) => thrownWords(error))
@@ -1298,6 +1303,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     records.set(home.id, home)
     order.push(home.id)
     hostedRoot = home.id
+    revised()
     touched()
     return done("started", home.id)
   }
@@ -1382,6 +1388,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     records.set(home.id, taken)
     order.splice(0, order.length, ...ids)
     hostedRoot = home.id
+    revised()
     return home.id
   }
 
@@ -1394,6 +1401,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     records.delete(entry.id)
     order.splice(order.indexOf(entry.id), 1)
     hostedRoot = null
+    revised()
   }
 
   const keptAfter = async (after: Homes, was: readonly KeptOne[], keys: () => readonly PartKey[]): Promise<boolean> => {
@@ -1800,6 +1808,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     snoozed.clear()
     next.forEach((one, garden) => snoozed.set(garden, one))
     if (yard !== null) backyardId = yard
+    revised()
     touched()
   }
 
@@ -1991,6 +2000,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         await writer.commit((doc) => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], ...partsNaming(doc, (segment) => segment === tendy).map((part) => [part, null] as const)]))
         records.delete(tendy)
         order.splice(order.indexOf(tendy), 1)
+        revised()
         keptSaid.delete(tendy)
         unrevived.delete(tendy)
         startedOverFrom.delete(tendy)
@@ -2433,6 +2443,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         return refused("unreachable", `${was.name} was not moved: its record could not be kept (${thrownWords(error)})`)
       }
       order.splice(0, order.length, ...ids)
+      revised()
       records.set(growing.tendy, moved)
       touched()
       return done("parent", growing.parent)
@@ -2464,6 +2475,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         return refused("unreachable", `${tendy.name} was not placed: the roster's order could not be kept (${thrownWords(error)})`)
       }
       order.splice(0, order.length, ...ids)
+      revised()
       touched()
       return done("after", ordering.after)
     })
@@ -2731,7 +2743,22 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return record.kind === "ended" ? "ended" : "live"
   }
 
-  const rosterNow = (): Roster => ({ entries: alive().map(rosterEntryOf(namesOnce())) })
+  type Built = { readonly doc: Doc; readonly touches: number; readonly revision: number; readonly roster: Roster }
+
+  let built: Built | null = null
+
+  const rosterNow = (): Roster => {
+    const doc = writer.doc()
+    const touches = options.touches()
+    const now = rosterRevision.now()
+    if (built !== null && built.doc === doc && built.touches === touches && built.revision === now) return built.roster
+    const roster: Roster = { entries: alive().map(rosterEntryOf(namesOnce())) }
+    built = { doc, touches, revision: now, roster }
+    world.clock.setTimeout(() => {
+      if (built?.roster === roster) built = null
+    }, 0)
+    return roster
+  }
 
 
   const boardShown = (entry: Live, code: Registry, doc: Doc, catalogue: ReturnType<typeof loadedCatalogue>): BoardShown => {

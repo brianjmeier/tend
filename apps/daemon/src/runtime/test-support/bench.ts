@@ -287,6 +287,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     setting: (_garden, id) => (id === REPOSITORY && placed !== null ? { chosen: placed, default: "" } : null),
     starts: (tendy) => keptStarts(settings.items(tendy, ROLES_BOARD)),
     touched: changes.touch,
+    touches: changes.sequence,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
     held: () => null,
     turnOwed: () => false,
