@@ -3,17 +3,29 @@
 The landing page and docs are public static files. They require no password
 or session cookie. Vercel protects preview deployments separately.
 
+## Deploying
+
+Merging to `main` deploys the site to tend.brianmeier.dev. There is no manual
+step. The Vercel project `tend` is connected to `brianjmeier/tend` with
+production branch `main` and root directory `apps/site`, and it builds with
+the commands in `vercel.json`. Every push to `main` rebuilds the site, because
+the build reads the app, packages, toolkits and tooling as well as this folder.
+Each pull request gets a protected preview, linked from the pull request.
+
+The App Store and Google Play listings link to `docs/privacy.html`,
+`docs/support.html` and `phone/review.mp4`. If a production build fails,
+the last good one keeps serving them. Check the deployment on the merged
+commit.
+
 ## Verification
 
 ```sh
 bun test
 ```
 
-The site expects `apps/site` as its Vercel project root. Check a protected
-preview before pointing a domain at a build. After deploying, open the
-homepage and docs in a signed-out browser and watch the story on the front
-page play through once. Keep download links off the site until signed builds
-are available.
+After a deploy, open the homepage and docs in a signed-out browser and watch
+the story on the front page play through once. Keep download links off the
+site until signed builds are available.
 
 ## Agent reference
 
@@ -64,7 +76,7 @@ cd ../.. && bun run site:scenes && bun apps/site/docs/reference.ts
 ```
 
 `bun run site:scenes` runs `vite build --config apps/app/scenes/vite.config.ts`
-and writes `apps/site/scenes/`. The Vercel project needs "Include files outside
+and writes `apps/site/scenes/`. The Vercel project has "Include files outside
 the root directory in the Build Step" switched on, because the build reads
 `apps/app`, `packages` and the root `package.json`.
 
