@@ -1,5 +1,5 @@
 import type { ReadingAt } from "../../world/src/index"
-import { at, decodeWith, dict, eitherShape, empty, filledSince, flag, isRecord, json, list, nullable, refined, shaped, struct, text, union, whole, words, type At, type Shaped, type Json, type Schemed } from "./decode"
+import { at, decodeWith, dict, eitherShape, empty, filledSince, flag, isRecord, json, keptSince, list, nullable, refined, shaped, struct, text, union, whole, words, type At, type Shaped, type Json, type Schemed } from "./decode"
 import { readingAt } from "./reading-at"
 import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
@@ -19,7 +19,7 @@ import { boardViewing, VIEW_SAYS, type BoardViewing } from "./board-view"
 import { landing } from "./landing"
 import { againAnswer, boardAgain } from "./readings"
 import { wordAsked, wordOpened, wordPressed, wordsAsked, wordsFound } from "./live-words"
-import { fact, limitShown, type Fact, type LimitShown } from "./facts"
+import { fact, limitShown, usageReading, type Fact, type LimitShown, type UsageReading } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
 import { listedSetting, rolesCarried, rolesStarted, secretGiving, secretNamed, settingAdded, settingChoice, settingHere } from "./settings"
 import { mcpProxyClientSecret, mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted, mcpProxyToolListed } from "./mcp-proxy"
@@ -139,13 +139,14 @@ export type TendyHosting = {
   readonly programs: readonly KeptProgram[]
   readonly facts: readonly Fact[]
   readonly limit: LimitShown | null
+  readonly usage: readonly UsageReading[]
   readonly can: ProgramCan
   readonly commands: readonly ProgramCommand[]
   readonly widgets: readonly ProgramWidget[]
   readonly continues: boolean
 }
 
-export const tendyHosting = struct<TendyHosting>({
+const hostingNow = filledSince({ usage: [] }, struct<TendyHosting>({
   displayName: text,
   alive: flag,
   role: RoleId,
@@ -157,11 +158,20 @@ export const tendyHosting = struct<TendyHosting>({
   programs: list(keptProgram),
   facts: list(fact),
   limit: nullable(limitShown),
+  usage: list(usageReading),
   can: programCan,
   commands: list(programCommand),
   widgets: list(programWidget),
   continues: flag,
-})
+}))
+
+const warningAsReading = (value: unknown): unknown => {
+  if (!isRecord(value) || !isRecord(value.limit) || value.limit.kind !== "warning") return value
+  const { window, utilization, resets } = value.limit
+  return { ...value, limit: null, usage: [{ window, utilization, resets }] }
+}
+
+export const tendyHosting: Shaped<TendyHosting> = keptSince("a usage warning moved from limit into usage", hostingNow, (value, where, refuse) => hostingNow.decode(warningAsReading(value), where, refuse))
 
 export type Stopping = { readonly kind: "stopped"; readonly withdrawn: readonly Returned[] } | { readonly kind: "refused"; readonly refusal: Refusal }
 export const stopping = union<Stopping>({ stopped: { withdrawn: list(returned) }, refused: { refusal } })

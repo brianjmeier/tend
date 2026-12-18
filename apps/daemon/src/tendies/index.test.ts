@@ -2272,7 +2272,7 @@ describe("what hosts a Tendy is read whole", () => {
     await b.stop()
     expect(before).toEqual({
       kind: "hosting",
-      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], steps: [{ program: STAND_IN, credential: { kind: "own" }, model: null, modelShown: null, effort: null, state: "now", frees: null }], worktree: false, runsOn: { program: STAND_IN, credential: { kind: "own" }, model: null, modelShown: null, effort: null }, programs: [{ name: STAND_IN, kind: "claude-code", shown: "stand-in" }], facts: [], limit: null, can: { steer: true, compact: false }, commands: [], widgets: [], continues: false },
+      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], steps: [{ program: STAND_IN, credential: { kind: "own" }, model: null, modelShown: null, effort: null, state: "now", frees: null }], worktree: false, runsOn: { program: STAND_IN, credential: { kind: "own" }, model: null, modelShown: null, effort: null }, programs: [{ name: STAND_IN, kind: "claude-code", shown: "stand-in" }], facts: [], limit: null, usage: [], can: { steer: true, compact: false }, commands: [], widgets: [], continues: false },
     })
     expect(after.kind === "hosting" && after.hosting.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("solo") })
     expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.runsOn]).toEqual([nameIn(b, home), GARDENER, false, { program: STAND_IN, credential: { kind: "own" }, model: null, modelShown: null, effort: null }])

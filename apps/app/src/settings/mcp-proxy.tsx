@@ -25,7 +25,7 @@ export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
 
 export const LANDED_LABEL = "Address the sign-in page landed on"
 
-export const SECRET_LABEL = "Client secret"
+const SECRET_LABEL = "Client secret"
 
 const NO_SECRET_TYPED = "Paste the secret the client's app was given."
 
@@ -202,7 +202,7 @@ function SecretLine({ secret, onKeep }: { readonly secret: ShownSecret; readonly
   )
 }
 
-export function useMcpSignIn(calls: McpProxyCalls, fail: (why: string | null) => void, refresh: () => Promise<void>) {
+function useMcpSignIn(calls: McpProxyCalls, fail: (why: string | null) => void, refresh: () => Promise<void>) {
   const [flow, setFlow] = useState<SignIn>({ kind: "idle" })
   const { open } = useWords()
   const serial = useRef(0)

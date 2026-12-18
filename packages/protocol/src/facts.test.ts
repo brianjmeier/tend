@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { fact, limitKindWords, limitShown, tokensOf } from "./facts"
+import { fact, limitKindWords, limitShown, usageReading, tokensOf } from "./facts"
 
 describe("a program's facts and the limit a Tendy is served with", () => {
   test("a fact is an id, a label and a value, each required", () => {
@@ -31,10 +31,12 @@ describe("a program's facts and the limit a Tendy is served with", () => {
     expect(limitKindWords("model_missing", null)).toBe("model-missing limit")
   })
 
-  test("a spent limit carries the account, the kind, when it frees, the reason and what Tend did; a warning its window, share and when it resets", () => {
+  test("a spent limit carries the account, the kind, when it frees, the reason and what Tend did, and is the only kind of limit", () => {
     const spent = { kind: "spent", account: "work", limit: "five-hour window", frees: null, reason: null, then: { kind: "moved", to: "pi on second" } }
-    expect(decodeWith(limitShown, spent).kind).toBe("decoded")
-    expect([{ kind: "warning", window: "seven_day", utilization: 0.82, resets: "2026-10-30T11:20:00.000Z" }, { kind: "warning", window: "seven_day", utilization: 0.82, resets: null }].map((one) => decodeWith(limitShown, one).kind)).toEqual(["decoded", "decoded"])
-    expect([{ kind: "warning", window: "seven_day" }, { kind: "warning", window: "seven_day", utilization: 0.82 }].map((one) => decodeWith(limitShown, one).kind)).toEqual(["refused", "refused"])
+    expect([spent, { kind: "warning", window: "seven_day", utilization: 0.82, resets: null }].map((one) => decodeWith(limitShown, one).kind)).toEqual(["decoded", "refused"])
+  })
+
+  test("a usage reading carries its window, its share and when it resets, which may be unknown", () => {
+    expect([{ window: "seven_day", utilization: 0.82, resets: "2026-10-30T11:20:00.000Z" }, { window: "seven_day", utilization: 0.82, resets: null }, { window: "seven_day", utilization: 0.82 }, { window: "seven_day" }].map((one) => decodeWith(usageReading, one).kind)).toEqual(["decoded", "decoded", "refused", "refused"])
   })
 })

@@ -1,4 +1,4 @@
-import { memo, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type PropsWithChildren, type RefObject, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from "react"
+import { memo, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from "react"
 
 import { accountNamed, isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, standsOnWords, type Goes, type PickedCredential } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
@@ -263,24 +263,27 @@ export const routeWords = (route: Omit<Route, "kind">): string => {
 
 type Drawn = { readonly account: string | null; readonly model: string; readonly effort: string | null } | null
 
-type Pressed = { readonly words: string; readonly kind: string | null; readonly drawn: Drawn }
+type Pressed = { readonly words: string; readonly tip: { readonly text: string; readonly detail: string | null }; readonly kind: string | null; readonly drawn: Drawn }
 
 const drawnOf = (route: Route): Drawn => ({ account: route.credential === null || route.credential.kind === "own" ? null : accountNamed(route.credential), model: modelOf(route), effort: route.effort })
 
-const waitingWords = (waiting: Waiting): string => `${waiting.program} is spent, so this conversation moved down its fallbacks.${waiting.back === null ? "" : ` ${waiting.program} is free again at ${waiting.back}.`}`
+const waitingWords = (waiting: Waiting): string => `${waiting.program} · ${waiting.account} is spent, so this runs on a fallback${waiting.back === null ? "" : ` until ${waiting.back}`}.`
 
 const spentWhat = (stuck: Stuck): string => (stuck.fallbacks ? "Every fallback is spent" : "This route is spent")
 
 const stuckWords = (stuck: Stuck): string => `${spentWhat(stuck)}; nothing can run${stuck.back === null ? "" : ` until ${stuck.back}`}. ${stuck.fallbacks ? "Open the fallbacks to wait or pick another model." : "Open the picker to pick another model."}`
 
+const saidAlone = (words: string): Pick<Pressed, "words" | "tip"> => ({ words, tip: { text: words, detail: null } })
+
 const pressedOf = (shown: RouteShown, fallen: Fallen): Pressed => {
   if (shown.kind === "chosen" || shown.kind === "stale") {
-    const said = [`${CHOOSE_ROUTE} Runs on ${routeWords(shown.route)}.`, ...(fallen.stuck === null ? [] : [stuckWords(fallen.stuck)]), ...(fallen.waiting === null || fallen.stuck !== null ? [] : [waitingWords(fallen.waiting)])]
-    return { words: said.join(" "), kind: shown.route.kind, drawn: drawnOf(shown.route) }
+    const runs = routeWords(shown.route)
+    const fell = fallen.stuck !== null ? stuckWords(fallen.stuck) : fallen.waiting === null ? null : waitingWords(fallen.waiting)
+    return { words: [`${CHOOSE_ROUTE} Runs on ${runs}.`, ...(fell === null ? [] : [fell])].join(" "), tip: { text: runs, detail: fell }, kind: shown.route.kind, drawn: drawnOf(shown.route) }
   }
-  if (shown.kind === "reading") return { words: READING_ROUTE, kind: null, drawn: { account: null, model: "Reading…", effort: null } }
-  if (shown.kind === "unread") return { words: UNREAD_ROUTE, kind: null, drawn: null }
-  return { words: CHOOSE_ROUTE, kind: null, drawn: { account: null, model: NO_ROUTE, effort: null } }
+  if (shown.kind === "reading") return { ...saidAlone(READING_ROUTE), kind: null, drawn: { account: null, model: "Reading…", effort: null } }
+  if (shown.kind === "unread") return { ...saidAlone(UNREAD_ROUTE), kind: null, drawn: null }
+  return { ...saidAlone(CHOOSE_ROUTE), kind: null, drawn: { account: null, model: NO_ROUTE, effort: null } }
 }
 
 const unreadWords = (shown: RouteShown): string | null => {
@@ -301,18 +304,17 @@ function RouteUnread({ route }: { readonly route: RouteShown }) {
 const SHED = {
   account: "@max-[540px]/strip:hidden",
   effort: "@max-[470px]/strip:hidden",
-  back: "@max-[400px]/strip:hidden",
   facts: "@max-[480px]/strip:hidden",
 } as const
 
 function RoutePress({ route, fallen, refused, ...given }: { readonly route: RouteShown; readonly fallen: Fallen; readonly refused: boolean } & Omit<HTMLAttributes<HTMLElement>, "children">) {
-  const { words, kind, drawn } = pressedOf(route, fallen)
+  const { words, tip, kind, drawn } = pressedOf(route, fallen)
   const red = refused || fallen.stuck !== null
   const ink = red ? "text-red" : "text-ink"
   const quiet = red ? "text-red" : "text-faint"
   const moved = fallen.moved.kind === "just" ? fallen.moved : null
   return (
-    <Tip detail={null} keys={null} text={words} {...given}>
+    <Tip detail={tip.detail} keys={null} text={tip.text} {...given}>
       <button
         key={moved === null ? "still" : `moved-${moved.key}`}
         type="button"
@@ -351,18 +353,6 @@ function RoutePress({ route, fallen, refused, ...given }: { readonly route: Rout
             <span className="text-red/50">·</span>
             <span>{`${fallen.stuck.fallbacks ? "all spent" : "spent"}${fallen.stuck.back === null ? "" : " until"}`}</span>
             {fallen.stuck.back === null ? null : <span className="font-mono text-fact">{fallen.stuck.back}</span>}
-          </span>
-        )}
-        {fallen.waiting === null || fallen.stuck !== null ? null : (
-          <span data-route-waiting="" className="flex flex-none items-center gap-[4px] whitespace-nowrap pl-1 text-faint">
-            <span className="text-line-strong">·</span>
-            <ProgramMark kind={fallen.waiting.kind} size={11} />
-            {fallen.waiting.back === null ? <span>spent</span> : (
-              <>
-                <span className={SHED.back}>back</span>
-                <span className="font-mono text-fact">{fallen.waiting.back}</span>
-              </>
-            )}
           </span>
         )}
         <span className={cx("flex flex-none", quiet)}>
@@ -426,7 +416,7 @@ function Quotes({ reply }: { readonly reply: Reply }) {
   )
 }
 
-export function Composer(props: PropsWithChildren<ComposerProps>) {
+export function Composer(props: ComposerProps) {
   const { shared, working, route, fallen, routing, routeRefusal, stop, carryOn, commands, tendies, own, onRestore, onDiscard, onStop, onAttach, onFiles, onPutBack, printLine, forks, garden, platform } = props
   const { placeholder, draft: writing, onDraft: editMessage, onSend, onBox, stash, files, onRemove, cards } = shared === null ? props : {
     placeholder: "Message…",
@@ -556,7 +546,6 @@ export function Composer(props: PropsWithChildren<ComposerProps>) {
               <GlyphPress glyph="paperclip" words={ATTACH} keys={null} look="square" current={false} disabled={false} onPress={onAttach} />
             </div>
           )}
-          {shared !== null || props.children === null || props.children === undefined ? null : <div className={SLOT}>{props.children}</div>}
           <div className="relative min-w-0 flex-1 self-end">
             <Highlight draft={draft} layer={layer} />
             <textarea
@@ -624,13 +613,15 @@ export function Composer(props: PropsWithChildren<ComposerProps>) {
           {shared !== null || routing === null ? <span /> : routing.drops(<RoutePress route={route} fallen={fallen} refused={routeRefusal !== null} />)}
           <div data-print-line="" className="flex min-w-0 items-center gap-2 font-mono text-fact text-faint">
             {printLine.facts.length === 0 ? null : (
-              <p className={cx("m-0 flex min-w-0 gap-2.5 overflow-hidden whitespace-nowrap", SHED.facts)}>
+              <p className="m-0 flex min-w-0 gap-2.5 overflow-hidden whitespace-nowrap">
                 {printLine.facts.map((fact) => (
-                  <span key={fact} data-fact="">{fact}</span>
+                  <span key={fact.words} data-fact={fact.whenNarrow} className={fact.whenNarrow === "hides" ? SHED.facts : undefined}>
+                    {fact.words}
+                  </span>
                 ))}
               </p>
             )}
-            {printLine.rings.length === 0 ? null : <span className="flex flex-none items-center gap-[2px]">{printLine.rings.map((ring) => <UsageRing key={ring.kind} ring={ring} />)}</span>}
+            {printLine.rings.length === 0 ? null : <span className="flex flex-none items-center gap-1.5">{printLine.rings.map((ring) => <UsageRing key={ring.kind} ring={ring} />)}</span>}
           </div>
         </div>
       </div>

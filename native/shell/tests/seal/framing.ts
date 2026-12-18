@@ -230,13 +230,13 @@ const spilled = (box: HTMLElement, where: string): readonly string[] =>
 
 const LONGEST_ROUTE: Route = { program: "claude-code", credential: { kind: "home", name: "team-seat" }, model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", modelShown: "Claude Opus 5 us-east-1 (bedrock)", effort: "high", ran: null, kind: "claude-code" }
 
-const FELL_BACK: Fallen = { waiting: { kind: "claude-code", program: "Claude Code", back: "16:30" }, stuck: null, moved: { kind: "still" } }
+const FELL_BACK: Fallen = { waiting: { program: "Claude Code", account: "team-seat", back: "16:30" }, stuck: null, moved: { kind: "still" } }
 
 const PRINTED: PrintLine = {
-  facts: ["$0.04", "125 tok/s"],
+  facts: [{ words: "$0.04", whenNarrow: "stays" }, { words: "125 tok/s", whenNarrow: "hides" }],
   rings: [
-    { kind: "context", share: 0.04, tone: "calm", says: "Moss has used 4% of what it can keep in mind.", detail: "8.1k of 200k tokens" },
-    { kind: "usage", share: 0.82, tone: "near", says: "Claude Code's weekly allowance is 82% used, so it's getting low.", detail: "team-seat" },
+    { kind: "context", title: null, layers: [{ label: "Context", share: 0.04, tone: "calm", note: "8.1k of 200k tokens" }] },
+    { kind: "usage", title: "Claude Code · team-seat", layers: [{ label: "Weekly limit", share: 0.82, tone: "near", note: "resets Sat 8:00" }, { label: "5h limit", share: 0.3, tone: "calm", note: "resets 16:30" }] },
   ],
 }
 
@@ -275,7 +275,7 @@ const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
   const data = above === "nothing" ? given : { ...given, asks: [0, 1, 2].map((n) => ({ ...given.asks[0]!, id: CallId.spelled(`ask-seal-${n}`), from: tendy.id })) }
   const crowded = above === "three asks, review notes and widgets"
   const stand: LiveLine = { kind: "stand", epoch: "e-seal", n: TALKED.length, page: { rows: TALKED.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
-  const hosting: TendyHosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], steps: [], worktree: false, facts: [], limit: null, runsOn: { program: Program.spelled(LONGEST_ROUTE.program), credential: null, model: LONGEST_ROUTE.model, modelShown: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: true }, commands: [], widgets: crowded ? WIDGETED : [], continues: false }
+  const hosting: TendyHosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], steps: [], worktree: false, facts: [], limit: null, usage: [], runsOn: { program: Program.spelled(LONGEST_ROUTE.program), credential: null, model: LONGEST_ROUTE.model, modelShown: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: true }, commands: [], widgets: crowded ? WIDGETED : [], continues: false }
   const client = fakeClient({ live: [stand], reachable: true, script: { "tendies.hosting": () => answered(hosting) }, stream: [] })
   const talk = createElement(Talk, { key, pointing: NOT_POINTING, platform: "mac", asked: "shown", transcript, client, ids: seqIds(), data, tendy, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: crowded ? { ...NOTHING_HELD, notes: NOTED } : NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, sendsAt: NOWHERE, readingAt: NOWHERE, boxes: { hold: () => () => {} }, stops: stopsOf(), onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
   return createElement(

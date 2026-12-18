@@ -34,8 +34,6 @@ export const TitledContext = createContext<ThreadId | null>(null)
 
 export const useFramed = (frame: string): string => (useContext(BoxedContext) ? "py-1" : frame)
 
-export const focusKept = (element: HTMLElement | null | undefined): void => element?.focus({ preventScroll: true })
-
 export type Commented = { readonly key: string; readonly name: string; readonly threads: readonly Thread[]; readonly open: (thread: ThreadId) => void }
 
 export type BoardKept = {

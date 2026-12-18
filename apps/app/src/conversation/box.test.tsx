@@ -52,6 +52,7 @@ const hostingOn = (effort: string | null): TendyHosting => ({
   worktree: false,
   facts: [],
   limit: null,
+  usage: [],
   runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model: "opus-x", modelShown: "opus-x", effort },
   programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code" }],
   can: { steer: false, compact: true },

@@ -21,6 +21,7 @@ const HOSTING: TendyHosting = {
   worktree: false,
   facts: [],
   limit: null,
+  usage: [],
   runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model: "opus-mid", modelShown: "opus-mid", effort: null },
   programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code" }],
   can: { steer: false, compact: true },

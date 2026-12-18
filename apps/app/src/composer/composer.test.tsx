@@ -200,11 +200,11 @@ describe("the composer box", () => {
     expect([field.getAttribute("enterkeyhint"), field.getAttribute("autocapitalize")]).toEqual(["send", "sentences"])
   })
 
-  test("what it runs on says its program and model whole in the kit's tooltip and its name", async () => {
+  test("what it runs on is named whole by the press, and its tooltip says just the route", async () => {
     const { view } = composing(false, chosen(on({ program: "pi-stand-in", model: "plain", kind: "pi" })))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on pi-stand-in · plain." })
     fireEvent.focus(press)
-    expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Choose the program and model. Runs on pi-stand-in · plain.", false])
+    expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["pi-stand-in · plain", false])
   })
 
   test("the box around the field is one rounded white field with a soft line all round, the same on desktop and touch", () => {
@@ -307,7 +307,7 @@ describe("the composer box", () => {
     expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), model.classList.contains("whitespace-nowrap"), model.classList.contains("overflow-x-auto"), model.textContent]).toEqual([false, true, false, true, true, "A Very Long Model Name That Goes On And On"])
     expect([press.querySelector("[data-route-effort]")!.classList.contains("@max-[470px]/strip:hidden"), view.getByRole("button", { name: "Send" }).classList.contains("flex-none")]).toEqual([true, true])
     fireEvent.focus(press)
-    expect((await view.findByRole("tooltip")).textContent).toBe("Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high.")
+    expect((await view.findByRole("tooltip")).textContent).toBe("work-pi · A Very Long Model Name That Goes On And On · high")
   })
 
   test("a program not read again keeps its press and says why in a line under it; one never read says why there too; neither says it again in a hover title", () => {
@@ -365,22 +365,24 @@ describe("the composer box", () => {
 describe("the route line's states", () => {
   const OPUS = chosen(on({ program: "Claude Code", model: "claude-opus-4-5", modelShown: "Opus 4.5", effort: "medium", kind: "claude-code", credential: { kind: "home", name: "team-seat" } }))
   const GEMINI = chosen(on({ program: "Pi", model: "google/gemini-4-neon", modelShown: "Gemini 4 Neon", effort: "high", kind: "pi", credential: { kind: "home", name: "work-key" } }))
-  const FELL: Fallen = { waiting: { kind: "claude-code", program: "Claude Code", back: "16:30" }, stuck: null, moved: { kind: "still" } }
+  const FELL: Fallen = { waiting: { program: "Claude Code", account: "team-seat", back: "16:30" }, stuck: null, moved: { kind: "still" } }
   const pressOf = (view: ReturnType<typeof composing>["view"]): HTMLElement => view.container.querySelector<HTMLElement>("[data-route-press]")!
   const red = (press: HTMLElement): boolean => press.hasAttribute("data-red") && press.querySelector("[data-route-model]")!.classList.contains("text-red")
 
   test("chosen: plain ink, nothing waiting, no wash and no alert", () => {
     const { view } = composing(false, OPUS)
     const press = pressOf(view)
-    expect([press.textContent, red(press), press.hasAttribute("data-moved"), press.querySelector("[data-route-waiting]"), view.queryByRole("alert")]).toEqual(["Opus 4.5mediumteam-seat", false, false, null, null])
+    expect([press.textContent, red(press), press.hasAttribute("data-moved"), view.queryByRole("alert")]).toEqual(["Opus 4.5mediumteam-seat", false, false, null])
   })
 
-  test("fallen back: a faint '· mark back 16:30' after the route, and the name says why, with no colour", () => {
+  test("fallen back: the press shows only what runs now, and its tooltip says which account is spent and until when", async () => {
     const { view } = composing(false, GEMINI, NOT_STOPPING, NO_FILES, NO_PRINT_LINE, FELL)
     const press = pressOf(view)
-    const waiting = press.querySelector<HTMLElement>("[data-route-waiting]")!
-    expect([waiting.textContent, waiting.classList.contains("text-faint"), markBeside(waiting), red(press), view.queryByRole("alert")]).toEqual(["·back16:30", true, markOf("claude-code"), false, null])
-    expect(press.getAttribute("aria-label")).toBe("Choose the program and model. Runs on Pi · work-key · Gemini 4 Neon · high. Claude Code is spent, so this conversation moved down its fallbacks. Claude Code is free again at 16:30.")
+    expect([press.textContent, red(press), view.queryByRole("alert")]).toEqual(["Gemini 4 Neonhighwork-key", false, null])
+    expect(press.getAttribute("aria-label")).toBe("Choose the program and model. Runs on Pi · work-key · Gemini 4 Neon · high. Claude Code · team-seat is spent, so this runs on a fallback until 16:30.")
+    fireEvent.focus(press)
+    const tip = await view.findByRole("tooltip")
+    expect([tip.firstChild?.textContent, tip.querySelector("[data-tip-detail]")?.textContent]).toEqual(["Pi · work-key · Gemini 4 Neon · high", "Claude Code · team-seat is spent, so this runs on a fallback until 16:30."])
   })
 
   test("right after an automatic move the press is washed in the accent for a moment, with the mark it came from", () => {
@@ -397,10 +399,9 @@ describe("the route line's states", () => {
   test("every fallback spent: the press is red and says until when, the alert line names the program that frees, and Pick another model opens the fallbacks", () => {
     const { view, picked } = composing(false, GEMINI, NOT_STOPPING, NO_FILES, NO_PRINT_LINE, { ...FELL, stuck: { program: "Claude Code", back: "16:30", fallbacks: true } })
     const press = pressOf(view)
-    expect([red(press), press.querySelector("[data-route-stuck]")?.textContent, press.querySelector("[data-route-waiting]"), press.querySelector("[data-route-effort]"), view.getByRole("alert").textContent]).toEqual([
+    expect([red(press), press.querySelector("[data-route-stuck]")?.textContent, press.querySelector("[data-route-effort]"), view.getByRole("alert").textContent]).toEqual([
       true,
       "·all spent until16:30",
-      null,
       null,
       "Every fallback is spent. Nothing runs until 16:30, when Claude Code is free.Pick another model",
     ])
@@ -470,30 +471,23 @@ describe("the line under the box", () => {
     const { view } = composing(false, NO_ROUTE, NOT_STOPPING, NO_FILES, printLine)
     return { view, line: view.container.querySelector("[data-print-line]") as HTMLElement }
   }
-  const context: RingShown = { kind: "context", share: 0.04, tone: "calm", says: "Moss has used 4% of what it can keep in mind.", detail: "8.1k of 200k tokens" }
-  const usage: RingShown = { kind: "usage", share: 0.82, tone: "near", says: "Claude Code's weekly allowance is 82% used, so it's getting low.", detail: "team-seat" }
+  const context: RingShown = { kind: "context", title: null, layers: [{ label: "Context", share: 0.04, tone: "calm", note: "8.1k of 200k tokens" }] }
+  const usage: RingShown = { kind: "usage", title: "Claude Code · team-seat", layers: [{ label: "Weekly limit", share: 0.82, tone: "near", note: null }, { label: "5h limit", share: null, tone: "calm", note: "no reading yet" }] }
 
-  test("prints the program's facts in the faint mono voice, and is empty when there are none", () => {
-    const { line } = lineOf({ facts: ["$0.04", "125 tok/s"], rings: [] })
-    expect([[...line.querySelectorAll("[data-fact]")].map((one) => one.textContent), line.className.includes("font-mono"), line.className.includes("text-faint")]).toEqual([["$0.04", "125 tok/s"], true, true])
+  test("prints the program's facts in the faint mono voice, each saying whether it stays when the line is narrow, and is empty when there are none", () => {
+    const { line } = lineOf({ facts: [{ words: "$0.04", whenNarrow: "stays" }, { words: "125 tok/s", whenNarrow: "hides" }], rings: [] })
+    expect([[...line.querySelectorAll("[data-fact]")].map((one) => [one.textContent, one.getAttribute("data-fact")]), line.className.includes("font-mono"), line.className.includes("text-faint")]).toEqual([[["$0.04", "stays"], ["125 tok/s", "hides"]], true, true])
     cleanup()
     expect(lineOf(NO_PRINT_LINE).line.textContent).toBe("")
   })
 
-  test("context and usage are two rings, each one focusable and named by its whole sentence, drawn in the colour of its tone", () => {
-    const { line } = lineOf({ facts: [], rings: [context, usage] })
+  test("context and usage are two pressable rings after the facts, each named by its numbers and marked with its worst tone", () => {
+    const { line } = lineOf({ facts: [{ words: "cache 40%", whenNarrow: "hides" }], rings: [context, usage] })
     const rings = [...line.querySelectorAll<HTMLElement>("[data-ring]")]
-    expect(rings.map((ring) => [ring.dataset["ring"], ring.tabIndex, ring.getAttribute("aria-label"), ring.classList.contains("text-amber")])).toEqual([
-      ["context", 0, "Moss has used 4% of what it can keep in mind. 8.1k of 200k tokens.", false],
-      ["usage", 0, "Claude Code's weekly allowance is 82% used, so it's getting low. team-seat.", true],
+    expect(rings.map((ring) => [ring.dataset["ring"], ring.tagName, ring.getAttribute("aria-label"), ring.dataset["tone"]])).toEqual([
+      ["context", "BUTTON", "Context 4%, 8.1k of 200k tokens.", "calm"],
+      ["usage", "BUTTON", "Claude Code · team-seat: Weekly limit 82%; 5h limit not known, no reading yet.", "near"],
     ])
-  })
-
-  test("a ring's tooltip says the sentence, with the numbers on a second line", async () => {
-    const { view, line } = lineOf({ facts: [], rings: [context] })
-    fireEvent.focus(line.querySelector("[data-ring]")!)
-    const tip = await view.findByRole("tooltip")
-    expect([tip.querySelector("[data-tip-detail]")?.textContent, tip.textContent]).toEqual(["8.1k of 200k tokens", "Moss has used 4% of what it can keep in mind.8.1k of 200k tokens"])
   })
 })
 

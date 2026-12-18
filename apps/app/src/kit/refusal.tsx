@@ -4,6 +4,7 @@ import { Icon, type IconName } from "./icons"
 import { labelledPress } from "./primitives"
 import { TimeLeft } from "./time-left"
 import { useTimers } from "./timers"
+import { useEscapeCloses } from "./use-overlay-focus"
 
 export const TOAST_MS = 4_000
 
@@ -61,17 +62,9 @@ export function RefusalStrip({ notice, press, onGone }: { readonly notice: Notic
   useLayoutEffect(() => {
     if (notice === null) return
     const expiry = timers.setTimeout(() => gone.current(), TOAST_MS)
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
-      event.preventDefault()
-      gone.current()
-    }
-    window.addEventListener("keydown", closeOnEscape, true)
-    return () => {
-      timers.clearTimeout(expiry)
-      window.removeEventListener("keydown", closeOnEscape, true)
-    }
+    return () => timers.clearTimeout(expiry)
   }, [notice, timers])
+  useEscapeCloses(notice !== null, () => gone.current())
   if (notice === null) return null
   return (
     <div data-board-refusal="" className="pointer-events-none flex w-full justify-center">

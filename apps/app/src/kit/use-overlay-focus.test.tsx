@@ -2,9 +2,10 @@ import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render } from "@testing-library/react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
-import { RETURNS_WHEN_LOST, useCover, useOpener, useReturnsFocus } from "./use-overlay-focus"
+import { focusAskedWhile, noneScrolled } from "../../test-support/focus"
+import { RETURNS_WHEN_LOST, useCover, useOpener, useOverlayFocus, useReturnsFocus } from "./use-overlay-focus"
 
 afterEach(cleanup)
 
@@ -71,4 +72,26 @@ test("something that returns focus only when it was lost gives it back if the pe
   elsewhere.focus()
   act(() => fireEvent.click(view.getByRole("button", { name: "Done" })))
   expect(document.activeElement).toBe(elsewhere)
+})
+
+function Overlay({ into }: { readonly into: string }) {
+  const root = useRef<HTMLDivElement>(null)
+  const keyed = useOverlayFocus(root, into, () => false)
+  return (
+    <div ref={root} role="dialog" aria-label="Picker" tabIndex={-1} onKeyDown={keyed}>
+      <button type="button" disabled>
+        Off
+      </button>
+      <input type="search" aria-label="Search" />
+    </div>
+  )
+}
+
+test("an overlay takes focus without scrolling the window, into its first usable match or else onto itself", async () => {
+  const asked = await focusAskedWhile(() => {
+    render(<Overlay into="input" />)
+    cleanup()
+    render(<Overlay into="a" />)
+  })
+  expect([asked.map((one) => one.by), noneScrolled(asked)]).toEqual([["Search", "Picker"], true])
 })

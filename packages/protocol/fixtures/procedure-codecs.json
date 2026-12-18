@@ -5967,223 +5967,231 @@
         }
       },
       "answer": {
-        "struct": {
-          "displayName": "text",
-          "alive": "flag",
-          "role": {
-            "id": "RoleId"
+        "keptSince": "a usage warning moved from limit into usage",
+        "of": {
+          "filledSince": {
+            "usage": []
           },
-          "pinned": {
-            "nullable": {
-              "union": {
-                "ladder": {
-                  "ladder": {
-                    "id": "LadderName"
-                  }
-                },
-                "model": {
-                  "pool": {
-                    "nullable": {
-                      "id": "LadderName"
-                    }
-                  },
-                  "model": {
-                    "id": "ModelId"
-                  },
-                  "effort": {
-                    "nullable": {
-                      "id": "Effort"
-                    }
-                  }
-                },
-                "route": {
-                  "route": {
-                    "struct": {
-                      "program": {
-                        "id": "ProgramName"
-                      },
-                      "credential": {
-                        "union": {
-                          "own": {},
-                          "home": {
-                            "name": "text"
-                          },
-                          "tag": {
-                            "name": "text"
-                          }
+          "of": {
+            "struct": {
+              "displayName": "text",
+              "alive": "flag",
+              "role": {
+                "id": "RoleId"
+              },
+              "pinned": {
+                "nullable": {
+                  "union": {
+                    "ladder": {
+                      "ladder": {
+                        "id": "LadderName"
+                      }
+                    },
+                    "model": {
+                      "pool": {
+                        "nullable": {
+                          "id": "LadderName"
                         }
                       },
                       "model": {
-                        "nullable": {
-                          "id": "ModelId"
-                        }
+                        "id": "ModelId"
                       },
                       "effort": {
                         "nullable": {
                           "id": "Effort"
                         }
                       }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "ladders": {
-            "list": {
-              "id": "LadderName"
-            }
-          },
-          "steps": {
-            "list": {
-              "struct": {
-                "program": {
-                  "id": "ProgramName"
-                },
-                "credential": {
-                  "union": {
-                    "own": {},
-                    "home": {
-                      "name": "text"
                     },
-                    "tag": {
-                      "name": "text"
+                    "route": {
+                      "route": {
+                        "struct": {
+                          "program": {
+                            "id": "ProgramName"
+                          },
+                          "credential": {
+                            "union": {
+                              "own": {},
+                              "home": {
+                                "name": "text"
+                              },
+                              "tag": {
+                                "name": "text"
+                              }
+                            }
+                          },
+                          "model": {
+                            "nullable": {
+                              "id": "ModelId"
+                            }
+                          },
+                          "effort": {
+                            "nullable": {
+                              "id": "Effort"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
-                },
-                "model": {
-                  "nullable": {
-                    "id": "ModelId"
-                  }
-                },
-                "modelShown": {
-                  "nullable": "text"
-                },
-                "effort": {
-                  "nullable": {
-                    "id": "Effort"
-                  }
-                },
-                "state": {
-                  "words": [
-                    "elsewhere",
-                    "free",
-                    "now",
-                    "spent"
-                  ]
-                },
-                "frees": {
-                  "nullable": "at"
                 }
-              }
-            }
-          },
-          "worktree": "flag",
-          "runsOn": {
-            "nullable": {
-              "keptSince": "modelShown worked out from model",
-              "of": {
-                "filledSince": {
-                  "credential": null
-                },
-                "of": {
+              },
+              "ladders": {
+                "list": {
+                  "id": "LadderName"
+                }
+              },
+              "steps": {
+                "list": {
                   "struct": {
                     "program": {
                       "id": "ProgramName"
                     },
                     "credential": {
-                      "nullable": {
-                        "union": {
-                          "own": {},
-                          "home": {
-                            "name": "text"
-                          },
-                          "tag": {
-                            "name": "text"
-                          }
+                      "union": {
+                        "own": {},
+                        "home": {
+                          "name": "text"
+                        },
+                        "tag": {
+                          "name": "text"
                         }
                       }
                     },
                     "model": {
-                      "nullable": "text"
+                      "nullable": {
+                        "id": "ModelId"
+                      }
                     },
                     "modelShown": {
                       "nullable": "text"
                     },
                     "effort": {
-                      "nullable": "text"
+                      "nullable": {
+                        "id": "Effort"
+                      }
+                    },
+                    "state": {
+                      "words": [
+                        "elsewhere",
+                        "free",
+                        "now",
+                        "spent"
+                      ]
+                    },
+                    "frees": {
+                      "nullable": "at"
                     }
                   }
                 }
-              }
-            }
-          },
-          "programs": {
-            "list": {
-              "struct": {
-                "name": {
-                  "id": "ProgramName"
-                },
-                "kind": "text",
-                "shown": "text"
-              }
-            }
-          },
-          "facts": {
-            "list": {
-              "struct": {
-                "id": "text",
-                "label": "text",
-                "value": "text",
-                "gauge": {
-                  "nullable": {
-                    "struct": {
-                      "used": {
-                        "nullable": "whole"
-                      },
-                      "size": {
-                        "nullable": "whole"
-                      },
-                      "percent": "whole"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "limit": {
-            "nullable": {
-              "union": {
-                "spent": {
-                  "account": "text",
-                  "limit": "text",
-                  "frees": {
-                    "nullable": "at"
-                  },
-                  "reason": {
-                    "nullable": "text"
-                  },
-                  "then": {
-                    "union": {
-                      "moved": {
-                        "to": "text"
-                      },
-                      "held": {
-                        "until": {
-                          "kindFilledSince": {
-                            "kind": "signIn",
-                            "since": {
-                              "account": "an account"
-                            }
-                          },
-                          "of": {
+              },
+              "worktree": "flag",
+              "runsOn": {
+                "nullable": {
+                  "keptSince": "modelShown worked out from model",
+                  "of": {
+                    "filledSince": {
+                      "credential": null
+                    },
+                    "of": {
+                      "struct": {
+                        "program": {
+                          "id": "ProgramName"
+                        },
+                        "credential": {
+                          "nullable": {
                             "union": {
-                              "at": {
-                                "at": "at"
+                              "own": {},
+                              "home": {
+                                "name": "text"
                               },
-                              "checking": {},
-                              "signIn": {
-                                "account": "text"
+                              "tag": {
+                                "name": "text"
+                              }
+                            }
+                          }
+                        },
+                        "model": {
+                          "nullable": "text"
+                        },
+                        "modelShown": {
+                          "nullable": "text"
+                        },
+                        "effort": {
+                          "nullable": "text"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "programs": {
+                "list": {
+                  "struct": {
+                    "name": {
+                      "id": "ProgramName"
+                    },
+                    "kind": "text",
+                    "shown": "text"
+                  }
+                }
+              },
+              "facts": {
+                "list": {
+                  "struct": {
+                    "id": "text",
+                    "label": "text",
+                    "value": "text",
+                    "gauge": {
+                      "nullable": {
+                        "struct": {
+                          "used": {
+                            "nullable": "whole"
+                          },
+                          "size": {
+                            "nullable": "whole"
+                          },
+                          "percent": "whole"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "limit": {
+                "nullable": {
+                  "union": {
+                    "spent": {
+                      "account": "text",
+                      "limit": "text",
+                      "frees": {
+                        "nullable": "at"
+                      },
+                      "reason": {
+                        "nullable": "text"
+                      },
+                      "then": {
+                        "union": {
+                          "moved": {
+                            "to": "text"
+                          },
+                          "held": {
+                            "until": {
+                              "kindFilledSince": {
+                                "kind": "signIn",
+                                "since": {
+                                  "account": "an account"
+                                }
+                              },
+                              "of": {
+                                "union": {
+                                  "at": {
+                                    "at": "at"
+                                  },
+                                  "checking": {},
+                                  "signIn": {
+                                    "account": "text"
+                                  }
+                                }
                               }
                             }
                           }
@@ -6191,58 +6199,62 @@
                       }
                     }
                   }
-                },
-                "warning": {
-                  "window": "text",
-                  "utilization": "real",
-                  "resets": {
-                    "nullable": "at"
+                }
+              },
+              "usage": {
+                "list": {
+                  "struct": {
+                    "window": "text",
+                    "utilization": "real",
+                    "resets": {
+                      "nullable": "at"
+                    }
                   }
                 }
-              }
-            }
-          },
-          "can": {
-            "struct": {
-              "steer": "flag",
-              "compact": "flag"
-            }
-          },
-          "commands": {
-            "list": {
-              "struct": {
-                "name": "text",
-                "description": {
-                  "nullable": "text"
-                },
-                "kind": {
-                  "words": [
-                    "command",
-                    "ownSkill",
-                    "tendSkill",
-                    "unsaid"
-                  ]
+              },
+              "can": {
+                "struct": {
+                  "steer": "flag",
+                  "compact": "flag"
                 }
-              }
-            }
-          },
-          "widgets": {
-            "list": {
-              "struct": {
-                "key": "text",
-                "placement": {
-                  "words": [
-                    "above",
-                    "below"
-                  ]
-                },
-                "lines": {
-                  "list": "text"
+              },
+              "commands": {
+                "list": {
+                  "struct": {
+                    "name": "text",
+                    "description": {
+                      "nullable": "text"
+                    },
+                    "kind": {
+                      "words": [
+                        "command",
+                        "ownSkill",
+                        "tendSkill",
+                        "unsaid"
+                      ]
+                    }
+                  }
                 }
-              }
+              },
+              "widgets": {
+                "list": {
+                  "struct": {
+                    "key": "text",
+                    "placement": {
+                      "words": [
+                        "above",
+                        "below"
+                      ]
+                    },
+                    "lines": {
+                      "list": "text"
+                    }
+                  }
+                }
+              },
+              "continues": "flag"
             }
-          },
-          "continues": "flag"
+          }
         }
       }
     },

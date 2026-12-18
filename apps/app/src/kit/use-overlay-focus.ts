@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react"
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
 
@@ -62,7 +62,7 @@ export const useOverlayFocus = (root: RefObject<HTMLElement | null>, into: strin
     const element = root.current
     if (element === null) return
     const target = [...element.querySelectorAll<HTMLElement>(into)].find((item) => !(item as HTMLButtonElement).disabled)
-    ;(target ?? element).focus()
+    ;focusKept(target ?? element)
   }, [])
   useReturnsFocus(opener, returnsFocus)
   return useCallback((event: KeyboardEvent<HTMLElement>) => {
@@ -83,6 +83,23 @@ export const closesOnEscape = (onClose: () => void, more: (event: KeyboardEvent<
   event.preventDefault()
   event.stopPropagation()
   onClose()
+}
+
+export const focusKept = (element: HTMLElement | null | undefined): void => element?.focus({ preventScroll: true })
+
+export const useEscapeCloses = (open: boolean, close: () => void): void => {
+  const closing = useRef(close)
+  closing.current = close
+  useLayoutEffect(() => {
+    if (!open) return
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      event.preventDefault()
+      closing.current()
+    }
+    window.addEventListener("keydown", closeOnEscape, true)
+    return () => window.removeEventListener("keydown", closeOnEscape, true)
+  }, [open])
 }
 
 export const closesOnDim = (onClose: () => void) => (event: MouseEvent<HTMLElement>) => {

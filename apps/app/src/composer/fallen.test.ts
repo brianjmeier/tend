@@ -18,7 +18,7 @@ describe("where the conversation stands on its fallbacks", () => {
 
   test("fallen back: the first spent step above the one that runs waits, back at its time on the viewer's clock", () => {
     const steps = [step("claude-code", "spent", "2026-12-16T16:30:00.000Z"), step("pi", "now", null), step("opencode", "free", null)]
-    expect(fallenOf(steps, null, STILL, NOW, CLOCK, SHOWN).waiting).toEqual({ kind: "claude-code", program: "Claude Code", back: "16:30" })
+    expect(fallenOf(steps, null, STILL, NOW, CLOCK, SHOWN).waiting).toEqual({ program: "Claude Code", account: "the machine's own sign-in", back: "16:30" })
   })
 
   test("a spent step below the one that runs is not waited on", () => {

@@ -6,6 +6,7 @@ import { useRef, useState, type ReactNode } from "react"
 
 import { PROGRAMS_OWN_CHOICE, Effort, LadderName, ModelId, ProgramName, TendyId, type ModelOffer, type Pickable, OWN_SIGN_IN, type PickAccount, type PickedCredential, type PickEntry, type RecentModel, type LadderStep } from "../../../../packages/protocol/src/index"
 import { boxHeightPx, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT, visibleTextIn } from "../../test-support/drawn-style"
+import { focusAskedWhile, noneScrolled } from "../../test-support/focus"
 import { heldRecents, NEVER_ASKED, pickerHost, UNSAID } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN, THREE_KINDS } from "../../test-support/program-marks"
 import { manualClock, type ManualClock } from "../../../../packages/world/src/fake"
@@ -682,6 +683,11 @@ describe("searching the models (from combined-model-picker.tsx and model-menu.ts
   const SEARCHED: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS]))], ladders: [LadderName.spelled("agents")], maps: [], banned: [] }
   const work = ProgramName.spelled("work-pi")
   const typed = (dialog: HTMLElement, words: string) => fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search models" }), { target: { value: words } })
+
+  test("taking focus on opening, and into the search field on a typed letter, never scrolls the window behind the picker", async () => {
+    const asked = await focusAskedWhile(() => shown(READ(SEARCHED), null, "each").key("o"))
+    expect([asked.map((one) => one.by), noneScrolled(asked)]).toEqual([["Runs on", "Search models"], true])
+  })
 
   test("every word typed must be in the model's name, its id, or the program and id together, in any case", () => {
     expect([modelMatches(OPUS, work, ""), modelMatches(OPUS, work, "opus"), modelMatches(OPUS, work, "X OPUS"), modelMatches(OPUS, work, "opus-x"), modelMatches(OPUS, work, "work-pi/opus"), modelMatches(OPUS, work, "opus haiku")]).toEqual([true, true, true, true, true, false])
