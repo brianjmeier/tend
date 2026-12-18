@@ -1,11 +1,11 @@
 import { decodeWith, struct, text } from "../../protocol/src/decode"
 import { keptKeyPair, keptKeyPairOf } from "../../protocol/src/keys"
-import { deviceNameRefusal, isPairingPlace, notPairedHere, readPairingLink, type PairingLink } from "../../protocol/src/phone"
+import { deviceNameRefusal, isPairingPlace, notPairedHere, PAIRING_CODE, readPairingLink, type PairingLink } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { KeyPair, Timers } from "../../world/src/index"
 import { isRefused, isWaits, parsedJson, type Called } from "./index"
 import type { RelayClient, Sealed } from "./relay"
-import { openLine, type Down, type Reach, type Stage } from "./sealed"
+import { handedOver, openLine, type Admit, type Down, type Handed, type Place, type Reach, type Stage } from "./sealed"
 
 export type Pairing = Sealed & { readonly device: string; readonly name: string }
 
@@ -66,7 +66,7 @@ export const linkRead = (said: string): LinkRead => {
 }
 
 export type Paired =
-  | { readonly kind: "paired"; readonly pairing: Pairing }
+  | { readonly kind: "paired"; readonly pairing: Pairing; readonly line: Handed }
   | LinkRefused
   | { readonly kind: "name"; readonly why: string }
   | { readonly kind: "denied"; readonly why: string }
@@ -74,24 +74,57 @@ export type Paired =
 
 export type PairStep = "dialling" | Stage
 
-export const pairFrom = async (link: string, name: string, reach: Reach, ours: WireOurs, step: (step: PairStep) => void, stop: AbortSignal): Promise<Paired> => {
-  const read = linkRead(link)
-  if (read.kind !== "link") return read
+export const NOT_A_CODE = "a pairing code is 8 letters and digits, from A to Z and 2 to 7"
+
+type Named = { readonly kind: "named"; readonly name: string } | { readonly kind: "name"; readonly why: string }
+
+const namedAs = (name: string): Named => {
   const named = name.trim()
   const refused = deviceNameRefusal(named)
-  if (refused !== null) return { kind: "name", why: refused }
+  return refused === null ? { kind: "named", name: named } : { kind: "name", why: refused }
+}
+
+const pairedOver = async (place: Place, admit: Admit, reach: Reach, ours: WireOurs, step: (step: PairStep) => void, stop: AbortSignal): Promise<Paired> => {
   step("dialling")
   try {
     const key: KeyPair = await reach.crypto.mint("sign")
-    const place = { relay: read.link.relay, route: read.link.route, seal: read.link.seal }
-    const opening = await openLine(reach, place, key, { kind: "pair", code: read.link.code, name: named }, ours, step, stop)
+    const at: Place = { relay: place.relay, route: place.route, seal: place.seal }
+    const opening = await openLine(reach, at, key, admit, ours, step, stop)
     if (opening.kind === "denied") return { kind: "denied", why: opening.why }
     if (opening.kind === "down") return { kind: "down", down: opening.down }
-    opening.line.close()
-    return { kind: "paired", pairing: { ...place, key, device: opening.admitted.device, name: opening.admitted.name } }
+    return { kind: "paired", pairing: { ...at, key, device: opening.admitted.device, name: opening.admitted.name }, line: handedOver(opening.line) }
   } catch {
     return { kind: "down", down: { kind: "refused", refusal: "failed" } }
   }
+}
+
+export const pairFrom = async (link: string, name: string, reach: Reach, ours: WireOurs, step: (step: PairStep) => void, stop: AbortSignal): Promise<Paired> => {
+  const read = linkRead(link)
+  if (read.kind !== "link") return read
+  const named = namedAs(name)
+  if (named.kind === "name") return named
+  return pairedOver(read.link, { kind: "pair", code: read.link.code, name: named.name }, reach, ours, step, stop)
+}
+
+export const pairByNumber = async (place: Place, name: string, reach: Reach, ours: WireOurs, step: (step: PairStep) => void, number: (number: string) => void, stop: AbortSignal): Promise<Paired> => {
+  if (!isPairingPlace(place)) return { kind: "not-a-link" }
+  const named = namedAs(name)
+  if (named.kind === "name") return named
+  return pairedOver(place, { kind: "ask", name: named.name, number }, reach, ours, step, stop)
+}
+
+export const typedCode = (typed: string): string | null => {
+  const code = typed.replace(/[\s-]/g, "").toUpperCase()
+  return PAIRING_CODE.test(code) ? code : null
+}
+
+export const pairByCode = async (place: Place, typed: string, name: string, reach: Reach, ours: WireOurs, step: (step: PairStep) => void, stop: AbortSignal): Promise<Paired> => {
+  if (!isPairingPlace(place)) return { kind: "not-a-link" }
+  const code = typedCode(typed)
+  if (code === null) return { kind: "denied", why: NOT_A_CODE }
+  const named = namedAs(name)
+  if (named.kind === "name") return named
+  return pairedOver(place, { kind: "cpace", code, name: named.name }, reach, ours, step, stop)
 }
 
 export const UNPAIR_MS = 5_000

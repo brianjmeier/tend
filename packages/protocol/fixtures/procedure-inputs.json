@@ -658,6 +658,14 @@
     "machine": "mac",
     "device": "a-device"
   },
+  "phone.approve": {
+    "machine": "mac",
+    "ask": "0a1b2c3d4e5f6071"
+  },
+  "phone.decline": {
+    "machine": "mac",
+    "ask": "0a1b2c3d4e5f6071"
+  },
   "phone.push": { "kind": "off" },
   "person.activity": { "kind": "phone" },
   "shares.receive": { "id": "share-1", "text": "The CSV import loses its first row." },

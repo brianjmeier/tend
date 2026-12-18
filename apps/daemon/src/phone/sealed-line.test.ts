@@ -3,8 +3,8 @@ import { expect, test } from "bun:test"
 import { generateKeyPairSync } from "node:crypto"
 import { openTicket, pushKey } from "../../../../packages/protocol/src/notifications"
 import { CallId, BuildId, TendyId, type DaemonHealth, type Row } from "../../../../packages/protocol/src/index"
-import { base64UrlOf } from "../../../../packages/protocol/src/keys"
-import { proveMessage } from "../../../../packages/protocol/src/phone"
+import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
+import { ASK_MS, ASK_NONCE_BYTES, askMessage, askNumberOf, commitmentOf, cpaceGenerator, PROVE_MS, proveMessage, type PhoneAsk } from "../../../../packages/protocol/src/phone"
 import { phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { welcomed } from "../../../../packages/protocol/test-support/handshake"
 import { wireHealthPath, WIRE_MARK } from "../../../../packages/protocol/src/wire"
@@ -15,13 +15,13 @@ import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/worl
 import type { KeyPair, Serve } from "../../../../packages/world/src/index"
 import { procedure, serve } from "../serve/index"
 import { pulse } from "../serve/pulse"
-import { PAIRING_MS, PAIRING_TRIES, SEEN_EVERY_MS } from "./devices"
-import { BROKEN_CODE, DONE_CODE, REFUSED_CODE } from "./door"
+import { ANSWERING_ANOTHER, PAIRING_MS, PAIRING_TRIES, QUIETED, SEEN_EVERY_MS, TURNED_AWAY } from "./devices"
+import { BROKEN_CODE, DONE_CODE, NOT_A_SHARE, NOT_PROMISED, NOTHING_ASKED, REFUSED_CODE, SILENT_CODE, UNANSWERED } from "./door"
 import { PHONE_REVOKED, PHONE_UNPAIRED } from "../../../../packages/protocol/src/phone"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
 import { sealedClient, type SealedClient } from "./test-support/phone"
-import { eventually } from "./test-support/waits"
+import { eventually, settle, turn } from "./test-support/waits"
 import { TOLD } from "./told"
 import { relayHereIn } from "./test-support/relay-here"
 
@@ -476,4 +476,139 @@ test("a sleeping phone gets a sealed route for the asking Tendy after disconnect
   expect(message.token).toBe(token)
   expect(await openTicket(fake.world.crypto, key, message.data.ticket)).toBe(from)
   owner.stop()
+})
+
+const nonceOf = (fill: number): Uint8Array => new Uint8Array(ASK_NONCE_BYTES).fill(fill)
+
+const askedWith = async (side: Answering, client: SealedClient, device: KeyPair, name: string, nonce: Uint8Array) => {
+  const { crypto } = side.fake.world
+  const challenge = await client.challenge()
+  const commitment = await commitmentOf(crypto, nonce)
+  const signature = base64UrlOf(await crypto.sign(device.secret, askMessage(await side.fingerprint(), client.session() ?? "", challenge, commitment)))
+  return client.reply({ kind: "ask", key: base64UrlOf(device.public), name, commitment, signature })
+}
+
+const shownAsk = async (side: Answering): Promise<PhoneAsk> => {
+  for (let at = 0; at < 2_000 && (await side.owner.shown()).ask === null; at += 1) await turn()
+  const { ask } = await side.owner.shown()
+  if (ask === null) throw new Error("no ask was shown")
+  return ask
+}
+
+const passing = async (side: Answering, ms: number): Promise<void> => {
+  for (let left = ms; left > 0; left -= 20_000) {
+    side.fake.clock.advance(Math.min(left, 20_000))
+    await settle()
+  }
+}
+
+test("a phone asking to pair is drawn a fresh nonce only after it commits to its own, a reveal unlike its commitment is refused, and the number both ends show comes from both nonces", async () => {
+  const side = await answering(HEALTH)
+  const { crypto } = side.fake.world
+  const fingerprint = await side.fingerprint()
+  const device = await side.device()
+  const first = await side.phone(fingerprint)
+  await first.challenge()
+  const early = await first.reply({ kind: "reveal", nonce: base64UrlOf(nonceOf(1)) })
+  const drawnFirst = await askedWith(side, first, device, "iPhone", nonceOf(1))
+  const unlike = await first.reply({ kind: "reveal", nonce: base64UrlOf(nonceOf(2)) })
+  const afterUnlike = (await side.owner.shown()).ask
+  const second = await side.phone(fingerprint)
+  const drawnSecond = await askedWith(side, second, device, "iPhone", nonceOf(1))
+  if (drawnFirst.kind !== "drawn" || drawnSecond.kind !== "drawn") throw new Error("an ask was not drawn a nonce")
+  const verdict = second.reply({ kind: "reveal", nonce: base64UrlOf(nonceOf(1)) })
+  const shown = await shownAsk(side)
+  const number = await askNumberOf(crypto, fingerprint, second.session() ?? "", base64UrlOf(device.public), nonceOf(1), fromBase64Url(drawnSecond.nonce)!)
+  const approved = await side.owner.approve(shown.id)
+  const admitted = await verdict
+  const listed = await second.request("POST", "/v1/rpc/tendies.list", {})
+  expect([early, drawnFirst.nonce === drawnSecond.nonce, unlike, afterUnlike, shown.name, shown.number, approved.kind, admitted.kind === "admitted" ? admitted.confirm : admitted.kind, listed.status, (await side.owner.devices()).map((one) => one.name), (await side.owner.shown()).ask]).toEqual([
+    { kind: "denied", why: NOTHING_ASKED },
+    false,
+    { kind: "denied", why: NOT_PROMISED },
+    null,
+    "iPhone",
+    number,
+    "done",
+    null,
+    200,
+    ["iPhone"],
+    null,
+  ])
+  side.owner.stop()
+})
+
+test("a phone turned away on the computer is told so in words and its line closes, and its key asking again within ten minutes is refused", async () => {
+  const side = await answering(HEALTH)
+  const fingerprint = await side.fingerprint()
+  const device = await side.device()
+  const client = await side.phone(fingerprint)
+  await askedWith(side, client, device, "iPhone", nonceOf(3))
+  const verdict = client.reply({ kind: "reveal", nonce: base64UrlOf(nonceOf(3)) })
+  const shown = await shownAsk(side)
+  const declined = await side.owner.decline(shown.id)
+  const told = await verdict
+  const closed = await client.closed
+  const again = await askedWith(side, await side.phone(fingerprint), device, "iPhone", nonceOf(4))
+  expect([declined.kind, told, closed.code, again, await side.owner.devices(), await side.owner.decline(shown.id).then((answer) => answer.kind)]).toEqual(["done", { kind: "denied", why: TURNED_AWAY }, DONE_CODE, { kind: "denied", why: QUIETED }, [], "refused"])
+  side.owner.stop()
+})
+
+test("a shown ask outlives the thirty seconds a stranger has, and when nobody presses Pair for two minutes the phone is told, its line closes and the ask is gone", async () => {
+  const side = await answering(HEALTH)
+  const client = await side.phone(await side.fingerprint())
+  await askedWith(side, client, await side.device(), "iPhone", nonceOf(5))
+  const verdict = client.reply({ kind: "reveal", nonce: base64UrlOf(nonceOf(5)) })
+  await shownAsk(side)
+  await passing(side, PROVE_MS + 5_000)
+  const stillShown = (await side.owner.shown()).ask !== null
+  await passing(side, ASK_MS - PROVE_MS - 5_000)
+  const told = await verdict
+  const closed = await client.closed
+  expect([stillShown, told, closed.code, (await side.owner.shown()).ask]).toEqual([true, { kind: "denied", why: UNANSWERED }, SILENT_CODE, null])
+  side.owner.stop()
+})
+
+test("while one phone's ask waits, a second is told the computer is answering another, and a line that drops withdraws its ask", async () => {
+  const side = await answering(HEALTH)
+  const fingerprint = await side.fingerprint()
+  const waiting = await side.phone(fingerprint)
+  const first = await askedWith(side, waiting, await side.device(), "iPhone", nonceOf(6))
+  const second = await askedWith(side, await side.phone(fingerprint), await side.device(), "iPad", nonceOf(7))
+  waiting.close()
+  await waiting.closed
+  await settle()
+  const third = await askedWith(side, await side.phone(fingerprint), await side.device(), "iPad", nonceOf(7))
+  expect([first.kind, second, third.kind]).toEqual(["drawn", { kind: "denied", why: ANSWERING_ANOTHER }, "drawn"])
+  side.owner.stop()
+})
+
+test("a typed code's try is spent when the computer sends its share, so a phone that leaves after the share gets no free guess, and with no live code a share is refused and spends nothing", async () => {
+  const side = await answering(HEALTH)
+  const { crypto } = side.fake.world
+  const fingerprint = await side.fingerprint()
+  const shareOn = async (client: SealedClient): Promise<string> => {
+    await client.challenge()
+    return base64UrlOf((await crypto.cpaceShare(cpaceGenerator("AAAAAAAA", fingerprint, client.session() ?? ""))).public)
+  }
+  const early = await side.phone(fingerprint)
+  const noCode = await early.reply({ kind: "cpace", share: await shareOn(early) })
+  await side.code()
+  const notAShare = await (await side.phone(fingerprint)).reply({ kind: "cpace", share: base64UrlOf(new Uint8Array(32)) })
+  const left: string[] = []
+  for (let at = 1; at < PAIRING_TRIES; at += 1) {
+    const client = await side.phone(fingerprint)
+    left.push((await client.reply({ kind: "cpace", share: await shareOn(client) })).kind)
+    client.close()
+  }
+  const late = await side.phone(fingerprint)
+  const spent = await late.reply({ kind: "cpace", share: await shareOn(late) })
+  expect([noCode, notAShare, left, spent, (await side.owner.shown()).ended]).toEqual([
+    { kind: "denied", why: "there is no pairing code now" },
+    { kind: "denied", why: NOT_A_SHARE },
+    Array.from({ length: PAIRING_TRIES - 1 }, () => "cpace"),
+    { kind: "denied", why: "this pairing code no longer works" },
+    { kind: "spent", tries: PAIRING_TRIES },
+  ])
+  side.owner.stop()
 })

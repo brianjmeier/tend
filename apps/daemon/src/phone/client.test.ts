@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test"
 
-import { forgetPairing, keepPairing, memoryKeep, pairFrom, type Pairing } from "../../../../packages/client/src/pairing"
+import { forgetPairing, keepPairing, memoryKeep, pairByCode, pairByNumber, pairFrom, type Pairing } from "../../../../packages/client/src/pairing"
 import { relayClient, rungOf, type RelayClient } from "../../../../packages/client/src/relay"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { isRefused } from "../../../../packages/client/src/index"
 import { BuildId, TendyId, type DaemonHealth, type LiveLine } from "../../../../packages/protocol/src/index"
-import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, readPairingLink, pairingLinkOf } from "../../../../packages/protocol/src/phone"
+import { ASK_MS, DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, readPairingLink, pairingLinkOf, type PhoneAsk } from "../../../../packages/protocol/src/phone"
+import { routeIdOf } from "../../../../packages/protocol/src/relay"
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
@@ -13,8 +14,8 @@ import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/worl
 import type { Cryptography } from "../../../../packages/world/src/index"
 import { procedure, serve } from "../serve/index"
 import { pulse, type Pulse } from "../serve/pulse"
-import { PAIRING_MS, PAIRING_TRIES } from "./devices"
-import { phone, phoneTurnOf, type Phone } from "./index"
+import { NOT_THE_CODE, PAIRING_MS, PAIRING_TRIES, TURNED_AWAY } from "./devices"
+import { fingerprintOf, phone, phoneKeys, phoneTurnOf, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
 import { relayHereIn } from "./test-support/relay-here"
 
@@ -137,7 +138,7 @@ const sideOf = async (): Promise<Side> => {
       if (started.kind !== "read") throw new Error("pairing did not start")
       return started.answer.link
     },
-    client: (pairing, ours = OURS) => relayClient(pairing, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, ours, TOO_BIG),
+    client: (pairing, ours = OURS) => relayClient(pairing, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, ours, TOO_BIG, null),
     holdSigns: () => {
       const opened = Promise.withResolvers<void>()
       const held: Holding = { gate: opened.promise, asked: null }
@@ -158,7 +159,20 @@ const reach = (side: Side) => ({ lines: side.fake.lines, crypto: side.fake.world
 const paired = async (side: Side): Promise<Pairing> => {
   const outcome = await pairFrom(await side.link(), "iPhone", reach(side), OURS, () => {}, STAYS)
   if (outcome.kind !== "paired") throw new Error(`the phone did not pair: ${JSON.stringify(outcome)}`)
+  outcome.line.close()
   return outcome.pairing
+}
+
+const foundOf = async (side: Side) => {
+  const keys = await phoneKeys(side.fake.world, FOLDER)
+  return { relay: RELAY, route: await routeIdOf(side.fake.world.crypto, keys.signing.public), seal: await fingerprintOf(side.fake.world, keys), name: "Rowan's Mac" }
+}
+
+const shownAsk = async (owner: Phone): Promise<PhoneAsk> => {
+  for (let at = 0; at < 4_000 && (await owner.shown()).ask === null; at += 1) await turn()
+  const { ask } = await owner.shown()
+  if (ask === null) throw new Error("no ask was shown")
+  return ask
 }
 
 test("a phone pairs from the link the daemon's settings show, keeps the pairing, and then calls, reads the data stream and follows a Tendy through the relay", async () => {
@@ -168,6 +182,7 @@ test("a phone pairs from the link the daemon's settings show, keeps the pairing,
   const outcome = await pairFrom(await side.link(), "iPhone", reach(side), OURS, (step) => steps.push(step), STAYS)
   if (outcome.kind !== "paired") throw new Error(JSON.stringify(outcome))
   keepPairing(keep, outcome.pairing)
+  outcome.line.close()
   const client = side.client(outcome.pairing)
   const listed = await client.call("tendies.list", {})
   const seen: Data[] = []
@@ -371,6 +386,96 @@ test("an ask too big for the line is refused on the phone in words, and the line
   const big = await client.call("tendies.list", { words: "a".repeat(LINE_REQUEST_BYTES_BOUND) })
   const next = await client.call("tendies.list", {})
   expect([big, isRefused(next), client.state().kind]).toEqual([expect.objectContaining({ kind: "invalid", why: TOO_BIG }), false, "up"])
+  client.stop()
+  side.owner.stop()
+})
+
+test("the line a phone pairs on becomes its first live line: no second dial, it is handed over once, and when it drops the phone dials again", async () => {
+  const side = await sideOf()
+  const outcome = await pairFrom(await side.link(), "iPhone", reach(side), OURS, () => {}, STAYS)
+  if (outcome.kind !== "paired") throw new Error(JSON.stringify(outcome))
+  const dialled = side.fake.lines.dialed().length
+  const client = relayClient(outcome.pairing, reach(side), OURS, TOO_BIG, outcome.line)
+  const first = client.state().kind
+  const listed = await client.call("tendies.list", {})
+  const again = relayClient(outcome.pairing, reach(side), OURS, TOO_BIG, outcome.line)
+  await until(() => again.state().kind === "up")
+  again.stop()
+  const afterHandoff = side.fake.lines.dialed().length - dialled
+  side.fake.lines.drop()
+  await dialledBack(side, client)
+  expect([first, listed, afterHandoff, client.state().kind, side.fake.lines.dialed().length - dialled > afterHandoff]).toEqual(["up", [], 1, "up", true])
+  client.stop()
+  side.owner.stop()
+})
+
+test("a phone pairs with a computer found on the Wi-Fi by the number both show: Pair on the computer lists it and its asking line stays its live line", async () => {
+  const side = await sideOf()
+  const steps: string[] = []
+  const numbers: string[] = []
+  const pairing = pairByNumber(await foundOf(side), " iPhone ", reach(side), OURS, (step) => steps.push(step), (number) => numbers.push(number), STAYS)
+  await until(() => numbers.length === 1)
+  const shown = await shownAsk(side.owner)
+  const approved = await side.owner.approve(shown.id)
+  const outcome = await pairing
+  if (outcome.kind !== "paired") throw new Error(JSON.stringify(outcome))
+  const dialled = side.fake.lines.dialed().length
+  const client = relayClient(outcome.pairing, reach(side), OURS, TOO_BIG, outcome.line)
+  const listed = await client.call("tendies.list", {})
+  expect([steps, numbers, shown.name, approved.kind, outcome.pairing.name, client.state().kind, listed, side.fake.lines.dialed().length - dialled, (await side.owner.devices()).map((one) => one.name), Object.keys(outcome.pairing).sort()]).toEqual([
+    ["dialling", "sealing", "proving"],
+    [shown.number],
+    "iPhone",
+    "done",
+    "iPhone",
+    "up",
+    [],
+    0,
+    ["iPhone"],
+    ["device", "key", "name", "relay", "route", "seal"],
+  ])
+  client.stop()
+  side.owner.stop()
+})
+
+test("a phone turned away on the computer is told in the computer's words, and one nobody answers gives up after two minutes with its ask gone", async () => {
+  const side = await sideOf()
+  const turnedAway = pairByNumber(await foundOf(side), "iPhone", reach(side), OURS, () => {}, () => {}, STAYS)
+  await side.owner.decline((await shownAsk(side.owner)).id)
+  const declined = await turnedAway
+  const numbers: string[] = []
+  const unanswered = pairByNumber(await foundOf(side), "iPad", reach(side), OURS, () => {}, (number) => numbers.push(number), STAYS)
+  await shownAsk(side.owner)
+  let outcome: unknown = null
+  void unanswered.then((one) => (outcome = one))
+  for (let passed = 0; passed <= ASK_MS && outcome === null; passed += 20_000) {
+    side.fake.clock.advance(20_000)
+    for (let at = 0; at < 50; at += 1) await turn()
+  }
+  await until(() => outcome !== null)
+  await until(() => side.fake.lines.open() === 1)
+  expect([declined, numbers.length, outcome, (await side.owner.shown()).ask, await side.owner.devices()]).toEqual([{ kind: "denied", why: TURNED_AWAY }, 1, { kind: "down", down: { kind: "refused", refusal: "unproved" } }, null, []])
+  side.owner.stop()
+})
+
+test("a phone pairs by typing the computer's code, in any case and spacing; a wrong code is refused in words and spends one try, and with no live code nothing is spent", async () => {
+  const side = await sideOf()
+  const found = await foundOf(side)
+  const noCode = await pairByCode(found, "ABCD2345", "iPhone", reach(side), OURS, () => {}, STAYS)
+  const { code } = readPairingLink(await side.link())!
+  const wrong = await pairByCode(found, code === "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA", "iPhone", reach(side), OURS, () => {}, STAYS)
+  const outcome = await pairByCode(found, `${code.slice(0, 4).toLowerCase()} ${code.slice(4)}`, "iPad", reach(side), OURS, () => {}, STAYS)
+  if (outcome.kind !== "paired") throw new Error(JSON.stringify(outcome))
+  const client = relayClient(outcome.pairing, reach(side), OURS, TOO_BIG, outcome.line)
+  const listed = await client.call("tendies.list", {})
+  expect([noCode, wrong, outcome.pairing.name, listed, (await side.owner.shown()).ended, (await side.owner.devices()).map((one) => one.name)]).toEqual([
+    { kind: "denied", why: "there is no pairing code now" },
+    { kind: "denied", why: NOT_THE_CODE },
+    "iPad",
+    [],
+    { kind: "used", device: "iPad" },
+    ["iPad"],
+  ])
   client.stop()
   side.owner.stop()
 })

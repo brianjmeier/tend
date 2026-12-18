@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { DEVICE_NAME_BOUND, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, pairingLinkOf, readLineAsk, readLineTold, readPairingLink, readPairingUrl, type PairingLink, mayNotCall, refusedAtTheDoor, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED, type LineAsk } from "./phone"
+import { askNumberOf, commitmentOf, cpaceGenerator, cpaceTagsOf, DEVICE_NAME_BOUND, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, pairingLinkOf, readLineAsk, readLineTold, readPairingLink, readPairingUrl, sameTag, type PairingLink, mayNotCall, refusedAtTheDoor, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED, type LineAsk } from "./phone"
 import { SIGNATURE_BYTES, SIGN_PUBLIC_BYTES } from "../../world/src/index"
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
 import { shaken } from "../test-support/handshake"
@@ -45,7 +45,7 @@ test("a request names its bytes within the bound, and a pairing carries an ML-DS
   ]).toEqual(["request", null, null, "pair", null, null, null, "challenge"])
 })
 
-test("to a relay, pairing a phone under any name it may have and proving a paired one are frames of one size", async () => {
+test("to a relay, pairing a phone by link, by number or by typed code under any name it may have, and proving a paired one, are frames of one size", async () => {
   const crypto = fakeWorld(FAKE_START).world.crypto
   const { phone } = await shaken(crypto, await crypto.mint("agree"))
   const key = base64UrlOf(new Uint8Array(SIGN_PUBLIC_BYTES))
@@ -54,6 +54,8 @@ test("to a relay, pairing a phone under any name it may have and proving a paire
     { kind: "prove", key, signature },
     { kind: "pair", code: "ABCD2345", name: "a", key, signature },
     { kind: "pair", code: "ABCD2345", name: "😀".repeat(DEVICE_NAME_BOUND / 2), key, signature },
+    { kind: "ask", name: "😀".repeat(DEVICE_NAME_BOUND / 2), key, commitment: "c".repeat(43), signature },
+    { kind: "confirm", name: "a", key, confirm: "c".repeat(43), signature },
   ]
   const sizes = await Promise.all(asks.map(async (ask) => (await phone.seal(lineControl(ask))).length))
   expect(new Set(sizes).size).toBe(1)
@@ -78,4 +80,53 @@ test("the door's refusal of a call a phone may not make is one sentence, made an
 
 test("what a phone is told of its pairing says nothing of lines, proofs, seals, daemons or pipes", () => {
   expect([PHONE_UNPAIRED, PHONE_REVOKED, PHONE_NOT_PAIRED].filter((said) => /line|prov|seal|daemon|pipe/i.test(said))).toEqual([])
+})
+
+test("the number both ends show is six digits drawn from the seal, the session, the phone's key and both nonces, and another of any one gives another number", async () => {
+  const crypto = fakeWorld(FAKE_START).world.crypto
+  const key = base64UrlOf(new Uint8Array(SIGN_PUBLIC_BYTES).fill(1))
+  const other = base64UrlOf(new Uint8Array(SIGN_PUBLIC_BYTES).fill(4))
+  const mine = new Uint8Array(32).fill(2)
+  const theirs = new Uint8Array(32).fill(3)
+  const number = await askNumberOf(crypto, "seal", "session", key, mine, theirs)
+  const others = await Promise.all([
+    askNumberOf(crypto, "another seal", "session", key, mine, theirs),
+    askNumberOf(crypto, "seal", "another session", key, mine, theirs),
+    askNumberOf(crypto, "seal", "session", other, mine, theirs),
+    askNumberOf(crypto, "seal", "session", key, theirs, theirs),
+    askNumberOf(crypto, "seal", "session", key, mine, mine),
+  ])
+  expect([/^[0-9]{6}$/.test(number), await askNumberOf(crypto, "seal", "session", key, mine, theirs), others.filter((one) => one === number), others.every((one) => /^[0-9]{6}$/.test(one))]).toEqual([true, number, [], true])
+})
+
+test("a commitment is the same for the same nonce and another for another, and does not carry the nonce", async () => {
+  const crypto = fakeWorld(FAKE_START).world.crypto
+  const nonce = new Uint8Array(32).fill(7)
+  const committed = await commitmentOf(crypto, nonce)
+  expect([committed === (await commitmentOf(crypto, nonce)), committed === (await commitmentOf(crypto, new Uint8Array(32).fill(8))), committed.includes(base64UrlOf(nonce)), committed.length]).toEqual([true, false, false, 43])
+})
+
+test("both ends of a typed code reach the same two tags only with the same code, the same seal and the same session, and the two tags differ", async () => {
+  const crypto = fakeWorld(FAKE_START).world.crypto
+  const tagsFor = async (phoneCode: string, daemonCode: string, daemonSeal: string, daemonSession: string): Promise<readonly boolean[]> => {
+    const phone = await crypto.cpaceShare(cpaceGenerator(phoneCode, "seal", "session"))
+    const daemon = await crypto.cpaceShare(cpaceGenerator(daemonCode, daemonSeal, daemonSession))
+    const phoneMet = await crypto.cpaceMeet(phone.secret, daemon.public)
+    const daemonMet = await crypto.cpaceMeet(daemon.secret, phone.public)
+    if (phoneMet === null || daemonMet === null) throw new Error("a share did not meet")
+    const heard = await cpaceTagsOf(crypto, phoneMet, "seal", "session", base64UrlOf(phone.public), base64UrlOf(daemon.public))
+    const said = await cpaceTagsOf(crypto, daemonMet, daemonSeal, daemonSession, base64UrlOf(phone.public), base64UrlOf(daemon.public))
+    return [sameTag(heard.phone, said.phone), sameTag(heard.daemon, said.daemon), sameTag(heard.phone, heard.daemon)]
+  }
+  expect(await Promise.all([tagsFor("ABCD2345", "ABCD2345", "seal", "session"), tagsFor("ABCD2345", "ABCD2346", "seal", "session"), tagsFor("ABCD2345", "ABCD2345", "another seal", "session"), tagsFor("ABCD2345", "ABCD2345", "seal", "another session")])).toEqual([
+    [true, true, false],
+    [false, false, false],
+    [false, false, false],
+    [false, false, false],
+  ])
+})
+
+test("tags of another length or one letter apart are not the same tag", () => {
+  const tag = "a".repeat(43)
+  expect([sameTag(tag, tag), sameTag(tag, `${tag}a`), sameTag(tag, `b${tag.slice(1)}`), sameTag(tag, `${tag.slice(1)}b`)]).toEqual([true, false, false, false])
 })

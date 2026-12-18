@@ -8,6 +8,8 @@ export type Answered = { readonly status: number; readonly body: Uint8Array; rea
 
 export type Verdict = Extract<LineTold, { readonly kind: "admitted" | "denied" }>
 
+export type Reply = Extract<LineTold, { readonly kind: "admitted" | "denied" | "drawn" | "cpace" }>
+
 export type SealedClient = {
   pair(code: string, device: KeyPair, name: string, signedFor: string): Promise<Verdict>
   prove(device: KeyPair, signedFor: string): Promise<Verdict>
@@ -20,6 +22,7 @@ export type SealedClient = {
   plainHeard(): readonly number[]
   sendAsk(ask: LineAsk): void
   ask(ask: LineAsk): Promise<Verdict>
+  reply(ask: LineAsk): Promise<Reply>
   challenge(): Promise<string>
   sendPieces(id: number, bytes: Uint8Array): void
   settled(): Promise<void>
@@ -54,7 +57,7 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
   const sentLengths: number[] = []
   const heardLengths: number[] = []
   const challenged = Promise.withResolvers<string>()
-  const verdicts: Array<(verdict: Verdict) => void> = []
+  const replies: Array<(reply: Reply) => void> = []
   let seal: Seal | null = null
   let line: Line | null = null
   let reading: Promise<void> = Promise.resolve()
@@ -86,8 +89,8 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
       challenged.resolve(told.nonce)
       return
     }
-    if (told.kind === "admitted" || told.kind === "denied") {
-      verdicts.shift()?.(told)
+    if (told.kind === "admitted" || told.kind === "denied" || told.kind === "drawn" || told.kind === "cpace") {
+      replies.shift()?.(told)
       return
     }
     const one = waiting.get(told.id)
@@ -146,7 +149,9 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
   const orClosed = <T>(waiting: Promise<T>): Promise<T> =>
     Promise.race([waiting, closed.promise.then(({ code, reason }) => Promise.reject(new Error(`the line closed ${code}: ${reason}`)))])
 
-  const verdict = (): Promise<Verdict> => orClosed(new Promise((resolve) => verdicts.push(resolve)))
+  const replied = (): Promise<Reply> => orClosed(new Promise((resolve) => replies.push(resolve)))
+
+  const verdict = (): Promise<Verdict> => replied().then((told) => (told.kind === "admitted" || told.kind === "denied" ? told : Promise.reject(new Error(`the daemon told ${told.kind}, not a verdict`))))
 
   return {
     pair: async (code, device, name, signedFor) => {
@@ -185,6 +190,11 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
     sendAsk: (ask) => sendSealed(lineControl(ask)),
     ask: (ask) => {
       const heard = verdict()
+      sendSealed(lineControl(ask))
+      return heard
+    },
+    reply: (ask) => {
+      const heard = replied()
       sendSealed(lineControl(ask))
       return heard
     },

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { done } from "../../../../packages/protocol/src/answer"
 import { RoleId, TendyId } from "../../../../packages/protocol/src/ids"
 import { base32Of, base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
-import { readLineAsk, readLineTold } from "../../../../packages/protocol/src/phone"
+import { ASK_NONCE_BYTES, askMessage, commitmentOf, confirmMessage, cpaceGenerator, cpaceTagsOf, readLineAsk, readLineTold } from "../../../../packages/protocol/src/phone"
 import { ackBatcher, routeIdOf, verifyClaim, type RouteControl } from "../../../../packages/protocol/src/relay"
 import { decodePlain } from "../../../../packages/protocol/src/seal"
 import type { Data } from "../../../../packages/view/src/index"
@@ -30,7 +30,7 @@ import {
   type Placed,
 } from "../../../relay/test-support/carried"
 import { passThrough, type Meddle } from "../../../relay/test-support/recording"
-import { settle } from "./test-support/waits"
+import { settle, turn } from "./test-support/waits"
 
 const APP = "marker-app-credential-Pq8"
 const NAME = "Marker phone name Zt5"
@@ -400,3 +400,58 @@ for (const [does, meddle, served] of meddled) {
     side.owner.stop()
   })
 }
+
+test("a relay carrying a pairing by the number both screens show and one by a typed code learns no number, code, nonce, share, tag or name, and each sealed frame is one of the seal's sizes", async () => {
+  const side = await answering(passThrough, proofDoor([]))
+  const { crypto } = side.fake.world
+  const asker = await crypto.mint("sign")
+  const typist = await crypto.mint("sign")
+  const asking = await side.phone()
+  const challenge = await asking.challenge()
+  const mine = await crypto.nonce(ASK_NONCE_BYTES)
+  const commitment = await commitmentOf(crypto, mine)
+  const askSigned = base64UrlOf(await crypto.sign(asker.secret, askMessage(side.fingerprint, asking.session() ?? "", challenge, commitment)))
+  const drawn = await asking.reply({ kind: "ask", key: base64UrlOf(asker.public), name: NAME, commitment, signature: askSigned })
+  const byNumber = asking.reply({ kind: "reveal", nonce: base64UrlOf(mine) })
+  for (let at = 0; at < 2_000 && (await side.owner.shown()).ask === null; at += 1) await turn()
+  const shown = (await side.owner.shown()).ask
+  await side.owner.approve(shown?.id ?? "")
+  const admittedByNumber = await byNumber
+  const code = await side.code()
+  const typing = await side.phone()
+  const typed = await typing.challenge()
+  const session = typing.session() ?? ""
+  const share = await crypto.cpaceShare(cpaceGenerator(code, side.fingerprint, session))
+  const phoneShare = base64UrlOf(share.public)
+  const theirs = await typing.reply({ kind: "cpace", share: phoneShare })
+  const daemonShare = theirs.kind === "cpace" ? theirs.share : ""
+  const met = await crypto.cpaceMeet(share.secret, fromBase64Url(daemonShare) ?? new Uint8Array())
+  if (drawn.kind !== "drawn" || met === null) throw new Error("the computer did not answer the pairing")
+  const tags = await cpaceTagsOf(crypto, met, side.fingerprint, session, phoneShare, daemonShare)
+  const confirmSigned = base64UrlOf(await crypto.sign(typist.secret, confirmMessage(side.fingerprint, session, typed, tags.phone)))
+  const admittedByCode = await typing.reply({ kind: "confirm", key: base64UrlOf(typist.public), name: `${NAME} typed`, confirm: tags.phone, signature: confirmSigned })
+  await settle()
+  const sent = [asking.plainSent(), typing.plainSent()]
+  const heard = [asking.plainHeard(), typing.plainHeard()]
+  side.owner.stop()
+  await settle()
+
+  const carried = side.relay.carried()
+  const markers: readonly Marker[] = [
+    textMarker("the number both screens show", present("the number", shown?.number)),
+    textMarker("the typed code", code),
+    textMarker("the phone's name", NAME),
+    ...keyMarkers("the phone's commitment", commitment),
+    ...keyMarkers("the phone's nonce", base64UrlOf(mine)),
+    ...keyMarkers("the computer's nonce", drawn.nonce),
+    ...keyMarkers("the phone's share", phoneShare),
+    ...keyMarkers("the computer's share", daemonShare),
+    ...keyMarkers("the phone's tag", tags.phone),
+    ...keyMarkers("the computer's tag", tags.daemon),
+  ]
+  const lines = pipeLines(carried)
+  expect([admittedByNumber.kind === "admitted" ? admittedByNumber.confirm : admittedByNumber.kind, admittedByCode.kind === "admitted" ? admittedByCode.confirm : admittedByCode.kind, markersCarried(carried, markers)]).toEqual([null, tags.daemon, []])
+  expect(lines.map((line) => [pipeBytes(carried, line, "heard").slice(2).map((frame) => frame.length), pipeBytes(carried, line, "sent").slice(1).map((frame) => frame.length)])).toEqual(
+    lines.map((_, at) => [(sent[at] ?? []).map(carriedBytes), (heard[at] ?? []).map(carriedBytes)]),
+  )
+})

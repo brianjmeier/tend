@@ -1363,6 +1363,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("phone.pair", "app", () => phoneHere.pair()),
       procedure("phone.devices", "app", () => phoneHere.devices()),
       procedure("phone.revoke", "app", (input) => phoneHere.revoke(input.device)),
+      procedure("phone.approve", "app", (input) => phoneHere.approve(input.ask)),
+      procedure("phone.decline", "app", (input) => phoneHere.decline(input.ask)),
       procedure("phone.rekey", "app", () => phoneHere.rekey()),
       procedure("person.activity", "app", async (input, _as, signal) => {
         if (input.kind === "check") return { active: elsewhere.active() }

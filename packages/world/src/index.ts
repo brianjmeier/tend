@@ -67,6 +67,7 @@ export const AGREE_PUBLIC_BYTES = 1216
 export const AGREE_CIPHER_BYTES = 1120
 export const SIGN_PUBLIC_BYTES = 1952
 export const SIGNATURE_BYTES = 3309
+export const CPACE_SHARE_BYTES = 32
 
 export type KeyPair = {
   readonly secret: Uint8Array
@@ -92,6 +93,9 @@ export type Cryptography = {
   digest(bytes: Uint8Array): Promise<Uint8Array>
   derive(secret: Uint8Array, salt: Uint8Array, info: Uint8Array, length: number): Promise<Uint8Array>
   sealer(key: Uint8Array): Promise<Sealer>
+  nonce(length: number): Promise<Uint8Array>
+  cpaceShare(generator: Uint8Array): Promise<KeyPair>
+  cpaceMeet(secret: Uint8Array, theirs: Uint8Array): Promise<Uint8Array | null>
 }
 
 export type Verifying = Pick<Cryptography, "digest" | "verify">

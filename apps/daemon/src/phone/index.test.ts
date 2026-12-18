@@ -4,12 +4,14 @@ import { BuildId, type DaemonHealth } from "../../../../packages/protocol/src/in
 import { keptKeyPair } from "../../../../packages/protocol/src/keys"
 import { FAKE_PROGRAM, FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files, type Serve } from "../../../../packages/world/src/index"
-import { RELAY_IN_THE_CLEAR, RELAY_WORDS } from "../../../../packages/protocol/src/phone"
+import { askMessage, commitmentOf, RELAY_IN_THE_CLEAR, RELAY_WORDS } from "../../../../packages/protocol/src/phone"
+import { base64UrlOf } from "../../../../packages/protocol/src/keys"
+import { NOT_ASKING } from "./devices"
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, relayRefusal, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
 import { sealedClient } from "./test-support/phone"
-import { eventually } from "./test-support/waits"
+import { eventually, turn } from "./test-support/waits"
 import { relayHereIn } from "./test-support/relay-here"
 import { localRelayOf, RELAY_HERE_PORT } from "./relay-here"
 
@@ -63,8 +65,8 @@ test("what the phone shows keeps the setting as written, and a change of words a
   await one.turn(phoneTurnOf("on", "https://relay.example/path", "off"))
   const wrong = await one.shown()
   expect([off, wrong, told, fake.lines.dialed()]).toEqual([
-    { on: false, relay: "https://relay.example/path", line: { kind: "off" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } },
-    { on: true, relay: "https://relay.example/path", line: { kind: "unusable-relay", why: RELAY_WORDS }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } },
+    { on: false, relay: "https://relay.example/path", line: { kind: "off" }, devices: [], pairing: null, ended: null, ask: null, relayHere: { kind: "off" } },
+    { on: true, relay: "https://relay.example/path", line: { kind: "unusable-relay", why: RELAY_WORDS }, devices: [], pairing: null, ended: null, ask: null, relayHere: { kind: "off" } },
     2,
     [],
   ])
@@ -142,4 +144,33 @@ test("a write of the phone's keys that fails leaves the phone saying so, and a l
   await one.turn(phoneTurnOf("on", "https://other.test", "off"))
   await eventually(() => one.state().kind, "up")
   expect(failed).toEqual({ kind: "failed", why: `${FOLDER}/keys.json: the disk is full` })
+})
+
+test("the window is told when a phone's ask shows and when it goes, and Pair or Not this phone for an ask nobody makes is refused in words", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const { crypto } = fake.world
+  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto })
+  let told = 0
+  const one = phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", relayHere: relayHereIn(fake.world.processes), changed: () => (told += 1), report: () => {} })
+  await one.turn(phoneTurnOf("on", RELAY, "off"))
+  await eventually(() => one.state().kind, "up")
+  const state = one.state()
+  if (state.kind !== "up") throw new Error("the phone is not up")
+  const fingerprint = await fingerprintOf(fake.world, await phoneKeys(fake.world, FOLDER))
+  const client = await sealedClient(fake.lines, crypto, state.pipes, fingerprint)
+  const device = await crypto.mint("sign")
+  const nonce = new Uint8Array(32).fill(9)
+  const commitment = await commitmentOf(crypto, nonce)
+  const challenge = await client.challenge()
+  const signature = base64UrlOf(await crypto.sign(device.secret, askMessage(fingerprint, client.session() ?? "", challenge, commitment)))
+  await client.reply({ kind: "ask", key: base64UrlOf(device.public), name: "iPhone", commitment, signature })
+  const before = told
+  client.sendAsk({ kind: "reveal", nonce: base64UrlOf(nonce) })
+  for (let at = 0; at < 2_000 && (await one.shown()).ask === null; at += 1) await turn()
+  const shown = told
+  client.close()
+  for (let at = 0; at < 2_000 && (await one.shown()).ask !== null; at += 1) await turn()
+  const refusals = [await one.approve("an ask nobody made"), await one.decline("an ask nobody made")]
+  expect([shown > before, told > shown, refusals]).toEqual([true, true, [0, 1].map(() => ({ kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: NOT_ASKING } }))])
+  one.stop()
 })

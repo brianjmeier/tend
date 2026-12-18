@@ -98,9 +98,9 @@ stay up, not one you trust to keep secrets.
 - `packages/protocol/src/seal.test.ts`, "both ends name their session alike,
   another handshake with the same daemon is another session, and nothing a
   relay carried names it", holds the session to the two ends.
-- `packages/protocol/src/phone.test.ts`, "to a relay, pairing a phone under any
-  name it may have and proving a paired one are frames of one size", holds
-  the two to one size.
+- `packages/protocol/src/phone.test.ts`, "to a relay, pairing a phone by link,
+  by number or by typed code under any name it may have, and proving a paired
+  one, are frames of one size", holds every way in to one size.
 
 ## What each host keeps
 

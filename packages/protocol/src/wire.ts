@@ -44,7 +44,7 @@ import sealCases from "./seal-framing-cases.json"
 import { NAMED, type Shaped, type CodecShape } from "./decode"
 import { MARK_LETTERS, markOf } from "./marked"
 import { HEALTH_PATH, newerVersion, versionOfBuild, type BuildId } from "./health"
-import { LINE_ID_LIMIT, LINE_PATH_BOUND, LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, pairMessage, PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_STREAMS, PHONE_UNPAIRED, proveMessage } from "./phone"
+import { askMessage, confirmMessage, LINE_ID_LIMIT, LINE_PATH_BOUND, LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, PAIRING_LABELS, pairMessage, PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_STREAMS, PHONE_UNPAIRED, proveMessage } from "./phone"
 import { SEAL_FRAME_BOUND, SEAL_VERSION } from "./seal"
 
 export type WireCall = { readonly input: unknown; readonly answer: unknown }
@@ -87,7 +87,7 @@ export type WireParts = {
   readonly calls: Readonly<Record<string, WireCall>>
   readonly streams: readonly (readonly [string, string])[]
   readonly shapes: Readonly<Record<string, unknown>>
-  readonly line: { readonly seal: unknown; readonly signed: readonly string[]; readonly said: readonly string[]; readonly bounds: readonly number[] }
+  readonly line: { readonly seal: unknown; readonly signed: readonly string[]; readonly derived: readonly string[]; readonly said: readonly string[]; readonly bounds: readonly number[] }
 }
 
 export const WIRE_SHAPES: Readonly<Record<string, unknown>> = {
@@ -144,7 +144,13 @@ export const THIS_WIRE: WireParts = {
   shapes: WIRE_SHAPES,
   line: {
     seal: sealCases,
-    signed: [decoded(pairMessage("fingerprint", "session", "code", "challenge")), decoded(proveMessage("fingerprint", "session", "challenge"))],
+    signed: [
+      decoded(pairMessage("fingerprint", "session", "code", "challenge")),
+      decoded(proveMessage("fingerprint", "session", "challenge")),
+      decoded(askMessage("fingerprint", "session", "challenge", "commitment")),
+      decoded(confirmMessage("fingerprint", "session", "challenge", "confirm")),
+    ],
+    derived: PAIRING_LABELS,
     said: [PHONE_UNPAIRED, PHONE_REVOKED, PHONE_NOT_PAIRED],
     bounds: [SEAL_VERSION, SEAL_FRAME_BOUND, LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, LINE_ID_LIMIT, LINE_PATH_BOUND],
   },

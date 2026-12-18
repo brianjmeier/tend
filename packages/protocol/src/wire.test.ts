@@ -18,7 +18,7 @@ test("the wire's mark is worked out from the wire itself, so the same wire gives
   expect(WIRE_MARK).toMatch(/^[a-z2-7]{13}$/)
 })
 
-test("a change to a call a phone makes, to any shape's fixture, or to what a phone signs moves the mark; a call a phone never makes does not", () => {
+test("a change to a call a phone makes, to any shape's fixture, to what a phone signs, or to a label a pairing derives under moves the mark; a call a phone never makes does not", () => {
   const phoneCall = [...PHONE_CALLS][0]!
   const marks = [
     changed(THIS_WIRE, (copy) => {
@@ -29,6 +29,9 @@ test("a change to a call a phone makes, to any shape's fixture, or to what a pho
     }),
     changed(THIS_WIRE, (copy) => {
       copy.line = { ...copy.line, signed: ["tend-phone-line/3"] }
+    }),
+    changed(THIS_WIRE, (copy) => {
+      copy.line = { ...copy.line, derived: copy.line.derived.slice(1) }
     }),
   ]
   expect(marks.filter((mark) => mark === WIRE_MARK)).toEqual([])

@@ -4,9 +4,9 @@ import { keptKeyPair } from "../../protocol/src/keys"
 import { DEVICE_NAME_WORDS, pairingLinkOf, PHONE_REVOKED, PHONE_UNPAIRED } from "../../protocol/src/phone"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
-import { RELAY, ROUTE, sceneDaemon } from "../test-support/relay-scene"
+import { GUESSED, RELAY, ROUTE, sceneDaemon } from "../test-support/relay-scene"
 import { answered, failed, type Script } from "./fake"
-import { forgetPairing, keepPairing, keptPairing, linkRead, memoryKeep, pairFrom, PAIRING_LINK_MAX_BYTES, UNPAIR_MS, unpairFrom, type Keep, type Pairing } from "./pairing"
+import { forgetPairing, keepPairing, keptPairing, linkRead, memoryKeep, NOT_A_CODE, pairByCode, pairByNumber, pairFrom, PAIRING_LINK_MAX_BYTES, typedCode, UNPAIR_MS, unpairFrom, type Keep, type Pairing } from "./pairing"
 import { relayClient } from "./relay"
 
 const OURS = { wire: WIRE_MARK, version: "0.1.1" }
@@ -119,7 +119,7 @@ const until = async (read: () => boolean): Promise<void> => {
 const unpairing = async (script: Script, held: readonly string[], reachable: boolean) => {
   const fake = fakeWorld(FAKE_START)
   const daemon = await sceneDaemon(fake, { reachable: true, script, stream: [], live: [] }, held)
-  const client = relayClient(daemon.sealed, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, "too big")
+  const client = relayClient(daemon.sealed, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, "too big", null)
   await until(() => client.state().kind === "up")
   if (!reachable) {
     daemon.answering(false)
@@ -143,7 +143,7 @@ test("the Mac confirms a phone is gone when it says over the sealed line that th
   const stranger = await unpairing({ "phone.unpair": () => failed(401, "unauthorized", PHONE_UNPAIRED) }, [], true)
   const fake = fakeWorld(FAKE_START)
   const daemon = await sceneDaemon(fake, { reachable: true, script: UNPAIRED, stream: [], live: [] }, [])
-  const denied = relayClient({ ...daemon.sealed, key: await fake.world.crypto.mint("sign") }, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, "too big")
+  const denied = relayClient({ ...daemon.sealed, key: await fake.world.crypto.mint("sign") }, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, "too big", null)
   await until(() => denied.state().kind === "unpaired")
   const left = [await unpairFrom(revoked.client, revoked.fake.clock), await unpairFrom(stranger.client, stranger.fake.clock), await unpairFrom(denied, fake.clock)]
   for (const client of [revoked.client, stranger.client, denied]) client.stop()
@@ -161,4 +161,47 @@ test("a refusal of any other kind, a line that is down, or no answer in time lea
   const left = [await unpairFrom(refused.client, refused.fake.clock), await unpairFrom(unauthorized.client, unauthorized.fake.clock), await unpairFrom(down.client, down.fake.clock), await waiting]
   for (const side of [refused, unauthorized, down, silent]) side.client.stop()
   expect(left).toEqual(["unconfirmed", "unconfirmed", "unconfirmed", "unconfirmed"])
+})
+
+const BROKEN = { kind: "down", down: { kind: "refused", refusal: "broken" } } as const
+
+test("a computer that does not know the typed code cannot pair the phone: its confirmation is not the one the code makes, so the phone keeps nothing; one that knows it pairs", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const daemon = await sceneDaemon(fake, { reachable: true, script: {}, stream: [], live: [] }, [])
+  const reach = { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }
+  const place = { relay: daemon.sealed.relay, route: daemon.sealed.route, seal: daemon.sealed.seal, name: "a computer on the Wi-Fi" }
+  const unknown = await pairByCode(place, "ABCD2345", "iPhone", reach, OURS, () => {}, STAYS)
+  const known = await pairByCode(place, GUESSED, "iPhone", reach, OURS, () => {}, STAYS)
+  if (known.kind === "paired") known.line.close()
+  await until(() => daemon.pipes() === 0)
+  expect([unknown, known.kind]).toEqual([BROKEN, "paired"])
+})
+
+test("a computer that answers an ask to pair with admitted, skipping the number, is refused, and the phone shows no number", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const daemon = await sceneDaemon(fake, { reachable: true, script: {}, stream: [], live: [] }, [])
+  const numbers: string[] = []
+  const outcome = await pairByNumber(daemon.sealed, "iPhone", { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, () => {}, (number) => numbers.push(number), STAYS)
+  await until(() => daemon.pipes() === 0)
+  expect([outcome, numbers]).toEqual([BROKEN, []])
+})
+
+test("a typed code of another shape, a name that is not one, or a place no computer could be at is refused before the phone dials; a code is read in any case and spacing", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const reach = { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }
+  const place = { relay: RELAY, route: ROUTE, seal: "abcdefghijklmnopqrstuvwxyz234567" }
+  const outcomes = [
+    await pairByCode(place, "ABCD234", "iPhone", reach, OURS, () => {}, STAYS),
+    await pairByCode(place, "ABCD2345", "iPhone\nAdmin", reach, OURS, () => {}, STAYS),
+    await pairByCode({ ...place, relay: "http://relay.example" }, "ABCD2345", "iPhone", reach, OURS, () => {}, STAYS),
+    await pairByNumber({ ...place, seal: "x" }, "iPhone", reach, OURS, () => {}, () => {}, STAYS),
+    await pairByNumber(place, "iPhone\u202e", reach, OURS, () => {}, () => {}, STAYS),
+  ]
+  expect([outcomes, fake.lines.dialed(), typedCode("abcd 2345"), typedCode("ABCD-2345"), typedCode("ABCD1345")]).toEqual([
+    [{ kind: "denied", why: NOT_A_CODE }, { kind: "name", why: DEVICE_NAME_WORDS }, { kind: "not-a-link" }, { kind: "not-a-link" }, { kind: "name", why: DEVICE_NAME_WORDS }],
+    [],
+    "ABCD2345",
+    "ABCD2345",
+    null,
+  ])
 })

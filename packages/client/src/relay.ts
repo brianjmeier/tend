@@ -3,7 +3,7 @@ import { LINE_REQUEST_BYTES_BOUND } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { Clock, KeyPair } from "../../world/src/index"
 import { answerOf, parsedJson, readingData, readingLive, readingTerminal, refusal, refusedWords, type Client, type Read } from "./index"
-import { LINE_DOWN, openLine, UNANSWERED, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
+import { LINE_DOWN, openLine, UNANSWERED, wholeOf, type Down, type Handed, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
 
 export const FIRST_RUNG_MS = 1_000
 export const LAST_RUNG_MS = 30_000
@@ -39,7 +39,7 @@ const textDecoder = new TextDecoder()
 
 const encoded = (value: unknown): Uint8Array => encoder.encode(JSON.stringify(value))
 
-export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, tooBig: string): RelayClient => {
+export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, tooBig: string, first: Handed | null): RelayClient => {
   const { clock } = reach
   const watchers = new Set<(state: RelayState) => void>()
   let state: RelayState = { kind: "dialling", attempt: 1 }
@@ -90,6 +90,15 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
     become({ kind: "waiting", down, attempt: failures, again: clock.now() + delay })
   }
 
+  const adopt = (line: SealedLine): void => {
+    current = line
+    steadying = clock.setTimeout(steady, STEADY_MS)
+    become({ kind: "up" })
+    void line.ended.then((down) => {
+      if (current === line) fall(down)
+    })
+  }
+
   const dial = (): void => {
     const attempt = failures + 1
     const mine = new AbortController()
@@ -104,12 +113,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
       if (opened.kind === "denied") return fall({ kind: "unpaired", why: opened.why })
       if (opened.kind === "down") return fall(opened.down)
       if (state.kind === "stopped") return opened.line.close()
-      current = opened.line
-      steadying = clock.setTimeout(steady, STEADY_MS)
-      become({ kind: "up" })
-      void opened.line.ended.then((down) => {
-        if (current === opened.line) fall(down)
-      })
+      adopt(opened.line)
     })
   }
 
@@ -185,7 +189,9 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
     })
   }
 
-  dial()
+  const handed = first === null ? null : first.take()
+  if (handed === null) dial()
+  else adopt(handed)
 
   return {
     call: async <N extends ProcedureName>(name: N, input: unknown) => {

@@ -11,8 +11,8 @@ import { providers } from "./providers"
 import type { Report } from "../scope/task"
 import type { Read } from "../serve/index"
 import { serially } from "../scope/serial"
-import { devices as openDevices, type Devices } from "./devices"
-import { sealedDoor } from "./door"
+import { devices as openDevices, NOT_ASKING, type Devices } from "./devices"
+import { sealedDoor, type DoorDevices } from "./door"
 import { relayLink, type LinkState, type RelayLink } from "./link"
 import { RELAY_HERE_SETTING, type RelayRunner } from "./relay-here"
 
@@ -47,6 +47,8 @@ export type Phone = {
   pair(): Promise<Read<Pairing>>
   devices(): Promise<readonly PhoneDevice[]>
   revoke(device: string): Promise<Answer>
+  approve(ask: string): Promise<Answer>
+  decline(ask: string): Promise<Answer>
   rekey(): Promise<Answer>
   retry(): void
   stop(): void
@@ -172,7 +174,22 @@ export const phone = (options: PhoneOptions): Phone => {
       if (kept) options.changed()
       return kept
     }
-    const doorDevices = { subscribe, pair: store.pair, known: store.known, holds: store.holds, seen: store.seen, opened, unpair: remove }
+    const ask: DoorDevices["ask"] = async (key, name) => {
+      const asking = await store.ask(key, name)
+      if (asking.kind === "refused") return asking
+      return {
+        ...asking,
+        show: (number) => {
+          asking.show(number)
+          options.changed()
+        },
+        withdraw: () => {
+          asking.withdraw()
+          options.changed()
+        },
+      }
+    }
+    const doorDevices: DoorDevices = { subscribe, pair: store.pair, draw: store.draw, ask, known: store.known, holds: store.holds, seen: store.seen, opened, unpair: remove }
     const link = relayLink({
       relay,
       key: keys.signing,
@@ -234,7 +251,7 @@ export const phone = (options: PhoneOptions): Phone => {
     state,
     shown: async () => {
       const store = await deviceStore()
-      return { on: turned.on, relay: turned.relay, line: lineOf(state()), devices: store.list().map(shownDevice), pairing: await pairingNow(store), ended: store.ended(), relayHere: options.relayHere.shown() }
+      return { on: turned.on, relay: turned.relay, line: lineOf(state()), devices: store.list().map(shownDevice), pairing: await pairingNow(store), ended: store.ended(), ask: store.asking(), relayHere: options.relayHere.shown() }
     },
     pair: async () => {
       const store = await deviceStore()
@@ -246,6 +263,17 @@ export const phone = (options: PhoneOptions): Phone => {
     },
     devices: async () => (await deviceStore()).list().map(shownDevice),
     revoke: async (device) => ((await remove(device)) ? done("revoked", device) : refused({ kind: "unknown", closest: [] }, `no phone ${device} is paired with this daemon`)),
+    approve: async (ask) => {
+      const paired = await (await deviceStore()).approve(ask)
+      if (paired.kind === "refused") return refused({ kind: "unknown", closest: [] }, paired.why)
+      options.changed()
+      return done("paired", paired.device.id)
+    },
+    decline: async (ask) => {
+      if (!(await deviceStore()).decline(ask)) return refused({ kind: "unknown", closest: [] }, NOT_ASKING)
+      options.changed()
+      return done("declined", ask)
+    },
     rekey: () =>
       inTurn(async () => {
         const store = await deviceStore()

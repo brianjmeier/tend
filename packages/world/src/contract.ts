@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import {
   AGREE_CIPHER_BYTES,
   AGREE_PUBLIC_BYTES,
+  CPACE_SHARE_BYTES,
   DatabaseError,
   ERRORS_KEPT,
   FileError,
@@ -213,6 +214,26 @@ export const cryptographyContract = (adapter: string, make: () => Cryptography):
       expect(hex(await crypto.digest(bytes("abc")))).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
       const derived = await crypto.derive(unhex("0b".repeat(22)), unhex("000102030405060708090a0b0c"), unhex("f0f1f2f3f4f5f6f7f8f9"), 42)
       expect(hex(derived)).toBe("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865")
+    })
+
+    test("two shares drawn under one generator meet at one secret, shares under two generators do not, and a share that is not a point meets nothing", async () => {
+      const crypto = make()
+      const generator = bytes("a code, a session and a fingerprint")
+      const phone = await crypto.cpaceShare(generator)
+      const daemon = await crypto.cpaceShare(generator)
+      const stranger = await crypto.cpaceShare(bytes("another code"))
+      expect([phone.public.length, daemon.public.length, hex(phone.public) === hex(daemon.public)]).toEqual([CPACE_SHARE_BYTES, CPACE_SHARE_BYTES, false])
+      const met = await crypto.cpaceMeet(phone.secret, daemon.public)
+      expect([met?.length, hex(met)]).toEqual([32, hex(await crypto.cpaceMeet(daemon.secret, phone.public))])
+      expect(hex(await crypto.cpaceMeet(stranger.secret, daemon.public))).not.toBe(hex(await crypto.cpaceMeet(daemon.secret, stranger.public)))
+      expect([await crypto.cpaceMeet(phone.secret, new Uint8Array(CPACE_SHARE_BYTES)), await crypto.cpaceMeet(phone.secret, new Uint8Array(CPACE_SHARE_BYTES).fill(255)), await crypto.cpaceMeet(phone.secret, daemon.public.subarray(1))]).toEqual([null, null, null])
+    })
+
+    test("a nonce is as long as asked, and the next one is another", async () => {
+      const crypto = make()
+      const one = await crypto.nonce(32)
+      const other = await crypto.nonce(32)
+      expect([one.length, (await crypto.nonce(12)).length, hex(one) === hex(other)]).toEqual([32, 12, false])
     })
 
     test("what is sealed under a key and a nonce opens only under both, and a changed byte does not open", async () => {

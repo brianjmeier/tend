@@ -37,7 +37,7 @@ test("a device that stops being held is refused its next call in words, even whi
   const phoneKey = await crypto.mint("sign")
   const device: Device = { id: "the-phone", push: { kind: "off" }, name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
   let holding = true
-  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => holding, seen: async () => {}, subscribe: async () => true, opened: () => () => {}, unpair: async () => false }
+  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), draw: () => ({ kind: "refused", why: "no code" }), ask: async () => ({ kind: "refused", why: "no asks" }), known: async () => device, holds: () => holding, seen: async () => {}, subscribe: async () => true, opened: () => () => {}, unpair: async () => false }
   const served: string[] = []
   const serve: Serve = async (asked) => {
     served.push(asked.path)
@@ -75,7 +75,7 @@ test("an ask refused because the door is busy has its body dropped, and the line
   const fingerprint = await sealFingerprint(crypto, agreement.public)
   const phoneKey = await crypto.mint("sign")
   const device: Device = { id: "the-phone", push: { kind: "off" }, name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
-  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => true, seen: async () => {}, subscribe: async () => true, opened: () => () => {}, unpair: async () => false }
+  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), draw: () => ({ kind: "refused", why: "no code" }), ask: async () => ({ kind: "refused", why: "no asks" }), known: async () => device, holds: () => true, seen: async () => {}, subscribe: async () => true, opened: () => () => {}, unpair: async () => false }
   const held = Promise.withResolvers<void>()
   const serve: Serve = async (asked) => {
     if (asked.path === "/v1/rpc/asks.list") await held.promise
@@ -115,7 +115,7 @@ test("an answer the machine cannot make is cut in words that name no daemon", as
   const fingerprint = await sealFingerprint(crypto, agreement.public)
   const phoneKey = await crypto.mint("sign")
   const device: Device = { id: "the-phone", push: { kind: "off" }, name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: base64UrlOf(phoneKey.public) }
-  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => true, seen: async () => {}, subscribe: async () => true, opened: () => () => {}, unpair: async () => false }
+  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), draw: () => ({ kind: "refused", why: "no code" }), ask: async () => ({ kind: "refused", why: "no asks" }), known: async () => device, holds: () => true, seen: async () => {}, subscribe: async () => true, opened: () => () => {}, unpair: async () => false }
   const serve: Serve = async () => {
     throw new Error("the disk is full")
   }
@@ -158,6 +158,8 @@ const unpairing = async (): Promise<Unpairing> => {
   let streaming: AbortSignal | null = null
   const kept: DoorDevices = {
     pair: async () => ({ kind: "paired", device }),
+    draw: () => ({ kind: "refused", why: "no code" }),
+    ask: async () => ({ kind: "refused", why: "no asks" }),
     known: async () => device,
     holds: () => holding,
     seen: async () => {}, subscribe: async () => true,
