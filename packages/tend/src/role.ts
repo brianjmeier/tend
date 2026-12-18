@@ -59,16 +59,18 @@ const OPENING = "role"
 
 export const isOpening = (skill: Skill): boolean => String(skill.name) === OPENING
 
-export type Startable = { readonly role: RoleId; readonly description: string | null; readonly picks: readonly CallName[] }
+export type Startable = { readonly role: RoleId; readonly description: string | null; readonly picks: readonly CallName[]; readonly holds: readonly CallName[] }
 
-export const startableOf = (role: Role): Startable => {
+export type RoleOffered = Omit<Startable, "holds">
+
+export const startableOf = (role: Role): RoleOffered => {
   const opening = role.skills.find(isOpening)
   return { role: role.id, description: opening === undefined ? null : skillDescription(opening), picks: role.tools }
 }
 
-export const startableLines = (roles: readonly Startable[]): readonly string[] => roles.map((one) => (one.description === null ? `- ${one.role}` : `- ${one.role}: ${one.description}`))
+export const startableLines = (roles: readonly RoleOffered[]): readonly string[] => roles.map((one) => (one.description === null ? `- ${one.role}` : `- ${one.role}: ${one.description}`))
 
-export const noRoleWords = (asked: string, roles: readonly Startable[]): string => [`no role is called ${asked}: you can start these roles:`, ...startableLines(roles)].join("\n")
+export const noRoleWords = (asked: string, roles: readonly RoleOffered[]): string => [`no role is called ${asked}: you can start these roles:`, ...startableLines(roles)].join("\n")
 
 const BOARD_WORDS = 'must name the component the board starts from, with its toolkit, as board: "board.garden"'
 

@@ -366,7 +366,7 @@ const CARRIED_HERE: readonly (Uncarried & { readonly toolkit: string })[] = [
 
 const uncarriedOf = (tend: Tend): readonly Uncarried[] => {
   const startable = tend.startable()
-  return CARRIED_HERE.filter((one) => !(startable.find((role) => role.role === one.role)?.picks ?? []).some((call) => call.startsWith(`${one.toolkit}.`))).map(({ role, name }) => ({ role, name }))
+  return CARRIED_HERE.filter((one) => !(startable.find((role) => role.role === one.role)?.holds ?? []).some((call) => call.startsWith(`${one.toolkit}.`))).map(({ role, name }) => ({ role, name }))
 }
 
 const assignReviewer = async (tend: Tend, more: string, record: Pull, reviewer: string | null, assigned: number, expectedHead: string): Promise<Answer> => {

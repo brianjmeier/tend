@@ -1353,14 +1353,17 @@ export const briefs = (make: MakeBench): void => {
       expect(kindOf(await planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief: "Write each hour down with `notes.add`.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))).toBe("done")
     })
 
-    test("what a role picks, as the roles a Tendy can start list it, counts what its garden carries for that role, so a toolkit can tell before a start whether a brief will go", async () => {
+    test("the roles a Tendy can start list what each picks as its own, and what it holds once its garden's carries for it are counted", async () => {
       const notes = toolkit("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, call: async () => done("added", 1) } }, [])
       const b = await make([notes], [plain("planner", []), plain("helper", []), plain("scribe", ["notes.add"])])
       const planner = await b.wear("planner")
-      const picks = () => planner.startable().filter((one) => one.role === "helper" || one.role === "scribe").map((one) => [String(one.role), one.picks.map(String)])
-      const before = picks()
+      const listed = () => planner.startable().filter((one) => one.role === "helper" || one.role === "scribe").map((one) => [String(one.role), one.picks.map(String), one.holds.map(String)])
+      const before = listed()
       await b.carry(tendyOf(planner), "helper", "notes")
-      expect([before, picks()]).toEqual([[["helper", []], ["scribe", ["notes.add"]]], [["helper", ["notes.add"]], ["scribe", ["notes.add"]]]])
+      expect([before, listed()]).toEqual([
+        [["helper", [], []], ["scribe", ["notes.add"], ["notes.add"]]],
+        [["helper", [], ["notes.add"]], ["scribe", ["notes.add"], ["notes.add"]]],
+      ])
     })
   })
 }
