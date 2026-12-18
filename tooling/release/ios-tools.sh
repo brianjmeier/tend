@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted && "$(uname -s)" == Darwin ]] || exit 1
+bash tooling/release/xcode.sh
 
 # Tauri otherwise tries to provision these from its restricted build subprocess.
 missing=()

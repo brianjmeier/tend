@@ -241,7 +241,7 @@ jobs:
       needs.protections.result == 'success' &&
       (needs.verify.result == 'success' || (inputs.verified && needs.verify.result == 'skipped')) &&
       (inputs.platform == 'ios' || inputs.platform == 'both')
-    runs-on: macos-26
+    runs-on: xcode-27
     outputs:
       artifact: ${{ steps.signed.outputs.artifact-id }}
     environment: phone-ios

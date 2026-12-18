@@ -379,7 +379,7 @@ jobs:
     outputs:
       old: ${{ steps.bind.outputs.old }}
       new: ${{ steps.bind.outputs.new }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     env: *phone
     steps:
@@ -424,7 +424,7 @@ jobs:
   ios-device:
     name: iOS · universal device archive
     needs: [plan]
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     env: *phone
     steps:
@@ -467,7 +467,7 @@ jobs:
       fail-fast: false
       matrix:
         family: [iPhone, iPad]
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     env: *phone
     steps:
@@ -500,6 +500,7 @@ jobs:
               tar -xzf "sim-$rev.tar.gz"
             )
           done
+          bash tooling/release/xcode.sh
           command -v xcodegen || brew install --formula xcodegen
           bun install --frozen-lockfile
           bash tooling/release/old-source.sh
