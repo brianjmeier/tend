@@ -1,4 +1,4 @@
-import { decodeWith, flag, list, nullable, refusal, struct, text, union, whole, words, type Json, type Outcome, type Tend } from "tend"
+import { decodeWith, flag, isRecord, list, nullable, refusal, struct, text, union, whole, words, type Json, type Outcome, type Tend } from "tend"
 
 import type { PullState } from "../github/facts"
 
@@ -36,6 +36,7 @@ export type Follow = {
   readonly filed: readonly string[]
   readonly waits: string | null
   readonly mover: Mover | null
+  readonly readsUntil: number | null
 }
 
 export const pull = struct<Pull>({ owner: text, repo: text, number: whole, link: text })
@@ -48,14 +49,16 @@ const stage = union<Stage>({ words: {}, written: { from: struct<From>({ by: text
 
 const STATES: readonly PullState[] = ["open", "closed", "merged"]
 
-const follow = struct<Follow>({ pull, garden: text, state: words(STATES), sources: list(struct<Source>({ source: text, stage, waits: nullable(text) })), handled: list(text), filed: list(text), waits: nullable(text), mover: nullable(struct<Mover>({ holder: text, until: whole })) })
+const follow = struct<Follow>({ pull, garden: text, state: words(STATES), sources: list(struct<Source>({ source: text, stage, waits: nullable(text) })), handled: list(text), filed: list(text), waits: nullable(text), mover: nullable(struct<Mover>({ holder: text, until: whole })), readsUntil: nullable(whole) })
+
+const ADDED_SINCE_FIRST: Pick<Follow, "readsUntil"> = { readsUntil: null }
 
 const FOLLOW_UPS = "follow-ups "
 
 const keyOf = (link: string): string => `${FOLLOW_UPS}${link}`
 
 const followIn = (raw: Json | null): Follow | null => {
-  const read = decodeWith(follow, raw)
+  const read = decodeWith(follow, isRecord(raw) ? { ...ADDED_SINCE_FIRST, ...raw } : raw)
   return read.kind === "decoded" ? read.value : null
 }
 
@@ -121,6 +124,8 @@ const settled = (was: Follow): Follow => {
 }
 
 export const allDone = (one: Follow): boolean => one.state !== "open" && one.sources.length === 0
+
+export const readsOn = (one: Follow, now: number): boolean => one.readsUntil !== null && now < one.readsUntil
 
 type Change = Follow | null | "same"
 
