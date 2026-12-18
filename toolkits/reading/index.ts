@@ -348,12 +348,14 @@ export default defineToolkit({
         then: "string",
       },
       onlyReads: false,
+      calledBy: "anyone",
       call: assign,
     },
     next: {
       says: "The next item waiting for you to read: { item, words, asks, waiting }, its id, the words to read, what is asked of them and the shape of the answer, and how many wait. item is null when nothing waits.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: (tend) => next(tend),
     },
     answer: {
@@ -363,6 +365,7 @@ export default defineToolkit({
         answer: { type: "schema", schema: {}, description: "the answer, in the shape the item asks" },
       },
       onlyReads: false,
+      calledBy: "anyone",
       call: (tend, input) => answer(tend, input as { readonly item: string; readonly answer: Json }),
     },
   },

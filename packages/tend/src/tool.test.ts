@@ -8,6 +8,7 @@ const add = defineTool({
   says: "Adds to a count.",
   input: { name: "string", by: { type: "number", optional: true }, mode: { type: "string", enum: ["one", "all"] } },
   onlyReads: false,
+  calledBy: "anyone",
   call: async (_tend, input) => {
     const name: string = input.name
     const by: number | undefined = input.by
@@ -18,7 +19,7 @@ const add = defineTool({
   },
 })
 
-const count = defineTool({ says: "The count.", input: {}, onlyReads: true, call: async () => done("count", 3) })
+const count = defineTool({ says: "The count.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("count", 3) })
 
 const REST = { id: "tally", name: "Tally", needs: "Needs nothing beside it.", settings: [], secrets: [], listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} } as const
 
@@ -27,11 +28,13 @@ describe("defineTool checks one tool where it is declared", () => {
     expect([add.says, add.onlyReads, add.input, count.onlyReads]).toEqual(["Adds to a count.", false, { name: "string", by: { type: "number", optional: true }, mode: { type: "string", enum: ["one", "all"] } }, true])
   })
 
-  test("words that say nothing, an input outside the schema grammar, an onlyReads that is not true or false and a call that is no function are each refused, naming the field", () => {
-    const good = { says: "Now.", input: {}, onlyReads: true, call: async () => done("working", true) } as const
+  test("words that say nothing, an input outside the schema grammar, an onlyReads that is not true or false, a calledBy that is not anyone or toolkits and a call that is no function are each refused, naming the field", () => {
+    const good = { says: "Now.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("working", true) } as const
     expect(() => defineTool({ ...good, says: " " })).toThrow("a tool: says must say something")
     expect(() => defineTool({ ...good, input: { when: { type: "date" } } as never })).toThrow("a tool: input")
     expect(() => defineTool({ ...good, onlyReads: "yes" as never })).toThrow("a tool: onlyReads must be true or false")
+    expect(() => defineTool({ ...good, calledBy: "tendies" as never })).toThrow('a tool: calledBy must be "anyone" or "toolkits"')
+    expect(() => defineTool({ ...good, calledBy: undefined as never })).toThrow('a tool: calledBy must be "anyone" or "toolkits"')
     expect(() => defineTool({ ...good, call: "now" as never })).toThrow("a tool: call must be a function")
   })
 
@@ -40,7 +43,7 @@ describe("defineTool checks one tool where it is declared", () => {
   })
 
   test("a toolkit holds a declared tool under the name an agent calls, exactly as it holds one written inline", async () => {
-    const inline = { says: "The count.", input: {}, onlyReads: true, call: async () => done("count", 3) } as const
+    const inline = { says: "The count.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("count", 3) } as const
     const toolkit = defineToolkit({ ...REST, tools: { add, count, written: inline } })
     expect(Object.keys(toolkit.tools)).toEqual(["add", "count", "written"])
     expect([toolkit.tools.count.says, toolkit.tools.count.input, toolkit.tools.count.onlyReads]).toEqual([toolkit.tools.written.says, toolkit.tools.written.input, toolkit.tools.written.onlyReads])

@@ -121,7 +121,7 @@ export default defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [{ id: "vault.key", label: "Vault key" }],
-  tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, call: async () => done("peeked", null) } },
+  tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("peeked", null) } },
   listens: [],
   words: {}, publishes: {},
   base: false,

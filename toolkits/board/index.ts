@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, CANVAS_REGION, ComponentId, COMPONENTS, CORE_SOURCES, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, doneAll, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, CANVAS_REGION, ComponentId, COMPONENTS, CORE_SOURCES, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, doneAll, getTendy, aboutOnWords, commentAboutWords, markSelector, othersAboutWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type PublishedSource, type Shape, type ThreadId, type View } from "tend"
 import { GRAPH_LIMITS, KIT_TOPICS, kitReferenceFor, VISUAL_KIT_SKILL, type KitTopic } from "./visual-kit"
 
 const CARD_KINDS = ["page", "region", "part", "ask", "board"] as const
@@ -29,7 +29,7 @@ const SHOWS = `A component shows the source of its own name, as canvas shows gar
 
 const NEEDS = Object.keys(CORE_SOURCES).flatMap((source) => CORE_SOURCES[source]!.params.map((param) => `${source} needs ${param}=<a name of yours>`)).join("; ")
 
-const READ_FIRST = "Read your board's regions first with board.component, naming yourself: never guess a region's name."
+const ID_TAKEN = "An id a region of your board already has is refused."
 
 const ROWS_ARE_A_SOURCE = "A page is words; rows that change are a source: for anything that is rows of data, read board.sources and add a region that shows one with board.add."
 
@@ -204,6 +204,7 @@ export default defineToolkit({
       says: `Draws a page you wrote, as html or as markdown, in a region of your board, ${PAGE_HELD} Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
       input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const body = bodyOf(input.html, input.markdown)
         return body === null ? oneBody() : tend.pageAsCaller(input.region, input.page, body)
@@ -213,6 +214,7 @@ export default defineToolkit({
       says: `Draws a page you wrote as html whose own scripts run in a region of your board, ${PAGE_HELD} presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
       input: { region: "string", page: "string", html: "string", presses: "string", tells: "boolean" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const read = pressesWritten(input.presses)
         return read.kind === "refused" ? read.answer : tend.pageAsCaller(input.region, input.page, { kind: "scripted", html: input.html, presses: read.presses, tells: input.tells })
@@ -222,6 +224,7 @@ export default defineToolkit({
       says: `Draws a view into a region of your own board, written as one JSON view of a kind the board draws (${DRAWN_KINDS.join(", ")}): its fields by kind are ${VIEW_FIELDS}; a stack, row, card or list holds views in items, and a press calls a tool with the input you fix when the person presses it, and may leave named fields of that input open, as open: ["field"], for the person to fill in; a field is fixed or left open, never both, and a press's label holds at most ${PRESS_LABEL_CHARS} characters. ${ROWS_ARE_A_SOURCE} ${RULE}`,
       input: { region: "string", view: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         if (tend.caller.kind !== "tendy") return refused("denied", DRAWN_BY_A_TENDY)
         const read = viewOf(input.view)
@@ -232,12 +235,14 @@ export default defineToolkit({
       says: `Writes your garden's description in OpenUI Lang. Read your visual-kit skill before composing the board. Write one statement per line as name = Part(...), with root = ... the entry, from the parts of Tend's kit, and a press written Press(\"word\", \"glyph\", @Do(\"what\")). Statements are merged by name into what your garden shows now, its role's template until you write your own: a name sent again replaces its statement, a new one is added, name = null takes one out, and a statement root no longer reaches is dropped and named in the answer; so sending everything rewrites the garden, and sending two lines changes two. A description with any problem is refused whole, each problem named by its statement, and your garden keeps what it said. When the person presses a press, you are told which. Your garden is yours to write; no lock is asked for. ${SHOWN_FROM_DATA} ${SETTINGS_PARTS}`,
       input: { statements: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => tend.describe(input.statements),
     },
     note: {
       says: `Draws a visual card on your own board for the work at hand. Draw first when explaining a system, walking through code, comparing options or reporting progress, without waiting to be asked. Use chat alone for quick clarifications and one-line answers. Write one OpenUI Lang part or several statements starting with \`root =\`. Read your visual-kit skill to choose a layout. Call board.kit for exact signatures and examples. Use a Diagram for flows and architecture. Never draw ASCII diagrams in chat or Markdown. ${dataSentences(calledIn)} ${NOTE_NAME_WORDS} A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show. Take a note off with board.erase when the work it was for is done.`,
       input: { name: "string", title: "string", statements: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const answer = await tend.note(input.name, input.title, input.statements)
         return answer.kind === "done" ? doneAll({ ...answer.done, shown: NOTE_SHOWN }) : answer
@@ -247,36 +252,42 @@ export default defineToolkit({
       says: "Export your board as a standalone HTML file, a Mermaid flowchart or both. Tend returns each path with its rendered preview for you to check. Omit elements for the whole board or list card titles, note names, statement names, page names or region ids. Use plan/start for node start in note plan and report#totals for element totals on HTML page report.",
       input: { format: { type: "string", enum: ["html", "mermaid", "both"] }, elements: { type: "array", items: "string", optional: true } },
       onlyReads: false,
+      calledBy: "anyone",
       call: (tend, input) => tend.exportBoard(input.format, input.elements ?? null),
     },
     kit: {
       says: `Answers concise OpenUI Lang signatures and copy-pasteable recipes for composing visual notes with board.note, by topic (${KIT_TOPICS.join(", ")}). Call it whenever you need exact argument order for Diagram, Code, Compare, Branches, Split, or live work-status parts.`,
       input: { topic: { type: "string", enum: KIT_TOPICS } },
       onlyReads: true,
+      calledBy: "anyone",
       call: async (_tend, input) => done("kit", kitReferenceFor(input.topic as KitTopic)),
     },
     erase: {
-      says: `Erases a card of your own board at once, with no proposal and nothing for the person to keep: a note, a page, a drawing or a region. kind note erases the note of that name, as board.note gave it; take a note off when the work it was for is done. kind drawn erases what was drawn in the region of that name, a page or a drawing, and the region stays to draw in again. kind region takes a region that holds nothing drawn off the board. ${READ_FIRST} The person erases the same cards with Delete on their bar, and the garden's history says who erased each.`,
+      says: `Erases a card of your own board at once, with no proposal and nothing for the person to keep: a note, a page, a drawing or a region. kind note erases the note of that name, as board.note gave it; take a note off when the work it was for is done. kind drawn erases what was drawn in the region of that name, a page or a drawing, and the region stays to draw in again. kind region takes a region that holds nothing drawn off the board. kind note and kind region refuse a name your board does not have with the names it has. The person erases the same cards with Delete on their bar, and the garden's history says who erased each.`,
       input: { kind: { type: "string", enum: ["note", "drawn", "region"] }, name: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => tend.erase(input.kind, input.name),
     },
     move: {
-      says: `Places a card of your own board at once, with no proposal: a note or a region, x and y whole pixels from the board's top left at full size. kind note places the note of that name, as board.note gave it; kind region places the region of that name with what is drawn in it. Placed again, a card moves; a card nobody placed stands where Tend lays it out. ${READ_FIRST} The person moves the same cards by dragging their bar.`,
+      says: `Places a card of your own board at once, with no proposal: a note or a region, x and y whole pixels from the board's top left at full size. kind note places the note of that name, as board.note gave it; kind region places the region of that name with what is drawn in it. Placed again, a card moves; a card nobody placed stands where Tend lays it out. A name your board does not have is refused with the names it has. The person moves the same cards by dragging their bar.`,
       input: { kind: { type: "string", enum: ["note", "region"] }, name: "string", x: "number", y: "number" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => tend.place(input.kind, input.name, input.x, input.y),
     },
     description: {
       says: "Answers the description your garden shows now, with the kit version it was written against: yours once you write one, until then the template your role's board ships, or that it shows none. When your notes hold Facts, live lists what each one shows now and each Cited passage that may be stale.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => tend.description(),
     },
     add: {
-      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), and the source it shows. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. ${READ_FIRST} ${SHOWS}. ${COLUMNS_DRAW}: read the sources toolkits publish, with what they take, with board.sources. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits. ${LASTING} ${RULE}`,
+      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), and the source it shows. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. ${ID_TAKEN} ${SHOWS}. ${COLUMNS_DRAW}: read the sources toolkits publish, with what they take, with board.sources. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits. ${LASTING} ${RULE}`,
       input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true } },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const read = paramsOf(input.params ?? "")
         if (read.kind === "twice") return givenTwice(read.name)
@@ -284,9 +295,10 @@ export default defineToolkit({
       },
     },
     show: {
-      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component and the parameters it takes, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. ${READ_FIRST} A component Tend draws, with the source it shows, is added with board.add instead. The person keeps or drops it. ${LASTING} ${RULE}`,
+      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component and the parameters it takes, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. ${ID_TAKEN} A component Tend draws, with the source it shows, is added with board.add instead. The person keeps or drops it. ${LASTING} ${RULE}`,
       input: { region: "string", title: { type: "string", optional: true }, component: "string", params: { type: "string", optional: true } },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const named = ComponentId.parse(input.component)
         if (named.kind === "refused") return refused("invalid", `component ${JSON.stringify(input.component)} names no toolkit: a component a toolkit declares is written <toolkit>.<name>, as board.garden`)
@@ -300,12 +312,14 @@ export default defineToolkit({
       says: "Answers every source a board can show that a toolkit publishes: its name, its toolkit's name, the parameters a region gives it, written as board.add's params, what its rows carry, and the components that draw it. Call it before board.add whenever you want to show data on your board: a region that shows a source is kept true by Tend, read again on the source's own clock with no turn of yours.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => done("sources", tend.sources().map(sourceShown)),
     },
     component: {
       says: "Answers the regions of a board as it shows now: call it naming yourself before you propose a change to your own board. It answers the board of any Tendy you can see as the text of a component: a list of regions, each with its id, title and what it shows, which can also be written under a name of your choosing in a toolkit's components, so a board is kept without retyping it. Name the Tendy as garden.peers lists it, or yourself. Proposals still waiting are not in it. Its titles and parameters may name this garden's own things: make each one a parameter of the component before you keep it.",
       input: { tendy: "string" },
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const roster = tend.roster()
         const twice = ambiguousTendy(roster, input.tendy)
@@ -320,6 +334,7 @@ export default defineToolkit({
       says: "Lists the open comment threads on your pages and cards, and those you opened on another Tendy's with board.comment: each thread's id, the page, region or card it is about, where on it, the words it opened with and the replies so far.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => {
         const roster = tend.roster()
         const { reader: me, threads } = tend.threads()
@@ -335,6 +350,7 @@ export default defineToolkit({
       says: "Leaves a comment on another Tendy's board. Name the Tendy as garden.peers lists it. For a page, region or ask, give its id as name. For a part, give its visible name. Quote the words or name the element by its mark, such as question 2 or option Per plan of question 2. Leave both empty for the whole card. For empty space, use card board and name x,y in board pixels, with element and quote empty. The Tendy gets your comment and you get replies by letter.",
       input: { tendy: "string", card: { type: "string", enum: CARD_KINDS }, name: "string", element: "string", quote: "string", body: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const roster = tend.roster()
         const twice = ambiguousTendy(roster, input.tendy)
@@ -356,18 +372,21 @@ export default defineToolkit({
       says: "Replies on a comment thread of your pages and cards, or on one you left with board.comment, by the thread id its letter or board.threads names. The person reads it on the card, and the other Tendy in the thread is told.",
       input: { thread: "string", body: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => tend.reply(input.thread as ThreadId, input.body),
     },
     resolve: {
       says: "Resolves a comment thread of your pages, by its thread id, once it is answered.",
       input: { thread: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => tend.resolve(input.thread as ThreadId, true),
     },
     reopen: {
       says: "Reopens a resolved comment thread of your pages, by its thread id, to reply on it again.",
       input: { thread: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => tend.resolve(input.thread as ThreadId, false),
     },
   },

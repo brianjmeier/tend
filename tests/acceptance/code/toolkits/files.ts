@@ -11,6 +11,7 @@ export default defineToolkit({
       says: "Gives the person a file on your machine, by its absolute path, with a one-line label if it helps: Tend copies it at once and it lands in the person's Downloads/Tend/<your name>/. Give a folder as a zip.",
       input: { path: "string", label: { type: "string", optional: true } },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => tend.give(input.path, input.label ?? null),
     },
   },

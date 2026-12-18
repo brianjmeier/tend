@@ -141,16 +141,16 @@ const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 - **"What's the schema / data model / tables?"** → \`Diagram("...", "erd", [Entity(...), Edge(..., "1..*"), Pin(...)])\`
 - **"Walk me through the code / diff" / pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
 - **"Before and after" / comparing two concrete states of one system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
-- **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, **not \`Explain\` or a plain \`Table\`**. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and when the person must choose, one \`Ask(..., [optA, optB])\` about the branches, never a question written as text.
+- **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, rather than \`Explain\` or a plain \`Table\`. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and when the person must choose, one \`Ask(..., [optA, optB])\` about the branches, never a question written as text.
 - **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Put a value that changes without you (a check, a state, where one of your asks stands) in a \`Fact\`, never in your own words. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
 
 ## Readability rules (enforced by code)
 
 1. ${GRAPH_LIMITS} For Diagram, Node title ≤ 8 words, detail line ≤ 10 words (at most 4 lines), Edge label ≤ 4 words, Pin note ≤ 24 words.
-2. **Never put 5+ unlinked nodes on a flat plane:** Join related items with \`Edge\`s and \`Group\`s, or use a \`Table\` or \`Board\` for flat lists.
+2. **Link what you lay out:** a Diagram with 5 or more nodes and no Edge or Group is refused; join related items with \`Edge\`s and \`Group\`s, or use a \`Table\` or \`Board\` for flat lists.
 3. **Avoid hairballs:** Keep each node ≤ 10 edges; group modules into \`Group\`s or split complex views into \`Branches\` or \`Tabs\`.
 4. **Annotate on top with \`Pin\`:** Anchor remarks directly to a node/group id or \`"from->to"\` edge instead of writing paragraphs below.
-5. **Never write ASCII diagrams in chat or Markdown:** Always use \`Diagram(...)\` so Tend lays it out cleanly at every width.
+5. **Draw diagrams with \`Diagram(...)\`, not ASCII in chat or Markdown,** so Tend lays them out at every width.
 6. **Say it once:** After drawing, reply in chat with only a 1-line pointer and what you need from the person.
 
 ## Recipes

@@ -27,6 +27,7 @@ export const keeper = defineToolkit({
       says: "Puts a value in the toolkit's store, as an older tickets tool left it.",
       input: { key: "string", value: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         await tend.store.put(input.key, JSON.parse(input.value) as Json)
         return done("seeded", input.key)
@@ -36,6 +37,7 @@ export const keeper = defineToolkit({
       says: "What the toolkit's store holds under a key.",
       input: { key: "string" },
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend, input) => done("value", await tend.store.get(input.key)),
     },
   },

@@ -55,6 +55,7 @@ describe("a pass", () => {
           says: "Kept facts as an earlier build did.",
           input: { owner: "string", repo: "string" },
           onlyReads: true,
+          calledBy: "anyone",
           call: async (tend) => {
             await tend.store.put("facts:o/r#1", { listed: {}, at: 0, facts: {} })
             await tend.store.put("facts:acme/kettle#7", { listed: {}, at: 0, facts: {} })

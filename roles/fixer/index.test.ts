@@ -342,7 +342,7 @@ const WARDEN = defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { refusing: { says: "The calls the warden refuses today.", input: {}, onlyReads: true, call: async () => done("refusing", [...refusing.calls]) } },
+  tools: { refusing: { says: "The calls the warden refuses today.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("refusing", [...refusing.calls]) } },
   listens: [],
   words: {}, publishes: {},
   base: false,

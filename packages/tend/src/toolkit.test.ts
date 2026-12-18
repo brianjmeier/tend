@@ -21,7 +21,7 @@ const toolkit = (change: Partial<ToolkitDeclaration<ToolInputs>>): ToolkitDeclar
   needs: "Needs nothing beside it.",
   settings: [{ id: "hours.week", label: "Working hours", critical: null, default: { zone: "UTC", days: [1, 2, 3, 4, 5], start: 9, end: 18 }, control: { kind: "json" }, refuses: refusesNothing }],
   secrets: [],
-  tools: { now: { says: "The time on the person's clock.", input: {}, onlyReads: true, call: async () => done("working", true) } },
+  tools: { now: { says: "The time on the person's clock.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("working", true) } },
   listens: [],
   words: {}, publishes: {},
   base: false,
@@ -104,6 +104,20 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     // @ts-expect-error
     expect(() => defineToolkit(unsaid)).toThrow('toolkit "hours": results must list the tools whose call leaves the result its role\'s Tendy owes, as results: ["handIn"], or [] when no tool of it leaves one')
     expect(() => defineToolkit(toolkit({ results: ["nwo"] }))).toThrow("toolkit \"hours\": results names nwo, which is not one of this toolkit's tools")
+  })
+
+  test("a skill, a result and a redefined tool never name a tool only toolkits' own code calls, since no Tendy is shown it", () => {
+    const inner = { now: { says: "The time on the person's clock.", input: {}, onlyReads: true, calledBy: "toolkits", call: async () => done("working", true) } } as const
+    const declared = (change: Partial<ToolkitDeclaration<ToolInputs>>) => thrownBy(() => defineToolkit(toolkit({ tools: inner, ...change })))
+    expect([
+      declared({ skills: [{ name: "clock", description: "How to read the clock.", body: "Read it.", withTools: ["now"] }] }),
+      declared({ results: ["now"] }),
+      declared({ redefines: { host: "notes.example", tools: { run_query: { kind: "changed", to: "now" } } } } as never),
+    ]).toEqual([
+      "toolkit \"hours\": skills[0].withTools names now, and now is called only from toolkits' own code, never directly",
+      "toolkit \"hours\": results names now, and now is called only from toolkits' own code, never directly",
+      "toolkit \"hours\": redefines.tools.run_query.to names now, and now is called only from toolkits' own code, never directly",
+    ])
   })
 
   test("a tool that does not say what it supervises does not load, and does not compile", () => {
@@ -265,7 +279,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
   test("two settings with one id, a tool input outside the schema grammar, and a toolkit with no tools are refused", () => {
     const week = { id: "hours.week", label: "Week", critical: null, default: 1, control: { kind: "json" }, refuses: refusesNothing } as const
     expect(() => defineToolkit(toolkit({ settings: [week, week] }))).toThrow('toolkit "hours": settings and secrets names hours.week twice')
-    const dated = { now: { says: "Now.", input: { when: { type: "date" } } as never, onlyReads: true, call: async () => done("working", true) } }
+    const dated = { now: { says: "Now.", input: { when: { type: "date" } } as never, onlyReads: true, calledBy: "anyone" as const, call: async () => done("working", true) } }
     expect(() => defineToolkit(toolkit({ tools: dated }))).toThrow('toolkit "hours": tools.now.input')
     expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow('toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a word it says more about, a supervisor, a skill or a component')
   })
@@ -380,7 +394,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
   })
 
   test("every tool brings its own code: a tool written without it is refused", () => {
-    expect(() => defineToolkit(toolkit({ tools: { review: { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, call: null as never } } }))).toThrow('toolkit "hours": tools.review.call must be a function')
+    expect(() => defineToolkit(toolkit({ tools: { review: { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, calledBy: "anyone", call: null as never } } }))).toThrow('toolkit "hours": tools.review.call must be a function')
   })
 
   test("a tool's input type is its schema's, so the schema and the type cannot drift", () => {
@@ -395,6 +409,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
           says: "Adds.",
           input: { name: "string", by: { type: "number", optional: true }, mode: { type: "string", enum: ["one", "all"] } },
           onlyReads: false,
+          calledBy: "anyone",
           call: async (_cx, input) => {
             const name: string = input.name
             const by: number | undefined = input.by
@@ -427,7 +442,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
-      tools: { now: { says: "Now.", input: {}, onlyReads: true, call: async () => done("now", 1) } },
+      tools: { now: { says: "Now.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("now", 1) } },
       listens: [
         {
           id: "late",

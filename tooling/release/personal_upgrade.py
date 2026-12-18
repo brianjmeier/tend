@@ -7,7 +7,7 @@ import { label } from "../label"
 export default defineToolkit({
   id: "lantern", name: label, needs: "Uses the local label.",
   settings: [], secrets: [], listens: [], words: {}, publishes: {},
-  tools: { read: { says: "Reads the label.", input: {}, onlyReads: true, call: async () => done("label", label) } },
+  tools: { read: { says: "Reads the label.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("label", label) } },
   base: false, supervises: null, skills: [], components: {},
   ...{ results: [] }, ended: async () => {},
 })

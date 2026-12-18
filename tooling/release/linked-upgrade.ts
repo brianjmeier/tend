@@ -385,7 +385,7 @@ export default defineToolkit({
   id: "lantern", name: label, needs: "Uses the local label.",
   settings: [], secrets: [], listens: [], words: {}, publishes: {},
   tools: { read: {
-    says: "Reads the label.", input: { stamp: "string" }, onlyReads: true,
+    says: "Reads the label.", input: { stamp: "string" }, onlyReads: true, calledBy: "anyone",
     call: async (tend, input) => done("receipt", {
       label, machine: tend.machine, build: tend.build, stamp: input.stamp,
       tendy: tend.caller.kind === "tendy" ? tend.caller.who.tendy : null,

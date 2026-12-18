@@ -58,7 +58,7 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    greet: { says: "Greets someone by name.", input: { name: "string" }, onlyReads: true, call: async (_tend, input) =&gt; done("greeting", greetingFor(input.name)) },
+    greet: { says: "Greets someone by name.", input: { name: "string" }, onlyReads: true, calledBy: "anyone", call: async (_tend, input) =&gt; done("greeting", greetingFor(input.name)) },
   },
   listens: [],
   words: {}, publishes: {},
@@ -84,7 +84,7 @@ export default defineToolkit({
   results: [],
   ended: async () =&gt; {},
 })</code></pre>
-<p>Every field is written, even when it is empty. <code>says</code> is what the Tendy reads about the tool. <code>done</code> is its answer.</p>
+<p>Every field is written, even when it is empty. <code>says</code> is what the Tendy reads about the tool. <code>calledBy</code> is <code>"anyone"</code> for a tool a Tendy calls, or <code>"toolkits"</code> for one only your toolkit's own code calls. <code>done</code> is its answer.</p>
 <p>A role picks the tool. The Greeter role picks <code>greeting.greet</code> and <code>messages.mail</code>, with a skill that says when to use each, and starts from the board <code>greeting.desk</code>.</p>
 <ol class="steps">
   <li><p>Copy <code>tests/own/toolkits/greeting</code> into the <code>toolkits</code> folder of your folder, and <code>tests/own/roles/greeter.ts</code> into its <code>roles</code> folder.</p></li>

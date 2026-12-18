@@ -39,7 +39,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const CRASH = CallName.spelled("shelf.crash")
   const WHERE = CallName.spelled("shelf.where")
-  const where = { says: "Answers the folder its toolkit keeps on this machine.", input: {}, onlyReads: true, call: async (tend: Tend) => done("folder", tend.folder) }
+  const where = { says: "Answers the folder its toolkit keeps on this machine.", input: {}, onlyReads: true, calledBy: "anyone" as const, call: async (tend: Tend) => done("folder", tend.folder) }
   const registry = {
     ...loaded.registry,
     role: (id: RoleId) => {
@@ -47,7 +47,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
       return found === null ? null : { ...found, tools: [...found.tools, CRASH, WHERE] }
     },
     tool: (call: CallName) => {
-      if (call === CRASH) return { says: "Crashes.", input: {}, onlyReads: true, call: async () => { throw new Error("boom") } }
+      if (call === CRASH) return { says: "Crashes.", input: {}, onlyReads: true, calledBy: "anyone" as const, call: async () => { throw new Error("boom") } }
       return call === WHERE ? where : loaded.registry.tool(call)
     },
   }

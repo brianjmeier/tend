@@ -15,6 +15,7 @@ export default defineToolkit({
       says: "Puts an item on the garden's shelf.",
       input: { item: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const shelved: { items: string[] } = { items: [] }
         const written = await tend.store.update(ITEMS, (kept) => {
@@ -28,12 +29,14 @@ export default defineToolkit({
       says: "The items on the garden's shelf.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => done("items", itemsOf(await tend.store.get(ITEMS))),
     },
     count: {
       says: "How many items are on the garden's shelf.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => done("count", itemsOf(await tend.store.get(ITEMS)).length),
     },
   },

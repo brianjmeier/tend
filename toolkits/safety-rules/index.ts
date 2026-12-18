@@ -174,6 +174,7 @@ export default defineToolkit({
       says: "What the rules and the person's decisions chosen for the caller's garden say of a command run in cwd by the caller: allow, refuse, or review by a reviewer, and the rule that decided.",
       input: { command: "string", cwd: "string" },
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const call: GatedCall = { check: "classify" as CheckId, caller: tend.caller, gated: { kind: "command", line: input.command, cwd: input.cwd }, at: nowAt(tend.world.clock), madeBy: tend.madeBy }
         return answerOf(await safetyRules.rule(tend, call))
@@ -183,6 +184,7 @@ export default defineToolkit({
       says: "The decisions the person chose for the caller's garden and the gardens above it that are in force now, and the items that are not decisions, named.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => {
         const read = chosenDecisions(tend)
         if (typeof read === "string") return doneAll({ decisions: [], skipped: [read] })
@@ -194,12 +196,14 @@ export default defineToolkit({
       says: "The person's own Always allow on an ask about a refused call: the decision that allows exactly that call, given the gate's record of it as JSON, or why no decision can.",
       input: { call: "string" },
       onlyReads: true,
+      calledBy: "anyone",
       call: (tend, input) => alwaysAllowed(tend, input.call),
     },
     review: {
       says: "A supervisor's own: hands a call the shared rules leave to judgment to the reviewer of the Tendy that made it, as mail from Tend, and waits for its verdict.",
       input: { call: "string", reason: "string", helper: "string", needsWords: "boolean" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const policy = tend.setting(POLICY, text)
         return policy.kind === "refused" ? refused("invalid", policy.refusal.why) : reviewCall(tend, input, briefWith(policy.value))
@@ -215,6 +219,7 @@ export default defineToolkit({
         presses: { type: "array", items: { type: "object", properties: { tendy: "string", tool: "string", input: "string" } } },
       },
       onlyReads: false,
+      calledBy: "anyone",
       call: (tend, input) => verdictCall(tend, input),
     },
   },

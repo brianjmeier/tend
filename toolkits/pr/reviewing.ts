@@ -152,6 +152,7 @@ export const assignReview = defineTool({
   says: "Gives a pull request of this garden's repository to a Reviewer in role: the first starts one under you, its checkout at the head with the base beside it, and the same head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer. reviewer names a Reviewer pr.assignReview gave this pull request, to give it its next round with the then it was given, or is null for the Reviewer it holds for you. more is said to it after the link, \"\" for nothing more. then names the tool that receives its review, or null to post it on the pull request. Pass expectedHead to skip the assignment if the pull request has moved. Its answer names the Reviewer and the key its reviews are kept under, which review.reviewed reads.",
   input: { ...PR, expectedHead: { type: "string", optional: true }, role: "string", round: "number", reviewer: { type: "schema", schema: { type: ["string", "null"] }, description: "a Reviewer pr.assignReview gave this pull request, or null" }, more: "string", then: { type: "schema", schema: { type: ["string", "null"] }, description: "the tool that receives the review, or null to post it" } },
   onlyReads: false,
+  calledBy: "anyone",
   call: async (tend, input) => {
     const then = decodeWith(nullable(text), input.then)
     if (then.kind !== "decoded") return refused("invalid", `then names the tool that receives the review, or is null: ${then.why}`)
@@ -191,6 +192,7 @@ export const reviewed = defineTool({
   says: "Receives a review a Reviewer pr assigned leaves with review.post, inside that call, and posts it on the pull request: approve as an approval, changes as a request for changes, its findings as line comments.",
   input: { key: "string", change: { type: "schema", schema: { type: "object" } }, round: "number", review: { type: "schema", schema: { type: "object" } } },
   onlyReads: false,
+  calledBy: "anyone",
   call: async (tend, input) => {
     const kept = await assignedAt(tend, input.key)
     if (kept === null) return refused("denied", NOT_ASSIGNED_HERE)

@@ -68,7 +68,7 @@ const supervising = (id: string, covers: Covers | null): Toolkit =>
     needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
-    tools: { kept: { says: "Reads its store.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) } },
+    tools: { kept: { says: "Reads its store.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("kept", await tend.store.get("kept")) } },
     listens: [],
     words: {}, publishes: {},
     base: false,

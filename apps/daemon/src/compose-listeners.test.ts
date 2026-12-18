@@ -83,6 +83,7 @@ export default defineToolkit({
       says: "Marks who looked, wearing what, and when.",
       input: {},
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend) => {
         const who = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.who.kind
         const at = tend.world.clock.now()
@@ -282,7 +283,7 @@ export default defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { count: { says: "How many beats were kept.", input: {}, onlyReads: true, call: async (tend) => done("beats", ((await tend.store.get("beats")) ?? []) as Json) } },
+  tools: { count: { says: "How many beats were kept.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("beats", ((await tend.store.get("beats")) ?? []) as Json) } },
   listens: [
     {
       id: "beat",
@@ -403,6 +404,7 @@ export default defineToolkit({
       says: "Marks who looked and when.",
       input: {},
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend) => {
         const who = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.who.kind
         const at = tend.world.clock.now()
@@ -1301,10 +1303,10 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    owe: { says: "Assigns a chore under its key.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation }) },
-    record: { says: "Records a chore the Tendy was told of another way.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation, quiet: true }) },
-    clear: { says: "Settles a chore.", input: { to: "string", key: "string" }, onlyReads: false, call: async (tend, input) => tend.settled(input.to as TendyId, input.key) },
-    look: { says: "Reads what a Tendy's stall names.", input: { of: "string" }, onlyReads: true, call: async (tend, input) => done("stall", (getTendy(tend.roster(), input.of as TendyId)?.stall ?? null) as never) },
+    owe: { says: "Assigns a chore under its key.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation }) },
+    record: { says: "Records a chore the Tendy was told of another way.", input: { to: "string", key: "string", generation: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.assign(input.to as TendyId, input.words, { key: input.key, generation: input.generation, quiet: true }) },
+    clear: { says: "Settles a chore.", input: { to: "string", key: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.settled(input.to as TendyId, input.key) },
+    look: { says: "Reads what a Tendy's stall names.", input: { of: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend, input) => done("stall", (getTendy(tend.roster(), input.of as TendyId)?.stall ?? null) as never) },
   },
   listens: [],
   words: {},
@@ -2140,6 +2142,7 @@ export default defineToolkit({
       says: "The lines the person typed to the caller.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => {
         if (tend.caller.who.kind !== "tendy") return refused("denied", "a Tendy reads what it was told")
         const told = await tend.told(tend.caller.who.tendy)

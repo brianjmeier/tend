@@ -82,7 +82,7 @@ describe("an outvoted reviewer is not asked again once the request's own read sh
 })
 
 describe("a request the request's own read narrows", () => {
-  const kit = { ...pr, tools: { ...pr.tools, peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, call: async (tend: Tend, input: { readonly key: string }) => ({ kind: "done", done: { value: await tend.store.get(input.key) } }) } } } as typeof pr
+  const kit = { ...pr, tools: { ...pr.tools, peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend: Tend, input: { readonly key: string }) => ({ kind: "done", done: { value: await tend.store.get(input.key) } }) } } } as typeof pr
   const peeker = defineRole({ id: "fixer", tools: [...Object.keys(kit.tools).map((name) => `pr.${name}`), "github.pulls"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const BOTH_STALE = [reviewNode("R0", "fern-dev", "COMMENTED", head(1, 1)), reviewNode("R1", "moss-dev", "COMMENTED", head(1, 1))]
   const FERN_AT_HEAD = [...BOTH_STALE, reviewNode("R2", "fern-dev", "APPROVED", head(1, 2))]

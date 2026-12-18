@@ -28,7 +28,7 @@ const onWords = defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "removing blocks" }) } },
+  tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => doneAll({ rules: "removing blocks" }) } },
   listens: [],
   words: {}, publishes: {},
   base: false,
@@ -58,7 +58,7 @@ const lander = (heard: Heard) =>
     needs: "Needs nothing beside it.",
     settings: [],
     secrets: [],
-    tools: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },
+    tools: { idle: { says: "Does nothing.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => doneAll({}) } },
     listens: [],
     base: false,
     supervises: null,
@@ -92,7 +92,7 @@ const tickets = (linear: Linear) =>
     settings: [],
     secrets: [],
     words: {},
-    tools: { closed: { says: "The tickets named that are no longer open.", input: { tickets: { type: "array", items: "string" } }, onlyReads: true, call: async () => linear.answer } },
+    tools: { closed: { says: "The tickets named that are no longer open.", input: { tickets: { type: "array", items: "string" } }, onlyReads: true, calledBy: "anyone", call: async () => linear.answer } },
     listens: [],
     publishes: {},
     base: false,
@@ -768,7 +768,7 @@ describe("a listener of the Tendy that started a pull request's tender merges it
       needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
-      tools: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },
+      tools: { idle: { says: "Does nothing.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => doneAll({}) } },
       listens: [
         {
           id: "merge",
@@ -1240,6 +1240,7 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
         says: "Raises an ask whose one option acts on a pull request.",
         input: { call: "string" },
         onlyReads: false,
+        calledBy: "anyone",
         call: async (tend: Tend, input: { readonly call: string }) =>
           tend.trouble({
             key: `pick-${input.call}`,
@@ -1254,6 +1255,7 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
         says: "Calls the pr tool its ask offered.",
         input: { call: "string" },
         onlyReads: false,
+        calledBy: "anyone",
         call: async (tend: Tend, input: { readonly call: string }) => tend.call(input.call, input.call === "pr.merge" ? { ...ONE, how: "squash", head: head(1, 1) } : ONE),
       },
     },
@@ -1328,6 +1330,7 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
           says: "Raises an ask whose one option merges the pull request.",
           input: { adr: "boolean" },
           onlyReads: false,
+          calledBy: "anyone",
           call: async (tend: Tend, input: { readonly adr: boolean }) =>
             tend.trouble({
               key: `adr-${String(input.adr)}`,
@@ -1342,6 +1345,7 @@ describe("the person's Merge it pick on review-loop's ask lets Tend merge an ADR
           says: "Calls pr.merge as its ask offered.",
           input: { adr: "boolean" },
           onlyReads: false,
+          calledBy: "anyone",
           call: async (tend: Tend, input: { readonly adr: boolean }) => {
             const tender = input.adr && bindTender ? doneOf(await tend.call("pr.tender", ONE)).tender : undefined
             return tend.call("pr.merge", { ...ONE, how: "squash", head: head(1, 1), ...(input.adr ? { adr: true } : {}), ...(tender === undefined ? {} : { expectedTender: tender }) })

@@ -31,6 +31,7 @@ export default defineToolkit({
       says: "Pushes your worktree's head to a branch: with lease (a commit) it replaces the branch only while the remote still holds that commit, and without one it only fast-forwards.",
       input: { branch: "string", lease: { type: "string", optional: true } },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const branch = parseBranch(input.branch)
         if (isRefusal(branch)) return named(branch)
@@ -43,6 +44,7 @@ export default defineToolkit({
       says: "Puts your worktree on the branch named; one no one has is made where your worktree stands, so the commits you already made come along. It pushes nothing: push.push that branch afterwards.",
       input: { branch: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const branch = parseBranch(input.branch)
         if (isRefusal(branch)) return named(branch)
@@ -56,6 +58,7 @@ export default defineToolkit({
       says: "Squashes your branch into one commit, with the message given, on the point where it left base as last fetched, and answers that commit; push it afterwards with push.push, its lease the head the branch had before the squash.",
       input: { base: "string", message: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const base = parseBranch(input.base)
         if (isRefusal(base)) return named(base)

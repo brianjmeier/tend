@@ -38,6 +38,7 @@ export default defineToolkit({
       says: "Approves what it is given, for the person alone: an agent puts it up as a press with approval.ask.",
       input: { what: "string", items },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         if (tend.caller.kind !== "person") return refused("denied", ONLY_THE_PERSON)
         const approval = { what: input.what, items: input.items }
@@ -49,6 +50,7 @@ export default defineToolkit({
       says: "Puts up what is to be approved in a region of your board, with a press only the person can press. You are told when they approve it.",
       input: { region: "string", what: { type: "string", description: "What the person approves, in markdown, as it will be carried out." }, items },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const drawn = await tend.draw(input.region, approvalCard({ what: input.what, items: input.items }), "caller")
         return drawn.kind === "done" ? done("asked", ASKED) : drawn

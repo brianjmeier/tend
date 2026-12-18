@@ -19,6 +19,7 @@ import {
   type TendyRef,
   type ToolListing,
 } from "./ports"
+import { onlyToolkitsWords } from "./tool"
 
 export type Reach = { readonly kind: "reached"; readonly entry: RosterEntry } | { readonly kind: "refused"; readonly refusal: Refusal }
 
@@ -34,6 +35,7 @@ const held = (caller: Caller, entry: RosterEntry, call: CallName, holding: Holdi
 
 export const admit = (call: Call, roster: Roster, holding: Holding): Admission => {
   const claimed = call.caller
+  if (call.within !== toolkitOf(call.call) && holding.calledBy(call.call) === "toolkits") return refusedWith(refusal("denied", onlyToolkitsWords(call.call)))
   if (claimed.kind === "toolkit" || claimed.kind === "person") return admitted(claimed)
   if (claimed.kind === "supervisor") return toolkitOf(call.call) === claimed.toolkit || holding.everyRoleReads(call.call) ? admitted(claimed) : refusedWith(refusal("denied", `a supervisor of ${claimed.toolkit} calls only ${claimed.toolkit}'s own tools and the reads every role holds, and ${call.call} is neither`))
   const entry = getTendy(roster, claimed.who.tendy)

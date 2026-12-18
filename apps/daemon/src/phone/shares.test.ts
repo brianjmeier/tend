@@ -23,8 +23,8 @@ const receiving = (id: string, answer: Answer, received: Received[]) =>
     settings: [],
     secrets: [],
     tools: {
-      receiveShare: { says: "Takes what the person shared from their phone, or passes it on.", input: { id: "string", text: "string" }, onlyReads: false, call: async (_tend, input) => (received.push({ toolkit: id, input }), answer) },
-      share: { says: "Shares nothing; only its name is close.", input: {}, onlyReads: true, call: async () => (received.push({ toolkit: `${id}.share`, input: {} }), done("shared", true)) },
+      receiveShare: { says: "Takes what the person shared from their phone, or passes it on.", input: { id: "string", text: "string" }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => (received.push({ toolkit: id, input }), answer) },
+      share: { says: "Shares nothing; only its name is close.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => (received.push({ toolkit: `${id}.share`, input: {} }), done("shared", true)) },
     },
     listens: [],
     words: {},
@@ -133,7 +133,7 @@ const takingFiles = (id: string, answer: Answer, received: Received[]) =>
     settings: [],
     secrets: [],
     tools: {
-      receiveShare: { says: "Takes what the person shared from their phone, files and all.", input: { id: "string", text: "string", files: { type: "array", items: SHARED_FILE } }, onlyReads: false, call: async (_tend, input) => (received.push({ toolkit: id, input }), answer) },
+      receiveShare: { says: "Takes what the person shared from their phone, files and all.", input: { id: "string", text: "string", files: { type: "array", items: SHARED_FILE } }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => (received.push({ toolkit: id, input }), answer) },
     },
     listens: [],
     words: {},

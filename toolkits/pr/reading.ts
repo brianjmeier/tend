@@ -276,11 +276,12 @@ const READ_SAYS = "Has the findings pr.owes answered as unread read by a Reader 
 const JUDGED_SAYS = "Receives, inside reading.answer, the Reader's verdict on a finding pr.read gave it, { key, item, about, answer } with answer { verdict, why }: needs-change, needs-answer or nothing, and why in one sentence on one line; it is kept at the pull request's head. A finding that no longer waits, whose words changed since they were given, or given by a Fixer that no longer reads the pull request's findings, is answered as gone, so the Reader reads the next; the next pr.read gives it again as it stands."
 
 export const readingTools = {
-  read: defineTool({ says: READ_SAYS, input: { ...PR, head: "string", unread: { type: "array", items: "string" }, readAsNothing: { type: "array", items: "string" } }, onlyReads: false, call: (tend, input) => readOf(tend, input) }),
+  read: defineTool({ says: READ_SAYS, input: { ...PR, head: "string", unread: { type: "array", items: "string" }, readAsNothing: { type: "array", items: "string" } }, onlyReads: false, calledBy: "anyone", call: (tend, input) => readOf(tend, input) }),
   judged: defineTool({
     says: JUDGED_SAYS,
     input: THEN_INPUT,
     onlyReads: false,
+    calledBy: "anyone",
     call: (tend, input) => judgedOf(tend, input as Received),
   }),
 }

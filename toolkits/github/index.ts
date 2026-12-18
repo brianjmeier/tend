@@ -20,6 +20,7 @@ export default defineToolkit({
       says: "Every open pull request of a GitHub repository with its facts (head, base, mergeable, merge queue, auto-merge, CI, reviews): each item is read, with facts, or failed, with why. facts.ci is green, red or running, or null when GitHub shows no checks.",
       input: { owner: "string", repo: "string" },
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const pass = await readPulls(tend, input)
         if (pass.kind === "fault") return refused(refusingOf(pass.fault), faultWords(pass.fault))

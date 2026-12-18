@@ -234,7 +234,7 @@ const gated = (): Promise<void> & { readonly open: () => void } => {
 
 export const calls = (make: MakeBench): void => {
   describe("calls", () => {
-    const echo = toolkit("echo", { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } }, [])
+    const echo = toolkit("echo", { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, calledBy: "anyone", call: async (_tend, input) => done("echoed", input.words) } }, [])
     const bench = (): Bench | Promise<Bench> => make([echo], [plain("speaker", ["echo.say"]), plain("bystander", [])])
 
     test("a tool's answer reaches its caller as the tool gave it", async () => {
@@ -271,6 +271,7 @@ const counting = (): Toolkit =>
         says: "Adds one to the shared count.",
         input: {},
         onlyReads: false,
+        calledBy: "anyone",
         call: async (tend) => {
           const counted: { count: Json } = { count: 0 }
           const written = await tend.store.update("count", (now) => {
@@ -280,7 +281,7 @@ const counting = (): Toolkit =>
           return written.kind === "written" ? done("count", counted.count) : refused("gone", "the store was closed")
         },
       },
-      peek: { says: "The shared count.", input: {}, onlyReads: true, call: async (tend) => done("count", await tend.store.get("count")) },
+      peek: { says: "The shared count.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("count", await tend.store.get("count")) },
     },
     [],
   )
@@ -291,8 +292,8 @@ export const nestedCalls = (make: MakeBench): void => {
       toolkit(
         "relay",
         {
-          pass: { says: "Passes one on to the count.", input: {}, onlyReads: false, call: async (tend) => tend.call("count.add", {}) },
-          twice: { says: "Passes one on through pass.", input: {}, onlyReads: false, call: async (tend) => tend.call("relay.pass", {}) },
+          pass: { says: "Passes one on to the count.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.call("count.add", {}) },
+          twice: { says: "Passes one on through pass.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.call("relay.pass", {}) },
         },
         listens,
       )
@@ -365,9 +366,9 @@ export const nestedCalls = (make: MakeBench): void => {
     const far = toolkit(
       "far",
       {
-        there: { says: "Runs far.here on the devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "far.here", {}) },
-        stray: { says: "Runs count.add on the devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "count.add", {}) },
-        here: { says: "Answers where it ran.", input: {}, onlyReads: false, call: async () => done("here", true) },
+        there: { says: "Runs far.here on the devbox.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.onMachine("devbox", "far.here", {}) },
+        stray: { says: "Runs count.add on the devbox.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.onMachine("devbox", "count.add", {}) },
+        here: { says: "Answers where it ran.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("here", true) },
       },
       [],
     )
@@ -381,7 +382,7 @@ export const nestedCalls = (make: MakeBench): void => {
         needs: "Needs nothing beside it.",
         settings: [],
         secrets: [],
-        tools: { look: { says: "Looks at the ledger.", input: {}, onlyReads: true, call: async () => done("looked", true) } },
+        tools: { look: { says: "Looks at the ledger.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("looked", true) } },
         listens: [],
         words: {}, publishes: {
           tally: {
@@ -465,7 +466,7 @@ export const listeners = (make: MakeBench): void => {
   describe("listeners", () => {
     test("a toolkit's listener runs once for each Tendy whose role picks the toolkit, as that Tendy, over the toolkit's one store, and for no Tendy whose role does not", async () => {
       const callers: Hand[] = []
-      const tick = toolkit("clock", { now: { says: "The ticks so far.", input: {}, onlyReads: true, call: async (tend) => done("ticks", await tend.store.get("ticks")) } }, [
+      const tick = toolkit("clock", { now: { says: "The ticks so far.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("ticks", await tend.store.get("ticks")) } }, [
         {
           id: "tick",
           every: MINUTE,
@@ -798,6 +799,7 @@ export const published = (make: MakeBench): void => {
             says: "Puts an item on the shelf.",
             input: { item: "string" },
             onlyReads: false,
+            calledBy: "anyone",
             call: async (tend, input) => {
               await tend.store.put("items", [input.item])
               return done("put", input.item)
@@ -957,7 +959,7 @@ export const published = (make: MakeBench): void => {
         needs: "Needs nothing beside it.",
         settings: [],
         secrets: [],
-        tools: { look: { says: "Looks at the shelf.", input: {}, onlyReads: true, call: async () => done("looked", true) } },
+        tools: { look: { says: "Looks at the shelf.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("looked", true) } },
         listens: [],
         words: {}, publishes: { kept: { shape: "list", every: MINUTE, params: ["kind"], read: (tend, params) => readOnce(tend, `kept ${params.kind}`) }, all: { shape: "list", every: MINUTE, read: (tend) => readOnce(tend, "all") } },
         base: false,
@@ -1081,8 +1083,8 @@ const supervising = (id: string, covers: Covers, supervisors: readonly Superviso
     settings: [],
     secrets: [],
     tools: {
-      kept: { says: "What its supervisors kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) },
-      refusals: { says: "The calls refused at the gate.", input: {}, onlyReads: true, call: async (tend) => done("refusals", tend.refused()) },
+      kept: { says: "What its supervisors kept.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("kept", await tend.store.get("kept")) },
+      refusals: { says: "The calls refused at the gate.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("refusals", tend.refused()) },
     },
     listens: [],
     words: {}, publishes: {},
@@ -1269,7 +1271,7 @@ export const supervisors = (make: MakeBench): void => {
         needs: "Needs nothing beside it.",
         settings: [],
         secrets: [],
-        tools: { lift: { says: "Lifts the lid.", input: {}, onlyReads: false, call: async (tend) => done("lifted", (await tend.store.put("lifted", true)).kind) } },
+        tools: { lift: { says: "Lifts the lid.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => done("lifted", (await tend.store.put("lifted", true)).kind) } },
         listens: [],
         words: {}, publishes: {},
         base: false,
@@ -1297,7 +1299,7 @@ export const supervisors = (make: MakeBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineToolkit({ id: "own", name: "Own", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, words: {}, publishes: { answers: { shape: "list", every: MINUTE, read: attempt } }, skills: [], components: {}, results: [], ended: async () => {} })
+      const own = defineToolkit({ id: "own", name: "Own", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, words: {}, publishes: { answers: { shape: "list", every: MINUTE, read: attempt } }, skills: [], components: {}, results: [], ended: async () => {} })
       const b = await make([own, supervising("watcher", "owner", [watching], [])], [plain("builder", ["own.nothing"])])
       const builder = await b.wear("builder")
       expect(await builder.call("own.nothing", {})).toEqual(done("nothing", null))
@@ -1332,7 +1334,7 @@ export const supervisors = (make: MakeBench): void => {
 export const briefs = (make: MakeBench): void => {
   describe("briefs", () => {
     test("a start whose brief names a call the receiving role does not pick is refused, and one naming only what it picks goes", async () => {
-      const notes = toolkit("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, call: async () => done("added", 1) } }, [])
+      const notes = toolkit("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("added", 1) } }, [])
       const b = await make([notes], [plain("planner", []), plain("helper", []), plain("scribe", ["notes.add"])])
       const planner = await b.wear("planner")
       const given = (brief: string) => planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief, machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
@@ -1345,7 +1347,7 @@ export const briefs = (make: MakeBench): void => {
     })
 
     test("a brief may name what the started Tendy will hold through the garden it starts in, as it may name what its role picks", async () => {
-      const notes = toolkit("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, call: async () => done("added", 1) } }, [])
+      const notes = toolkit("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("added", 1) } }, [])
       const b = await make([notes], [plain("planner", []), plain("helper", []), plain("scribe", ["notes.add"])])
       const planner = await b.wear("planner")
       expect(kindOf(await planner.start({ role: "helper", parent: actsFor(planner.caller), name: null, brief: "Write each hour down with `notes.add`.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))).toBe("invalid")
@@ -1354,7 +1356,7 @@ export const briefs = (make: MakeBench): void => {
     })
 
     test("the roles a Tendy can start list what each picks as its own, and what it holds once its garden's carries for it are counted", async () => {
-      const notes = toolkit("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, call: async () => done("added", 1) } }, [])
+      const notes = toolkit("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("added", 1) } }, [])
       const b = await make([notes], [plain("planner", []), plain("helper", []), plain("scribe", ["notes.add"])])
       const planner = await b.wear("planner")
       const listed = () => planner.startable().filter((one) => one.role === "helper" || one.role === "scribe").map((one) => [String(one.role), one.picks.map(String), one.holds.map(String)])
@@ -1462,8 +1464,8 @@ export const tendies = (make: MakeBench): void => {
         settings: [],
         secrets: [],
         tools: {
-          open: { says: "Starts a planner inside.", input: {}, onlyReads: false, call: (tend) => tend.start({ role: "planner", parent: actsFor(tend.caller), name: null, brief: "Plan the week.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }) },
-          shut: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: (tend, input) => tend.end(input.tendy as TendyId, "planned") },
+          open: { says: "Starts a planner inside.", input: {}, onlyReads: false, calledBy: "anyone", call: (tend) => tend.start({ role: "planner", parent: actsFor(tend.caller), name: null, brief: "Plan the week.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }) },
+          shut: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, calledBy: "anyone", call: (tend, input) => tend.end(input.tendy as TendyId, "planned") },
         },
         listens: [],
         words: {}, publishes: {},
@@ -1494,9 +1496,9 @@ export const roles = (make: MakeBench): void => {
     const turning = toolkit(
       "turn",
       {
-        take: { says: "Takes the role named, for the caller.", input: { role: "string" }, onlyReads: false, call: async (tend, input) => tend.takeRole(input.role) },
-        build: { says: "Builds.", input: {}, onlyReads: false, call: async () => done("built", true) },
-        fix: { says: "Fixes.", input: {}, onlyReads: false, call: async () => done("fixed", true) },
+        take: { says: "Takes the role named, for the caller.", input: { role: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.takeRole(input.role) },
+        build: { says: "Builds.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("built", true) },
+        fix: { says: "Fixes.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("fixed", true) },
       },
       [],
     )
@@ -1545,7 +1547,7 @@ export const roles = (make: MakeBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineToolkit({ id: "own", name: "Own", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, words: {}, publishes: { taken: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.takeRole("fixer")) } }, skills: [], components: {}, results: [], ended: async () => {} })
+      const own = defineToolkit({ id: "own", name: "Own", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, words: {}, publishes: { taken: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.takeRole("fixer")) } }, skills: [], components: {}, results: [], ended: async () => {} })
       const b = await make([turning, own, supervising("watcher", "owner", [taking], [])], [plain("builder", ["turn.take", "turn.build", "own.nothing"]), plain("fixer", ["turn.fix"])])
       const builder = await b.wear("builder")
       expect(await builder.call("turn.build", {})).toEqual(done("built", true))
@@ -1568,8 +1570,8 @@ export const results = (make: MakeBench): void => {
     const leaving = toolkit(
       "work",
       {
-        leave: { says: "Leaves a result.", input: { outcome: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.leaveResult(input.outcome, input.words) },
-        read: { says: "Reads a result.", input: { of: "string" }, onlyReads: true, call: async (tend, input) => tend.resultOf(input.of) },
+        leave: { says: "Leaves a result.", input: { outcome: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.leaveResult(input.outcome, input.words) },
+        read: { says: "Reads a result.", input: { of: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend, input) => tend.resultOf(input.of) },
       },
       [],
     )
@@ -1634,7 +1636,7 @@ export const results = (make: MakeBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineToolkit({ id: "own", name: "Own", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, words: {}, publishes: { left: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.leaveResult("approved", "from a toolkit")) } }, skills: [], components: {}, results: [], ended: async () => {} })
+      const own = defineToolkit({ id: "own", name: "Own", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, words: {}, publishes: { left: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.leaveResult("approved", "from a toolkit")) } }, skills: [], components: {}, results: [], ended: async () => {} })
       const b = await make([leaving, own, supervising("watcher", "owner", [leavingOne], [])], [plain("worker", ["work.leave", "work.read", "own.nothing"])])
       const builder = await b.wear("worker")
       expect(await builder.call("own.nothing", {})).toEqual(done("nothing", null))
@@ -1676,8 +1678,8 @@ export const results = (make: MakeBench): void => {
       settings: [],
       secrets: [],
       tools: {
-        in: { says: "Hands the work in.", input: { words: "string" }, onlyReads: false, call: async (tend, input) => tend.leaveResult("handed in", input.words) },
-        give: { says: "Gives a Tendy work.", input: { to: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.assign(input.to as TendyId, input.words) },
+        in: { says: "Hands the work in.", input: { words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.leaveResult("handed in", input.words) },
+        give: { says: "Gives a Tendy work.", input: { to: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.assign(input.to as TendyId, input.words) },
       },
       listens: [],
       base: false,
@@ -1729,7 +1731,7 @@ export const results = (make: MakeBench): void => {
 
 export const naming = (make: MakeNamingBench): void => {
   describe("a Tendy proposes a name for its own garden", () => {
-    const proposing = toolkit("own", { name: { says: "Proposes a name.", input: { name: "string" }, onlyReads: false, call: async (tend, input) => tend.proposeName(input.name) } }, [])
+    const proposing = toolkit("own", { name: { says: "Proposes a name.", input: { name: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.proposeName(input.name) } }, [])
     const bench = (): Promise<NamingBench> => make([proposing], [plain("worker", ["own.name"])])
     const nameOf = (tend: Tend): string => getTendy(tend.roster(), tendyOf(tend))!.name
 
@@ -1787,7 +1789,7 @@ export const naming = (make: MakeNamingBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineToolkit({ id: "hand", name: "Hand", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, words: {}, publishes: { named: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.proposeName("from a toolkit")) } }, skills: [], components: {}, results: [], ended: async () => {} })
+      const own = defineToolkit({ id: "hand", name: "Hand", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, words: {}, publishes: { named: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.proposeName("from a toolkit")) } }, skills: [], components: {}, results: [], ended: async () => {} })
       const b = await make([proposing, own, supervising("watcher", "owner", [naming], [])], [plain("worker", ["own.name", "hand.nothing"])])
       const worker = await b.wear("worker")
       expect(await worker.call("hand.nothing", {})).toEqual(done("nothing", null))
@@ -1808,6 +1810,7 @@ export const places = (make: MakeBench): void => {
           says: "Starts a Tendy in the place named.",
           input: { role: "string", brief: "string", place: "string" },
           onlyReads: false,
+          calledBy: "anyone",
           call: async (tend, input) => {
             const place = parsePlace(input.place)
             if (place === null) return refused("invalid", placeWords(input.place))
@@ -2030,8 +2033,8 @@ export const proposals = (make: MakeProposingBench): void => {
     const plan = toolkit(
       "plan",
       {
-        add: { says: "Proposes an always-running region.", input: {}, onlyReads: false, call: async (tend) => tend.propose(RUNNING) },
-        torn: { says: "Proposes an edit no board takes.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "grow", region: "running" } as unknown as BoardEdit) },
+        add: { says: "Proposes an always-running region.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.propose(RUNNING) },
+        torn: { says: "Proposes an edit no board takes.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.propose({ kind: "grow", region: "running" } as unknown as BoardEdit) },
       },
       [],
     )
@@ -2124,12 +2127,13 @@ export const boardReads = (make: MakeProposingBench): void => {
           says: "Reads the board of a Tendy by id.",
           input: { tendy: "string" },
           onlyReads: true,
+          calledBy: "anyone",
           call: async (tend, input) => {
             const read = tend.board(input.tendy as TendyId)
             return read.kind === "board" ? done("regions", { kept: read.kept, shown: read.shown } as unknown as Json) : refused("invalid", read.why)
           },
         },
-        pantry: { says: "Proposes a pantry.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "add", region: PANTRY }) },
+        pantry: { says: "Proposes a pantry.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.propose({ kind: "add", region: PANTRY }) },
       },
       listens: [],
       words: {}, publishes: {},
@@ -2173,7 +2177,7 @@ export const boardReads = (make: MakeProposingBench): void => {
     })
 
     test("a Tendy comments only on a Tendy it can see: one not there and the garden above are refused before anything is checked or kept", async () => {
-      const noting = defineToolkit({ id: "noting", name: "Noting", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { leave: { says: "Leaves a comment.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.comment(input.tendy as TendyId, { kind: "page", page: "nowhere", on: { kind: "page" } }, "hello") } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
+      const noting = defineToolkit({ id: "noting", name: "Noting", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { leave: { says: "Leaves a comment.", input: { tendy: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.comment(input.tendy as TendyId, { kind: "page", page: "nowhere", on: { kind: "page" } }, "hello") } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
       const leaver = defineRole({ id: "leaver", tools: ["noting.leave"], listens: [], skills: [], settings: [], secrets: [], board: "desks.plain", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
       const b = await make([desks, noting], [leaver, writer])
       const one = await b.wear("leaver")
@@ -2189,7 +2193,7 @@ export const boardReads = (make: MakeProposingBench): void => {
 export const comments = (make: MakeCommentingBench): void => {
   describe("comments on a Tendy's page", () => {
     const PLAN = PageId.spelled("plan")
-    const pager = toolkit("pager", { plan: { says: "Pages the plan onto the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", PLAN, { kind: "markdown", markdown: "# Plan\n\nShip on Friday." }) } }, [])
+    const pager = toolkit("pager", { plan: { says: "Pages the plan onto the caller's canvas.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.page("canvas", PLAN, { kind: "markdown", markdown: "# Plan\n\nShip on Friday." }) } }, [])
     const bench = () => make([pager], [plain("planner", ["pager.plan"])])
     const paged = async (b: CommentingBench): Promise<Tend> => {
       const planner = await b.wear("planner")
@@ -2246,7 +2250,7 @@ export const comments = (make: MakeCommentingBench): void => {
     })
 
     test("a comment on a region the Tendy proposed reaches it while the proposal waits, named by the proposal's title", async () => {
-      const proposer = toolkit("proposer", { pantry: { says: "Proposes a pantry.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "add", region: { id: "pantry", title: "Pantry", component: "canvas", source: { name: "garden.canvas", params: {} } } }) } }, [])
+      const proposer = toolkit("proposer", { pantry: { says: "Proposes a pantry.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.propose({ kind: "add", region: { id: "pantry", title: "Pantry", component: "canvas", source: { name: "garden.canvas", params: {} } } }) } }, [])
       const b = await make([pager, proposer], [plain("planner", ["pager.plan", "proposer.pantry"])])
       const planner = await paged(b)
       const proposed = await planner.call("proposer.pantry", {})
@@ -2379,7 +2383,7 @@ export const gardens = (make: MakeBench): void => {
     })
 
     test("toolkit code acting as a Tendy changes the role of one below it; the person's hand through a tool changes none", async () => {
-      const change = toolkit("re", { change: { says: "Changes the role of a Tendy below.", input: { tendy: "string", role: "string" }, onlyReads: false, call: async (tend, input) => tend.changeRole(input.tendy as TendyId, input.role) } }, [])
+      const change = toolkit("re", { change: { says: "Changes the role of a Tendy below.", input: { tendy: "string", role: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.changeRole(input.tendy as TendyId, input.role) } }, [])
       const b = await make([change], [plain("planner", ["re.change"]), plain("doer", [])])
       const lead = await b.wear("planner")
       const child = startedOf(await lead.start({ role: "planner", parent: actsFor(lead.caller), name: null, brief: "Plan the week.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))
@@ -2549,7 +2553,7 @@ export const gardens = (make: MakeBench): void => {
       expect([parentOf(moss), stale, parentOf(fern), holds(await b.fyis(me), "Fern", "Moss grows inside Fern's garden")]).toEqual([fern, done("move", "stale"), me, true])
     })
 
-    const LAMP = toolkit("lamp", { light: { says: "Lights the lamp.", input: {}, onlyReads: true, call: async () => done("lit", true) } }, [])
+    const LAMP = toolkit("lamp", { light: { says: "Lights the lamp.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("lit", true) } }, [])
     const CARRIED = `${ROLES_CARRY_TITLE} (critical): its default, then from Moss's garden`
 
     test("a move that changes a critical setting names the change in Moss's ask before the lead's reason, lands once Moss agrees, and the person reads it on Fern's row; a move that changes nothing asks nothing of the person", async () => {
@@ -2742,52 +2746,57 @@ export const handing = (make: MakeBench): void => {
       results: [],
       ended: async () => {},
       tools: {
-        trouble: { says: "Shows trouble to the caller.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(STUCK) },
-        offer: { says: "Offers the person to clear the shelf.", input: {}, onlyReads: false, call: async (tend) => tend.offer([SHELF_CHOICE]) },
-        troubleRuns: { says: "Shows trouble whose options run the toolkit's own tools.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(CLUTTERED) },
-        gardenTrouble: { says: "Shows trouble whose options run the toolkit's own tools in the name of the caller's garden.", input: {}, onlyReads: false, call: async (tend) => tend.gardenTrouble(CLUTTERED) },
-        asksOpen: { says: "Reads the open questions its trouble raised.", input: {}, onlyReads: true, call: async (tend) => done("open", tend.asksOpen() as never) },
-        troubleOthers: { says: "Shows trouble whose option runs a tool of another toolkit.", input: {}, onlyReads: false, call: async (tend) => tend.trouble({ ...CLUTTERED, questions: [{ ...CLUTTERED.questions[0]!, options: [{ ...CLUTTERED.questions[0]!.options[0]!, call: { tool: "crew.start", input: {} } }] }] }) },
-        jam: { says: "Jams the shelf door.", input: {}, onlyReads: false, call: async () => refused("invalid", JAMMED_SHELF) },
-        troubleShuts: { says: "Shows trouble whose option shuts the shelf and closes the question it was asked by.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(SHUTTING) },
-        troubleTwice: { says: "Shows trouble of two questions whose options run tools.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(TWICE) },
-        troubleSeveral: { says: "Shows trouble of several picks whose options run tools.", input: {}, onlyReads: false, call: async (tend) => tend.trouble({ ...CLUTTERED, key: "several", questions: [{ ...CLUTTERED.questions[0]!, several: true }] }) },
-        troubleMissing: { says: "Shows trouble whose option names a tool the toolkit lacks.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(MISSING) },
-        offerMissing: { says: "Offers the person a tool the toolkit lacks.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, no: { ...SHELF_CHOICE.no, call: { tool: "chore.vanish", input: {} } } }]) },
-        troubleWaits: { says: "Shows trouble whose option runs a slow tool.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(WAITING) },
-        troubleOld: { says: "Shows trouble whose options carry no call, as written before options could name tools.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(OLD) },
-        troubleOldBeside: { says: "Shows trouble whose option without a call stands beside one that runs a tool.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(OLD_BESIDE_CALLS) },
+        trouble: { says: "Shows trouble to the caller.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble(STUCK) },
+        offer: { says: "Offers the person to clear the shelf.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.offer([SHELF_CHOICE]) },
+        troubleRuns: { says: "Shows trouble whose options run the toolkit's own tools.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble(CLUTTERED) },
+        gardenTrouble: { says: "Shows trouble whose options run the toolkit's own tools in the name of the caller's garden.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.gardenTrouble(CLUTTERED) },
+        asksOpen: { says: "Reads the open questions its trouble raised.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("open", tend.asksOpen() as never) },
+        troubleOthers: { says: "Shows trouble whose option runs a tool of another toolkit.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble({ ...CLUTTERED, questions: [{ ...CLUTTERED.questions[0]!, options: [{ ...CLUTTERED.questions[0]!.options[0]!, call: { tool: "crew.start", input: {} } }] }] }) },
+        jam: { says: "Jams the shelf door.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => refused("invalid", JAMMED_SHELF) },
+        troubleShuts: { says: "Shows trouble whose option shuts the shelf and closes the question it was asked by.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble(SHUTTING) },
+        troubleTwice: { says: "Shows trouble of two questions whose options run tools.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble(TWICE) },
+        troubleSeveral: { says: "Shows trouble of several picks whose options run tools.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble({ ...CLUTTERED, key: "several", questions: [{ ...CLUTTERED.questions[0]!, several: true }] }) },
+        troubleMissing: { says: "Shows trouble whose option names a tool the toolkit lacks.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble(MISSING) },
+        offerMissing: { says: "Offers the person a tool the toolkit lacks.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.offer([{ ...SHELF_CHOICE, no: { ...SHELF_CHOICE.no, call: { tool: "chore.vanish", input: {} } } }]) },
+        offerInner: { says: "Offers the person a tool only the toolkit's own code calls.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.offer([{ ...SHELF_CHOICE, no: { ...SHELF_CHOICE.no, call: { tool: "chore.inner", input: {} } } }]) },
+        inner: { says: "Runs only from the toolkit's own code.", input: {}, onlyReads: false, calledBy: "toolkits", call: async () => done("inner", true) },
+        troubleWaits: { says: "Shows trouble whose option runs a slow tool.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble(WAITING) },
+        troubleOld: { says: "Shows trouble whose options carry no call, as written before options could name tools.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble(OLD) },
+        troubleOldBeside: { says: "Shows trouble whose option without a call stands beside one that runs a tool.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble(OLD_BESIDE_CALLS) },
         slow: {
           says: "Waits on the shelf until the test lets it go.",
           input: {},
           onlyReads: false,
+          calledBy: "anyone",
           call: async () => {
             waiting.entered()
             await waiting.released
             return done("waited", true)
           },
         },
-        troubleTwin: { says: "Shows trouble of two options labelled alike that run different tools.", input: {}, onlyReads: false, call: async (tend) => tend.trouble(TWIN) },
-        offerTwin: { says: "Offers the person two options labelled alike.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, no: { ...SHELF_CHOICE.no, label: SHELF_CHOICE.yes.label } }]) },
-        offerShut: { says: "Offers the person to shut the shelf.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, question: "Shut the shelf?", yes: { ...SHELF_CHOICE.yes, call: { tool: "chore.shut", input: {} } } }]) },
+        troubleTwin: { says: "Shows trouble of two options labelled alike that run different tools.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble(TWIN) },
+        offerTwin: { says: "Offers the person two options labelled alike.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.offer([{ ...SHELF_CHOICE, no: { ...SHELF_CHOICE.no, label: SHELF_CHOICE.yes.label } }]) },
+        offerShut: { says: "Offers the person to shut the shelf.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.offer([{ ...SHELF_CHOICE, question: "Shut the shelf?", yes: { ...SHELF_CHOICE.yes, call: { tool: "chore.shut", input: {} } } }]) },
         shut: {
           says: "Shuts the shelf, and closes the question it was asked by.",
           input: {},
           onlyReads: false,
+          calledBy: "anyone",
           call: async (tend) => {
             for (const ask of shutting) shut.push(await tend.withdraw(ask, "the shelf is shut"))
             cleared.push("shut")
             return done("shut", true)
           },
         },
-        offerOthers: { says: "Offers the person a tool of another toolkit.", input: {}, onlyReads: false, call: async (tend) => tend.offer([{ ...SHELF_CHOICE, yes: { ...SHELF_CHOICE.yes, call: { tool: "crew.start", input: {} } } }]) },
-        held: { says: "Reads back what the toolkit offers the person.", input: {}, onlyReads: true, call: async (tend) => done("offered", tend.offered().map((one) => one.question)) },
-        withdraw: { says: "Offers the person nothing.", input: {}, onlyReads: false, call: async (tend) => tend.offer([]) },
-        leave: { says: "Leaves the shelf as it is.", input: {}, onlyReads: true, call: async () => done("left", true) },
+        offerOthers: { says: "Offers the person a tool of another toolkit.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.offer([{ ...SHELF_CHOICE, yes: { ...SHELF_CHOICE.yes, call: { tool: "crew.start", input: {} } } }]) },
+        held: { says: "Reads back what the toolkit offers the person.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("offered", tend.offered().map((one) => one.question)) },
+        withdraw: { says: "Offers the person nothing.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.offer([]) },
+        leave: { says: "Leaves the shelf as it is.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("left", true) },
         clear: {
           says: "Clears the shelf.",
           input: {},
           onlyReads: false,
+          calledBy: "anyone",
           call: async (tend) => {
             cleared.push(`${tend.caller.kind} ${tend.madeBy.kind}`)
             return done("cleared", true)
@@ -2811,14 +2820,14 @@ export const handing = (make: MakeBench): void => {
       results: [],
       ended: async () => {},
       tools: {
-        asksOpen: { says: "Reads the open questions its trouble raised.", input: {}, onlyReads: true, call: async (tend) => done("open", tend.asksOpen() as never) },
-        troubleRuns: { says: "Shows trouble under the chore's key whose option runs the crate's own tool.", input: {}, onlyReads: false, call: async (tend) => tend.trouble({ ...CLUTTERED, questions: [{ ...CLUTTERED.questions[0]!, options: [{ ...CLUTTERED.questions[0]!.options[0]!, call: { tool: "crate.clear", input: {} } }] }] }) },
-        gardenTrouble: { says: "Shows trouble under the chore's key in the name of the caller's garden whose option runs the crate's own tool.", input: {}, onlyReads: false, call: async (tend) => tend.gardenTrouble({ ...CLUTTERED, questions: [{ ...CLUTTERED.questions[0]!, options: [{ ...CLUTTERED.questions[0]!.options[0]!, call: { tool: "crate.clear", input: {} } }] }] }) },
-        clear: { says: "Clears the crate.", input: {}, onlyReads: false, call: async () => done("cleared", true) },
+        asksOpen: { says: "Reads the open questions its trouble raised.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("open", tend.asksOpen() as never) },
+        troubleRuns: { says: "Shows trouble under the chore's key whose option runs the crate's own tool.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.trouble({ ...CLUTTERED, questions: [{ ...CLUTTERED.questions[0]!, options: [{ ...CLUTTERED.questions[0]!.options[0]!, call: { tool: "crate.clear", input: {} } }] }] }) },
+        gardenTrouble: { says: "Shows trouble under the chore's key in the name of the caller's garden whose option runs the crate's own tool.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.gardenTrouble({ ...CLUTTERED, questions: [{ ...CLUTTERED.questions[0]!, options: [{ ...CLUTTERED.questions[0]!.options[0]!, call: { tool: "crate.clear", input: {} } }] }] }) },
+        clear: { says: "Clears the crate.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("cleared", true) },
       },
     })
 
-    const roles = [plain("lead", ["crate.asksOpen", "crate.troubleRuns", "crate.gardenTrouble", "chore.gardenTrouble", "chore.asksOpen", "chore.trouble", "chore.troubleRuns", "chore.troubleOthers", "chore.troubleShuts", "chore.troubleTwice", "chore.troubleSeveral", "chore.troubleMissing", "chore.troubleTwin", "chore.troubleWaits", "chore.troubleOld", "chore.troubleOldBeside", "chore.offer", "chore.offerOthers", "chore.offerMissing", "chore.offerShut", "chore.offerTwin", "chore.held", "chore.withdraw"])]
+    const roles = [plain("lead", ["crate.asksOpen", "crate.troubleRuns", "crate.gardenTrouble", "chore.gardenTrouble", "chore.asksOpen", "chore.trouble", "chore.troubleRuns", "chore.troubleOthers", "chore.troubleShuts", "chore.troubleTwice", "chore.troubleSeveral", "chore.troubleMissing", "chore.offerInner", "chore.troubleTwin", "chore.troubleWaits", "chore.troubleOld", "chore.troubleOldBeside", "chore.offer", "chore.offerOthers", "chore.offerMissing", "chore.offerShut", "chore.offerTwin", "chore.held", "chore.withdraw"])]
     const answeredOf = async (tend: Tend): Promise<readonly string[] | string> => {
       const told = await tend.told(tendyOf(tend))
       return told.kind === "told" ? told.told.said.filter((line) => line.how.kind === "answered").map((line) => line.line) : told.refusal.why
@@ -2964,10 +2973,10 @@ export const handing = (make: MakeBench): void => {
       expect([await lead.call("chore.troubleTwice", {}), await lead.call("chore.troubleSeveral", {})]).toEqual([refused("invalid", RUNS_ONE_TOOL), refused("invalid", RUNS_ONE_TOOL)])
     })
 
-    test("trouble and offered choices name only tools their toolkit declares, and a name it lacks is refused when shown, naming it", async () => {
+    test("trouble and offered choices name only tools of their toolkit the person can run, and a name it lacks or keeps for its own code is refused when shown, naming it", async () => {
       const b = await make([chore], roles)
       const lead = await b.wear("lead")
-      expect([await lead.call("chore.troubleMissing", {}), await lead.call("chore.offerMissing", {})]).toEqual([refused("invalid", noSuchToolWords("chore", "chore.vanish")), refused("invalid", noSuchToolWords("chore", "chore.vanish"))])
+      expect([await lead.call("chore.troubleMissing", {}), await lead.call("chore.offerMissing", {}), await lead.call("chore.offerInner", {})]).toEqual([refused("invalid", noSuchToolWords("chore", "chore.vanish")), refused("invalid", noSuchToolWords("chore", "chore.vanish")), refused("invalid", noSuchToolWords("chore", "chore.inner"))])
     })
 
     test("a picked option whose tool refuses leaves the trouble waiting on the person, saying why, and an option that names no tool runs nothing", async () => {
@@ -3052,18 +3061,21 @@ export const pressing = (make: MakePressingBench): void => {
           says: "Opens the vault, for the person alone.",
           input: { door: "string" },
           onlyReads: false,
+          calledBy: "anyone",
           call: async (tend, input) => (tend.caller.kind === "person" ? done("opened", { door: input.door, garden: tend.caller.garden, label: tend.madeBy.kind === "pressed" ? tend.madeBy.pressed.label : null }) : refused("denied", ONLY_THE_PERSON)),
         },
         jam: {
           says: "Refuses every press: the vault door is jammed.",
           input: { door: "string" },
           onlyReads: false,
+          calledBy: "anyone",
           call: async () => refused("invalid", JAMMED),
         },
         hold: {
           says: "Opens the vault once the test lets it.",
           input: { door: "string" },
           onlyReads: false,
+          calledBy: "anyone",
           call: async (_tend, input) => {
             holding.entered()
             await holding.released
@@ -3107,13 +3119,13 @@ export const pressing = (make: MakePressingBench): void => {
     })
 
     const PLAN = { kind: "page", page: "plan", on: { kind: "page" } }
-    const pager = toolkit("pager", { plan: { says: "Pages the plan onto the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", PageId.spelled("plan"), { kind: "markdown", markdown: "# Plan\n\nShip on Friday." }) } }, [])
+    const pager = toolkit("pager", { plan: { says: "Pages the plan onto the caller's canvas.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.page("canvas", PageId.spelled("plan"), { kind: "markdown", markdown: "# Plan\n\nShip on Friday." }) } }, [])
     const noting = toolkit(
       "noting",
       {
-        leave: { says: "Leaves a comment on a plan.", input: { tendy: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.comment(input.tendy as TendyId, PLAN, input.body) },
-        answer: { says: "Replies on a thread.", input: { thread: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.reply(input.thread as ThreadId, input.body) },
-        list: { says: "Lists the caller's threads.", input: {}, onlyReads: true, call: async (tend) => { const read = tend.threads(); return done("threads", { reader: read.reader, threads: read.threads.map((one) => one.body) }) } },
+        leave: { says: "Leaves a comment on a plan.", input: { tendy: "string", body: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.comment(input.tendy as TendyId, PLAN, input.body) },
+        answer: { says: "Replies on a thread.", input: { thread: "string", body: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.reply(input.thread as ThreadId, input.body) },
+        list: { says: "Lists the caller's threads.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => { const read = tend.threads(); return done("threads", { reader: read.reader, threads: read.threads.map((one) => one.body) }) } },
       },
       [],
     )
@@ -3330,8 +3342,8 @@ export const pressing = (make: MakePressingBench): void => {
         settings: [],
         secrets: [],
         tools: {
-          merge: { says: "Merges.", input: {}, onlyReads: false, call: async (tend) => done("merged", tend.caller.kind) },
-          hold: { says: "Holds or lifts merges.", input: { held: "boolean" }, onlyReads: false, call: async (tend, input) => done("held", (await tend.store.put("held", input.held)).kind) },
+          merge: { says: "Merges.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => done("merged", tend.caller.kind) },
+          hold: { says: "Holds or lifts merges.", input: { held: "boolean" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => done("held", (await tend.store.put("held", input.held)).kind) },
         },
         listens: [],
         words: {}, publishes: {},
@@ -3376,7 +3388,7 @@ export const pressing = (make: MakePressingBench): void => {
     })
 
     test("a press on a tool that hands words to a Tendy reaches it as the person's line, said by that press and never as typed", async () => {
-      const notes = toolkit("notes", { send: { says: "Hands words to a Tendy.", input: { to: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.to as TendyId, input.words) } }, [])
+      const notes = toolkit("notes", { send: { says: "Hands words to a Tendy.", input: { to: "string", words: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.mail(input.to as TendyId, input.words) } }, [])
       const b = await make([notes], [plain("writer", [])])
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
@@ -3390,7 +3402,7 @@ export const pressing = (make: MakePressingBench): void => {
 
     test("a toolkit's own tool that draws, run by the person's press, draws on the pressed board as that toolkit; the person calling it with no press is refused and nothing is drawn", async () => {
       const marked: View = { kind: "prose", markdown: "Marked" }
-      const sketch = toolkit("sketch", { mark: { says: "Marks the board it was pressed on.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", marked, "own") } }, [])
+      const sketch = toolkit("sketch", { mark: { says: "Marks the board it was pressed on.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.draw("canvas", marked, "own") } }, [])
       const b = await make([sketch], [plain("keeper", [])])
       const keeper = await b.wear("keeper")
       const own = tendyOf(keeper)
@@ -3402,7 +3414,7 @@ export const pressing = (make: MakePressingBench): void => {
     })
 
     test("a page is put up only by a Tendy: a toolkit's tool the person calls is refused, in the words a draw is, and so is one the person's press runs, which puts up nothing on the pressed board", async () => {
-      const pager = toolkit("pager", { put: { says: "Puts up a page.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "# Plan" }) } }, [])
+      const pager = toolkit("pager", { put: { says: "Puts up a page.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "# Plan" }) } }, [])
       const b = await make([pager], [plain("keeper", [])])
       const keeper = await b.wear("keeper")
       const own = tendyOf(keeper)
@@ -3418,8 +3430,8 @@ export const pressing = (make: MakePressingBench): void => {
 
     test("a pressed tool of one toolkit that calls a tool of another may not draw as that other toolkit: only the toolkit whose tool the press ran draws", async () => {
       const marked: View = { kind: "prose", markdown: "Marked" }
-      const sketch = toolkit("sketch", { mark: { says: "Marks the board it was pressed on.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", marked, "own") } }, [])
-      const relay = toolkit("relay", { pass: { says: "Passes the press on to sketch.mark.", input: {}, onlyReads: false, call: async (tend) => tend.call("sketch.mark", {}) } }, [])
+      const sketch = toolkit("sketch", { mark: { says: "Marks the board it was pressed on.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.draw("canvas", marked, "own") } }, [])
+      const relay = toolkit("relay", { pass: { says: "Passes the press on to sketch.mark.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.call("sketch.mark", {}) } }, [])
       const b = await make([sketch, relay], [plain("keeper", [])])
       const keeper = await b.wear("keeper")
       const own = tendyOf(keeper)
@@ -3429,7 +3441,7 @@ export const pressing = (make: MakePressingBench): void => {
     })
 
     test("a Tendy a press starts is briefed with the brief the press drew, and none of what it was told reads as typed", async () => {
-      const crew = toolkit("crew", { start: { says: "Starts a writer with a brief.", input: { brief: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: "writer", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }) } }, [])
+      const crew = toolkit("crew", { start: { says: "Starts a writer with a brief.", input: { brief: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.start({ role: "writer", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }) } }, [])
       const b = await make([crew], [plain("writer", [])])
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
@@ -3448,7 +3460,7 @@ export const pressing = (make: MakePressingBench): void => {
         when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "count.add" ? true : null),
         then: async () => ({ kind: "refuse", reason: "the lid is shut", stands: "while what it read is so" }),
       }
-      const knocker = toolkit("knocker", { knock: { says: "Knocks once on the count.", input: {}, onlyReads: false, call: async (tend) => tend.call("count.add", {}) } }, [])
+      const knocker = toolkit("knocker", { knock: { says: "Knocks once on the count.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.call("count.add", {}) } }, [])
       const b = await make([counting(), knocker, supervising("lid", "owner", [shut], [])], [plain("keeper", ["knocker.knock", "lid.refusals"])])
       const keeper = await b.wear("keeper")
       const own = tendyOf(keeper)
@@ -3564,7 +3576,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       needs: "Needs nothing beside it.",
       settings: [],
       secrets: [],
-      tools: { merge: { says: "Merges a pull request.", input: { pr: "number" }, onlyReads: false, call: async (_tend, input) => done("merged", input.pr) } },
+      tools: { merge: { says: "Merges a pull request.", input: { pr: "number" }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => done("merged", input.pr) } },
       listens: [],
       words: {}, publishes: {},
       base: false,
@@ -3671,7 +3683,7 @@ export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
         needs: "Needs nothing beside it.",
         settings: [],
         secrets: [],
-        tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: async () => done("looked", true) } },
+        tools: { look: { says: "Looks.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("looked", true) } },
         listens: [],
         words: {}, publishes: {},
         base: false,
@@ -3718,8 +3730,8 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
     const shelf = toolkit(
       "shelf",
       {
-        show: { says: "Draws the shelf's card on your board.", input: {}, onlyReads: false, call: async (tend) => tend.draw(CANVAS, card, "own") },
-        stamp: { says: "Draws a stamp on the board it is pressed on.", input: {}, onlyReads: false, call: async (tend) => tend.draw(CANVAS, stamped, "own") },
+        show: { says: "Draws the shelf's card on your board.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.draw(CANVAS, card, "own") },
+        stamp: { says: "Draws a stamp on the board it is pressed on.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.draw(CANVAS, stamped, "own") },
       },
       [],
     )
@@ -3743,8 +3755,8 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
       const relay = toolkit(
         "relay",
         {
-          view: { says: "Draws the view you write, as yours.", input: { view: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(CANVAS, JSON.parse(input.view) as View, "caller") },
-          page: { says: "Puts up the page you write, as yours.", input: { markdown: "string" }, onlyReads: false, call: async (tend, input) => tend.pageAsCaller(CANVAS, "relayed", { kind: "markdown", markdown: input.markdown }) },
+          view: { says: "Draws the view you write, as yours.", input: { view: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.draw(CANVAS, JSON.parse(input.view) as View, "caller") },
+          page: { says: "Puts up the page you write, as yours.", input: { markdown: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.pageAsCaller(CANVAS, "relayed", { kind: "markdown", markdown: input.markdown }) },
         },
         [],
       )
@@ -3770,8 +3782,8 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
       const pen = toolkit(
         "pen",
         {
-          write: { says: "Draws the view you write, as yours.", input: {}, onlyReads: false, call: async (tend) => tend.draw(CANVAS, written, "caller") },
-          face: { says: "Draws a face.", input: {}, onlyReads: false, call: async (tend) => tend.draw(CANVAS, { kind: "card", items: [{ kind: "face", tendy: tendyOf(tend) }] }, "own") },
+          write: { says: "Draws the view you write, as yours.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.draw(CANVAS, written, "caller") },
+          face: { says: "Draws a face.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.draw(CANVAS, { kind: "card", items: [{ kind: "face", tendy: tendyOf(tend) }] }, "own") },
         },
         [],
       )
@@ -3784,7 +3796,7 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
     })
 
     test("a toolkit written before a draw said whose words it draws, calling draw with no words, is refused to its caller in words that say what the draw takes, and nothing is drawn", async () => {
-      const quill = toolkit("quill", { write: { says: "Draws a note.", input: {}, onlyReads: false, call: async (tend) => (tend.draw as unknown as (region: string, view: View) => Promise<Answer>)(CANVAS, { kind: "prose", markdown: "A note" }) } }, [])
+      const quill = toolkit("quill", { write: { says: "Draws a note.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => (tend.draw as unknown as (region: string, view: View) => Promise<Answer>)(CANVAS, { kind: "prose", markdown: "A note" }) } }, [])
       const b = await make([board, quill], [plain("writer", ["quill.write"])])
       const writer = await b.wear("writer")
       expect([await writer.call("quill.write", {}), await b.drawnOn(tendyOf(writer))]).toEqual([refused("invalid", 'a draw says whose words it draws, after its view: "own" when its toolkit made them from the input by its code, "caller" when they are its caller\'s'), []])
@@ -3795,7 +3807,7 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
       const mine: View = { kind: "prose", markdown: "Written by the Tendy's own listener" }
       const roled: View = { kind: "prose", markdown: "Drawn by the role's listener" }
       const always = async (): Promise<boolean> => true
-      const clock = toolkit("clock", { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, [
+      const clock = toolkit("clock", { nothing: { says: "Does nothing.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("nothing", null) } }, [
         {
           id: "tick",
           every: MINUTE,
@@ -4104,6 +4116,7 @@ export const listedPresses = (make: MakeListingBench): void => {
           says: "Opens an item, for the person alone.",
           input: { item: "string" },
           onlyReads: false,
+          calledBy: "anyone",
           call: async (tend, input) => {
             if (tend.caller.kind !== "person") return refused("denied", ONLY_THE_PERSON)
             shelf.ran.push(input.item)
@@ -4114,6 +4127,7 @@ export const listedPresses = (make: MakeListingBench): void => {
           says: "Closes an item, for the person alone.",
           input: { item: "string" },
           onlyReads: false,
+          calledBy: "anyone",
           call: async (tend, input) => {
             if (tend.caller.kind !== "person") return refused("denied", ONLY_THE_PERSON)
             shelf.ran.push(`closed ${input.item}`)
@@ -4399,7 +4413,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
 
     test("a base toolkit that goes with its program's own tools is neither offered to nor run for a role that holds none, and a role that holds all holds and runs it as before", async () => {
       const ran: string[] = []
-      const reaching = defineToolkit({ id: "reach", name: "Reach", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { out: { says: "Reaches past Tend.", input: {}, onlyReads: false, call: async (tend) => {
+      const reaching = defineToolkit({ id: "reach", name: "Reach", needs: "Needs nothing beside it.", settings: [], secrets: [], tools: { out: { says: "Reaches past Tend.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => {
         ran.push(tendyOf(tend))
         return done("reached", true)
       } } }, listens: [], words: {}, publishes: {}, base: "withProgramTools", supervises: null, skills: [], components: {}, results: [], ended: async () => {} })
@@ -4427,7 +4441,7 @@ export const refusedCalls = (make: MakeOwnCallsBench): void => {
     const ONLY_A_SUPERVISOR = "only a supervising toolkit's own code reads the calls refused at the gate: a Tendy, the person and a toolkit that supervises nothing do not"
     const ruling = (gated: GatedCall): Ruling => (gated.gated.kind === "command" && gated.gated.line !== "ls" ? { kind: "refuse", reason: "not on a Friday", stands: "until the person speaks" } : { kind: "allow", reason: "fine", words: null })
     const judging: SupervisorDeclaration<unknown> = { id: "friday", when: async () => true, then: async (_tend, call) => ruling(call) }
-    const peeking = toolkit("peek", { refusals: { says: "Reads the calls refused at the gate.", input: {}, onlyReads: true, call: async (tend) => done("refusals", tend.refused()) } }, [])
+    const peeking = toolkit("peek", { refusals: { says: "Reads the calls refused at the gate.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("refusals", tend.refused()) } }, [])
     const bench = () => make([counting(), peeking, supervising("safety", "owner", [judging], [])], [plain("fixer", ["count.add", "count.peek", "peek.refusals", "safety.refusals"])])
     type Read = { readonly kind: string; readonly refusals: readonly { readonly tendy: string; readonly by: Json; readonly call: string; readonly reason: string; readonly at: string }[] }
     const readOf = (answer: Answer): Read => field(answer, "refusals") as unknown as Read
@@ -4848,6 +4862,7 @@ export const recentCalls = (make: MakeBench): void => {
           says: "Reads the last calls made by a Tendy.",
           input: { tendy: "string" },
           onlyReads: true,
+          calledBy: "anyone",
           call: async (tend, input) => {
             const read = tend.calls(input.tendy as TendyId)
             return read.kind === "calls" ? done("calls", read.calls as unknown as Json) : refused("denied", read.why)
@@ -4859,8 +4874,8 @@ export const recentCalls = (make: MakeBench): void => {
     const echo = toolkit(
       "echo",
       {
-        say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) },
-        block: { says: "Always refused by the supervisor.", input: {}, onlyReads: false, call: async () => done("blocked", true) },
+        say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, calledBy: "anyone", call: async (_tend, input) => done("echoed", input.words) },
+        block: { says: "Always refused by the supervisor.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("blocked", true) },
       },
       [],
     )
@@ -4923,6 +4938,7 @@ export const troubles = (make: MakeTroublesBench): void => {
           says: "Reads Health's troubles on this machine.",
           input: {},
           onlyReads: true,
+          calledBy: "anyone",
           call: async (tend) => {
             const read = tend.troubles()
             return read.kind === "troubles" ? done("groups", read.groups as unknown as Json) : refused("denied", read.why)
@@ -5159,6 +5175,7 @@ export const pins = (make: MakePinningBench): void => {
             says: "Starts a reader on a job.",
             input: {},
             onlyReads: false,
+            calledBy: "anyone",
             call: async (tend) => {
               const started = await tend.start({ role: "reader", parent: actsFor(tend.caller), name: "Fern", brief: "Read the shed.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: pinnedAt.reads, tells: "nobody" })
               const reader = startedBy(started)
@@ -5166,7 +5183,7 @@ export const pins = (make: MakePinningBench): void => {
               return started
             },
           },
-          mine: { says: "The job of the caller.", input: {}, onlyReads: true, call: async (tend) => done("job", await tend.store.get(`review/${actsFor(tend.caller)}`)) },
+          mine: { says: "The job of the caller.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("job", await tend.store.get(`review/${actsFor(tend.caller)}`)) },
         },
         [],
       )

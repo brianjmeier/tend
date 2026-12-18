@@ -27,7 +27,7 @@ const echo = defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } },
+  tools: { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, calledBy: "anyone", call: async (_tend, input) => done("echoed", input.words) } },
   listens: [],
   words: {}, publishes: {},
   base: false,

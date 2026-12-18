@@ -93,6 +93,7 @@ export default defineToolkit({
       says: "Keeps a shared link on the reading list and passes anything else on.",
       input: { id: "string", text: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         if (!/^https?:\/\/\S+$/.test(input.text.trim())) return done("pass", true)
         const kept = await tend.store.put(`reading/${input.id}`, input.text.trim())

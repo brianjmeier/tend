@@ -199,7 +199,7 @@ describe("an answer that does not read is unavailable, saying what does not read
 })
 
 describe("Pi's levels are per model, as Pi says them", () => {
-  test("none for a model that does not reason, the top ones only where its map names them, its current model preferred with its level", async () => {
+  test("none for a model that does not reason, the top ones only where its map names them, no level its map marks missing, its current model preferred with its level", async () => {
     const bench = await asking(SUBJECTS[1]!)
     const [state, list] = await bench.asked()
     await said(bench.program, [
@@ -208,6 +208,7 @@ describe("Pi's levels are per model, as Pi says them", () => {
         { provider: "lab", id: "thinker", name: "Thinker", reasoning: true },
         { provider: "lab", id: "deep", name: "Deep", reasoning: true, thinkingLevelMap: { xhigh: "x", max: "m" } },
         { provider: "lab", id: "deep", name: "Deep again", reasoning: true },
+        { provider: "lab", id: "always", name: "Always thinks", reasoning: true, thinkingLevelMap: { off: null, minimal: null, xhigh: "xhigh" } },
       ] } },
       { id: state!.id, type: "response", success: true, data: { model: { provider: "lab", id: "deep" }, thinkingLevel: "high" } },
     ])
@@ -217,6 +218,7 @@ describe("Pi's levels are per model, as Pi says them", () => {
         { id: "lab/plain", name: "Plain", efforts: [], defaultEffort: null, preferred: false, ...UNSAID, route: "lab", reasoning: false },
         { id: "lab/thinker", name: "Thinker", efforts: ["off", "minimal", "low", "medium", "high"], defaultEffort: "high", preferred: false, ...UNSAID, route: "lab", reasoning: true },
         { id: "lab/deep", name: "Deep", efforts: ["off", "minimal", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high", preferred: true, ...UNSAID, route: "lab", reasoning: true },
+        { id: "lab/always", name: "Always thinks", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high", preferred: false, ...UNSAID, route: "lab", reasoning: true },
       ],
     })
   })

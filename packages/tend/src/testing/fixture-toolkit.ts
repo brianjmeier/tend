@@ -36,6 +36,7 @@ export default defineToolkit({
       says: "Leases a database to the calling Tendy and answers its name; a Tendy that holds one gets the same one back.",
       input: {},
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend) => {
         if (tend.caller.who.kind !== "tendy") return refused("denied", "a database is leased to a Tendy")
         const tendy = tend.caller.who.tendy
@@ -52,6 +53,7 @@ export default defineToolkit({
       says: "The database the calling Tendy holds, or null.",
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => {
         const who = tend.caller.who
         const own = (await leasesIn(tend)).find((one) => who.kind === "tendy" && one.tendy === who.tendy)
@@ -62,6 +64,7 @@ export default defineToolkit({
       says: "Gives the calling Tendy's database back.",
       input: {},
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend) => {
         const who = tend.caller.who
         await changeLeases(tend, (held) => held.filter((one) => who.kind !== "tendy" || one.tendy !== who.tendy))

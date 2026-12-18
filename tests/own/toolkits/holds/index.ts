@@ -26,7 +26,7 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    merge: { says: "Merges a pull request, made up for the example.", input: { pr: "number" }, onlyReads: false, call: async (_tend, input) => done("merged", input.pr) },
+    merge: { says: "Merges a pull request, made up for the example.", input: { pr: "number" }, onlyReads: false, calledBy: "anyone", call: async (_tend, input) => done("merged", input.pr) },
   },
   listens: [],
   words: {}, publishes: {},

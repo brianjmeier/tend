@@ -24,11 +24,12 @@ const SEAM = defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    go: { says: "Assigns items through reading.", input: { key: "string", under: "string", items: { type: "schema", schema: {} }, then: "string" }, onlyReads: false, call: async (tend, input) => tend.call("reading.assign", input as unknown as Json) },
+    go: { says: "Assigns items through reading.", input: { key: "string", under: "string", items: { type: "schema", schema: {} }, then: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.call("reading.assign", input as unknown as Json) },
     receive: {
       says: "Receives an answer.",
       input: THEN_INPUT,
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         if (held.gate !== null) await held.gate
         if (refusing.now) return refused("invalid", "the seam is not ready")
@@ -317,6 +318,7 @@ const CRASHES = defineToolkit({
       says: "Leaves reading's store as a start that crashed would: a claim taken now by the caller, and a Reader started or none.",
       input: { started: "boolean" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => {
         const parent = tend.caller.garden
         if (input.started) await tend.start({ role: "reader", parent: parent as TendyId, name: null, brief: READER_BRIEF, machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })

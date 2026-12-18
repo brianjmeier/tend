@@ -15,7 +15,7 @@ export default defineToolkit({
   needs: "Needs nothing beside it.",
   settings: [],
   secrets: [],
-  tools: { rules: { says: "What safety rules on.", input: {}, onlyReads: true, call: async () => done("rules", "it lets reads through and refuses writes") } },
+  tools: { rules: { says: "What safety rules on.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("rules", "it lets reads through and refuses writes") } },
   listens: [],
   words: {}, publishes: {},
   base: false,

@@ -196,6 +196,7 @@ export const comment = defineTool({
   says: "Posts a comment on a Linear ticket, named by its id or its identifier such as GAR-12: one a person confirmed on the ticket's card, or one a toolkit's own code writes from its listener or when a Tendy ends.",
   input: { issueId: "string", body: "string" },
   onlyReads: false,
+  calledBy: "anyone",
   call: async (tend, { issueId, body }) => {
     if (!answeredByThePerson(tend, "tickets") && !byToolkitCode(tend)) return refused("denied", COMMENT_DENIED)
     if (!body.trim() || body.length > 10_000) return refused("invalid", "Write a comment of up to 10,000 characters.")
@@ -214,6 +215,7 @@ export const move = defineTool({
   says: "Change the status confirmed on a Linear ticket card.",
   input: { identifier: "string", issueId: "string", stateId: "string" },
   onlyReads: false,
+  calledBy: "anyone",
   call: async (tend, { identifier, issueId, stateId }) => {
     if (!answeredByThePerson(tend, "tickets")) return denied()
     const key = statusKey(tend, identifier)

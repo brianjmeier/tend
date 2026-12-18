@@ -111,5 +111,6 @@ export const writtenTool = defineTool({
   says: `Receives the tickets the Reader of a garden's follow-ups wrote for one source, from reading.answer: { key, item, about, answer } with answer { tickets: [{ title, description }] }, at most ${TICKETS_AT_MOST}. An empty list says there is nothing to file. Tend files them, links them and asks the person whether to start them.`,
   input: THEN_INPUT,
   onlyReads: false,
+  calledBy: "anyone",
   call: (tend, input) => written(tend, input as Received),
 })

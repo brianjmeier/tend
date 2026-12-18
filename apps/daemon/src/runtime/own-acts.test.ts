@@ -67,7 +67,7 @@ describe("a letter a Tendy's own code sends it", () => {
     settings: [],
     secrets: [],
     tools: {
-      self: { says: "Mails the caller its own words.", input: { body: "string" }, onlyReads: false, call: async (tend, input) => (tend.caller.who.kind === "tendy" ? tend.mail(tend.caller.who.tendy, input.body) : doneAll({})) },
+      self: { says: "Mails the caller its own words.", input: { body: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => (tend.caller.who.kind === "tendy" ? tend.mail(tend.caller.who.tendy, input.body) : doneAll({})) },
     },
     listens: [{ id: "idle", every: MINUTE, when: async () => true, then: async (tend: Tend) => {
       if (tend.caller.who.kind === "tendy") await tend.fyi(tend.caller.who.tendy, "the shelf moved")

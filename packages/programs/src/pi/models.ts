@@ -19,10 +19,12 @@ const TOP_LEVELS = ["xhigh", "max"] as const
 
 export const WHO = "Pi"
 
+const offered = (map: Record<string, unknown>, unmapped: boolean) => (level: string): boolean => (Object.hasOwn(map, level) ? map[level] !== null : unmapped)
+
 const levelsOf = (model: Record<string, unknown>): readonly string[] => {
   if (model.reasoning !== true) return []
   const map = isRecord(model.thinkingLevelMap) ? model.thinkingLevelMap : {}
-  return [...REASONING_LEVELS, ...TOP_LEVELS.filter((level) => Object.hasOwn(map, level) && map[level] !== null)]
+  return [...REASONING_LEVELS.filter(offered(map, true)), ...TOP_LEVELS.filter(offered(map, false))]
 }
 
 const routeOf = (model: unknown): string | null => (isRecord(model) && typeof model.provider === "string" && typeof model.id === "string" ? `${model.provider}/${model.id}` : null)

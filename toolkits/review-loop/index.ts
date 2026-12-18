@@ -1303,42 +1303,49 @@ export default defineToolkit({
       says: START_SAYS,
       input: { brief: "string", key: { type: "string", description: "Names this Builder's work, yours alone: another ticket takes another key, and a key that started a Builder on another brief is refused." }, waitsOn: { type: "array", items: "string" } },
       onlyReads: false,
+      calledBy: "anyone",
       call: (tend, input) => start(tend, String(input.key), input.brief, input.waitsOn),
     },
     drop: {
       says: DROP_SAYS,
       input: { key: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: (tend, input) => drop(tend, input.key),
     },
     take: {
       says: TAKE_SAYS,
       input: { tendy: "string", owner: "string", repo: "string", number: "number" },
       onlyReads: false,
+      calledBy: "anyone",
       call: take,
     },
     reviewAgain: {
       says: REVIEW_AGAIN_SAYS,
       input: { tendy: "string", head: "string", round: "number" },
       onlyReads: false,
+      calledBy: "anyone",
       call: reviewAgain,
     },
     merge: {
       says: MERGE_SAYS,
       input: { number: "number", head: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: mergeApproved,
     },
     mergeAdr: {
       says: MERGE_ADR_SAYS,
       input: { owner: "string", repo: "string", number: "number", head: "string" },
       onlyReads: false,
+      calledBy: "anyone",
       call: mergeAdr,
     },
     flow: {
       says: FLOW_SAYS,
       input: {},
       onlyReads: true,
+      calledBy: "anyone",
       call: async (tend) => {
         const head = whoOf(tend)
         return head === null ? NOT_A_TENDY : done("flow", await flowOf(tend, head))

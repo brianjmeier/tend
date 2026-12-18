@@ -214,7 +214,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.builder.worktree).toEndWith(`/u/worktrees/${seen.builder.line?.id}`)
     expect(seen.builder.skills).toEqual({
       role: expect.stringContaining("You are a Builder. Your brief says what the work is for"),
-      "pull-requests": expect.stringContaining("Your work ends only when your change is pushed and handed in"),
+      "pull-requests": expect.stringContaining("Your work ends only when your change is committed, its tests and typechecks have run, and it is pushed and handed in"),
       fixing: expect.stringContaining("Treat every finding as a hypothesis"),
       saving: expect.stringContaining("Generalise first."),
       "relay-on-cloudflare": expect.stringContaining("tend-phone-relay"),

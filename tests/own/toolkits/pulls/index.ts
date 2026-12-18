@@ -49,6 +49,7 @@ export default defineToolkit({
       says: `Opens a pull request for the person, ${MADE_UP}.`,
       input: { pr: "number" },
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend, input) => (tend.caller.kind === "person" ? done("opened", input.pr) : refused("denied", OPENED_BY_THE_PERSON)),
     },
   },

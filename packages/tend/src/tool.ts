@@ -4,10 +4,17 @@ import { ToolName } from "./ids"
 import type { Tend } from "./tend"
 import { InputShapeRefused, validateInputSchema, type InferToolInput, type ToolInputSchema } from "./tool-schema"
 
+const CALLED_BY = ["anyone", "toolkits"] as const
+
+export type CalledBy = (typeof CALLED_BY)[number]
+
+export const onlyToolkitsWords = (call: string): string => `${call} is called only from toolkits' own code, never directly`
+
 export type Tool<Schema extends ToolInputSchema = ToolInputSchema> = {
   readonly says: string
   readonly input: Schema
   readonly onlyReads: boolean
+  readonly calledBy: CalledBy
   call(tend: Tend, input: InferToolInput<Schema>): Promise<Answer>
 }
 
@@ -17,6 +24,7 @@ export type ToolDeclaration<Schema extends ToolInputSchema> = {
   readonly says: string
   readonly input: Schema
   readonly onlyReads: boolean
+  readonly calledBy: CalledBy
   readonly call: (tend: Tend, input: InferToolInput<Schema>) => Promise<Answer>
 }
 
@@ -28,7 +36,8 @@ const described = <Schema extends ToolInputSchema>(tool: Omit<Tool<Schema>, "cal
     throw error
   }
   if (typeof tool.onlyReads !== "boolean") fault(at("onlyReads"), "must be true or false")
-  return { says: words(tool.says, at("says"), fault), input: structuredClone(tool.input), onlyReads: tool.onlyReads }
+  if (!CALLED_BY.includes(tool.calledBy)) fault(at("calledBy"), `must be ${CALLED_BY.map((one) => JSON.stringify(one)).join(" or ")}`)
+  return { says: words(tool.says, at("says"), fault), input: structuredClone(tool.input), onlyReads: tool.onlyReads, calledBy: tool.calledBy }
 }
 
 const checked = <Schema extends ToolInputSchema>(tool: ToolDeclaration<Schema>, at: (field: string) => string, fault: Fault): Tool<Schema> => ({ ...described(tool, at, fault), call: fn(tool.call, at("call"), fault) })

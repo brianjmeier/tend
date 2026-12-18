@@ -60,7 +60,7 @@ export default defineToolkit({
   results: [],
   settings: [],
   secrets: [],
-  tools: { rules: { says: "The Safety rules the caller runs under.", input: {}, onlyReads: true, call: async (tend) => done("rules", tend.items("safety-rules.rules") as never) } },
+  tools: { rules: { says: "The Safety rules the caller runs under.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("rules", tend.items("safety-rules.rules") as never) } },
   listens: [],
   words: {}, publishes: {},
   base: false,

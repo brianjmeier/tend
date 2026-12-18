@@ -90,6 +90,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
         says: "Puts an item on the shelf.",
         input: { item: "string" },
         onlyReads: false,
+        calledBy: "anyone",
         call: async (tend, input) => {
           c.events.push("tool shelf.put")
           let items: Json = []
@@ -100,12 +101,13 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
           return done("items", items)
         },
       },
-      jam: { says: "Refuses: the shelf is jammed.", input: {}, onlyReads: false, call: async () => refused("invalid", "the shelf is jammed") },
-      peek: { says: "What is on the shelf.", input: {}, onlyReads: true, call: async (tend) => done("items", (await tend.store.get("items")) ?? []) },
+      jam: { says: "Refuses: the shelf is jammed.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => refused("invalid", "the shelf is jammed") },
+      peek: { says: "What is on the shelf.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("items", (await tend.store.get("items")) ?? []) },
       count: {
         says: "How many items.",
         input: {},
         onlyReads: true,
+        calledBy: "anyone",
         call: async (tend) => {
           const items = await tend.store.get("items")
           return done("count", Array.isArray(items) ? items.length : 0)
@@ -132,16 +134,18 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
         says: "Waits, then makes a call.",
         input: { call: "string" },
         onlyReads: true,
+        calledBy: "anyone",
         call: async (tend, input) => {
           await c.held
           return tend.call(input.call, input.call === "shelf.put" ? { item: "jam" } : {})
         },
       },
-      checked: { says: "Whether the Tend it is handed reads what allowed it.", input: {}, onlyReads: true, call: async (tend) => done("checked", "checked" in tend) },
+      checked: { says: "Whether the Tend it is handed reads what allowed it.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("checked", "checked" in tend) },
       hang: {
         says: "Never answers.",
         input: {},
         onlyReads: true,
+        calledBy: "anyone",
         call: async (tend) => {
           tend.signal.addEventListener("abort", () => c.events.push("hang aborted"))
           return new Promise<Answer>(() => {})
@@ -151,42 +155,45 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
         says: "Starts a change and never answers.",
         input: {},
         onlyReads: false,
+        calledBy: "anyone",
         call: async () => new Promise<Answer>(() => {}),
       },
       fall: {
         says: "Throws.",
         input: {},
         onlyReads: true,
+        calledBy: "anyone",
         call: async () => {
           throw new Error("the shelf fell over")
         },
       },
-      who: { says: "Who called, and in which garden.", input: {}, onlyReads: false, call: async (tend) => done("who", { kind: tend.caller.kind, garden: tend.caller.garden }) },
-      relay: { says: "Calls probe.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("probe.who", {}) },
-      far: { says: "Runs probe.who on devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "probe.who", { from: "far" }) },
-      real: { says: "Calls a real tool of the server probe redefines.", input: {}, onlyReads: true, call: async (tend) => tend.proxied("run_query", { dataset: "tea" }) },
-      start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: input.role, parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: input.key, reads: { kind: "tip" }, tells: "nobody" }) },
-      end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(TendyId.spelled(input.tendy), "done with it") },
+      who: { says: "Who called, and in which garden.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => done("who", { kind: tend.caller.kind, garden: tend.caller.garden }) },
+      relay: { says: "Calls probe.who.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.call("probe.who", {}) },
+      far: { says: "Runs probe.who on devbox.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.onMachine("devbox", "probe.who", { from: "far" }) },
+      real: { says: "Calls a real tool of the server probe redefines.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tend.proxied("run_query", { dataset: "tea" }) },
+      start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.start({ role: input.role, parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: input.key, reads: { kind: "tip" }, tells: "nobody" }) },
+      end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.end(TendyId.spelled(input.tendy), "done with it") },
       setting: {
         says: "Reads a setting.",
         input: { id: "string" },
         onlyReads: true,
+        calledBy: "anyone",
         call: async (tend, input) => {
           const read = tend.setting(input.id, text)
           return read.kind === "value" ? done("setting", read.value) : { kind: "refused", refusal: read.refusal }
         },
       },
-      mail: { says: "Mails a Tendy.", input: { to: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(TendyId.spelled(input.to), input.body) },
-      ask: { says: "Asks the person.", input: {}, onlyReads: false, call: async (tend) => tend.ask(askBy(tend)) },
-      show: { says: "Shows the person a look.", input: {}, onlyReads: false, call: async (tend) => tend.show({ key: "demo", what: "the demo is up", context: "", at: { kind: "link", url: "https://example.com/demo" } }) },
-      withdraw: { says: "Withdraws an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.withdraw(CallId.spelled(input.ask), "found it") },
-      close: { says: "Closes an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.close(CallId.spelled(input.ask), "answered in the thread", "hourly") },
-      page: { says: "Pages into a region.", input: { region: "string", page: "string" }, onlyReads: false, call: async (tend, input) => tend.page(input.region, input.page, { kind: "markdown", markdown: "# Plan" }) },
-      draw: { says: "Draws into a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(input.region, { kind: "prose", markdown: "drawn" }, "own") },
-      propose: { says: "Proposes removing a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }) },
-      reply: { says: "Replies on a thread.", input: { thread: "string" }, onlyReads: false, call: async (tend, input) => tend.reply(ThreadId.spelled(input.thread), "fixed") },
-      resolve: { says: "Resolves or reopens a thread.", input: { thread: "string", resolved: "boolean" }, onlyReads: false, call: async (tend, input) => tend.resolve(ThreadId.spelled(input.thread), input.resolved) },
-      threads: { says: "Reads the caller's threads.", input: {}, onlyReads: true, call: async (tend) => done("threads", tend.threads().threads.map((one) => one.id)) },
+      mail: { says: "Mails a Tendy.", input: { to: "string", body: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.mail(TendyId.spelled(input.to), input.body) },
+      ask: { says: "Asks the person.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.ask(askBy(tend)) },
+      show: { says: "Shows the person a look.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.show({ key: "demo", what: "the demo is up", context: "", at: { kind: "link", url: "https://example.com/demo" } }) },
+      withdraw: { says: "Withdraws an ask.", input: { ask: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.withdraw(CallId.spelled(input.ask), "found it") },
+      close: { says: "Closes an ask.", input: { ask: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.close(CallId.spelled(input.ask), "answered in the thread", "hourly") },
+      page: { says: "Pages into a region.", input: { region: "string", page: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.page(input.region, input.page, { kind: "markdown", markdown: "# Plan" }) },
+      draw: { says: "Draws into a region.", input: { region: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.draw(input.region, { kind: "prose", markdown: "drawn" }, "own") },
+      propose: { says: "Proposes removing a region.", input: { region: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }) },
+      reply: { says: "Replies on a thread.", input: { thread: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.reply(ThreadId.spelled(input.thread), "fixed") },
+      resolve: { says: "Resolves or reopens a thread.", input: { thread: "string", resolved: "boolean" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.resolve(ThreadId.spelled(input.thread), input.resolved) },
+      threads: { says: "Reads the caller's threads.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("threads", tend.threads().threads.map((one) => one.id)) },
     },
     listens: [],
     words: {}, publishes: {},
@@ -204,11 +211,11 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     settings: [],
     secrets: [],
     tools: {
-      push: { says: "Pushes.", input: { to: "string" }, onlyReads: false, call: async (tend, input) => tend.push({ to: ref(input.to), lease: null }) },
-      squash: { says: "Squashes.", input: { base: "string" }, onlyReads: false, call: async (tend, input) => tend.squash(kept(parseBranch(input.base)), "one commit") },
-      land: { says: "Lands.", input: {}, onlyReads: false, call: async (tend) => tend.land() },
-      move: { says: "Moves a worktree.", input: { tendy: "string", branch: "string", leaving: "string" }, onlyReads: false, call: async (tend, input) => tend.moveWorktree(TendyId.spelled(input.tendy), input.branch === "" ? { kind: "own" } : { kind: "branch", branch: kept(parseBranch(input.branch)) }, input.leaving === "landed" ? "landed" : "open") },
-      where: { says: "Says where the worktree stands.", input: {}, onlyReads: true, call: async (tend) => {
+      push: { says: "Pushes.", input: { to: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.push({ to: ref(input.to), lease: null }) },
+      squash: { says: "Squashes.", input: { base: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.squash(kept(parseBranch(input.base)), "one commit") },
+      land: { says: "Lands.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.land() },
+      move: { says: "Moves a worktree.", input: { tendy: "string", branch: "string", leaving: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.moveWorktree(TendyId.spelled(input.tendy), input.branch === "" ? { kind: "own" } : { kind: "branch", branch: kept(parseBranch(input.branch)) }, input.leaving === "landed" ? "landed" : "open") },
+      where: { says: "Says where the worktree stands.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => {
         const here = await tend.worktree()
         return here.kind === "worktree" ? doneAll({ remote: here.remote, branch: here.branch }) : refused("invalid", here.why)
       } },
@@ -243,8 +250,8 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     settings: [],
     secrets: [],
     tools: {
-      seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async (tend) => done("seen", (await tend.store.get("seen")) ?? 0) },
-      review: { says: "Hands a call to the watch's reviewer.", input: { call: "string", reason: "string", helper: "string", needsWords: "boolean" }, onlyReads: true, call: (tend, input) => reviewCall(tend, input, STANDING_BRIEF) },
+      seen: { says: "What the watch has seen.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("seen", (await tend.store.get("seen")) ?? 0) },
+      review: { says: "Hands a call to the watch's reviewer.", input: { call: "string", reason: "string", helper: "string", needsWords: "boolean" }, onlyReads: true, calledBy: "anyone", call: (tend, input) => reviewCall(tend, input, STANDING_BRIEF) },
     },
     listens: [],
     words: {}, publishes: {},

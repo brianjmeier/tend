@@ -669,7 +669,7 @@ describe("train arrows stay acyclic independently of hard waits", () => {
 })
 
 describe("an after arrow is read from the wait it stands for", () => {
-  const peeking = { ...pr, tools: { ...pr.tools, peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, call: async (tend: Tend, input: { readonly key: string }) => ({ kind: "done", done: { value: await tend.store.get(input.key) } }) } } } as typeof pr
+  const peeking = { ...pr, tools: { ...pr.tools, peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, calledBy: "anyone", call: async (tend: Tend, input: { readonly key: string }) => ({ kind: "done", done: { value: await tend.store.get(input.key) } }) } } } as typeof pr
   const kept = async (tend: Tend, key: string): Promise<Json> => doneOf(await tend.call("pr.peek", { key })).value!
   const peekingOn = async (): Promise<{ readonly g: Garden; readonly fern: Tend }> => {
     const calls = Object.keys(peeking.tools).map((name) => `pr.${name}`)

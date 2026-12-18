@@ -15,10 +15,10 @@ export const TENDED_SAYS = "The pull requests you tend, any number of them, and 
 export const TENDER_SAYS = "Who tends one pull request now: tender is the id of the Tendy that tends it, or null when none does, and link is its address."
 
 export const tendingTools = {
-  take: defineTool({ says: TAKE_SAYS, input: PR, onlyReads: false, call: async (tend, input) => answered(await take(tend, refOf(input))) }),
-  leave: defineTool({ says: LEAVE_SAYS, input: { ...PR, why: "string" }, onlyReads: false, call: async (tend, input) => answered(await leave(tend, refOf(input), input.why)) }),
-  tended: defineTool({ says: TENDED_SAYS, input: {}, onlyReads: true, call: async (tend) => doneAll({ tended: (await tendedByCaller(tend)).map((one) => ({ owner: one.owner, repo: one.repo, number: one.number, link: one.link })), worktreeOn: await worktreeOn(tend) }) }),
-  tender: defineTool({ says: TENDER_SAYS, input: PR, onlyReads: true, call: async (tend, input) => doneAll({ tender: [...(await tendersOf(tend, refOf(input)))][0] ?? null, link: linkOf(refOf(input)) }) }),
-  leaveFor: defineTool({ says: LEAVE_FOR_SAYS, input: { ...PR, why: "string", by: "string" }, onlyReads: false, call: async (tend, input) => answered(await leaveFor(tend, refOf(input), input.why, input.by)) }),
-  offHere: defineTool({ says: OFF_HERE_SAYS, input: { tendy: "string", branch: "string", leaving: "string" }, onlyReads: false, call: async (tend, input) => offHere(tend, input.tendy, input.branch, input.leaving) }),
+  take: defineTool({ says: TAKE_SAYS, input: PR, onlyReads: false, calledBy: "anyone", call: async (tend, input) => answered(await take(tend, refOf(input))) }),
+  leave: defineTool({ says: LEAVE_SAYS, input: { ...PR, why: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => answered(await leave(tend, refOf(input), input.why)) }),
+  tended: defineTool({ says: TENDED_SAYS, input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => doneAll({ tended: (await tendedByCaller(tend)).map((one) => ({ owner: one.owner, repo: one.repo, number: one.number, link: one.link })), worktreeOn: await worktreeOn(tend) }) }),
+  tender: defineTool({ says: TENDER_SAYS, input: PR, onlyReads: true, calledBy: "anyone", call: async (tend, input) => doneAll({ tender: [...(await tendersOf(tend, refOf(input)))][0] ?? null, link: linkOf(refOf(input)) }) }),
+  leaveFor: defineTool({ says: LEAVE_FOR_SAYS, input: { ...PR, why: "string", by: "string" }, onlyReads: false, calledBy: "toolkits", call: async (tend, input) => answered(await leaveFor(tend, refOf(input), input.why, input.by)) }),
+  offHere: defineTool({ says: OFF_HERE_SAYS, input: { tendy: "string", branch: "string", leaving: "string" }, onlyReads: false, calledBy: "toolkits", call: async (tend, input) => offHere(tend, input.tendy, input.branch, input.leaving) }),
 }

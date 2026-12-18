@@ -28,6 +28,7 @@ export default defineToolkit({
       says: "Takes the oldest jar out of the pantry and answers it, or null when the pantry is empty.",
       input: {},
       onlyReads: false,
+      calledBy: "anyone",
       call: async (tend) => {
         const taken: { jar: string | null } = { jar: null }
         await tend.store.update("jars", (kept) => {
