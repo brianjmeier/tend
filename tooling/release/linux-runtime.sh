@@ -10,12 +10,9 @@ refuse() { printf 'linux-runtime refused: %s\n' "$*" >&2; exit 2; }
 
 [[ $# -eq 1 ]] || refuse "$usage"
 distro=$1
-official=public.ecr.aws/docker/library
 case "$distro" in
-  ubuntu-22.04 | ubuntu-24.04 | ubuntu-26.04 | debian-12 | debian-13) image=$official/${distro/-/:} manager=apt ;;
-  fedora-43) image=$official/fedora:43 manager=dnf ;;
-  arch) image=$official/archlinux:base manager=pacman ;;
-  nix) image="" manager=nix ;;
+  ubuntu-22.04 | ubuntu-24.04 | ubuntu-26.04 | debian-12 | debian-13 | fedora-43 | arch) manager=image ;;
+  nix) manager=nix ;;
   *) refuse "$usage" ;;
 esac
 
@@ -52,22 +49,6 @@ fixture=${RUNNER_TEMP:?}/$TARGET
 for build in old new; do [[ -d "$fixture/$build" ]] || refuse "$fixture/$build is not a build folder"; done
 [[ -f "$fixture/driver" && -x "$fixture/driver" ]] || refuse "$fixture/driver is not an executable driver"
 
-apt_packages="ca-certificates openssh-client git dbus python3 xvfb xauth libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-common glib-networking fonts-dejavu-core"
-arch_packages="ca-certificates openssh git dbus python xorg-server-xvfb xorg-xauth webkit2gtk-4.1 gtk3 libayatana-appindicator librsvg glib-networking ttf-dejavu"
-dnf_packages="openssh-clients git-core python3 dbus-daemon xorg-x11-server-Xvfb xorg-x11-xauth util-linux webkit2gtk4.1 gtk3 libayatana-appindicator-gtk3 librsvg2 glib-networking dejavu-sans-fonts"
-
-dockerfile() {
-  printf 'FROM %s\n' "$image"
-  if [[ "$manager" == apt ]]; then
-    printf 'RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends %s && rm -rf /var/lib/apt/lists/*\n' "$apt_packages"
-  elif [[ "$manager" == pacman ]]; then
-    printf 'RUN pacman -Syu --needed --noconfirm %s && pacman -Scc --noconfirm\n' "$arch_packages"
-  else
-    printf 'RUN dnf install --assumeyes --setopt=install_weak_deps=False %s && dnf clean all\n' "$dnf_packages"
-  fi
-  printf 'RUN echo "tend:x:%s:%s:Tend:/tmp:/bin/sh" >> /etc/passwd\n' "$(id -u)" "$(id -g)"
-}
-
 tag=tend-linux-runtime:$distro
 mounts=(--volume "$fixture:/fixture:ro" --volume "$here/personal_upgrade.py:/probe/personal_upgrade.py:ro" --volume "$here/home_requests.py:/probe/home_requests.py:ro")
 if [[ "$manager" == nix ]]; then
@@ -85,7 +66,8 @@ EOF
   mounts+=(--volume /nix/store:/nix/store:ro)
 else
   context=$(mktemp -d "${RUNNER_TEMP:?}/tend-linux-image.XXXXXXXX")
-  dockerfile > "$context/Dockerfile"
+  bash "$here/runtime-image.sh" "$distro" > "$context/Dockerfile"
+  printf 'RUN echo "tend:x:%s:%s:Tend:/tmp:/bin/sh" >> /etc/passwd\n' "$(id -u)" "$(id -g)" >> "$context/Dockerfile"
   bash "$here/transient.sh" docker build --pull --platform "$platform" --tag "$tag" "$context"
 fi
 docker run --rm --pull never --platform "$platform" --user "$(id -u):$(id -g)" \
