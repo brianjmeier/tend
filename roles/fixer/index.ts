@@ -335,6 +335,7 @@ export default defineRole({
     "files.give",
     "board.sources",
     "board.note",
+    "board.reveal",
     "board.description",
     "board.erase",
     "board.kit",

@@ -614,7 +614,7 @@ function Shell(props: ShellProps) {
     if (arrived.kind === "question") {
       const questions = data.asks.filter((one) => one.from === arrived.tendy)
       const ask = questions.length === 1 ? questions[0] : null
-      if (ask) shows.want({ tendy: arrived.tendy, view: { kind: "question", ask: ask.id } })
+      if (ask) shows.want({ tendy: arrived.tendy, view: { kind: "ask", ask: ask.id } })
     }
     openFromNotice(arrived.tendy)
   }, [arrived])

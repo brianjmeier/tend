@@ -36,8 +36,9 @@ import { useCommenting } from "../../../comments/context"
 import { BoardCommentsContext } from "../../../comments/context"
 import { COMMENTS_SEEN_KEY, useBoardComments } from "../../../comments/dots"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
-import { askWords, barBeside, broughtIn, clearOf, crowdedBy, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer, liftForBar } from "./seen"
+import { askWords, barBeside, broughtIn, readDownTo, clearOf, crowdedBy, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer, liftForBar } from "./seen"
 import type { BoardView } from "../../../../../../packages/protocol/src/index"
+import { DRAWN_ASK } from "../../asked-about"
 import { usePresses } from "../../presses"
 import { askView } from "../../shows"
 import { bounded, CANVAS_IN_PX, reachOf, zoomed, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, scaledAbout, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
@@ -214,6 +215,14 @@ const targetIn = (world: HTMLElement, view: Brought, measured: Measured, scroll:
   if (card === null || view.kind === "bring") return card
   const box = elementIn(card.element, view.element, world, scroll)
   return box === null ? null : { ...card, box }
+}
+
+const drawnAskIn = (world: HTMLElement, ask: string, scroll: Scroll, scale: number, open: Box): Target | null => {
+  const element = world.querySelector<HTMLElement>(`[${DRAWN_ASK}="${CSS.escape(ask)}"]`)
+  const note = element?.closest<HTMLElement>("[data-note]") ?? null
+  const region = note?.dataset.card
+  if (element === null || note === null || region === undefined) return null
+  return { region, element, box: readDownTo(scroll.box(note, world), scroll.box(element, world), scale, open) }
 }
 
 type Aimed = { readonly pointer: Pointer; readonly words: string; readonly look: string; readonly pair: Pair }
@@ -627,7 +636,9 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
       shows.drop(tendy)
       return moveTo(wished.kind === "fit" ? fitOf(extent, pane, talk) : scaledAbout(camera, zoomed(wished.percent / 100), { x: open.x, y: open.y }))
     }
-    if (wished.kind === "question") {
+    const from = camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera
+    const drawn = wished.kind === "ask" && world.current !== null ? drawnAskIn(world.current, wished.ask, scroll, from.scale, open) : null
+    if (wished.kind === "ask" && drawn === null) {
       if (askIn(live, wished.ask) === null) return shows.drop(tendy)
       if (covering) return bubble.keep({ ...bubble.keptIn(pane), open: false })
       if (!measured.asks.some((one) => one.region === wished.ask)) {
@@ -635,12 +646,10 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
         return
       }
       shows.drop(tendy)
-      const from = camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera
       return goToAsk(wished.ask, from)
     }
-    const target = world.current === null ? null : targetIn(world.current, wished, measured, scroll)
+    const target = world.current === null ? null : wished.kind === "ask" ? drawn : targetIn(world.current, wished, measured, scroll)
     if (target === null) return
-    const from = camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera
     const smaller = smallerOf(bubble.keptIn(pane), pane)
     if (smaller !== null && (covering || crowdedBy(target.box, from.scale, open, openIn(openPartOf(pane, NO_BOX))))) return bubble.keep(smaller)
     shows.drop(tendy)

@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent } from "@testing-library/react"
 
-import { PageId, RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { CallId, PageId, RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../../../packages/world/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
@@ -63,7 +63,7 @@ const drawnOn = async (board: string, shows: Shows, sized: Sized, seen: Json) =>
   scroll.wide = sized.wide
   scroll.tall = sized.tall
   scroll.extent = sized.extent
-  scroll.boxOf = (element) => sized.boxes[element.getAttribute("data-card") ?? element.getAttribute("data-region-part") ?? element.getAttribute("data-page-part") ?? ""] ?? NOTHING
+  scroll.boxOf = (element) => sized.boxes[element.getAttribute("data-drawn-ask") ?? element.getAttribute("data-card") ?? element.getAttribute("data-region-part") ?? element.getAttribute("data-page-part") ?? ""] ?? NOTHING
   const clock = manualClock(0)
   const recorded = recordedPresses(UNSCRIPTED)
   const ports = {
@@ -197,7 +197,7 @@ test("a wish for a card the garden does not hold moves nothing, marks nothing an
   expect([cameraOf(view), outlinedIn(view), view.queryAllByRole("status").length, shows.wanted(MOSS_GARDEN)]).toEqual([{ x: 24, y: 24, scale: 1 }, [], 0, gone])
 })
 
-test("a view a Tendy asked with board.view moves the canvas: a size in percent from the top left of the part in view, then Fit from the top, and each is taken once shown", async () => {
+test("a view a Tendy asked with board.reveal moves the canvas: a size in percent from the top left of the part in view, then Fit from the top, and each is taken once shown", async () => {
   const shows = showsOf()
   const view = await drawnShowing(shows)
   act(() => shows.want({ tendy: MOSS_GARDEN, view: { kind: "zoom", percent: 200 } }))
@@ -223,7 +223,7 @@ test("Zoom in and then Back to 100 % puts the board back where it opened, the ca
   expect([zoomed, cameraOf(view)]).toEqual([{ x: 30, y: 30, scale: 1.25 }, opened])
 })
 
-test("the bar's presses call board.view for the board they stand on, and the board moves at once", async () => {
+test("the bar's presses call board.reveal for the board they stand on, and the board moves at once", async () => {
   const shows = showsOf()
   const { view, seen } = await drawnSized(shows, DESK, SEEN)
   fireEvent.click(view.getByRole("button", { name: "Zoom in to 125 %" }))
@@ -253,6 +253,27 @@ test("a wish for a note brings that note wholly into the open part and focuses i
   const top = camera.y + 1000 * camera.scale
   const focused = document.activeElement instanceof HTMLElement ? document.activeElement.getAttribute("data-note") : null
   expect([camera.y < before.y, top >= 0 && top + 120 * camera.scale <= DESK.tall, focused, shows.wanted(MOSS_GARDEN)]).toEqual([true, true, "beds", null])
+})
+
+const WITH_A_QUESTION = 'root = Stack("stack", [Conversation("Talk", [Regions(), beds])])\nbeds = Card([Title("Seed beds"), Markdown("North bed: peas"), Decision("ask-cap", [])])'
+
+test("a wish for a question drawn in a note brings the note from its explanation down to the question, keeping the question whole when the note is taller than the screen, and focuses the question", async () => {
+  const shows = showsOf()
+  const sized = (note: Box, question: Box): Sized => ({ ...DESK, extent: { width: 536, height: 3000 }, boxes: { ...DESK.boxes, "Seed beds": note, "ask-cap": question } })
+  const shown = async (note: Box, question: Box) => {
+    const { view } = await drawnOn(WITH_A_QUESTION, shows, sized(note, question), SEEN)
+    act(() => shows.want({ tendy: MOSS_GARDEN, view: { kind: "ask", ask: CallId.spelled("ask-cap") } }))
+    const camera = cameraOf(view)
+    const at = (y: number) => camera.y + y * camera.scale
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.getAttribute("data-drawn-ask") : null
+    const read = [at(note.y) >= 0, at(question.y) >= 0 && at(question.y + question.height) <= DESK.tall, focused, shows.wanted(MOSS_GARDEN)]
+    cleanup()
+    return read
+  }
+  expect([await shown({ x: 0, y: 1000, width: 600, height: 300 }, { x: 0, y: 1150, width: 600, height: 120 }), await shown({ x: 0, y: 1000, width: 600, height: 1600 }, { x: 0, y: 2400, width: 600, height: 150 })]).toEqual([
+    [true, true, "ask-cap", null],
+    [false, true, "ask-cap", null],
+  ])
 })
 
 test("a wish for a garden out of view moves it only if that garden is opened next: another garden opened first drops it", () => {

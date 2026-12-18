@@ -15,6 +15,7 @@ export type Views = {
 export type ViewsOn = {
   readonly board: (garden: TendyId) => BoardRead
   readonly notes: (garden: TendyId) => readonly string[]
+  readonly asks: (garden: TendyId) => readonly string[]
   readonly page: (garden: TendyId, region: RegionId) => PageBody | null
   readonly roster: () => Roster
 }
@@ -40,6 +41,11 @@ const unseen = (on: ViewsOn, garden: TendyId, view: BoardView, by: Hand): string
     const notes = on.notes(garden)
     if (notes.includes(view.note)) return null
     return noNoteWords(view.note, notes, "brought", whose)
+  }
+  if (view.kind === "ask") {
+    const asks = on.asks(garden)
+    if (asks.includes(view.ask)) return null
+    return asks.length === 0 ? `${whose} board shows no question, so ${view.ask} is not brought` : `${view.ask} is not a question on ${whose} board: its questions are ${asks.join(", ")}`
   }
   const read = on.board(garden)
   if (read.kind === "refused") return read.why

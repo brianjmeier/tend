@@ -15,7 +15,7 @@ import { WHY_AT_MOST, type After } from "./garden-tree"
 import { SNOOZE_SAYS, snoozing } from "./snooze"
 import { SECRETS_ASK_SAYS, secretsAsked, SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, SETTINGS_WITHDRAW_SAYS, settingsAsked, settingsChange } from "./settings-change"
 import { daemonReport, GIVE_UP_SAYS, reportAsked, worktreeGiveUp } from "./health"
-import { boardViewing, VIEW_SAYS, type BoardViewing } from "./board-view"
+import { boardViewing, REVEAL_SAYS, type BoardViewing } from "./board-view"
 import { landing } from "./landing"
 import { againAnswer, boardAgain } from "./readings"
 import { wordAsked, wordOpened, wordPressed, wordsAsked, wordsFound } from "./live-words"
@@ -492,7 +492,7 @@ export const PROCEDURES = {
   "words.find": procedure(wordsAsked, wordsFound, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept),
   "gardens.press": procedure(gardenPress, answer, itsTendy, unkept),
   "boards.fields": procedure(fieldsAsked, nullable(list(inputField)), itsBoard, unkept),
-  "boards.view": withTool(boardViewing, answer, (input: BoardViewing): Address => ({ kind: "tendy", tendy: input.garden }), unkept, { calls: ["board.view"], says: VIEW_SAYS, onlyReads: false }),
+  "boards.view": withTool(boardViewing, answer, (input: BoardViewing): Address => ({ kind: "tendy", tendy: input.garden }), unkept, { calls: ["board.reveal"], says: REVEAL_SAYS, onlyReads: false }),
   "boards.propose": procedure(proposing, proposed, itsBoard, "kept"),
   "boards.drop": procedure(dropping, boardChanged, itsBoard, "kept"),
   "boards.keep": procedure(dropping, boardChanged, itsBoard, "kept"),

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { createContext, useContext, type ReactNode } from "react"
 
 import { cx } from "../../../kit/icons"
 import { FOCUS_RING } from "../../../kit/primitives"
@@ -19,9 +19,17 @@ const HOLDING_WIDE: Readonly<Record<SizedBy, string>> = {
 
 export const useFace = (): string => cx("flex min-w-0", HOLDING_WIDE[useSizedBy()], "flex-col items-start gap-2 rounded-card border border-line bg-card p-3.5 shadow-card *:max-w-full")
 
+export const InOneCard = createContext<string | null>(null)
+
+export const useOneCardTitle = (): string | null => useContext(InOneCard)
+
+const FACED_ALREADY = "flex w-full min-w-0 flex-col items-start gap-2 *:max-w-full"
+
 export function CardFace({ stop, children }: { readonly stop: boolean; readonly children: ReactNode }) {
+  const face = useFace()
+  const faced = useOneCardTitle() !== null
   return (
-    <article data-kit-card="" data-stop={stop ? "" : undefined} tabIndex={stop ? 0 : undefined} className={cx("relative", useFace(), stop ? cx(FOCUS_RING, "hover:border-line-strong") : "")}>
+    <article data-kit-card="" data-stop={stop ? "" : undefined} tabIndex={stop ? 0 : undefined} className={cx("relative", faced ? FACED_ALREADY : face, stop ? cx(FOCUS_RING, "hover:border-line-strong") : "")}>
       <Framed>{children}</Framed>
     </article>
   )

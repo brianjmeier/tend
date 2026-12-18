@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react"
+import { useContext, useId, useRef, useState } from "react"
 
 import { QuestionDetails } from "../../../asks/question-details"
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision"
@@ -23,12 +23,12 @@ import { menuGroups, MenuButton, type MenuItem } from "../../../kit/menu"
 import { KeyHint } from "../../../shell/key-hint"
 import { useCardKeys } from "../../card"
 import { useCanvasSeat } from "../../selection"
-import { CardFace, CardTitle } from "../card/card"
+import { CardFace, CardTitle, useOneCardTitle } from "../card/card"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 import { HeldSettings } from "../settingrow/held"
 import { noAsk, WaitsMark } from "../need/need"
-import { DRAWN_ASK } from "../../asked-about"
+import { DRAWN_ASK, InItsNote, useDrawnHere, useRevealAsk } from "../../asked-about"
 
 type Asked = { readonly view: AskView; readonly why: string; readonly signIn: string | null; readonly secrets: boolean }
 
@@ -117,6 +117,16 @@ const settledOf = (live: Live, ask: string): Answered | null => {
 function ShowPress({ shown, asker, live }: { readonly shown: ShownPage; readonly asker: string; readonly live: Live }) {
   const words = useShowWords(shown, asker)
   return <PressButton look="plain" glyph="file" tells={{ ...words, act: () => void live.act(shown.show) }} />
+}
+
+const IN_CONTEXT = { word: "Show in context", sentence: "Bring this question into view where it is drawn, from the explanation above it" } as const
+
+function InContext({ ask }: { readonly ask: string }) {
+  const reveal = useRevealAsk()
+  const inItsNote = useContext(InItsNote)
+  const drawnHere = useDrawnHere(ask)
+  if (inItsNote || !drawnHere) return null
+  return <PressButton look="plain" glyph="read" tells={{ ...IN_CONTEXT, act: () => reveal(ask) }} />
 }
 
 const proposesSettings = (view: AskView): boolean => {
@@ -264,6 +274,7 @@ function SecretsAsk({ view, own, signIn, answering, clearingOne, clearing }: Omi
 function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly live: Live; readonly onAnswered: (answered: Answered) => void }) {
   const { view } = asked
   const heading = useId()
+  const oneCard = useOneCardTitle()
   const telling = (act: Act) => Promise.resolve(live.act(act)).then(() => (act.kind === "answer" ? onAnswered(goneOf(view, act.replies)) : undefined))
   const answering = useAnswering(view, telling)
   const { chosen, pressed, held, replies, sent, send, clear } = answering
@@ -300,7 +311,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">
           {view.title}
         </h3>
-        {asked.why === "" || asked.why === view.title ? null : <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">{asked.why}</p>}
+        {asked.why === "" || asked.why === view.title || asked.why === oneCard ? null : <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">{asked.why}</p>}
         <AskStanding view={view} />
         {view.questions.map((question, at) => (
           <Question
@@ -332,6 +343,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
           {clearing.confirm}
           {clearingOne.confirm}
           {argument === null ? null : <ShowPress shown={argument} asker={view.who.name} live={live} />}
+          <InContext ask={view.key} />
         </div>
       </section>
     </CardFace>
@@ -379,6 +391,8 @@ export function Decided({ ask }: { readonly ask: string }) {
 
 export const DrawnDecision = drawn(Decision, ({ props }) => (
   <div {...{ [DRAWN_ASK]: props.ask }} tabIndex={-1} className="min-w-0 outline-none">
-    <Decided key={props.ask} ask={props.ask} />
+    <InItsNote.Provider value={true}>
+      <Decided key={props.ask} ask={props.ask} />
+    </InItsNote.Provider>
   </div>
 ))

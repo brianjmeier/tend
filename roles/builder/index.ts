@@ -83,7 +83,7 @@ export default defineRole({
     "board.kit",
     "board.export",
     "board.move",
-    "board.view",
+    "board.reveal",
     "board.component",
     "saving.where",
   ],

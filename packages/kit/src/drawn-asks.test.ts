@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { askedAboutIn, askedIn, boundIn, drawnAsksIn } from "./drawn-asks"
+import { askedAboutIn, askedIn, askNotesIn, boundIn, drawnAsksIn } from "./drawn-asks"
 import { said } from "./said"
 
 const NOTE = [
@@ -65,5 +65,16 @@ test("a board reads which of its statements each drawn question is about", () =>
   expect([...askedAboutIn(bound)]).toEqual([
     ["ke", ["ask-12"]],
     ["ops", ["ask-12"]],
+  ])
+})
+
+test("a board reads which note each drawn question sits in, and a question in no note in none", () => {
+  const board = [
+    'root = Stack("stack", [queueCheck, Decision("ask-loose", [])])',
+    'queueCheck = Card([Title("Queue check"), Decision("ask-ci", []), Stack("stack", [Decision("ask-repo", [])])])',
+  ].join("\n")
+  expect([...askNotesIn(board)]).toEqual([
+    ["ask-ci", "queue-check"],
+    ["ask-repo", "queue-check"],
   ])
 })

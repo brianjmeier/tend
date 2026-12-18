@@ -97,6 +97,7 @@ const PICKS = [
   "pr.requestReview",
   "board.sources",
   "board.note",
+  "board.reveal",
   "board.description",
   "board.erase",
   "board.kit",

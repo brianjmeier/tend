@@ -415,7 +415,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const app = tokenOf(world.random, CREDENTIAL_BYTES)
 
   const changes = pulse()
-  const viewing = views(world.ids, changes.touch, { board: (garden) => layouts.read(garden), notes: (garden) => notesIn(keptText(describing.read(garden))), page: (garden, region) => drawing.pageIn(garden, region), roster: () => roster.roster() })
+  const viewing = views(world.ids, changes.touch, { board: (garden) => layouts.read(garden), notes: (garden) => notesIn(keptText(describing.read(garden))), asks: (garden) => [...new Set([...KIT_DESCRIBER.askedIn(keptText(describing.read(garden))), ...(asking?.open() ?? []).filter((one) => one.from === garden).map((one) => one.id)])], page: (garden, region) => drawing.pageIn(garden, region), roster: () => roster.roster() })
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
   const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: () => {

@@ -220,6 +220,13 @@ export const crowdedBy = (box: Box, scale: number, open: Box, bare: Box): boolea
   return (!fitsAlong(width, open.width) && fitsAlong(width, bare.width)) || (!fitsAlong(height, open.height) && fitsAlong(height, bare.height))
 }
 
+export const readDownTo = (note: Box, question: Box, scale: number, open: Box): Box => {
+  const bottom = question.y + question.height
+  const top = Math.max(note.y, bottom - (open.height - 2 * BROUGHT_MARGIN_PX) / scale)
+  const left = Math.min(note.x, question.x)
+  return { x: left, y: top, width: Math.max(note.x + note.width, question.x + question.width) - left, height: bottom - top }
+}
+
 export const broughtIn = (box: Box, camera: Camera, open: Box): Camera => {
   const shown = onScreen(box, camera)
   if (wholly(shown, { x: open.x + OUTLINE_PX, y: open.y + OUTLINE_PX, width: open.width - 2 * OUTLINE_PX, height: open.height - 2 * OUTLINE_PX })) return camera
