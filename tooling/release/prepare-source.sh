@@ -9,10 +9,7 @@ else
   [[ "$PUBLISHED" == true && "$CURRENT" != 0.0.0 && "$(git rev-parse --verify "refs/tags/v$CURRENT^{commit}")" == "$BASELINE" ]] || exit 1
   git merge-base --is-ancestor "$BASELINE" "$GITHUB_SHA"
 fi
-previous="$RUNNER_TEMP/current"
-git clone --quiet --local --no-checkout . "$previous"
-git -C "$previous" checkout --quiet --detach "$BASELINE"
-(cd "$previous" && bun install --frozen-lockfile)
+bash tooling/release/old-source.sh
 bun install --frozen-lockfile
 if [[ "$REPIN" == true ]]; then
   bun tooling/release/upgrade.ts rehearse "$VERSION"
