@@ -1215,6 +1215,15 @@ const checkerOver = (tend: Tend, me: TendyId, drafts: readonly Drafted[], keys: 
   return tend.roster().entries.find((entry) => entry.parent === me && entry.role === CHECKER_ROLE && keys.includes(checkerClaim(me, entry.id)) && !drafts.some((one) => readerOf(one.draft) === entry.id))?.id ?? null
 }
 
+const heldStarting = async (tend: Tend, found: Mine, key: string, draft: Draft, why: string): Promise<Answer> => {
+  const held = await heldDraft(tend, found, key, why)
+  if (held.kind === "refused" || draft.checking.kind !== "starting") return held
+  const keys = await tend.store.keys()
+  const drafts = await draftsAt(tend, keys)
+  const stray = tend.roster().entries.find((entry) => entry.parent === found.me && entry.role === CHECKER_ROLE && !keys.includes(checkerClaim(found.me, entry.id)) && !drafts.some((one) => readerOf(one.draft) === entry.id))
+  return stray === undefined ? held : tend.end(stray.id, CHECKING_OVER)
+}
+
 const dutyOf = async (tend: Tend): Promise<Duty | null> => {
   const me = whoOf(tend)
   if (me === null) return null
@@ -1290,7 +1299,7 @@ const checkedThen = async (tend: Tend, key: string): Promise<Outcome> => {
   const found = await mineOf(tend)
   if (!isMine(found)) return SETTLED
   if (found.key !== recordOfDraft(key) || !isAt(found.review, draft.head, draft.round)) return draftDropped(tend, mine)
-  if (due.kind === "hold") return outcomeOf(await heldDraft(tend, found, key, due.why))
+  if (due.kind === "hold") return outcomeOf(await heldStarting(tend, found, key, draft, due.why))
   const started = await readerFor(tend, found.me, draft)
   if (started.kind === "held") return outcomeOf(await heldDraft(tend, found, key, started.why))
   if (started.kind === "unkept") return outcomeOf(refused("unreachable", UNKEPT))
