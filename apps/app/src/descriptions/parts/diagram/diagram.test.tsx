@@ -7,6 +7,7 @@ import { Branches } from "../../../../../../packages/kit/src/parts/branches/bran
 import { Code } from "../../../../../../packages/kit/src/parts/code/code"
 import { Compare } from "../../../../../../packages/kit/src/parts/compare/compare"
 import { Diagram } from "../../../../../../packages/kit/src/parts/diagram/diagram"
+import { Look } from "../../../../../../packages/kit/src/parts/look/look"
 import { Split } from "../../../../../../packages/kit/src/parts/split/split"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import { drawnOnCanvas, pressingPorts, problemsOf } from "../../../../test-support/descriptions/seen"
@@ -71,6 +72,14 @@ describe("composable visual kit parts render cleanly", () => {
     expect(seen.seen.said).toEqual(["Use Option A (bounded coalescing queue) for sync retries."])
     fireEvent.click(seen.view.getByRole("button", { name: "Compare two branches side by side" }))
     expect(seen.view.container.querySelectorAll("[data-branch]").length).toBe(2)
+  })
+
+  test("a Look puts one press on its box, and pressing it tells the Tendy its sentence", () => {
+    const seen = drawnLive(Look.sample.text, fixture())
+    expect(problemsOf(seen.view)).toEqual([])
+    expect(seen.view.queryByRole("button", { name: "Look at Board" })).toBeNull()
+    fireEvent.click(seen.view.getByRole("button", { name: "Look at Roster" }))
+    expect(seen.seen.said).toEqual(["Show the person apps/daemon/src/roster.ts where the roster is built once per change, and explain why."])
   })
 
   test("Split composes Diagram beside Code with zero problems", () => {

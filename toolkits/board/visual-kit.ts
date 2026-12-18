@@ -1,6 +1,6 @@
 export const GRAPH_LIMITS = "Graph allows up to 8 words per title, 8 per detail, 3 per state and 3 per edge label."
 
-export const KIT_TOPICS = ["all", "diagram", "code", "compare", "branches", "work"] as const
+export const KIT_TOPICS = ["all", "diagram", "code", "diff", "compare", "branches", "work"] as const
 
 export type KitTopic = (typeof KIT_TOPICS)[number]
 
@@ -39,6 +39,27 @@ export const VISUAL_KIT_RECIPES = {
       'root = Split("wide-left", [flow, code])',
       'flow = Diagram("Flush loop", "flow", [Node("q", "Sync queue", ["50 ms batch"], ["changed", "waits"], "changed"), Node("r", "RPC sink", ["retries 3x"], "", "same"), Edge("q", "r", "sealed batch", "dashed", "", "added")])',
       'code = Code("Bounded flush", "diff", ["on file_events(batch):", "  deduped = unique(batch)", "- queue.push(deduped)", "+ if queue.len > LIMIT: coalesce(queue)", "+ send_sealed(deduped, retries=3)"], [[4, "Caps memory growth under burst.", "good"]])',
+    ].join("\n"),
+  },
+  diff: {
+    title: "A change explained as a map of what it touches, a press on each changed box, and its code in the order it runs",
+    statements: [
+      'root = Stack("stack", [brief, map, walk])',
+      'brief = Explain(["Prices are now built once per catalogue change instead of on every read.", "read in code"], [], [["Every page read rebuilt the whole price list.", "read in code"]], [["Pages open without a pause after a catalogue edit.", "assumed"]], [["Built on every read.", "Built once per change.", "read in code"]], [], [["A reader during an edit", "Sees the old prices until the edit lands.", "unseen", "assumed"]], ["A catalogue of more than ten thousand items."])',
+      'map = Diagram("What the change touches", "map", [store, web, e1, e2, p1, l1, l2])',
+      'store = Group("store", "Catalogue", "changed", [edit, prices])',
+      'edit = Node("edit", "Catalogue edit", ["bumps a change count"], "", "changed")',
+      'prices = Node("prices", "Price list", ["built once per change"], ["cached", "good"], "changed")',
+      'web = Group("web", "Web", "same", [page])',
+      'page = Node("page", "Product page", ["reads the price list"], "", "same")',
+      'e1 = Edge("edit", "prices", "change pulse", "solid", "", "added")',
+      'e2 = Edge("prices", "page", "price list", "solid", "", "same")',
+      'p1 = Pin("edit->prices", "1", "The one new path: an edit marks the price list stale.", "waits")',
+      'l1 = Look("prices", @Do("Show the person src/catalogue/prices.ts where the price list is kept, and explain when it is rebuilt."))',
+      'l2 = Look("edit", @Do("Show the person src/catalogue/edit.ts where an edit bumps the change count, and explain who listens."))',
+      'walk = Tabs("The change in the order it runs", [t1, t2])',
+      't1 = Tab("1 · An edit marks prices stale", [Code("src/catalogue/edit.ts", "diff", ["export const edit = (item) => {", "  save(item)", "+ changes.bump()", "}"], [[3, "The signal the price list listens for.", "good"]])])',
+      't2 = Tab("2 · Prices rebuild once", [Code("src/catalogue/prices.ts", "diff", ["- export const prices = () => build(all())", "+ export const prices = keptUntil(changes.count, () => build(all()))"], [[2, "Rebuilt only when the count moves.", "good"]])])',
     ].join("\n"),
   },
   compare: {
@@ -89,6 +110,7 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     '  TendyNode(id, line)  // live Tendy card inside any Diagram',
     '  Edge(from, to, label, style: "solid" | "dashed" | "thick" | "both", cardinality, change)',
     '  Pin(target: id | "from->to", mark, note, tone: "plain" | "good" | "warn" | "waits")',
+    '  Look(target: Node or Entity id, @Do("what the Tendy is told when the person presses Look on that box"))  // at most one per box',
     "",
     "Example (flow + groups + pins):",
     VISUAL_KIT_RECIPES.flow.statements,
@@ -102,6 +124,16 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     "",
     "Example (Diagram beside diff/pseudocode):",
     VISUAL_KIT_RECIPES.split.statements,
+  ].join("\n"),
+  diff: [
+    "Explain a change (a diff, a branch, a pull request) as one note: an Explain brief, a map of the concepts it touches, and its code in the order it runs.",
+    "- Map concepts, not files: a box is a thing the reader can name (a cache, a queue, a check), grouped by module, with change marks on what moved. Two to twelve boxes; the untouched neighbours that explain the change stay, marked \"same\".",
+    "- Put a Look on every changed box. Its sentence names the file and lines and asks for an explanation, so pressing it opens the code and the answer, and the person can comment on any box to ask about it.",
+    "- One Tab per step of the change, in the order it runs, each a diff Code of only the lines that matter with an annotation on the line that carries the idea. Never paste the whole diff.",
+    "- Mark every claim in the Explain \"read in code\", \"tested\" or \"assumed\". Read the pull request's diff (pr.diff) and the code around it before drawing.",
+    "",
+    "Example:",
+    VISUAL_KIT_RECIPES.diff.statements,
   ].join("\n"),
   compare: [
     "Compare(name, [Side(label, tone, children), ...])  // 2 to 4 sides, side-by-side with Flip toggle",
@@ -139,7 +171,8 @@ const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 
 - **"How does X work?" / "walk me through…" / "what talks to what?"** → \`Diagram("...", "flow" | "map", [Group(...), Node(...), Edge(...), Pin(...)])\`
 - **"What's the schema / data model / tables?"** → \`Diagram("...", "erd", [Entity(...), Edge(..., "1..*"), Pin(...)])\`
-- **"Walk me through the code / diff" / pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
+- **"Explain this diff / PR / branch / change"** → the \`diff\` recipe (\`board.kit\` topic \`diff\`): an \`Explain\` brief, a \`Diagram\` map of the concepts it touches with change marks and a \`Look\` on each changed box, and \`Tabs\` of diff \`Code\` in the order it runs.
+- **"Walk me through the code" / pseudocode beside a map** → \`Split("wide-left", [Diagram(...), Code(..., "pseudocode" | "diff", lines, annotations)])\`
 - **"Before and after" / comparing two concrete states of one system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
 - **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, rather than \`Explain\` or a plain \`Table\`. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and when the person must choose, one \`Ask(..., [optA, optB])\` about the branches, never a question written as text.
 - **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Put a value that changes without you (a check, a state, where one of your asks stands) in a \`Fact\`, never in your own words. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.

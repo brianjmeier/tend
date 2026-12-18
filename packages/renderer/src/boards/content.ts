@@ -31,6 +31,7 @@ export const graph = (title: string, drawn: Drawn, nameOf: NameOf): Chart => {
     }),
     edges: drawn.edges.map((edge) => ({ from: edge.from, to: edge.to, label: edge.words, style: "solid", change: "same", cardinality: "" })),
     pins: [],
+    looks: [],
   }
   return { kind: "chart", title, model, nameOf }
 }
@@ -128,7 +129,7 @@ const chartsIn = (block: Block): Chart[] => {
 }
 
 const subset = (chart: Chart, ids: ReadonlySet<string>): Chart => {
-  const { groups, nodes, edges, pins } = chart.model
+  const { groups, nodes, edges, pins, looks } = chart.model
   const kept = nodes.filter((node) => ids.has(node.id))
   const parents = new Set(kept.map((node) => node.group))
   for (const group of [...groups].reverse()) if (parents.has(group.id)) parents.add(group.parent)
@@ -137,7 +138,7 @@ const subset = (chart: Chart, ids: ReadonlySet<string>): Chart => {
   for (const group of containers) if (!nodes.some((node) => node.id === group.id)) targets.add(group.id)
   const between = edges.filter((edge) => targets.has(edge.from) && targets.has(edge.to))
   for (const edge of between) targets.add(`${edge.from}->${edge.to}`)
-  return { ...chart, model: { nodes: kept, edges: between, groups: containers, pins: pins.filter((pin) => targets.has(pin.target)) } }
+  return { ...chart, model: { nodes: kept, edges: between, groups: containers, pins: pins.filter((pin) => targets.has(pin.target)), looks: looks.filter((target) => ids.has(target)) } }
 }
 
 type Selected = { kind: "selected"; blocks: readonly Block[] } | { kind: "refused"; why: string }

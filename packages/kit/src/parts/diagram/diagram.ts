@@ -6,6 +6,7 @@ import { holdsNamed, lines, part, words } from "../../part"
 import { Edge } from "../edge/edge"
 import { Entity } from "../entity/entity"
 import { Group } from "../group/group"
+import { Look } from "../look/look"
 import { Node } from "../node/node"
 import { Pin } from "../pin/pin"
 import { TendyNode } from "../tendynode/tendynode"
@@ -70,6 +71,7 @@ export type DiagramModel = {
   readonly groups: readonly DiagramGroup[]
   readonly edges: readonly DiagramEdge[]
   readonly pins: readonly DiagramPin[]
+  readonly looks: readonly string[]
 }
 
 const isChange = (value: unknown): value is ChangeKind => (CHANGES as readonly unknown[]).includes(value)
@@ -83,6 +85,7 @@ type Collected = {
   readonly groups: DiagramGroup[]
   readonly edges: DiagramEdge[]
   readonly pins: DiagramPin[]
+  readonly looks: string[]
   readonly reasons: string[]
 }
 
@@ -143,6 +146,11 @@ const collectChild = (child: unknown, group: string | null, depth: number, out: 
     const note = textOf(placed.props.note)
     const tone = textOf(placed.props.tone) as Tone
     if (target !== "" && mark !== "" && note !== "") out.pins.push({ target, mark, note, tone })
+    return
+  }
+  if (placed.part === Look.name) {
+    const target = textOf(placed.props.target)
+    if (target !== "") out.looks.push(target)
   }
 }
 
@@ -204,6 +212,13 @@ const pinProblemsIn = (pins: readonly DiagramPin[], ids: readonly string[], edge
     .map((pin) => `Pin "${pin.mark}" targets "${pin.target}", which matches no element or edge ("from->to"): valid ids are ${ids.join(", ")}`)
 }
 
+const lookProblemsIn = (looks: readonly string[], nodes: readonly DiagramNode[]): readonly string[] => {
+  const boxes = nodes.filter((node) => node.kind !== "tendy").map((node) => node.id)
+  const unknown = looks.filter((target) => !boxes.includes(target)).map((target) => `Look targets "${target}", which matches no Node or Entity: valid ids are ${boxes.join(", ")}`)
+  const twice = [...new Set(looks.filter((target, at) => looks.indexOf(target) !== at))].map((target) => `"${target}" has two Looks: give each box at most one`)
+  return [...unknown, ...twice]
+}
+
 const structuralProblemsIn = (out: Collected, kind: DiagramKind): readonly string[] => {
   const ids = [...out.nodes.map((node) => node.id), ...out.groups.map((group) => group.id)]
   const reasons: string[] = [...out.reasons]
@@ -221,24 +236,25 @@ const structuralProblemsIn = (out: Collected, kind: DiagramKind): readonly strin
     ...edgeProblemsIn(out.edges, ids),
     ...degreeProblemsIn(out.edges),
     ...pinProblemsIn(out.pins, ids, out.edges),
+    ...lookProblemsIn(out.looks, out.nodes),
   ]
 }
 
 export const diagramOf = (children: readonly unknown[], kind: DiagramKind): Read<DiagramModel> => {
-  const out: Collected = { nodes: [], groups: [], edges: [], pins: [], reasons: [] }
+  const out: Collected = { nodes: [], groups: [], edges: [], pins: [], looks: [], reasons: [] }
   children.forEach((child) => collectChild(child, null, 1, out))
   const reasons = structuralProblemsIn(out, kind)
-  return reasons.length > 0 ? wrong(...reasons) : read({ nodes: out.nodes, groups: out.groups, edges: out.edges, pins: out.pins })
+  return reasons.length > 0 ? wrong(...reasons) : read({ nodes: out.nodes, groups: out.groups, edges: out.edges, pins: out.pins, looks: out.looks })
 }
 
 export const Diagram = part({
   name: "Diagram",
-  description: 'A readable, auto-laid-out visual diagram ("flow", "erd" or "map") composed of Groups, Nodes, Entities, TendyNodes, Edges and anchored Pins. Tend places every box, routes every arrow to minimize crossings, and places Pins clear of boxes.',
+  description: 'A readable, auto-laid-out visual diagram ("flow", "erd" or "map") composed of Groups, Nodes, Entities, TendyNodes, Edges, anchored Pins and Looks the person can press on a box. Tend places every box, routes every arrow to minimize crossings, and places Pins clear of boxes.',
   props: z
     .object({
       name: words,
       kind: z.enum(DIAGRAM_KINDS),
-      children: holdsNamed(Group.name, Node, Entity, TendyNode, Edge, Pin),
+      children: holdsNamed(Group.name, Node, Entity, TendyNode, Edge, Pin, Look),
     })
     .superRefine((props, context) => {
       const checked = diagramOf(props.children, props.kind)

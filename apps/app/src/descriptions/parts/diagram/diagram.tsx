@@ -5,6 +5,7 @@ import type { ChangeKind, DiagramKind, EdgeStyle } from "../../../../../../packa
 import { Edge } from "../../../../../../packages/kit/src/parts/edge/edge"
 import { Entity } from "../../../../../../packages/kit/src/parts/entity/entity"
 import { Group } from "../../../../../../packages/kit/src/parts/group/group"
+import { Look } from "../../../../../../packages/kit/src/parts/look/look"
 import { Node } from "../../../../../../packages/kit/src/parts/node/node"
 import { Pin } from "../../../../../../packages/kit/src/parts/pin/pin"
 import { TendyNode } from "../../../../../../packages/kit/src/parts/tendynode/tendynode"
@@ -15,13 +16,20 @@ import { Trouble } from "../../could-not-draw"
 import { useLive } from "../../live"
 import { BadgeChip } from "../badge/badge"
 import { TONE_LOOK } from "../badge/chip"
-import { drawn, useFrameLook, type FrameLook } from "../drawing"
+import { drawn, useFrameLook, type Acting, type FrameLook } from "../drawing"
 import { useEndedNames, type EndedName } from "../graph/graph"
 import { DrawingRoom, useDrawingRoom } from "../graph/room"
 import { layDiagram, shapeDiagram, type LaidDiagram, type LaidGroup, type Point, type Size } from "../graph/layout"
 import { grownOf, Grows } from "../plot/plot"
+import { PressButton } from "../press/press"
 
 const NONE: Size = { width: 0, height: 0 }
+
+type Looks = ReadonlyMap<string, Acting>
+
+function LookPress({ title, look }: { readonly title: string; readonly look: Acting | undefined }) {
+  return look === undefined ? null : <PressButton look="ghost" glyph="read" aria-label={`Look at ${title}`} tells={look} />
+}
 
 type Measured = {
   readonly nodes: readonly Size[]
@@ -118,7 +126,7 @@ function DiagramCard({ named, look, marks, children }: { readonly named: string;
   )
 }
 
-function WorkBox({ name, node }: { readonly name: string; readonly node: DiagramWorkNode }) {
+function WorkBox({ name, node, look }: { readonly name: string; readonly node: DiagramWorkNode; readonly look: Acting | undefined }) {
   const change = CHANGE_BADGE[node.change]
   return (
     <DiagramCard named={`${node.title} (${node.id}) in ${name}`} look={cx("flex w-max min-w-36 max-w-56 flex-col items-start gap-1 rounded-card border px-2.5 py-2", CHANGE_SURFACE[node.change])} marks={{ "data-diagram-node": node.id }}>
@@ -126,6 +134,7 @@ function WorkBox({ name, node }: { readonly name: string; readonly node: Diagram
         <h4 className={cx("m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]", node.change === "removed" && "line-through")}>{node.title}</h4>
         {change === null ? null : <BadgeChip words={change.words} tone={change.tone} />}
       </div>
+      <LookPress title={node.title} look={look} />
       {node.state === null ? null : (
         <span data-state="" data-tone={node.state.tone}>
           <BadgeChip words={node.state.words} tone={node.state.tone} />
@@ -144,7 +153,7 @@ function WorkBox({ name, node }: { readonly name: string; readonly node: Diagram
   )
 }
 
-function EntityBox({ name, node }: { readonly name: string; readonly node: DiagramEntityNode }) {
+function EntityBox({ name, node, look }: { readonly name: string; readonly node: DiagramEntityNode; readonly look: Acting | undefined }) {
   const change = CHANGE_BADGE[node.change]
   return (
     <DiagramCard named={`${node.title} (${node.id}) in ${name}`} look={cx("flex w-max min-w-44 max-w-64 flex-col rounded-card border", CHANGE_SURFACE[node.change])} marks={{ "data-diagram-entity": node.id }}>
@@ -166,6 +175,11 @@ function EntityBox({ name, node }: { readonly name: string; readonly node: Diagr
           </div>
         ))}
       </dl>
+      {look === undefined ? null : (
+        <div className="border-t border-line px-2.5 py-1.5">
+          <LookPress title={node.title} look={look} />
+        </div>
+      )}
     </DiagramCard>
   )
 }
@@ -269,23 +283,23 @@ function PinCallout({ name, pin, box, onHover }: { readonly name: string; readon
   )
 }
 
-function NodeBody({ name, node, ended }: { readonly name: string; readonly node: DiagramNode; readonly ended: EndedName }) {
-  if (node.kind === "node") return <WorkBox name={name} node={node} />
-  if (node.kind === "entity") return <EntityBox name={name} node={node} />
+function NodeBody({ name, node, ended, look }: { readonly name: string; readonly node: DiagramNode; readonly ended: EndedName; readonly look: Acting | undefined }) {
+  if (node.kind === "node") return <WorkBox name={name} node={node} look={look} />
+  if (node.kind === "entity") return <EntityBox name={name} node={node} look={look} />
   return <TendyBox node={node} ended={ended} />
 }
 
-const NodeCard = memo(function NodeCard({ name, node, ended, dimmed, onHover }: { readonly name: string; readonly node: DiagramNode; readonly ended: EndedName; readonly dimmed: boolean; readonly onHover: (id: string | null) => void }) {
+const NodeCard = memo(function NodeCard({ name, node, ended, look, dimmed, onHover }: { readonly name: string; readonly node: DiagramNode; readonly ended: EndedName; readonly look: Acting | undefined; readonly dimmed: boolean; readonly onHover: (id: string | null) => void }) {
   return (
     <div onMouseEnter={() => onHover(node.id)} onMouseLeave={() => onHover(null)} className={cx("transition-opacity", dimmed && "opacity-35")}>
-      <NodeBody name={name} node={node} ended={ended} />
+      <NodeBody name={name} node={node} ended={ended} look={look} />
     </div>
   )
 })
 
 const measuredOr = (size: Size | undefined, fallback: Size): Size => (size !== undefined && size.width > 0 && size.height > 0 ? size : fallback)
 
-function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly kind: DiagramKind; readonly model: DiagramModel }) {
+function DiagramCanvas({ name, kind, model, looks }: { readonly name: string; readonly kind: DiagramKind; readonly model: DiagramModel; readonly looks: Looks }) {
   const ended = useEndedNames(useLive(), model.nodes)
   const scroll = useScroll()
   const room = useDrawingRoom()
@@ -388,7 +402,7 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
           const dimmed = connectedTo !== null && !connectedTo.has(node.id)
           return (
             <div key={node.id} ref={(el) => void nodeRefs.current.set(index, el)} className="absolute" style={{ left: box.x, top: box.y }}>
-              <NodeCard name={name} node={node} ended={ended} dimmed={dimmed} onHover={setFocused} />
+              <NodeCard name={name} node={node} ended={ended} look={looks.get(node.id)} dimmed={dimmed} onHover={setFocused} />
             </div>
           )
         })}
@@ -435,11 +449,12 @@ function DiagramCanvas({ name, kind, model }: { readonly name: string; readonly 
   )
 }
 
-export const DrawnDiagram = drawn(Diagram, ({ props }) => {
+export const DrawnDiagram = drawn(Diagram, ({ props, kept }) => {
   const key = JSON.stringify([props.kind, props.children])
   const parsed = useMemo(() => diagramOf(props.children, props.kind), [key])
   if (parsed.kind === "wrong") return <Trouble words={`${props.name} could not draw: ${parsed.reasons.join("; ")}`} />
-  return <DiagramCanvas name={props.name} kind={props.kind} model={parsed.value} />
+  const looks: Looks = new Map(kept(props.children, Look).map((one) => [one.props.target, one.press("does")]))
+  return <DiagramCanvas name={props.name} kind={props.kind} model={parsed.value} looks={looks} />
 })
 
 export const DrawnNode = drawn(Node, () => null)
@@ -448,3 +463,4 @@ export const DrawnTendyNode = drawn(TendyNode, () => null)
 export const DrawnGroup = drawn(Group, () => null)
 export const DrawnEdge = drawn(Edge, () => null)
 export const DrawnPin = drawn(Pin, () => null)
+export const DrawnLook = drawn(Look, () => null)
