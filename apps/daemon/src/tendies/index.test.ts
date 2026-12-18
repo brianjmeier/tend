@@ -22,6 +22,7 @@ import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type PartKey, type Writer } from "../state/index"
 import { heldWriter, type HeldWriter } from "../test-support/held-writer"
 import { crossesHome } from "./home-copy"
+import { RevisedMap } from "./revised"
 import { homeGated, homeWritesGate } from "./home-move"
 import { CLOSES, OPENS } from "../turns/hand-off"
 import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, routeNamesOf, type Conversations, type Delivery, type TurnRow } from "../turns/index"
@@ -32,7 +33,7 @@ import type { TendyRowView } from "../../../../packages/view/src/index"
 import { faultWords, worktrees, type Worktrees } from "../worktrees/index"
 import { type Role } from "../../../../packages/tend/src/role"
 import { holding, programToolsFor, programToolsOf, resultsHeld, type KeptCarry } from "../../../../packages/tend/src/holding"
-import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
+import { nameKey, tendiesNamed, type MadeBy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { BACKYARD_NAME } from "./snoozes"
 import { BACK_ASKED, BACK_PERSON, BACKGROUND_WORK, CONTINUE_WORDS, RECORD_WAIT_MS, UNSTARTED_WRITE, DELETION_PROPOSED_BY_A_TENDY, homeRunsThereWords, homeRunsWords, intoBackyardWords, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import type { Stamp } from "./home-rule"
@@ -340,8 +341,12 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const proposed: TendyId[] = []
   const repinned: TendyId[] = []
   const asked: (readonly [TendyId, SettingId])[] = []
-  const waits = new Map<TendyId, { readonly ask: CallId; readonly since: string; readonly program: boolean }>()
-  const holds = new Map<TendyId, Until>()
+  let changedOutside = 0
+  const changeOutside = (): void => {
+    changedOutside += 1
+  }
+  const waits = new RevisedMap<TendyId, { readonly ask: CallId; readonly since: string; readonly program: boolean }>([], changeOutside)
+  const holds = new RevisedMap<TendyId, Until>([], changeOutside)
   const dismissed: TendyId[] = []
   const asides: (readonly [TendyId, Stamp, "running" | "ended"])[] = []
   const opened = await openTendies({
@@ -379,6 +384,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     },
     starts: (tendy) => setup.starts.get(tendy) ?? [],
     touched,
+    touches: () => touches + changedOutside,
     waiting: (tendy) => waits.get(tendy) ?? null,
     held: (tendy) => holds.get(tendy) ?? null,
     turnOwed: () => false,
@@ -1144,6 +1150,24 @@ describe("the roster", () => {
     const activeAt = again.roster.data().tendies.find((one) => one.id === tendy)?.activeAt ?? null
     await again.stop()
     expect(activeAt).toBe(startedAt as string)
+  })
+
+  test("a roster of 170 Tendies is built once per change: read again with nothing changed it is the same roster, and a start, a hold or an ask each build it anew with the change in it", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const gardens = await Promise.all(Array.from({ length: 17 }, () => unbriefedUnder(b, b.roster.root()!)))
+    await Promise.all(gardens.flatMap((garden) => Array.from({ length: 9 }, () => unbriefedUnder(b, garden))))
+    const first = b.roster.roster()
+    const again = b.roster.roster()
+    const started = await unbriefedUnder(b, gardens[0]!)
+    const withStart = b.roster.roster()
+    b.holds.set(started, { kind: "at", at: "2026-01-05T21:00:00.000Z" })
+    const withHold = b.roster.roster()
+    b.holds.delete(started)
+    b.waits.set(started, { ask: CallId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
+    const withAsk = b.roster.roster()
+    const stateOf = (roster: Roster): string | undefined => roster.entries.find((one) => one.id === started)?.state.kind
+    await b.stop()
+    expect([first.entries.length, again === first, withStart.entries.length, stateOf(withHold), stateOf(withAsk)]).toEqual([171, true, 172, "held", "waitingOnYou"])
   })
 
   test("a Tendy whose every rung is spent reads held with when it is free again, on its line and in the roster; an open ask still reads first, and a working Tendy reads working; a hold, an ask or a turn each keep it from being reminded, and nothing does once all end", async () => {

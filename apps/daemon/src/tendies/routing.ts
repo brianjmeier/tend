@@ -7,6 +7,7 @@ import type { Report } from "../scope/task"
 import { HANDOFF_ASKED, NO_HANDOFF_WRITTEN } from "../turns/hand-off"
 import { routeWords, type Conversations, type RouteNames, type Written } from "../turns/index"
 import { serially } from "../scope/serial"
+import { RevisedSet } from "./revised"
 
 export type RoutingOptions = {
   readonly world: Pick<World, "clock">
@@ -69,8 +70,8 @@ const PINNED: RoutingEvent = { kind: "pinned" }
 export const routing = (options: RoutingOptions): Routing => {
   const { world, models, turns, runs, conversations, roleOf, touched, report, names } = options
   const pending = new Set<TendyId>()
-  const refusedTurn = new Set<TendyId>()
-  const handingOff = new Set<TendyId>()
+  const refusedTurn = new RevisedSet<TendyId>(touched)
+  const handingOff = new RevisedSet<TendyId>(touched)
   const moving = new Set<TendyId>()
   const redecide = new Set<TendyId>()
   const waiting = new Map<TendyId, Move>()
