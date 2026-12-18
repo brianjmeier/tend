@@ -83,7 +83,7 @@ export function UsageRing({ ring }: { readonly ring: RingShown }) {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" align="end" sideOffset={6} collisionPadding={8} className="z-[var(--z-menu)]">
-          <Popover.Popup initialFocus={false} finalFocus={false} data-ring-card={ring.kind} className={cx(TIP_CARD, "outline-none")}>
+          <Popover.Popup initialFocus={false} finalFocus={false} data-ring-card={ring.kind} className={cx(TIP_CARD, "px-2.5 py-1.5 text-meta outline-none")}>
             {ring.title === null ? null : <p className="m-0 pb-1 text-muted">{ring.title}</p>}
             <dl className="m-0 grid grid-cols-[auto_auto_1fr] items-baseline gap-x-3 gap-y-0.5">
               {ring.layers.map((layer) => (

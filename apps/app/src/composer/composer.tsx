@@ -609,9 +609,9 @@ export function Composer(props: ComposerProps) {
       )}
       {fallen.stuck === null ? null : <StuckLine stuck={fallen.stuck} routing={shared === null ? routing : null} />}
       <div className="@container/strip" onMouseDown={keepFocus}>
-        <div data-route-line="" className="flex flex-nowrap items-center justify-between gap-3 pt-1.5 touch:px-3">
+        <div data-route-line="" className="flex flex-wrap items-center justify-between gap-x-3 pt-1.5 touch:px-3">
           {shared !== null || routing === null ? <span /> : routing.drops(<RoutePress route={route} fallen={fallen} refused={routeRefusal !== null} />)}
-          <div data-print-line="" className="flex min-w-0 items-center gap-2 font-mono text-fact text-faint">
+          <div data-print-line="" className="ml-auto flex min-w-0 items-center gap-2 font-mono text-fact text-faint">
             {printLine.facts.length === 0 ? null : (
               <p className="m-0 flex min-w-0 gap-2.5 overflow-hidden whitespace-nowrap">
                 {printLine.facts.map((fact) => (
