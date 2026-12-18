@@ -302,6 +302,7 @@ export const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boole
     else await new Promise<void>((resolve) => setTimeout(resolve, 5))
     seen = await look()
   }
+  if (!holds(seen)) throw new Error(`500 looks went by waiting for ${holds}, and the last look saw ${JSON.stringify(seen)}`)
   return seen
 }
 export const LEAP_MS = 1_000
