@@ -1508,9 +1508,10 @@ describe("with the link down, a change waits in the router's list, which the app
   test("words whose first send landed on devbox while the answer was lost are kept, and said once", async () => {
     const pair = await linkedPair("yolo")
     const far = await farOf(pair)
+    await pair.clock.rest()
     pair.stall()
     const sent = rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "landed while the answer was lost", id: sayOf("landed while the answer was lost"), goes: "now", files: [], pointed: [] })
-    await until(async () => heardOn(pair.far(), "landed while the answer was lost"), (count) => count > 0)
+    await pair.clock.until(LEAP_BUDGET * LEAP_MS, async () => heardOn(pair.far(), "landed while the answer was lost"), (count) => count > 0)
     await cutOff(pair)
     const said = await sent
     pair.mend()
@@ -1542,9 +1543,10 @@ describe("with the link down, a change waits in the router's list, which the app
     await appliedUnwritten(async () => {
       const pair = await linkedPair("yolo")
       const far = await farOf(pair)
+      await pair.clock.rest()
       pair.stall()
       const sent = rpc(pair.home, "tendies.rename", pair.home.app, { tendy: far, name: "Shelf Keeper" })
-      await until(() => nameOn(pair.far(), far), (name) => name === "Shelf Keeper")
+      await pair.clock.until(LEAP_BUDGET * LEAP_MS, () => nameOn(pair.far(), far), (name) => name === "Shelf Keeper")
       await cutOff(pair)
       const renamed = await sent
       await pair.restartFar()
