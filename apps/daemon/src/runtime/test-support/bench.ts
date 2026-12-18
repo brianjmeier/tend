@@ -357,9 +357,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can:
     report,
   })
   const typed = secretHandles(world)
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, hold: (tendy, garden, id, words) => typed.hold({ tendy, garden, id }, words), picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, wakes: () => null, pick: (tendy, toolkit, call) => calls.pickOffered(tendy, toolkit, call), inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
-  if (askOpening.kind === "refused") throw new Error(askOpening.why)
-  const asks = askOpening.asks
+  const asks = await openAsks({ world, writer, lookup, mail: send, hold: (tendy, garden, id, words) => typed.hold({ tendy, garden, id }, words), picked: (tendy, picks, at) => talks.picked(tendy, picks, at), resume: (tendy) => roster.resume(tendy, PERSON), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, wakes: () => null, pick: (tendy, toolkit, call) => calls.pickOffered(tendy, toolkit, call), inName: { proposal: proposals, safety: refusedHeld, reminder: refusedHeld }, report, life: life.signal })
   asking = asks
   const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => catalogueOf(registry, toolkitsInUse(registry, held, roster.roster().entries)), touched: changes.touch, forget: forgotten, drawnIn, proposed: () => {} })
   const listingOf = boardShownOn(() => registry, (garden, sources) => looking.readings(garden, sources))

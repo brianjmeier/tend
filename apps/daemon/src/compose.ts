@@ -726,7 +726,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   })
   const typedSecrets = secretHandles(world)
   runtime.scope("serve").own(() => typedSecrets.stop())
-  const askOpening = await openAsks({
+  const asks = await openAsks({
     world,
     writer,
     lookup,
@@ -745,8 +745,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     report,
     life: life.signal,
   })
-  if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
-  const asks = askOpening.asks
   asking = asks
   homeGate = homeWritesGate(roster, machine)
   const copy = homeCopy({ machine, roster, entries: () => [...roster.roster().entries, ...farEntries()], writer, asks: () => asking, files: world.files, clock: world.clock, conversations: `${under}/conversations`, state, secrets: () => settings.secretsGiven() })

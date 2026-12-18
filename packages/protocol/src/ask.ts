@@ -1,4 +1,4 @@
-import { at, filledSince, flag, isRecord, json, keptSince, list, nullable, refined, struct, text, union, whole, words, type At, type Shaped, type Json } from "./decode"
+import { at, flag, json, list, nullable, refined, struct, text, union, whole, words, type At, type Shaped, type Json } from "./decode"
 import type { Hand } from "./answer"
 import { CallId, RegionId, SettingId, TendyId } from "./ids"
 import type { WaitingCall } from "./procedures"
@@ -30,22 +30,14 @@ const settingEdit = struct<SettingEdit>({ id: SettingId, value: json })
 
 export type Question = { readonly question: string; readonly options: readonly CallOption[]; readonly several: boolean; readonly ownWords: OwnWords; readonly settings: ProposedSettings | null }
 
-export const question = filledSince(
-  { settings: null },
-  refined(struct<Question>({ question: text, options: list(askOption), several: flag, ownWords: ownWordsCodec, settings: nullable(proposedSettings) }), ({ question, options }) => {
-    const leans = options.filter((option) => option.lean).length
-    return leans > 1 ? `${leans} options lean in ${JSON.stringify(question)}; at most one may` : null
-  }),
-)
+export const question = refined(struct<Question>({ question: text, options: list(askOption), several: flag, ownWords: ownWordsCodec, settings: nullable(proposedSettings) }), ({ question, options }) => {
+  const leans = options.filter((option) => option.lean).length
+  return leans > 1 ? `${leans} options lean in ${JSON.stringify(question)}; at most one may` : null
+})
 
 export type Wait = { readonly kind: "blocks" } | { readonly kind: "assumption"; readonly assumption: string } | { readonly kind: "nothing" }
 
 export const wait = union<Wait>({ blocks: {}, assumption: { assumption: text }, nothing: {} })
-
-type AskField =
-  | { readonly kind: "choice" }
-  | { readonly kind: "secret"; readonly signIn: string | null }
-  | { readonly kind: "signIn"; readonly url: string }
 
 export type LookAt = { readonly kind: "page"; readonly region: RegionId } | { readonly kind: "link"; readonly url: string } | { readonly kind: "file"; readonly path: string } | { readonly kind: "none" }
 
@@ -148,35 +140,7 @@ export type KeptCall = Omit<Call, "wants"> & { readonly wants: KeptWants }
 
 export const isKept = (call: Call): call is KeptCall => call.wants.kind !== "trouble"
 
-const askFields = struct<Call>({ id: CallId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, argument: askArgument, context: text, raisedAt: at, answerBy: at, wants: keptWants })
-
-const wantedNow = (value: unknown): unknown => {
-  if (!isRecord(value) || Object.hasOwn(value, "wants") || !isRecord(value.field)) return value
-  const { field, questions, wait: waited, ...rest } = value
-  return { ...rest, wants: { ...field, kind: field.kind === "choice" ? "answer" : field.kind, questions, wait: waited } }
-}
-
-const askNow = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false }, askFields)
-
-export const ask: Shaped<Call> = keptSince("a field, questions and wait read as what a call wants", askNow, (value, where, refuse) => askNow.decode(wantedNow(value), where, refuse))
-
-const lookAtWords = (at: LookAt): string => {
-  if (at.kind === "link") return at.url
-  if (at.kind === "file") return at.path
-  return ""
-}
-
-export const beforeWants = (call: Call): unknown => {
-  const { wants, ...rest } = call
-  if (wants.kind === "trouble") return call
-  if (wants.kind === "look") {
-    const context = [wants.what, rest.context, lookAtWords(wants.at)].filter((part) => part !== "").join("\n\n")
-    return { ...rest, askedBy: rest.askedBy === "tendy" ? "reminder" : rest.askedBy, context, questions: [], wait: NOTHING, field: { kind: "choice" } }
-  }
-  const { questions, wait: waited } = wants
-  const field: AskField = wants.kind === "secret" ? { kind: "secret", signIn: wants.signIn } : wants.kind === "signIn" ? { kind: "signIn", url: wants.url } : { kind: "choice" }
-  return { ...rest, questions, wait: waited, field }
-}
+export const ask: Shaped<Call> = struct<Call>({ id: CallId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, argument: askArgument, context: text, raisedAt: at, answerBy: at, wants: keptWants })
 
 export type StatedQuestion = Omit<Question, "ownWords">
 
@@ -233,7 +197,7 @@ export const askClosed = words<CallClosed>(["answered", "cleared", "wrote", "ran
 
 export type AnsweredCall = { readonly ask: Call; readonly at: At; readonly replies: readonly KeptReply[]; readonly closed: CallClosed }
 
-export const answeredAsk: Shaped<AnsweredCall> = filledSince({ closed: "answered" }, struct<AnsweredCall>({ ask, at, replies: list(keptReply), closed: askClosed }))
+export const answeredAsk: Shaped<AnsweredCall> = struct<AnsweredCall>({ ask, at, replies: list(keptReply), closed: askClosed })
 
 export type Answering = { readonly ask: CallId; readonly version: number; readonly replies: readonly CallReply[] }
 

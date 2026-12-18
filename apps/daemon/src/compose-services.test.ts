@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { BACK_NOT_YOURS } from "./turns/index"
+import { BACK_NOT_YOURS, BACK_UNSETTLED } from "./turns/index"
 import { chmod, cp, mkdir, readdir, readFile, readlink, realpath, rm, stat, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { ProgramName, startedBy, TendyId, type Answer, type Json, text, at } from "../../../packages/protocol/src/index"
@@ -27,10 +27,9 @@ import { createDaemonRuntime } from "./scope/daemon-runtime"
 import { fakeSecretStore } from "./settings/fake"
 import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
-import { IN_THEIR_WORDS } from "./asks/index"
 import { PLANT_NAMES } from "./tendies/names"
 import { DERIVED_PROVIDED } from "./settings/test-support/provided"
-import { ACCEPTANCE, ANSWERED_AT, AROUND_TOOL, ASKING_TOOL, BOX2, BUILD, BUILT_FROM, BUILT_THREE, CHAT_CALLBACK, CHAT_SECRET, CHAT_SERVER, DEVBOX, DIALING_HOME, DONE_OUTPUT, ENDED, ENDS_ALONE, FAKE_REPO, FAR_COMMAND, FIVE, FIVE_KEPT, FIVE_WORDS, GIVEN, GONE_AFTER_CODE, HELPER, HOLDER, ISOLATE, LIST_BOARDS, LOOPBACK_FIRST, LOOPBACK_ONLY, MADE_FROM, NAMED, NOTES_ORIGIN, NOTES_SERVER, OFFERS_NO_PAGE, OLD_ASK, ONCE_TAKEN, ONLY_HERE_LADDERS, ONLY_HERE_PROGRAMS, OWN_STARTS, PAGE_IN_TWO_WRITES, PID_THEN_CODE, PNG, REGISTERED, ROOT, ROOTED, RUN_QUERY, SAYS_SECRETS, SDK, SDK_STARTS, SHELF, SHELF_BRIEF, SIGNED_OUT, SIGN_IN_PAGE, SILENT_AFTER_CODE, STAND_IN_LADDERS, STAND_IN_PROGRAMS, START_DRAWER, START_FIVE, TAKES_GOOD_CODE, THREE_LADDERS, THREE_PROGRAMS, TUNNEL_SCRIPT, UNAVAILABLE_BODY, UNREAD, UNTOLD, WHEN, accountsOn, accountsPair, automationsOn, buildersAtHome, buildersIn, buildersOn, chatSignIn, chosen, cleanupScratch, composedAs, composedWith, cutOff, daemonOf, diagnosed, downloadsOn, ended, farBuilder, fenced, filesUnder, firstData, folders, formOf, gardenCode, gaveFrom, goneAfter, helperStandIn, homeOf, imported, isAlive, keptBeside, keptOn, kindOfBody, lastToken, launched, leapedUntil, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, linkedPairWith, linkedThreeOn, listedAsks, listedOf, listedOn, listingNear, mailRows, mcpCalled, mcpListed, mcpProxyRows, mcpTools, nameOn, oldLetter, oldPart, oneStart, pageAsking, pagePicked, partsOf, pathOf, personRows, pickRows, picking, programsOn, proxyingDaemon, raiseOf, readWhy, realBuild, realRolesCode, refusedWhy, restingLeaps, roleOf, rowsOf, rpc, rpcAnswer, running, said, sayOf, scratch, screenUntil, secretOfRows, send, serversWritten, shapeOf, shaping, shelfAsk, shellEnv, shelledDaemon, shelledWorlds, shownBy, signInOf, signInPair, signedIn, socketOf, socketPipe, startAsked, startBuilder, startOn, startUnder, started, startedThere, stateText, stillWaiting, tendyToken, terminalOpen, toldOn, treeOn, tunnelled, typedBytes, typedInto, unshaped, until, uploadOver, vaultCode, whyOfBody, whyOfError, writtenAtHome, yolo, type Daemon, type LeapingClock, type RepoOf, type Severable, type Three } from "./test-support/compose-harness"
+import { ACCEPTANCE, AROUND_TOOL, ASKING_TOOL, BOX2, BUILD, BUILT_FROM, BUILT_THREE, CHAT_CALLBACK, CHAT_SECRET, CHAT_SERVER, DEVBOX, DIALING_HOME, DONE_OUTPUT, ENDED, ENDS_ALONE, FAKE_REPO, FAR_COMMAND, FIVE, FIVE_WORDS, GIVEN, GONE_AFTER_CODE, HELPER, HOLDER, ISOLATE, LIST_BOARDS, LOOPBACK_FIRST, LOOPBACK_ONLY, MADE_FROM, NAMED, NOTES_ORIGIN, NOTES_SERVER, OFFERS_NO_PAGE, ONCE_TAKEN, ONLY_HERE_LADDERS, ONLY_HERE_PROGRAMS, OWN_STARTS, PAGE_IN_TWO_WRITES, PID_THEN_CODE, PNG, REGISTERED, ROOT, ROOTED, RUN_QUERY, SAYS_SECRETS, SDK, SDK_STARTS, SHELF, SHELF_BRIEF, SIGNED_OUT, SIGN_IN_PAGE, SILENT_AFTER_CODE, STAND_IN_LADDERS, STAND_IN_PROGRAMS, START_DRAWER, START_FIVE, TAKES_GOOD_CODE, THREE_LADDERS, THREE_PROGRAMS, TUNNEL_SCRIPT, UNAVAILABLE_BODY, UNREAD, UNTOLD, WHEN, accountsOn, accountsPair, automationsOn, buildersAtHome, buildersIn, buildersOn, chatSignIn, chosen, cleanupScratch, composedAs, composedWith, cutOff, daemonOf, diagnosed, downloadsOn, ended, farBuilder, fenced, filesUnder, firstData, folders, formOf, gardenCode, gaveFrom, goneAfter, helperStandIn, homeOf, imported, isAlive, kindOfBody, lastToken, launched, leapedUntil, leaping, linesOf, linkedAs, linkedPair, linkedPairOn, linkedPairWith, linkedThreeOn, listedAsks, listedOf, listedOn, listingNear, mailRows, mcpCalled, mcpListed, mcpProxyRows, mcpTools, nameOn, oneStart, pageAsking, pagePicked, partsOf, pathOf, personRows, picking, programsOn, proxyingDaemon, raiseOf, readWhy, realBuild, realRolesCode, refusedWhy, restingLeaps, roleOf, rowsOf, rpc, rpcAnswer, running, said, sayOf, scratch, screenUntil, secretOfRows, send, serversWritten, shapeOf, shaping, shelfAsk, shellEnv, shelledDaemon, shelledWorlds, shownBy, signInOf, signInPair, signedIn, socketOf, socketPipe, startAsked, startBuilder, startOn, startUnder, started, startedThere, stateText, stillWaiting, tendyToken, terminalOpen, toldOn, treeOn, tunnelled, typedBytes, typedInto, unshaped, until, uploadOver, vaultCode, whyOfBody, whyOfError, writtenAtHome, yolo, type Daemon, type LeapingClock, type RepoOf, type Severable, type Three } from "./test-support/compose-harness"
 
 afterEach(cleanupScratch)
 
@@ -2043,54 +2042,6 @@ describe("an option the person picks on a Tendy's question is a line they said t
   })
 })
 
-describe("an option the person picked before this build, kept only in the asks, becomes a line said to the asker at the next start", () => {
-  test("a daemon started over an ask answered by a pick on 0.1.24 shows that pick in what the Tendy was told, at the time Tend kept for the answer, citable in the check of the call it asked", async () => {
-    const first = await picking()
-    const asker = await startUnder(first, "asker", await homeOf(first))
-    await first.stop()
-    await keptOn(first.under, [[OLD_ASK, oldPart(asker, OLD_ASK, 1, { kind: "answered", at: ANSWERED_AT, values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) })]])
-    const second = await first.restart()
-    await startUnder(second, "asker", await homeOf(second))
-    const told = await toldOn(second, tendyToken(second, 0), asker)
-    const rows = await pickRows(second, asker)
-    await second.stop()
-    const picked = { kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options: FIVE_KEPT.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Yes, start all five"], words: "", page: { kind: "none" } } as Json
-    expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([["Yes, start all five", picked]])
-    expect(rows).toEqual([{ words: "Yes, start all five", at: ANSWERED_AT, how: picked }])
-    const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
-    expect(words).toContain(fenced("The question as they saw it:", FIVE.question))
-    expect(words).toContain(fenced("The option they picked, whose words an allow quotes:", "Yes, start all five"))
-  })
-
-  test("a second start adds no second line for the same pick", async () => {
-    const first = await picking()
-    const asker = await startUnder(first, "asker", await homeOf(first))
-    await first.stop()
-    await keptOn(first.under, [[OLD_ASK, oldPart(asker, OLD_ASK, 1, { kind: "answered", at: ANSWERED_AT, values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) })]])
-    const second = await first.restart()
-    const once = await pickRows(second, asker)
-    const third = await second.restart()
-    const twice = await pickRows(third, asker)
-    await third.stop()
-    expect([once.length, twice.length]).toEqual([1, 1])
-  })
-
-  test("an ask closed or withdrawn without an answer, or answered in the person's own words, adds no line", async () => {
-    const first = await picking()
-    const asker = await startUnder(first, "asker", await homeOf(first))
-    await first.stop()
-    await keptOn(first.under, [
-      ["ask-closed-on-0-1-24", oldPart(asker, "ask-closed-on-0-1-24", 1, { kind: "closed", at: ANSWERED_AT, why: "it went stale", closer: "quiet fern", order: 1, letter: { from: { kind: "tend" }, key: "ask-closed-ask-closed-on-0-1-24", body: "[closed ask]", handed: true } })],
-      ["ask-withdrawn-on-0-1-24", oldPart(asker, "ask-withdrawn-on-0-1-24", 2, { kind: "withdrawn", at: ANSWERED_AT, why: "the person said it in chat", order: 2 })],
-      ["ask-words-on-0-1-24", oldPart(asker, "ask-words-on-0-1-24", 3, { kind: "answered", at: ANSWERED_AT, values: [IN_THEIR_WORDS], typed: ["only the kitchen for now"], order: 3, letter: oldLetter("ask-words-on-0-1-24") })],
-    ])
-    const second = await first.restart()
-    const rows = await personRows(second, asker)
-    await second.stop()
-    expect(rows).toEqual([])
-  })
-})
-
 describe("a pick keeps what the person saw when they picked, and the check shows each part of it in a fence of its own", () => {
   test("the context, the question, each option with what it said it would do, and the page's words as they stood when the person picked, even after the Tendy redraws the page", async () => {
     const daemon = await pageAsking()
@@ -2118,57 +2069,17 @@ describe("a pick keeps what the person saw when they picked, and the check shows
   })
 })
 
-describe("a pick kept before this build on an ask that pointed at a page", () => {
-  test("keeps the context and the options from the kept ask, and the check says Tend did not keep the page as the person saw it, so the pick does not cover what the question leaves to it", async () => {
-    const first = await picking()
-    const asker = await startUnder(first, "asker", await homeOf(first))
-    await first.stop()
-    const onPage = { ...(oldPart(asker, OLD_ASK, 1, { kind: "answered", at: ANSWERED_AT, values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) }) as Record<string, Json>) }
-    const ask = { ...(onPage.ask as Record<string, Json>), argument: { kind: "page", region: "canvas" } }
-    await keptOn(first.under, [[OLD_ASK, { ...onPage, ask }]])
-    const second = await first.restart()
-    await startUnder(second, "asker", await homeOf(second))
-    const told = await toldOn(second, tendyToken(second, 0), asker)
-    await second.stop()
-    const options = FIVE_KEPT.options.map((one) => ({ label: one.label, consequence: one.consequence }))
-    expect(told.said.map((line) => line.how as Json)).toEqual([{ kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options, picked: ["Yes, start all five"], words: "", page: { kind: "unkept", region: "canvas" } }])
-    const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
-    expect(words).toContain(fenced("The question pointed at a page on the board that Tend did not keep as the person saw it, so this pick does not cover what the question leaves to that page, such as words a call carries from it. Where the page was:", "canvas"))
-  })
-})
-
 describe("a line the person picked on an ask", () => {
   test("is not a point to go back to, since its words were Tend's option and not typed into the composer", async () => {
-    const first = await picking()
-    const asker = await startUnder(first, "asker", await homeOf(first))
-    await first.stop()
-    await keptOn(first.under, [[OLD_ASK, oldPart(asker, OLD_ASK, 1, { kind: "answered", at: ANSWERED_AT, values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) })]])
-    const second = await first.restart()
-    await startUnder(second, "asker", await homeOf(second))
-    const rows = (await rpcAnswer(second, "tendies.transcript", second.app, { tendy: asker, at: null })).rows
+    const daemon = await picking()
+    const asker = await startUnder(daemon, "asker", await homeOf(daemon))
+    const ask = await raiseOf(daemon, tendyToken(daemon, 0), [FIVE])
+    await rpc(daemon, "asks.answer", daemon.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Yes, start all five"], words: "" }] })
+    const rows = await until(async () => (await rpcAnswer(daemon, "tendies.transcript", daemon.app, { tendy: asker, at: null })).rows, (all) => all.some((one) => one.row.kind === "answer"))
     const row = rows.find((one) => one.row.kind === "answer")!.n
-    const back = (await rpc(second, "tendies.goBack", second.app, { tendy: asker, row })).body
-    await second.stop()
+    const back = await until(async () => (await rpc(daemon, "tendies.goBack", daemon.app, { tendy: asker, row })).body, (body) => !JSON.stringify(body).includes(BACK_UNSETTLED))
+    await daemon.stop()
     expect(back).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: BACK_NOT_YOURS } })
-  })
-})
-
-describe("a pick kept before this build, answered before the person's last go-back in that conversation", () => {
-  test("is not written at start, as a typed line from before the go-back stays cut", async () => {
-    const first = await picking()
-    const asker = await startUnder(first, "asker", await homeOf(first))
-    first.program.play([{ kind: "say", text: "on it" }])
-    await rpc(first, "tendies.say", first.app, { tendy: asker, words: "plan the five gardens", id: sayOf("plan the five gardens"), goes: "now", files: [], pointed: [] })
-    const said = await until(async () => (await rpcAnswer(first, "tendies.transcript", first.app, { tendy: asker, at: null })).rows, (rows) => rows.some((one) => one.row.kind === "agent"))
-    const row = said.find((one) => one.row.kind === "person")!.n
-    const back = await until(async () => (await rpc(first, "tendies.goBack", first.app, { tendy: asker, row })).body as { readonly kind: string }, (body) => body.kind !== "refused")
-    await first.stop()
-    await keptOn(first.under, [[OLD_ASK, oldPart(asker, OLD_ASK, 1, { kind: "answered", at: "2025-12-01T08:15:00.000Z", values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) })]])
-    const second = await first.restart()
-    await startUnder(second, "asker", await homeOf(second))
-    const told = await toldOn(second, tendyToken(second, 0), asker)
-    await second.stop()
-    expect([back.kind, told.said]).toEqual(["done", []])
   })
 })
 
@@ -2195,18 +2106,3 @@ describe("the page a pick keeps is only words Tend can show were the ones in vie
   })
 })
 
-describe("the start-up pass that writes picks kept before this build", () => {
-  test("runs once: an answered ask found at a later start, after the pass was done, writes no line", async () => {
-    const first = await picking()
-    const asker = await startUnder(first, "asker", await homeOf(first))
-    await first.stop()
-    await keptOn(first.under, [])
-    const second = await first.restart()
-    await second.stop()
-    await keptBeside(first.under, [[OLD_ASK, oldPart(asker, OLD_ASK, 1, { kind: "answered", at: ANSWERED_AT, values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) })]], [])
-    const third = await second.restart()
-    const rows = await pickRows(third, asker)
-    await third.stop()
-    expect(rows).toEqual([])
-  })
-})

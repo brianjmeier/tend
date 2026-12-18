@@ -94,10 +94,9 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     },
     life: life.signal,
   })
-  if (made.kind === "refused") throw new Error(made.why)
-  asks = made.asks
+  asks = made
   await proposals.resume()
-  return { asks: made.asks, proposals, held: holding, told, mailed, roster, clock: fake.clock }
+  return { asks: made, proposals, held: holding, told, mailed, roster, clock: fake.clock }
 }
 
 const settle = async (): Promise<void> => {

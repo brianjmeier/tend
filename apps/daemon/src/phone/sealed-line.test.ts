@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 
 import { generateKeyPairSync } from "node:crypto"
-import inputs from "../../../../packages/protocol/fixtures/procedure-inputs.json"
 import { openTicket, pushKey } from "../../../../packages/protocol/src/notifications"
 import { CallId, BuildId, TendyId, type DaemonHealth, type Row } from "../../../../packages/protocol/src/index"
 import { base64UrlOf } from "../../../../packages/protocol/src/keys"
@@ -10,8 +9,6 @@ import { phoneHello, sealFingerprint } from "../../../../packages/protocol/src/s
 import { welcomed } from "../../../../packages/protocol/test-support/handshake"
 import { wireHealthPath, WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { done } from "../../../../packages/tend/src/answers"
-import { MARK_0_1_76 } from "./wire-0-1-76"
-import { BEFORE_STALLS, BEFORE_SWITCHES, PICKING_MARKS, PRIOR_MARKS } from "./wires"
 import { fixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -136,26 +133,16 @@ const toolRowOf = async (client: SealedClient): Promise<readonly string[]> => {
   return Object.keys((jsonOf(answered.body) as { readonly rows: readonly { readonly row: object }[] }).rows[0]!.row).sort()
 }
 
-const THEN_ROW = ["cut", "edits", "input", "kind", "outcome", "output", "tool"]
-const NOW_ROW = ["called", ...THEN_ROW].sort()
+const NOW_ROW = ["called", "cut", "edits", "input", "kind", "outcome", "output", "tool"]
 
-test("a daemon answers its health to a phone on a sealed line through the relay: asked plainly, in 0.1.76's mark; asked for this wire, in its own, which a plain ask after does not take back", async () => {
+const OLDER_MARKS = ["36q4hnmhriyto", "tdnup7yhc6tka", "aaaaaaaaaaaaa"]
+
+test("a daemon answers its health to a phone on a sealed line through the relay in the one wire it serves, asked plainly, for this wire or for any other", async () => {
   const side = await answering(HEALTH)
   const client = await side.phone(await side.fingerprint())
   const plain = await client.request("GET", "/v1/health", null)
-  const asked = await healthOf(client, wireHealthPath(WIRE_MARK))
-  const again = await healthOf(client, "/v1/health")
-  expect([plain.status, plain.ended, jsonOf(plain.body), asked, again]).toEqual([200, "end", { ...HEALTH, wire: MARK_0_1_76 }, [200, WIRE_MARK], [200, WIRE_MARK]])
-  side.owner.stop()
-})
-
-test("any wire a phone asks for is answered with the one this daemon serves it, never the one asked", async () => {
-  const side = await answering(HEALTH)
-  const client = await side.phone(await side.fingerprint())
-  expect([await healthOf(client, wireHealthPath("aaaaaaaaaaaaa")), await healthOf(client, wireHealthPath(MARK_0_1_76))]).toEqual([
-    [200, WIRE_MARK],
-    [200, WIRE_MARK],
-  ])
+  const asked = await Promise.all([WIRE_MARK, ...OLDER_MARKS].map((mark) => healthOf(client, wireHealthPath(mark))))
+  expect([plain.status, plain.ended, jsonOf(plain.body), asked]).toEqual([200, "end", { ...HEALTH, wire: WIRE_MARK }, [WIRE_MARK, ...OLDER_MARKS].map(() => [200, WIRE_MARK])])
   side.owner.stop()
 })
 
@@ -169,79 +156,36 @@ test("a path near the asked health is refused at the door as before: unpaired to
   side.owner.stop()
 })
 
-test("a phone that proves after only a plain health is answered in 0.1.76's shapes, and asking for this wire once proved does not switch it", async () => {
+test("a phone is answered in this wire's shapes whatever health it asked before it proved, or none", async () => {
   const side = await answering(HEALTH)
   const fingerprint = await side.fingerprint()
-  const client = await side.phone(fingerprint)
-  const plain = await healthOf(client, "/v1/health")
-  const verdict = await client.pair(await side.code(), await side.device(), "an older phone", fingerprint)
-  const before = await toolRowOf(client)
-  const asked = await healthOf(client, wireHealthPath(WIRE_MARK))
-  const after = await toolRowOf(client)
-  expect([plain, verdict.kind, before, asked, after]).toEqual([[200, MARK_0_1_76], "admitted", THEN_ROW, [200, MARK_0_1_76], THEN_ROW])
-  side.owner.stop()
-})
-
-test("a phone that asks for this wire before it proves, or asks no health at all, is answered in this wire's shapes", async () => {
-  const side = await answering(HEALTH)
-  const fingerprint = await side.fingerprint()
-  const asking = await side.phone(fingerprint)
-  await healthOf(asking, "/v1/health")
-  await healthOf(asking, wireHealthPath(WIRE_MARK))
-  await asking.pair(await side.code(), await side.device(), "a phone that asks", fingerprint)
-  const { client: silent } = await paired(side)
-  expect([await toolRowOf(asking), await toolRowOf(silent), await healthOf(silent, "/v1/health")]).toEqual([NOW_ROW, NOW_ROW, [200, WIRE_MARK]])
+  const device = await side.device()
+  const code = await side.code()
+  const rows: (readonly string[])[] = []
+  for (const asked of [null, "/v1/health", wireHealthPath(WIRE_MARK), wireHealthPath(OLDER_MARKS[0]!)]) {
+    const client = await side.phone(fingerprint)
+    if (asked !== null) await healthOf(client, asked)
+    const verdict = asked === null ? await client.pair(code, device, "a phone", fingerprint) : await client.prove(device, fingerprint)
+    expect(verdict.kind).toBe("admitted")
+    rows.push(await toolRowOf(client))
+    client.close()
+  }
+  expect(rows).toEqual([NOW_ROW, NOW_ROW, NOW_ROW, NOW_ROW])
   side.owner.stop()
 })
 
 const cardPress = { tendy: "t-1", word: "Show", what: "Show the forecast", done: { kind: "pressed" } }
 
-test("the current phone, and one from before the ladder or before stalls, can pick a route and press a card after its plain then versioned health exchange", async () => {
+test("a paired phone can pick a route and press a card after its health exchange", async () => {
   const side = await answering(HEALTH)
   try {
-    const fingerprint = await side.fingerprint()
-    const device = await side.device()
-    for (const [first, mark] of [[true, WIRE_MARK], [false, WIRE_MARK], [false, BEFORE_SWITCHES], [false, BEFORE_STALLS]] as const) {
-      const client = await side.phone(fingerprint)
-      expect(await healthOf(client, "/v1/health")).toEqual([200, MARK_0_1_76])
-      expect(await healthOf(client, wireHealthPath(mark))).toEqual([200, mark])
-      expect(await healthOf(client, "/v1/health")).toEqual([200, mark])
-      const verdict = first ? await client.pair(await side.code(), device, "phone", fingerprint) : await client.prove(device, fingerprint)
-      expect(verdict.kind).toBe("admitted")
-      await healthOf(client, wireHealthPath(PRIOR_MARKS[0]))
-      expect((await client.request("POST", "/v1/rpc/models.recents", {})).status).toBe(200)
-      expect((await client.request("POST", "/v1/rpc/tendies.unpin", { tendy: "t-1" })).status).toBe(200)
-      expect((await client.request("POST", "/v1/rpc/gardens.press", cardPress)).status).toBe(200)
-      expect(side.calls.splice(0)).toEqual(["recents as app", "unpin t-1 as app", "press t-1 as app"])
-      client.close()
-    }
-  } finally {
-    side.owner.stop()
-  }
-})
-
-test("older, silent and unknown phone connections cannot acquire the new calls after proving", async () => {
-  const side = await answering(HEALTH)
-  try {
-    const fingerprint = await side.fingerprint()
-    const { client: initial, device } = await paired(side)
-    initial.close()
-    for (const mark of [null, "plain", MARK_0_1_76, ...PRIOR_MARKS.filter((one) => !PICKING_MARKS.includes(one)), "aaaaaaaaaaaaa"]) {
-      const client = await side.phone(fingerprint)
-      if (mark !== null) {
-        await healthOf(client, "/v1/health")
-        if (mark !== "plain") await healthOf(client, wireHealthPath(mark))
-      }
-      expect((await client.prove(device, fingerprint)).kind).toBe("admitted")
-      await healthOf(client, wireHealthPath(WIRE_MARK))
-      for (const name of ["tendies.unpin", "gardens.press", "models.recents", "tendies.hosting", "tendies.picks", "tendies.pin", "models.recent", "models.askAgain"] as const) {
-        const response = await client.request("POST", `/v1/rpc/${name}`, inputs[name])
-        expect(response.status, `${mark} ${name}`).toBe(403)
-      }
-      expect((await client.request("POST", "/v1/rpc/tendies.list", {})).status).toBe(200)
-      expect(side.calls.splice(0)).toEqual(["tendies.list as app"])
-      client.close()
-    }
+    const { client } = await paired(side)
+    expect(await healthOf(client, wireHealthPath(WIRE_MARK))).toEqual([200, WIRE_MARK])
+    expect((await client.request("POST", "/v1/rpc/models.recents", {})).status).toBe(200)
+    expect((await client.request("POST", "/v1/rpc/tendies.unpin", { tendy: "t-1" })).status).toBe(200)
+    expect((await client.request("POST", "/v1/rpc/gardens.press", cardPress)).status).toBe(200)
+    expect(side.calls.splice(0)).toEqual(["recents as app", "unpin t-1 as app", "press t-1 as app"])
+    client.close()
   } finally {
     side.owner.stop()
   }
@@ -499,19 +443,6 @@ test("only an admitted phone registers its own push address and a token never ap
   expect((await client.request("POST", path, { kind: "off" })).status).toBe(200)
   side.owner.stop()
 })
-
-for (const previous of ["cstacmnl6vuky", "5safrvgzu66na", "xpzxd3suzlxtm", "n6jqaehej3aug", "enliaz2yywdp6", "t44dgbbybswtk"]) {
-  test(`a phone built on ${previous}, before or after snoozes, keeps its wire through pairing and receives the same rows`, async () => {
-    const side = await answering(HEALTH)
-    const fingerprint = await side.fingerprint()
-    const client = await side.phone(fingerprint)
-    expect(await healthOf(client, wireHealthPath(previous))).toEqual([200, previous])
-    await client.pair(await side.code(), await side.device(), "phone", fingerprint)
-    expect(await healthOf(client, "/v1/health")).toEqual([200, previous])
-    expect(await toolRowOf(client)).toEqual(NOW_ROW)
-    side.owner.stop()
-  })
-}
 
 test("a sleeping phone gets a sealed route for the asking Tendy after disconnecting from the relay", async () => {
   const side = await answering(HEALTH)

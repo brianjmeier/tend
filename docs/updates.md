@@ -87,22 +87,16 @@ at the recorded commit as well. Unknown provenance takes the edited path.
 
 The [wire mark](../packages/protocol/src/wire.ts) already ignores the
 desktop build number. It changes with the protocol fixtures. Keep that
-strict fingerprint. A changed mark calls for a compatibility decision.
+strict fingerprint.
 
-For the chat change after 0.1.76, old clients can show a tool call without
-the richer call metadata or edit counts. The daemon can supply that older
-representation at the [phone door](../apps/daemon/src/phone/door.ts).
-Keep arbitrary user JSON intact, preserve event sequence numbers, and
-select one representation for the connection. Never guess a profile from
-a semver comparison. Unknown formats stay blocked. No compatibility adapter
-may grant an extra call, weaken device proof, restore a revoked device or
-accept an obsolete seal.
-
-Keep the last distributed phone build in the compatibility tests. Advance
-that baseline only after a replacement phone build is available. If the
-handshake itself has to change, ship a phone that understands the new
-handshake first where safe. Explain an unavoidable pairing reset before
-the desktop switch. Never ask for another pairing to cure a display change.
+During the alpha the phone is rebuilt with every install, so the daemon
+serves one wire: its own. The [phone door](../apps/daemon/src/phone/door.ts)
+converts nothing for an older phone. A phone on another mark is told it is
+out of date before it proves its key. No change may grant an extra call,
+weaken device proof, restore a revoked device or accept an obsolete seal.
+If the handshake itself has to change, explain an unavoidable pairing
+reset before the desktop switch. Never ask for another pairing to cure a
+display change.
 
 Board descriptions and data already travel over the sealed connection.
 Prefer those for changes that the installed kit can draw. Ship native code,
