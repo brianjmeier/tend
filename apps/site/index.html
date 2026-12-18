@@ -12,6 +12,14 @@
 <link rel="preload" href="fonts/shantell-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="tendy/peek.webp" as="image">
 <script src="theme-toggle.js"></script>
+<script>
+document.documentElement.dataset.os = ((agent, platform, touch) =>
+  /Android/i.test(agent) ? "android"
+  : /iPhone|iPad|iPod/.test(agent) || (/Mac/i.test(platform) && touch > 1) ? "ios"
+  : /Mac/i.test(platform) ? "mac"
+  : /Linux/i.test(platform) && !/CrOS/.test(agent) ? "linux"
+  : "other")(navigator.userAgent, navigator.userAgentData?.platform ?? navigator.platform ?? "", navigator.maxTouchPoints ?? 0)
+</script>
 <style>
 @font-face { font-family: "Geist"; font-weight: 400 700; font-display: swap; src: url("scenes/fonts/geist-latin.woff2") format("woff2"); }
 @font-face { font-family: "Caveat"; font-weight: 400 700; font-display: swap; src: url("scenes/fonts/caveat-latin.woff2") format("woff2"); }
@@ -175,6 +183,14 @@ pre.hl { outline: 2px solid var(--waits-text); outline-offset: 1px; }
 .greeting .get-it .cta { margin: 0; }
 .greeting .get-it .lead { min-height: 52px; padding: 12px 22px; font-size: 17px; }
 .greeting .get-it .android { display: none; }
+.os { display: none; }
+:root[data-os="mac"] .os.mac, :root[data-os="linux"] .os.linux, :root:not([data-os="mac"], [data-os="linux"]) .os.any { display: inline; }
+.greeting .get-it .also { margin: 0; color: var(--muted); font-size: 15px; }
+.greeting .get-it .also a { color: var(--accent-text); font-weight: 600; text-underline-offset: 3px; }
+:root[data-os="android"] .greeting .get-it .android { display: inline-flex; order: -1; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+:root[data-os="android"] .greeting .get-it .lead { background: var(--node); border-color: var(--line-strong); color: inherit; }
+:root:is([data-os="android"], [data-os="ios"]) .greeting .get-it .also { display: none; }
+:root[data-os="linux"] .ask-end .choice.linux { order: -1; }
 .ask-end { padding: 56px 0 8px; }
 .ask-end .card { height: auto; max-width: 640px; margin-inline: auto; padding: 26px 28px 24px; }
 .ask-end h2 { margin: 0; font-size: 27px; line-height: 1.22; letter-spacing: -.025em; font-weight: 600; }
@@ -185,11 +201,9 @@ pre.hl { outline: 2px solid var(--waits-text); outline-offset: 1px; }
 .ask-end .scan-to { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--accent-text); font-size: 14px; font-weight: 600; text-decoration: none; }
 .ask-end .scan { width: 112px; height: 112px; border: 1px solid var(--line); border-radius: 12px; }
 @media (pointer: coarse), (max-width: 640px) {
-  .greeting .get-it .lead, .greeting .get-it .android { display: flex; justify-content: center; width: min(100%, 320px); }
+  .greeting .get-it .lead, .greeting .get-it .android { justify-content: center; width: min(100%, 320px); }
   .ask-end .scan-to { display: none; }
   .ask-end .choice.android { display: flex; }
-  .greeting .get-it .android { order: -1; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .greeting .get-it .lead { background: var(--node); border-color: var(--line-strong); color: inherit; }
   .ask-end .choices { flex-direction: column; width: 100%; }
   .ask-end .choice { justify-content: center; }
 }
@@ -249,8 +263,9 @@ footer { padding: 34px 0 48px; color: var(--faint); font-size: 14px; }
     <p>I <span class="t">tend</span> your Claude Code, Pi and OpenCode agents.<br class="wide"> Each one has a <span class="t">garden</span> to work in, and the calls stay yours.</p>
     <p class="risk">Tend is in alpha, so expect rough edges. Adopt it at your own risk.</p>
     <div class="get-it">
-      <a class="cta lead" href="https://github.com/brianjmeier/tend/releases/latest"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>Download for Mac and Linux</a>
+      <a class="cta lead" href="https://github.com/brianjmeier/tend/releases/latest"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg><span class="os mac">Download for Mac</span><span class="os linux">Download for Linux</span><span class="os any">Download for Mac and Linux</span></a>
       <a class="cta android" href="phone/"><svg class="g" viewBox="0 0 16 16"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7 12h2"/></svg>Get the Android app</a>
+      <p class="also"><span class="os mac">Also for <a href="https://github.com/brianjmeier/tend/releases/latest">Linux</a> · </span><span class="os linux">Also for <a href="https://github.com/brianjmeier/tend/releases/latest">Mac</a> · </span>On the go: <a href="phone/">Android app</a></p>
     </div>
   </div>
 
@@ -327,7 +342,7 @@ footer { padding: 34px 0 48px; color: var(--faint); font-size: 14px; }
           <h2 id="ask-end">Want to tend with me?</h2>
           <div class="choices">
             <a class="choice" href="https://github.com/brianjmeier/tend/releases/latest"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>Download for Mac</a>
-            <a class="choice" href="https://github.com/brianjmeier/tend/releases/latest"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>Download for Linux</a>
+            <a class="choice linux" href="https://github.com/brianjmeier/tend/releases/latest"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>Download for Linux</a>
             <a class="choice android" href="phone/"><svg class="g" viewBox="0 0 16 16"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7 12h2"/></svg>Get the Android app</a>
           </div>
         </div>
