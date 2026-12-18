@@ -608,7 +608,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     setting: (tend, id) => setting(tend.caller.garden, id),
     items: (tend, id) => items(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
-    startable: () => startable(),
+    startable: (tend) => startable().map((one) => ({ ...one, picks: holding.starting(one.role, getTendy(lookup.now(), actsFor(tend.caller))).tools.map((tool) => tool.call) })),
     opensRole: (tend) => asTendy(tend.caller, false, (tendy) => opensRole(tendy)),
     covered: (tend) => coveredFor(lookup.now(), tend.caller),
     told: (tendy) => told(tendy),

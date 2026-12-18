@@ -12,7 +12,7 @@ import review from "../review/index"
 import type { Script } from "../../packages/world/src/fake"
 import { reviewersIn, reviewsIn, REVIEWING, localSettings, settingsFor, leave, asksForChanges, lettersTo, readerStarts, roundLetter, COMMENTS, FILES, headOf, idOf, KIM, LINK, leadOn, lookerOn, opened, refusal, REPOSITORY, REVIEWS, reviewsSent, ROLES, shownAt } from "./fixtures"
 import reviewers, { AUTO_REVIEW, CLOSED_ENDS, GUARDIANS, LOOK_MS, TAKE_MS, WATCH } from "./index"
-import { askedWords, HELD_FOR_THE_PERSON, endedFirstWords, guardsWords, hereWords, lostWords, noWorktreeWords, refusedRowWords, refusedStartWords, reviewedAbout, staleWords, LOOKOUT_ENDS, wouldGuardWords } from "./words"
+import { askedWords, uncarriedWords, HELD_FOR_THE_PERSON, endedFirstWords, guardsWords, hereWords, lostWords, noWorktreeWords, refusedRowWords, refusedStartWords, reviewedAbout, staleWords, LOOKOUT_ENDS, wouldGuardWords } from "./words"
 
 const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-2", offeredFirst: false })
 
@@ -22,6 +22,8 @@ const bystander = defineRole({ id: "bystander", tools: [], listens: [], skills: 
 const REFUSED_WHY = "a Tendy wearing bystander holds none of its program's own tools, so it starts, or changes a Tendy to, only a role that also holds none, and reviewer holds them"
 
 type GuardianRole = "builder" | "bystander"
+
+type Carried = "both" | "none"
 
 type Worktree = { readonly folder: string; readonly branch: string; readonly changed: string }
 
@@ -43,7 +45,7 @@ const scripted = (g: Garden, one: Worktree): void => {
   g.world.processes.scriptArgs("git", ["-C", one.folder, "ls-files"], ends(""))
 }
 
-const plantedAs = async (guarding: Guarding, role: GuardianRole, settings = localSettings) => {
+const plantedAs = async (guarding: Guarding, role: GuardianRole, carried: Carried, settings = localSettings) => {
   const g: Garden = garden({ toolkits: [...REVIEWING, github, pr, review, memory, settings], roles: [leadOn("reviewers.desk"), ...ROLES, builder, bystander] })
   signedIn(g.world.processes, "t0ken")
   g.clone(REPOSITORY)
@@ -58,7 +60,7 @@ const plantedAs = async (guarding: Guarding, role: GuardianRole, settings = loca
   const fern = idOf(g.wear(role))
   g.roster.put({ ...getTendy(g.roster.roster(), fern)!, name: "Fern", worktree: "/w/fern" })
   for (const toolkit of ["reviewers", "pr"]) expect(g.carry(fern, role, toolkit).kind).toBe("done")
-  expect([g.carry(fern, role, "ticking").kind, ...reviewersIn(g, fern)]).toEqual(["done", "done", "done", "done"])
+  expect([g.carry(fern, role, "ticking").kind, ...(carried === "both" ? reviewersIn(g, fern) : [])]).toEqual(carried === "both" ? ["done", "done", "done", "done"] : ["done"])
   expect((await g.tendOf(fern).chooseRepository("own", REPOSITORY)).kind).toBe("done")
   scripted(g, { folder: "/w/fern", branch: "fern/kettle", changed: "src/kettle.ts\nsrc/other.ts\n" })
   const looker = lookerOn(g)
@@ -78,10 +80,10 @@ const plantedAs = async (guarding: Guarding, role: GuardianRole, settings = loca
   return { g, keeper: idOf(keeper), lookout, fern, files, parentOf, row, takes, asks, ...looker }
 }
 
-const plantedWith = (guarding: Guarding) => plantedAs(guarding, "builder")
+const plantedWith = (guarding: Guarding) => plantedAs(guarding, "builder", "both")
 
 const handedOver = async (settings = localSettings) => {
-  const planting = await plantedAs("hand", "builder", settings)
+  const planting = await plantedAs("hand", "builder", "both", settings)
   planting.files()
   await planting.look([opened(7, 1, KIM)])
   planting.detailed(opened(7, 1, KIM))
@@ -290,7 +292,7 @@ describe("when the guardian's garden does not take it, the Lookout reads it here
   })
 
   test("a guardian whose start of a Reviewer is refused keeps the refusal on the ask, and the Lookout reads it here at its next look", async () => {
-    const { g, files, look, lookStarting, detailed, starts, parentOf, lookout, row, asks } = await plantedAs("hand", "bystander")
+    const { g, files, look, lookStarting, detailed, starts, parentOf, lookout, row, asks } = await plantedAs("hand", "bystander", "both")
     files()
     await look([opened(7, 1, KIM)])
     detailed(opened(7, 1, KIM))
@@ -299,6 +301,16 @@ describe("when the guardian's garden does not take it, the Lookout reads it here
     const refusedThere = [starts().length, (await row()).word, await asks()]
     await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
     expect([refusedThere, starts().map((one) => parentOf(one.tendy)), (await row()).word]).toEqual([[0, refusedRowWords("Fern", REFUSED_WHY), []], [lookout], hereWords(refusedStartWords("Fern", REFUSED_WHY))] as never)
+  })
+
+  test("a guardian whose garden's Reviewer carries no Review approval and whose Reader carries no Draft findings is never handed a review, and the row says which carries to add and where", async () => {
+    const { g, files, lookStarting, starts, parentOf, lookout, row, asks } = await plantedAs("hand", "builder", "none")
+    files()
+    await g.advance(TAKE_MS)
+    await g.acted()
+    await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
+    const missing = [{ role: "reviewer", name: "Review approval" }, { role: "reader", name: "Draft findings" }]
+    expect([starts().map((one) => parentOf(one.tendy)), await asks(), (await row()).word]).toEqual([[lookout], [], hereWords(uncarriedWords("Fern", missing))] as never)
   })
 
   test("a guardian that ended before it took the ask leaves it to the Lookout at the next look", async () => {

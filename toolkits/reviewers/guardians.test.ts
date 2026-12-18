@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { claimOf, guardianOf, hereOf, refusedOf, takenOf, waitedOn, type Guard, type Known, type Pick, type Pull, type Seen, type Waiting } from "./guardians"
-import { awayWords, endedFirstWords, NO_SHARED_PATHS, notTakingWords, noWorktreeWords, staleWords, untakenWords } from "./words"
+import { awayWords, endedFirstWords, NO_SHARED_PATHS, notTakingWords, noWorktreeWords, staleWords, uncarriedWords, untakenWords } from "./words"
 
 const PULL: Pull = { lookout: "t-watch", machine: "mac", repository: { owner: "o", repo: "r" }, head: { kind: "here", branch: "kim/kettle" }, paths: ["apps/daemon/src/link/retry.ts", "apps/daemon/src/link/index.ts", "bun.lock"] }
 
@@ -17,7 +17,9 @@ const working = (tendy: string, paths: readonly string[], place: Place): Seen =>
   work: { kind: "worktree", remote: place.remote, branch: place.branch, paths, cut: false },
 })
 
-const known = (seen: readonly Seen[], kept: Known["kept"]): Known => ({ seen, taking: seen.map((one) => one.tendy), kept })
+const UNCARRIED = [{ role: "reviewer", name: "Review approval" }]
+
+const known = (seen: readonly Seen[], kept: Known["kept"]): Known => ({ seen, taking: seen.map((one) => one.tendy), uncarried: {}, kept })
 
 const picked = (pick: Pick): string => (pick.kind === "guardian" ? pick.name : `none: ${pick.why}`)
 
@@ -91,7 +93,8 @@ describe("who never guards", () => {
   })
 
   test("a Tendy whose take has not run lately is left out, and the reason says so", () => {
-    expect(picked(guardianOf(PULL, { seen: [working("t-fern", ["bun.lock"], HERE)], taking: [], kept: {} }))).toBe(`none: ${notTakingWords("Fern")}`)
+    expect(picked(guardianOf(PULL, { seen: [working("t-fern", ["bun.lock"], HERE)], taking: [], uncarried: {}, kept: {} }))).toBe(`none: ${notTakingWords("Fern")}`)
+    expect(picked(guardianOf(PULL, { seen: [working("t-fern", ["bun.lock"], HERE)], taking: [], uncarried: { "t-fern": UNCARRIED }, kept: {} }))).toBe(`none: ${uncarriedWords("Fern", UNCARRIED)}`)
   })
 
   test("a left-out Tendy does not hide a candidate that shares less", () => {
@@ -110,7 +113,7 @@ describe("the pick, as properties", () => {
     const random = seeded(at + 1)
     const some = () => PATHS.filter(() => random() < 0.4)
     const seen = Array.from({ length: 1 + Math.floor(random() * 4) }, (__, one) => working(`t-${"abcdefgh"[one]}x`, some(), { ...HERE, distance: 1 + Math.floor(random() * 3), machine: random() < 0.8 ? "mac" : "devbox" }))
-    return { pull: { ...PULL, paths: some() }, known: { seen, taking: seen.filter(() => random() < 0.8).map((one) => one.tendy), kept: {} } }
+    return { pull: { ...PULL, paths: some() }, known: { seen, taking: seen.filter(() => random() < 0.8).map((one) => one.tendy), uncarried: {}, kept: {} } }
   })
 
   test("a guardian is always on this machine, taking, not the Lookout, and shares a file or a folder three levels deep with the pull request", () => {
@@ -175,19 +178,20 @@ describe("how long the Lookout waits on a guardian", () => {
   const waiting: Waiting = { kind: "asked", ...AT, tendy: "t-fern", name: "Fern", reason: "1 file", since: 0 }
 
   test.each([
-    ["a guardian that ended", { alive: false, taking: false }, MINUTE, endedFirstWords("Fern")],
-    ["a guardian whose take mark went stale", { alive: true, taking: false }, MINUTE, staleWords("Fern")],
-    ["an ask fifteen minutes old", { alive: true, taking: true }, 15 * MINUTE, untakenWords("Fern", 15)],
-    ["a living, taking guardian within fifteen minutes", { alive: true, taking: true }, 15 * MINUTE - 1, "wait"],
+    ["a guardian that ended", { alive: false, taking: false, uncarried: [] }, MINUTE, endedFirstWords("Fern")],
+    ["a guardian whose take mark went stale", { alive: true, taking: false, uncarried: [] }, MINUTE, staleWords("Fern")],
+    ["a guardian whose garden lacks the carries a Reviewer needs", { alive: true, taking: false, uncarried: UNCARRIED }, MINUTE, uncarriedWords("Fern", UNCARRIED)],
+    ["an ask fifteen minutes old", { alive: true, taking: true, uncarried: [] }, 15 * MINUTE, untakenWords("Fern", 15)],
+    ["a living, taking guardian within fifteen minutes", { alive: true, taking: true, uncarried: [] }, 15 * MINUTE - 1, "wait"],
   ] as const)("an ask, %s", (_, guardian, now, why) => {
     const waited = waitedOn(waiting, guardian, now)
     expect(waited.kind === "back" ? waited.why : waited.kind).toBe(why)
   })
 
   test.each([
-    ["a guardian that ended", { alive: false, taking: true }, MINUTE, endedFirstWords("Fern")],
-    ["a claim whose guardian's mark is stale, as when its take resumes after a pause", { alive: true, taking: false }, MINUTE, "wait"],
-    ["a claim fifteen minutes old", { alive: true, taking: true }, 15 * MINUTE, untakenWords("Fern", 15)],
+    ["a guardian that ended", { alive: false, taking: true, uncarried: [] }, MINUTE, endedFirstWords("Fern")],
+    ["a claim whose guardian's mark is stale, as when its take resumes after a pause", { alive: true, taking: false, uncarried: [] }, MINUTE, "wait"],
+    ["a claim fifteen minutes old", { alive: true, taking: true, uncarried: [] }, 15 * MINUTE, untakenWords("Fern", 15)],
   ] as const)("a claim, %s", (_, guardian, now, why) => {
     const waited = waitedOn({ ...waiting, kind: "taking" }, guardian, now)
     expect(waited.kind === "back" ? waited.why : waited.kind).toBe(why)
