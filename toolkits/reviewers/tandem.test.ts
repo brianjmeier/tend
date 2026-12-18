@@ -315,6 +315,26 @@ describe("a reader that fails holds the draft for the person, never posting it u
     expect([before, reviewsSent(g), cardOf(g, reviewer).includes(notJudgedWithin(15))]).toEqual([0, [], true] as never)
   })
 
+  test("a checker kept after its claim could not be saved is ended once the draft it was started for is held", async () => {
+    const { g, as, head } = await ready()
+    shownAt(g, 1, "OPEN")
+    filesAt(g)
+    expect((await leave(g, as, 1, "changes", `Fix it.\n${FINDING}`)).kind).toBe("done")
+    g.breakOnce({ keep: "reviewers" }, 0)
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    const reader = lastReader(g)
+    g.automate(idOf(head), "off")
+    await g.advance(CHECKED_WITHIN_MS)
+    g.automate(idOf(head), "on")
+    toldAuthor(g)
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    await g.advance(CHECKED_MS)
+    await g.acted()
+    expect([readerStarts(g).length, g.record().ends.filter((one) => one.tendy === reader).map((one) => one.why)]).toEqual([1, [CHECKING_OVER]] as never)
+  })
+
   test("a draft held for the person refuses the Reviewer's next post at that head", async () => {
     const { g, as, reviewer } = await ready()
     await drafting(g, as, "changes", `abc1234\n${FINDING}`)
