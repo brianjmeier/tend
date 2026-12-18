@@ -2195,131 +2195,272 @@
       },
       "answer": {
         "list": {
-          "keptSince": "a field, questions and wait read as what a call wants",
-          "of": {
-            "filledSince": {
-              "key": null,
-              "holdsUp": null,
-              "version": 1,
-              "changes": [],
-              "overdue": false
+          "struct": {
+            "id": {
+              "id": "AskId"
             },
-            "of": {
-              "struct": {
-                "id": {
-                  "id": "AskId"
-                },
-                "from": {
-                  "id": "TendyId"
-                },
-                "askedBy": {
-                  "words": [
-                    "program",
-                    "proposal",
-                    "reminder",
-                    "safety",
-                    "tendy"
-                  ]
-                },
-                "key": {
-                  "nullable": "text"
-                },
-                "holdsUp": {
-                  "nullable": "text"
-                },
-                "version": "whole",
-                "changes": {
-                  "list": {
-                    "struct": {
-                      "at": "at",
-                      "why": "text",
-                      "options": {
-                        "words": [
-                          "changed",
-                          "kept"
-                        ]
+            "from": {
+              "id": "TendyId"
+            },
+            "askedBy": {
+              "words": [
+                "program",
+                "proposal",
+                "reminder",
+                "safety",
+                "tendy"
+              ]
+            },
+            "key": {
+              "nullable": "text"
+            },
+            "holdsUp": {
+              "nullable": "text"
+            },
+            "version": "whole",
+            "changes": {
+              "list": {
+                "struct": {
+                  "at": "at",
+                  "why": "text",
+                  "options": {
+                    "words": [
+                      "changed",
+                      "kept"
+                    ]
+                  }
+                }
+              }
+            },
+            "overdue": "flag",
+            "argument": {
+              "union": {
+                "none": {},
+                "page": {
+                  "region": {
+                    "id": "RegionId"
+                  }
+                }
+              }
+            },
+            "context": "text",
+            "raisedAt": "at",
+            "answerBy": "at",
+            "wants": {
+              "union": {
+                "answer": {
+                  "questions": {
+                    "list": {
+                      "refined": {
+                        "struct": {
+                          "question": "text",
+                          "options": {
+                            "list": {
+                              "struct": {
+                                "label": "text",
+                                "consequence": "text",
+                                "lean": "flag",
+                                "whole": {
+                                  "nullable": {
+                                    "struct": {
+                                      "label": "text",
+                                      "consequence": "text"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "several": "flag",
+                          "ownWords": {
+                            "words": [
+                              "each option",
+                              "masked",
+                              "none",
+                              "shown"
+                            ]
+                          },
+                          "settings": {
+                            "nullable": {
+                              "struct": {
+                                "garden": {
+                                  "id": "TendyId"
+                                },
+                                "rows": {
+                                  "list": {
+                                    "union": {
+                                      "setting": {
+                                        "id": {
+                                          "id": "SettingId"
+                                        },
+                                        "value": "json",
+                                        "now": "text"
+                                      },
+                                      "secret": {
+                                        "id": {
+                                          "id": "SettingId"
+                                        },
+                                        "label": "text",
+                                        "why": {
+                                          "nullable": "text"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
                       }
+                    }
+                  },
+                  "wait": {
+                    "union": {
+                      "blocks": {},
+                      "assumption": {
+                        "assumption": "text"
+                      },
+                      "nothing": {}
                     }
                   }
                 },
-                "overdue": "flag",
-                "argument": {
-                  "union": {
-                    "none": {},
-                    "page": {
-                      "region": {
-                        "id": "RegionId"
+                "secret": {
+                  "signIn": {
+                    "nullable": "text"
+                  },
+                  "questions": {
+                    "list": {
+                      "refined": {
+                        "struct": {
+                          "question": "text",
+                          "options": {
+                            "list": {
+                              "struct": {
+                                "label": "text",
+                                "consequence": "text",
+                                "lean": "flag",
+                                "whole": {
+                                  "nullable": {
+                                    "struct": {
+                                      "label": "text",
+                                      "consequence": "text"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "several": "flag",
+                          "ownWords": {
+                            "words": [
+                              "each option",
+                              "masked",
+                              "none",
+                              "shown"
+                            ]
+                          },
+                          "settings": {
+                            "nullable": {
+                              "struct": {
+                                "garden": {
+                                  "id": "TendyId"
+                                },
+                                "rows": {
+                                  "list": {
+                                    "union": {
+                                      "setting": {
+                                        "id": {
+                                          "id": "SettingId"
+                                        },
+                                        "value": "json",
+                                        "now": "text"
+                                      },
+                                      "secret": {
+                                        "id": {
+                                          "id": "SettingId"
+                                        },
+                                        "label": "text",
+                                        "why": {
+                                          "nullable": "text"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
                       }
+                    }
+                  },
+                  "wait": {
+                    "union": {
+                      "blocks": {},
+                      "assumption": {
+                        "assumption": "text"
+                      },
+                      "nothing": {}
                     }
                   }
                 },
-                "context": "text",
-                "raisedAt": "at",
-                "answerBy": "at",
-                "wants": {
-                  "union": {
-                    "answer": {
-                      "questions": {
-                        "list": {
-                          "filledSince": {
-                            "settings": null
-                          },
-                          "of": {
-                            "refined": {
+                "signIn": {
+                  "url": "text",
+                  "questions": {
+                    "list": {
+                      "refined": {
+                        "struct": {
+                          "question": "text",
+                          "options": {
+                            "list": {
                               "struct": {
-                                "question": "text",
-                                "options": {
-                                  "list": {
-                                    "struct": {
-                                      "label": "text",
-                                      "consequence": "text",
-                                      "lean": "flag",
-                                      "whole": {
-                                        "nullable": {
-                                          "struct": {
-                                            "label": "text",
-                                            "consequence": "text"
-                                          }
-                                        }
-                                      }
-                                    }
-                                  }
-                                },
-                                "several": "flag",
-                                "ownWords": {
-                                  "words": [
-                                    "each option",
-                                    "masked",
-                                    "none",
-                                    "shown"
-                                  ]
-                                },
-                                "settings": {
+                                "label": "text",
+                                "consequence": "text",
+                                "lean": "flag",
+                                "whole": {
                                   "nullable": {
                                     "struct": {
-                                      "garden": {
-                                        "id": "TendyId"
+                                      "label": "text",
+                                      "consequence": "text"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "several": "flag",
+                          "ownWords": {
+                            "words": [
+                              "each option",
+                              "masked",
+                              "none",
+                              "shown"
+                            ]
+                          },
+                          "settings": {
+                            "nullable": {
+                              "struct": {
+                                "garden": {
+                                  "id": "TendyId"
+                                },
+                                "rows": {
+                                  "list": {
+                                    "union": {
+                                      "setting": {
+                                        "id": {
+                                          "id": "SettingId"
+                                        },
+                                        "value": "json",
+                                        "now": "text"
                                       },
-                                      "rows": {
-                                        "list": {
-                                          "union": {
-                                            "setting": {
-                                              "id": {
-                                                "id": "SettingId"
-                                              },
-                                              "value": "json",
-                                              "now": "text"
-                                            },
-                                            "secret": {
-                                              "id": {
-                                                "id": "SettingId"
-                                              },
-                                              "label": "text",
-                                              "why": {
-                                                "nullable": "text"
-                                              }
-                                            }
-                                          }
+                                      "secret": {
+                                        "id": {
+                                          "id": "SettingId"
+                                        },
+                                        "label": "text",
+                                        "why": {
+                                          "nullable": "text"
                                         }
                                       }
                                     }
@@ -2329,203 +2470,35 @@
                             }
                           }
                         }
-                      },
-                      "wait": {
-                        "union": {
-                          "blocks": {},
-                          "assumption": {
-                            "assumption": "text"
-                          },
-                          "nothing": {}
-                        }
                       }
-                    },
-                    "secret": {
-                      "signIn": {
-                        "nullable": "text"
+                    }
+                  },
+                  "wait": {
+                    "union": {
+                      "blocks": {},
+                      "assumption": {
+                        "assumption": "text"
                       },
-                      "questions": {
-                        "list": {
-                          "filledSince": {
-                            "settings": null
-                          },
-                          "of": {
-                            "refined": {
-                              "struct": {
-                                "question": "text",
-                                "options": {
-                                  "list": {
-                                    "struct": {
-                                      "label": "text",
-                                      "consequence": "text",
-                                      "lean": "flag",
-                                      "whole": {
-                                        "nullable": {
-                                          "struct": {
-                                            "label": "text",
-                                            "consequence": "text"
-                                          }
-                                        }
-                                      }
-                                    }
-                                  }
-                                },
-                                "several": "flag",
-                                "ownWords": {
-                                  "words": [
-                                    "each option",
-                                    "masked",
-                                    "none",
-                                    "shown"
-                                  ]
-                                },
-                                "settings": {
-                                  "nullable": {
-                                    "struct": {
-                                      "garden": {
-                                        "id": "TendyId"
-                                      },
-                                      "rows": {
-                                        "list": {
-                                          "union": {
-                                            "setting": {
-                                              "id": {
-                                                "id": "SettingId"
-                                              },
-                                              "value": "json",
-                                              "now": "text"
-                                            },
-                                            "secret": {
-                                              "id": {
-                                                "id": "SettingId"
-                                              },
-                                              "label": "text",
-                                              "why": {
-                                                "nullable": "text"
-                                              }
-                                            }
-                                          }
-                                        }
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          }
+                      "nothing": {}
+                    }
+                  }
+                },
+                "look": {
+                  "what": "text",
+                  "at": {
+                    "union": {
+                      "page": {
+                        "region": {
+                          "id": "RegionId"
                         }
                       },
-                      "wait": {
-                        "union": {
-                          "blocks": {},
-                          "assumption": {
-                            "assumption": "text"
-                          },
-                          "nothing": {}
-                        }
-                      }
-                    },
-                    "signIn": {
-                      "url": "text",
-                      "questions": {
-                        "list": {
-                          "filledSince": {
-                            "settings": null
-                          },
-                          "of": {
-                            "refined": {
-                              "struct": {
-                                "question": "text",
-                                "options": {
-                                  "list": {
-                                    "struct": {
-                                      "label": "text",
-                                      "consequence": "text",
-                                      "lean": "flag",
-                                      "whole": {
-                                        "nullable": {
-                                          "struct": {
-                                            "label": "text",
-                                            "consequence": "text"
-                                          }
-                                        }
-                                      }
-                                    }
-                                  }
-                                },
-                                "several": "flag",
-                                "ownWords": {
-                                  "words": [
-                                    "each option",
-                                    "masked",
-                                    "none",
-                                    "shown"
-                                  ]
-                                },
-                                "settings": {
-                                  "nullable": {
-                                    "struct": {
-                                      "garden": {
-                                        "id": "TendyId"
-                                      },
-                                      "rows": {
-                                        "list": {
-                                          "union": {
-                                            "setting": {
-                                              "id": {
-                                                "id": "SettingId"
-                                              },
-                                              "value": "json",
-                                              "now": "text"
-                                            },
-                                            "secret": {
-                                              "id": {
-                                                "id": "SettingId"
-                                              },
-                                              "label": "text",
-                                              "why": {
-                                                "nullable": "text"
-                                              }
-                                            }
-                                          }
-                                        }
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        }
+                      "link": {
+                        "url": "text"
                       },
-                      "wait": {
-                        "union": {
-                          "blocks": {},
-                          "assumption": {
-                            "assumption": "text"
-                          },
-                          "nothing": {}
-                        }
-                      }
-                    },
-                    "look": {
-                      "what": "text",
-                      "at": {
-                        "union": {
-                          "page": {
-                            "region": {
-                              "id": "RegionId"
-                            }
-                          },
-                          "link": {
-                            "url": "text"
-                          },
-                          "file": {
-                            "path": "text"
-                          },
-                          "none": {}
-                        }
-                      }
+                      "file": {
+                        "path": "text"
+                      },
+                      "none": {}
                     }
                   }
                 }

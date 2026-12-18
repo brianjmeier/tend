@@ -47,8 +47,7 @@ import { LOOPBACK_SETTLES_MS } from "../models/sign-in"
 import { cachedRealBuild } from "../test-support/cached-build"
 import { pointsAt } from "../loader/sdk"
 import { TOKEN_VARIABLE } from "../runs/index"
-import { partKey } from "../runtime/stores"
-import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, readState, type PartKey } from "../state/index"
+import { beforeSlotOf, keptWords, openBuildWriter, parsePartKey, readState } from "../state/index"
 import { diagnostics, type Diagnostics } from "../diagnostics/index"
 import { createDaemonRuntime, type DaemonRuntime } from "../scope/daemon-runtime"
 import { daemonStop, STOP_GRACE_MS } from "../scope/stop"
@@ -61,7 +60,7 @@ import type { SecretStore } from "../settings/index"
 import { fetchOver } from "../mcp-proxy/index"
 import { fakeOAuthMcpServer, NO_SECRET_CARRIED, type FakeClients, type FakeOAuthMcpServer, type FakeTool } from "../mcp-proxy/fake-server"
 import { worktrees } from "../worktrees/index"
-import { HIDDEN_ANSWER, IN_THEIR_WORDS } from "../asks/index"
+import { HIDDEN_ANSWER } from "../asks/index"
 import { cutOffWords } from "../machines/applied"
 import { notWritten } from "../machines/route"
 import { PLANT_NAMES } from "../tendies/names"
@@ -2515,38 +2514,6 @@ export const START_FIVE: GatedCall = {
   at: new Date(FAKE_START).toISOString() as never,
   madeBy: { kind: "caller" },
 }
-export const ANSWERED_AT = "2026-11-30T08:15:00.000Z"
-export const OLD_ASK = "ask-picked-on-0-1-24"
-export const oldAsk = (asker: TendyId, id: string, question: Json): Json => ({
-  id,
-  from: asker,
-  askedBy: "tendy",
-  key: `five-${id}`,
-  holdsUp: "the five gardens",
-  version: 1,
-  changes: [],
-  overdue: false,
-  argument: { kind: "none" },
-  context: "starting the project gardens",
-  questions: [question],
-  wait: { kind: "blocks" },
-  raisedAt: "2026-11-30T08:00:00.000Z",
-  answerBy: "2026-11-30T09:00:00.000Z",
-  field: { kind: "choice" },
-})
-export const FIVE_KEPT = { question: FIVE.question, options: [{ label: "Yes, start all five", consequence: "the five gardens start", lean: true, whole: null }, { label: "Change first", consequence: "nothing starts yet", lean: false, whole: null }], several: false, ownWords: "none" }
-export const PICKS_PASSED = partKey(["asks-picks", "kept"])
-export const keptBeside = async (under: string, parts: readonly (readonly [string, Json])[], passed: readonly (readonly [PartKey, Json | null])[]): Promise<void> => {
-  const writing = await openWriter(realWorld(), `${under}/state`, "the compose test, as 0.1.24 kept it")
-  if (writing.kind !== "opened") throw new Error(writing.kind)
-  await writing.writer.commit(() => new Map<PartKey, Json | null>([...parts.map(([id, part]) => [partKey(["asks", id]), part] as const), ...passed]))
-  await writing.writer.close()
-}
-export const keptOn = (under: string, parts: readonly (readonly [string, Json])[]): Promise<void> => keptBeside(under, parts, [[PICKS_PASSED, null]])
-export const oldPart = (asker: TendyId, id: string, n: number, state: Json): Json => ({ n, asker: "the asker", ask: oldAsk(asker, id, FIVE_KEPT), raisedBy: "itself", programId: null, state })
-export const oldLetter = (id: string): Json => ({ from: { kind: "tend" }, key: `ask-answer-${id}`, body: `[tend answer] ${id} — 1. ${FIVE.question} → Yes, start all five`, handed: true })
-export const pickRows = async (daemon: Daemon, tendy: TendyId): Promise<readonly Json[]> =>
-  (await rpcAnswer(daemon, "tendies.transcript", daemon.app, { tendy, at: null })).rows.flatMap((one) => (one.row.kind === "answer" ? one.row.picks.map((pick) => ({ words: pick.line, at: one.at, how: pick.how as Json })) : []))
 export const FIVE_WORDS = "Kitchen: cupboards, worktop and lights.\nShed: shelves and a bench.\nAttic: insulation.\nGarage: a door that closes.\nCellar: keep it dry."
 export const pageAsking = async (): Promise<Asking> => {
   const code = await cachedCode("page-asking", async (dir) => {

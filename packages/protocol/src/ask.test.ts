@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { ask, askerOf, askPage, beforeWants, questionsOf, questionsRefusal, NO_OPTIONS, NO_QUESTIONS, signInHost, type Call, type Question } from "./ask"
+import { ask, askerOf, askPage, questionsOf, questionsRefusal, NO_OPTIONS, NO_QUESTIONS, signInHost } from "./ask"
 import { decodeWith } from "./decode"
 import { TendyId } from "./ids"
 
@@ -12,11 +12,12 @@ const anAsk = (options: readonly unknown[]): unknown => ({
   holdsUp: "the import of tickets",
   version: 1,
   changes: [],
+  overdue: false,
   argument: { kind: "none" },
   context: "Two ticket sources.",
   raisedAt: "2026-10-28T10:02:00Z",
   answerBy: "2026-10-28T12:00:00Z",
-  wants: answering([{ question: "Which wins?", options, several: false, ownWords: "none" }]),
+  wants: answering([{ question: "Which wins?", options, several: false, ownWords: "none", settings: null }]),
 })
 
 const answering = (questions: readonly unknown[]): unknown => ({ kind: "answer", questions, wait: { kind: "blocks" } })
@@ -42,7 +43,7 @@ describe("an ask", () => {
   })
 
   test("says who asked it, a Tendy or its program, and how each question is answered: one pick or several, and words shown, masked or none", () => {
-    const decoded = decodeWith(ask, { ...(anAsk([option("Unit", false)]) as object), askedBy: "program", wants: answering([{ question: "Which?", options: [option("Unit", false)], several: true, ownWords: "masked" }]) })
+    const decoded = decodeWith(ask, { ...(anAsk([option("Unit", false)]) as object), askedBy: "program", wants: answering([{ question: "Which?", options: [option("Unit", false)], several: true, ownWords: "masked", settings: null }]) })
     expect(decoded.kind === "decoded" && [decoded.value.askedBy, questionsOf(decoded.value)[0]?.several, questionsOf(decoded.value)[0]?.ownWords]).toEqual(["program", true, "masked"])
     expect(decodeWith(ask, { ...(anAsk([]) as object), askedBy: "person" }).kind).toBe("refused")
     expect(decodeWith(ask, { ...(anAsk([]) as object), wants: answering([{ question: "Which?", options: [], several: false, ownWords: "hidden" }]) }).kind).toBe("refused")
@@ -64,9 +65,10 @@ describe("an ask", () => {
     expect(paged).toEqual({ kind: "decoded", value: expect.objectContaining({ argument: { kind: "page", region: "canvas" } }) })
   })
 
-  test("an ask kept before it had a key reads with no key, no holds-up line, as its first version, never changed", () => {
-    const { key: _key, holdsUp: _holdsUp, version: _version, changes: _changes, ...kept } = anAsk([]) as Record<string, unknown>
-    expect(decodeWith(ask, kept)).toEqual({ kind: "decoded", value: expect.objectContaining({ key: null, holdsUp: null, version: 1, changes: [] }) })
+  test("an ask without its key, holds-up line, version, changes or overdue mark is refused, as no older shape is read", () => {
+    const whole = anAsk([option("Linear", true)]) as Record<string, unknown>
+    const without = ["key", "holdsUp", "version", "changes", "overdue"].map((field) => decodeWith(ask, Object.fromEntries(Object.entries(whole).filter(([name]) => name !== field))).kind)
+    expect([decodeWith(ask, whole).kind, ...without]).toEqual(["decoded", "refused", "refused", "refused", "refused", "refused"])
   })
 
   test("is asked by a Tendy; the person and Tend ask nothing", () => {
@@ -89,33 +91,10 @@ describe("an ask", () => {
     expect([signInHost("http://github.com"), signInHost("https://user:pw@github.com"), signInHost("not a url")]).toEqual([null, null, null])
   })
 
-  test("an ask kept before a call said what it wants, with its field, questions and wait beside each other, reads as the call it is now", () => {
+  test("an ask in the shape from before a call said what it wants, with its field, questions and wait beside each other, is refused", () => {
     const { wants: _wants, ...rest } = anAsk([option("Linear", true)]) as Record<string, unknown>
-    const questions: readonly Question[] = [{ question: "Which wins?", options: [{ label: "Linear", consequence: "Linear wins", lean: true, whole: null }], several: false, ownWords: "none", settings: null }]
-    const old = (field: unknown) => decodeWith(ask, { ...rest, questions, wait: { kind: "assumption", assumption: "Linear" }, field })
-    const wantsOf = (read: ReturnType<typeof old>) => (read.kind === "decoded" ? read.value.wants : read.why)
-    expect([old({ kind: "choice" }), old({ kind: "secret", signIn: null }), old({ kind: "signIn", url: "https://github.com/login/device" })].map(wantsOf)).toEqual([
-      { kind: "answer", questions, wait: { kind: "assumption", assumption: "Linear" } },
-      { kind: "secret", signIn: null, questions, wait: { kind: "assumption", assumption: "Linear" } },
-      { kind: "signIn", url: "https://github.com/login/device", questions, wait: { kind: "assumption", assumption: "Linear" } },
-    ])
-    expect(old({ kind: "notice" }).kind).toBe("refused")
-  })
-
-  test("a reader from before calls said what they want is sent the field, questions and wait it reads, and a look as a reminder with no questions saying what to look at and where", () => {
-    const read = decodeWith(ask, anAsk([option("Linear", true)]))
-    if (read.kind !== "decoded") throw new Error(read.why)
-    const call: Call = read.value
-    const look: Call = { ...call, context: "", wants: { kind: "look", what: "The demo of the refunds page is up", at: { kind: "link", url: "https://example.com/demo" } } }
-    const then = (one: Call) => {
-      const { wants: _wants, ...rest } = one
-      return rest
-    }
-    expect([beforeWants(call), beforeWants(look)]).toEqual([
-      { ...then(call), questions: questionsOf(call), wait: { kind: "blocks" }, field: { kind: "choice" } },
-      { ...then(look), askedBy: "reminder", context: "The demo of the refunds page is up\n\nhttps://example.com/demo", questions: [], wait: { kind: "nothing" }, field: { kind: "choice" } },
-    ])
-    expect(decodeWith(ask, beforeWants(call))).toEqual({ kind: "decoded", value: call })
+    const questions = [{ question: "Which wins?", options: [option("Linear", true)], several: false, ownWords: "none", settings: null }]
+    expect(decodeWith(ask, { ...rest, questions, wait: { kind: "blocks" }, field: { kind: "choice" } }).kind).toBe("refused")
   })
 
   test("an ask with no question, or a question with no option, is refused, as the person answers by picking", () => {

@@ -1,6 +1,6 @@
 import { closest } from "./answer"
 import type { Wants } from "./ask"
-import type { BoundRegion, Region, SourceBinding } from "./garden-template"
+import type { SourceBinding } from "./garden-template"
 
 export type WantsKind = Wants["kind"]
 
@@ -40,14 +40,3 @@ export const callPlaceOf = (kinds: readonly WantsKind[]): CallPlace => {
   const region = only === undefined || kinds.length > 1 ? null : CALL_REGIONS[only]
   return region?.kind === "own" ? region : SHARED_CALLS
 }
-
-const sharesKinds = (source: SourceBinding): boolean => callKindsOf(source).some((kind) => CALL_REGIONS[kind].kind === "shared")
-
-export const regionBeforeCalls = (region: Region): Region | null => {
-  if (!Object.hasOwn(region, "source")) return region
-  const bound = region as BoundRegion
-  if (bound.source.name !== CALLS_SOURCE) return region
-  return sharesKinds(bound.source) ? { ...bound, source: { name: ALL_CALLS_SOURCE, params: {} } } : null
-}
-
-export const regionsBeforeCalls = (regions: readonly Region[]): readonly Region[] => regions.flatMap((region) => regionBeforeCalls(region) ?? [])

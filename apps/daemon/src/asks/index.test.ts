@@ -12,7 +12,7 @@ import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/te
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openWriter, parsePartKey, type PartKey, type Writer } from "../state/index"
-import { ASKS_KEPT, hiddenAnswer, type AnswerRead, IN_THEIR_WORDS, LOOK_UNANSWERED, SHOWN_CHANGED, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, takenOf, type Asks, type AsksOptions, type InName } from "./index"
+import { ASKS_KEPT, hiddenAnswer, type AnswerRead, LOOK_UNANSWERED, SHOWN_CHANGED, openAsks, PAST_DEADLINE, SAID_INSTEAD, STARTED_AGAIN, TAKEN_BACK, takenOf, UNREAD_CLEARED, type Asks, type AsksOptions, type InName } from "./index"
 
 const MAC = parseMachineId("mac") as MachineId
 const BUILDER = RoleId.spelled("builder")
@@ -118,8 +118,7 @@ const opened = async (fake: FakeWorld, roster: FakeRoster, mail: AsksOptions["ma
   const picked: Bench["picked"] = []
   const runs: (() => Promise<Answer>)[] = []
   const made = await openAsks({ world: fake.world, writer: writing.writer, lookup: fakeLookup(roster), mail, hold: (tendy, garden, id, words) => { held.push({ tendy, garden, id, words }); return `secret-${held.length}` }, picked: async (tendy, picks) => { kept.push({ tendy, picks }) }, resume: async (tendy) => { resumed.push(tendy); return done("resumed", tendy) }, holdsPage: (tendy, region) => tendy === FERN.id && region === "notes", pageWords: () => null, program: heard.answer, programAsks: heard.asks(life.signal), touched: () => { touched += 1 }, wakes, pick: async (tendy, toolkit, call) => { picked.push({ tendy, toolkit, call }); return (runs.shift() ?? (async () => done("ran", call.tool)))() }, inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD }, report: (what) => { reported.push(what) }, life: life.signal })
-  if (made.kind === "refused") throw new Error(made.why)
-  return { fake, programs: heard, roster, writer: writing.writer, asks: made.asks, touches: () => touched, kept, resumed, held, picked, runs }
+  return { fake, programs: heard, roster, writer: writing.writer, asks: made, touches: () => touched, kept, resumed, held, picked, runs }
 }
 
 const bench = async (mail: AsksOptions["mail"]): Promise<Bench> => opened(fakeWorld(FAKE_START), fakeRoster([FERN, MOSS]), mail)
@@ -170,34 +169,6 @@ const partOf = (writer: Writer, id: CallId): Json | null => writer.doc().part(pa
 const NOW = new Date(FAKE_START).toISOString()
 
 describe("raising an ask", () => {
-  test("on upgrade only unanswered missing-result reminders disappear, without sending anything or clearing a real question", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const roster = fakeRoster([FERN, MOSS])
-    const b = await opened(fake, roster, recording().send)
-    const reminder = { ...askOf(FERN, BLOCKS), key: "owes-result-build.handIn-build.stop" }
-    const answered = idOf(await b.asks.raiseAs(FERN.id, reminder, "reminder"))
-    await b.asks.answer({ ask: answered, version: 1, replies: [pickedReply("Nightly", "")] })
-    const before = b.asks.answered()
-    expect(before.map((one) => one.ask.id)).toEqual([answered])
-    await b.asks.raiseAs(FERN.id, reminder, "reminder")
-    await b.asks.raiseAs(MOSS.id, { ...reminder, key: "owes-result-review.post" }, "reminder")
-    const other = idOf(await b.asks.raiseAs(MOSS.id, askOf(MOSS, { kind: "nothing" }), "reminder"))
-    const real = idOf(await b.asks.raise(handOf(FERN), reminder))
-    expect(b.asks.open()).toHaveLength(4)
-    await settle()
-    await b.asks.stop()
-    await b.writer.close()
-    const mail = recording()
-    const current = await opened(fake, roster, mail.send)
-    await current.asks.resume()
-    await settle()
-    expect(current.asks.open().map((one) => one.id)).toEqual([other, real])
-    expect(current.asks.waiting(MOSS.id)).toBeNull()
-    expect(current.asks.waiting(FERN.id)?.ask).toBe(real)
-    expect(current.asks.answered()).toEqual(before)
-    expect(mail.sent).toEqual([])
-  })
-
   test("Tend mints the id and names the asker by the hand that raised it, whatever the ask says; the ask is kept before the answer returns, and waits on the person", async () => {
     const b = await bench(recording().send)
     b.fake.clock.advance(60_000)
@@ -559,33 +530,26 @@ describe("revising an ask", () => {
     expect(b.asks.open().map((one) => [one.id, one.argument])).toEqual([[id, { kind: "page", region: RegionId.spelled("notes") }]])
   })
 
-  test("an ask kept before asks had keys reads with no key and no holds-up line, as its first version", async () => {
+  test("asks kept in a shape this build does not read are cleared once on load and reported once, and every ask in today's shape stays", async () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([FERN, MOSS])
     const first = await opened(fake, roster, recording().send)
-    const id = await raised(first, FERN, BLOCKS)
+    const kept = await raised(first, MOSS, BLOCKS)
+    const old = await raised(first, FERN, BLOCKS)
     await first.asks.stop()
-    const part = partOf(first.writer, id) as { readonly ask: Record<string, Json> }
-    const { key: _key, holdsUp: _holdsUp, version: _version, changes: _changes, ...older } = part.ask
-    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, { ...part, ask: older } as unknown as Json]]))
+    const part = partOf(first.writer, old) as { readonly ask: Record<string, Json> }
+    const { wants: _wants, ...rest } = part.ask
+    const before = { ...rest, questions: REFUNDS as unknown as Json, wait: BLOCKS, field: { kind: "choice" } }
+    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${old}`) as PartKey, { ...part, ask: before } as unknown as Json], [parsePartKey(`asks-seen/${old}`) as PartKey, { words: "the refunds page", revision: 1 }]]))
     await first.writer.close()
     const second = await opened(fake, roster, recording().send)
-    expect(second.asks.open().map((one) => [one.id, one.key, one.holdsUp, one.version, one.changes])).toEqual([[id, null, null, 1, []]])
+    const seen = [second.asks.open().map((one) => one.id), partOf(second.writer, old), second.writer.doc().part(parsePartKey(`asks-seen/${old}`) as PartKey), reported.splice(0)]
+    await second.asks.stop()
+    await second.writer.close()
+    const third = await opened(fake, roster, recording().send)
+    expect([...seen, third.asks.open().map((one) => one.id), reported.splice(0)]).toEqual([[kept], null, null, [UNREAD_CLEARED], [kept], []])
   })
 
-  test("an ask kept before asks named a page reads as naming none", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const roster = fakeRoster([FERN, MOSS])
-    const first = await opened(fake, roster, recording().send)
-    const id = await raised(first, FERN, BLOCKS)
-    await first.asks.stop()
-    const part = partOf(first.writer, id) as { readonly ask: Record<string, Json> }
-    const { argument: _argument, ...older } = part.ask
-    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, { ...part, ask: older } as unknown as Json]]))
-    await first.writer.close()
-    const second = await opened(fake, roster, recording().send)
-    expect(second.asks.open().map((one) => [one.id, one.argument])).toEqual([[id, { kind: "none" }]])
-  })
   test("an open ask kept from before every question had options, one asked in words alone, is closed when Tend starts, and its asker is told to ask again with options", async () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([FERN, MOSS])
@@ -595,7 +559,7 @@ describe("revising an ask", () => {
     const kept = await raised(first, MOSS, BLOCKS)
     await first.asks.stop()
     const part = partOf(first.writer, id) as { readonly ask: Record<string, Json> }
-    const older = { ...part.ask, wants: { ...(part.ask.wants as Record<string, Json>), questions: [{ question: "What else?", options: [], several: false, ownWords: "shown" }] } }
+    const older = { ...part.ask, wants: { ...(part.ask.wants as Record<string, Json>), questions: [{ question: "What else?", options: [], several: false, ownWords: "shown", settings: null }] } }
     await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, { ...part, ask: older } as unknown as Json]]))
     await first.writer.close()
     const second = await opened(fake, roster, mail.send)
@@ -881,28 +845,6 @@ describe("what is kept", () => {
     expect(partOf(b.writer, ids[0]!)).toBeNull()
     expect(partOf(b.writer, ids[1]!)).not.toBeNull()
     expect(kindOf(await b.asks.withdraw(handOf(FERN), ids[0]!, "again"))).toBe("unknown")
-  })
-
-  test("resuming earlier answers uses one current roster and passes picks only to remaining Tendies", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const first = await opened(fake, fakeRoster([FERN, MOSS]), recording().send)
-    for (const from of [FERN, MOSS, FERN]) {
-      const ask = await raised(first, from, BLOCKS)
-      await first.asks.answer({ ask, version: 1, replies: [pickedReply("Nightly", "")] })
-    }
-    await first.asks.stop()
-    await first.writer.close()
-    const remaining = fakeRoster([FERN])
-    let snapshots = 0
-    const roster = () => {
-      snapshots += 1
-      return remaining.roster()
-    }
-    const second = await opened(fake, { ...remaining, roster }, recording().send)
-    const before = snapshots
-    await second.asks.resume()
-    await second.asks.resume()
-    expect([snapshots - before, second.kept.map((one) => one.tendy)]).toEqual([1, [FERN.id, FERN.id]])
   })
 
   test("after a restart on the same state an open ask is listed again, and an answer whose letter was not handed to mail is handed over once when it resumes", async () => {
@@ -1346,85 +1288,6 @@ describe("the asks the person answered", () => {
     expect([partOf(b.writer, settledOne), b.asks.answered().map((one) => one.ask.id)]).toEqual([expect.objectContaining({ state: expect.objectContaining({ kind: "settled" }) }), [picked]])
   })
 
-  test("one answered as builds up to 0.1.12 kept it reads with its pick, and words of his own, kept there as nothing, as words kept from view", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const roster = fakeRoster([FERN, MOSS])
-    const first = await opened(fake, roster, recording().send)
-    const id = CallId.spelled("ask-0112")
-    const ask = {
-      id,
-      from: FERN.id,
-      askedBy: "tendy",
-      context: "laying the cron",
-      questions: [
-        { question: "How often?", options: [{ label: "Nightly", consequence: "Runs at two.", lean: false, whole: null }, { label: "Hourly", consequence: "Runs each hour.", lean: false, whole: null }], several: false, ownWords: "none" },
-        { question: "What else?", options: [], several: false, ownWords: "shown" },
-        { question: "The staging password?", options: [], several: false, ownWords: "masked" },
-      ],
-      wait: { kind: "blocks" },
-      raisedAt: NOW,
-      answerBy: NOW,
-      field: { kind: "choice" },
-    }
-    const letter = { from: { kind: "tend" }, key: `ask-answer-${id}`, body: "[tend answer] ask-0112", handed: true }
-    const part = { n: 1, asker: "quiet fern", ask, programId: null, state: { kind: "answered", at: NOW, values: ["Nightly", "", ""], order: 1, letter } }
-    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, part as unknown as Json]]))
-    await first.asks.stop()
-    await first.writer.close()
-    const second = await opened(fake, roster, recording().send)
-    expect(second.asks.answered().map((one) => [one.ask.id, one.replies])).toEqual([[id, [{ kind: "picked", labels: ["Nightly"], words: "" }, { kind: "withheld" }, { kind: "withheld" }]]])
-  })
-
-  test("one answered before a pick carried words reads with its pick and no words under it", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const roster = fakeRoster([FERN, MOSS])
-    const first = await opened(fake, roster, recording().send)
-    const id = await raised(first, FERN, BLOCKS)
-    await first.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
-    await first.asks.stop()
-    const part = partOf(first.writer, id) as { readonly state: Record<string, Json> }
-    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, { ...part, state: { ...part.state, replies: [{ kind: "picked", labels: ["Nightly"] }] } } as unknown as Json]]))
-    await first.writer.close()
-    const second = await opened(fake, roster, recording().send)
-    expect(second.asks.answered().map((one) => [one.ask.id, one.replies])).toEqual([[id, [{ kind: "picked", labels: ["Nightly"], words: "" }]]])
-  })
-
-  test("one answered as builds 0.1.13 to 0.1.23 kept it reads with its pick, the words typed, and words kept from the asker or with no typed line as withheld", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const roster = fakeRoster([FERN, MOSS])
-    const first = await opened(fake, roster, recording().send)
-    const id = CallId.spelled("ask-0113")
-    const words = { question: "What else?", options: [], several: false, ownWords: "shown" }
-    const ask = {
-      id,
-      from: FERN.id,
-      askedBy: "tendy",
-      key: "cron",
-      holdsUp: "the cron",
-      version: 1,
-      changes: [],
-      overdue: false,
-      context: "laying the cron",
-      questions: [
-        { question: "How often?", options: [{ label: "Nightly", consequence: "Runs at two.", lean: false, whole: null }], several: false, ownWords: "none" },
-        words,
-        { question: "The staging password?", options: [], several: false, ownWords: "masked" },
-        words,
-      ],
-      wait: { kind: "blocks" },
-      raisedAt: NOW,
-      answerBy: NOW,
-      field: { kind: "choice" },
-    }
-    const letter = { from: { kind: "tend" }, key: `ask-answer-${id}`, body: "[tend answer] ask-0113", handed: true }
-    const values = ["Nightly", IN_THEIR_WORDS, "in words the person gave, which are kept from you", IN_THEIR_WORDS]
-    const part = { n: 1, asker: "quiet fern", ask, raisedBy: "itself", programId: null, state: { kind: "answered", at: NOW, values, typed: ["a ticket for it"], order: 1, letter } }
-    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, part as unknown as Json]]))
-    await first.asks.stop()
-    await first.writer.close()
-    const second = await opened(fake, roster, recording().send)
-    expect(second.asks.answered().map((one) => [one.ask.id, one.replies])).toEqual([[id, [{ kind: "picked", labels: ["Nightly"], words: "" }, { kind: "words", words: "a ticket for it" }, { kind: "withheld" }, { kind: "withheld" }]]])
-  })
 })
 
 const SHED = TendyId.spelled("t-shed")

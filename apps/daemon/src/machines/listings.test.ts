@@ -284,15 +284,24 @@ describe("Home keeps the last listing of each linked machine", () => {
     expect([decoded.kind, decoded.kind === "decoded" && "groups" in decoded.value ? decoded.value.groups : null, held.kind === "listed" ? held.presses.map((one) => one.press.label) : []]).toEqual(["decoded", [], ["Release"]])
   })
 
-  test("an ask revised on the machine is listed once under its id with its key, version, holds-up line and change; one from a daemon built before asks had keys reads as its first version, unsaid", async () => {
+  test("an ask revised on the machine is listed once under its id with its key, version, holds-up line and change", async () => {
     const b = await bench()
     const revisedAsk: Call = { ...askOf("ask-1", "t-a"), version: 2, holdsUp: "the shelf and the cellar", changes: [{ at: AT, why: "the cellar waits on it too", options: "kept" }] }
-    const { key: _key, holdsUp: _holdsUp, version: _version, changes: _changes, ...older } = askOf("ask-2", "t-a")
-    b.far.listed = { ...liveOnly([tendy("t-a")]), asks: [revisedAsk, older] } as unknown as Json
+    b.far.listed = { ...liveOnly([tendy("t-a")]), asks: [revisedAsk] } as unknown as Json
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
-    expect([b.listings.asks(), reported.splice(0)]).toEqual([[revisedAsk, { ...older, key: null, holdsUp: null, version: 1, changes: [] }], []])
+    expect([b.listings.asks(), reported.splice(0)]).toEqual([[revisedAsk], []])
+  })
+
+  test("a listing holding an ask from a daemon built before asks had keys is not read, and that is reported", async () => {
+    const b = await bench()
+    const { key: _key, holdsUp: _holdsUp, version: _version, changes: _changes, ...older } = askOf("ask-2", "t-a")
+    b.far.listed = { ...liveOnly([tendy("t-a")]), asks: [older] } as unknown as Json
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([b.listings.asks(), reported.splice(0)]).toEqual([[], [`${devbox} listed its Tendies in a shape this daemon does not read: value.asks[0] is missing "key"`]])
   })
 
   test("a listing from a daemon built before gardens were described reads as one with no descriptions, and nothing is reported", async () => {
