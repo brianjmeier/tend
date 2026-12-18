@@ -1,10 +1,10 @@
-import { dismissalOf, dismissedByPerson, mention, sameLogin, type PrFacts, type Review } from "../github/facts"
-import { approvedByPerson, approvedFromOutside } from "./hands"
+import { dismissalOf, dismissedByPerson, mention, sameLogin, type Comment, type PrFacts, type Review } from "../github/facts"
+import { approvedByPerson, approvedFromOutside, byPerson } from "./hands"
 import { approvedLater, outvotedChangeRequests, outvotedWords, wasChangeRequest } from "./outvoted"
 import { together } from "./reviewers"
 import type { Rulings } from "./rulings"
 
-export type GateName = "readWhole" | "approved" | "changesAnswered" | "ciGreen" | "noConflict" | "ready" | "unstacked" | "notAdr"
+export type GateName = "readWhole" | "approved" | "changesAnswered" | "ciGreen" | "noConflict" | "ready" | "unstacked" | "notAdr" | "notHeld"
 
 export type Gate = { readonly gate: GateName; readonly passes: boolean; readonly why: string }
 
@@ -107,18 +107,41 @@ const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
   return gate("notAdr", false, `it has the ${rulings.adrLabel} label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its review-loop ask so Tend merges it`)
 }
 
-export const gates = (facts: PrFacts, rulings: Rulings): GateReport => {
+const HOUR_MS = 3_600_000
+
+const escaped = (words: string): string => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+const heldAt = (marker: string, body: string): string | null => new RegExp(`<!--\\s*${escaped(marker)}\\s+head=([0-9a-f]{7,40})\\s*-->`, "i").exec(body)?.[1]?.toLowerCase() ?? null
+
+type Hold = { readonly by: string; readonly until: number }
+
+const holdOf = (facts: PrFacts, rulings: Rulings, comment: Comment): Hold | null => {
+  const head = heldAt(rulings.holdMarker, comment.body)
+  const written = Date.parse(comment.edited ?? comment.at ?? "")
+  if (head === null || !facts.head.toLowerCase().startsWith(head) || !byPerson(facts, comment.by) || comment.association === "OTHER" || Number.isNaN(written)) return null
+  return { by: mention(comment.by), until: written + rulings.holdHours * HOUR_MS }
+}
+
+const notHeld = (facts: PrFacts, rulings: Rulings, now: number): Gate => {
+  if (rulings.holdMarker === "") return gate("notHeld", true, "no reviewer can hold it: the rulings name no hold marker")
+  const holds = facts.comments.flatMap((comment) => holdOf(facts, rulings, comment) ?? [])
+  const open = holds.filter((hold) => hold.until > now)
+  if (open.length > 0) return gate("notHeld", false, `${together([...new Set(open.map((hold) => hold.by))])} holds the head for a review of their own: it waits until the hold ends or ${new Date(Math.max(...open.map((hold) => hold.until))).toISOString()}, ${rulings.holdHours} hours after the hold was last written`)
+  return holds.length > 0 ? gate("notHeld", true, `the hold on the head is older than ${rulings.holdHours} hours`) : gate("notHeld", true, "no reviewer holds the head")
+}
+
+export const gates = (facts: PrFacts, rulings: Rulings, now: number): GateReport => {
   const asked = askedOfPeople(facts)
   const standing = standingChangeRequests(facts)
-  const all = [readWhole(facts), approved(facts, rulings, asked), changesAnswered(facts, standing, rulings), ciGreen(facts), noConflict(facts), ready(facts), unstacked(facts, rulings), notAdr(facts, rulings)]
+  const all = [readWhole(facts), approved(facts, rulings, asked), changesAnswered(facts, standing, rulings), ciGreen(facts), noConflict(facts), ready(facts), unstacked(facts, rulings), notAdr(facts, rulings), notHeld(facts, rulings, now)]
   const changes = standing.flatMap((review) => (review.by === null ? [] : [review.by.login])).filter((login, at, logins) => logins.findIndex((other) => sameLogin(other, login)) === at)
   return { lands: all.every((one) => one.passes), gates: all, reviewers: { changes, waiting: asked } }
 }
 
 export type Landing = { readonly kind: "lands" } | { readonly kind: "decision"; readonly why: string }
 
-export const landingOf = (facts: PrFacts, rulings: Rulings): Landing | null => {
-  const report = gates(facts, rulings)
+export const landingOf = (facts: PrFacts, rulings: Rulings, now: number): Landing | null => {
+  const report = gates(facts, rulings, now)
   if (report.lands) return { kind: "lands" }
   const shut = report.gates.filter((one) => !one.passes)
   const only = shut.length === 1 ? shut[0] : undefined
@@ -128,4 +151,6 @@ export const landingOf = (facts: PrFacts, rulings: Rulings): Landing | null => {
 export const draftBlocks =(facts: PrFacts, rulings: Rulings, person: boolean): readonly Gate[] =>
   [ciGreen(facts), unstacked(facts, rulings), notAdr(facts, rulings)].filter((one) => !one.passes && !(person && one.gate === "notAdr"))
 
-export const landBlocks = (facts: PrFacts, rulings: Rulings, person: boolean): readonly Gate[] => gates(facts, rulings).gates.filter((one) => !one.passes && !(person && one.gate === "notAdr"))
+const PERSON_OVERRIDES: ReadonlySet<GateName> = new Set(["notAdr", "notHeld"])
+
+export const landBlocks = (facts: PrFacts, rulings: Rulings, person: boolean, now: number): readonly Gate[] => gates(facts, rulings, now).gates.filter((one) => !one.passes && !(person && PERSON_OVERRIDES.has(one.gate)))

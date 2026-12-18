@@ -7,6 +7,8 @@ import { plan, type Attempt, type Evidence, type Plan } from "./outvoted-plan"
 import { EMPTY, NOT_BLOCKED, setOf } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
 
+const NOW = Date.parse("2026-01-05T10:00:00Z")
+
 const wren = person("wren")
 const ana = person("ana")
 const lee = person("lee")
@@ -23,7 +25,7 @@ const byTend = (changes: Partial<PrFacts>): PrFacts => handFacts({ mergeQueue: t
 
 const OURS: readonly Attempt[] = [{ review: "R0", head: HEAD, at: 1 }]
 
-const evidence = (facts: PrFacts, more: Partial<Evidence>): Evidence => ({ facts, record: EMPTY, riding: "free", attempts: [], rulings: DEFAULT_RULINGS, tender: true, asked: NONE, ...more })
+const evidence = (facts: PrFacts, more: Partial<Evidence>): Evidence => ({ facts, record: EMPTY, riding: "free", attempts: [], rulings: DEFAULT_RULINGS, tender: true, asked: NONE, now: NOW, ...more })
 
 const kindOf = (shown: Plan): string => (shown.kind === "wait" ? `wait ${shown.on}` : shown.kind)
 
@@ -124,5 +126,13 @@ describe("the outvote rule the pr settings choose", () => {
       { kind: "wait", on: "asks", why: "Tend asks @wren to review #7 again before it lands" },
       { kind: "land", head: HEAD, how: "queue" },
     ])
+  })
+})
+
+describe("a reviewer's hold", () => {
+  test("the watch dismisses nothing and lands nothing while a reviewer holds the head", () => {
+    const hold = { id: "C1", by: person("max"), association: "MEMBER" as const, body: `<!-- review:held head=${HEAD} -->`, at: new Date(NOW - 3_600_000).toISOString(), edited: null }
+    const rulings = { ...DEFAULT_RULINGS, holdMarker: "review:held" }
+    expect([kindOf(plan(evidence(pending({ comments: [hold] }), { rulings }))), kindOf(plan(evidence(byTend({ comments: [hold] }), { rulings, attempts: OURS })))]).toEqual(["wait gates", "wait gates"])
   })
 })

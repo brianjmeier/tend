@@ -28,7 +28,7 @@ const WAITS_SAYS = "waits is what it waits on at its head, in order, each with w
 
 const landingNow = (tend: Tend, facts: PrFacts, rulings: Rulings, record: PrRecord, sorted: ReturnType<typeof findings>): Landing | null => {
   if (facts.state !== "open" || facts.queuePosition !== null || sorted.owed.kind !== "nothing" || sorted.unread.length > 0 || blockedNow(tend, record, facts.head).length > 0) return null
-  return landingOf(facts, rulings)
+  return landingOf(facts, rulings, tend.world.clock.now())
 }
 
 const endedOf = (facts: PrFacts, record: PrRecord): Json => {
@@ -108,7 +108,7 @@ export const readTools = {
       judged(tend, input, (found, rulings, record) => {
         const closed = notOpen(refOf(input), found.facts.state, "no gate is judged on it")
         if (closed !== null) return refusing(closed)
-        const report = gates(found.facts, rulings)
+        const report = gates(found.facts, rulings, tend.world.clock.now())
         return doneAll({ number: found.facts.number, head: found.facts.head, lands: report.lands, gates: report.gates, reviewers: report.reviewers, blocked: blockedNow(tend, record, found.facts.head) })
       }),
   }),

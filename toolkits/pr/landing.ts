@@ -690,7 +690,7 @@ export const merge = async (tend: Tend, ref: PrRef, how: MergeWay, head: string,
   const cleared = await atWrite(tend, ref, (local) => {
     const now = rulingsOf(tend)
     if (now.kind === "refused") return invalid(now.refusal.why)
-    const gated = blocksRefusal(ref, "land yet", landBlocks(facts, now.rulings, consent !== null || person).map((one) => one.why))
+    const gated = blocksRefusal(ref, "land yet", landBlocks(facts, now.rulings, consent !== null || person, tend.world.clock.now()).map((one) => one.why))
     const held = blockedRefusal(ref.number, local.record.blocked, facts.head, namesOf(tend))
     return actorRefusal(tend, ref, local.record.tending, "merges", consent) ?? (gated === null ? null : denied(gated)) ?? (held === null ? null : denied(held)) ?? (person || local.riding === "free" ? null : denied(`${ridingWords(ref.number, local.riding)}: ask the person; nothing was merged`)) ?? unedited(local.record)
   })
