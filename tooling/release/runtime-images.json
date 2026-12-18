@@ -1,0 +1,18 @@
+{
+  "builtFrom": "8b3926ae0e91ff68cb6f4652b00f77216540e05169cce3d21a2553795c0379f0",
+  "images": {
+    "arch linux-x64": "ghcr.io/brianjmeier/tend-runtime@sha256:4421e4300ad7bcd649e2b3c9cd711434d79a1ba89a392ceeb2c037e341e4ad2d",
+    "debian-12 linux-arm64": "ghcr.io/brianjmeier/tend-runtime@sha256:a0fcb0c38e7f0119ead51f39aa39eca7c570955f37ca18fc642292726bd3ce13",
+    "debian-12 linux-x64": "ghcr.io/brianjmeier/tend-runtime@sha256:8197bc89d68a7a2705bb4952c16c82ab2ca4d40264e1bb369853c63d007b4039",
+    "debian-13 linux-arm64": "ghcr.io/brianjmeier/tend-runtime@sha256:c06e35a4ef72967451f03181be70ed83ccc32ed7f9eb6cbfe5f98d1e0aa777fe",
+    "debian-13 linux-x64": "ghcr.io/brianjmeier/tend-runtime@sha256:578029e5b329f43cd9ba41acee13f3b4e675f5e1b0b5821a675001ed1329bf27",
+    "fedora-43 linux-arm64": "ghcr.io/brianjmeier/tend-runtime@sha256:ecbd110d487b8c78b17f4a2159c45d820c7427d57fd0f0bda62a572dc4762a1b",
+    "fedora-43 linux-x64": "ghcr.io/brianjmeier/tend-runtime@sha256:4455f2712d20cc03cde482f8b46f6615a0b93e633229dca77d1ac4aa2af0ffd6",
+    "ubuntu-22.04 linux-arm64": "ghcr.io/brianjmeier/tend-runtime@sha256:fb1148506805eb9ec2436fa3ad13430e7566599600f022b66b5a0d2acd43869d",
+    "ubuntu-22.04 linux-x64": "ghcr.io/brianjmeier/tend-runtime@sha256:c1b2f04a5829f40d24f6081c3902b94eb2ebb4f7d5bc0e0852793f2bf9eb9e30",
+    "ubuntu-24.04 linux-arm64": "ghcr.io/brianjmeier/tend-runtime@sha256:81ec71696ee6349d8bd9279c7aae4b437713dba3ab616324933cd58cb695931e",
+    "ubuntu-24.04 linux-x64": "ghcr.io/brianjmeier/tend-runtime@sha256:efcfd8f3894add5fd5d8557f9c0f9e86503a96075e4e80f9a1a29ac13548d426",
+    "ubuntu-26.04 linux-arm64": "ghcr.io/brianjmeier/tend-runtime@sha256:ad53e2b20a6c55e7048f5057dff8ce494efbe1c7dad871510e3c78dc0e3473a6",
+    "ubuntu-26.04 linux-x64": "ghcr.io/brianjmeier/tend-runtime@sha256:d67208b3796aa9cfa7b3a8f2d26de64f9e31de53f4baf19771083cba1d2c7c47"
+  }
+}

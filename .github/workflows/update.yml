@@ -204,6 +204,7 @@ jobs:
         exclude:
           - { distro: arch, target: linux-arm64 }
     runs-on: ${{ matrix.target == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    permissions: { contents: read, actions: read, packages: read }
     timeout-minutes: 60
     env:
       TARGET: ${{ matrix.target }}
@@ -224,6 +225,10 @@ jobs:
           path: ${{ runner.temp }}
       - if: matrix.distro == 'nix'
         uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - if: matrix.distro != 'nix'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
       - run: |
           bash tooling/release/restore-package.sh
           bash tooling/release/linux-runtime.sh "${{ matrix.distro }}"

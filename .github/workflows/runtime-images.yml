@@ -57,17 +57,20 @@ jobs:
     name: Collect the pinned digests
     needs: [image]
     runs-on: ubuntu-24.04
-    permissions: {}
+    permissions: { contents: read }
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: pin-*
           merge-multiple: true
-          path: pins
+          path: ${{ runner.temp }}/pins
       - run: |
-          jq -s 'add | to_entries | sort_by(.key) | from_entries' pins/*.json > runtime-images.json
-          [[ "$(jq 'length' runtime-images.json)" == 13 ]] || exit 1
+          built_from=$(shasum -a 256 tooling/release/runtime-image.sh | cut -d' ' -f1)
+          jq -s --arg built "$built_from" '{builtFrom: $built, images: (add | to_entries | sort_by(.key) | from_entries)}' "$RUNNER_TEMP"/pins/*.json > runtime-images.json
+          [[ "$(jq '.images | length' runtime-images.json)" == 13 ]] || exit 1
           { echo '```json'; cat runtime-images.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

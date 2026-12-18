@@ -65,10 +65,14 @@ ENTRYPOINT ["/bin/run"]
 EOF
   mounts+=(--volume /nix/store:/nix/store:ro)
 else
+  pinned=$(jq -er --arg key "$distro $native" '.images[$key] // empty' "$here/runtime-images.json") || refuse "no image is pinned for $distro on $native"
+  [[ "$pinned" =~ ^ghcr[.]io/[a-z0-9-]+/tend-runtime@sha256:[a-f0-9]{64}$ ]] || refuse "the image pinned for $distro on $native is not a GHCR digest"
+  bash "$here/transient.sh" docker pull --platform "$platform" "$pinned"
   context=$(mktemp -d "${RUNNER_TEMP:?}/tend-linux-image.XXXXXXXX")
-  bash "$here/runtime-image.sh" "$distro" > "$context/Dockerfile"
-  printf 'RUN echo "tend:x:%s:%s:Tend:/tmp:/bin/sh" >> /etc/passwd\n' "$(id -u)" "$(id -g)" >> "$context/Dockerfile"
-  bash "$here/transient.sh" docker build --pull --platform "$platform" --tag "$tag" "$context"
+  docker build --network none --platform "$platform" --tag "$tag" -f - "$context" <<EOF
+FROM $pinned
+RUN echo "tend:x:$(id -u):$(id -g):Tend:/tmp:/bin/sh" >> /etc/passwd
+EOF
 fi
 docker run --rm --pull never --platform "$platform" --user "$(id -u):$(id -g)" \
   --read-only --tmpfs /tmp:exec,mode=1777 --shm-size 512m \
