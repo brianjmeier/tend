@@ -973,6 +973,20 @@ describe("Tend goes to the next thing that needs you", () => {
     expect(dialog()).toBeNull()
   })
 
+  test("T stops on a look as on a question, and goes on round from it", async () => {
+    const data = fixture()
+    const cap = data.asks.find((ask) => ask.from === WREN)!
+    const look = { ...cap, id: CallId.spelled("ask-look"), key: "ask-look", wants: { kind: "look" as const, what: "The refunds page with the new copy", at: { kind: "none" as const } } }
+    mountedIn(MOSS, { stream: [describedAs({ ...data, asks: [...data.asks, look] }, MOSS, lines('root = Stack("stack", [Asks("inside")])'))], script: NO_TRANSCRIPT })
+    const garden = await waitFor(() => document.querySelector<HTMLElement>("[data-shell] [data-shell-body]")!)
+    await within(garden).findByText("The refunds page with the new copy")
+    const needs = [...garden.querySelectorAll<HTMLElement>("[data-need]")]
+    await act(async () => void fireEvent.keyDown(needs.at(-2)!, { key: "t" }))
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Linden shows: The refunds page with the new copy")
+    await act(async () => void fireEvent.keyDown(document.activeElement!, { key: "t" }))
+    expect([document.activeElement === needs[0], dialog()]).toEqual([true, null])
+  })
+
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
     mounted({ stream: [{ ...fixture(), asks: [], waiting: [], tendies: fixture().tendies }], script: NO_TRANSCRIPT })
     await stepped("Fern")
