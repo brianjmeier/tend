@@ -21,7 +21,6 @@ export const decisionFor = (pull: Pick<Shown, "link" | "title" | "number">, held
     }],
     wait: { kind: "blocks" },
     answerBy: stampOf(now + DAY),
-    field: { kind: "choice" },
   }
 }
 
