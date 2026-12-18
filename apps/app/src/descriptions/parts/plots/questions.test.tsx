@@ -47,11 +47,31 @@ describe("questions first on the phone's garden board", () => {
   test("waiting questions come before the roster, with a live count, owner and whole question, and Tendies switches to the usual plots", () => {
     const { view } = onPhone(fixture())
     const shown = view.getByRole("radiogroup", { name: "Show" })
-    expect(within(shown).getAllByRole("radio").map((one) => [one.textContent, one.getAttribute("aria-checked")])).toEqual([["Questions 2", "true"], ["Tendies 2", "false"]])
+    expect(within(shown).getAllByRole("radio").map((one) => [one.textContent, one.getAttribute("aria-checked")])).toEqual([["2 questions", "true"], ["Tendies 2", "false"]])
     expect(view.getAllByRole("button", { name: /^(Linden|Maple)/ }).map((one) => one.textContent)).toEqual([expect.stringContaining("Cap per endpoint, or per plan?"), expect.stringContaining("Let Maple run bun install?")])
     expect(view.queryAllByRole("article")).toEqual([])
     fireEvent.click(within(shown).getByRole("radio", { name: "Tendies 2" }))
     expect(view.getAllByRole("article").map((one) => within(one).getByRole("heading").textContent)).toEqual(["Moss", "Fern"])
+  })
+
+  test("a look is counted and worded apart from the questions, and shows as a look the person can open, not as a question row", () => {
+    const data = fixture()
+    const cap = data.asks.find((ask) => ask.id === ASK_CAP)!
+    const look = { ...cap, id: CallId.spelled("ask-look"), key: "ask-look", wants: { kind: "look" as const, what: "The refunds page with the new copy", at: { kind: "none" as const } } }
+    const { view, acts } = onPhone({ ...data, asks: [...data.asks, look] })
+    expect(within(view.getByRole("radiogroup", { name: "Show" })).getAllByRole("radio").map((one) => one.textContent)).toEqual(["2 questions · 1 to look at", "Tendies 2"])
+    const list = view.getByRole("list", { name: "Needs you" })
+    const shown = within(list).getByRole("article", { name: "Linden shows: The refunds page with the new copy" })
+    expect(within(list).getAllByRole("button", { name: /^(Linden|Maple)/ }).map((one) => one.textContent)).toEqual([expect.stringContaining("Cap per endpoint, or per plan?"), expect.stringContaining("Let Maple run bun install?")])
+    fireEvent.click(within(shown).getByRole("button", { name: "Open Linden" }))
+    expect([page().queryByRole("dialog"), acts.at(-1)]).toEqual([null, { kind: "open", subject: { kind: "tendy", tendy: cap.from } }])
+  })
+
+  test("with only a look waiting, the count words it as a look", () => {
+    const data = fixture()
+    const cap = data.asks.find((ask) => ask.id === ASK_CAP)!
+    const { view } = onPhone({ ...data, asks: [{ ...cap, wants: { kind: "look" as const, what: "The refunds page with the new copy", at: { kind: "none" as const } } }] })
+    expect(within(view.getByRole("radiogroup", { name: "Show" })).getAllByRole("radio").map((one) => one.textContent)).toEqual(["1 to look at", "Tendies 2"])
   })
 
   test("with nothing waiting, or only inside a snoozed garden, the board is the roster as before", () => {
@@ -168,16 +188,16 @@ describe("questions first on the phone's garden board", () => {
     try {
       const { view } = onPhone(fixture())
       openAsk(/^Linden/)
-      const layer = page().getByRole("dialog", { name: "Questions" })
+      const layer = page().getByRole("dialog", { name: "Needs you" })
       const panel = () => layer.querySelector<HTMLElement>("[data-question-panel]")!
-      expect([view.container.contains(layer), page().getAllByRole("list", { name: "Questions" }).length, panel().querySelector("[data-answering]")?.getAttribute("data-answering"), within(layer).getByRole("button", { name: /^Linden/ }).getAttribute("aria-current")]).toEqual([false, 1, "ask-cap", "true"])
-      expect(within(layer).getByRole("list", { name: "Questions" }).parentElement?.className).toContain("overflow-y-auto")
+      expect([view.container.contains(layer), page().getAllByRole("list", { name: "Needs you" }).length, panel().querySelector("[data-answering]")?.getAttribute("data-answering"), within(layer).getByRole("button", { name: /^Linden/ }).getAttribute("aria-current")]).toEqual([false, 1, "ask-cap", "true"])
+      expect(within(layer).getByRole("list", { name: "Needs you" }).parentElement?.className).toContain("overflow-y-auto")
       expect(page().queryByText("Pick a choice or write your own answer first.")).toBeNull()
       fireEvent.click(within(layer).getByRole("radio", { name: "Per plan" }))
       fireEvent.click(within(layer).getByRole("button", { name: /^Maple/ }))
       expect([panel().querySelector("[data-answering]")?.getAttribute("data-answering"), within(layer).getByRole("button", { name: /^Linden/ }).textContent]).toEqual(["ask-gate", expect.stringContaining("Draft · Cap per endpoint")])
       fireEvent.keyDown(within(panel()).getByRole("radio", { name: "Allow" }), { key: "Escape" })
-      expect([page().queryByRole("dialog"), page().getAllByRole("list", { name: "Questions" }).length, document.activeElement === view.getByRole("button", { name: /^Maple/ })]).toEqual([null, 1, true])
+      expect([page().queryByRole("dialog"), page().getAllByRole("list", { name: "Needs you" }).length, document.activeElement === view.getByRole("button", { name: /^Maple/ })]).toEqual([null, 1, true])
     } finally {
       await act(async () => document.documentElement.removeAttribute("data-tablet"))
     }
@@ -190,8 +210,8 @@ describe("questions first on the phone's garden board", () => {
     fireEvent.click(sheet().getByRole("radio", { name: "Per plan" }))
     try {
       await act(async () => document.documentElement.setAttribute("data-tablet", ""))
-      const layer = within(page().getByRole("dialog", { name: "Questions" }))
-      expect([layer.getByRole("radio", { name: "Per plan" }).getAttribute("aria-checked"), page().getAllByRole("list", { name: "Questions" }).length]).toEqual(["true", 1])
+      const layer = within(page().getByRole("dialog", { name: "Needs you" }))
+      expect([layer.getByRole("radio", { name: "Per plan" }).getAttribute("aria-checked"), page().getAllByRole("list", { name: "Needs you" }).length]).toEqual(["true", 1])
     } finally {
       await act(async () => document.documentElement.removeAttribute("data-tablet"))
     }
