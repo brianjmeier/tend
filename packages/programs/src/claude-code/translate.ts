@@ -448,13 +448,14 @@ export const following = (spent: SpentSigns): Follow => {
     if (event.type === "message_delta") counted(fieldsOf(event.usage))
     if (event.type === "message_start") {
       const started = fieldsOf(event.message)
-      counted(fieldsOf(started.usage))
+      const usage = fieldsOf(started.usage)
+      counted(usage)
       model = textOf(started.model) ?? model
       message = textOf(started.id)
       if (message !== null) streamed.add(message)
       parts.clear()
       writing.clear()
-      return cacheKept(fieldsOf(started.usage))
+      return cacheKept(usage)
     }
     if (index === null) return []
     if (event.type === "content_block_start") return started(index, fieldsOf(event.content_block))

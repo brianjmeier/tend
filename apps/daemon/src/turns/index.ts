@@ -1,4 +1,4 @@
-import { TEND_HAND, ABOUT_NOTHING, COMPACTING, COMPACTING_IDLE, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type SwitchWhy, type AnswerPick, type CallId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, COMPACTING, COMPACTING_IDLE, CONTEXT_FACT, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type SwitchWhy, type AnswerPick, type CallId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type After,
   type AskAnswer,
@@ -588,13 +588,17 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
 
   const settledNow = (): boolean => !rested && !gone && turn === null && draining === null && !closing && !compacting && switching === null && retiring === null && writing === null && delivering === 0 && queue.length === 0
 
-  const contextNow = (): number => owner.facts.find((fact) => fact.id === "context")?.gauge?.used ?? 0
+  const contextNow = (): number => owner.facts.find((fact) => fact.id === CONTEXT_FACT)?.gauge?.used ?? 0
 
-  const idleAfter = (live: Live): void => {
+  const unidle = (): void => {
     if (idle !== null) clock.clearTimeout(idle)
     idle = null
+  }
+
+  const idleAfter = (live: Live): void => {
+    unidle()
     const until = cacheUntil
-    const at = live.of !== "work" || live.aborted || !can.compact || until === null ? null : idleCompactionAt({ until, context: contextNow() }, clock.now())
+    const at = live.of !== "work" || live.aborted || !can.compact || until === null || !settledNow() ? null : idleCompactionAt(until, contextNow(), clock.now())
     if (at === null) return
     idle = clock.setTimeout(() => {
       idle = null
@@ -923,6 +927,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     const live: Live = { stops: since, of: "work", begun: delivery.by, aborted: false, interrupted: false, cut: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null, given: { delivery, fyis: [...(carried?.fyis ?? []), ...reading], notice: { handOff, words: joined([carried?.notice.words ?? null, told.words]) }, again } }
     compactionAsked = false
     turn = live
+    unidle()
     if (!isPersonsWords(delivery)) pacedAt = null
     tell(tendy, { kind: "started", begun: live.begun })
     listen()
@@ -965,6 +970,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     if (switching !== null && !switching.begun) switching.answer({ kind: { kind: "gone" }, why: `${tendy}'s conversation was retired before it moved` })
     switching = null
     rested = true
+    unidle()
     if (owner.current?.conversation === conversation) owner.current = null
     asked.resolve(held)
   }
@@ -1048,6 +1054,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   const started = async (): Promise<void> => {
     if (turn === null) {
       turn = { stops, of: compactionAsked ? "compaction" : "work", begun: BY_THE_PROGRAM, aborted: false, interrupted: false, cut: false, seen: false, unanswered: null, grace: null, given: null }
+      unidle()
       compactionAsked = false
       await write([OPENED])
       tell(tendy, { kind: "started", begun: BY_THE_PROGRAM })
@@ -1373,6 +1380,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
         }
         retired([])
         rested = true
+        unidle()
         await restTurn()
         if (owner.current?.conversation === conversation) owner.current = null
         return [...queue]
@@ -1471,6 +1479,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
         rested = true
         armed = null
         quiet()
+        unidle()
         if (owner.current?.conversation === conversation) owner.current = null
         return point
       }),
@@ -1482,6 +1491,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
         switching = null
         retired([])
         rested = true
+        unidle()
         wrote(STOPPED_WRITING)
         const live = turn
         await move(items.rest({ kind: "stopped" }))

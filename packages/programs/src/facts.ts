@@ -1,4 +1,4 @@
-import { MODEL_FACT, shortModel, tokensOf, type Fact, type Gauge } from "../../protocol/src/index"
+import { CONTEXT_FACT, MODEL_FACT, shortModel, tokensOf, type Fact, type Gauge } from "../../protocol/src/index"
 
 export const wholePercent = (percent: number): number => Math.max(0, Math.min(100, Math.round(percent)))
 
@@ -12,7 +12,7 @@ export const gaugeOf = (used: number | null, size: number | null, percent: numbe
 export const contextFact = (tokens: number, window: number | null): Fact => {
   const gauge = gaugeOf(tokens, window, null)
   const percent = gauge === null ? "" : ` (${gauge.percent}%)`
-  return { id: "context", label: "context", value: `${tokensOf(tokens)}${window === null ? "" : ` / ${tokensOf(window)}`}${percent}`, gauge }
+  return { id: CONTEXT_FACT, label: "context", value: `${tokensOf(tokens)}${window === null ? "" : ` / ${tokensOf(window)}`}${percent}`, gauge }
 }
 
 export const modelFact = (model: string): Fact => saidFact(MODEL_FACT, "model", shortModel(model))

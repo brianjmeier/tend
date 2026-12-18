@@ -12,6 +12,8 @@ export const fact = struct<Fact>({ id: text, label: text, value: text, gauge: nu
 
 export const MODEL_FACT = "model"
 
+export const CONTEXT_FACT = "context"
+
 export const ranModelOf = (facts: readonly Fact[]): string | null => facts.find((one) => one.id === MODEL_FACT)?.value ?? null
 
 const scaled = (size: number): number => (size >= 100 ? Math.round(size) : Number(size.toFixed(1)))
