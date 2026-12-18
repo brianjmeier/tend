@@ -5,9 +5,9 @@ import { checked, type ReadState } from "./read-state"
 import { pageOf, type Hit } from "./search"
 
 export const SEARCH = "slack_search_public_and_private"
-export const SEARCH_CALLS = 5
+const SEARCH_CALLS = 5
 const SEARCH_MS = 30_000
-export const PAGE_BREAK_CHARS = 24_000
+const PAGE_BREAK_CHARS = 24_000
 
 export const activityInput = {
   since: { type: "string", optional: true },
@@ -20,7 +20,7 @@ type Request = InferToolInput<typeof activityInput>
 type Window = { readonly since: Temporal.Instant; readonly until: Temporal.Instant }
 type Progress =
   | { readonly coverage: "end_of_search"; readonly next: null }
-  | { readonly coverage: "more"; readonly next: Request }
+  | { readonly coverage: "more"; readonly next: Request; readonly not_read: { readonly since: string; readonly until: string } }
   | { readonly coverage: "incomplete"; readonly next: Request | null; readonly problem: string }
 
 const moment = (value: string, zone: string) => {
@@ -45,14 +45,20 @@ const instantOf = (ts: string) => Temporal.Instant.fromEpochNanoseconds(BigInt(t
 
 const beforeSecond = (until: Temporal.Instant) => until.round({ smallestUnit: "second", roundingMode: "ceil" }).epochMilliseconds / 1000
 
-const atSearchCap = (hits: Map<string, Hit>, until: Temporal.Instant, resume: Request): Progress => {
-  const oldest = [...hits.values()].map(hit => hit.ts).sort()[0]
-  const earlier = oldest === undefined ? until : instantOf(oldest).add({ microseconds: 1 })
-  if (beforeSecond(earlier) >= beforeSecond(until)) {
+const oldestOf = (hits: Map<string, Hit>) => [...hits.values()].map(hit => hit.ts).sort()[0]
+
+const readUntil = (oldest: string | undefined, { until }: Window) => (oldest === undefined ? until : instantOf(oldest).add({ microseconds: 1 }))
+
+const more = (window: Window, earlier: Temporal.Instant, next: Request): Progress => ({ coverage: "more", next, not_read: { since: window.since.toString(), until: earlier.toString() } })
+
+const atSearchCap = (hits: Map<string, Hit>, window: Window, resume: Request): Progress => {
+  const oldest = oldestOf(hits)
+  const earlier = readUntil(oldest, window)
+  if (beforeSecond(earlier) >= beforeSecond(window.until)) {
     return { coverage: "incomplete", next: null, problem: "Slack capped the search and a narrower time range could skip messages." }
   }
   for (const [key, hit] of hits) if (hit.ts === oldest) hits.delete(key)
-  return { coverage: "more", next: { ...resume, until: earlier.toString() } }
+  return more(window, earlier, { ...resume, until: earlier.toString() })
 }
 
 const SLACK_ZONE_SLACK_HOURS = 48
@@ -137,9 +143,9 @@ export const whatsNew = async (tend: Tend, input: Request): Promise<Answer> => {
       }
     }
     if (page.pagination.kind === "end") return finish({ coverage: "end_of_search", next: null })
-    if (page.pagination.kind === "cap") return finish(atSearchCap(hits, until, resume))
+    if (page.pagination.kind === "cap") return finish(atSearchCap(hits, window, resume))
     cursor = page.pagination.cursor
     if (cursors.has(cursor)) return finish({ coverage: "incomplete", next: null, problem: "Slack repeated its search cursor. Older messages may be missing." })
-    if (calls >= SEARCH_CALLS || chars >= PAGE_BREAK_CHARS || tend.world.clock.monotonic() >= stop) return finish({ coverage: "more", next: { ...resume, cursor } })
+    if (calls >= SEARCH_CALLS || chars >= PAGE_BREAK_CHARS || tend.world.clock.monotonic() >= stop) return finish(more(window, readUntil(oldestOf(hits), window), { ...resume, cursor }))
   }
 }

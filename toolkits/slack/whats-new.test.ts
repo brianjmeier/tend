@@ -79,7 +79,7 @@ test("a busy search stops after five pages and next resumes the same time window
   const { g, calls, read } = planted(...Array.from({ length: 5 }, (_, i) => page([result(CHANNEL, `176760359${9 - i}.000100`, "News")], `page-${i + 2}`)), page([]))
   const first = await read({})
   expect(calls).toHaveLength(5)
-  expect(first).toMatchObject({ coverage: "more", next: { cursor: "page-6" } })
+  expect(first).toMatchObject({ coverage: "more", next: { cursor: "page-6" }, not_read: { since: "2026-01-04T09:00:00Z", until: "2026-01-05T08:59:55.000101Z" } })
   g.clock.advance(60_000)
   expect(await read(first["next"]!)).toMatchObject({ coverage: "end_of_search", next: null })
   expect(calls[5]?.input).toEqual({ ...(calls[0]?.input as object), cursor: "page-6" })
@@ -113,7 +113,7 @@ test("a capped search leaves the boundary timestamp for the next call, including
     return response({ messages: "### Result 1 of 2\n" + result(CHANNEL, LAST, "Latest") + "\n\n### Result 2 of 2\n" + oldest, page_limit_reached: true, next_cursor: "" })
   })
   const first = await read({})
-  expect(first).toMatchObject({ coverage: "more", conversations: [{ messages: [{ text: "Latest" }] }], next: { until: "2026-01-05T08:56:40.000003Z" } })
+  expect(first).toMatchObject({ coverage: "more", conversations: [{ messages: [{ text: "Latest" }] }], next: { until: "2026-01-05T08:56:40.000003Z" }, not_read: { since: "2026-01-04T09:00:00Z", until: "2026-01-05T08:56:40.000003Z" } })
   expect(await read(first["next"]!)).toMatchObject({ conversations: [{ messages: [{ text: "Before" }, { text: "Earlier" }] }, { messages: [{ text: "Tied" }] }] })
 })
 
