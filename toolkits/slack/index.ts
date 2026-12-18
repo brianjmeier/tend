@@ -3,7 +3,7 @@ import { defineToolkit, doneAll, refused, type Answer, type Json, type Tend } fr
 import { ask, blocksOf, callerOf, countOf, forgetSeen, HOST, look, newsWords, saw, sawNews, whereWords, type Place } from "./conversation"
 import { forgetWaits, replies, unwatch, waitHere, waitingWords, watches, watchingWords } from "./waits"
 import { CHECKS } from "./read-state"
-import { activityInput, whatsNew } from "./whats-new"
+import { activityInput, PAGE_BREAK_CHARS, SEARCH, SEARCH_CALLS, whatsNew } from "./whats-new"
 
 const ONLY_A_TENDY_SENDS = "only a Tendy sends to Slack through Tend: the person and a role write in Slack themselves"
 
@@ -112,7 +112,7 @@ export default defineToolkit({
       call: async (tend, input) => read(tend, "slack_read_thread", input.channel_id, given({ ...input, response_format: "detailed" })),
     },
     whats_new: {
-      says: `What's new in Slack? Find messages and replies in joined channels, DMs and group DMs from the last 24 hours. Set since (inclusive) or until (exclusive) using YYYY-MM-DD in the machine's zone or a timestamp with an offset. For read or unread status, set check_read_state to check up to ${CHECKS} active conversations or threads. Missing or unchecked markers give unknown. When coverage is more, pass next as the next call's input. Slack search can lag.`,
+      says: `A broad digest of what is new in joined channels, DMs and group DMs, from the last 24 hours unless told otherwise. It stops after ${SEARCH_CALLS} pages or ${PAGE_BREAK_CHARS / 1000}K characters with coverage "more", so a message missing from it proves nothing: to check whether one message or DM was sent, or to find a topic, person or ticket, call the Slack server's ${SEARCH} through mcp_proxy.call, or slack.read_channel. Set since (inclusive) or until (exclusive) using YYYY-MM-DD in the machine's zone or a timestamp with an offset. For read or unread status, set check_read_state to check up to ${CHECKS} active conversations or threads. Missing or unchecked markers give unknown. When coverage is more, pass next as the next call's input. Slack search can lag.`,
       input: activityInput,
       onlyReads: true,
       calledBy: "anyone",

@@ -4,10 +4,10 @@ import { ask } from "./conversation"
 import { checked, type ReadState } from "./read-state"
 import { pageOf, type Hit } from "./search"
 
-const SEARCH = "slack_search_public_and_private"
-const SEARCH_CALLS = 5
+export const SEARCH = "slack_search_public_and_private"
+export const SEARCH_CALLS = 5
 const SEARCH_MS = 30_000
-const PAGE_BREAK_CHARS = 24_000
+export const PAGE_BREAK_CHARS = 24_000
 
 export const activityInput = {
   since: { type: "string", optional: true },
