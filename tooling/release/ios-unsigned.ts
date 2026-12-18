@@ -31,6 +31,16 @@ export const checkExportCompliance = (info: Record<string, unknown>) => {
   if (info.ITSAppUsesNonExemptEncryption !== false) throw new Error("The app must declare ITSAppUsesNonExemptEncryption false: it uses only standard algorithms and is not sold in France, so App Store Connect has no documentation or code to give it")
 }
 
+export const APP_STORE_SDK = 27
+
+export const checkSdk = (info: Record<string, unknown>, id: string): string => {
+  const sdk = /^iphoneos(\d+)\.\d+$/.exec(String(info.DTSDKName))
+  if (info.DTPlatformName !== "iphoneos" || sdk === null || Number(sdk[1]) < APP_STORE_SDK || !String(info.DTPlatformVersion).startsWith(`${sdk[1]}.`)) {
+    throw new Error(`${id} was built with ${info.DTSDKName} (${info.DTPlatformVersion}), and App Store Connect takes only apps built with the iOS ${APP_STORE_SDK} SDK or later`)
+  }
+  return String(info.DTSDKName)
+}
+
 export const checkPrivacyManifest = (manifest: Record<string, unknown>) => {
   if (manifest.NSPrivacyTracking !== false) throw new Error("The privacy manifest must declare no tracking")
   const types = manifest.NSPrivacyAccessedAPITypes
@@ -48,6 +58,7 @@ const validateBundle = (bundle: string, id: string, request: Request) => {
   if (!lstatSync(bundle).isDirectory()) throw new Error("Missing device bundle " + id)
   const metadata = plistJson(join(bundle, "Info.plist"), "device metadata")
   if (id === appId) checkExportCompliance(metadata)
+  console.error(`${id}: ${checkSdk(metadata, id)}`)
   checkPrivacyManifest(plistJson(join(bundle, PRIVACY_MANIFEST), "the privacy manifest of " + id))
   const executable = join(bundle, checkDeviceInfo(metadata, id, request))
   if (!lstatSync(executable).isFile()) throw new Error("Invalid executable " + id)

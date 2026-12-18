@@ -56,7 +56,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     expect(jobs.android?.if).toContain("needs.verify.result == 'success'")
     expect(jobs["phone-android"]).toMatchObject({ needs: "android", environment: "phone-android" })
     expect(jobs["phone-android"]?.if).toBe("${{ !cancelled() && needs.android.result == 'success' }}")
-    expect(jobs["phone-ios"]).toMatchObject({ needs: ["protections", "verify"], environment: "phone-ios", "runs-on": "macos-26" })
+    expect(jobs["phone-ios"]).toMatchObject({ needs: ["protections", "verify"], environment: "phone-ios", "runs-on": "xcode-27" })
     expect(jobs["phone-ios"]?.if).toContain("inputs.platform == 'ios' || inputs.platform == 'both'")
     expect(jobs["phone-ios"]?.if).toContain("needs.protections.result == 'success'")
     expect(jobs["phone-ios"]?.if).toContain("needs.verify.result == 'success'")
