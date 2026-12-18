@@ -33,6 +33,10 @@
       ["sdk", "The SDK"],
       ["contributing", "Contributing"],
     ] },
+    { section: "About", pages: [
+      ["support", "Help and support"],
+      ["privacy", "Privacy policy"],
+    ] },
   ]
 
   const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">
