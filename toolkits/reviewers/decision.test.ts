@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { defineRole, defineToolkit, done, refused, type Json } from "tend"
+import { defineRole, defineToolkit, done, questionsOf, refused, type Json } from "tend"
 import { garden } from "tend/testing"
 import { decisionFor, syncDecision } from "./decision"
 
@@ -43,8 +43,8 @@ test("one actionable Needs you question per held review, with no post until the 
   const asks = g.record().asks
   expect(asks).toHaveLength(1)
   const first = asks[0]!
-  expect(first).toMatchObject({ wait: { kind: "blocks" }, askedBy: "tendy" })
-  expect(first.questions[0]!.question).toContain("#72")
+  expect(first).toMatchObject({ wants: { kind: "answer", wait: { kind: "blocks" } }, askedBy: "tendy" })
+  expect(questionsOf(first)[0]!.question).toContain("#72")
   expect(first.context).toContain("Critical code")
   expect(first.context).toContain(held.spots[0]!)
   expect(first.context).toContain(held.words)
