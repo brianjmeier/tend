@@ -502,6 +502,7 @@ describe("a press on a row a toolkit's source reads, sent over the socket", () =
     const stale = await press("a")
     const broken = await readAgain("broken", (read) => read?.kind === "kept")
     const unread = await press("c")
+    await rpc(daemon, "tools.call", token, { call: "ledger.set", input: { mode: "first" } })
     await daemon.stop()
     expect([first?.kind, second?.kind, broken?.kind]).toEqual(["read", "read", "kept"])
     expect([opened, refusedFor(stale), refusedFor(unread)]).toEqual([done("opened", { item: "a", drawnBy: { kind: "toolkit", toolkit: "ledger" } }), ["invalid", true], ["invalid", true]])
@@ -932,7 +933,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const tendy = await spentFirst(daemon)
     const moved = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body
     daemon.clock.advance(RESET_MS)
-    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "switched" && row.caveats.some((caveat) => caveat.endsWith("is free again."))))
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "switched" && row.why === "freed"))
     const freed = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body
     await daemon.stop()
     expect([(moved as { limit: Json }).limit, (freed as { limit: Json }).limit]).toEqual([
@@ -945,7 +946,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const daemon = await laddered()
     const tendy = await spentFirst(daemon)
     daemon.clock.advance(RESET_MS)
-    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "switched" && row.caveats.some((caveat) => caveat.endsWith("is free again."))))
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "switched" && row.why === "freed"))
     const rows = await answered(daemon, tendy, "and the tests", "tests pass on first")
     const routes = daemon.program.launches().map((plan) => plan.route)
     await daemon.stop()
