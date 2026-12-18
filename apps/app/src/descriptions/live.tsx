@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react"
 
-import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
+import { isKept, TendyId, type KeptCall, type Subject } from "../../../../packages/protocol/src/index"
 import { askerWords, askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
 import { fillBoard, gardenFactsOf, gardenLineOf, holdsWaits, listWaits, type GardenLine } from "../../../../packages/view/src/fill"
 import { homeOf, isListed, listedAt, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type DetailsView, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
@@ -105,7 +105,7 @@ export const whoIn = (data: Data, id: string): AskWho | null => {
 export const settledIn = ({ data }: Live, id: string): Data["answered"][number] | null => data.answered.find((one) => one.ask.id === id) ?? null
 
 export const askIn = ({ data, now }: Live, id: string): AskView | null => {
-  const ask = data.asks.find((one) => one.id === id)
+  const ask = data.asks.find((one): one is KeptCall => isKept(one) && one.id === id)
   const asker = ask === undefined ? null : tendyIn(data, ask.from)
   return ask === undefined || asker === null ? null : askViewOf(data, asker, ask, now)
 }

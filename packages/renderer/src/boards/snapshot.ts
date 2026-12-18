@@ -1,6 +1,6 @@
 import { isToolkitCard, type PageBody, type RegionId, type TendyId, type View } from "../../../protocol/src/index"
 import { fillBoard } from "../../../view/src/fill"
-import { faceOf, type BoardRegion, type Data, type SourceView } from "../../../view/src/index"
+import { faceOf, isTroubleView, type BoardRegion, type Data, type SourceView } from "../../../view/src/index"
 import { descriptionBlocks, graph, group, text, type Block } from "./content"
 
 const drawing = (view: View, now: number): Block[] => {
@@ -46,9 +46,11 @@ export const snapshot = (data: Data, by: TendyId, pageIn: PageIn, now: number): 
         const { name, drawn, none } = shown.view
         return [drawn === null ? text(none) : graph(name, drawn, nameOf)]
       }
-      case "asks": return shown.view.asks.map((ask) => group([ask.ask], ask.title, [
-        text(ask.line), ...ask.questions.map((question) => group([], question.words, question.options.map((option) => text(option.label)))),
-      ]))
+      case "asks": return shown.view.calls.map((call) => {
+        if (!isTroubleView(call)) return group([call.ask], call.title, [text(call.line), ...call.questions.map((question) => group([], question.words, question.options.map((option) => text(option.label))))])
+        const { shown: trouble } = call.wants
+        return text(trouble.kind === "state" ? `${trouble.who} · ${trouble.words}` : `${trouble.line.what} · ${trouble.line.refused}`)
+      })
       case "running": return shown.view.items.map((item) => text(`${item.name} · ${item.line}`))
       case "tendies": return shown.view.tendies.map((row) => text([row.name, row.role, row.line].filter(Boolean).join(" · ")))
       case "tendy": return [text([shown.view.name, ...shown.view.facts].join(" · "))]

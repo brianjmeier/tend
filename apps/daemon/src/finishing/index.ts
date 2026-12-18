@@ -1,8 +1,7 @@
-import type { Answer, At, Hand, Showing, TendyId } from "../../../../packages/protocol/src/index"
+import { plainShowing, type Answer, type At, type Hand, type Showing, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Begun, TurnEvent, TurnEvents } from "../../../../packages/programs/src/index"
 import { resultCallsWords } from "../../../../packages/tend/src/holding"
 import type { CallName } from "../../../../packages/tend/src/ids"
-import { lookRaising } from "../../../../packages/tend/src/trouble"
 import { getTendy, type Cause, type Obligated, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Report } from "../scope/task"
 import { excuses, isOver, LEAVE_RESULT, obligationsOnly, openRound, owesNoResult, roundAhead, sameObligation, type Finishing, type Obligation, type Sending } from "../tendies/finishing"
@@ -94,8 +93,8 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, show, owes, o
     if (result === null || (part.told.kind === "result" && part.told.id === result.id)) return null
     const next: Finishing = { ...closed(part), told: { kind: "result", id: result.id } }
     const words = finishedWords(entry.name, result.outcome, result.words)
-    if (part.starter === null) return { next, mail: null, look: lookRaising(RESULT_LOOK, words, "") }
-    return { next, mail: starter === null ? null : { to: starter.id, words, key: `finishing/${entry.id}/result/${result.id}`, kind: "told" }, look: null }
+    if (starter !== null) return { next, mail: { to: starter.id, words, key: `finishing/${entry.id}/result/${result.id}`, kind: "told" }, look: null }
+    return { next, mail: null, look: part.starter !== null || part.round.cause?.by.kind === "person" ? plainShowing(RESULT_LOOK, words, "") : null }
   }
 
   const missed = (entry: RosterEntry, part: Finishing, starter: RosterEntry | null, calls: readonly CallName[], failure: string, words: string): Judged => ({
@@ -150,8 +149,13 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, show, owes, o
 
   const shown = async (tendy: TendyId, look: Showing | null): Promise<void> => {
     if (look === null) return
-    const answer = await show(tendy, look)
-    if (answer.kind === "refused") report(`showing the person how ${tendy} finished`, new Error(answer.refusal.why))
+    const what = `showing the person how ${tendy} finished`
+    try {
+      const answer = await show(tendy, look)
+      if (answer.kind === "refused") report(what, new Error(answer.refusal.why))
+    } catch (error) {
+      report(what, error)
+    }
   }
 
   const settle = (tendy: TendyId, was: Finishing, next: Finishing, mails: readonly Sending[], look: Showing | null): void => {
@@ -159,7 +163,6 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, show, owes, o
     const staged: Finishing = mails.length === 0 ? next : { ...next, sending: [...next.sending, ...mails] }
     latest.set(tendy, staged)
     own(`telling how ${tendy} finished`, async () => {
-      await shown(tendy, look)
       if (latest.get(tendy) === staged) {
         try {
           await keep(tendy, staged)
@@ -168,6 +171,7 @@ export const finishing = ({ turns, roster, runs, kept, keep, send, show, owes, o
           throw error
         }
       }
+      await shown(tendy, look)
       await deliver(tendy, mails)
     })
   }

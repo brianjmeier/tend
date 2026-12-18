@@ -61,30 +61,31 @@ export const addedOneByOne = (template: { readonly id: string; readonly regions:
     return outcome.kind === "refused" ? outcome : { kind: "template", template: outcome.template }
   }, { kind: "template", template: { id: template.id, regions: [] } })
 
+const CALLS = [
+  { id: "asks", title: "Needs you", component: "needs-you", source: { name: "garden.calls", params: { kinds: "answer secret signIn trouble" } } },
+  { id: "looks", title: "To look at", component: "needs-you", source: { name: "garden.calls", params: { kinds: "look" } } },
+] as const
+
 export const MAIN_REGIONS = {
   home: [
     { id: "gardens", title: "Gardens", component: "gardens", source: own("garden.tendies") },
-    { id: "asks", title: "Needs you", component: "needs-you", source: { name: "garden.calls", params: { kinds: "answer secret signIn trouble" } } },
-    { id: "looks", title: "To look at", component: "needs-you", source: { name: "garden.calls", params: { kinds: "look" } } },
+    ...CALLS,
   ],
   garden: [
     { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
-    { id: "asks", title: "Needs you", component: "needs-you", source: { name: "garden.calls", params: { kinds: "answer secret signIn trouble" } } },
-    { id: "looks", title: "To look at", component: "needs-you", source: { name: "garden.calls", params: { kinds: "look" } } },
+    ...CALLS,
     { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
   ],
   "pull-request": [
     { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
-    { id: "asks", title: "Needs you", component: "needs-you", source: { name: "garden.calls", params: { kinds: "answer secret signIn trouble" } } },
-    { id: "looks", title: "To look at", component: "needs-you", source: { name: "garden.calls", params: { kinds: "look" } } },
+    ...CALLS,
     { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
     { id: "pipeline", title: "Pull requests", component: "bound-columns", source: own("pr.pipeline") },
   ],
   blank: [],
   agent: [
     { id: "header", title: null, component: "tendy-header", source: own("garden.tendy") },
-    { id: "asks", title: "Needs you", component: "needs-you", source: { name: "garden.calls", params: { kinds: "answer secret signIn trouble" } } },
-    { id: "looks", title: "To look at", component: "needs-you", source: { name: "garden.calls", params: { kinds: "look" } } },
+    ...CALLS,
     { id: "chat", title: null, component: "conversation", source: own("garden.conversation") },
     { id: "card", title: null, component: "drawn", source: { name: "garden.drawing", params: { drawing: "card" } } },
     { id: "helpers", title: "Helpers", component: "tendies-started", source: own("garden.tendies") },

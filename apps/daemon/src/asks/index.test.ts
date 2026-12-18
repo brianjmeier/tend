@@ -715,7 +715,7 @@ describe("a look, which calls the person to see something and asks nothing", () 
   const DEMO: Showing = { key: "demo", what: "The demo of the refunds page is recorded.", context: "recording the refunds demo", at: { kind: "link", url: "https://example.com/demo.mp4" } }
   const lookOf = (ask: Call) => [ask.from, ask.askedBy, ask.key, ask.version, ask.context, ask.wants]
 
-  test("a Tendy shows one by key, and showing it again under that key changes it in place, a second change of nothing leaving it as it is; it holds up no turn and asks no question", async () => {
+  test("a Tendy shows one by key, and showing it again under that key changes it in place as a change that calls the person again, a second change of nothing leaving it as it is; it holds up no turn and asks no question", async () => {
     const b = await bench(recording().send)
     const first = await b.asks.show(handOf(FERN), DEMO)
     const id = b.asks.open()[0]!.id
@@ -725,7 +725,7 @@ describe("a look, which calls the person to see something and asks nothing", () 
     expect([first, same, changed]).toEqual([done("shown", id), done("shown", id), done("shown", id)])
     expect([b.asks.open().map(lookOf), b.asks.open()[0]!.changes.map((one) => [one.why, one.options]), b.asks.waiting(FERN.id), questionsOf(b.asks.open()[0]!)]).toEqual([
       [[FERN.id, "tendy", "demo", 2, DEMO.context, { kind: "look", what: "The demo now shows refunds by hour.", at: DEMO.at }]],
-      [[SHOWN_CHANGED, "kept"]],
+      [[SHOWN_CHANGED, "changed"]],
       null,
       [],
     ] as never)
@@ -788,6 +788,16 @@ describe("a look, which calls the person to see something and asks nothing", () 
     b.roster.remove(FERN.id)
     await settle()
     expect([withdrawn, again === id, b.asks.open(), b.asks.kept(again)?.waiting]).toEqual([done("withdrawn", id), false, [], false])
+  })
+
+  test("another Tendy closing a look closes it and sends its Tendy no letter", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    await b.asks.show(handOf(FERN), DEMO)
+    const id = b.asks.open()[0]!.id
+    const closed = await b.asks.close(handOf(MOSS), id, "the demo was watched in the review", null)
+    await settle()
+    expect([closed, b.asks.open(), mail.sent, b.resumed]).toEqual([done("closed", id), [], [], []])
   })
 
   test("Tend shows one in a Tendy's name apart from the Tendy's own under the same key, and the Tendy cannot withdraw it", async () => {

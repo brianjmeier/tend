@@ -1,8 +1,7 @@
-import { waitOf, at, decodeWith, growsFrom, list, nullable, PERSON, struct, text, TendyId, untilOf, whenWords, wokeKey, wokeQuestion, SNOOZE_LONGEST_MS, type Answer, type Call, type At, type Showing, type Hand, type Json, type RoleId, type Snoozing } from "../../../../packages/protocol/src/index"
+import { plainShowing, waitOf, at, decodeWith, growsFrom, list, nullable, PERSON, struct, text, TendyId, untilOf, whenWords, wokeKey, wokeQuestion, SNOOZE_LONGEST_MS, type Answer, type Call, type At, type Showing, type Hand, type Json, type RoleId, type Snoozing } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { ItsTendyWords } from "../../../../packages/tend/src/tend"
-import { lookRaising } from "../../../../packages/tend/src/trouble"
 import { nowAt, stampOf, type Clock, type Ids } from "../../../../packages/world/src/index"
 import { decidedBy, type Source } from "../proposals/index"
 import { partKey } from "../runtime/stores"
@@ -172,7 +171,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     const into = placeName(woke.parent)
     const after = woke.after === null ? null : nameOf(woke.after)
     const place = woke.parent === woke.grewIn ? backInWords(into, after) : grewEndedWords(nameOf(woke.grewIn), into, after)
-    return lookRaising(wokeKey(woke.id), wokeQuestion(woke), [place, lateOf(woke)].filter((line) => line !== null).join(" "))
+    return plainShowing(wokeKey(woke.id), wokeQuestion(woke), [place, lateOf(woke)].filter((line) => line !== null).join(" "))
   }
 
   const noticed = async (woke: Awoke): Promise<void> => {

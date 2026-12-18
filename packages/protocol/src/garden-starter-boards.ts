@@ -1,4 +1,4 @@
-import type { Wants } from "./ask"
+import { ALL_CALLS_SOURCE, CALL_KINDS, CALL_REGIONS, CALLS_SOURCE, SHARED_CALLS, type CallPlace, type WantsKind } from "./call-regions"
 import { declaredIn } from "./decode"
 import { lockedBoard, type GardenBoard } from "./garden-board"
 import type { BoundRegion, Region, SourceBinding, SourceCatalogue } from "./garden-template"
@@ -8,8 +8,8 @@ export const own = (name: string): SourceBinding => ({ name, params: {} })
 export const CORE_SOURCES: SourceCatalogue = {
   "garden.tendy": { shape: "tendy", params: [] },
   "garden.tendies": { shape: "tendies", params: [] },
-  "garden.asks": { shape: "asks", params: [] },
-  "garden.calls": { shape: "asks", params: ["kinds"] },
+  [ALL_CALLS_SOURCE]: { shape: "asks", params: [] },
+  [CALLS_SOURCE]: { shape: "asks", params: ["kinds"] },
   "garden.running": { shape: "running", params: [] },
   "garden.drawing": { shape: "drawing", params: ["drawing"] },
   "garden.conversation": { shape: "conversation", params: [] },
@@ -23,35 +23,7 @@ const drawing = (name: string): SourceBinding => ({ name: "garden.drawing", para
 
 export type BoardComponentName = "home" | "garden" | "blank" | "agent" | "code-tendy" | "lead" | "snoozed"
 
-export type WantsKind = Wants["kind"]
-
-type CallPlace = { readonly id: string; readonly title: string; readonly none: string }
-
-export type CallRegion = ({ readonly kind: "own" } & CallPlace) | { readonly kind: "shared" }
-
-const SHARED_CALLS: CallPlace = { id: "asks", title: "Needs you", none: "Nothing waits on you." }
-
-export const CALL_REGIONS: { readonly [K in WantsKind]: CallRegion } = {
-  answer: { kind: "shared" },
-  secret: { kind: "shared" },
-  signIn: { kind: "shared" },
-  look: { kind: "own", id: "looks", title: "To look at", none: "Nothing to look at." },
-  trouble: { kind: "shared" },
-}
-
-export const CALL_KINDS = Object.keys(CALL_REGIONS) as readonly WantsKind[]
-
-const isWantsKind = (word: string): word is WantsKind => Object.hasOwn(CALL_REGIONS, word)
-
-export const callKindsOf = (source: SourceBinding): readonly WantsKind[] => (source.name === "garden.calls" ? (source.params.kinds ?? "").split(" ").filter(isWantsKind) : CALL_KINDS)
-
-export const callPlaceOf = (kinds: readonly WantsKind[]): CallPlace => {
-  const [only] = kinds
-  const region = only === undefined || kinds.length > 1 ? null : CALL_REGIONS[only]
-  return region?.kind === "own" ? region : SHARED_CALLS
-}
-
-const callsRegion = (place: CallPlace, kinds: readonly WantsKind[]): BoundRegion => ({ id: place.id, title: place.title, component: "needs-you", source: { name: "garden.calls", params: { kinds: kinds.join(" ") } } })
+const callsRegion = (place: CallPlace, kinds: readonly WantsKind[]): BoundRegion => ({ id: place.id, title: place.title, component: "needs-you", source: { name: CALLS_SOURCE, params: { kinds: kinds.join(" ") } } })
 
 export const BOARD_CALL_REGIONS: readonly BoundRegion[] = [
   callsRegion(SHARED_CALLS, CALL_KINDS.filter((kind) => CALL_REGIONS[kind].kind === "shared")),

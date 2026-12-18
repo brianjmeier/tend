@@ -1699,10 +1699,12 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     return { builder, commit, handedIn, builderCarries, reviewers, posted, role, fixerCarries, toHead }
   }
 
-  test("a head that carries the loop starts a Builder with it; the Builder's hand-in opens its pull request in its own call; the head's look assigns one Reviewer under the head at that head; its approval makes the Builder a Fixer; neither the Builder nor the Fixer carries the loop, and the head is mailed nothing", async () => {
+  test("a head that carries the loop starts a Builder with it; the Builder's hand-in opens its pull request in its own call; the head's look assigns one Reviewer under the head at that head; its approval makes the Builder a Fixer; neither the Builder nor the Fixer carries the loop, the head is mailed nothing, and the person is shown no look for the results the loop takes", async () => {
     const daemon = await heading("yolo")
     const seen = await wholeRun(daemon, act)
+    const looks = (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter((one) => one.wants.kind === "look")
     await daemon.stop()
+    expect(looks).toEqual([])
     expect([seen.handedIn, daemon.github.opened.map((one) => one.sent.head), seen.reviewers.map((one) => one.parent), seen.posted.kind, seen.role, refusalOf(seen.builderCarries), refusalOf(seen.fixerCarries), seen.toHead]).toEqual([
       { kind: "done", done: { number: 7, url: PR_LINK, opened: true } },
       [seen.builder],

@@ -102,7 +102,7 @@ describe("an ask", () => {
     expect(old({ kind: "notice" }).kind).toBe("refused")
   })
 
-  test("a reader from before calls said what they want is sent the field, questions and wait it reads, and a look as a choice with no questions saying what to look at", () => {
+  test("a reader from before calls said what they want is sent the field, questions and wait it reads, and a look as a reminder with no questions saying what to look at and where", () => {
     const read = decodeWith(ask, anAsk([option("Linear", true)]))
     if (read.kind !== "decoded") throw new Error(read.why)
     const call: Call = read.value
@@ -113,7 +113,7 @@ describe("an ask", () => {
     }
     expect([beforeWants(call), beforeWants(look)]).toEqual([
       { ...then(call), questions: questionsOf(call), wait: { kind: "blocks" }, field: { kind: "choice" } },
-      { ...then(look), context: "The demo of the refunds page is up", questions: [], wait: { kind: "nothing" }, field: { kind: "choice" } },
+      { ...then(look), askedBy: "reminder", context: "The demo of the refunds page is up\n\nhttps://example.com/demo", questions: [], wait: { kind: "nothing" }, field: { kind: "choice" } },
     ])
     expect(decodeWith(ask, beforeWants(call))).toEqual({ kind: "decoded", value: call })
   })

@@ -23,14 +23,16 @@ const askOf = (id: string, from: TendyId, key: string | null, askedBy: Call["ask
   answerBy: "2026-01-05T10:00:00.000Z",
 })
 
-const OPEN: readonly Call[] = [askOf("ask-1", FERN, "shed", "tendy"), askOf("ask-2", MOSS, "moss", "tendy"), askOf("ask-3", FERN, null, "program"), askOf("ask-4", FERN, "safe", "safety"), askOf("ask-5", FERN, "lamp", "tendy")]
+const LOOK: Call = { ...askOf("ask-6", FERN, "shed", "tendy"), wants: { kind: "look", what: "The shed is built.", at: { kind: "none" } } }
+
+const OPEN: readonly Call[] = [askOf("ask-1", FERN, "shed", "tendy"), askOf("ask-2", MOSS, "moss", "tendy"), askOf("ask-3", FERN, null, "program"), askOf("ask-4", FERN, "safe", "safety"), askOf("ask-5", FERN, "lamp", "tendy"), LOOK]
 
 const FERNS: OpenAsksRead = { kind: "asks", asks: [{ key: "shed", ask: CallId.spelled("ask-1") }, { key: "lamp", ask: CallId.spelled("ask-5") }] }
 
 const fern: Caller = { kind: "tendy", who: { kind: "tendy", tendy: FERN }, role: RoleId.spelled("keeper"), garden: FERN }
 
 describe("openAsksOf decides, for the fake garden and the daemon alike, whose open asks a caller reads", () => {
-  test("a Tendy reads its own keyed asks in the order raised, with none of its program's, none raised in Safety's name and none of another Tendy", () => {
+  test("a Tendy reads its own keyed asks in the order raised, with none of its program's, none raised in Safety's name, none of another Tendy and none of its looks, even under an ask's key", () => {
     expect(openAsksOf(fern, OPEN)).toEqual(FERNS)
   })
 

@@ -1,4 +1,4 @@
-import type { Call, CallId, TendyId } from "../../protocol/src/index"
+import { answersOf, type Call, type CallId, type TendyId } from "../../protocol/src/index"
 import type { Caller } from "./ports"
 
 export type OpenAsk = { readonly key: string; readonly ask: CallId }
@@ -13,7 +13,7 @@ const readerOf = (caller: Caller): TendyId | null => {
   return null
 }
 
-const isOpenOf = (tendy: TendyId) => (ask: Call): ask is Call & { readonly key: string } => ask.from === tendy && ask.askedBy === "tendy" && ask.key !== null
+const isOpenOf = (tendy: TendyId) => (ask: Call): ask is Call & { readonly key: string } => ask.from === tendy && ask.askedBy === "tendy" && ask.key !== null && answersOf(ask.wants) !== null
 
 export const openAsksOf = (caller: Caller, open: readonly Call[]): OpenAsksRead => {
   const tendy = readerOf(caller)

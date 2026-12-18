@@ -266,8 +266,21 @@
                 "title": "Needs you",
                 "component": "needs-you",
                 "source": {
-                  "name": "garden.asks",
-                  "params": {}
+                  "name": "garden.calls",
+                  "params": {
+                    "kinds": "answer secret signIn trouble"
+                  }
+                }
+              },
+              {
+                "id": "looks",
+                "title": "To look at",
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.calls",
+                  "params": {
+                    "kinds": "look"
+                  }
                 }
               },
               {
@@ -1070,14 +1083,19 @@
         "version": 1,
         "changes": [],
         "overdue": false,
-        "argument": { "kind": "none" },
+        "argument": {
+          "kind": "none"
+        },
         "context": "",
         "raisedAt": "2026-11-11T10:55:00Z",
         "answerBy": "2026-11-11T10:55:00Z",
         "wants": {
           "kind": "look",
           "what": "The refunds page demo is up",
-          "at": { "kind": "link", "url": "https://example.com/refunds-demo" }
+          "at": {
+            "kind": "link",
+            "url": "https://example.com/refunds-demo"
+          }
         }
       }
     ],

@@ -1,9 +1,10 @@
 import type { ReactNode } from "react"
 
 import { askerWords } from "../../../../packages/view/src/asks"
-import type { Act, AskView, LookShows } from "../../../../packages/view/src/index"
+import type { Act, CallKind, CallOf, CallView, LookShows } from "../../../../packages/view/src/index"
 import type { HeldDrawing } from "./answering"
 import { AskCard, ShowPress } from "./ask-card"
+import { TroubleCard } from "./trouble-card"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, pressClass } from "../kit/primitives"
@@ -45,8 +46,7 @@ function FileLine({ shows }: { readonly shows: LookShows }) {
   return <p className={cx(FACT, "m-0 mt-1 [overflow-wrap:anywhere]")}>{shows.path}</p>
 }
 
-export function LookCard({ ask, onAct, opens }: CallCardProps) {
-  if (ask.wants.kind !== "look") return null
+export function LookCard({ call: ask, onAct, opens }: CardProps<"look">) {
   const { shows } = ask.wants
   const who = ask.who
   return (
@@ -86,25 +86,19 @@ export function LookCard({ ask, onAct, opens }: CallCardProps) {
   )
 }
 
-export type CallCardProps = { readonly ask: AskView; readonly onAct: Acting; readonly opens: boolean; readonly rows: HeldDrawing | null }
+export type CardProps<K extends CallKind> = { readonly call: CallOf<K>; readonly onAct: Acting; readonly opens: boolean; readonly rows: HeldDrawing | null }
 
-const CALL_CARDS: { readonly [K in AskView["wants"]["kind"]]: (props: CallCardProps) => ReactNode } = {
-  answer: AskCard,
-  secret: AskCard,
-  signIn: AskCard,
-  trouble: AskCard,
+const Asked = <K extends "answer" | "secret" | "signIn">({ call, onAct, opens, rows }: CardProps<K>) => <AskCard ask={call} onAct={onAct} opens={opens} rows={rows} />
+
+const CALL_CARDS: { readonly [K in CallKind]: (props: CardProps<K>) => ReactNode } = {
+  answer: Asked,
+  secret: Asked,
+  signIn: Asked,
   look: LookCard,
+  trouble: ({ call }) => <TroubleCard trouble={call} />,
 }
 
-export function CallCard(props: CallCardProps) {
-  const Card = CALL_CARDS[props.ask.wants.kind]
+export function CallCard(props: Omit<CardProps<CallKind>, "call"> & { readonly call: CallView }) {
+  const Card = CALL_CARDS[props.call.wants.kind] as (props: { readonly call: CallView; readonly onAct: Acting; readonly opens: boolean; readonly rows: HeldDrawing | null }) => ReactNode
   return <Card {...props} />
-}
-
-export const COUNTED_AS: { readonly [K in AskView["wants"]["kind"]]: string } = {
-  answer: "waiting on you",
-  secret: "waiting on you",
-  signIn: "waiting on you",
-  trouble: "waiting on you",
-  look: "to look at",
 }

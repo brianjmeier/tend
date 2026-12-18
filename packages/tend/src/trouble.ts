@@ -1,4 +1,4 @@
-import type { CallOption, RaisedQuestion, Raising, Showing } from "../../protocol/src/index"
+import type { CallOption, RaisedQuestion, Raising } from "../../protocol/src/index"
 import type { OfferedCall } from "./offer"
 
 export type CodeRaising = Omit<Raising, "argument">
@@ -29,4 +29,3 @@ export const optionWithoutCall = (trouble: Trouble): string | null => trouble.qu
 
 export const callIsNeeded = (label: string): string => `the option "${label}" says nothing of what picking it runs: give it a call, naming one of this toolkit's tools, or null when it runs none`
 
-export const lookRaising = (key: string, what: string, context: string): Showing => ({ key, what, context, at: { kind: "none" } })

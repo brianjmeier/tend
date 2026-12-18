@@ -1,7 +1,6 @@
-import { closest, decodeWith, placeWordsOf, isRecord, list, struct, TendyId, text, union, whole, words, type Answer, type Json, type MoveChoice, type Showing } from "../../../../packages/protocol/src/index"
+import { plainShowing, closest, decodeWith, placeWordsOf, isRecord, list, struct, TendyId, text, union, whole, words, type Answer, type Json, type MoveChoice, type Showing } from "../../../../packages/protocol/src/index"
 import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { sleep, type Clock, type Files, type Ids, type MachineId } from "../../../../packages/world/src/index"
-import { lookRaising } from "../../../../packages/tend/src/trouble"
 import type { Asks } from "../asks/index"
 import type { Link } from "../link/index"
 import { startingWords } from "../machines/far"
@@ -111,7 +110,7 @@ export const homeUnreadWords = (to: string): string => `Home's conversation to b
 export const NO_COPY_HERE = "No copy of Home is kept here, so Home cannot move here until the machine it runs on answers."
 
 const asideLook = (folder: string): Showing =>
-  lookRaising(`home-aside-${folder}`, "What Home said on the machine it ran on, after its copy here, is set aside there.", `Home now runs here, from the copy of Home kept here. When the machine Home ran on answers again, what Home said there after that copy is set aside on it, in ${folder} in Tend's state folder.`)
+  plainShowing(`home-aside-${folder}`, "What Home said on the machine it ran on, after its copy here, is set aside there.", `Home now runs here, from the copy of Home kept here. When the machine Home ran on answers again, what Home said there after that copy is set aside on it, in ${folder} in Tend's state folder.`)
 
 export const homeOlderWords = (to: string): string => `Home stays where it runs: ${placeWordsOf(to)} runs an older Tend that cannot take Home, so update Tend there first, then move Home again.`
 

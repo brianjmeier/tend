@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from "react"
 
 import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks"
-import { CALL_REGIONS, TendyId } from "../../../../../../packages/protocol/src/index"
+import { callPlaceOf, SHARED_CALLS, TendyId, type CallPlace } from "../../../../../../packages/protocol/src/index"
 import { askerWords, tendyAsks } from "../../../../../../packages/view/src/asks"
 import { toolkitCardsOf } from "../../../../../../packages/view/src/fill"
 import type { Act, AskView, Data, DrawingView } from "../../../../../../packages/view/src/index"
@@ -15,16 +15,23 @@ import { AlertMark, NeedLine } from "../need/need"
 import { PressButton } from "../press/press"
 import { Card, useCard } from "../../card"
 import { DrawingCard, RegionHeading } from "../../region-kinds/regions"
-import { COUNTED_AS, LookCard } from "../../../asks/call-card"
+import { CallCard } from "../../../asks/call-card"
 import { showAsk, useDrawnHere } from "../../asked-about"
 
 type Reach = "own" | "inside"
 
-type Waiting = { readonly cards: readonly DrawingView[]; readonly own: readonly AskView[]; readonly looks: readonly AskView[]; readonly inside: readonly AskView[] }
+type Placed = { readonly place: CallPlace; readonly asks: readonly AskView[] }
 
-const LOOKS = CALL_REGIONS.look
+type Waiting = { readonly cards: readonly DrawingView[]; readonly own: readonly Placed[]; readonly inside: readonly AskView[] }
 
-const isApart = (ask: AskView): boolean => ask.wants.kind === "look" && LOOKS.kind === "own"
+const placed = (asks: readonly AskView[]): readonly Placed[] => {
+  const byPlace = new Map<CallPlace, readonly AskView[]>([[SHARED_CALLS, []]])
+  for (const ask of asks) {
+    const place = callPlaceOf([ask.wants.kind])
+    byPlace.set(place, [...(byPlace.get(place) ?? []), ask])
+  }
+  return [...byPlace].flatMap(([place, here]) => (here.length === 0 ? [] : [{ place, asks: here }]))
+}
 
 const NOT_HERE = { words: "The garden in view is not here." }
 
@@ -37,8 +44,7 @@ const waitingIn = (live: Live, reach: Reach): Waiting | null => {
   const own = [tendy.id, ...helpersOf(live.data, tendy.id)]
   const asksOf = (ids: readonly TendyId[]) => ids.flatMap((id) => tendyAsks(live.data, id, live.now))
   const inside = reach === "inside" ? asksOf(insideOf(live.data, tendy.id, new Set(own)).filter((id) => callsReach(live.data, live.here, id))) : []
-  const mine = asksOf(own)
-  return { cards: toolkitCardsOf(live.data, tendy.id, live.now), own: mine.filter((ask) => !isApart(ask)), looks: mine.filter(isApart), inside: [...inside.filter((ask) => ask.wentAheadOn === null), ...inside.filter((ask) => ask.wentAheadOn !== null)] }
+  return { cards: toolkitCardsOf(live.data, tendy.id, live.now), own: placed(asksOf(own)), inside: [...inside.filter((ask) => ask.wentAheadOn === null), ...inside.filter((ask) => ask.wentAheadOn !== null)] }
 }
 
 function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly own: boolean; readonly onOpen: () => void; readonly onAct: (act: Act) => Promise<void> | void }) {
@@ -70,38 +76,44 @@ function ShowWhereAsked({ ask }: { readonly ask: string }) {
   return <PressButton look="plain" glyph="file" tells={{ word: "Show where it is asked", sentence: "Bring the question into view where it is drawn on the board, beside what it is about", act: () => showAsk(ask) }} />
 }
 
+function Own({ ask, open, live, onOpen }: { readonly ask: AskView; readonly open: boolean; readonly live: Live; readonly onOpen: () => void }) {
+  return (
+    <Card tendy={TendyId.spelled(ask.who.id)} about={{ kind: "ask", ask: ask.ask }} name={ask.title} proposals={[]} erases={null} as="div" look="flex min-w-0 flex-col rounded-card" marks={{}}>
+      {ask.wants.kind === "look" ? <CallCard call={ask} onAct={live.act} opens={ask.who.id !== live.here} rows={null} /> : open ? <Decided ask={ask.ask} /> : <Closed ask={ask} own={ask.who.id === live.here} onOpen={onOpen} onAct={live.act} />}
+      <ShowWhereAsked ask={ask.ask} />
+    </Card>
+  )
+}
+
 function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Live }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const { shows } = useWindowPorts()
   const requested = useSyncExternalStore(shows.watch, () => shows.wanted(live.here))
-  const target = requested?.kind === "question" ? waiting.own.find((one) => one.ask === requested.ask) : null
+  const target = requested?.kind === "question" ? waiting.own.flatMap((one) => one.asks).find((one) => one.ask === requested.ask) : null
   useLayoutEffect(() => {
     if (target) setOpened((was) => was.has(target.key) ? was : new Set([...was, target.key]))
   }, [target?.key])
-  if (waiting.cards.length + waiting.own.length + waiting.looks.length + waiting.inside.length === 0) return null
+  if (waiting.cards.length + waiting.own.length + waiting.inside.length === 0) return null
   const isOpen = (ask: AskView, at: number) => at === 0 || opened.has(ask.key)
+  const opening = (ask: AskView) => () => setOpened(new Set([...opened, ask.key]))
   return (
     <section data-asks="" className="flex min-w-0 flex-col gap-3">
       {waiting.cards.map((card) => (
         <DrawingCard key={card.drawing.kind === "view" ? card.drawing.on.region : card.maker ?? ""} title={null} view={card} />
       ))}
-      {waiting.own.map((ask, at) => (
-        <Card key={ask.key} tendy={TendyId.spelled(ask.who.id)} about={{ kind: "ask", ask: ask.ask }} name={ask.title} proposals={[]} erases={null} as="div" look="flex min-w-0 flex-col rounded-card" marks={{}}>
-          {ask.wants.kind === "look" ? <LookCard ask={ask} onAct={live.act} opens={ask.who.id !== live.here} rows={null} /> : isOpen(ask, at) ? <Decided ask={ask.ask} /> : <Closed ask={ask} own={ask.who.id === live.here} onOpen={() => setOpened(new Set([...opened, ask.key]))} onAct={live.act} />}
-          <ShowWhereAsked ask={ask.ask} />
-        </Card>
-      ))}
-      {waiting.looks.length === 0 || LOOKS.kind !== "own" ? null : (
-        <section data-looks="" className="flex min-w-0 flex-col">
-          <RegionHeading title={LOOKS.title} count={waiting.looks.length} said={`${waiting.looks.length} ${COUNTED_AS.look}`} voice="loud" end={null} />
-          <div className="divide-y divide-line">
-            {waiting.looks.map((ask) => (
-              <Card key={ask.key} tendy={TendyId.spelled(ask.who.id)} about={{ kind: "ask", ask: ask.ask }} name={ask.title} proposals={[]} erases={null} as="div" look="flex min-w-0 flex-col rounded-card" marks={{}}>
-                <LookCard ask={ask} onAct={live.act} opens={ask.who.id !== live.here} rows={null} />
-              </Card>
-            ))}
-          </div>
-        </section>
+      {waiting.own.map(({ place, asks }) =>
+        place === SHARED_CALLS ? (
+          asks.map((ask, at) => <Own key={ask.key} ask={ask} open={isOpen(ask, at)} live={live} onOpen={opening(ask)} />)
+        ) : (
+          <section key={place.id} data-calls={place.id} className="flex min-w-0 flex-col">
+            <RegionHeading title={place.title} count={asks.length} said={`${asks.length} ${place.counted}`} voice="loud" end={null} />
+            <div className="divide-y divide-line">
+              {asks.map((ask, at) => (
+                <Own key={ask.key} ask={ask} open={isOpen(ask, at)} live={live} onOpen={opening(ask)} />
+              ))}
+            </div>
+          </section>
+        ),
       )}
       {waiting.inside.length === 0 ? null : (
         <div className="flex min-w-0 flex-col">

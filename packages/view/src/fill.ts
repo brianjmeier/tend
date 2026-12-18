@@ -28,7 +28,9 @@ import {
   struct,
   text,
   words,
+  isKept,
   type Call,
+  type CallTrouble,
   type CallId,
   type At,
   type Decoder,
@@ -74,6 +76,8 @@ import {
   rolesOn,
   offeredOn,
   type AsksView,
+  type CallView,
+  type TroubleShown,
   type Board,
   type BoardRegion,
   type Choice,
@@ -103,7 +107,7 @@ import {
   type RowsRead,
 } from "./index"
 import { ageOf, whenWords } from "./age"
-import { callsOf, callsOnYou, faceIn, isStateTrouble, stateCallWords, troubleOf } from "./calls"
+import { callsOf, callsOnYou, faceIn, stateCallWords, troubleOf } from "./calls"
 import { callsReach, snoozeOf } from "./snooze"
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press"
 import { askLineOf, askViewOf } from "./asks"
@@ -298,7 +302,7 @@ const dataIndexOf = (data: Data): DataIndex => {
   const asksByFrom = new Map<TendyId, Call>()
   for (const ask of data.asks) {
     asksById.set(ask.id, ask)
-    if (!asksByFrom.has(ask.from)) asksByFrom.set(ask.from, ask)
+    if (!asksByFrom.has(ask.from) && questionsOf(ask).length > 0) asksByFrom.set(ask.from, ask)
   }
   const movesByTendy = new Map<TendyId, Data["moves"][number]>()
   const movesWaitingByTendy = new Map<TendyId, Data["moves"][number][]>()
@@ -702,19 +706,19 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     refused: call.refused === null ? null : call.refused.why,
     drop: { kind: "dropWaiting", waiting: call.id },
   })
-  const called = members.filter((tendy) => callsReach(data, owner.id, tendy.id)).flatMap((tendy) => callsOf(data, tendy).map((call) => ({ tendy, call })))
-  const troubled = called.flatMap(({ tendy, call }) => {
-    const trouble = troubleOf(call)
-    return trouble === null ? [] : [{ tendy, trouble }]
-  })
-  const refusedHere = new Set(troubled.flatMap(({ tendy, trouble }) => (trouble.kind === "refused" && ownIds.has(tendy.id) ? [trouble.call.id] : [])))
-  const asks = called.flatMap(({ tendy, call }) => (call.wants.kind === "trouble" ? [] : [askViewOf(data, tendy, call, now)]))
-  const troubles = troubled.flatMap(({ tendy, trouble }) => (isStateTrouble(trouble) ? [{ who: shownNameOf(data, tendy), words: stateCallWords(tendy, trouble) }] : []))
-  const waiting = data.waiting.filter((call) => (call.refused === null ? inGarden(call) : refusedHere.has(call.id))).map(lineOfCall)
-  const asksOf = (kinds: readonly WantsKind[]): AsksView => {
-    const troubling = kinds.includes("trouble")
-    return { asks: asks.filter((ask) => kinds.includes(ask.wants.kind)), troubles: troubling ? troubles : [], waiting: troubling ? waiting : [], none: callPlaceOf(kinds).none }
+  const troubleShown = (tendy: Tendy, trouble: CallTrouble): TroubleShown | null => {
+    if (trouble.kind !== "refused") return { kind: "state", who: shownNameOf(data, tendy), words: stateCallWords(tendy, trouble) }
+    return ownIds.has(tendy.id) ? { kind: "refused", line: lineOfCall(trouble.call) } : null
   }
+  const callViewOf = (tendy: Tendy, call: Call): CallView | null => {
+    if (isKept(call)) return askViewOf(data, tendy, call, now)
+    const trouble = troubleOf(call)
+    const shown = trouble === null ? null : troubleShown(tendy, trouble)
+    return shown === null ? null : { key: call.id, wants: { kind: "trouble", shown } }
+  }
+  const calls = members.filter((tendy) => callsReach(data, owner.id, tendy.id)).flatMap((tendy) => callsOf(data, tendy).flatMap((call) => callViewOf(tendy, call) ?? []))
+  const waiting = data.waiting.filter((call) => call.refused === null && inGarden(call)).map(lineOfCall)
+  const asksOf = (kinds: readonly WantsKind[]): AsksView => ({ calls: calls.filter((call) => kinds.includes(call.wants.kind)), waiting: kinds.includes("trouble") ? waiting : [], none: callPlaceOf(kinds).none })
   const { header, running, holds } = gardenFactsOf(subject, data, now)
 
   const drawingOf = (view: View, region: Region, made: Maker): Drawing => {

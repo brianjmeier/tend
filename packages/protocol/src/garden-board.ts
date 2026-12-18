@@ -1,3 +1,4 @@
+import { kindsWords } from "./call-regions"
 import { bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, regionWords, expandedBoard, type Edited, givenIn, goneWords, isComponent, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type Refused, type Region, type Template } from "./garden-template"
 import { isRecord, expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, shaped, struct, text, union, whole, type Shaped, type Refuse } from "./decode"
 import { ComponentId, RegionId } from "./ids"
@@ -124,7 +125,7 @@ const troubleOf = (region: Region, catalogue: Catalogue): string | null => {
   }
   if (!isComponent(region.component)) return `${region.component} is a component this version of Tend does not draw.`
   if (!Object.hasOwn(catalogue.sources, region.source.name)) return `${region.source.name} is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.`
-  return paramWords(region.source.name, catalogue.sources[region.source.name]!.params, region.source.params)[0] ?? null
+  return [...paramWords(region.source.name, catalogue.sources[region.source.name]!.params, region.source.params), ...kindsWords(region.source)][0] ?? null
 }
 
 const innerTrouble = (id: ComponentId, catalogue: Catalogue): string | null => {

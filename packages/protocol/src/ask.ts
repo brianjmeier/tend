@@ -53,6 +53,8 @@ export const lookAt = union<LookAt>({ page: { region: RegionId }, link: { url: t
 
 export type Showing = { readonly key: string; readonly what: string; readonly context: string; readonly at: LookAt }
 
+export const plainShowing = (key: string, what: string, context: string): Showing => ({ key, what, context, at: { kind: "none" } })
+
 export type CallTrouble =
   | { readonly kind: "refused"; readonly call: WaitingCall; readonly why: string }
   | { readonly kind: "unrevived"; readonly why: string }
@@ -68,9 +70,9 @@ export type Wants =
 
 export type Answers = Extract<Wants, { readonly kind: "answer" | "secret" | "signIn" }>
 
-type Kept = Exclude<Wants, { readonly kind: "trouble" }>
+export type KeptWants = Exclude<Wants, { readonly kind: "trouble" }>
 
-const keptWants = union<Kept>({
+const keptWants = union<KeptWants>({
   answer: { questions: list(question), wait },
   secret: { signIn: nullable(text), questions: list(question), wait },
   signIn: { url: text, questions: list(question), wait },
@@ -81,10 +83,7 @@ export const answersOf = (wants: Wants): Answers | null => (wants.kind === "answ
 
 export const questionsOf = (call: Pick<Call, "wants">): readonly Question[] => answersOf(call.wants)?.questions ?? []
 
-export const withQuestions = (wants: Wants, questions: readonly Question[]): Wants => {
-  const answers = answersOf(wants)
-  return answers === null ? wants : { ...answers, questions }
-}
+export const withQuestions = <W extends Wants>(wants: W, questions: readonly Question[]): W => (answersOf(wants) === null ? wants : { ...wants, questions })
 
 const NOTHING: Wait = { kind: "nothing" }
 
@@ -145,9 +144,12 @@ export type Call = {
   readonly wants: Wants
 }
 
+export type KeptCall = Omit<Call, "wants"> & { readonly wants: KeptWants }
+
+export const isKept = (call: Call): call is KeptCall => call.wants.kind !== "trouble"
+
 const askFields = struct<Call>({ id: CallId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, argument: askArgument, context: text, raisedAt: at, answerBy: at, wants: keptWants })
 
-// Before a call said what it wants, an ask held its field, its questions and its wait beside each other.
 const wantedNow = (value: unknown): unknown => {
   if (!isRecord(value) || Object.hasOwn(value, "wants") || !isRecord(value.field)) return value
   const { field, questions, wait: waited, ...rest } = value
@@ -158,11 +160,19 @@ const askNow = filledSince({ key: null, holdsUp: null, version: 1, changes: [], 
 
 export const ask: Shaped<Call> = keptSince("a field, questions and wait read as what a call wants", askNow, (value, where, refuse) => askNow.decode(wantedNow(value), where, refuse))
 
-// A reader from before calls said what they want reads an ask's field, questions and wait beside each other, and a look as a choice with no questions.
+const lookAtWords = (at: LookAt): string => {
+  if (at.kind === "link") return at.url
+  if (at.kind === "file") return at.path
+  return ""
+}
+
 export const beforeWants = (call: Call): unknown => {
   const { wants, ...rest } = call
   if (wants.kind === "trouble") return call
-  if (wants.kind === "look") return { ...rest, context: rest.context === "" ? wants.what : rest.context, questions: [], wait: NOTHING, field: { kind: "choice" } }
+  if (wants.kind === "look") {
+    const context = [wants.what, rest.context, lookAtWords(wants.at)].filter((part) => part !== "").join("\n\n")
+    return { ...rest, askedBy: rest.askedBy === "tendy" ? "reminder" : rest.askedBy, context, questions: [], wait: NOTHING, field: { kind: "choice" } }
+  }
   const { questions, wait: waited } = wants
   const field: AskField = wants.kind === "secret" ? { kind: "secret", signIn: wants.signIn } : wants.kind === "signIn" ? { kind: "signIn", url: wants.url } : { kind: "choice" }
   return { ...rest, questions, wait: waited, field }

@@ -1,5 +1,5 @@
 import { beforeCommentPanes, withSourceTones } from "../../../../packages/kit/src/language"
-import { ask, answeredAsk, beforeQuiet, beforeStalls, beforeWants, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, shaped, tendyHosting, dataLine, declaredIn, decodeWith, health, isRecord, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Called, type Decoder, type Fact, type Grown, type KeptName, type Lists, type LiveChange, type LimitShown, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type RunsOn, type TendyHosting, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { regionBeforeCalls, regionsBeforeCalls, type Region, ask, answeredAsk, beforeQuiet, beforeStalls, beforeWants, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, shaped, tendyHosting, dataLine, declaredIn, decodeWith, health, isRecord, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Called, type Decoder, type Fact, type Grown, type KeptName, type Lists, type LiveChange, type LimitShown, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type RunsOn, type TendyHosting, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { replyWords } from "../../../../packages/view/src/asks"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "4w34qmresnjoe"
+export const PROVEN_ON = "2sm73pn36e3n2"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board" | "before-switches"
 
@@ -209,8 +209,30 @@ const answeredWantsOf = (item: unknown): unknown => {
   return { ...one, ask: beforeWants(one.ask) }
 }
 
-// Before a call said what it wants, a phone read an ask's field, questions and wait beside each other.
-const wantsThen = (now: Lists): Lists => Object.fromEntries(Object.entries(now).map(([part, items]) => [part, part === "asks" ? items.map(wantsOf) : part === "answered" ? items.map(answeredWantsOf) : items]))
+const regionsThen = (regions: unknown): unknown => (Array.isArray(regions) ? regionsBeforeCalls(regions as readonly Region[]) : regions)
+
+const proposalsThen = (proposals: unknown): unknown =>
+  Array.isArray(proposals)
+    ? proposals.flatMap((one: unknown) => {
+        if (!isRecord(one) || !isRecord(one.edit) || one.edit.kind !== "add") return [one]
+        const region = regionBeforeCalls(one.edit.region as Region)
+        return region === null ? [] : [{ ...one, edit: { ...one.edit, region } }]
+      })
+    : proposals
+
+const boardThen = (board: unknown): unknown => {
+  if (!isRecord(board) || !isRecord(board.template)) return board
+  return { ...board, template: { ...board.template, regions: regionsThen(board.template.regions) }, proposals: proposalsThen(board.proposals) }
+}
+
+const callRegionsThen = (item: unknown): unknown => {
+  if (!isRecord(item)) return item
+  const components = Array.isArray(item.components) ? item.components.map((one: unknown) => (isRecord(one) ? { ...one, regions: regionsThen(one.regions) } : one)) : item.components
+  return { ...item, board: boardThen(item.board), components }
+}
+
+const wantsThen = (now: Lists): Lists =>
+  Object.fromEntries(Object.entries(now).map(([part, items]) => [part, part === "asks" ? items.map(wantsOf) : part === "answered" ? items.map(answeredWantsOf) : part === "tendies" ? items.map(callRegionsThen) : items]))
 
 const dataLinesThen = (listsThen: (now: Lists) => Lists) => (): ((text: string) => string) => {
   let held: Lists | null = null

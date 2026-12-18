@@ -223,7 +223,7 @@ type State =
   | { readonly kind: "open" }
   | { readonly kind: "answered"; readonly at: At; readonly replies: readonly KeptReply[]; readonly order: number; readonly letter: Letter | null }
   | { readonly kind: "withdrawn"; readonly at: At; readonly why: string; readonly order: number }
-  | { readonly kind: "closed"; readonly at: At; readonly why: string; readonly closer: string; readonly order: number; readonly letter: Letter }
+  | { readonly kind: "closed"; readonly at: At; readonly why: string; readonly closer: string; readonly order: number; readonly letter: Letter | null }
   | { readonly kind: "ended"; readonly at: At; readonly order: number }
   | { readonly kind: "handed"; readonly at: At; readonly replies: readonly KeptReply[]; readonly order: number }
   | { readonly kind: "dismissed"; readonly at: At; readonly order: number }
@@ -250,7 +250,7 @@ const stateCodec = union<State>({
   open: {},
   answered: { at: atCodec, replies: list(keptReplySince), order: whole, letter: nullable(letterCodec) },
   withdrawn: { at: atCodec, why: text, order: whole },
-  closed: { at: atCodec, why: text, closer: text, order: whole, letter: letterCodec },
+  closed: { at: atCodec, why: text, closer: text, order: whole, letter: nullable(letterCodec) },
   ended: { at: atCodec, order: whole },
   handed: { at: atCodec, replies: list(keptReplySince), order: whole },
   dismissed: { at: atCodec, order: whole },
@@ -834,7 +834,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     if (open === undefined) return opening(tendy, { askedBy, key: look.key, holdsUp: null, argument: { kind: "none" }, context: look.context, answerBy: nowAt(world.clock), wants }, raisedBy, null, null, shown)
     if (open.ask.context === look.context && sameJson(open.ask.wants as unknown as Json, wants as unknown as Json)) return shown(open.ask.id)
     const at = nowAt(world.clock)
-    await changedTo(open, { ...open.ask, context: look.context, wants, version: open.ask.version + 1, changes: [...open.ask.changes, { at, why: SHOWN_CHANGED, options: "kept" }] })
+    await changedTo(open, { ...open.ask, context: look.context, wants, version: open.ask.version + 1, changes: [...open.ask.changes, { at, why: SHOWN_CHANGED, options: "changed" }] })
     return shown(open.ask.id)
   }
 
@@ -1042,7 +1042,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (by.kind !== "tendy") return refused("denied", `${id} is closed by a Tendy, in its own hand, or withdrawn by ${askerNow(seen)}`)
       if (why.trim() === "") return refused("invalid", `closing ${askerNow(seen)}'s ask needs a why: say what made it stale or where it was answered`)
       const closer = shownName(by.tendy, by.tendy)
-      const letter: Letter = { from: by, key: `ask-closed-${id}`, body: closeBody(seen.ask, closer, why, elsewhere), about: ABOUT_NOTHING, handed: false }
+      const letter: Letter | null = isLook(seen.ask) ? null : { from: by, key: `ask-closed-${id}`, body: closeBody(seen.ask, closer, why, elsewhere), about: ABOUT_NOTHING, handed: false }
       send(await settle(seen, { kind: "closed", at: nowAt(world.clock), why, closer, order: nextOrder(), letter }))
       return done("closed", id)
     })

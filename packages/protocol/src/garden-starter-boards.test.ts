@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
 
+import { CALL_KINDS, CALL_REGIONS, callKindsOf, callPlaceOf } from "./call-regions"
 import { addRegion } from "./garden-template"
-import { BOARD_CALL_REGIONS, BOARD_COMPONENTS, CALL_KINDS, CALL_REGIONS, callKindsOf, callPlaceOf, CORE_SOURCES, own, shippedBoard } from "./garden-starter-boards"
+import { BOARD_CALL_REGIONS, BOARD_COMPONENTS, CORE_SOURCES, own, shippedBoard } from "./garden-starter-boards"
 
 const CATALOGUE = { sources: CORE_SOURCES, components: {} }
 
@@ -28,7 +29,15 @@ test("every starter board that shows calls shows each kind once, from the one ta
 
 test("a call region is a source a board takes, and the source kept from before kinds shows every kind", () => {
   expect(BOARD_CALL_REGIONS.map((region) => addRegion(shippedBoard("blank").template, region, CATALOGUE).kind)).toEqual(["template", "template"])
-  expect([callKindsOf(own("garden.asks")), callKindsOf({ name: "garden.calls", params: { kinds: "look nonsense" } })]).toEqual([CALL_KINDS, ["look"]])
+  expect(callKindsOf(own("garden.asks"))).toEqual(CALL_KINDS)
+})
+
+test("a call region naming a kind there is not, or no kind, is refused, naming the kinds and the closest", () => {
+  const added = (kinds: string) => addRegion(shippedBoard("blank").template, { id: "looks", title: "To look at", component: "needs-you", source: { name: "garden.calls", params: { kinds } } }, CATALOGUE)
+  expect([added("looks"), added("")]).toEqual([
+    { kind: "refused", reasons: ['Region "looks": garden.calls shows the kinds answer, secret, signIn, look, trouble, written apart by one space. Not a kind: "looks"; the closest is look.'] },
+    { kind: "refused", reasons: ['Region "looks": garden.calls needs kinds. Missing: kinds.'] },
+  ])
 })
 
 test("a region of one kind with a region of its own reads as that region, and any other as Needs you", () => {

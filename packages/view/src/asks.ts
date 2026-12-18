@@ -1,5 +1,5 @@
-import { questionsOf, waitOf, asidesOf, keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredCall, type RaisedInName, type Call, type CallArgument, type CallClosed, type CallReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type LookAt, type Question, type SettingEdit, type TendyId, type Wait } from "../../protocol/src/index"
-import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWants, type AskWho, type LookShows, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
+import { isKept, questionsOf, waitOf, asidesOf, keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredCall, type RaisedInName, type Call, type KeptCall, type CallArgument, type CallClosed, type CallReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type LookAt, type Question, type SettingEdit, type TendyId, type Wait } from "../../protocol/src/index"
+import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type CallWants, type AskWho, type LookShows, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
 import { isAboutKept, isWaiting } from "./waiting"
@@ -109,7 +109,7 @@ const lookShows = (data: Data, tendy: Tendy, at: LookAt): LookShows => {
   return page === null ? { kind: "none" } : { kind: "page", page }
 }
 
-const wantsOf = (data: Data, tendy: Tendy, ask: Call): AskWants => {
+const wantsOf = (data: Data, tendy: Tendy, ask: KeptCall): CallWants => {
   const { wants } = ask
   if (wants.kind === "look") return { kind: "look", shows: lookShows(data, tendy, wants.at) }
   return { kind: wants.kind }
@@ -154,7 +154,7 @@ const clearOne = (tendy: Tendy, ask: Call): ClearOne => {
 
 export const clearAllsOf = (asks: readonly AskView[]): readonly ClearAll[] => asks.flatMap((ask) => (ask.clearAll === null ? [] : [ask.clearAll]))
 
-export const askViewOf = (data: Data, tendy: Tendy, ask: Call, now: number): AskView => ({
+export const askViewOf = (data: Data, tendy: Tendy, ask: KeptCall, now: number): AskView => ({
   key: ask.id,
   ask: ask.id,
   who: askWhoOf(data, tendy),
@@ -181,7 +181,7 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Call, now: number): Ask
 export const tendyAsks = (data: Data, tendy: TendyId, now: number): readonly AskView[] => {
   const found = data.tendies.find((one) => one.id === tendy)
   if (found === undefined) return []
-  return data.asks.filter((ask) => ask.from === tendy).map((ask) => askViewOf(data, found, ask, now))
+  return data.asks.filter(isKept).filter((ask) => ask.from === tendy).map((ask) => askViewOf(data, found, ask, now))
 }
 
 export type Aside = "none" | "skip" | "own"

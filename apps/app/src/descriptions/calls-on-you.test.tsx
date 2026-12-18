@@ -6,7 +6,7 @@ import { asksCalling } from "../../../../packages/view/src/calls"
 import { callsReach } from "../../../../packages/view/src/snooze"
 import { ASK_PACE, BACKYARD, FIXTURE_NOW, backyardsFixture, fixture, pacedIn, snoozedFixture } from "../../../../packages/view/src/fake"
 import { fillBoard, gardenFactsOf, homePoseOf, tendyRowOf } from "../../../../packages/view/src/fill"
-import { boardOf, type Data, type ShapeViews } from "../../../../packages/view/src/index"
+import { boardOf, isTroubleView, type Data, type ShapeViews } from "../../../../packages/view/src/index"
 import { drawnLive, drawnLiveAt } from "../../test-support/descriptions/seen-live"
 import { nearestWaiting } from "../frame/next"
 import { GARDEN_IN_VIEW } from "./live"
@@ -61,6 +61,8 @@ const needsYouOn = (data: Data, garden: TendyId): ShapeViews["asks"] => {
   return region.view!.view as ShapeViews["asks"]
 }
 
+const troublesOn = (data: Data, garden: TendyId) => needsYouOn(data, garden).calls.filter(isTroubleView).map((call) => call.wants.shown)
+
 describe("one meaning of calls on you: the row's state, its leaf and the T key agree", () => {
   test("a call refused on the machine it was held for calls on you: the row needs you, its leaf waits, and T stops there", () => {
     const data: Data = { ...quiet(), waiting: fixture().waiting.filter((call) => call.refused !== null) }
@@ -84,12 +86,12 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
 
   test("a refused revival reaches Needs you on the garden that holds it, and Home's bubble", () => {
     const data = emberStopped({ kind: "refused", why: GONE_ROLE }, "on", "on")
-    expect([needsYouOn(data, FERN).troubles, homePoseOf(data), homePoseOf(quiet())]).toEqual([[{ who: "Poppy", words: `Not revived after the restart: ${GONE_ROLE}` }], "presenting", "quiet"])
+    expect([troublesOn(data, FERN), homePoseOf(data), homePoseOf(quiet())]).toEqual([[{ kind: "state", who: "Poppy", words: `Not revived after the restart: ${GONE_ROLE}` }], "presenting", "quiet"])
   })
 
   test("a Tendy cut by a restart whose garden has Automations off does not call on you, even when a revival was refused, and its row gives no reason in the colour that waits", () => {
     const seenOff = seen(emberStopped({ kind: "refused", why: GONE_ROLE }, "off", "off"), EMBER)
-    expect([seenOff.state, seenOff.look, seenOff.why, seenOff.stop, needsYouOn(emberStopped({ kind: "refused", why: GONE_ROLE }, "off", "off"), FERN).troubles]).toEqual(["idle", "stuck", null, null, []])
+    expect([seenOff.state, seenOff.look, seenOff.why, seenOff.stop, troublesOn(emberStopped({ kind: "refused", why: GONE_ROLE }, "off", "off"), FERN)]).toEqual(["idle", "stuck", null, null, []])
   })
 
   test("a refused revival is read by the Automations of the garden the Tendy stands in, not its own setting", () => {
@@ -143,7 +145,7 @@ const woken = (data: Data): Data => ({ ...data, snoozes: [], tendies: data.tendi
 
 const alone = (data: Data): Data => ({ ...data, waiting: [], asks: data.asks.filter((ask) => ask.id !== ASK_CAP), tendies: data.tendies.map((one) => (one.id === TIDAL_WREN ? { ...one, state: { kind: "idle" } } : one)) })
 
-const neededOn = (data: Data, garden: TendyId) => needsYouOn(data, garden).asks.map((ask) => ask.ask)
+const neededOn = (data: Data, garden: TendyId) => needsYouOn(data, garden).calls.map((call) => call.key)
 
 describe("a garden under the Backyard calls on no one until it wakes", () => {
   test("an ask under a snoozed garden, its own or a nested child's, gives no row needs, no T stop and no line on Home's Needs you, while an awake Tendy's still calls", () => {
@@ -250,7 +252,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
       automations: [...data.automations, { garden: BACKYARD, automations: "on" }],
     }
     const shown = seen(stopped, QUIET_HERON)
-    expect([shown.state, shown.why, tendyRowOf(stopped, FIXTURE_NOW, QUIET_HERON)!.unrevived, needsYouOn(stopped, BACKYARD).troubles]).toEqual(["idle", null, null, [{ who: "Rowan", words: `Not revived after the restart: ${GONE_ROLE}` }]])
+    expect([shown.state, shown.why, tendyRowOf(stopped, FIXTURE_NOW, QUIET_HERON)!.unrevived, troublesOn(stopped, BACKYARD)]).toEqual(["idle", null, null, [{ kind: "state", who: "Rowan", words: `Not revived after the restart: ${GONE_ROLE}` }]])
   })
 
   test("after the wake its asks call again: rows need you, T stops there, and Home's Needs you lists them", () => {

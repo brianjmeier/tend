@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, renderHook } from "@testing-library/react"
 
-import { CallId } from "../../../../packages/protocol/src/index"
+import { CallId, isKept } from "../../../../packages/protocol/src/index"
 import { askViewOf } from "../../../../packages/view/src/asks"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act, AskView } from "../../../../packages/view/src/index"
@@ -15,7 +15,7 @@ const CAP = CallId.spelled("ask-cap")
 
 const capView = (): AskView => {
   const data = fixture()
-  const ask = data.asks.find((one) => one.id === CAP)!
+  const ask = data.asks.filter(isKept).find((one) => one.id === CAP)!
   return askViewOf(data, data.tendies.find((tendy) => tendy.id === ask.from)!, ask, FIXTURE_NOW)
 }
 

@@ -1,4 +1,4 @@
-import { defineToolkit, done, gardenCalled, getTendy, own, refused, type CallOutcome, type RecentCall, type Tend } from "tend"
+import { BOARD_CALL_REGIONS, defineToolkit, done, gardenCalled, getTendy, own, refused, type CallOutcome, type RecentCall, type Tend } from "tend"
 
 import { CALLS_KEPT, EVIDENCE_CHARS, EVIDENCE_LINES, TITLE_CHARS, WORDS_CHARS } from "./bounds"
 import { backlogOf } from "./backlog"
@@ -148,7 +148,7 @@ export default defineToolkit({
         { id: "backlog", title: "Backlog", component: "bound-list", source: own("upkeep.backlog") },
         { id: "reports", title: REPORTS_FROM, component: "bound-columns", source: own("upkeep.reports") },
         { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
-        { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+        ...BOARD_CALL_REGIONS,
         { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
       ],
       template: DESK,
