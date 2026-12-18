@@ -56,6 +56,16 @@ test("all architecture, OS, real remote desktop, linked and phone tests block pu
   expect(runs("publish")).toContain("upgrade.ts plan")
 })
 
+test("publish expects exactly the files the draft uploaded, never a fixed count", () => {
+  const draft = workflow.jobs.draft as unknown as { outputs: Record<string, string> }
+  expect(draft.outputs.assets).toBe("${{ steps.stage.outputs.assets }}")
+  expect(runs("draft")).toContain('echo "assets=')
+  const promote = jobs.publish!.steps!.find((one) => one.name === "Promote only the checked draft")!
+  expect(promote.env!.ASSETS).toBe("${{ needs.draft.outputs.assets }}")
+  expect(promote.run).toContain("([.assets[].name] | sort) == $assets")
+  expect(promote.run).not.toMatch(/length ==/)
+})
+
 test("the release passes each protected phone secret by its exact name and nothing else", async () => {
   const phone = z.object({ on: z.object({ workflow_call: z.object({ secrets: z.record(z.string(), z.unknown()) }) }) })
     .parse(Bun.YAML.parse(await Bun.file(root + "/.github/workflows/phone-beta.yml").text()))
