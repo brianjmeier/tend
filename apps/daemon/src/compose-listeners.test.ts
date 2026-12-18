@@ -2654,15 +2654,15 @@ describe("the daemon's start, measured, through its socket", () => {
     await writeFile(`${code}/roles/looker.ts`, LOOKER)
     const clock = manualClock(FAKE_START)
     const real = helperStandIn(realWorld())
-    let slowRead = false
+    let slowRead: TendyId | null = null
     const world: World = {
       ...real,
       clock,
       files: {
         ...real.files,
         read: (path) => {
-          if (slowRead && path.includes("/conversations/")) {
-            slowRead = false
+          if (slowRead !== null && path.includes(`/conversations/${slowRead}/`)) {
+            slowRead = null
             clock.hold(1_500)
           }
           return real.files.read(path)
@@ -2680,7 +2680,7 @@ describe("the daemon's start, measured, through its socket", () => {
     await startUnder(daemon, "looker", home)
     const beating = new AbortController()
     watched.diagnostics.watch(beating.signal)
-    slowRead = true
+    slowRead = home
     await rpc(daemon, "tendies.transcript", daemon.app, { tendy: home, at: null })
     clock.advance(0)
     const byCall = watched.lines.filter((line) => line.startsWith("the main thread was blocked"))
