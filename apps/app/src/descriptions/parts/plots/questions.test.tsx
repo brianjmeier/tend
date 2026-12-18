@@ -3,7 +3,7 @@ import { frame, openMenu } from "../../../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within, type RenderResult } from "@testing-library/react"
 
-import { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { questionsOf, withQuestions, waitOf, CallId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { homeOf, type Data } from "../../../../../../packages/view/src/index"
 import { phoneWordsFor } from "../../../../../../packages/view/src/phone-line"
@@ -22,8 +22,8 @@ afterEach(cleanup)
 
 const TEXT = 'root = Stack("stack", [Plots("Growing here", "cards")])'
 const RELAY = relayReach({ name: "iPhone", relay: "https://relay.test", words: phoneWordsFor("phone"), forget: async () => {} })
-const ASK_CAP = AskId.spelled("ask-cap")
-const ASK_GATE = AskId.spelled("ask-gate")
+const ASK_CAP = CallId.spelled("ask-cap")
+const ASK_GATE = CallId.spelled("ask-gate")
 
 type OnPhone = { readonly view: RenderResult; readonly acts: Pressed[]; readonly moved: (next: Data) => void }
 
@@ -89,7 +89,7 @@ describe("questions first on the phone's garden board", () => {
 
   test("returning to program checkboxes from a written answer sends the visible picks", async () => {
     const data = fixture()
-    const { acts } = onPhone({ ...data, asks: data.asks.map((ask) => ({ ...ask, askedBy: "program", questions: ask.questions.map((question) => ({ ...question, several: true, ownWords: "shown" })) })) })
+    const { acts } = onPhone({ ...data, asks: data.asks.map((ask) => ({ ...ask, askedBy: "program", wants: withQuestions(ask.wants, questionsOf(ask).map((question) => ({ ...question, several: true, ownWords: "shown" }))) })) })
     openAsk(/^Linden/)
     fireEvent.click(sheet().getByRole("button", { name: "My own answer" }))
     fireEvent.change(sheet().getByRole("textbox"), { target: { value: "a different plan" } })
@@ -101,7 +101,7 @@ describe("questions first on the phone's garden board", () => {
 
   test("a second checked option keeps the first note visible and sends both choices", async () => {
     const data = fixture()
-    const { acts } = onPhone({ ...data, asks: data.asks.map((ask) => ({ ...ask, questions: ask.questions.map((question) => ({ ...question, several: true })) })) })
+    const { acts } = onPhone({ ...data, asks: data.asks.map((ask) => ({ ...ask, wants: withQuestions(ask.wants, questionsOf(ask).map((question) => ({ ...question, several: true }))) })) })
     openAsk(/^Linden/)
     fireEvent.click(sheet().getByRole("checkbox", { name: "Per plan" }))
     fireEvent.click(sheet().getByRole("button", { name: "Add a note" }))
@@ -200,7 +200,7 @@ describe("questions first on the phone's garden board", () => {
   test("on a tablet a row that answers elsewhere closes the layer before routing to its owner", async () => {
     document.documentElement.setAttribute("data-tablet", "")
     try {
-      const { acts } = onPhone({ ...fixture(), asks: fixture().asks.map((ask) => (ask.id === ASK_GATE ? { ...ask, field: { kind: "secret" as const, signIn: null } } : ask)) })
+      const { acts } = onPhone({ ...fixture(), asks: fixture().asks.map((ask) => (ask.id === ASK_GATE ? { ...ask, wants: { kind: "secret" as const, signIn: null, questions: questionsOf(ask), wait: waitOf(ask) } } : ask)) })
       openAsk(/^Linden/)
       fireEvent.click(within(page().getByRole("dialog")).getByRole("button", { name: /^Maple/ }))
       expect([page().queryByRole("dialog"), answers(acts), acts.length > 0]).toEqual([null, [], true])

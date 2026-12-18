@@ -58,7 +58,7 @@ import {
   type Pressed,
   type PressKept,
   type ArchivedLine,
-  type AskId,
+  type CallId,
   type At,
   type Decoder,
   type Deletion,
@@ -165,7 +165,7 @@ export type TendiesOptions = {
   readonly repositoriesHeld: () => Promise<HeldRepositories>
   readonly starts: (tendy: TendyId) => readonly KeptStart[]
   readonly touched: () => void
-  readonly waiting: (tendy: TendyId) => { readonly ask: AskId; readonly since: At; readonly program: boolean } | null
+  readonly waiting: (tendy: TendyId) => { readonly ask: CallId; readonly since: At; readonly program: boolean } | null
   readonly held: (tendy: TendyId) => Until | null
   readonly turnOwed: (tendy: TendyId) => boolean
   readonly dismissAsks: (tendy: TendyId) => Promise<void>

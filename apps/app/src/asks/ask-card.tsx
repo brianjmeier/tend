@@ -142,7 +142,7 @@ function QuestionBlock({ ask, question, at, chosen, held, pressed, onPick, answe
   )
 }
 
-function ShowPress({ shown, asker, onAct }: { readonly shown: ShownPage; readonly asker: string; readonly onAct: (act: Act) => Promise<void> | void }) {
+export function ShowPress({ shown, asker, onAct }: { readonly shown: ShownPage; readonly asker: string; readonly onAct: (act: Act) => Promise<void> | void }) {
   const { word, sentence } = useShowWords(shown, asker)
   return (
     <Tip detail={null} keys={null} text={sentence}>
@@ -166,7 +166,7 @@ export function AskCard({ ask, onAct, opens, rows }: { readonly ask: AskView; re
     <article
       data-ask={ask.key}
       tabIndex={0}
-      aria-label={`${askerWords(who.name)}: ${ask.title}`}
+      aria-label={`${askerWords(who.name, ask.wants.kind)}: ${ask.title}`}
       {...keys}
       className={cx("grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1 touch:grid-cols-[minmax(0,1fr)] touch:[&>[data-sprite]]:hidden", FOCUS_RING)}
     >

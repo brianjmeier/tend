@@ -1,4 +1,4 @@
-import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type SwitchWhy, type AnswerPick, type AskId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type SwitchWhy, type AnswerPick, type CallId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type After,
   type AskAnswer,
@@ -227,7 +227,7 @@ const shownOf = (delivery: Delivery): LetterRow => delivery.letter ?? { words: d
 const said = (delivery: Delivery): TurnRow =>
   isPerson(delivery) && delivery.kind !== "fyi" ? { kind: "person", words: shownOf(delivery).words, id: delivery.id, files: delivery.files.map(factsOf), pointed: delivery.pointed, how: howOf(delivery.pressed) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
 
-const answers = (row: TurnRow, ask: AskId): boolean => (row.kind === "answer" && row.picks.some((one) => one.how.ask === ask)) || (row.kind === "person" && row.how.kind === "answered" && row.how.ask === ask)
+const answers = (row: TurnRow, ask: CallId): boolean => (row.kind === "answer" && row.picks.some((one) => one.how.ask === ask)) || (row.kind === "person" && row.how.kind === "answered" && row.how.ask === ask)
 
 const isMarkAfter = (one: Row, at: At): boolean => (one.row.kind === "wentBack" || one.row.kind === "startedOver") && Date.parse(one.at) > Date.parse(at)
 

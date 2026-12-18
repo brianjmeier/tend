@@ -1,4 +1,4 @@
-import { defineToolkit, done, own } from "tend"
+import { BOARD_CALL_REGIONS, defineToolkit, done, own } from "tend"
 
 import { greetingFor } from "./words"
 
@@ -18,11 +18,11 @@ export default defineToolkit({
   skills: [],
   components: {
     desk: [
-      { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+      ...BOARD_CALL_REGIONS,
       { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
       { id: "holds", title: "Held here", component: "holds", source: own("garden.holds") },
     ],
-    note: [{ id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") }],
+    note: [...BOARD_CALL_REGIONS],
     wide: [
       { id: "note", title: null, component: "greeting.note" },
       { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },

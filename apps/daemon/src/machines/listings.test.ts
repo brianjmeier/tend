@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { AskId, NO_NOTE_FACTS, noteFacts, HOLDS_NOTHING, PageId, ProgramName, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, at, gardenBoard, decodeWith, list, listed, listedComponent, nullable, pressesIn, reading, regionTrouble, standing, struct, tendyHolds, tendyResult, text, whole, workState, type Ask, type GardenBoard, type GardenDescription, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { CallId, NO_NOTE_FACTS, noteFacts, HOLDS_NOTHING, PageId, ProgramName, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, at, gardenBoard, decodeWith, list, listed, listedComponent, nullable, pressesIn, reading, regionTrouble, standing, struct, tendyHolds, tendyResult, text, whole, workState, type Call, type GardenBoard, type GardenDescription, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
@@ -86,7 +86,7 @@ const liveLines = (live: readonly Json[]): Json => ({ ...liveOnly([]), live })
 
 const AT = new Date(FAKE_START).toISOString()
 
-const askOf = (id: string, from: string): Ask => ({ id: AskId.spelled(id), from: TendyId.spelled(from), askedBy: "tendy", key: "the-shelf", holdsUp: "the shelf", version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: "the shelf", questions: [{ question: "Ship it?", options: [{ label: "Yes", consequence: "it ships", lean: true, whole: null }], several: false, ownWords: "none", settings: null }], wait: { kind: "blocks" }, raisedAt: AT, answerBy: AT, field: { kind: "choice" } })
+const askOf = (id: string, from: string): Call => ({ id: CallId.spelled(id), from: TendyId.spelled(from), askedBy: "tendy", key: "the-shelf", holdsUp: "the shelf", version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: "the shelf", wants: { kind: "answer", questions: [{ question: "Ship it?", options: [{ label: "Yes", consequence: "it ships", lean: true, whole: null }], several: false, ownWords: "none", settings: null }], wait: { kind: "blocks" } }, raisedAt: AT, answerBy: AT})
 
 const drawnOf = (by: string): Drawn => ({ by: TendyId.spelled(by), region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "tendy", tendy: TendyId.spelled(by) }, at: null })
 
@@ -286,7 +286,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("an ask revised on the machine is listed once under its id with its key, version, holds-up line and change; one from a daemon built before asks had keys reads as its first version, unsaid", async () => {
     const b = await bench()
-    const revisedAsk: Ask = { ...askOf("ask-1", "t-a"), version: 2, holdsUp: "the shelf and the cellar", changes: [{ at: AT, why: "the cellar waits on it too", options: "kept" }] }
+    const revisedAsk: Call = { ...askOf("ask-1", "t-a"), version: 2, holdsUp: "the shelf and the cellar", changes: [{ at: AT, why: "the cellar waits on it too", options: "kept" }] }
     const { key: _key, holdsUp: _holdsUp, version: _version, changes: _changes, ...older } = askOf("ask-2", "t-a")
     b.far.listed = { ...liveOnly([tendy("t-a")]), asks: [revisedAsk, older] } as unknown as Json
     b.listings.follow(devbox, b.link, b.life.signal)

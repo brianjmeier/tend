@@ -20,7 +20,7 @@ import { WINDOW_REACH } from "../kit/offered"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
+import { questionsOf, TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Layout } from "../screen/screen"
 import { fakeVisibility } from "../../test-support/visibility"
 import { fakeScroll } from "../../test-support/scroll"
@@ -83,7 +83,7 @@ describe("one pane at a time", () => {
     const { view } = await shell("one", [], { kind: "home" }, fixture())
 
     expect(growingLine("Moss")).not.toBeNull()
-    expect(document.querySelector("[data-plots]")!.textContent).toContain(fixture().asks[0]!.questions[0]!.question)
+    expect(document.querySelector("[data-plots]")!.textContent).toContain(questionsOf(fixture().asks[0]!)[0]!.question)
     expect(view.queryByRole("tablist")).toBeNull()
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
     expect(within(shellIn()).queryByRole("button", { name: /Jump to a garden, a Tendy or a setting/ })).toBeNull()

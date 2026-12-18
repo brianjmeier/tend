@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react"
 
 import type { Act, ClearAll, ClearOne } from "../../../../packages/view/src/index"
 import { Confirm } from "../kit/confirm"
-import { Icon } from "../kit/icons"
+import { Icon, type IconName } from "../kit/icons"
 import { Press, pressClass } from "../kit/primitives"
 
 export type ClearSaid = "press" | "named"
@@ -42,13 +42,15 @@ export const useClearOne = (clear: ClearOne, run: () => void): ClearingOne => {
   return { press: () => (asks === null ? run() : setAsking(true)), confirm }
 }
 
+export const CLEAR_GLYPH: { readonly [W in ClearOne["word"]]: IconName } = { Clear: "x", Seen: "check" }
+
 export function ClearPress({ clear, run, disabled }: { readonly clear: ClearOne; readonly run: () => void; readonly disabled: boolean }) {
   const clearing = useClearOne(clear, run)
   return (
     <>
       <button type="button" title={clear.says} aria-label={clear.says} disabled={disabled} className={pressClass("ghost")} onClick={clearing.press}>
-        <Icon name="x" size={14} />
-        Clear
+        <Icon name={CLEAR_GLYPH[clear.word]} size={14} />
+        {clear.word}
       </button>
       {clearing.confirm}
     </>

@@ -2,8 +2,8 @@ import { at, droppedSince, filledSince, isRecord, keptSince, kindFilledSince, li
 import { closest, hand, PERSON, type Hand, type Refusal } from "./answer"
 import { letterFromWords, mailOrFyi, ownCode, type OwnCode } from "./letter-from"
 import { andJoined } from "./prose"
-import type { Ask } from "./ask"
-import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
+import { questionsOf, type Call } from "./ask"
+import { CallId, PageId, RegionId, TendyId, ThreadId } from "./ids"
 import { fileFacts, type FileFacts } from "./files"
 import type { PageBody } from "./view"
 
@@ -25,13 +25,13 @@ export type BoardPoint = { readonly kind: "board"; readonly x: number; readonly 
 
 const coordinate = refined(real, (value) => Number.isSafeInteger(value) ? null : "a board coordinate is a whole number")
 
-export type CardAbout = BoardPoint | { readonly kind: "page"; readonly page: PageId } | { readonly kind: "region"; readonly region: RegionId } | { readonly kind: "part"; readonly name: string } | { readonly kind: "ask"; readonly ask: AskId }
+export type CardAbout = BoardPoint | { readonly kind: "page"; readonly page: PageId } | { readonly kind: "region"; readonly region: RegionId } | { readonly kind: "part"; readonly name: string } | { readonly kind: "ask"; readonly ask: CallId }
 
 export type CommentAbout = CardAbout & { readonly on: On }
 
 export const WHOLE: On = { kind: "page" }
 
-const commentAbout: Shaped<CommentAbout> = shapeNamed("commentAbout", filledSince({ on: WHOLE }, union<CommentAbout>({ board: { x: coordinate, y: coordinate, on }, page: { page: PageId, on }, region: { region: RegionId, on }, part: { name: text, on }, ask: { ask: AskId, on } })))
+const commentAbout: Shaped<CommentAbout> = shapeNamed("commentAbout", filledSince({ on: WHOLE }, union<CommentAbout>({ board: { x: coordinate, y: coordinate, on }, page: { page: PageId, on }, region: { region: RegionId, on }, part: { name: text, on }, ask: { ask: CallId, on } })))
 
 export type Pointed = { readonly tendy: TendyId; readonly about: CommentAbout }
 
@@ -136,7 +136,7 @@ const RECALL_CHARS = 160
 
 export type HeldPage = { readonly page: PageId; readonly kind: PageBody["kind"] }
 
-export type Commentable = { readonly pages: readonly HeldPage[]; readonly regions: readonly RegionId[]; readonly asks: (ask: AskId) => AskKept | null }
+export type Commentable = { readonly pages: readonly HeldPage[]; readonly regions: readonly RegionId[]; readonly asks: (ask: CallId) => AskKept | null }
 
 const quoted = (names: readonly string[]): string => andJoined(names.map((name) => `"${name}"`))
 
@@ -183,7 +183,7 @@ const cardNameRefusal = (card: string): string | null => {
 const regionRefusal = (region: RegionId, regions: readonly RegionId[], name: string): string | null =>
   regions.includes(region) ? null : `"${region}" is not a region of ${name}'s board now: it has ${regions.length === 0 ? "no region" : quoted(regions)}`
 
-const askRefusal = (ask: AskId, asks: Commentable["asks"], to: TendyId, name: string): string | null =>
+const askRefusal = (ask: CallId, asks: Commentable["asks"], to: TendyId, name: string): string | null =>
   asks(ask)?.from === to ? null : `no ask ${ask} of ${name}'s is kept here: a comment on an ask goes to the Tendy that asked it`
 
 const cardRefusal = (about: CommentAbout, shown: Commentable, to: TendyId, name: string): string | null => {
@@ -279,9 +279,9 @@ export const titleOf = (regions: readonly Titled[], region: RegionId): string =>
 
 export type AskKept = { readonly from: TendyId; readonly question: string; readonly waiting: boolean }
 
-export const askKeptOf = (ask: Ask, waiting: boolean): AskKept => ({ from: ask.from, question: ask.questions.map((one) => one.question).join(" "), waiting })
+export const askKeptOf = (ask: Call, waiting: boolean): AskKept => ({ from: ask.from, question: questionsOf(ask).map((one) => one.question).join(" "), waiting })
 
-export type CardNaming = { readonly page: (page: PageId) => string; readonly region: (region: RegionId) => string; readonly ask: (ask: AskId) => AskKept | null }
+export type CardNaming = { readonly page: (page: PageId) => string; readonly region: (region: RegionId) => string; readonly ask: (ask: CallId) => AskKept | null }
 
 
 const askCard = (kept: AskKept | null): string => {

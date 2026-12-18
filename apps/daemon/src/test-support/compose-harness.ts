@@ -4,7 +4,7 @@ import { existsSync, rmSync } from "node:fs"
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { type Ask, shownRegions, BuildId, isRecord, placeWordsOf, type MoveChoice, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type MoveWaiting, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting, type Skill } from "../../../../packages/protocol/src/index"
+import { type Call, questionsOf, shownRegions, BuildId, isRecord, placeWordsOf, type MoveChoice, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type MoveWaiting, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting, type Skill } from "../../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { decoded } from "../../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
@@ -1550,9 +1550,10 @@ export const shedChosen = async (daemon: Daemon, garden: TendyId): Promise<reado
   listedOf(await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: garden }) as unknown as Json).filter(([id]) => SHED_IDS.includes(id))
 export type CardPress = { readonly label: string }
 export type Card = { readonly words: readonly string[]; readonly presses: readonly CardPress[] }
-export const proposalsOf = async (daemon: Daemon, tendy: TendyId): Promise<Ask | null> => (await firstData(daemon)).data.asks.find((one) => one.from === tendy && one.askedBy === "proposal") ?? null
+export const proposalsOf = async (daemon: Daemon, tendy: TendyId): Promise<Call | null> => (await firstData(daemon)).data.asks.find((one) => one.from === tendy && one.askedBy === "proposal") ?? null
 export const settingsCard = async (daemon: Daemon, tendy: TendyId): Promise<Card> => {
-  const question = (await proposalsOf(daemon, tendy))?.questions.find((one) => one.question.startsWith("Change "))
+  const proposals = await proposalsOf(daemon, tendy)
+  const question = (proposals === null ? [] : questionsOf(proposals)).find((one) => one.question.startsWith("Change "))
   if (question === undefined) return { words: [], presses: [] }
   return { words: question.question.split("\n"), presses: question.options.map((one) => ({ label: one.label })) }
 }
@@ -1560,7 +1561,7 @@ export type Edit = { readonly id: string; readonly value: Json }
 export const answerEdited = async (daemon: Daemon, tendy: TendyId, labels: readonly string[], edits: readonly Edit[]): Promise<Answer> => {
   const ask = await proposalsOf(daemon, tendy)
   if (ask === null) return refused("gone", "no proposals wait")
-  const replyOf = (label: string, at: number): Json => (ask.questions[at]?.settings === null || edits.length === 0 ? { kind: "picked", labels: [label], words: "" } : { kind: "edited", labels: [label], words: "", edits })
+  const replyOf = (label: string, at: number): Json => (questionsOf(ask)[at]?.settings === null || edits.length === 0 ? { kind: "picked", labels: [label], words: "" } : { kind: "edited", labels: [label], words: "", edits })
   const answered = await rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: labels.map(replyOf) })
   return answered.status === 200 ? done("answered", ask.id) : refused("invalid", (answered.body as { readonly error: { readonly why: string } }).error.why)
 }
@@ -2462,7 +2463,7 @@ export default defineToolkit({
       says: "Asks the person which shelf, under a key.",
       input: { key: "string" },
       onlyReads: false,
-      call: async (tend, input) => tend.ask({ key: input.key, holdsUp: "the shelf", context: "Which shelf?", questions: [question], wait: { kind: "assumption", assumption: "the top shelf" }, answerBy: stampOf(tend.world.clock.now() + 3_600_000), argument: { kind: "none" }, field: { kind: "choice" } }),
+      call: async (tend, input) => tend.ask({ key: input.key, holdsUp: "the shelf", context: "Which shelf?", questions: [question], wait: { kind: "assumption", assumption: "the top shelf" }, answerBy: stampOf(tend.world.clock.now() + 3_600_000), argument: { kind: "none" } }),
     },
     open: {
       says: "Reads the open asks.",

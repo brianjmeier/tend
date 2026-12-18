@@ -16,7 +16,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "Gardener",
-    says: "The role of the Tendy that heads a garden for the person. It is the person's way in to the work there, not its manager and not a messenger: it starts a Tendy for each piece of work and does none itself. Nothing of a Tendy's goes through it: `messages.mail` goes to the Tendy that needs the words, and `messages.ask` goes from the Tendy that has the question to the person.",
+    says: "The role of the Tendy that heads a garden for the person. It is the person's way in to the work there, not its manager and not a messenger: it starts a Tendy for each piece of work and does none itself. Nothing of a Tendy's goes through it: `messages.mail` goes to the Tendy that needs the words, `messages.ask` goes from the Tendy that has the question to the person, and `messages.show` from the Tendy whose work it is.",
   },
   {
     word: "move",
@@ -56,7 +56,11 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "ask",
-    says: "A question only the person can answer. With `messages.ask`, choose `blocks` when the work needs their answer. If you go ahead, choose `assumption` and say what you are doing meanwhile. When it belongs beside parts of your board, draw it there as an `Ask` in `board.note` instead: it is the same ask. The person sees it at the top of the board and answers it there or where it is drawn. A `lean` marks your recommendation. Their answer comes back as a message. Check what it changes in work you already did.",
+    says: "A question only the person can answer. With `messages.ask`, choose `blocks` when the work needs their answer. If you go ahead, choose `assumption` and say what you are doing meanwhile. When it belongs beside parts of your board, draw it there as an `Ask` in `board.note` instead: it is the same ask. The person sees it at the top of the board and answers it there or where it is drawn. A `lean` marks your recommendation. Their answer comes back as a message. Check what it changes in work you already did. A question the person must answer is always an ask, never left only in chat.",
+  },
+  {
+    word: "look",
+    says: "Something the person should see, with no question, shown with `messages.show`: when you finish something they should see, such as a demo, a pull request to check or a page of your board, show it there, never only in chat. Shown again under the same key, it changes in place. It waits until the person marks it seen or writes to you, you withdraw it, or you end, and nothing comes back to you. Tend shows one by itself when a Tendy nobody started leaves a result.",
   },
   {
     word: "mail",

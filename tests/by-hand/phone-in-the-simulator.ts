@@ -3,7 +3,7 @@ import { closeSync, openSync } from "node:fs"
 import { chmod, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 
-import { startedBy, type Answer, type Ask, type TendyLine, type TranscriptPage } from "../../packages/protocol/src/index"
+import { startedBy, type Answer, type Call, type TendyLine, type TranscriptPage } from "../../packages/protocol/src/index"
 import { PROGRAM, programmed, sender, standingIn } from "../tracer/daemon"
 
 const USAGE = `usage: bun tests/by-hand/phone-in-the-simulator.ts <verb> <scratch folder>
@@ -173,7 +173,7 @@ const read = async (pieces: Pieces): Promise<void> => {
   const builder = tendies.find((one) => one.role === "builder")
   const page = builder === undefined ? null : await rpc<TranscriptPage>("tendies.transcript", { tendy: builder.id, at: null })
   const said = (page?.rows ?? []).slice(-6).map(({ row }) => `  ${row.kind}: ${"words" in row ? JSON.stringify(row.words) : JSON.stringify(row)}`)
-  const asks = await rpc<readonly Ask[]>("asks.list", {})
+  const asks = await rpc<readonly Call[]>("asks.list", {})
   const devices = await rpc<readonly unknown[]>("phone.devices", { machine: "local" })
   process.stdout.write(`Tendies:\n${lines.join("\n")}\n${builder?.name ?? "No Builder"}'s last rows:\n${said.join("\n")}\nasks:\n${JSON.stringify(asks, null, 1)}\nphones:\n${JSON.stringify(devices, null, 1)}\n`)
 }

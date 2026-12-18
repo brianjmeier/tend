@@ -5,9 +5,9 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useEffect, useState } from "react"
 
-import type { Call } from "../../../../packages/client/src/index"
+import type { Call as Procedure } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, waiting, type Frame, type Script } from "../../../../packages/client/src/fake"
-import { AskId, Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId, type Ask, type LiveLine, type Pickable, type Pointed, type QueuedSay, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { questionsOf, withQuestions, CallId, Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId, type Call, type Question, type LiveLine, type Pickable, type Pointed, type QueuedSay, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Act, Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -79,7 +79,7 @@ const ID_2 = SayId.spelled("id-2")
 
 const QUEUED_ANSWER = { kind: "queued", condition: { waitsFor: "Thistle's turn running now to end", on: { kind: "delivery" } } } as const
 
-type Through = (call: Call) => Call
+type Through = (call: Procedure) => Procedure
 
 const straight: Through = (call) => call
 
@@ -160,8 +160,8 @@ const typed = async (words: string): Promise<HTMLTextAreaElement> => {
   return field
 }
 
-const programAsk = (id: string, questions: Ask["questions"]): Ask => ({
-  id: AskId.spelled(id),
+const programAsk = (id: string, questions: readonly Question[]): Call => ({
+  id: CallId.spelled(id),
   from: REED,
   askedBy: "program",
   key: null,
@@ -171,18 +171,16 @@ const programAsk = (id: string, questions: Ask["questions"]): Ask => ({
   overdue: false,
   argument: { kind: "none" },
   context: "Claude Code asks",
-  questions,
-  wait: { kind: "blocks" },
+  wants: { kind: "answer", questions, wait: { kind: "blocks" } },
   raisedAt: "2026-11-11T11:58:00.000Z",
   answerBy: "2026-11-11T12:58:00.000Z",
-  field: { kind: "choice" },
 })
 
 const GO_ON = programAsk("ask-go-on", [{ question: "Go on?", options: [{ label: "Yes", consequence: "", lean: true, whole: null }, { label: "No", consequence: "", lean: false, whole: null }, { label: "Later", consequence: "", lean: false, whole: null }], several: false, ownWords: "none", settings: null }])
 
 const BRANCH = programAsk("ask-branch", [{ question: "Name the branch", options: [], several: false, ownWords: "shown", settings: null }])
 
-const asking = (asks: readonly Ask[]): Data => ({ ...fixture(), asks: [...fixture().asks, ...asks] })
+const asking = (asks: readonly Call[]): Data => ({ ...fixture(), asks: [...fixture().asks, ...asks] })
 
 describe("a program's question in the conversation", () => {
   test("is drawn after the last row as the same card Needs you draws, answers through the page's acts, and is gone once the data drops it", async () => {
@@ -201,7 +199,7 @@ describe("a program's question in the conversation", () => {
   })
 
   test("when the asks are shown in the foot as cards, one press above them clears the Tendy's Safety asks together", async () => {
-    const safety = (id: string) => ({ ...BRANCH, id: AskId.spelled(id), from: GO_ON.from, askedBy: "safety" as const })
+    const safety = (id: string) => ({ ...BRANCH, id: CallId.spelled(id), from: GO_ON.from, askedBy: "safety" as const })
     talking({}, REED, asking([safety("ask-jam"), safety("ask-fig")]), [])
     const cards = await waitFor(() => document.querySelector("[data-conversation-asks]") as HTMLElement)
     const all = within(cards).getByRole("button", { name: "Clear the 2 Safety asks" })
@@ -243,7 +241,7 @@ describe("a program's question in the conversation", () => {
     const { acts, refusing, show } = talking({}, REED, asking([BRANCH]), [])
     const field = await box()
     fireEvent.change(field, { target: { value: "fix/refunds" } })
-    show(asking([{ ...BRANCH, version: 2, questions: [{ ...BRANCH.questions[0]!, question: "Name the release branch" }] }]))
+    show(asking([{ ...BRANCH, version: 2, wants: withQuestions(BRANCH.wants, [{ ...questionsOf(BRANCH)[0]!, question: "Name the release branch" }]) }]))
     refusing.current = "Your answer was not sent, because Thistle changed this question since you read it."
     await act(async () => {
       fireEvent.keyDown(field, { key: "Enter" })
@@ -281,7 +279,7 @@ describe("a program's question in the conversation", () => {
     expect(JSON.stringify(notices)).toContain(ANSWER_TAKES_WORDS)
   })
 
-  const leftToTheGarden = async (asks: readonly Ask[], acts: Act[]): Promise<HTMLElement> => {
+  const leftToTheGarden = async (asks: readonly Call[], acts: Act[]): Promise<HTMLElement> => {
     const data = asking(asks)
     const client = fakeClient({ live: [standOf([], [])], reachable: true, script: {}, stream: [] })
     const clock = manualClock(0)
@@ -345,7 +343,7 @@ describe("a program's question in the conversation", () => {
   })
 
   test("beside each line leading to the board's ask is Clear with a glyph, as tall as the foot's presses on a phone; above the lines, one press clears the Safety asks together, asking first, and leaves the Tendy's own question", async () => {
-    const safety = (id: string) => ({ ...BRANCH, id: AskId.spelled(id), from: GO_ON.from, askedBy: "safety" as const })
+    const safety = (id: string) => ({ ...BRANCH, id: CallId.spelled(id), from: GO_ON.from, askedBy: "safety" as const })
     const [jam, fig] = [safety("ask-jam"), safety("ask-fig")]
     const acts: Act[] = []
     const talkRegion = await leftToTheGarden([GO_ON, jam, fig], acts)

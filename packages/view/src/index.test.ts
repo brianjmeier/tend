@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
-import { alertsCalling, asksCalling, callsOnYouAt, faceIn } from "./calls"
+import { CallId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
+import { alertsCalling, asksCalling, callsOf, callsOnYouAt, faceIn, troubleOf } from "./calls"
 import { fixture } from "./fake"
 import { activityOf, boardOf, faceOf, offeredFirstOf, type Activity, type Face } from "./index"
 
@@ -13,8 +13,8 @@ describe("a face", () => {
   const NEEDS: Face = { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
   const cases: readonly (readonly [string, WorkState, boolean, Face])[] = [
     ["working", { kind: "working", verb: "reading", silentFor: null }, false, { state: "working", dot: "none", pose: "working", word: "working" }],
-    ["waiting on the person, with a call on them", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, true, NEEDS],
-    ["waiting on the person, its ask gone", { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: SINCE }, false, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
+    ["waiting on the person, with a call on them", { kind: "waitingOnYou", ask: CallId.spelled("ask-1"), since: SINCE }, true, NEEDS],
+    ["waiting on the person, its ask gone", { kind: "waitingOnYou", ask: CallId.spelled("ask-1"), since: SINCE }, false, { state: "idle", dot: "none", pose: "quiet", word: "idle" }],
     ["choosing a machine, with a call on the person", { kind: "chooses", to: "devbox" }, true, NEEDS],
     ["working but quiet under an hour", { kind: "working", verb: "working", silentFor: 18 * 60_000 }, false, { state: "working", dot: "none", pose: "working", word: "working · quiet 18 min" }],
     ["working but quiet for hours", { kind: "working", verb: "working", silentFor: 150 * 60_000 }, false, { state: "working", dot: "none", pose: "working", word: "working · quiet 2 h" }],
@@ -112,5 +112,20 @@ describe("what asks for the person's attention", () => {
     const data = as({ ...OWED, owedTo: null }, true)
     const tendy = data.tendies.find((one) => one.id === otter)!
     expect([calledFor({ ...OWED, owedTo: null }, true), faceIn(data, tendy).word]).toEqual([[false, asksCalling(data).length, 0, "stall", "stuck"], "Stalled · owes garden.leaveResult · it went idle again with no result after its reminder"])
+  })
+
+  test("each trouble on a Tendy is one call Tend raised for it, after its asks, named by the Tendy and its trouble and dated when it began", () => {
+    const troublesOf = (data: ReturnType<typeof fixture>, id: TendyId) => {
+      const tendy = data.tendies.find((one) => one.id === id)!
+      return callsOf(data, tendy).filter((call) => call.wants.kind === "trouble").map((call) => [call.id, call.askedBy, call.from, call.raisedAt, troubleOf(call)])
+    }
+    const reed = TendyId.spelled("t-reed")
+    const refused = fixture().waiting.find((one) => one.refused !== null)!
+    const stalled = { ...OWED, owedTo: null }
+    expect([troublesOf(as(stalled), otter), troublesOf(as({ kind: "chooses", to: "devbox" }), otter)[0]!.slice(0, 3), troublesOf(fixture(), reed)]).toEqual([
+      [[`trouble-${otter}-stalled`, "tend", otter, stalled.at, { kind: "stalled", state: stalled }]],
+      [`trouble-${otter}-chooses`, "tend", otter],
+      [[`trouble-${reed}-refused-${refused.id}`, "tend", reed, refused.at, { kind: "refused", call: refused, why: "Thistle has ended on devbox" }]],
+    ])
   })
 })

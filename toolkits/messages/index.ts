@@ -1,4 +1,4 @@
-import { actsFor, ambiguousTendy, closest, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, seenFrom, stampOf, type Answer, type Ask, type AskId, type Json, type Raising, type RegionId, type Tend, type TendyId } from "tend"
+import { actsFor, ambiguousTendy, closest, decodeWith, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, seenFrom, stampOf, text, union, type Answer, type Ask, type AskId, type Json, type LookAt, type Raising, type RegionId, type Tend, type TendyId } from "tend"
 
 const FLOOR_MINUTES = 10
 
@@ -51,7 +51,7 @@ const broadcast = async (tend: Tend, body: string, as: Sent): Promise<Answer> =>
   return doneAll(unreached.length === 0 ? delivered : { ...delivered, unreached })
 }
 
-const waitOf = (wait: WaitInput): Ask["wait"] | null => {
+const waitOf = (wait: WaitInput): Raising["wait"] | null => {
   if (wait.kind === "blocks") return wait.assumption === undefined ? { kind: "blocks" } : null
   return wait.assumption === undefined || wait.assumption.trim() === "" ? null : { kind: "assumption", assumption: wait.assumption }
 }
@@ -99,7 +99,6 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
     questions: input.questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false })),
     wait: waiting,
     answerBy: stampOf(tend.world.clock.now() + input.answerWithinMinutes * MINUTE_MS),
-    field: { kind: "choice" },
   }
 }
 
@@ -115,8 +114,46 @@ const revise = async (tend: Tend, input: AskInput & { readonly change: string })
   if (input.change.trim() === "") return refused("invalid", NO_CHANGE)
   const raising = raisingOf(tend, input)
   if (typeof raising === "string") return refused("invalid", raising)
-  const { field: _field, ...revision } = raising
-  return tend.revise({ ...revision, change: input.change })
+  return tend.revise({ ...raising, change: input.change })
+}
+
+type AtInput = { readonly kind: "page"; readonly region: string } | { readonly kind: "link"; readonly url: string } | { readonly kind: "file"; readonly path: string } | { readonly kind: "none" }
+
+const atInput = union<AtInput>({ page: { region: text }, link: { url: text }, file: { path: text }, none: {} })
+
+const AT_SCHEMA: Json = {
+  oneOf: [
+    { type: "object", properties: { kind: { const: "page" }, region: { type: "string", description: "The region of your board that holds the page you put up with board.page." } }, required: ["kind", "region"], additionalProperties: false },
+    { type: "object", properties: { kind: { const: "link" }, url: { type: "string" } }, required: ["kind", "url"], additionalProperties: false },
+    { type: "object", properties: { kind: { const: "file" }, path: { type: "string", description: "Its absolute path." } }, required: ["kind", "path"], additionalProperties: false },
+    { type: "object", properties: { kind: { const: "none" } }, required: ["kind"], additionalProperties: false },
+  ],
+}
+
+type ShowInput = { readonly key: string; readonly what: string; readonly at: Json }
+
+const NO_LOOK_KEY = "key is a short name for this look, unique among your open looks, by which you change it later: give one and show again"
+
+const NO_WHAT = "what says in a line what the person should look at and why: give it and show again"
+
+const NO_AT = "at is kind page with the region of your board that holds the page you put up with board.page, link with its url, file with its absolute path, or none with nothing beside it: give one of these and show again"
+
+const lookAtOf = (at: Json): LookAt | null => {
+  const read = decodeWith(atInput, at)
+  if (read.kind !== "decoded") return null
+  const given = read.value
+  if (given.kind === "none") return given
+  const words = given.kind === "page" ? given.region : given.kind === "link" ? given.url : given.path
+  if (words.trim() === "") return null
+  return given.kind === "page" ? { kind: "page", region: given.region as RegionId } : given
+}
+
+const show = async (tend: Tend, input: ShowInput): Promise<Answer> => {
+  if (input.key.trim() === "") return refused("invalid", NO_LOOK_KEY)
+  if (input.what.trim() === "") return refused("invalid", NO_WHAT)
+  const at = lookAtOf(input.at)
+  if (at === null) return refused("invalid", NO_AT)
+  return tend.show({ key: input.key, what: input.what, context: "", at })
 }
 
 const option = {
@@ -182,8 +219,14 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => revise(tend, input),
     },
+    show: {
+      says: "Shows the person something to look at, with no question: when you finish something the person should see, such as a demo, a pull request to check or a page of your board, show it with this, never only in chat. what says in a line what to look at and why. at points at it: page with the region of your board that holds the page you put up with board.page, link with its url, file with its absolute path, or none. Shown again under the same key, it changes the look in place. It waits for the person until they mark it seen or write to you, you withdraw it with messages.withdraw by the id this answers, or you end; nothing comes back to you. A question is never a look: ask it with messages.ask.",
+      input: { key: "string", what: "string", at: { type: "schema", schema: AT_SCHEMA } },
+      onlyReads: false,
+      call: async (tend, input) => show(tend, input),
+    },
     withdraw: {
-      says: "Closes an ask, saying why: your own, or another Tendy's that went stale or was answered elsewhere, whose asker then hears answeredElsewhere in your words. Not for an ask the person answered on its card: that answer has already gone to its asker.",
+      says: "Closes an ask or a look, saying why: your own, or another Tendy's that went stale or was answered elsewhere. Another Tendy's asker then hears answeredElsewhere in your words; a look's Tendy hears nothing. Not for an ask the person answered on its card: that answer has already gone to its asker.",
       input: { ask: "string", why: "string", answeredElsewhere: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => tend.close(input.ask as AskId, input.why, input.answeredElsewhere ?? null),

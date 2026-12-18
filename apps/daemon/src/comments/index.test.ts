@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { TEND_HAND, AskId, BODY_CHARS, PageId, RegionId, REPLIES_KEPT, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type MailAbout, type NewComment, type Titled, type AskKept } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, CallId, BODY_CHARS, PageId, RegionId, REPLIES_KEPT, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type MailAbout, type NewComment, type Titled, type AskKept } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import type { DrawnPage } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -25,7 +25,7 @@ type Bench = {
   readonly writer: Writer
   readonly places: Map<TendyId, Place>
   readonly regions: Map<TendyId, readonly Titled[]>
-  readonly asks: Map<AskId, AskKept>
+  readonly asks: Map<CallId, AskKept>
   readonly comments: Comments
   readonly pages: DrawnPage[]
   readonly mailed: Mailed[]
@@ -39,7 +39,7 @@ type Bench = {
 
 const here = (name: string): Place => ({ kind: "here", name, starter: startingBoard("garden") })
 
-const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, regions: Map<TendyId, readonly Titled[]>, asks: Map<AskId, AskKept>, pages: DrawnPage[], mailed: Mailed[], shows: { lines: readonly string[] } = { lines: [] }): Promise<Bench> => {
+const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, regions: Map<TendyId, readonly Titled[]>, asks: Map<CallId, AskKept>, pages: DrawnPage[], mailed: Mailed[], shows: { lines: readonly string[] } = { lines: [] }): Promise<Bench> => {
   const answer = await openWriter(fake.world, DIR, "comments test")
   if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
   const reports: string[] = []
@@ -334,8 +334,8 @@ describe("a comment on a region or a part of the page", () => {
 })
 
 describe("a comment on one ask", () => {
-  const GO_ON = AskId.spelled("ask-7")
-  const onAsk = (ask: AskId, body: string): NewComment => ({ about: { kind: "ask", ask, on: { kind: "page" } }, body })
+  const GO_ON = CallId.spelled("ask-7")
+  const onAsk = (ask: CallId, body: string): NewComment => ({ about: { kind: "ask", ask, on: { kind: "page" } }, body })
   const asked = (from: TendyId, waiting: boolean): AskKept => ({ from, question: "Go on?", waiting })
 
   test("a comment on an ask the Tendy asked is kept and mailed to it with the ask's question", async () => {
@@ -350,7 +350,7 @@ describe("a comment on one ask", () => {
     const b = await bench()
     b.asks.set(GO_ON, asked(FINCH, true))
     const theirs = whyOf(await b.comments.deliver(PERSON, letterTo(WREN, [onAsk(GO_ON, "x")]), "draft-1"))
-    const unknown = whyOf(await b.comments.deliver(PERSON, letterTo(WREN, [onAsk(AskId.spelled("ask-9"), "x")]), "draft-2"))
+    const unknown = whyOf(await b.comments.deliver(PERSON, letterTo(WREN, [onAsk(CallId.spelled("ask-9"), "x")]), "draft-2"))
     expect([theirs, unknown, b.comments.threads(WREN), b.mailed]).toEqual(["invalid: no ask ask-7 of Wren's is kept here: a comment on an ask goes to the Tendy that asked it", "invalid: no ask ask-9 of Wren's is kept here: a comment on an ask goes to the Tendy that asked it", [], []])
   })
 

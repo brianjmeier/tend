@@ -1,6 +1,6 @@
 import { useRef, useState, type ComponentType } from "react"
 
-import type { AskReply, Json, ProposedRow, ProposedSettings } from "../../../../packages/protocol/src/index"
+import type { CallReply, Json, ProposedRow, ProposedSettings } from "../../../../packages/protocol/src/index"
 import { chose, editsKept, heldTo, NOTHING_CHOSEN, repliesOf, tookAside, wroteAside, wroteUnder, type Aside, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, Acts, AskQuestionView, AskView } from "../../../../packages/view/src/index"
 import { useWaitEnds } from "./wait-ends"
@@ -40,8 +40,8 @@ export type Answering = {
   readonly chosen: readonly Chosen[]
   readonly pressed: string | null
   readonly held: boolean
-  readonly replies: readonly AskReply[] | null
-  readonly sent: readonly AskReply[] | null
+  readonly replies: readonly CallReply[] | null
+  readonly sent: readonly CallReply[] | null
   readonly choose: (at: number, label: string) => void
   readonly pick: (at: number, label: string) => void
   readonly answerWith: (at: number, label: string, words: string) => void
@@ -62,7 +62,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => useDraftAnsw
 export const useDraftAnswering = (ask: AskView, act: Acts, start: Draft | null): Answering => {
   const latch = useRef<string | null>(null)
   const [pressed, setPressed] = useState<string | null>(null)
-  const [sent, setSent] = useState<readonly AskReply[] | null>(null)
+  const [sent, setSent] = useState<readonly CallReply[] | null>(null)
   const [chosen, setChosen] = useState<readonly Chosen[]>(() => start?.chosen ?? ask.questions.map(() => NOTHING_CHOSEN))
   const [seen, setSeen] = useState<AskView>(() => start?.seen ?? ask)
   const free = () => {

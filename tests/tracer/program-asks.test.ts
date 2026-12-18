@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
-import { startedBy, type Answer, type Ask, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
+import { questionsOf, startedBy, type Answer, type Call, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
 import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -76,16 +76,16 @@ const nextWords = async (running: Running, tendy: string, before: number): Promi
   return said.at(-1) ?? ""
 }
 
-const programAsks = async (running: Running): Promise<readonly Ask[]> => ((await running.rpc("asks.list", {})).body as readonly Ask[]).filter((ask) => ask.askedBy === "program")
+const programAsks = async (running: Running): Promise<readonly Call[]> => ((await running.rpc("asks.list", {})).body as readonly Call[]).filter((ask) => ask.askedBy === "program")
 
-const askedOf = async (running: Running): Promise<Ask | null> => {
+const askedOf = async (running: Running): Promise<Call | null> => {
   const open = await running.waits.until("the program's ask", () => programAsks(running), (seen) => seen.length > 0)
   return open[0] ?? null
 }
 
 const stateOf = async (running: Running, tendy: string): Promise<WorkState> => ((await running.rpc("tendies.state", { tendy })).body as WorkState)
 
-type Asked = { readonly ask: Ask | null; readonly state: WorkState; readonly before: number }
+type Asked = { readonly ask: Call | null; readonly state: WorkState; readonly before: number }
 
 const asking = async (running: Running, tendy: string, words: string): Promise<Asked> => {
   const before = (await agentWords(running, tendy)).length
@@ -105,7 +105,7 @@ type Seen = {
   readonly declined: string
   readonly third: Asked
   readonly firstExit: number
-  readonly kept: readonly Ask[]
+  readonly kept: readonly Call[]
   readonly late: Sent
 }
 
@@ -163,7 +163,7 @@ describe("the tracer: Claude Code asks the person mid-turn, and the answer goes 
 
   test("its AskUserQuestion is listed as the Builder's ask, asked by its program, and the Builder reads waiting on you while the turn runs", () => {
     const ask = seen.first.ask
-    expect([ask?.from, ask?.askedBy, ask?.questions.map((one) => [one.question, one.options.map((option) => option.label), one.several, one.ownWords])] as readonly unknown[]).toEqual([seen.builder, "program", [["Asked: Go on?", ["Yes", "No"], false, "each option"]]])
+    expect([ask?.from, ask?.askedBy, questionsOf(ask!).map((one) => [one.question, one.options.map((option) => option.label), one.several, one.ownWords])] as readonly unknown[]).toEqual([seen.builder, "program", [["Asked: Go on?", ["Yes", "No"], false, "each option"]]])
     expect(seen.first.state).toEqual({ kind: "waitingOnYou", ask: ask!.id, since: ask!.raisedAt })
   })
 

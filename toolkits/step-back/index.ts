@@ -49,7 +49,6 @@ export const proposalTrouble = (name: string, link: string, rounds: number, prop
   ],
   wait: { kind: "blocks" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  field: { kind: "choice" },
 })
 
 type Pull = { readonly owner: string; readonly repo: string; readonly number: number; readonly link: string }

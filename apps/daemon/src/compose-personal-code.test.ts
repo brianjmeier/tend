@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { YES_OR_NO } from "../../../packages/programs/src/fake"
 import { NONE } from "../../../packages/programs/src/index"
-import type { Ask } from "../../../packages/protocol/src/index"
+import { questionsOf, waitOf, type Call } from "../../../packages/protocol/src/index"
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
 import { BEAT_MS } from "./loader/index"
 import { fakeSecretStore } from "./settings/fake"
@@ -30,11 +30,11 @@ const personal = async () => {
 }
 
 const notices = async (daemon: Daemon) => (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter((one) => one.askedBy === "reminder")
-const changed = (daemon: Restarting, ready: (asks: readonly Ask[]) => boolean) => until(async () => {
+const changed = (daemon: Restarting, ready: (asks: readonly Call[]) => boolean) => until(async () => {
   daemon.clock.advance(BEAT_MS)
   return notices(daemon)
 }, ready)
-const choose = (daemon: Restarting, ask: Ask) => rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Ask Home"], words: "" }] })
+const choose = (daemon: Restarting, ask: Call) => rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Ask Home"], words: "" }] })
 
 test("a personal toolkit refusal offers one nonblocking request, sends only on Ask Home and stays answered across restart", async () => {
   const kit = await personal()
@@ -45,11 +45,11 @@ test("a personal toolkit refusal offers one nonblocking request, sends only on A
     const asks = await changed(daemon, (seen) => seen.length > 0)
     expect(asks).toHaveLength(1)
     const ask = asks[0]!
-    expect([ask.from, ask.wait.kind, ask.questions[0]!.options.map((one) => one.label)]).toEqual([kit.home, "nothing", ["Ask Home"]])
+    expect([ask.from, waitOf(ask).kind, questionsOf(ask)[0]!.options.map((one) => one.label)]).toEqual([kit.home, "nothing", ["Ask Home"]])
     expect(ask.context).toContain("toolkits/presser.ts")
     expect(ask.context).toContain("words")
     expect(await rowsOf(daemon, kit.home)).toEqual([])
-    const words = ask.questions[0]!.options[0]!.consequence
+    const words = questionsOf(ask)[0]!.options[0]!.consequence
     expect(words).toContain("toolkits/presser.ts")
     expect(words).not.toContain(kit.folder)
     expect((await choose(daemon, ask)).status).toBe(200)
@@ -83,7 +83,7 @@ test("Ask Home refuses changed content before a beat, repaired entries retire an
     await rm(`${folder}/toolkits`, { recursive: true })
     const folderAsks = await changed(daemon, (seen) => seen.length > 0)
     expect(folderAsks).toHaveLength(1)
-    expect(folderAsks[0]!.questions[0]!.options[0]!.consequence).toContain("my toolkit folder")
+    expect(questionsOf(folderAsks[0]!)[0]!.options[0]!.consequence).toContain("my toolkit folder")
     await mkdir(`${folder}/roles`)
     expect((await choose(daemon, folderAsks[0]!)).status).toBe(410)
     expect(await changed(daemon, (seen) => seen.length === 0)).toEqual([])
@@ -114,7 +114,7 @@ test("a typed answer cannot send the request and Ask Home queues behind ongoing 
     await rpcAnswer(daemon, "asks.answer", daemon.app, { ask: first.id, version: first.version, replies: [{ kind: "picked", labels: ["Yes"], words: "" }] })
     const sent = await until(async () => daemon.program.deliveries(), (seen) => seen.length === 2)
     expect(sent.map((one) => one.mode)).toEqual(["prompt", "prompt"])
-    expect(sent[1]!.text).toContain(ask!.questions[0]!.options[0]!.consequence)
+    expect(sent[1]!.text).toContain(questionsOf(ask!)[0]!.options[0]!.consequence)
   } finally {
     await daemon.stop()
   }
@@ -136,14 +136,14 @@ test("lock-only refusals name the affected role and pin, keep a neighbor serving
     const [first] = await changed(daemon, (seen) => seen.length > 0)
     expect(first!.context).toContain("roles/painter")
     expect(first!.context).toContain("version 999")
-    expect(first!.questions[0]!.options[0]!.consequence).toContain("a".repeat(10))
+    expect(questionsOf(first!)[0]!.options[0]!.consequence).toContain("a".repeat(10))
     expect(JSON.stringify(first)).not.toContain("secret")
     const current = await rpcAnswer(daemon, "code.yours", daemon.app, { machine: "local" })
     expect(current.kind === "current" && current.toolkits).toEqual(["Presser"])
     await locked("b".repeat(40), 999)
     expect((await choose(daemon, first!)).status).toBe(410)
     const [next] = await changed(daemon, (seen) => seen.length === 1 && seen[0]!.id !== first!.id)
-    expect(next!.questions[0]!.options[0]!.consequence).toContain("b".repeat(10))
+    expect(questionsOf(next!)[0]!.options[0]!.consequence).toContain("b".repeat(10))
     await rpcAnswer(daemon, "asks.dismiss", daemon.app, { ask: next!.id })
     daemon = await daemon.restart()
     expect(await notices(daemon)).toEqual([])

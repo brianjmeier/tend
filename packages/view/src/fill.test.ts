@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, NEW_HOME_UNSAID, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead, type MoveWaiting } from "../../protocol/src/index"
-import { BACKYARD, backyardsFixture, CATALOGUE, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
+import { questionsOf, withQuestions, addRegion, CallId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type NewHome, NEW_HOME_UNSAID, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead, type MoveWaiting } from "../../protocol/src/index"
+import { BACKYARD, backyardsFixture, CATALOGUE, snoozedFixture, wokenIn, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, stateWordsOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
-import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
+import { boardOf, isTroubleView, waitingLinesOf, type AskView, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
 import { regionPresses } from "../../tend/src/press"
 
@@ -72,7 +72,7 @@ describe("the board filled for Home", () => {
   test("is Home's Tendy's board, its regions in their order, every core source bound", () => {
     expect(home.of).toBe(JUNIPER)
     expect(home.id).toBe("board.home")
-    expect(home.regions.map(({ region }) => region.id)).toEqual(["gardens", "asks", "databases"])
+    expect(home.regions.map(({ region }) => region.id)).toEqual(["gardens", "asks", "looks", "databases"])
     expect(home.layout).toEqual({ kind: "locked" })
     expect(ids(viewOf(home, "gardens", "tendies").tendies)).toEqual([
       [MOSS, [TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED]],
@@ -82,10 +82,10 @@ describe("the board filled for Home", () => {
 
   test("lists every Tendy's asks, keyed by ask, with lettered options, and none of the names or calls of Tendies further in; a Tendy's own one-question ask sends on a pick and can be cleared", () => {
     expect(viewOf(home, "asks", "asks")).toEqual({
-      asks: [
+      calls: [
         {
           key: "ask-cap",
-          ask: AskId.spelled("ask-cap"),
+          ask: CallId.spelled("ask-cap"),
           who: { id: TIDAL_WREN, name: "Linden", role: "Fixer", palette: "role-2", garden: "Moss" },
           at: "41m",
           version: 2,
@@ -95,6 +95,7 @@ describe("the board filled for Home", () => {
           title: "Cap per endpoint, or per plan?",
           line: "Cap per endpoint, or per plan?",
           why: "The rate limiter takes one cap.",
+          wants: { kind: "answer" },
           questions: [
             {
               asides: "offered",
@@ -111,7 +112,7 @@ describe("the board filled for Home", () => {
           ],
           sendsOnPick: true,
           raisedBy: "itself",
-          clear: { act: { kind: "dismiss", ask: AskId.spelled("ask-cap") }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
+          clear: { act: { kind: "dismiss", ask: CallId.spelled("ask-cap") }, word: "Clear", says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
           clearAll: null,
           open: { kind: "open", subject: opened(TIDAL_WREN) },
           argument: null,
@@ -120,8 +121,8 @@ describe("the board filled for Home", () => {
         },
         expect.objectContaining({ key: "ask-gate", who: expect.objectContaining({ id: CALM_MOTH, garden: "Rowan" }), at: "2h" }),
       ],
-      troubles: [],
       waiting: [],
+      none: "Nothing waits on you.",
     })
   })
 
@@ -183,7 +184,7 @@ describe("the board filled for a Tendy", () => {
 
   test("draws its own board: its conversation and what it drew, and a list of it lists the Tendies it started", () => {
     expect(moss.of).toBe(MOSS)
-    expect(moss.regions.map(({ region }) => region.id)).toEqual(["canvas", "asks", "conversation", "plan"])
+    expect(moss.regions.map(({ region }) => region.id)).toEqual(["canvas", "asks", "looks", "conversation", "plan"])
     expect(viewOf(moss, "conversation", "conversation").tendy).toBe(MOSS)
     expect(ids(startedRows(data, MOSS, FIXTURE_NOW))).toEqual([TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED])
     expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null, emptyLine: "" })
@@ -217,9 +218,17 @@ describe("the board filled for a Tendy", () => {
   })
 
   test("a row waiting on an ask of several questions says the first and how many more", () => {
-    const two = { ...data, asks: data.asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, questions: [...ask.questions, { ...ask.questions[0]!, question: "Who reviews it?" }] } : ask)) }
+    const two = { ...data, asks: data.asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, wants: withQuestions(ask.wants, [...questionsOf(ask), { ...questionsOf(ask)[0]!, question: "Who reviews it?" }]) } : ask)) }
     const [wren] = startedRows(two, MOSS, FIXTURE_NOW)
     expect(wren).toMatchObject({ line: "Cap per endpoint, or per plan? And one more question." })
+  })
+
+  test("a row not waiting on an ask still says its first question when a look of its stands before it", () => {
+    const cap = data.asks.find((ask) => ask.id === "ask-cap")!
+    const look = { ...cap, id: CallId.spelled("ask-look-demo"), wants: { kind: "look", what: "The demo of the cap is up.", at: { kind: "none" } } } as const
+    const free = { ...data, asks: [look, ...data.asks], tendies: data.tendies.map((tendy) => (tendy.id === cap.from ? { ...tendy, state: { kind: "idle" } } as const : tendy)) }
+    const [wren] = startedRows(free, MOSS, FIXTURE_NOW)
+    expect(wren).toMatchObject({ line: "Cap per endpoint, or per plan?" })
   })
 
   test("a row held with every rung spent says it waits for an agent in place of what it last said, and reads quiet", () => {
@@ -244,13 +253,13 @@ describe("the board filled for a Tendy", () => {
     const missed = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state, activeAt: at } : tendy)) }
     const said = "Stalled · owes review.post · it went idle again with no result after its reminder"
     const row = viewOf(filled(missed, HOME), "gardens", "tendies").tendies[0]!
-    expect([row.line, row.state, viewOf(filled(missed, HOME), "asks", "asks").troubles]).toEqual([said, "needs", [{ who: "Moss", words: said }]])
+    expect([row.line, row.state, viewOf(filled(missed, HOME), "asks", "asks").calls.filter(isTroubleView).map((call) => call.wants.shown)]).toEqual([said, "needs", [{ kind: "state", who: "Moss", words: said }]])
   })
 
   test("lists the asks of the Tendy and every Tendy inside its garden, and no other", () => {
-    expect(viewOf(moss, "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask-cap", "ask-gate"])
-    expect(viewOf(filled(data, opened(QUIET_HERON)), "asks", "asks").asks.map((ask) => ask.key)).toEqual(["ask-gate"])
-    expect(viewOf(filled(data, opened(FERN)), "asks", "asks").asks).toEqual([])
+    expect(viewOf(moss, "asks", "asks").calls.map((call) => call.key)).toEqual(["ask-cap", "ask-gate"])
+    expect(viewOf(filled(data, opened(QUIET_HERON)), "asks", "asks").calls.map((call) => call.key)).toEqual(["ask-gate"])
+    expect(viewOf(filled(data, opened(FERN)), "asks", "asks").calls).toEqual([])
   })
 
   test("its header carries its role, its state, where it grows and how many it started", () => {
@@ -766,6 +775,41 @@ describe("where a row may move", () => {
   })
 })
 
+describe("calls on a board, by kind", () => {
+  const woken = wokenIn(snoozedFixture())
+  const moss = filled(woken, opened(MOSS))
+  const kindsIn = (board: Board, region: string) => viewOf(board, region, "asks").calls.map((call) => [call.key, call.wants.kind])
+
+  test("a look stands in its own region to look at, and the asks and troubles in the one that needs you", () => {
+    const looks = viewOf(moss, "looks", "asks")
+    expect([kindsIn(moss, "asks").some(([, kind]) => kind === "look"), kindsIn(moss, "looks"), looks.waiting, looks.none, viewOf(moss, "asks", "asks").none]).toEqual([
+      false,
+      [["ask-woke", "look"]],
+      [],
+      "Nothing to look at.",
+      "Nothing waits on you.",
+    ])
+  })
+
+  test("a look reads as what it shows, why as its context, and clears as seen without telling its Tendy", () => {
+    const [look] = viewOf(moss, "looks", "asks").calls as readonly AskView[]
+    expect([look?.title, look?.line, look?.why, look?.questions, look?.wants, look?.clear]).toEqual([
+      "Back from the Backyard: 2 decisions made alone, 1 question waiting.",
+      "Back from the Backyard: 2 decisions made alone, 1 question waiting.",
+      "It is back in Moss, after Linden.",
+      [],
+      { kind: "look", shows: { kind: "none" } },
+      { act: { kind: "dismiss", ask: CallId.spelled("ask-woke") }, word: "Seen", says: "Seen: it clears, and Rowan is not told", asks: null },
+    ])
+  })
+
+  test("a board kept from before calls had kinds shows every kind in its one region", () => {
+    const kept = filled(onBoard(woken, MOSS, withRegions(boardOf(woken, opened(MOSS))!, [regionAt("all", "needs-you", "garden.asks")])), opened(MOSS))
+    const byKey = (one: readonly unknown[], other: readonly unknown[]) => String(one[0]).localeCompare(String(other[0]))
+    expect([...kindsIn(kept, "all")].sort(byKey)).toEqual([...kindsIn(kept, "asks"), ...kindsIn(kept, "looks")].sort(byKey))
+  })
+})
+
 describe("proposals on a board", () => {
   const data = fixture()
   const proposal = (id: string, edit: Proposal["edit"], by: Proposal["by"]): Proposal => ({ id, edit, by, at: "2026-11-11T11:10:00Z" })
@@ -780,6 +824,7 @@ describe("proposals on a board", () => {
     expect(board.regions.map(({ region, proposals }) => [region.id, proposals])).toEqual([
       ["canvas", []],
       ["asks", []],
+      ["looks", []],
       ["conversation", [{ id: "p-1", change: "remove", by: "Linden" }]],
       ["note", [{ id: "p-2", change: "add", by: "Fixer" }]],
     ])
@@ -839,16 +884,21 @@ describe("calls that wait for a link", () => {
     return rows(viewOf(filled(shown, HOME), "gardens", "tendies").tendies).find((row) => row.id === tendy)!
   }
 
-  test("Needs you lists each call in plain words, the machine it waits for, how long, why it was refused if it was, and a press that drops it", () => {
-    expect(waitingIn(data, opened(REED))).toEqual([
-      { key: SAY.id, what: "Words to Thistle", machine: "devbox", since: "5m", refused: null, drop: { kind: "dropWaiting", waiting: SAY.id } },
-      { key: RENAME.id, what: "Rename Thistle", machine: "devbox", since: "4m", refused: "Thistle has ended on devbox", drop: { kind: "dropWaiting", waiting: RENAME.id } },
+  test("Needs you lists each call in plain words, the machine it waits for, how long, and a press that drops it, and one refused as a trouble that says why", () => {
+    const asks = viewOf(filled(data, opened(REED)), "asks", "asks")
+    expect([asks.waiting.map((line) => line.key), asks.calls.map((call) => call.wants.kind), waitingLinesOf(asks)]).toEqual([
+      [SAY.id],
+      ["trouble"],
+      [
+        { key: SAY.id, what: "Words to Thistle", machine: "devbox", since: "5m", refused: null, drop: { kind: "dropWaiting", waiting: SAY.id } },
+        { key: RENAME.id, what: "Rename Thistle", machine: "devbox", since: "4m", refused: "Thistle has ended on devbox", drop: { kind: "dropWaiting", waiting: RENAME.id } },
+      ],
     ])
   })
 
   test("is listed once, in the garden of the Tendy it is about, and a call whose Tendy the data does not know is listed at Home only", () => {
     const shown = { ...data, waiting: [...data.waiting, unknown] }
-    const keys = (subject: Subject) => waitingIn(shown, subject).map((line) => line.key)
+    const keys = (subject: Subject) => waitingLinesOf(viewOf(filled(shown, subject), "asks", "asks")).map((line) => line.key)
     expect([keys(HOME), keys(opened(MOSS)), keys(opened(REED)), keys(opened(FERN))]).toEqual([[unknown.id], [], [SAY.id, RENAME.id], []])
   })
 
@@ -859,19 +909,19 @@ describe("calls that wait for a link", () => {
   })
 
   test("a Tendy whose own ask waits only as an assumption, as a Safety refusal does, still needs you, and its row says the ask", () => {
-    const asked = { ...data.asks[0]!, id: AskId.spelled("ask-refused"), from: MOSS, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: [], several: false, ownWords: "shown" as const, settings: null }], wait: { kind: "assumption" as const, assumption: "it did not run" } }
+    const asked = { ...data.asks[0]!, id: CallId.spelled("ask-refused"), from: MOSS, wants: { kind: "answer" as const, questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: [], several: false, ownWords: "shown" as const, settings: null }], wait: { kind: "assumption" as const, assumption: "it did not run" } } }
     const shown: Data = { ...data, asks: [asked], tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, state: { kind: "idle" as const } } : tendy)) }
     expect([rowIn(shown, MOSS).state, rowIn(shown, MOSS).line]).toEqual(["needs", 'Safety refused "make deploy-docs": let it run?'])
   })
 
   test("a Tendy whose Safety reviewer asks the person needs you on a board, though the reviewer has no row of its own", () => {
-    const asked = { ...data.asks[0]!, id: AskId.spelled("ask-sedge"), from: STILL_SEDGE }
+    const asked = { ...data.asks[0]!, id: CallId.spelled("ask-sedge"), from: STILL_SEDGE }
     const shown: Data = { ...data, asks: [asked], tendies: data.tendies.map((tendy) => (tendy.id === FERN ? { ...tendy, state: { kind: "idle" as const } } : tendy)) }
     expect([rowIn(data, FERN).state, rowIn(shown, FERN).state]).toEqual(["working", "needs"])
   })
 
   test("an ask whose answer waits is marked with the machine it waits for, and not once the answer is refused", () => {
-    const askIn = (shown: Data) => viewOf(filled(shown, HOME), "asks", "asks").asks.find((ask) => ask.key === "ask-cap")!.waitsFor
+    const askIn = (shown: Data) => (viewOf(filled(shown, HOME), "asks", "asks").calls.find((call) => call.key === "ask-cap") as AskView).waitsFor
     expect([askIn({ ...data, waiting: [answering(null)] }), askIn({ ...data, waiting: [answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })] }), askIn(data)]).toEqual(["devbox", null, null])
     expect(rowIn({ ...data, waiting: [answering(null)] }, TIDAL_WREN).callsHeld).toEqual(["An answer to Linden's ask waits for the link to devbox"])
   })

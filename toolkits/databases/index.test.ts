@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, isRecord, type Answer, type AskId, type Json, type Role, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, isRecord, questionsOf, type Answer, type AskId, type Json, type Role, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 import { fakeWorld } from "../../packages/world/src/fake"
 
@@ -1820,7 +1820,7 @@ describe("making room", () => {
 
   const askingLetters = (g: Planted, tendy: TendyId): number => mailsTo(g, tendy).filter((one) => one.includes("is waiting for a database")).length
 
-  const askedOfThePerson = (g: Planted, waiter: TendyId): readonly string[] => g.record().asks.filter((one) => one.from === waiter && one.askedBy === "proposal").flatMap((one) => one.questions.map((asked) => asked.question))
+  const askedOfThePerson = (g: Planted, waiter: TendyId): readonly string[] => g.record().asks.filter((one) => one.from === waiter && one.askedBy === "proposal").flatMap((one) => questionsOf(one).map((asked) => asked.question))
 
   const personAsk = (g: Planted, waiter: TendyId): AskId => g.record().asks.filter((one) => one.from === waiter && one.askedBy === "proposal").at(-1)!.id
 

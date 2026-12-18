@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { ABOUT_NOTHING, AskId, KEPT_NAMES, letterFrom, PageId, RegionId, TendyId, ThreadId, type Address, type Hand, type KeptName, type WaitingCall } from "../../protocol/src/index"
+import { ABOUT_NOTHING, CallId, KEPT_NAMES, letterFrom, PageId, RegionId, TendyId, ThreadId, type Address, type Hand, type KeptName, type WaitingCall } from "../../protocol/src/index"
 import { fixture } from "./fake"
 import { nameIn, tendyOfCall, waitingWords } from "./waiting"
 
@@ -89,7 +89,7 @@ describe("the words for a call that waits", () => {
 
   test("the Tendy a call is for is the one it addresses, the one an ask is from, or the one a thread is on; none for anything else", () => {
     expect(tendyOfCall(data, callOf("tendies.say", toFern, person))).toBe(FERN)
-    expect(tendyOfCall(data, callOf("asks.answer", { kind: "kept", what: "ask", id: AskId.spelled("ask-cap") }, person))).toBe(TIDAL_WREN)
+    expect(tendyOfCall(data, callOf("asks.answer", { kind: "kept", what: "ask", id: CallId.spelled("ask-cap") }, person))).toBe(TIDAL_WREN)
     expect(tendyOfCall(data, callOf("comments.reply", { kind: "kept", what: "thread", id: ThreadId.spelled("th-rounding-1") }, person))).toBe(MOSS)
     expect(tendyOfCall(data, callOf("asks.answer", { kind: "kept", what: "ask", id: "ask-gone" }, person))).toBeNull()
     expect(tendyOfCall(data, callOf("boards.drop", { kind: "daemon" }, person))).toBeNull()

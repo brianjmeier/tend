@@ -75,18 +75,20 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { BOARD_COMPONENTS, CANVAS_REGION, closest, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, own, aboutOnWords, commentAboutWords, onWords, markSelector, othersAboutWords, decodeWith, decodedOr, dict, DRAWN_KINDS, filledSince, flag, INLINE_BYTES, isRecord, MCP_PROXY_RESULT, json, KNOWN_BY, kindRefusal, list, nullable, NOTE_PART_CALLS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, placeWordsOf, press, real, struct, text, decodeView, PRESS_LABEL_CHARS, REPOSITORY, unreadIn, unseenEscaped, versionOfBuild, union, VIEW_DEPTH, viewTooDeep, whole, words, atRest, workWords } from "../../protocol/src/index"
+export { BOARD_CALL_REGIONS, BOARD_COMPONENTS, CALL_REGIONS, CANVAS_REGION, closest, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, own, aboutOnWords, commentAboutWords, onWords, markSelector, othersAboutWords, decodeWith, decodedOr, dict, DRAWN_KINDS, filledSince, flag, INLINE_BYTES, isRecord, MCP_PROXY_RESULT, json, KNOWN_BY, kindRefusal, list, nullable, NOTE_PART_CALLS, PAGE_BOUNDS, PAGE_COLOURS, PAGE_TOLD, PAGE_TYPE, placeWordsOf, press, real, struct, text, decodeView, PRESS_LABEL_CHARS, REPOSITORY, unreadIn, unseenEscaped, versionOfBuild, union, VIEW_DEPTH, viewTooDeep, whole, words, atRest, workWords, questionsOf } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,
   Chip,
   LiveWord,
   WordDetail,
-  Ask,
-  AskId,
+  Call as Ask,
+  CallId as AskId,
   Raising,
   RegionId,
   Revision,
+  Showing,
+  LookAt,
   At,
   BoardEdit,
   ComponentName,

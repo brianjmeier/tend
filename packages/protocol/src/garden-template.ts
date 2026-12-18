@@ -1,4 +1,5 @@
 import { byCloseness, closest } from "./answer"
+import { kindsWords } from "./call-regions"
 import { declaredIn, isRecord } from "./decode"
 import { ComponentId } from "./ids"
 
@@ -328,7 +329,7 @@ const sourceReasons = (where: string, component: string, source: SourceBinding, 
   const entry = catalogue[source.name]
   if (entry === undefined || !Object.hasOwn(catalogue, source.name)) return [...extra, notSourceReason(where, source.name, catalogue)]
   const fit = fitReasons(where, component, source.name, catalogue)
-  return [...extra, ...fit, ...paramWords(source.name, entry.params, source.params).map((words) => `${where}: ${words}`), ...passedOnReasons(where, source.name, source.params, of)]
+  return [...extra, ...fit, ...[...paramWords(source.name, entry.params, source.params), ...kindsWords(source)].map((words) => `${where}: ${words}`), ...passedOnReasons(where, source.name, source.params, of)]
 }
 
 const tooLong = (what: string, value: unknown, most: number): string | null =>

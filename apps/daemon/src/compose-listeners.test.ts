@@ -2,7 +2,7 @@ import { dataContract } from "../../../packages/view/src/contract"
 import { afterEach, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { cp, readFile, rm, writeFile } from "node:fs/promises"
-import { BuildId, isRecord, workWords, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
+import { questionsOf, BuildId, isRecord, workWords, PageId, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type Json, type TendyLine, type TranscriptRow, list, text, struct, whole, json, nullable, answer as answerCodec, type Skill } from "../../../packages/protocol/src/index"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram, type Step } from "../../../packages/programs/src/fake"
 import { done, doneAll, queued, refused } from "../../../packages/tend/src/answers"
@@ -30,7 +30,7 @@ import { daemonStop, STOP_GRACE_MS, type Ending } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
 import { fetchOver } from "./mcp-proxy/index"
 import { worktrees } from "./worktrees/index"
-import { finishedWords, IDLE_AGAIN, idleReminder, idleTwiceWords, stillOwedWords } from "./finishing/index"
+import { finishedWords, RESULT_LOOK, IDLE_AGAIN, idleReminder, idleTwiceWords, stillOwedWords } from "./finishing/index"
 import { landedLetter } from "../../../toolkits/review-loop/words"
 import { skillDescription } from "../../../packages/tend/src/role"
 import type { CallName } from "../../../packages/tend/src/ids"
@@ -1483,6 +1483,25 @@ export default defineToolkit({
     expect([read, peer === builder]).toEqual([done("result", { id, outcome: "done", words: "Shelf built.", at }), false] as never)
   })
 
+  test("a Tendy the person started leaves a result, and the person is shown it as a look on that Tendy, in Tend's name, which clears when the person writes to it", async () => {
+    const clock = manualClock(FAKE_START)
+    const code = await resultCode()
+    const shelf = await readFile(`${code}/toolkits/shelf.ts`, "utf8")
+    await writeFile(`${code}/toolkits/shelf.ts`, shelf.replace("results: [],", `results: ["put"],`).replace("call: async (tend, input) => {", "call: async (tend, input) => {\n        await tend.leaveResult(\"done\", input.item)"))
+    const under = await scratch()
+    const daemon = await openedOn(code, under, clock, sourcesCounted())
+    const home = await homeOf(daemon)
+    const builder = await startUnder(daemon, "builder", home)
+    const name = (await linesOf(daemon)).find((one) => one.id === builder)!.name
+    await tool(daemon, tendyToken(daemon, 0), "shelf.put", { item: "Shelf built." })
+    const shown = await until(() => rpcAnswer(daemon, "asks.list", daemon.app, {}), (asks) => asks.some((one) => one.from === builder))
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: builder, words: "thanks", id: sayOf("thanks"), goes: "now", files: [], pointed: [] })
+    const left = await until(() => rpcAnswer(daemon, "asks.list", daemon.app, {}), (asks) => asks.every((one) => one.from !== builder))
+    await daemon.stop()
+    expect(shown.filter((one) => one.from === builder).map((one) => [one.askedBy, one.key, one.wants])).toEqual([["reminder", RESULT_LOOK, { kind: "look", what: finishedWords(name, "done", "Shelf built."), at: { kind: "none" } }]])
+    expect(left.filter((one) => one.from === builder)).toEqual([])
+  })
+
   test("on two linked daemons, a Builder on devbox leaves a result on devbox; Home lists it with the result and its id; a Tendy at Home reads its words as devbox listed them, by garden.result and in its peers; and a turn it ends on devbox is counted on Home's line", async () => {
     const pair = await linkedPairOn(await resultCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
     const home = await homeOf(pair.home)
@@ -1680,10 +1699,12 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     return { builder, commit, handedIn, builderCarries, reviewers, posted, role, fixerCarries, toHead }
   }
 
-  test("a head that carries the loop starts a Builder with it; the Builder's hand-in opens its pull request in its own call; the head's look assigns one Reviewer under the head at that head; its approval makes the Builder a Fixer; neither the Builder nor the Fixer carries the loop, and the head is mailed nothing", async () => {
+  test("a head that carries the loop starts a Builder with it; the Builder's hand-in opens its pull request in its own call; the head's look assigns one Reviewer under the head at that head; its approval makes the Builder a Fixer; neither the Builder nor the Fixer carries the loop, the head is mailed nothing, and the person is shown no look for the results the loop takes", async () => {
     const daemon = await heading("yolo")
     const seen = await wholeRun(daemon, act)
+    const looks = (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter((one) => one.wants.kind === "look")
     await daemon.stop()
+    expect(looks).toEqual([])
     expect([seen.handedIn, daemon.github.opened.map((one) => one.sent.head), seen.reviewers.map((one) => one.parent), seen.posted.kind, seen.role, refusalOf(seen.builderCarries), refusalOf(seen.fixerCarries), seen.toHead]).toEqual([
       { kind: "done", done: { number: 7, url: PR_LINK, opened: true } },
       [seen.builder],
@@ -2039,7 +2060,7 @@ describe("the review loop ships with Tend, and Fixers take pull requests, throug
     const { builder, commit } = await wholeRun(daemon, act)
     await rpc(daemon, "tendies.end", daemon.app, { tendy: builder, why: "done with it" })
     approvedAt(daemon, builder, commit, "main", false)
-    const merging = (seen: Awaited<ReturnType<typeof firstData>>) => seen.data.asks.find((one) => one.questions.some((question) => question.options.some((option) => option.label === "Merge it")))
+    const merging = (seen: Awaited<ReturnType<typeof firstData>>) => seen.data.asks.find((one) => questionsOf(one).some((question) => question.options.some((option) => option.label === "Merge it")))
     const ask = merging(await stepped(daemon.clock, () => firstData(daemon), (seen) => merging(seen) !== undefined, 4 * LOOP_LOOK_MS / STEP_MS))!
     const before = daemon.github.merged.length
     const answered = await rpc(daemon, "asks.answer", daemon.app, { ask: ask.id, version: ask.version, replies: [{ kind: "picked", labels: ["Merge it"], words: "" }] })
@@ -2833,7 +2854,7 @@ describe("a Tendy's name, through the daemon's socket, with the real Builder rol
     const named = await nameOn(daemon, daemon.builder)
     const left = await proposalsOf(daemon, daemon.builder)
     await daemon.stop()
-    expect([proposed, ask.questions.map((one) => [one.question, one.options.map((option) => option.label)])]).toEqual([{ kind: "done", done: { proposed: "jam shelf" } }, [[expect.stringContaining("to “jam shelf”?"), ["Rename", "Keep the name"]]]] as never)
+    expect([proposed, questionsOf(ask).map((one) => [one.question, one.options.map((option) => option.label)])]).toEqual([{ kind: "done", done: { proposed: "jam shelf" } }, [[expect.stringContaining("to “jam shelf”?"), ["Rename", "Keep the name"]]]] as never)
     expect([byTendy.status === 200, answered.status, named, left]).toEqual([false, 200, "jam shelf", null] as never)
   })
 

@@ -1,7 +1,7 @@
 import { expect } from "bun:test"
 
 import { KEEPS_OFF, KEPT_OFF } from "../code/toolkits/safety-review"
-import type { Answer, TendyId, TranscriptRow } from "../../../packages/protocol/src/index"
+import { questionsOf, type Answer, type TendyId, type TranscriptRow } from "../../../packages/protocol/src/index"
 import type { Daemon, Daemons } from "../harness"
 import type { Scenario } from "../scenario"
 import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, role, start, transcript } from "../steps"
@@ -13,7 +13,7 @@ const checksIn = (rows: readonly TranscriptRow[]): readonly string[] =>
 
 const reviewerOf = async (daemon: Daemon): Promise<TendyId | null> => (await daemon.call("tendies.list", {}, PERSON)).find((tendy) => tendy.role === role("safety-reviewer"))?.id ?? null
 
-const askedAbout = async (daemon: Daemon): Promise<readonly string[]> => (await daemon.call("asks.list", {}, PERSON)).map((ask) => ask.questions[0]?.question ?? "")
+const askedAbout = async (daemon: Daemon): Promise<readonly string[]> => (await daemon.call("asks.list", {}, PERSON)).map((ask) => questionsOf(ask)[0]?.question ?? "")
 
 const putAsked = (name: string, item: string): string => `Safety stopped ${name} from using “put” in Shelf, with item “${item}”. Let it run?`
 

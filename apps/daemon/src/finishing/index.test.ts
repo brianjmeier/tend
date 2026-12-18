@@ -7,14 +7,14 @@ import pr from "../../../../toolkits/pr/index"
 import { WATCH } from "../../../../toolkits/pr/outvoted-plan"
 import { keyOf } from "../../../../toolkits/pr/record"
 import { WATCH_LOOK_MS } from "../../../../toolkits/pr/watch"
-import { GARDENER, ProgramName, type Hand, ResultId, RoleId, TendyId, type Answer, type TendyId as Tendy, type TendyResult } from "../../../../packages/protocol/src/index"
+import { GARDENER, ProgramName, type Hand, type Showing, ResultId, RoleId, TendyId, type Answer, type TendyId as Tendy, type TendyResult } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import type { After, Begun, Route, TurnEvent } from "../../../../packages/programs/src/index"
 import { done, queued, refused } from "../../../../packages/tend/src/answers"
 import { callName, ToolkitId, ToolName, type CallName } from "../../../../packages/tend/src/ids"
 import type { Cause, RosterEntry } from "../../../../packages/tend/src/ports"
-import { finishedOf, firstRound, type Finishing } from "../tendies/finishing"
-import { finishedWords, finishing, IDLE_AGAIN, idleReminder, idleTwiceWords, stillOwedWords, unremindedFailure, unremindedWords } from "./index"
+import { finishedOf, firstRound, obligationsOnly, type Finishing } from "../tendies/finishing"
+import { finishedWords, finishing, RESULT_LOOK, IDLE_AGAIN, idleReminder, idleTwiceWords, stillOwedWords, unremindedFailure, unremindedWords } from "./index"
 
 const TOP = TendyId.spelled("t-top")
 const LEAD = TendyId.spelled("t-lead")
@@ -68,9 +68,10 @@ const bench = (shape: Shape) => {
   const busy = new Set<Tendy>()
   const keys = new Set<string>()
   const sent: Sent[] = []
+  const shown: { readonly tendy: Tendy; readonly look: Showing }[] = []
   const tried: string[] = []
   const answers = new Map<Tendy, () => Promise<Answer>>()
-  const failing: { keep: boolean; send: boolean; keepsBeforeBreak: number | null } = { keep: false, send: false, keepsBeforeBreak: null }
+  const failing: { keep: boolean; send: boolean; show: boolean; keepsBeforeBreak: number | null } = { keep: false, send: false, show: false, keepsBeforeBreak: null }
   const reported: string[] = []
   const owed = new Map<Tendy, readonly CallName[]>()
   let snapshots = 0
@@ -100,6 +101,11 @@ const bench = (shape: Shape) => {
         sent.push({ to, words, key })
         return done("mailed", to)
       },
+      show: async (tendy, look) => {
+        if (failing.show) throw new Error("the board could not be written")
+        shown.push({ tendy, look })
+        return done("shown", tendy)
+      },
       owes: (one) => owed.get(one.id) ?? [],
       own: (_what, work) => {
         void work(new AbortController().signal).catch((error: unknown) => reported.push(String(error)))
@@ -124,6 +130,7 @@ const bench = (shape: Shape) => {
     parts,
     runs: busy,
     sent,
+    shown,
     tried,
     answers,
     failing,
@@ -575,6 +582,52 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.leave(GRAND, DONE)
     await b.stop()
     expect(b.sent.map((one) => one.to)).toEqual([CHILD])
+  })
+
+  test("a Tendy nobody started shows the person each result it leaves as one look, under one key, and mails nobody; a Tendy with a starter shows nothing", async () => {
+    const b = bench({
+      parts: new Map([[LONE, firstRound(null, null, { kind: "start", by: { kind: "person" } })], [CHILD, started(LEAD)]]),
+      entries: [entry(LEAD, null, null, { kind: "idle" }), entry(LONE, LEAD, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "idle" })],
+    })
+    await b.leave(LONE, DONE)
+    await b.turn(LONE, IDLE)
+    await b.leave(LONE, resultOf("r-2", "done", "The jam is labelled."))
+    await b.leave(CHILD, DONE)
+    await b.stop()
+    expect([b.shown, b.sent.map((one) => one.to)]).toEqual([
+      [
+        { tendy: LONE, look: { key: RESULT_LOOK, what: finishedWords("thistle", "done", "The shelf holds the jam."), context: "", at: { kind: "none" } } },
+        { tendy: LONE, look: { key: RESULT_LOOK, what: finishedWords("thistle", "done", "The jam is labelled."), context: "", at: { kind: "none" } } },
+      ],
+      [LEAD],
+    ])
+  })
+
+  test("a Tendy a Tendy or a toolkit started telling nobody, or one only assigned work, shows the person nothing when it leaves a result", async () => {
+    const BY_TOOLKIT = firstRound(null, null, { kind: "start", by: { kind: "tendy", tendy: LEAD } })
+    const b = bench({
+      parts: new Map([[LONE, BY_TOOLKIT], [CHILD, obligationsOnly()]]),
+      entries: [entry(LEAD, null, null, { kind: "idle" }), entry(LONE, LEAD, null, { kind: "idle" }), entry(CHILD, LEAD, null, { kind: "idle" })],
+    })
+    await b.leave(LONE, DONE)
+    await b.leave(CHILD, DONE)
+    await b.stop()
+    expect([b.shown, b.sent]).toEqual([[], []])
+  })
+
+  test("a result whose starter has ended is shown to the person, since no Tendy hears it", async () => {
+    const b = bench({ parts: new Map([[CHILD, started(LEAD)]]), entries: [entry(CHILD, LEAD, null, { kind: "idle" })] })
+    await b.leave(CHILD, DONE)
+    await b.stop()
+    expect([b.shown.map((one) => [one.tendy, one.look.what]), b.sent]).toEqual([[[CHILD, finishedWords("moss", "done", "The shelf holds the jam.")]], []])
+  })
+
+  test("a look that fails to show is reported, and the result is still kept as told", async () => {
+    const b = bench({ parts: new Map([[LONE, firstRound(null, null, { kind: "start", by: { kind: "person" } })]]), entries: [entry(LONE, null, null, { kind: "idle" })] })
+    b.failing.show = true
+    await b.leave(LONE, DONE)
+    await b.stop()
+    expect([b.parts.get(LONE)?.told, b.reported]).toEqual([{ kind: "result", id: DONE.id }, [`showing the person how ${LONE} finished: Error: the board could not be written`]])
   })
 
   test("a Tendy started with no part is never mailed", async () => {

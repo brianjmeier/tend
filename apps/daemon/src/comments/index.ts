@@ -21,7 +21,7 @@ import {
   pointedLine,
   titleOf,
   RegionId,
-  type AskId,
+  type CallId,
   type AskKept,
   type Answer,
   type CardNaming,
@@ -55,7 +55,7 @@ export type CommentsOptions = {
   readonly pages: () => readonly DrawnPage[]
   readonly regionName: (tendy: TendyId, page: PageId) => string
   readonly regions: (tendy: TendyId) => readonly Titled[]
-  readonly asked: (ask: AskId) => AskKept | null
+  readonly asked: (ask: CallId) => AskKept | null
   readonly mail: (from: Hand, to: TendyId, body: string, key: string, about: MailAbout) => Promise<Answer>
   readonly touched: () => void
   readonly report: Report

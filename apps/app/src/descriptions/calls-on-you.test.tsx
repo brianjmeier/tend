@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
-import { AskId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
+import { withQuestions, questionsOf, waitOf, CallId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
 import { asksCalling } from "../../../../packages/view/src/calls"
 import { callsReach } from "../../../../packages/view/src/snooze"
 import { ASK_PACE, BACKYARD, FIXTURE_NOW, backyardsFixture, fixture, pacedIn, snoozedFixture } from "../../../../packages/view/src/fake"
 import { fillBoard, gardenFactsOf, homePoseOf, tendyRowOf } from "../../../../packages/view/src/fill"
-import { boardOf, type Data, type ShapeViews } from "../../../../packages/view/src/index"
+import { boardOf, isTroubleView, type Data, type ShapeViews } from "../../../../packages/view/src/index"
 import { drawnLive, drawnLiveAt } from "../../test-support/descriptions/seen-live"
 import { nearestWaiting } from "../frame/next"
 import { GARDEN_IN_VIEW } from "./live"
@@ -61,6 +61,8 @@ const needsYouOn = (data: Data, garden: TendyId): ShapeViews["asks"] => {
   return region.view!.view as ShapeViews["asks"]
 }
 
+const troublesOn = (data: Data, garden: TendyId) => needsYouOn(data, garden).calls.filter(isTroubleView).map((call) => call.wants.shown)
+
 describe("one meaning of calls on you: the row's state, its leaf and the T key agree", () => {
   test("a call refused on the machine it was held for calls on you: the row needs you, its leaf waits, and T stops there", () => {
     const data: Data = { ...quiet(), waiting: fixture().waiting.filter((call) => call.refused !== null) }
@@ -73,7 +75,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
   })
 
   test("an ask the Tendy went ahead on calls on you, from a Tendy that is not waiting: the row needs you, its leaf waits, T stops there, and it is noticed", () => {
-    const went = fixture().asks.find((ask) => ask.wait.kind === "assumption")!
+    const went = fixture().asks.find((ask) => waitOf(ask).kind === "assumption")!
     const data: Data = { ...quiet(), asks: [{ ...went, from: DUSK_OTTER }] }
     expect([seen(data, DUSK_OTTER), asksCalling(data).map((ask) => ask.id)]).toEqual([{ state: "needs", look: "waits", told: "waits on you", why: null, stop: DUSK_OTTER }, [went.id]])
   })
@@ -84,12 +86,12 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
 
   test("a refused revival reaches Needs you on the garden that holds it, and Home's bubble", () => {
     const data = emberStopped({ kind: "refused", why: GONE_ROLE }, "on", "on")
-    expect([needsYouOn(data, FERN).troubles, homePoseOf(data), homePoseOf(quiet())]).toEqual([[{ who: "Poppy", words: `Not revived after the restart: ${GONE_ROLE}` }], "presenting", "quiet"])
+    expect([troublesOn(data, FERN), homePoseOf(data), homePoseOf(quiet())]).toEqual([[{ kind: "state", who: "Poppy", words: `Not revived after the restart: ${GONE_ROLE}` }], "presenting", "quiet"])
   })
 
   test("a Tendy cut by a restart whose garden has Automations off does not call on you, even when a revival was refused, and its row gives no reason in the colour that waits", () => {
     const seenOff = seen(emberStopped({ kind: "refused", why: GONE_ROLE }, "off", "off"), EMBER)
-    expect([seenOff.state, seenOff.look, seenOff.why, seenOff.stop, needsYouOn(emberStopped({ kind: "refused", why: GONE_ROLE }, "off", "off"), FERN).troubles]).toEqual(["idle", "stuck", null, null, []])
+    expect([seenOff.state, seenOff.look, seenOff.why, seenOff.stop, troublesOn(emberStopped({ kind: "refused", why: GONE_ROLE }, "off", "off"), FERN)]).toEqual(["idle", "stuck", null, null, []])
   })
 
   test("a refused revival is read by the Automations of the garden the Tendy stands in, not its own setting", () => {
@@ -113,7 +115,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
   })
 
   test("an ask the Tendy went ahead on is counted by its garden's Needs you heading", () => {
-    const went = fixture().asks.find((ask) => ask.wait.kind === "assumption")!
+    const went = fixture().asks.find((ask) => waitOf(ask).kind === "assumption")!
     const data: Data = { ...quiet(), asks: [{ ...went, from: DUSK_OTTER }] }
     const { view } = drawnLiveAt('root = Stack("stack", [Region("asks")])', data, DUSK_OTTER)
     expect(view.getByRole("heading").getAttribute("aria-label")).toBe("Needs you: 1 waiting on you, 1 went ahead")
@@ -121,7 +123,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
 
   test("an ask from a Tendy the page does not know yet is still noticed, so no question goes unheard while its Tendy is on its way", () => {
     const data = fixture()
-    const stray = { ...data.asks[0]!, id: AskId.spelled("ask-stray"), from: at("t-not-here-yet") }
+    const stray = { ...data.asks[0]!, id: CallId.spelled("ask-stray"), from: at("t-not-here-yet") }
     expect(asksCalling({ ...data, asks: [...data.asks, stray] }).map((ask) => ask.id)).toContain(stray.id)
   })
 
@@ -136,14 +138,14 @@ const MOSS = at("t-moss")
 const TIDAL_WREN = at("t-tidal-wren")
 const QUIET_HERON = at("t-quiet-heron")
 const CALM_MOTH = at("t-calm-moth")
-const ASK_CAP = AskId.spelled("ask-cap")
-const ASK_GATE = AskId.spelled("ask-gate")
+const ASK_CAP = CallId.spelled("ask-cap")
+const ASK_GATE = CallId.spelled("ask-gate")
 
 const woken = (data: Data): Data => ({ ...data, snoozes: [], tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, parent: MOSS } : one)) })
 
 const alone = (data: Data): Data => ({ ...data, waiting: [], asks: data.asks.filter((ask) => ask.id !== ASK_CAP), tendies: data.tendies.map((one) => (one.id === TIDAL_WREN ? { ...one, state: { kind: "idle" } } : one)) })
 
-const neededOn = (data: Data, garden: TendyId) => needsYouOn(data, garden).asks.map((ask) => ask.ask)
+const neededOn = (data: Data, garden: TendyId) => needsYouOn(data, garden).calls.map((call) => call.key)
 
 describe("a garden under the Backyard calls on no one until it wakes", () => {
   test("an ask under a snoozed garden, its own or a nested child's, gives no row needs, no T stop and no line on Home's Needs you, while an awake Tendy's still calls", () => {
@@ -186,7 +188,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     const data = snoozedFixture()
     const as = (state: Data["tendies"][number]["state"]): Data => ({
       ...data,
-      asks: data.asks.map((ask) => (ask.from === QUIET_HERON ? { ...ask, wait: { kind: "assumption", assumption: "a day after" } } : ask)),
+      asks: data.asks.map((ask) => (ask.from === QUIET_HERON ? { ...ask, wants: { kind: "answer" as const, questions: questionsOf(ask), wait: { kind: "assumption", assumption: "a day after" } } } : ask)),
       tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, state } : one)),
     })
     const shown = (state: Data["tendies"][number]["state"]) => {
@@ -225,8 +227,9 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
 
   test("a sleeper's question that blocks comes before one that went ahead on the Backyard's board, even from a garden snoozed later", () => {
     const data = snoozedFixture()
-    const went = data.asks.map((ask) => (ask.id === ASK_PACE ? { ...ask, wait: { kind: "assumption" as const, assumption: "with the release" } } : ask))
-    const reedAsk = { ...data.asks.find((ask) => ask.id === ASK_PACE)!, id: AskId.spelled("ask-reed"), from: REED, questions: [{ ...data.asks.find((ask) => ask.id === ASK_PACE)!.questions[0]!, question: "Keep the old shelf?" }] }
+    const went = data.asks.map((ask) => (ask.id === ASK_PACE ? { ...ask, wants: { kind: "answer" as const, questions: questionsOf(ask), wait: { kind: "assumption" as const, assumption: "with the release" } } } : ask))
+    const pace = data.asks.find((ask) => ask.id === ASK_PACE)!
+    const reedAsk = { ...pace, id: CallId.spelled("ask-reed"), from: REED, wants: withQuestions(pace.wants, [{ ...questionsOf(pace)[0]!, question: "Keep the old shelf?" }]) }
     const reed = data.tendies.find((one) => one.id === REED)!
     const later: Data = { ...data, waiting: [], asks: [...went, reedAsk], snoozes: [...data.snoozes, { garden: REED, until: data.snoozes[0]!.until }], tendies: [...data.tendies.filter((one) => one.id !== REED), { ...reed, parent: BACKYARD, state: { kind: "idle" } }] }
     const { view } = drawnLiveAt(later.descriptions.find((one) => one.tendy === BACKYARD)!.text, later, BACKYARD)
@@ -249,7 +252,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
       automations: [...data.automations, { garden: BACKYARD, automations: "on" }],
     }
     const shown = seen(stopped, QUIET_HERON)
-    expect([shown.state, shown.why, tendyRowOf(stopped, FIXTURE_NOW, QUIET_HERON)!.unrevived, needsYouOn(stopped, BACKYARD).troubles]).toEqual(["idle", null, null, [{ who: "Rowan", words: `Not revived after the restart: ${GONE_ROLE}` }]])
+    expect([shown.state, shown.why, tendyRowOf(stopped, FIXTURE_NOW, QUIET_HERON)!.unrevived, troublesOn(stopped, BACKYARD)]).toEqual(["idle", null, null, [{ kind: "state", who: "Rowan", words: `Not revived after the restart: ${GONE_ROLE}` }]])
   })
 
   test("after the wake its asks call again: rows need you, T stops there, and Home's Needs you lists them", () => {

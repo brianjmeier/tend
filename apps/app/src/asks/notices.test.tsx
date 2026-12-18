@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { AskId, TendyId, type Ask } from "../../../../packages/protocol/src/index"
+import { CallId, TendyId, type Call, type Question, type Wait } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/tip"
 import { SUGGESTION_LEAVE_MS, SUGGESTION_MS } from "../kit/suggestion"
@@ -18,8 +18,12 @@ const LEAD = TendyId.spelled("t-lead")
 
 const NAMES: Readonly<Record<string, string>> = { [FIXER]: "Fixer", [REVIEWER]: "Reviewer", [LEAD]: "Backlog lead" }
 
-const ask = (id: string, from: TendyId, change: Partial<Ask> = {}): Ask => ({
-  id: AskId.spelled(id),
+const WHICH_BRANCH: readonly Question[] = [{ question: "Which branch?\nThe release one or the next one.", options: [], several: false, ownWords: "shown", settings: null }]
+
+type Change = Partial<Omit<Call, "wants">> & { readonly questions?: readonly Question[]; readonly wait?: Wait }
+
+const ask = (id: string, from: TendyId, { questions = WHICH_BRANCH, wait = { kind: "blocks" }, ...change }: Change = {}): Call => ({
+  id: CallId.spelled(id),
   from,
   askedBy: "tendy",
   key: null,
@@ -29,11 +33,9 @@ const ask = (id: string, from: TendyId, change: Partial<Ask> = {}): Ask => ({
   overdue: false,
   argument: { kind: "none" },
   context: "Fixing the build",
-  questions: [{ question: "Which branch?\nThe release one or the next one.", options: [], several: false, ownWords: "shown", settings: null }],
-  wait: { kind: "blocks" },
+  wants: { kind: "answer", questions, wait },
   raisedAt: "2026-10-26T09:00:00Z",
   answerBy: "2026-10-26T12:00:00Z",
-  field: { kind: "choice" },
   ...change,
 })
 
@@ -72,7 +74,7 @@ const worldOf = (): World => {
 
 const clock = manualClock(0)
 
-type Shown = { readonly asks: readonly Ask[]; readonly connected: boolean; readonly inView: readonly TendyId[]; readonly asleep: ReadonlySet<TendyId> }
+type Shown = { readonly asks: readonly Call[]; readonly connected: boolean; readonly inView: readonly TendyId[]; readonly asleep: ReadonlySet<TendyId> }
 
 const shown = (world: World, { asks, connected, inView, asleep }: Shown) => (
   <TimersContext.Provider value={clock}>
@@ -93,10 +95,10 @@ const shown = (world: World, { asks, connected, inView, asleep }: Shown) => (
   </TimersContext.Provider>
 )
 
-const mount = (world: World, first: readonly Ask[], inView: readonly TendyId[] = []) => {
+const mount = (world: World, first: readonly Call[], inView: readonly TendyId[] = []) => {
   let asleep: ReadonlySet<TendyId> = new Set()
   const view = render(shown(world, { asks: first, connected: true, inView, asleep }))
-  const frame = async (asks: readonly Ask[], connected = true) => {
+  const frame = async (asks: readonly Call[], connected = true) => {
     await act(async () => {
       view.rerender(shown(world, { asks, connected, inView, asleep }))
     })
@@ -259,6 +261,14 @@ test("with the window away each new question goes to the system once; with it in
   ])
   await frame([...later])
   expect(world.notes).toHaveLength(2)
+})
+
+test("a look a Tendy raises goes to the system as Look: and what it shows, never as waiting", async () => {
+  const world = worldOf()
+  const { frame } = mount(world, [])
+  world.focused = false
+  await frame([{ ...ask("ask-look", FIXER, { context: "" }), wants: { kind: "look", what: "The release notes are drafted\nOn the plan page", at: { kind: "none" } } }])
+  expect(world.notes).toEqual([{ title: "Fixer", body: "Look: The release notes are drafted" }])
 })
 
 test("coming back to Tend after one system notice opens the Tendy it named, and after several the place where every question stands; their corner notices are dropped", async () => {

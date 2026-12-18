@@ -1,4 +1,4 @@
-import { type At, NO_NOTE_FACTS, A_FREE_TURN, addRegion, AskId, SettingId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, wokeKey, wokeQuestion, type AnsweredAsk, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type ListedSetting, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, NO_NOTE_FACTS, A_FREE_TURN, addRegion, CallId, SettingId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, wokeKey, wokeQuestion, type AnsweredCall, type ArchivedLine, type Call, type Question, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type ListedSetting, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 import { KIT_VERSION } from "../../kit/src/version"
 
@@ -50,8 +50,8 @@ const leaseRow = (tendy: TendyId, name: string, end: string, word: string, tone:
 
 const SAFETY_RULES = ToolkitId.spelled("safety-rules")
 
-const ASK_CAP = AskId.spelled("ask-cap")
-const ASK_GATE = AskId.spelled("ask-gate")
+const ASK_CAP = CallId.spelled("ask-cap")
+const ASK_GATE = CallId.spelled("ask-gate")
 
 const NOTES = PageId.spelled("rounding-notes")
 const PLAN_REGION = RegionId.spelled("plan")
@@ -249,8 +249,8 @@ const tendies = (): readonly Tendy[] =>
     { ...plant(PALE_RUSH, SAFETY_REVIEWER, REED, { kind: "idle" }), helping: SAFETY_RULES },
   ].map(tendyOf)
 
-const settledAsk = (id: string, from: TendyId, context: string, question: Ask["questions"][number], raisedAt: At): Ask => ({
-  id: AskId.spelled(id),
+const settledAsk = (id: string, from: TendyId, context: string, question: Question, raisedAt: At): Call => ({
+  id: CallId.spelled(id),
   from,
   askedBy: "tendy",
   key: id,
@@ -260,14 +260,12 @@ const settledAsk = (id: string, from: TendyId, context: string, question: Ask["q
   overdue: false,
   argument: { kind: "none" },
   context,
-  questions: [question],
-  wait: { kind: "blocks" },
   raisedAt,
   answerBy: "2026-11-11T13:00:00Z",
-  field: question.ownWords === "masked" ? { kind: "secret", signIn: null } : { kind: "choice" },
+  wants: question.ownWords === "masked" ? { kind: "secret", signIn: null, questions: [question], wait: { kind: "blocks" } } : { kind: "answer", questions: [question], wait: { kind: "blocks" } },
 })
 
-const answeredAsks = (): readonly AnsweredAsk[] => [
+const answeredAsks = (): readonly AnsweredCall[] => [
   {
     ask: settledAsk("ask-staging-password", FERN, "The staging database needs a password before the sign-in tests can run against it.", { question: "The staging database's password?", options: [], several: false, ownWords: "masked", settings: null }, "2026-11-11T11:15:00Z"),
     at: "2026-11-11T11:24:00Z",
@@ -303,7 +301,7 @@ const answeredAsks = (): readonly AnsweredAsk[] => [
   },
 ]
 
-const asks = (): readonly Ask[] => [
+const asks = (): readonly Call[] => [
   {
     id: ASK_CAP,
     from: TIDAL_WREN,
@@ -315,22 +313,24 @@ const asks = (): readonly Ask[] => [
     overdue: false,
     argument: { kind: "none" },
     context: "The rate limiter takes one cap.",
-    questions: [
-      {
-        question: "Cap per endpoint, or per plan?",
-        options: [
-          { label: "Per endpoint", consequence: "Each endpoint gets its own limit.", lean: true, whole: null },
-          { label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false, whole: null },
-        ],
-        several: false,
-        ownWords: "each option",
-        settings: null,
-      },
-    ],
-    wait: { kind: "blocks" },
+    wants: {
+      kind: "answer",
+      questions: [
+        {
+          question: "Cap per endpoint, or per plan?",
+          options: [
+            { label: "Per endpoint", consequence: "Each endpoint gets its own limit.", lean: true, whole: null },
+            { label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false, whole: null },
+          ],
+          several: false,
+          ownWords: "each option",
+          settings: null,
+        },
+      ],
+      wait: { kind: "blocks" },
+    },
     raisedAt: "2026-11-11T10:49:00Z",
     answerBy: "2026-11-11T13:00:00Z",
-    field: { kind: "choice" },
   },
   {
     id: ASK_GATE,
@@ -343,22 +343,24 @@ const asks = (): readonly Ask[] => [
     overdue: false,
     argument: { kind: "none" },
     context: "Maple wants to install packages in its checkout.",
-    questions: [
-      {
-        question: "Let Maple run bun install?",
-        options: [
-          { label: "Allow", consequence: "It installs and carries on.", lean: false, whole: null },
-          { label: "Refuse", consequence: "It plans without the packages.", lean: false, whole: null },
-        ],
-        several: false,
-        ownWords: "each option",
-        settings: null,
-      },
-    ],
-    wait: { kind: "assumption", assumption: "The install stays refused." },
+    wants: {
+      kind: "answer",
+      questions: [
+        {
+          question: "Let Maple run bun install?",
+          options: [
+            { label: "Allow", consequence: "It installs and carries on.", lean: false, whole: null },
+            { label: "Refuse", consequence: "It plans without the packages.", lean: false, whole: null },
+          ],
+          several: false,
+          ownWords: "each option",
+          settings: null,
+        },
+      ],
+      wait: { kind: "assumption", assumption: "The install stays refused." },
+    },
     raisedAt: "2026-11-11T10:00:00Z",
     answerBy: "2026-11-11T11:00:00Z",
-    field: { kind: "choice" },
   },
 ]
 
@@ -540,11 +542,11 @@ export const waitsBehindDetailsFixture = (): Data => {
 
 export const HAZEL = TendyId.spelled("t-hazel")
 
-export const ASK_PACE = AskId.spelled("ask-pace")
+export const ASK_PACE = CallId.spelled("ask-pace")
 
 const SNOOZE_ENDS: At = "2026-11-13T09:00:00.000Z" as At
 
-const paceAsk = (): Ask => ({
+const paceAsk = (): Call => ({
   id: ASK_PACE,
   from: QUIET_HERON,
   askedBy: "tendy",
@@ -555,22 +557,24 @@ const paceAsk = (): Ask => ({
   overdue: false,
   argument: { kind: "none" },
   context: "The release notes go out with Friday's release.",
-  questions: [
-    {
-      question: "Ship the notes with the release, or a day after?",
-      options: [
-        { label: "With the release", consequence: "They go out Friday at 9:00.", lean: true, whole: null },
-        { label: "A day after", consequence: "They go out Saturday.", lean: false, whole: null },
-      ],
-      several: false,
-      ownWords: "each option",
-      settings: null,
-    },
-  ],
-  wait: { kind: "blocks" },
+  wants: {
+    kind: "answer",
+    questions: [
+      {
+        question: "Ship the notes with the release, or a day after?",
+        options: [
+          { label: "With the release", consequence: "They go out Friday at 9:00.", lean: true, whole: null },
+          { label: "A day after", consequence: "They go out Saturday.", lean: false, whole: null },
+        ],
+        several: false,
+        ownWords: "each option",
+        settings: null,
+      },
+    ],
+    wait: { kind: "blocks" },
+  },
   raisedAt: "2026-11-11T10:30:00Z",
   answerBy: "2026-11-11T11:00:00Z",
-  field: { kind: "choice" },
 })
 
 export const snoozedIn = (data: Data): Data => {
@@ -581,9 +585,9 @@ export const snoozedIn = (data: Data): Data => {
 
 export const snoozedFixture = (): Data => snoozedIn(fixture())
 
-const ASK_WOKE = AskId.spelled("ask-woke")
+const ASK_WOKE = CallId.spelled("ask-woke")
 
-const wokeAsk = (): Ask => ({
+const wokeAsk = (): Call => ({
   id: ASK_WOKE,
   from: QUIET_HERON,
   askedBy: "reminder",
@@ -594,11 +598,9 @@ const wokeAsk = (): Ask => ({
   overdue: false,
   argument: { kind: "none" },
   context: "It is back in Moss, after Linden.",
-  questions: [{ question: wokeQuestion({ alone: 2, waiting: 1 }), options: [{ label: "Noted", consequence: "The notice clears.", lean: false, whole: null }], several: false, ownWords: "each option", settings: null }],
-  wait: { kind: "nothing" },
+  wants: { kind: "look", what: wokeQuestion({ alone: 2, waiting: 1 }), at: { kind: "none" } },
   raisedAt: "2026-11-11T10:45:00Z",
-  answerBy: "2026-11-12T10:45:00Z",
-  field: { kind: "choice" },
+  answerBy: "2026-11-11T10:45:00Z",
 })
 
 export const wokenIn = (asleep: Data): Data => ({

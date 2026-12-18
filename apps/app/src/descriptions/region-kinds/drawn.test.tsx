@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { AskId, PageId, RegionId, TendyId, type Json, type PageBody, type Subject, type View } from "../../../../../packages/protocol/src/index"
+import { CallId, PageId, RegionId, TendyId, type Json, type PageBody, type Subject, type View } from "../../../../../packages/protocol/src/index"
 import { piecesOf, type Drawing, type DrawingView } from "../../../../../packages/view/src/index"
 import type { Act } from "../acts"
 import { phoneWordsFor } from "../../../../../packages/view/src/phone-line"
@@ -442,7 +442,7 @@ describe("a drawn view keeps its shape", () => {
   })
 
   test("a chip shows a Tendy's work state as the board's rows do, with its words", () => {
-    const chip = onTheMac({ kind: "chip", state: { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: STAMP } }).querySelector("[data-chip]")!
+    const chip = onTheMac({ kind: "chip", state: { kind: "waitingOnYou", ask: CallId.spelled("ask-1"), since: STAMP } }).querySelector("[data-chip]")!
     expect([chip.textContent, chip.querySelector("[data-state]")!.getAttribute("data-state")]).toEqual(["needs you", "needs"])
   })
 

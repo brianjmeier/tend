@@ -3,7 +3,7 @@ import { ringOf } from "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { AskId, PageId, RegionId, TendyId } from "../../../../packages/protocol/src/index"
+import { isKept, questionsOf, withQuestions, CallId, PageId, RegionId, TendyId } from "../../../../packages/protocol/src/index"
 import { askViewOf, tendyAsks } from "../../../../packages/view/src/asks"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act, AskView } from "../../../../packages/view/src/index"
@@ -14,7 +14,7 @@ import { manualClock } from "../../../../packages/world/src/fake"
 afterEach(cleanup)
 
 const WREN = TendyId.spelled("t-tidal-wren")
-const CAP = AskId.spelled("ask-cap")
+const CAP = CallId.spelled("ask-cap")
 
 const CARD: AskView = {
   key: CAP,
@@ -28,10 +28,11 @@ const CARD: AskView = {
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
+  wants: { kind: "answer" },
   questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: [{ key: "A", label: "Per endpoint", consequence: "", lean: false }, { key: "B", label: "Per plan", consequence: "", lean: true }], several: false, ownWords: "none", asides: "none", settings: null }],
   sendsOnPick: true,
   raisedBy: "itself",
-  clear: { act: { kind: "dismiss", ask: CAP }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
+  clear: { act: { kind: "dismiss", ask: CAP }, word: "Clear", says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
   clearAll: null,
   open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
   argument: null,
@@ -172,8 +173,8 @@ test("an ask's title of one long unbroken run may break anywhere, so it wraps in
 
 test("a program's ask on a card names the Tendy that asks once on screen and once for a screen reader, before the question", () => {
   const data = fixture()
-  const found = data.asks.find((one) => one.id === CAP)!
-  const ask = { ...found, askedBy: "program" as const, context: "Quill asks", questions: found.questions.map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) })) }
+  const found = data.asks.filter(isKept).find((one) => one.id === CAP)!
+  const ask = { ...found, askedBy: "program" as const, context: "Quill asks", wants: withQuestions(found.wants, questionsOf(found).map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) }))) }
   const view = render(<AskCard ask={askViewOf(data, data.tendies.find((one) => one.id === WREN)!, ask, FIXTURE_NOW)} onAct={() => {}} opens={false} rows={null} />)
   const card = view.container.querySelector("article")!
   expect([card.getAttribute("aria-label"), card.textContent!.split("Linden").length - 1, card.textContent!.includes("Quill")]).toEqual(["Linden asks: Cap per endpoint, or per plan?", 1, false])
@@ -198,13 +199,13 @@ test("an ask naming a page offers Show and the page's name with a glyph, reached
 test("a card offers Clear with a glyph and never a press clearing several, which sits with the list the cards are in", async () => {
   const data = fixture()
   const own = data.asks.find((one) => one.id === CAP)!
-  const safety = (id: string) => ({ ...own, id: AskId.spelled(id), key: id, askedBy: "safety" as const })
+  const safety = (id: string) => ({ ...own, id: CallId.spelled(id), key: id, askedBy: "safety" as const })
   const [first, second] = tendyAsks({ ...data, asks: [safety("ask-jam"), safety("ask-fig")] }, WREN, FIXTURE_NOW)
   const acts: Act[] = []
   const view = render(<AskCard ask={first!} onAct={(act) => void acts.push(act)} opens={false} rows={null} />)
   const clear = view.getByRole("button", { name: "Clear without answering: the call stays refused and Linden is not told" })
   fireEvent.click(clear)
-  await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: AskId.spelled("ask-jam") }]))
+  await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: CallId.spelled("ask-jam") }]))
   expect([first!.clearAll === null, second!.clearAll, view.queryByRole("button", { name: /Safety asks/ }), clear.querySelectorAll("svg").length]).toEqual([false, null, null, 1])
 })
 

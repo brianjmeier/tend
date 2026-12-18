@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { actsFor, defineRole, defineToolkit, done, getTendy, isRecord, stampOf, type Answer, type ResultId, type Json, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, questionsOf, defineRole, defineToolkit, done, getTendy, isRecord, stampOf, type Answer, type ResultId, type Json, type RosterEntry, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import build from "../build/index"
@@ -561,7 +561,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
             return tend.trouble({
               key, context: "Three rounds are done.", holdsUp: "The shelf",
               questions: [{ question: "What should the Builder do?", several: false, options: [{ label: "Wait for me", consequence: "The shelf waits for you.", lean: true, whole: null, call: null }] }],
-              wait: { kind: "blocks" }, answerBy: stampOf(g.clock.now() + 86_400_000), field: { kind: "choice" },
+              wait: { kind: "blocks" }, answerBy: stampOf(g.clock.now() + 86_400_000),
             })
           },
         },
@@ -795,7 +795,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     shows(built)
     await look()
     expect([
-      raised.map((one) => one.questions[0]!.options.map((option) => option.label)),
+      raised.map((one) => questionsOf(one)[0]!.options.map((option) => option.label)),
       refusedAs(routed),
       picked.kind,
       fresh.map((one) => [entry(one)?.parent, g.standsAt(one)]),
@@ -1281,7 +1281,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const words = builderEndedTrouble(LINK, 1, loop.heads.get(built)!, loop.heads.get(built)!, [], 0)
     expect([
       raised.map((one) => one.context === words.context),
-      raised.map((one) => one.questions[0]!.options.map((option) => option.label)),
+      raised.map((one) => questionsOf(one)[0]!.options.map((option) => option.label)),
       [first, second, answered, after, merged],
       sent,
       loop.asked(builderEndedKey(1, loop.heads.get(built)!)).length,
@@ -1361,7 +1361,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const left = await lookedAs(loop, built, inQueue, 1)
     await lookedAs(loop, built, inQueue, 2)
     const asks = loop.asked(builderEndedKey(1, at))
-    expect([picked.kind, again.kind, enqueues(), queued, left, asks.length, asks.at(-1)?.context.includes(githubNoReason(DEQUEUED)), asks.at(-1)?.questions[0]!.options.map((one) => one.label), merges(loop)]).toEqual([
+    expect([picked.kind, again.kind, enqueues(), queued, left, asks.length, asks.at(-1)?.context.includes(githubNoReason(DEQUEUED)), questionsOf(asks.at(-1)!)[0]!.options.map((one) => one.label), merges(loop)]).toEqual([
       "done",
       "done",
       1,
@@ -1385,7 +1385,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const pushed = loop.g.commitIn(built)
     loop.heads.set(built, pushed)
     await lookedAs(loop, built, LANDABLE, 2)
-    const optionsOf = (head: string) => loop.asked(builderEndedKey(1, head)).map((one) => one.questions[0]!.options.map((option) => option.label))
+    const optionsOf = (head: string) => loop.asked(builderEndedKey(1, head)).map((one) => questionsOf(one)[0]!.options.map((option) => option.label))
     expect([optionsOf(at), optionsOf(pushed), merges(loop)]).toEqual([[["Leave it"]], [["Leave it"]], []] as never)
   })
 
@@ -1545,7 +1545,7 @@ describe("the flow lands what it approved, from the head's look", () => {
 
   const adrAsked = (loop: ReturnType<typeof loopGarden>, at: string) => loop.asked(adrAskKey("o", "r", 1, at))
 
-  const optionsOf = (asks: ReturnType<typeof adrAsked>): readonly Json[] => asks.map((one) => one.questions[0]!.options.map((option) => [option.label, option.lean]))
+  const optionsOf = (asks: ReturnType<typeof adrAsked>): readonly Json[] => asks.map((one) => questionsOf(one)[0]!.options.map((option) => [option.label, option.lean]))
 
   const pushedBeforeGates = (loop: ReturnType<typeof loopGarden>, built: TendyId) => {
     loop.shows(built, ADR_READY)
@@ -1817,7 +1817,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     await lookedAs(loop, built, draft, 2)
     await lookedAs(loop, built, draft, 1)
     const at = loop.heads.get(built)!
-    const drafted = [loop.asked(builderEndedKey(1, at)).map((one) => one.questions[0]!.options.map((option) => option.label)), adrAsked(loop, at).length]
+    const drafted = [loop.asked(builderEndedKey(1, at)).map((one) => questionsOf(one)[0]!.options.map((option) => option.label)), adrAsked(loop, at).length]
     await lookedAs(loop, built, ADR_READY, 2)
     await lookedAs(loop, built, ADR_READY, 1)
     expect([drafted, openOf(loop), adrAsked(loop, at).length, loop.readies(), merges(loop)]).toEqual([[[["Leave it"]], 0], [adrAskKey("o", "r", 1, at)], 1, 0, []] as never)
@@ -1835,7 +1835,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     expect([adrAsked(loop, at).length, loop.asked(builderEndedKey(1, at)).length, openOf(loop), merges(loop)]).toEqual([1, 0, [], []] as never)
   })
 
-  const labelsOf = (asks: ReturnType<typeof adrAsked>): readonly Json[] => asks.map((one) => one.questions[0]!.options.map((option) => option.label))
+  const labelsOf = (asks: ReturnType<typeof adrAsked>): readonly Json[] => asks.map((one) => questionsOf(one)[0]!.options.map((option) => option.label))
 
   test("an ADR whose Fixer ended, asked about, then held by a change request at the same head: that ask closes, the one that stands offers no merge, and once it clears one ADR ask is raised again", async () => {
     const { loop, built } = await endedFixer()
@@ -2651,7 +2651,7 @@ describe("review-loop.take puts work already in progress in", () => {
     await looked(2)
     await looked(1)
     const fresh = reviewers().filter((one) => one !== gone)
-    expect([raised.map((one) => one.questions[0]!.options.map((option) => option.label)), picked.kind, fresh.map((one) => [entry(one)?.parent, entry(one) !== null, g.standsAt(one)]), stepOf(await flow(), "o/r#1")]).toEqual([
+    expect([raised.map((one) => questionsOf(one)[0]!.options.map((option) => option.label)), picked.kind, fresh.map((one) => [entry(one)?.parent, entry(one) !== null, g.standsAt(one)]), stepOf(await flow(), "o/r#1")]).toEqual([
       [["Hand it in again"]],
       "done",
       [[head, true, at]],

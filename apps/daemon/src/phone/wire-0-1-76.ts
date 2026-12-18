@@ -1,5 +1,5 @@
 import { beforeCommentPanes, withSourceTones } from "../../../../packages/kit/src/language"
-import { answeredAsk, beforeQuiet, beforeStalls, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, shaped, tendyHosting, dataLine, declaredIn, decodeWith, health, isRecord, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Called, type Decoder, type Fact, type Grown, type KeptName, type Lists, type LiveChange, type LimitShown, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type RunsOn, type TendyHosting, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { regionBeforeCalls, regionsBeforeCalls, type Region, ask, answeredAsk, beforeQuiet, beforeStalls, beforeWants, gardenDescription, thread, type KeptReply, type CommentAbout, above, appliedTo, shaped, tendyHosting, dataLine, declaredIn, decodeWith, health, isRecord, HEALTH_PATH, lineBetween, liveLine, textsOf, transcriptPage, waitingCall, type Above, type Called, type Decoder, type Fact, type Grown, type KeptName, type Lists, type LiveChange, type LimitShown, type LiveLine, type MailAbout, type OpenItem, type Parts, type QueuedSay, type Row, type RunsOn, type TendyHosting, type Texts, type TranscriptPage, type TranscriptRow, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { replyWords } from "../../../../packages/view/src/asks"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Served } from "../../../../packages/world/src/index"
@@ -9,7 +9,7 @@ export const MARK_0_1_76 = "36q4hnmhriyto"
 export const MARK_0_1_77 = "cstacmnl6vuky"
 
 // The wire these answers are worked out from. On any other, the door serves every phone its own wire, so an older phone is told it is out of date.
-export const PROVEN_ON = "aurfleb4yasww"
+export const PROVEN_ON = "qx74aqxxsu5ri"
 
 type Reader = "0.1.76" | "0.1.77" | "before-snoozes" | "before-board" | "before-switches"
 
@@ -202,6 +202,38 @@ const partsOf = (parts: readonly string[]): Parts<Lists> => Object.fromEntries(p
 
 const skipsThen = (now: Lists): Lists => stallsThen(Object.fromEntries(Object.entries(now).map(([part, items]) => [part, part === "answered" ? items.map(answeredThen) : items])))
 
+const wantsOf = (item: unknown): unknown => beforeWants(decodedAs(ask, "a call on the person", item))
+
+const answeredWantsOf = (item: unknown): unknown => {
+  const one = decodedAs(answeredAsk, "an answered ask", item)
+  return { ...one, ask: beforeWants(one.ask) }
+}
+
+const regionsThen = (regions: unknown): unknown => (Array.isArray(regions) ? regionsBeforeCalls(regions as readonly Region[]) : regions)
+
+const proposalsThen = (proposals: unknown): unknown =>
+  Array.isArray(proposals)
+    ? proposals.flatMap((one: unknown) => {
+        if (!isRecord(one) || !isRecord(one.edit) || one.edit.kind !== "add") return [one]
+        const region = regionBeforeCalls(one.edit.region as Region)
+        return region === null ? [] : [{ ...one, edit: { ...one.edit, region } }]
+      })
+    : proposals
+
+const boardThen = (board: unknown): unknown => {
+  if (!isRecord(board) || !isRecord(board.template)) return board
+  return { ...board, template: { ...board.template, regions: regionsThen(board.template.regions) }, proposals: proposalsThen(board.proposals) }
+}
+
+const callRegionsThen = (item: unknown): unknown => {
+  if (!isRecord(item)) return item
+  const components = Array.isArray(item.components) ? item.components.map((one: unknown) => (isRecord(one) ? { ...one, regions: regionsThen(one.regions) } : one)) : item.components
+  return { ...item, board: boardThen(item.board), components }
+}
+
+const wantsThen = (now: Lists): Lists =>
+  Object.fromEntries(Object.entries(now).map(([part, items]) => [part, part === "asks" ? items.map(wantsOf) : part === "answered" ? items.map(answeredWantsOf) : part === "tendies" ? items.map(callRegionsThen) : items]))
+
 const dataLinesThen = (listsThen: (now: Lists) => Lists) => (): ((text: string) => string) => {
   let held: Lists | null = null
   let sent: Texts | null = null
@@ -209,7 +241,7 @@ const dataLinesThen = (listsThen: (now: Lists) => Lists) => (): ((text: string) 
     const line = readAs(dataLine, "a line of the data stream", text)
     const applied = appliedTo(held, line, partsOf(Object.keys(line.kind === "whole" ? line.data : (held ?? {}))))
     if (applied.kind === "refused") throw new Error(`a line of the data stream does not apply to what it changes: ${applied.why}`)
-    const then = textsOf(listsThen(applied.document))
+    const then = textsOf(wantsThen(listsThen(applied.document)))
     const said = lineBetween(line.kind === "whole" ? null : sent, then, line.sequence)
     held = applied.document
     sent = then
@@ -248,6 +280,10 @@ const LIST_PATH = "/v1/rpc/tendies.list"
 
 const linesAnswerThen = (then: (item: unknown) => unknown) => wholeThen((text) => (JSON.parse(text) as readonly unknown[]).map(then))
 
+const ASKS_PATH = "/v1/rpc/asks.list"
+
+const asksAnswerThen = linesAnswerThen(wantsOf)
+
 const transcriptsThen = (reader: Reader, mark: string): Readonly<Record<string, (served: Served) => Served>> => ({
   [HEALTH_PATH]: healthFor(mark),
   "/v1/rpc/tendies.transcript": wholeThen((text) => pageThen(reader, readAs(transcriptPage, "a page of a transcript", text))),
@@ -255,6 +291,7 @@ const transcriptsThen = (reader: Reader, mark: string): Readonly<Record<string, 
   "/v1/live": streamThen(() => liveLineThen(reader)),
   [STATE_PATH]: stateAnswerThen,
   [LIST_PATH]: linesAnswerThen(stalledThen),
+  [ASKS_PATH]: asksAnswerThen,
 })
 
 const priorWire = (reader: Reader, mark: string): PhoneWire => wireOf({ ...transcriptsThen(reader, mark), "/v1/data/stream": streamThen(dataLinesThen((now) => dataThen(reader, now))) })
@@ -289,11 +326,11 @@ export const preSkipWire = (mark: string): PhoneWire => wireOf({ ...transcriptsT
 
 export const preSwitchWire = (mark: string): PhoneWire => wireOf({ ...transcriptsThen("before-switches", mark), "/v1/rpc/tendies.hosting": wholeThen((text) => hostingThen(readAs(tendyHosting, "a Tendy's hosting", text))), "/v1/data/stream": streamThen(dataLinesThen(stallsThen)) })
 
-export const preNotesWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(notesThen)), [STATE_PATH]: quietAnswerThen, [LIST_PATH]: linesAnswerThen(quietThen) })
+export const preNotesWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(notesThen)), [STATE_PATH]: quietAnswerThen, [LIST_PATH]: linesAnswerThen(quietThen), [ASKS_PATH]: asksAnswerThen })
 
-export const preStallWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(stallsThen)), [STATE_PATH]: stateAnswerThen, [LIST_PATH]: linesAnswerThen(stalledThen) })
-
-export const preCodecsWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark) })
+export const preStallWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(stallsThen)), [STATE_PATH]: stateAnswerThen, [LIST_PATH]: linesAnswerThen(stalledThen), [ASKS_PATH]: asksAnswerThen })
 
 // Before a quiet turn read as working, a phone read it stalled, and a working turn said no silence.
-export const preQuietWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(quietsThen)), [STATE_PATH]: quietAnswerThen, [LIST_PATH]: linesAnswerThen(quietThen) })
+export const preQuietWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen(quietsThen)), [STATE_PATH]: quietAnswerThen, [LIST_PATH]: linesAnswerThen(quietThen), [ASKS_PATH]: asksAnswerThen })
+
+export const preWantsWire = (mark: string): PhoneWire => wireOf({ [HEALTH_PATH]: healthFor(mark), "/v1/data/stream": streamThen(dataLinesThen((now) => now)), [ASKS_PATH]: asksAnswerThen })

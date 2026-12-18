@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor } from "@testing-library/react"
 
 import { answered, failed, fakeClient, type Script } from "../../../../../../packages/client/src/fake"
-import { AskId, ToolkitId, TendyId, type Json, type Maker, type Subject, type View } from "../../../../../../packages/protocol/src/index"
+import { CallId, ToolkitId, TendyId, type Json, type Maker, type Subject, type View } from "../../../../../../packages/protocol/src/index"
 import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { phoneWordsFor } from "../../../../../../packages/view/src/phone-line"
@@ -261,7 +261,7 @@ describe("Region of a drawing keeps the view's shape", () => {
   })
 
   test("a chip shows a Tendy's work state with its words", () => {
-    const chip = planOf({ kind: "chip", state: { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: STAMP } }).querySelector("[data-chip]")!
+    const chip = planOf({ kind: "chip", state: { kind: "waitingOnYou", ask: CallId.spelled("ask-1"), since: STAMP } }).querySelector("[data-chip]")!
     expect([chip.textContent, chip.querySelector("[data-state]")!.getAttribute("data-state")]).toEqual(["needs you", "needs"])
   })
 

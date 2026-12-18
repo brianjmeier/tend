@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
-import { startedBy, type Answer, type Ask, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
+import { questionsOf, startedBy, type Answer, type Call, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
 import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -95,13 +95,13 @@ const stateOf = (running: Running, tendy: string): Promise<WorkState> =>
 type Seen = {
   readonly builder: string
   readonly asked: string
-  readonly listed: readonly Ask[]
+  readonly listed: readonly Call[]
   readonly state: WorkState
   readonly firstExit: number
-  readonly kept: readonly Ask[]
+  readonly kept: readonly Call[]
   readonly answered: Sent
   readonly heard: string
-  readonly left: readonly Ask[]
+  readonly left: readonly Call[]
   readonly conversations: readonly string[]
   readonly answers: readonly TranscriptRow[]
 }
@@ -125,23 +125,23 @@ const ran = async (root: string): Promise<Seen> => {
     await appeared(first, `${worktree}/token`)
     await nextWords(first, builder, 0)
     const asked = await turn(first, builder, 'ask through Tend "Ship the shelf tonight?"')
-    const listed = (await first.rpc("asks.list", {})).body as readonly Ask[]
+    const listed = (await first.rpc("asks.list", {})).body as readonly Call[]
     const state = await stateOf(first, builder)
     const firstExit = await stopped(first)
 
     const second = await daemonOn(under, program)
     started.push(second)
-    const kept = (await second.rpc("asks.list", {})).body as readonly Ask[]
+    const kept = (await second.rpc("asks.list", {})).body as readonly Call[]
     const before = (await agentWords(second, builder)).length
     const answered = await second.rpc("asks.answer", { ask: kept[0]?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"], words: "" }] })
     const heard = await nextWords(second, builder, before)
-    const left = (await second.rpc("asks.list", {})).body as readonly Ask[]
+    const left = (await second.rpc("asks.list", {})).body as readonly Call[]
     const conversations = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")
     const question = "Anything to add before the shelf ships?"
     await turn(second, builder, `ask through Tend "${question}"`)
     const followUp = await second.waits.until(
       "the Builder's follow-up question",
-      async () => ((await second.rpc("asks.list", {})).body as readonly Ask[]).find((ask) => ask.from === builder && ask.questions.some((one) => one.question === question)),
+      async () => ((await second.rpc("asks.list", {})).body as readonly Call[]).find((ask) => ask.from === builder && questionsOf(ask).some((one) => one.question === question)),
       (ask) => ask !== undefined,
     )
     const picked = await second.rpc("asks.answer", { ask: followUp!.id, version: followUp!.version, replies: [{ kind: "picked", labels: ["Yes"], words: WORDS_ON_THE_CARD }] })
@@ -169,7 +169,7 @@ describe("the tracer: a Builder asks the person through Tend, and hears the answ
 
   test("its ask through Tend is raised with an id Tend minted, and listed with the Builder as asker", () => {
     const id = seen.listed[0]?.id ?? ""
-    expect([seen.asked, seen.listed.map((ask): readonly unknown[] => [ask.from, ask.questions.map((one) => one.question)])]).toEqual([`I asked through Tend (${id}).`, [[seen.builder, ["Ship the shelf tonight?"]]]])
+    expect([seen.asked, seen.listed.map((ask): readonly unknown[] => [ask.from, questionsOf(ask).map((one) => one.question)])]).toEqual([`I asked through Tend (${id}).`, [[seen.builder, ["Ship the shelf tonight?"]]]])
   })
 
   test("idle with the ask open, the Builder reads waitingOnYou on it", () => {

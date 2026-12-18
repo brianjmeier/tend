@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { actsFor, defineRole, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import { startedBy } from "../../packages/protocol/src/index"
+import { questionsOf, startedBy } from "../../packages/protocol/src/index"
 import readerRole from "../../roles/reader/index"
 import build from "../build/index"
 import gardenToolkit from "../garden/index"
@@ -139,7 +139,7 @@ const planted = async (facts: Json, served = 300) => {
     return board()
   }
   const builders = () => g.record().starts.filter((one) => one.role === "builder").map((one) => ({ parent: g.roster.roster().entries.find((entry) => entry.id === one.tendy)?.parent ?? null, brief: one.brief }))
-  const asks = () => g.record().asks.filter((one) => one.questions[0]?.options.some((option) => option.label === START_NOW) === true)
+  const asks = () => g.record().asks.filter((one) => questionsOf(one)[0]?.options.some((option) => option.label === START_NOW) === true)
   const answered = async (ticket: string, label: string): Promise<Answer> => {
     const ask = [...asks()].reverse().find((one) => one.context.startsWith(`${ticket} `))
     if (ask === undefined) throw new Error(`no question about ${ticket}`)

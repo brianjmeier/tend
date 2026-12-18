@@ -5,18 +5,19 @@ import {
   workWords,
   roleNameOf,
   type ArchivedLine,
+  type WantsKind,
   type RowAsks,
   type RowGroup,
   type RowProgress,
   type RowTag,
   type At,
-  type Ask,
-  type AnsweredAsk,
-  type AskReply,
+  type Call,
+  type AnsweredCall,
+  type CallReply,
   type ProposedSettings,
   type OwnWords,
   type Asides,
-  type AskId,
+  type CallId,
   type GardenAutomations,
   type GardenBackyard,
   type GardenSnooze,
@@ -88,8 +89,8 @@ export type DrawnPage = { readonly tendy: TendyId; readonly page: PageId; readon
 export type Data = {
   readonly roles: readonly RoleInfo[]
   readonly tendies: readonly Tendy[]
-  readonly asks: readonly Ask[]
-  readonly answered: readonly AnsweredAsk[]
+  readonly asks: readonly Call[]
+  readonly answered: readonly AnsweredCall[]
   readonly drawn: readonly Drawn[]
   readonly pages: readonly DrawnPage[]
   readonly threads: readonly Thread[]
@@ -241,9 +242,15 @@ export type AskQuestionView = { readonly key: string; readonly words: string; re
 
 export type ShownPage = { readonly show: Extract<Act, { readonly kind: "show" }>; readonly title: string | null; readonly page: { readonly tendy: TendyId; readonly page: PageId } }
 
-export type AskView = {
+export type LookShows = { readonly kind: "page"; readonly page: ShownPage } | { readonly kind: "link"; readonly url: string } | { readonly kind: "file"; readonly path: string } | { readonly kind: "none" }
+
+type AnswerKind = Exclude<WantsKind, "look" | "trouble">
+
+export type CallWants = (AnswerKind extends infer K ? (K extends AnswerKind ? { readonly kind: K } : never) : never) | { readonly kind: "look"; readonly shows: LookShows }
+
+export type AskView<W extends CallWants = CallWants> = {
   readonly key: string
-  readonly ask: AskId
+  readonly ask: CallId
   readonly who: AskWho
   readonly at: string
   readonly version: number
@@ -253,6 +260,7 @@ export type AskView = {
   readonly title: string
   readonly line: string
   readonly why: string | null
+  readonly wants: W
   readonly questions: readonly AskQuestionView[]
   readonly sendsOnPick: boolean
   readonly raisedBy: AskRaisedBy
@@ -268,17 +276,29 @@ export type AskRaisedBy = "itself" | "tend"
 
 export type ClearAsked = { readonly title: string; readonly body: string }
 
-export type ClearOne = { readonly act: Act; readonly says: string; readonly asks: ClearAsked | null }
+export type ClearOne = { readonly act: Act; readonly word: "Clear" | "Seen"; readonly says: string; readonly asks: ClearAsked | null }
 
 export type ClearAll = { readonly press: string; readonly named: string; readonly title: string; readonly body: string; readonly acts: readonly Act[] }
 
-export type BoxAnswer = { readonly ask: AskId; readonly version: number; readonly placeholder: string }
-
-export type Trouble = { readonly who: string; readonly words: string }
+export type BoxAnswer = { readonly ask: CallId; readonly version: number; readonly placeholder: string }
 
 export type WaitingLine = { readonly key: string; readonly what: string; readonly machine: string; readonly since: string; readonly refused: string | null; readonly drop: Act }
 
-export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly waiting: readonly WaitingLine[] }
+export type TroubleShown = { readonly kind: "state"; readonly who: string; readonly words: string } | { readonly kind: "refused"; readonly line: WaitingLine }
+
+export type TroubleView = { readonly key: string; readonly wants: { readonly kind: "trouble"; readonly shown: TroubleShown } }
+
+export type CallView = AskView | TroubleView
+
+export const isTroubleView = (call: CallView): call is TroubleView => call.wants.kind === "trouble"
+
+export const waitingLinesOf = (view: AsksView): readonly WaitingLine[] => [...view.waiting, ...view.calls.flatMap((call) => (isTroubleView(call) && call.wants.shown.kind === "refused" ? [call.wants.shown.line] : []))]
+
+export type CallKind = CallView["wants"]["kind"]
+
+export type CallOf<K extends CallKind> = K extends "trouble" ? TroubleView : AskView<Extract<CallWants, { readonly kind: K }>>
+
+export type AsksView = { readonly calls: readonly CallView[]; readonly waiting: readonly WaitingLine[]; readonly none: string }
 
 export type MoveAsked = { readonly tendy: TendyId; readonly name: string; readonly from: string; readonly into: string; readonly question: string; readonly why: string; readonly changes: readonly string[] }
 
@@ -393,8 +413,8 @@ export type Act =
   | { readonly kind: "show"; readonly tendy: TendyId; readonly region: RegionId }
   | { readonly kind: "readEnded"; readonly tendy: TendyId; readonly name: string }
   | { readonly kind: "close"; readonly subject: Subject }
-  | { readonly kind: "answer"; readonly ask: AskId; readonly version: number; readonly replies: readonly AskReply[] }
-  | { readonly kind: "dismiss"; readonly ask: AskId }
+  | { readonly kind: "answer"; readonly ask: CallId; readonly version: number; readonly replies: readonly CallReply[] }
+  | { readonly kind: "dismiss"; readonly ask: CallId }
   | { readonly kind: "rename"; readonly tendy: TendyId; readonly spot: string }
   | { readonly kind: "name"; readonly tendy: TendyId; readonly name: string }
   | { readonly kind: "forget"; readonly tendy: TendyId }

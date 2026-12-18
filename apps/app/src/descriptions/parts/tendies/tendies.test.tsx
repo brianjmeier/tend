@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
-import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { CallId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { BACKYARD, backyardsFixture, fixture, FIXTURE_NOW, SNOOZED_DESCRIPTION } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_IN_VIEW } from "../../live"
@@ -60,6 +60,15 @@ test("a card's line is its Tendy's own state, short and quiet, without its colum
   const line = (at: number) => view.getAllByRole("article")[at]!.querySelector("p")!
   expect([line(0).textContent, line(1).textContent, line(3).textContent]).toEqual(["1 question · 10m · this machine", "Waits for spec · 1 question · 10m · this machine", "10m · this machine"])
   expect(line(0).className.split(" ")).toContain("text-muted")
+})
+
+test("a card counts a look apart from its questions and says who shows it, not who asks", () => {
+  const data = fixture()
+  const cap = data.asks.find((one) => one.from === TendyId.spelled("t-tidal-wren"))!
+  const look = { ...cap, id: CallId.spelled("ask-demo"), key: "demo", wants: { kind: "look" as const, what: "The refunds page with the new copy", at: { kind: "none" as const } } }
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', { ...data, asks: [...data.asks, look] }, MOSS)
+  const linden = view.getAllByRole("article")[0]!
+  expect([linden.querySelector("p")!.textContent, [...linden.querySelectorAll("[data-need]")].map((box) => box.textContent)]).toEqual(["1 question · 1 to look at · 10m · this machine", ["Cap per endpoint, or per plan?Open", "The refunds page with the new copyOpen"]])
 })
 
 test("a garden with no Tendy working in it draws nothing", () => {

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { askKeptOf, BODY_CHARS, QUOTE_CHARS, spotWords, CARD_NAME_CHARS, commentSentence, regionNameOf, titleOf, letter as letterCodec, letterRefusal, letterWords, mailAbout, markSelector, othersThreadWords, onWords as placeWords, replyRefusal, replyWords, threadActRefusal, toldOfReply, withReply, REPLIES_KEPT, thread as threadCodec, THREADS_KEPT, WHOLE, type AskKept, type CardNaming, type SeenOn, type Commentable, type HeldPage, type Letter, type NewComment, type Thread } from "./comments"
 import { PERSON } from "./answer"
 import { decodeWith } from "./decode"
-import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
+import { CallId, PageId, RegionId, TendyId, ThreadId } from "./ids"
 import { PROCEDURES } from "./procedures"
 
 const WREN = TendyId.spelled("t-wren")
@@ -14,10 +14,10 @@ const HELD: readonly HeldPage[] = [
   { page: PLAN, kind: "markdown" },
   { page: NOTES, kind: "html" },
 ]
-const GO_ON = AskId.spelled("ask-7")
-const GO_ON_AGAIN = AskId.spelled("ask-8")
+const GO_ON = CallId.spelled("ask-7")
+const GO_ON_AGAIN = CallId.spelled("ask-8")
 const waitingOn = (question: string): AskKept => ({ from: WREN, question, waiting: true })
-const ASKED = (ask: AskId): AskKept | null => (ask === GO_ON || ask === GO_ON_AGAIN ? waitingOn("Go on?") : null)
+const ASKED = (ask: CallId): AskKept | null => (ask === GO_ON || ask === GO_ON_AGAIN ? waitingOn("Go on?") : null)
 const SHOWN: Commentable = { pages: HELD, regions: [RegionId.spelled("canvas"), RegionId.spelled("plan")], asks: ASKED }
 const WRENS = (): string => "Wren"
 
@@ -31,7 +31,7 @@ const onPage = (page: PageId, body: string): NewComment => commentOf({ kind: "pa
 const onWords = (page: PageId, quote: string, body: string): NewComment => commentOf({ kind: "page", page, on: { kind: "element", selector: "p:nth-of-type(2)", quote } }, body)
 const onRegion = (region: string, body: string): NewComment => commentOf({ kind: "region", region }, body)
 const onPart = (name: string, body: string): NewComment => commentOf({ kind: "part", name }, body)
-const onAsk = (ask: AskId, body: string): NewComment => commentOf({ kind: "ask", ask }, body)
+const onAsk = (ask: CallId, body: string): NewComment => commentOf({ kind: "ask", ask }, body)
 const namedBy = (page: (page: PageId) => string): CardNaming => ({ page, region: (region) => region, ask: ASKED })
 const NAMED = namedBy((page) => page)
 const letterOf = (comments: readonly NewComment[]): Letter => ({ kind: "comments", to: WREN, comments })
@@ -406,7 +406,7 @@ describe("a comment on one ask", () => {
   })
 
   test("an ask's question is its questions in order, each whole", () => {
-    const ask = { from: WREN, questions: [{ question: "Go on?" }, { question: "With the tests?" }] } as unknown as Parameters<typeof askKeptOf>[0]
+    const ask = { from: WREN, wants: { kind: "answer", questions: [{ question: "Go on?" }, { question: "With the tests?" }] } } as unknown as Parameters<typeof askKeptOf>[0]
     expect(askKeptOf(ask, true)).toEqual({ from: WREN, question: "Go on? With the tests?", waiting: true })
   })
 

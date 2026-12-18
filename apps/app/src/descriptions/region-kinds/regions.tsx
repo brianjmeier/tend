@@ -1,11 +1,12 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useHolds } from "../canvas-holds"
 
-import type { CardAbout, COMPONENTS, ComponentName, Erased, TendyId } from "../../../../../packages/protocol/src/index"
+import { callPlaceOf, type CardAbout, type COMPONENTS, type ComponentName, type Erased, type TendyId } from "../../../../../packages/protocol/src/index"
 import type {
   Act,
   AsksView,
   AskView,
+  CallView,
   CanvasView,
   Drawing,
   DrawingView,
@@ -23,11 +24,12 @@ import type {
   TendiesView,
   TendyHeaderView,
   TendyRowView,
-  Trouble,
-  WaitingLine,
 } from "../../../../../packages/view/src/index"
+import { isTroubleView } from "../../../../../packages/view/src/index"
 import { Sprite } from "../../face/sprite"
 import { AskCard } from "../../asks/ask-card"
+import { CallCard } from "../../asks/call-card"
+import { WaitingCallLine } from "../../asks/trouble-card"
 import { ClearTogether } from "../../asks/clear-all"
 import { clearAllsOf } from "../../../../../packages/view/src/asks"
 import { RoleChip } from "../../kit/role-chip"
@@ -115,72 +117,6 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   )
 }
 
-function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
-  return (
-    <div data-trouble={trouble.who} className="flex h-8 min-w-0 items-center gap-2 text-ui">
-      <span className="flex w-[30px] flex-none justify-center text-amber">
-        <Icon name="wrench" size={14} />
-      </span>
-      <b className="ml-1 flex-none font-medium text-ink">{trouble.who}</b>
-      <span className="min-w-0 [overflow-wrap:anywhere] text-amber">{trouble.words}</span>
-    </div>
-  )
-}
-
-type PressedOnce = { readonly going: boolean; readonly press: (chosen: Act) => void }
-
-const usePressedOnce = (): PressedOnce => {
-  const act = usePresses().send
-  const latch = useRef(false)
-  const [going, setGoing] = useState(false)
-  const press = (chosen: Act) => {
-    if (latch.current) return
-    latch.current = true
-    setGoing(true)
-    Promise.resolve(act(chosen)).catch(() => {
-      latch.current = false
-      setGoing(false)
-    })
-  }
-  return { going, press }
-}
-
-export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
-  const offers = useOffered()
-  const { going, press } = usePressedOnce()
-  const refused = line.refused
-  return (
-    <div data-waiting-call={line.key} data-refused={refused === null ? undefined : ""} className="flex min-w-0 items-start gap-2 py-2 text-ui">
-      <span className={cx("flex h-[24px] w-[30px] flex-none items-center justify-center", refused === null ? "text-faint" : "text-amber")}>
-        <Icon name={refused === null ? "clock" : "x"} size={14} />
-      </span>
-      <span className="flex min-h-[24px] min-w-0 flex-1 flex-wrap items-center gap-x-2">
-        <span className="min-w-0 font-medium text-ink">{line.what}</span>
-        {refused === null ? (
-          <span className="min-w-0 text-meta text-muted">Waits for the link to {line.machine}</span>
-        ) : (
-          <span role="alert" className="min-w-0 text-meta text-amber">
-            Refused on {line.machine}: {refused}
-          </span>
-        )}
-        <span className={cx(FACT, "flex-none")}>{line.since}</span>
-      </span>
-      {offers.dropWaiting ? (
-        <button type="button" aria-label={`Drop ${line.what}`} aria-busy={going || undefined} className={cx(pressClass("ghost"), "flex-none")} onClick={() => press(line.drop)}>
-          {going ? (
-            <span className="-mx-[3px] inline-flex">
-              <Loader />
-            </span>
-          ) : (
-            <Icon name="trash" size={14} />
-          )}
-          Drop
-        </button>
-      ) : null}
-    </div>
-  )
-}
-
 const wentAheadOn = (asks: readonly AskView[]): readonly string[] => [...new Set(asks.flatMap((ask) => (ask.wentAheadOn === null ? [] : [ask.wentAheadOn])))]
 
 function WentAhead({ assumption, asks }: { readonly assumption: string; readonly asks: readonly AskView[] }) {
@@ -199,19 +135,30 @@ function WentAhead({ assumption, asks }: { readonly assumption: string; readonly
   )
 }
 
+const isAsk = (call: CallView): call is AskView => !isTroubleView(call)
+
+const countedWords = (view: AsksView): readonly string[] => {
+  const counts = new Map<string, number>()
+  for (const call of view.calls) {
+    const { counted } = callPlaceOf([call.wants.kind])
+    counts.set(counted, (counts.get(counted) ?? 0) + 1)
+  }
+  const said = [...counts].map(([words, count]) => `${count} ${words}`)
+  return said.length === 0 ? [view.none] : said
+}
+
 function NeedsYou({ title, view }: { readonly title: string | null; readonly view: AsksView }) {
   const act = usePresses().send
-  const refused = view.waiting.filter((line) => line.refused !== null).length
-  const blocking = view.asks.filter((ask) => ask.wentAheadOn === null)
-  const wentAhead = view.asks.length - blocking.length
-  const waiting = view.asks.length + view.troubles.length + refused
-  const shown = waiting + view.waiting.length - refused
+  const asks = view.calls.filter(isAsk)
+  const blocking = view.calls.filter((call) => isTroubleView(call) || call.wentAheadOn === null)
+  const wentAhead = view.calls.length - blocking.length
+  const waiting = view.calls.length
   return (
     <>
       <RegionHeading
         title={title}
         count={waiting}
-        said={[`${waiting} waiting on you`, ...(wentAhead === 0 ? [] : [`${wentAhead} went ahead`])].join(", ")}
+        said={[...countedWords(view), ...(wentAhead === 0 ? [] : [`${wentAhead} went ahead`])].join(", ")}
         voice={waiting === 0 ? "quiet" : "loud"}
         end={
           wentAhead === 0 ? null : (
@@ -221,21 +168,18 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
           )
         }
       />
-      {shown === 0 ? <Quiet words="Nothing waits on you." /> : null}
-      {view.troubles.map((trouble) => (
-        <TroubleLine key={trouble.who} trouble={trouble} />
-      ))}
-      <ClearTogether alls={clearAllsOf(blocking)} said="named" onAct={act} />
+      {waiting + view.waiting.length === 0 ? <Quiet words={view.none} /> : null}
+      <ClearTogether alls={clearAllsOf(blocking.filter(isAsk))} said="named" onAct={act} />
       <div className="divide-y divide-line">
-        {blocking.map((ask) => (
-          <AskCard key={ask.key} ask={ask} onAct={act} opens rows={HeldSettings} />
+        {blocking.map((call) => (
+          <CallCard key={call.key} call={call} onAct={act} opens rows={HeldSettings} />
         ))}
         {view.waiting.map((line) => (
           <WaitingCallLine key={line.key} line={line} />
         ))}
       </div>
-      {wentAheadOn(view.asks).map((assumption) => (
-        <WentAhead key={assumption} assumption={assumption} asks={view.asks.filter((ask) => ask.wentAheadOn === assumption)} />
+      {wentAheadOn(asks).map((assumption) => (
+        <WentAhead key={assumption} assumption={assumption} asks={asks.filter((ask) => ask.wentAheadOn === assumption)} />
       ))}
     </>
   )

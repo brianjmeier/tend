@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { useEffect, useState } from "react"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { AskId, FileId, TendyId, type Ask, type LiveLine, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { CallId, FileId, TendyId, type Call, type LiveLine, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -52,8 +52,8 @@ const stand: LiveLine = { kind: "stand", epoch: "e-1", n: 3, page: { rows: [{ n:
 
 const FILE = { id: FileId.spelled("f-1"), name: "plan.txt", mimeType: "text/plain", sizeBytes: 4 }
 
-const BRANCH: Ask = {
-  id: AskId.spelled("ask-branch"),
+const BRANCH: Call = {
+  id: CallId.spelled("ask-branch"),
   from: REED,
   askedBy: "program",
   key: null,
@@ -63,11 +63,9 @@ const BRANCH: Ask = {
   overdue: false,
   argument: { kind: "none" },
   context: "Claude Code asks",
-  questions: [{ question: "Name the branch", options: [], several: false, ownWords: "shown", settings: null }],
-  wait: { kind: "blocks" },
+  wants: { kind: "answer", questions: [{ question: "Name the branch", options: [], several: false, ownWords: "shown", settings: null }], wait: { kind: "blocks" } },
   raisedAt: "2026-11-11T11:58:00.000Z",
   answerBy: "2026-11-11T12:58:00.000Z",
-  field: { kind: "choice" },
 }
 
 const noting = (first: Data, seeded: Held) => {

@@ -21,7 +21,6 @@ export const reviewerGoneTrouble = (name: string, tendy: string, head: string, r
   ],
   wait: { kind: "blocks" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  field: { kind: "choice" },
 })
 
 export const roundsKey = (tendy: string): string => `rounds-used-up-${tendy}`
@@ -54,7 +53,6 @@ export const landsByYouTrouble = (url: string, number: number, head: string, rea
   ],
   wait: { kind: "blocks" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  field: { kind: "choice" },
 })
 
 const contextOf = (url: string, head: string, approvedAt: string, reasons: readonly string[]): string => {
@@ -83,7 +81,6 @@ export const builderEndedTrouble = (url: string, number: number, head: string, a
   ],
   wait: { kind: "blocks" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  field: { kind: "choice" },
 })
 
 export const adrAskKey = (owner: string, repo: string, number: number, head: string): string => `adr-merge-${owner}/${repo}#${number}-${head}`
@@ -110,7 +107,6 @@ export const adrMergeTrouble = (url: string, owner: string, repo: string, number
   ],
   wait: { kind: "blocks" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  field: { kind: "choice" },
 })
 
 export const MOVED_SINCE_ASKED = "the work moved since the person was asked, so nothing was done"
@@ -172,7 +168,6 @@ export const waitClosedTrouble = (key: string, closed: string, how: Unlanded, no
   ],
   wait: { kind: "blocks" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  field: { kind: "choice" },
 })
 
 export const unknownWaitWords = (key: string): string => `${key} is no ticket you started or that waits: start the tickets it waits on first, then this one`

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
-import { commentPlace, onWords, quotedWords, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
+import { commentPlace, onWords, quotedWords, type CallId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { cx, Icon } from "../kit/icons"
 import { COMMENT_FIELD, FOCUS_RING, Press, pressClass } from "../kit/primitives"
@@ -37,7 +37,7 @@ export const useHeldBack = (): Held => {
   return { back, hold: (draft, held) => setBack((was) => new Set(held ? [...was, draft] : [...was].filter((one) => one !== draft))) }
 }
 
-const askLeftWords = (facts: CardFacts, ask: AskId): string => {
+const askLeftWords = (facts: CardFacts, ask: CallId): string => {
   const kept = facts.ask(ask)
   if (kept === null) return "On an ask that is no longer kept"
   return kept.waiting ? `On the ask ${quotedWords(kept.question)}` : `On the ask ${quotedWords(kept.question)}, answered`

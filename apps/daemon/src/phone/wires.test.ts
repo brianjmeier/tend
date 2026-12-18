@@ -5,9 +5,10 @@ import currentRows from "../../../../packages/protocol/fixtures/transcript-row.j
 import currentAnswers from "../../../../packages/protocol/fixtures/procedure-answers.json"
 import currentLive from "../../../../packages/protocol/fixtures/live-line.json"
 import currentData from "../../../../packages/protocol/fixtures/data.json"
+import currentAsks from "../../../../packages/protocol/fixtures/ask.json"
 import currentAnswered from "../../../../packages/protocol/fixtures/answered.json"
 import currentWorkStates from "../../../../packages/protocol/fixtures/work-state.json"
-import { appliedTo, beforeQuiet, BuildId, dataLine, decodeWith, KEPT_NAMES, refined, shaped, waitingCall, type Decoder, type Health, type LiveLine, type Lists, type Parts, type Row, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { regionsBeforeCalls, type Region, appliedTo, ask, beforeQuiet, beforeWants, BuildId, dataLine, decodeWith, KEPT_NAMES, refined, shaped, waitingCall, type Decoder, type Health, type LiveLine, type Lists, type Parts, type Row, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { PHONE_CALLS_BEFORE_PICKER } from "../../../../packages/protocol/src/phone"
 import { THIS_WIRE, WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import { beforeCodecsMarkOf, type WireBeforeCodecs } from "../../../../packages/protocol/test-support/wire-before-codecs"
@@ -67,11 +68,35 @@ const unnoted = <T extends object>(tendy: T): Omit<T, "notes"> => {
 
 const quietThen = <T>(value: T): T => JSON.parse(JSON.stringify(value), (_key, one: unknown) => beforeQuiet(one)) as T
 
-const { codecs: _codecs, ...beforeCodecs }: WireBeforeCodecs & Pick<typeof THIS_WIRE, "codecs"> = THIS_WIRE
+const callThen = (one: unknown): unknown => {
+  const read = decodeWith(ask, one)
+  if (read.kind === "refused") throw new Error(read.why)
+  return beforeWants(read.value)
+}
+
+type BoardNow = { readonly board: { readonly template: { readonly regions: readonly object[] } } }
+
+const boardThen = <T extends BoardNow>(tendy: T): T => ({ ...tendy, board: { ...tendy.board, template: { ...tendy.board.template, regions: regionsBeforeCalls(tendy.board.template.regions as readonly Region[]) } } })
+
+const wantedThen = <T extends { readonly asks: readonly unknown[]; readonly answered: readonly { readonly ask: unknown }[]; readonly tendies: readonly BoardNow[] }>(data: T): T => ({ ...data, asks: data.asks.map(callThen), answered: data.answered.map((one) => ({ ...one, ask: callThen(one.ask) })), tendies: data.tendies.map(boardThen) })
+
+const dataThen = currentData.map(wantedThen)
+
+const isLook = (one: unknown): boolean => (one as { readonly wants: { readonly kind: string } }).wants.kind === "look"
+
+const lookless = currentData.map((one) => wantedThen({ ...one, asks: one.asks.filter((call) => !isLook(call)) }))
+
+const lookThen = callThen(currentData[0]!.asks.find(isLook))
+
+const priorLooked = { ...priorData[0]!, asks: [...priorData[0]!.asks, lookThen] }
+
+const { codecs: _codecs, ...today }: WireBeforeCodecs & Pick<typeof THIS_WIRE, "codecs"> = THIS_WIRE
+
+const beforeCodecs: WireBeforeCodecs = { ...today, shapes: { ...today.shapes, ask: currentAsks.filter((call) => !isLook(call)).map(callThen), data: lookless } }
 
 const beforeQuietParts: WireBeforeCodecs = quietThen(beforeCodecs)
 
-const beforeNotes: WireBeforeCodecs = { ...beforeQuietParts, shapes: { ...beforeQuietParts.shapes, data: quietThen(currentData).map((one) => ({ ...one, tendies: one.tendies.map(unnoted) })) } }
+const beforeNotes: WireBeforeCodecs = { ...beforeQuietParts, shapes: { ...beforeQuietParts.shapes, data: quietThen(lookless).map((one) => ({ ...one, tendies: one.tendies.map(unnoted) })) } }
 
 const beforeStalls: WireBeforeCodecs = { ...beforeNotes, shapes: { ...beforeNotes.shapes, "work-state": quietThen(currentWorkStates).filter((one) => one.kind !== "missed") } }
 
@@ -127,13 +152,59 @@ const quietTendy = (id: string) => ({ ...currentData[0]!.tendies[0]!, id, state:
 
 const workingTendy = (id: string) => ({ ...currentData[0]!.tendies[0]!, id, state: { kind: "working", verb: "reading", silentFor: null } })
 
-test("the phone before the wire's mark held every procedure's codec reads today's data and answers as they come, and is told its own mark", async () => {
+test("the phone before the wire's mark held every procedure's codec reads a Tendy's data and state as they come, and is told its own mark", async () => {
   expect([beforeCodecsMarkOf(beforeCodecs), BEFORE_CODECS]).toEqual(["tdnup7yhc6tka", "tdnup7yhc6tka"])
   const lines = [{ kind: "whole", sequence: 1, data: { tendies: [quietTendy("t-1"), notedTendy("t-2")] } }]
   const wires = phoneWires(WIRE_MARK)
   const health: Health = { status: "ready", instance: "instance-1", build: BuildId.spelled("0.0.11+abc"), startedAt: "2026-12-17T09:00:00.000Z", wire: WIRE_MARK }
   expect(await linesRead(wires.prior(BEFORE_CODECS).served("/v1/data/stream", linesOf([ndjson(lines)])))).toEqual(lines)
   expect([bodyOf(wires.prior(BEFORE_CODECS).served("/v1/rpc/tendies.state", whole(200, QUIET))), bodyOf(wires.prior(BEFORE_CODECS).served("/v1/health", whole(200, health)))]).toEqual([QUIET, { ...health, wire: BEFORE_CODECS }])
+})
+
+test("the phone before a call said what it wants reads each call and answered call with its field, questions and wait, in its data and its list of asks; this wire keeps the wants", async () => {
+  const lines = [{ kind: "whole", sequence: 1, data: currentData[0] }]
+  const wires = phoneWires(WIRE_MARK)
+  for (const wire of [wires.prior(BEFORE_CODECS), wires.prior(BEFORE_QUIET), wires.unasked]) {
+    const [read] = (await linesRead(wire.served("/v1/data/stream", linesOf([ndjson(lines)])))) as readonly { readonly data: { readonly asks: unknown; readonly answered: unknown } }[]
+    expect([read!.data.asks, read!.data.answered, bodyOf(wire.served("/v1/rpc/asks.list", whole(200, currentAsks)))]).toEqual([dataThen[0]!.asks, dataThen[0]!.answered, currentAsks.map(callThen)])
+  }
+  expect([await linesRead(wires.asked.served("/v1/data/stream", linesOf([ndjson(lines)]))), bodyOf(wires.asked.served("/v1/rpc/asks.list", whole(200, currentAsks)))]).toEqual([lines, currentAsks])
+})
+
+test("every phone from before calls said what they want reads a look as a reminder with no question that says what to look at, why and where, in its data and its list of asks; this wire keeps the look", async () => {
+  const lines = [{ kind: "whole", sequence: 1, data: currentData[0] }]
+  const wires = phoneWires(WIRE_MARK)
+  const looked = (calls: unknown): unknown => (calls as readonly { readonly id: string; readonly askedBy: string; readonly context: string; readonly questions: unknown; readonly field: unknown; readonly wait: unknown }[]).filter((one) => one.id === "ask-demo" || one.id === "ask-look").map(({ id, askedBy, context, questions, field, wait }) => ({ id, askedBy, context, questions, field, wait }))
+  const choice = { askedBy: "reminder", questions: [], field: { kind: "choice" }, wait: { kind: "nothing" } }
+  for (const wire of [...PRIOR_MARKS.map((mark) => wires.prior(mark)), wires.unasked]) {
+    const [read] = (await linesRead(wire.served("/v1/data/stream", linesOf([ndjson(lines)])))) as readonly { readonly data: { readonly asks: unknown } }[]
+    expect([looked(read!.data.asks), looked(bodyOf(wire.served("/v1/rpc/asks.list", whole(200, currentAsks))))]).toEqual([
+      [{ id: "ask-demo", context: "The refunds page demo is up\n\nhttps://example.com/refunds-demo", ...choice }],
+      [{ id: "ask-look", context: "The ticket import finished\n\nBoth sources are read; the GitHub links are kept.", ...choice }],
+    ])
+  }
+  const [kept] = (await linesRead(wires.asked.served("/v1/data/stream", linesOf([ndjson(lines)])))) as readonly { readonly data: { readonly asks: readonly { readonly id: string; readonly wants: unknown }[] } }[]
+  expect(kept!.data.asks.find((one) => one.id === "ask-demo")?.wants).toEqual({ kind: "look", what: "The refunds page demo is up", at: { kind: "link", url: "https://example.com/refunds-demo" } })
+})
+
+test("every phone from before calls said what they want reads a board's call regions as the one Needs you it knows, and is offered no region for looks alone", async () => {
+  const wren = currentData[0]!.tendies.find((one) => one.id === "t-tidal-wren")!
+  const looks = wren.board.template.regions.find((one) => one.id === "looks")!
+  const proposed = { ...wren, board: { ...wren.board, proposals: [{ id: "p-1", edit: { kind: "add", region: looks }, by: { kind: "tendy", tendy: "t-moss" }, at: "2026-11-11T11:00:00Z" }] } }
+  const lines = [{ kind: "whole", sequence: 1, data: { tendies: [proposed] } }]
+  const wires = phoneWires(WIRE_MARK)
+  for (const wire of PRIOR_MARKS.map((mark) => wires.prior(mark))) {
+    const [read] = (await linesRead(wire.served("/v1/data/stream", linesOf([ndjson(lines)])))) as readonly { readonly data: { readonly tendies: readonly { readonly board: { readonly template: { readonly regions: readonly { readonly id: string; readonly source?: unknown }[] }; readonly proposals: readonly unknown[] } }[] } }[]
+    const board = read!.data.tendies[0]!.board
+    expect([board.template.regions.map((one) => [one.id, one.source]), board.proposals]).toEqual([
+      [
+        ["canvas", { name: "garden.canvas", params: {} }],
+        ["asks", { name: "garden.asks", params: {} }],
+        ["conversation", { name: "garden.conversation", params: {} }],
+      ],
+      [],
+    ])
+  }
 })
 
 test("the phone before a quiet turn read as working reads today's data and answers, a quiet turn as stalled and a working one without its silence, as it read them then", async () => {
@@ -237,7 +308,7 @@ test("a phone on a prior wire is told its own mark in health only on the wire th
 test("the 0.1.76 answers are proven on exactly this wire: a phone that does not ask is served them only here, and any other wire serves its own to every phone", () => {
   const here = phoneWires(WIRE_MARK)
   const moved = phoneWires("aaaaaaaaaaaaa")
-  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "aurfleb4yasww", true, false, true, false])
+  expect([WIRE_MARK, PROVEN_ON, here.unasked === WIRE_0_1_76, here.asked === WIRE_0_1_76, moved.unasked === moved.asked, moved.unasked === WIRE_0_1_76]).toEqual([PROVEN_ON, "qx74aqxxsu5ri", true, false, true, false])
 })
 
 test("health on 0.1.76's wire names 0.1.76's mark and keeps the rest, and on this wire is the daemon's own", () => {
@@ -307,7 +378,7 @@ const sequenced = (lines: readonly unknown[]): readonly unknown[] => lines.map((
 test("the data stream on 0.1.76's wire reads as 0.1.76's: a whole line without the parts it has no word for, and a change to them changes nothing, keeping its number", async () => {
   const now = currentData[0]!
   const lines = [{ kind: "whole", sequence: 1, data: now }, { kind: "changed", sequence: 2, parts: [{ part: "snoozes", length: 0, items: [] }] }, { kind: "changed", sequence: 3, parts: [{ part: "asks", length: 0, items: [] }, { part: "backyards", length: 0, items: [] }] }]
-  const then = priorData[0]!
+  const then = priorLooked
   expect(await linesRead(WIRE_0_1_76.served("/v1/data/stream", linesOf([ndjson(lines)])))).toEqual(sequenced([{ kind: "whole", data: then }, { kind: "changed", parts: [] }, { kind: "changed", parts: [{ part: "asks", length: 0, items: [] }] }]) as unknown[])
 })
 
@@ -457,12 +528,12 @@ test("0.1.77 and the early push and media builds keep tool details and waiting s
   for (const mark of BEFORE_SNOOZES) {
     const wire = wires.prior(mark)
     const then = await linesRead(wire.served("/v1/data/stream", linesOf([ndjson([wholeLine, change])])))
-    expect(then).toEqual(sequenced([{ kind: "whole", data: { ...priorData[0], waiting: [{ ...own, from: own.hand }, waiting[1]] } }, { kind: "changed", parts: [] }]) as unknown[])
+    expect(then).toEqual(sequenced([{ kind: "whole", data: { ...priorLooked, waiting: [{ ...own, from: own.hand }, waiting[1]] } }, { kind: "changed", parts: [] }]) as unknown[])
     expect(bodyOf(wire.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual(expected)
     expect(await linesRead(wire.served("/v1/live", linesOf([ndjson([live])])))).toEqual([unserved({ ...live, page: expected })])
   }
   const current = wires.prior(BEFORE_PUSH)
-  expect(await linesRead(current.served("/v1/data/stream", linesOf([ndjson([wholeLine, change])])))).toEqual([{ kind: "whole", sequence: 1, data: { ...currentData[0]!, tendies: quietThen(currentData[0]!.tendies).map(unnoted), waiting } }, change])
+  expect(await linesRead(current.served("/v1/data/stream", linesOf([ndjson([wholeLine, change])])))).toEqual([{ kind: "whole", sequence: 1, data: { ...dataThen[0]!, tendies: quietThen(dataThen[0]!.tendies).map(unnoted), waiting } }, change])
   expect(bodyOf(current.served("/v1/rpc/tendies.transcript", whole(200, page)))).toEqual(unserved(page))
 })
 
@@ -534,7 +605,8 @@ test("a phone from before skipped questions reads a skip as the person's words s
   const whole = { kind: "whole", sequence: 1, data: { answered: [skipped, blank, kept], threads: [thread] } }
   const wires = phoneWires(WIRE_MARK)
   const [read] = await linesRead(wires.prior(BEFORE_SKIPS).served("/v1/data/stream", linesOf([ndjson([whole])])))
-  const told = { ...whole, data: { answered: [{ ...kept!, replies: [{ kind: "words", words: "Skipped, “see my comment”" }] }, { ...kept!, replies: [{ kind: "words", words: "Skipped" }] }, kept], threads: [thread] } }
+  const keptThen = dataThen[0]!.answered[0]!
+  const told = { ...whole, data: { answered: [{ ...keptThen, replies: [{ kind: "words", words: "Skipped, “see my comment”" }] }, { ...keptThen, replies: [{ kind: "words", words: "Skipped" }] }, keptThen], threads: [thread] } }
   expect(read).toEqual(told)
   const [then] = await linesRead(wires.unasked.served("/v1/data/stream", linesOf([ndjson([whole])])))
   expect((then as { readonly data: { readonly answered: unknown } }).data.answered).toEqual(told.data.answered)

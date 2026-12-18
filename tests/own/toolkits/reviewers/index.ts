@@ -1,4 +1,4 @@
-import { decodedOr, decodeWith, defineToolkit, own, words, doneAll, done, flag, isRecord, json, list, nullable, outcomeOf, refusal, refused, refusesNothing, REPOSITORY, resting, struct, succeeded, text, valueOf, whole, getTendy, type Answer, type Decoder, type Ending, type Got, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { BOARD_CALL_REGIONS, decodedOr, decodeWith, defineToolkit, own, words, doneAll, done, flag, isRecord, json, list, nullable, outcomeOf, refusal, refused, refusesNothing, REPOSITORY, resting, struct, succeeded, text, valueOf, whole, getTendy, type Answer, type Decoder, type Ending, type Got, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import { authors, authorsBoard, authorsKey, isListed, NO_AUTHORS, sameLogin, withSeen, type Authors } from "./authors"
 import { boardOf, type Posted, type Standing } from "./board"
@@ -1466,7 +1466,7 @@ export default defineToolkit({
         { id: "pulls", title: "Pull requests", component: "bound-list", source: own("reviewers.pulls") },
         { id: "authors", title: "Closer look", component: "bound-list", source: own("reviewers.authors") },
         { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
-        { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+        ...BOARD_CALL_REGIONS,
         { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
       ],
       template: DESK,
@@ -1476,7 +1476,7 @@ export default defineToolkit({
       regions: [
         { id: "held", title: "Your decision", component: "bound-list", source: own("reviewers.held") },
         { id: "canvas", title: null, component: "canvas", source: own("garden.canvas") },
-        { id: "asks", title: "Needs you", component: "needs-you", source: own("garden.asks") },
+        ...BOARD_CALL_REGIONS,
         { id: "conversation", title: null, component: "conversation", source: own("garden.conversation") },
       ],
       template: REVIEW,

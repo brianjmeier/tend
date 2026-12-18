@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, getTendy, refusal, type Answer, type Json, type Refusal, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import { startedBy } from "../../packages/protocol/src/index"
+import { questionsOf, startedBy } from "../../packages/protocol/src/index"
 import readerRole from "../../roles/reader/index"
 import { kindOf } from "../github/fixtures"
 import { doneOf } from "../pr/fixtures"
@@ -79,7 +79,7 @@ const plant = async (toolkit: Toolkit) => {
   const mails = () => g.record().mails.map((one) => ({ to: one.to, body: one.body }))
   const asks = () => g.record().asks
   const answered = async (section: number, label: string): Promise<Answer> => {
-    const ask = asks().find((one) => one.questions[0]?.question.startsWith(`Where does section ${section} `))
+    const ask = asks().find((one) => questionsOf(one)[0]?.question.startsWith(`Where does section ${section} `))
     if (ask === undefined) throw new Error(`no question about section ${section}`)
     return g.answer(ask.id, label)
   }
@@ -180,7 +180,7 @@ describe("meetings, carried by the head of a garden of its own", () => {
     expect(asks()).toEqual([])
     await look()
     expect([asks().length, mails()]).toEqual([3, []])
-    expect(asks()[0]!.questions[0]!.options.map((option) => option.label)).toEqual(["Send to Billing", "Send to Signup", "Start a new garden", "Drop"])
+    expect(questionsOf(asks()[0]!)[0]!.options.map((option) => option.label)).toEqual(["Send to Billing", "Send to Signup", "Start a new garden", "Drop"])
     const picked = [await answered(1, "Send to Signup"), await answered(2, "Start a new garden"), await answered(3, "Drop")]
     expect(mails()).toEqual([])
     await look()
@@ -325,7 +325,7 @@ describe("meetings, carried by the head of a garden of its own", () => {
     await sort([toGarden(1, billing, "ticket", "Billing is asked to look at the invoices.")])
     await g.leave(billing, { kind: "person" })
     await look()
-    expect([mails(), asks().length, asks()[0]!.questions[0]!.options.map((option) => option.label)]).toEqual([[], 1, ["Send to Signup", "Start a new garden", "Drop"]])
+    expect([mails(), asks().length, questionsOf(asks()[0]!)[0]!.options.map((option) => option.label)]).toEqual([[], 1, ["Send to Signup", "Start a new garden", "Drop"]])
   })
 
   test("a person who picks a garden that has ended since the question was raised is told so, and the same question still takes another answer", async () => {

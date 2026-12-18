@@ -50,9 +50,9 @@ export const movesOn = ({ world, roster, tendies, settings, safety, book, letter
     ...book,
     mail: (from, to, body, key) => letters.send(from, to, body, key, ABOUT_NOTHING),
     fyi: (to, body) => letters.fyi(TEND_HAND, to, body, null),
-    raise: async (tendy, trouble) => {
+    show: async (tendy, look) => {
       const asks = asking()
-      return asks === null ? refused("unreachable", "the asks are not open yet") : asks.raiseAs(tendy, trouble, "reminder")
+      return asks === null ? refused("unreachable", "the asks are not open yet") : asks.showAs(tendy, look, "reminder")
     },
     report,
     life,

@@ -1,7 +1,7 @@
 import { at, filledSince, isRecord, json, keptSince, kindFilledSince, list, nullable, shapeNamed, struct, text, union, whole, words, type At, type Shaped, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
 import { pickedCredential, type PickedCredential } from "./picks"
-import { AskId, ProgramName, RegionId, SayId, TendyId } from "./ids"
+import { CallId, ProgramName, RegionId, SayId, TendyId } from "./ids"
 import { fileFacts, type FileFacts } from "./files"
 import { mailAbout, type MailAbout } from "./comments"
 import { pressed, type Pressed } from "./view"
@@ -121,11 +121,11 @@ export type PickPage = { readonly kind: "none" } | { readonly kind: "shown"; rea
 
 export const pickPage = union<PickPage>({ none: {}, shown: { words: text }, unkept: { region: RegionId } })
 
-export type PickedHow = { readonly kind: "answered"; readonly ask: AskId; readonly context: string; readonly question: string; readonly options: readonly PickedOption[]; readonly picked: readonly string[]; readonly words: string; readonly page: PickPage }
+export type PickedHow = { readonly kind: "answered"; readonly ask: CallId; readonly context: string; readonly question: string; readonly options: readonly PickedOption[]; readonly picked: readonly string[]; readonly words: string; readonly page: PickPage }
 
 export type HowSaid = { readonly kind: "typed" } | { readonly kind: "pressed"; readonly pressed: Pressed } | PickedHow
 
-const pickedFields = { ask: AskId, context: text, question: text, options: list(struct<PickedOption>({ label: text, consequence: text })), picked: list(text), words: text, page: pickPage }
+const pickedFields = { ask: CallId, context: text, question: text, options: list(struct<PickedOption>({ label: text, consequence: text })), picked: list(text), words: text, page: pickPage }
 
 const howSaidKinds = union<HowSaid>({ typed: {}, pressed: { pressed }, answered: pickedFields })
 

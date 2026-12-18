@@ -1,16 +1,15 @@
-import { PLUGINS_LOCK, SayId, pluginsLockOf, type Answer, type Ask, type LockLine, type Saying, type TendyId } from "../../../../packages/protocol/src/index"
+import { PLUGINS_LOCK, SayId, pluginsLockOf, type Answer, type Call, type LockLine, type Saying, type TendyId } from "../../../../packages/protocol/src/index"
 import { toolkitHelp } from "../../../../packages/protocol/src/toolkit-help"
 import { refusal } from "../../../../packages/tend/src/answers"
-import { noticeRaising } from "../../../../packages/tend/src/trouble"
 import { hexOf, type World } from "../../../../packages/world/src/index"
-import { statedSame, takenOf, type Asks, type InName, type Stated } from "../asks/index"
+import { reminderStated, statedSame, takenOf, type Asks, type InName, type Stated } from "../asks/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
 import { KEPT, type Code, type LoadReport } from "./index"
 
 const PREFIX = "personal-code-"
 const ACTIVE = parsePartKey("code/refusals") as PartKey
 const ASK = "Ask Home"
-const isPersonal = (ask: Ask): boolean => ask.askedBy === "reminder" && ask.key?.startsWith(PREFIX) === true
+const isPersonal = (ask: Call): boolean => ask.askedBy === "reminder" && ask.key?.startsWith(PREFIX) === true
 
 type Options = {
   readonly world: Pick<World, "clock" | "files" | "crypto">
@@ -56,10 +55,7 @@ export const personalRefusals = ({ world, code, writer, home, folder, say }: Opt
       const consequence = toolkitHelp({ kind: "refused", name: target, reason, source })
       const question = `Ask Home to check ${name || "your toolkit folder"}?`
       const context = name === "" ? reason : `${name} ${reason}`
-      return {
-        ...noticeRaising(key, question, context, world.clock.now()),
-        questions: [{ question, options: [{ label: ASK, consequence, lean: false, whole: null }], several: false, settings: null }],
-      }
+      return reminderStated(key, context, { question, options: [{ label: ASK, consequence, lean: false, whole: null }], several: false, settings: null }, world.clock.now())
     }))
   }
 

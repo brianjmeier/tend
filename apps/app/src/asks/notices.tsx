@@ -1,28 +1,30 @@
 import { useEffect, useRef, useState } from "react"
 
-import type { Ask, TendyId } from "../../../../packages/protocol/src/index"
+import { waitOf, type Call, type TendyId } from "../../../../packages/protocol/src/index"
 import { askLineOf } from "../../../../packages/view/src/asks"
 import { Suggestion, SUGGESTION_MS } from "../kit/suggestion"
 import type { AskNote, AskNotifier, WindowFocus } from "./alerts"
 
 export const NOTE_LINE_AT_MOST = 1_000
 
-type AskRow = { readonly key: string; readonly tendy: TendyId; readonly name: string; readonly ask: Ask }
+type AskRow = { readonly key: string; readonly tendy: TendyId; readonly name: string; readonly ask: Call }
 
-const noticeKeyOf = (ask: Ask): string => `${ask.id} ${ask.changes.filter((change) => change.options === "changed").length}`
+const noticeKeyOf = (ask: Call): string => `${ask.id} ${ask.changes.filter((change) => change.options === "changed").length}`
 
 type AskNotice = { readonly kind: "one"; readonly key: string; readonly row: AskRow } | { readonly kind: "many"; readonly key: string; readonly rows: readonly AskRow[] }
 
-const waits = (row: AskRow): boolean => row.ask.wait.kind === "blocks"
+const waits = (row: AskRow): boolean => waitOf(row.ask).kind === "blocks"
 
 const cut = (line: string): string => ([...line].length > NOTE_LINE_AT_MOST ? `${[...line].slice(0, NOTE_LINE_AT_MOST - 1).join("")}…` : line)
 
-export const pastTimeNoteOf = (name: string, ask: Ask): AskNote => ({ title: name, body: `Past its time, still waiting: ${cut(askLineOf(ask))}` })
+export const pastTimeNoteOf = (name: string, ask: Call): AskNote => ({ title: name, body: `Past its time, still waiting: ${cut(askLineOf(ask))}` })
 
-export const askNoteOf = (name: string, ask: Ask): AskNote => {
-  const line = cut(askLineOf(ask))
-  return { title: name, body: ask.wait.kind === "blocks" ? `Waiting: ${line}` : line }
+const noteBody = (ask: Call, line: string): string => {
+  if (ask.wants.kind === "look") return `Look: ${line}`
+  return waitOf(ask).kind === "blocks" ? `Waiting: ${line}` : line
 }
+
+export const askNoteOf = (name: string, ask: Call): AskNote => ({ title: name, body: noteBody(ask, cut(askLineOf(ask))) })
 
 const noticeOf = (rows: readonly AskRow[]): AskNotice => {
   const [only] = rows
@@ -43,8 +45,8 @@ const standingWith = (current: readonly AskNotice[], rows: readonly AskRow[], fr
 }
 
 export type AskNoticesProps = {
-  readonly asks: readonly Ask[]
-  readonly quiet: (ask: Ask) => boolean
+  readonly asks: readonly Call[]
+  readonly quiet: (ask: Call) => boolean
   readonly connected: boolean
   readonly nameOf: (tendy: TendyId) => string
   readonly inView: ReadonlySet<TendyId>

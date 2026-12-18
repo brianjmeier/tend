@@ -3,8 +3,8 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { AskId, RegionId, TendyId, type Ask, type AskField, type AskReply, type Question } from "../../../../../../packages/protocol/src/index"
-import { fixture } from "../../../../../../packages/view/src/fake"
+import { questionsOf, withQuestions, CallId, RegionId, TendyId, type Call, type CallReply, type Question } from "../../../../../../packages/protocol/src/index"
+import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
 import { drawnLiveAt, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
@@ -19,8 +19,10 @@ const CHOICES = [
   { label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false, whole: null },
 ]
 
-const asked = (id: string, words: string, change: Partial<Question>, field: AskField, askedBy: Ask["askedBy"]): Ask => ({
-  id: AskId.spelled(id),
+type Wanted = { readonly kind: "answer" } | { readonly kind: "secret"; readonly signIn: string | null } | { readonly kind: "signIn"; readonly url: string }
+
+const asked = (id: string, words: string, change: Partial<Question>, wanted: Wanted, askedBy: Call["askedBy"]): Call => ({
+  id: CallId.spelled(id),
   from: WREN,
   askedBy,
   key: null,
@@ -30,16 +32,14 @@ const asked = (id: string, words: string, change: Partial<Question>, field: AskF
   overdue: false,
   argument: { kind: "none" },
   context: `Why ${words}`,
-  questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }],
-  wait: { kind: "blocks" },
+  wants: { ...wanted, questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }], wait: { kind: "blocks" } },
   raisedAt: "2026-11-11T10:50:00Z",
   answerBy: "2026-11-11T13:00:00Z",
-  field,
 })
 
-const CHOICE: AskField = { kind: "choice" }
+const CHOICE: Wanted = { kind: "answer" }
 
-const EVERY_KIND: readonly Ask[] = [
+const EVERY_KIND: readonly Call[] = [
   asked("ask-one", "One cap?", {}, CHOICE, "tendy"),
   asked("ask-several", "Which caps?", { several: true }, CHOICE, "tendy"),
   asked("ask-own", "Which cap, in your words?", { ownWords: "shown" }, CHOICE, "tendy"),
@@ -48,12 +48,21 @@ const EVERY_KIND: readonly Ask[] = [
   asked("ask-program", "Let the tool run?", {}, CHOICE, "program"),
 ]
 
-const withAsks = (asks: readonly Ask[]): Data => {
+const withAsks = (asks: readonly Call[]): Data => {
   const data = fixture()
   return { ...data, asks: [...asks, ...data.asks.filter((ask) => ask.from !== WREN)] }
 }
 
-const answering = (id: string, replies: readonly AskReply[]): Act => ({ kind: "answer", ask: AskId.spelled(id), version: 1, replies })
+const answering = (id: string, replies: readonly CallReply[]): Act => ({ kind: "answer", ask: CallId.spelled(id), version: 1, replies })
+
+test("a worker's own look stands apart under To look at, beside its questions, with what it shows, a press to show its page, and Seen", () => {
+  const look: Call = { ...asked("ask-look", "unused", {}, CHOICE, "tendy"), context: "", wants: { kind: "look", what: "The cap is in", at: { kind: "page", region: RegionId.spelled("nowhere") } } }
+  const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks([asked("ask-one", "One cap?", {}, CHOICE, "tendy"), look]), WREN)
+  const looks = within(view.container.querySelector('[data-calls="looks"]') as HTMLElement)
+  expect([looks.getByRole("heading").getAttribute("aria-label"), looks.getByText("The cap is in") !== null, looks.getAllByRole("button").map((one) => one.textContent), view.getByRole("region", { name: "One cap?" }) !== null]).toEqual(["To look at: 1 to look at", true, ["Seen"], true])
+  fireEvent.click(looks.getByRole("button", { name: "Seen: it clears, and Linden is not told" }))
+  expect(seen.acts).toEqual([{ kind: "dismiss", ask: CallId.spelled("ask-look") }])
+})
 
 test("a worker's template draws each of its own questions as a kit Decision, and every kind of answer reaches the asks call", () => {
   const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks(EVERY_KIND), WREN)
@@ -86,7 +95,7 @@ test("a worker's template draws each of its own questions as a kit Decision, and
     answering("ask-own", [{ kind: "words", words: "Per plan, doubled" }]),
     answering("ask-free", [{ kind: "words", words: "Ten" }]),
     answering("ask-secret", [{ kind: "words", words: "sk-1" }]),
-    { kind: "dismiss", ask: AskId.spelled("ask-program") },
+    { kind: "dismiss", ask: CallId.spelled("ask-program") },
   ])
 })
 
@@ -100,7 +109,7 @@ test("a question waiting as a line offers Clear beside Open, and the open card, 
   const confirm = within(view.getByRole("alertdialog", { name: "Clear these 2 Safety asks?" }))
   expect(confirm.getByText(/without an answer/)).toBeTruthy()
   fireEvent.click(confirm.getByRole("button", { name: "Clear the 2 Safety asks" }))
-  await waitFor(() => expect(seen.acts).toEqual([{ kind: "dismiss", ask: AskId.spelled("ask-several") }, { kind: "dismiss", ask: AskId.spelled("ask-one") }, { kind: "dismiss", ask: AskId.spelled("ask-several") }]))
+  await waitFor(() => expect(seen.acts).toEqual([{ kind: "dismiss", ask: CallId.spelled("ask-several") }, { kind: "dismiss", ask: CallId.spelled("ask-one") }, { kind: "dismiss", ask: CallId.spelled("ask-several") }]))
 })
 
 test("on a phone a question waiting as a line keeps room for its words, so its presses wrap under it", () => {
@@ -140,6 +149,37 @@ test("with inside, a question asked further in is a line that steps into the gar
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: WREN } }])
 })
 
+const LOOK_IN: Call = { ...asked("ask-demo", "unused", {}, CHOICE, "tendy"), context: "So you see the copy before the release.", wants: { kind: "look", what: "The refunds page with the new copy", at: { kind: "link", url: "https://example.com/refunds-demo" } } }
+
+const looksIn = (container: HTMLElement) => within(container.querySelector('[data-calls="looks"]') as HTMLElement)
+
+test("with inside, a look alone further in stands under To look at with what it shows, a press to open it, Seen and a press into its Tendy, and no line says it asks", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', { ...fixture(), asks: [LOOK_IN] }, MOSS)
+  const looks = looksIn(view.container)
+  expect([
+    looks.getByRole("heading").getAttribute("aria-label"),
+    looks.getByText("The refunds page with the new copy") !== null,
+    looks.getAllByRole("button").map((one) => one.textContent),
+    looks.getByRole("link").getAttribute("href"),
+    view.container.querySelectorAll("[data-need]").length,
+    view.container.textContent?.includes("asks"),
+  ]).toEqual(["To look at: 1 to look at", true, ["Seen", "Open"], "https://example.com/refunds-demo", 0, false])
+})
+
+test("with inside, a look beside questions further in is counted apart from them, the questions as lines and the look under To look at", () => {
+  const data = fixture()
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', { ...data, asks: [...data.asks, LOOK_IN] }, MOSS)
+  expect([[...view.container.querySelectorAll("[data-need]")].map((line) => line.textContent), looksIn(view.container).getByRole("heading").getAttribute("aria-label"), looksIn(view.container).queryAllByText(/Cap per endpoint/).length]).toEqual([["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?"], "To look at: 1 to look at", 0])
+})
+
+test("with inside, Seen on a look further in dismisses it, and once it is gone To look at goes and the questions stay", () => {
+  const data = fixture()
+  const { view, seen, movedTo } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', { ...data, asks: [...data.asks, LOOK_IN] }, MOSS)
+  fireEvent.click(looksIn(view.container).getByRole("button", { name: "Seen: it clears, and Linden is not told" }))
+  movedTo(data, FIXTURE_NOW)
+  expect([seen.acts, view.container.querySelector("[data-calls]"), view.container.querySelectorAll("[data-need]").length]).toEqual([[{ kind: "dismiss", ask: CallId.spelled("ask-demo") }], null, 2])
+})
+
 test("with own, nothing asked further in is drawn, and a garden with no question of its own draws nothing", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', fixture(), MOSS)
   expect([view.container.querySelector("[data-need]"), view.container.querySelector("[data-asks]")]).toEqual([null, null])
@@ -167,13 +207,18 @@ test("a card a toolkit drew in the region named for it stands with the asks on a
 })
 
 test("a Tendy's ask for two secrets is titled by the garden that needs them, takes each hidden as it is typed beside its name, says the Tendy never hears the words, and sends them only in the one answer Keep gives", () => {
-  const secrets: Ask = {
+  const secrets: Call = {
     ...asked("ask-secrets", "Linear API key", { options: [], ownWords: "masked" }, { kind: "secret", signIn: null }, "tendy"),
     context: "Shed needs 2 secrets",
-    questions: [
-      { question: "Linear API key", options: [], several: false, ownWords: "masked", settings: null },
-      { question: "GitHub token", options: [], several: false, ownWords: "masked", settings: null },
-    ],
+    wants: {
+      kind: "secret",
+      signIn: null,
+      questions: [
+        { question: "Linear API key", options: [], several: false, ownWords: "masked", settings: null },
+        { question: "GitHub token", options: [], several: false, ownWords: "masked", settings: null },
+      ],
+      wait: { kind: "blocks" },
+    },
   }
   const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks([secrets]), WREN)
   const card = within(view.getByRole("region", { name: "Shed needs 2 secrets" }))
@@ -190,7 +235,7 @@ test("a Tendy's ask for two secrets is titled by the garden that needs them, tak
 
 const keyboardAsk = (questions: readonly Partial<Question>[]) => {
   const ask = asked("ask-keys", "Which cap?", { ownWords: "each option" }, CHOICE, "tendy")
-  const data = withAsks([{ ...ask, questions: questions.map((change) => ({ ...ask.questions[0]!, ...change })) }])
+  const data = withAsks([{ ...ask, wants: withQuestions(ask.wants, questions.map((change) => ({ ...questionsOf(ask)[0]!, ...change }))) }])
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("own")])', data, WREN)
   const card = view.container.querySelector<HTMLElement>("[data-card]")!
   fireEvent.click(card)

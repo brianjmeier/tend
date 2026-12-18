@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { questionsOf } from "../../../packages/protocol/src/index"
 import { BEAT_MS } from "./loader/index"
 import { answerCard, cleanupScratch, homeOf, lastToken, mcpListed, mcpTools, NOTES_SERVER, proxyingDaemon, REGISTERED, rowsOf, rpc, rpcAnswer, sayOf, scratch, send, serversWritten, settingsCard, signedIn, startUnder, until, type Proxying } from "./test-support/compose-harness"
 
@@ -180,9 +181,9 @@ test("a matching program connection raises one standalone notice, only approval 
     await serversWritten(daemon, [NOTES_SERVER([])])
     const warnings = await until(asks, (seen) => seen.length > 0)
     expect(warnings).toHaveLength(1)
-    expect(warnings[0]?.questions[0]?.question).toContain("Claude Code")
-    expect(warnings[0]?.questions[0]?.options.map((option) => option.lean)).toEqual([false, false])
-    expect(warnings[0]?.questions[0]?.question).toContain("notes.example")
+    expect(questionsOf(warnings[0]!)[0]?.question).toContain("Claude Code")
+    expect(questionsOf(warnings[0]!)[0]?.options.map((option) => option.lean)).toEqual([false, false])
+    expect(questionsOf(warnings[0]!)[0]?.question).toContain("notes.example")
     expect(JSON.stringify(warnings)).not.toMatch(/private|hidden/)
     expect(await row()).toEqual([])
     expect(await launch()).toEqual([])
@@ -245,7 +246,7 @@ test("adding a Tend server checks active project connections and one stale warni
     await serversWritten(daemon, [NOTES_SERVER([]), { name: "calendar", url: "https://calendar.example/mcp", pinned: [] }])
     const warnings = await until(notices, (items) => items.length === 2)
     expect(warnings).toHaveLength(2)
-    const old = warnings.find((one) => one.questions[0]?.question.includes("notes.example"))!
+    const old = warnings.find((one) => questionsOf(one)[0]?.question.includes("notes.example"))!
     const calendar = warnings.find((one) => one !== old)!
     await writeFile(first, "{}")
     const refused = await rpc(daemon, "asks.answer", daemon.app, { ask: old.id, version: old.version, replies: [{ kind: "picked", labels: ["Use Tend only"], words: "" }] })

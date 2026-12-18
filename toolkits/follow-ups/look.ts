@@ -244,7 +244,6 @@ const askOf = (link: string, one: Placed, now: number): Trouble => ({
   ],
   wait: { kind: "nothing" },
   answerBy: stampOf(now + ASK_WITHIN_MS),
-  field: { kind: "choice" },
 })
 
 const settledAsks = async (tend: Tend, link: string, now: Follow): Promise<Outcome> => {

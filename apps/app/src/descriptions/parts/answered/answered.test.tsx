@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
-import { AskId, TendyId, type AnsweredAsk, type Ask, type KeptReply, type Question } from "../../../../../../packages/protocol/src/index"
+import { CallId, TendyId, type AnsweredCall, type Call, type KeptReply, type Question } from "../../../../../../packages/protocol/src/index"
 import { fixture, standInName } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { drawnLiveAt, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
@@ -18,8 +18,8 @@ const CHOICES: Question["options"] = [
   { label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false, whole: null },
 ]
 
-const asked = (id: string, words: string, change: Partial<Question>): Ask => ({
-  id: AskId.spelled(id),
+const asked = (id: string, words: string, change: Partial<Question>): Call => ({
+  id: CallId.spelled(id),
   from: WREN,
   askedBy: "tendy",
   key: null,
@@ -29,22 +29,20 @@ const asked = (id: string, words: string, change: Partial<Question>): Ask => ({
   overdue: false,
   argument: { kind: "none" },
   context: `Why ${words}`,
-  questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }],
-  wait: { kind: "blocks" },
+  wants: { kind: "answer", questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }], wait: { kind: "blocks" } },
   raisedAt: "2026-11-11T10:50:00Z",
   answerBy: "2026-11-11T13:00:00Z",
-  field: { kind: "choice" },
 })
 
-const answered = (ask: Ask, at: string, replies: readonly KeptReply[]): AnsweredAsk => ({ ask, at, replies, closed: "answered" })
+const answered = (ask: Call, at: string, replies: readonly KeptReply[]): AnsweredCall => ({ ask, at, replies, closed: "answered" })
 
-const THREE: readonly AnsweredAsk[] = [
+const THREE: readonly AnsweredCall[] = [
   answered(asked("ask-key", "The rate limiter's key?", { options: [], ownWords: "masked" }), "2026-11-11T11:25:00Z", [{ kind: "withheld" }]),
   answered(asked("ask-words", "How many a minute?", { options: [], ownWords: "shown" }), "2026-11-11T11:10:00Z", [{ kind: "words", words: "Ten, and twenty at night" }]),
   answered(asked("ask-cap", "One cap?", {}), "2026-11-11T09:30:00Z", [{ kind: "picked", labels: ["Per plan"], words: "" }]),
 ]
 
-const withAnswered = (data: Data, answers: readonly AnsweredAsk[]): Data => ({ ...data, answered: answers })
+const withAnswered = (data: Data, answers: readonly AnsweredCall[]): Data => ({ ...data, answered: answers })
 
 const linesIn = (container: HTMLElement): readonly string[] => [...container.querySelectorAll<HTMLElement>("[data-answered-line]")].map((line) => line.textContent ?? "")
 
@@ -127,8 +125,8 @@ test("opened, why it was asked keeps its lines and indents", () => {
 })
 
 test("a question the person cleared is a line of its title, how it closed without an answer and when", () => {
-  const cleared = (ask: Ask, at: string, closed: AnsweredAsk["closed"]): AnsweredAsk => ({ ask, at, replies: [], closed })
-  const CLEARED: readonly AnsweredAsk[] = [
+  const cleared = (ask: Call, at: string, closed: AnsweredCall["closed"]): AnsweredCall => ({ ask, at, replies: [], closed })
+  const CLEARED: readonly AnsweredCall[] = [
     cleared(asked("ask-tool", "Let the tool run?", {}), "2026-11-11T11:25:00Z", "cleared"),
     cleared(asked("ask-shelf", "Put jam on the shelf?", {}), "2026-11-11T11:10:00Z", "wrote"),
     cleared(asked("ask-fig", "Put figs on the shelf?", {}), "2026-11-11T09:30:00Z", "ran"),

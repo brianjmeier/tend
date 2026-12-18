@@ -1,8 +1,8 @@
 import { render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { bindsSource, own, RoleId, TendyId, type Region, type Template } from "../../../packages/protocol/src/index"
-import type { Board, BoardRegion, Choice, FaceState, GardenChoice, Palette, SourceView, TendyRowView } from "../../../packages/view/src/index"
+import { bindsSource, callKindsOf, callPlaceOf, own, RoleId, TendyId, type Region, type Template } from "../../../packages/protocol/src/index"
+import type { Board, BoardRegion, Choice, FaceState, GardenChoice, Palette, SourceView, TendyRowView, TroubleView } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
 import { Naming } from "../src/descriptions/name-in-place"
 import { TimersContext } from "../src/kit/timers"
@@ -107,14 +107,17 @@ export const SAMPLE_GARDEN: Template = {
   ],
 }
 
-const TROUBLES = [{ who: "Pantry", words: "disk 94%" }]
+const TROUBLES: readonly TroubleView[] = [{ key: "trouble-pantry-stalled", wants: { kind: "trouble", shown: { kind: "state", who: "Pantry", words: "disk 94%" } } }]
 
 const viewOf = (scene: Scene, of: TendyId, region: Region, header: SourceView): SourceView | null => {
   const rows = rowsOf(scene, of)
   if (!bindsSource(region)) return null
   if (region.source.name === "garden.tendy") return header
   if (region.source.name === "garden.tendies") return { shape: "tendies", view: { tendies: rows } }
-  if (region.source.name === "garden.asks") return { shape: "asks", view: { asks: [], troubles: of === HOME ? TROUBLES : [], waiting: [] } }
+  if (region.source.name === "garden.asks" || region.source.name === "garden.calls") {
+    const kinds = callKindsOf(region.source)
+    return { shape: "asks", view: { calls: of === HOME && kinds.includes("trouble") ? TROUBLES : [], waiting: [], none: callPlaceOf(kinds).none } }
+  }
   if (region.source.name === "garden.running") return { shape: "running", view: { items: [{ name: "Leads", line: "2 Tendies", tone: "plain" }, { name: "Pantry", line: "disk 94%", tone: "warn" }] } }
   if (region.source.name === "garden.conversation") return { shape: "conversation", view: { tendy: of } }
   if (region.source.name === "garden.canvas") return { shape: "canvas", view: { tendy: of, drawn: null, emptyLine: "" } }

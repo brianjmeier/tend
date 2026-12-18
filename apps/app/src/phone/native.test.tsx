@@ -8,7 +8,7 @@ import { answered, failed, fakeClient, type Script } from "../../../../packages/
 import type { Client } from "../../../../packages/client/src/index"
 import { keepPairing, keptPairing, memoryKeep, type MemoryKeep } from "../../../../packages/client/src/pairing"
 import { sceneDaemon, type SceneDaemon } from "../../../../packages/client/test-support/relay-scene"
-import { AskId, TendyId } from "../../../../packages/protocol/src/index"
+import { CallId, TendyId, withQuestions } from "../../../../packages/protocol/src/index"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { pushKey, sealTicket } from "../../../../packages/protocol/src/notifications"
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
@@ -422,7 +422,7 @@ describe("coming back to the garden after an ask arrived away", () => {
     await waitFor(() => expect(gardenShown()).toBe(true))
     focused = false
     const asked = fixture()
-    await act(async () => client.show({ ...asked, asks: [...asked.asks, { ...asked.asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS, questions: [{ question: "Ship it?", options: [], several: false, ownWords: "shown", settings: null }] }] }))
+    await act(async () => client.show({ ...asked, asks: [...asked.asks, { ...asked.asks[0]!, id: CallId.spelled("ask-moss"), from: MOSS, wants: withQuestions(asked.asks[0]!.wants, [{ question: "Ship it?", options: [], several: false, ownWords: "shown", settings: null }]) }] }))
     focused = true
     await act(async () => listeners.forEach((listener) => listener()))
   }

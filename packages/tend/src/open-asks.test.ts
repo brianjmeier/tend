@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, RoleId, TendyId, ToolkitId, type Ask } from "../../protocol/src/index"
+import { CallId, RoleId, TendyId, ToolkitId, type Call } from "../../protocol/src/index"
 import { OPEN_ASKS_OF_ITS_TENDY, openAsksOf, type OpenAsksRead } from "./open-asks"
 import { personCaller, toolkitCaller, type Caller } from "./ports"
 
 const FERN = TendyId.spelled("t-fern")
 const MOSS = TendyId.spelled("t-moss")
 
-const askOf = (id: string, from: TendyId, key: string | null, askedBy: Ask["askedBy"]): Ask => ({
-  id: AskId.spelled(id),
+const askOf = (id: string, from: TendyId, key: string | null, askedBy: Call["askedBy"]): Call => ({
+  id: CallId.spelled(id),
   from,
   askedBy,
   key,
@@ -18,21 +18,21 @@ const askOf = (id: string, from: TendyId, key: string | null, askedBy: Ask["aske
   overdue: false,
   argument: { kind: "none" },
   context: "Which shelf?",
-  questions: [],
-  wait: { kind: "blocks" },
+  wants: { kind: "answer", questions: [], wait: { kind: "blocks" } },
   raisedAt: "2026-01-05T09:00:00.000Z",
   answerBy: "2026-01-05T10:00:00.000Z",
-  field: { kind: "choice" },
 })
 
-const OPEN: readonly Ask[] = [askOf("ask-1", FERN, "shed", "tendy"), askOf("ask-2", MOSS, "moss", "tendy"), askOf("ask-3", FERN, null, "program"), askOf("ask-4", FERN, "safe", "safety"), askOf("ask-5", FERN, "lamp", "tendy")]
+const LOOK: Call = { ...askOf("ask-6", FERN, "shed", "tendy"), wants: { kind: "look", what: "The shed is built.", at: { kind: "none" } } }
 
-const FERNS: OpenAsksRead = { kind: "asks", asks: [{ key: "shed", ask: AskId.spelled("ask-1") }, { key: "lamp", ask: AskId.spelled("ask-5") }] }
+const OPEN: readonly Call[] = [askOf("ask-1", FERN, "shed", "tendy"), askOf("ask-2", MOSS, "moss", "tendy"), askOf("ask-3", FERN, null, "program"), askOf("ask-4", FERN, "safe", "safety"), askOf("ask-5", FERN, "lamp", "tendy"), LOOK]
+
+const FERNS: OpenAsksRead = { kind: "asks", asks: [{ key: "shed", ask: CallId.spelled("ask-1") }, { key: "lamp", ask: CallId.spelled("ask-5") }] }
 
 const fern: Caller = { kind: "tendy", who: { kind: "tendy", tendy: FERN }, role: RoleId.spelled("keeper"), garden: FERN }
 
 describe("openAsksOf decides, for the fake garden and the daemon alike, whose open asks a caller reads", () => {
-  test("a Tendy reads its own keyed asks in the order raised, with none of its program's, none raised in Safety's name and none of another Tendy", () => {
+  test("a Tendy reads its own keyed asks in the order raised, with none of its program's, none raised in Safety's name, none of another Tendy and none of its looks, even under an ask's key", () => {
     expect(openAsksOf(fern, OPEN)).toEqual(FERNS)
   })
 

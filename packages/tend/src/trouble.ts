@@ -1,10 +1,9 @@
-import type { AskOption, RaisedQuestion, Raising } from "../../protocol/src/index"
-import { stampOf } from "../../world/src/index"
+import type { CallOption, RaisedQuestion, Raising } from "../../protocol/src/index"
 import type { OfferedCall } from "./offer"
 
 export type CodeRaising = Omit<Raising, "argument">
 
-export type TroubleOption = AskOption & { readonly call: OfferedCall | null }
+export type TroubleOption = CallOption & { readonly call: OfferedCall | null }
 
 export type TroubleQuestion = Omit<RaisedQuestion, "options"> & { readonly options: readonly TroubleOption[] }
 
@@ -30,14 +29,3 @@ export const optionWithoutCall = (trouble: Trouble): string | null => trouble.qu
 
 export const callIsNeeded = (label: string): string => `the option "${label}" says nothing of what picking it runs: give it a call, naming one of this toolkit's tools, or null when it runs none`
 
-const NOTICE_LASTS_MS = 24 * 60 * 60 * 1000
-
-export const noticeRaising = (key: string, question: string, context: string, now: number): CodeRaising => ({
-  key,
-  holdsUp: null,
-  context,
-  questions: [{ question, options: [{ label: "Noted", consequence: "The notice clears.", lean: false, whole: null }], several: false }],
-  wait: { kind: "nothing" },
-  answerBy: stampOf(now + NOTICE_LASTS_MS),
-  field: { kind: "choice" },
-})
