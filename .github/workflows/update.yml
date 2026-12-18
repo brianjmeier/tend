@@ -451,6 +451,12 @@ jobs:
           bash tooling/release/prepare-source.sh
       - name: Verify the unsigned universal device build once
         run: bash tooling/release/ios-unsigned.sh
+      - name: Show what Xcode refused
+        if: failure()
+        run: |
+          for log in ~/Library/Developer/Xcode/DerivedData/*/Logs/Build/*.xcactivitylog; do
+            gunzip -c "$log" | tr '\r' '\n' | grep -a -E -B3 -A12 'error(\[E[0-9]+\])?:|requires a newer version|could not compile' | cut -c1-600 | head -200 || true
+          done
       - name: Save the unsigned device archive for offline checks only
         if: github.event_name != 'pull_request' && github.event.repository.private
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
