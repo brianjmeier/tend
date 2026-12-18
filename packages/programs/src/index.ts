@@ -254,6 +254,7 @@ export type ProgramEvent =
   | { readonly kind: "item-closed"; readonly item: ItemRef; readonly outcome: ItemOutcome }
   | { readonly kind: "usage"; readonly inputTokens: number; readonly outputTokens: number }
   | { readonly kind: "facts"; readonly facts: readonly Fact[] }
+  | { readonly kind: "cache-kept"; readonly forMs: number | null }
   | { readonly kind: "limit-warning"; readonly window: WindowName; readonly utilization: number; readonly resets: At | null }
   | { readonly kind: "compacting" }
   | { readonly kind: "compaction-failed" }

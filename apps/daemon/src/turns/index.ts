@@ -37,6 +37,7 @@ import { serially, type Serial } from "../scope/serial"
 import { heldText, NOTHING_HELD, readHeld, writeHeld, type Held, type PutBack } from "./held"
 import { liveHub, type LiveNext } from "./live"
 import { keptWidget } from "./widgets"
+import { IDLE_COMPACTION_NOTE, idleCompactionAt } from "./idle-compaction"
 import { lastEdge, STOPPED_NOTE, TAIL_BYTES, transcript, type Cursor, type Edge, type Kept, type PersonLine, type Transcript, type TranscriptPage, type TurnRow, type WholeRead, WHOLES_BYTES } from "./transcript"
 
 export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow, WholeRead } from "./transcript"
@@ -475,6 +476,8 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   let background: BackgroundWork = "none"
   let opening = false
   let pacedAt: number | null = null
+  let cacheUntil: number | null = null
+  let idle: unknown = null
 
   const afterNow = (): After => {
     if (queue.length > 0) return "queued"
@@ -582,6 +585,25 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     silence = null
   }
 
+  const settledNow = (): boolean => !rested && !gone && turn === null && draining === null && !closing && !compacting && switching === null && retiring === null && writing === null && delivering === 0 && queue.length === 0
+
+  const contextNow = (): number => owner.facts.find((fact) => fact.id === "context")?.gauge?.used ?? 0
+
+  const idleAfter = (live: Live): void => {
+    if (idle !== null) clock.clearTimeout(idle)
+    idle = null
+    const until = cacheUntil
+    const at = live.of !== "work" || live.aborted || !can.compact || until === null ? null : idleCompactionAt({ until, context: contextNow() }, clock.now())
+    if (at === null) return
+    idle = clock.setTimeout(() => {
+      idle = null
+      void job(async () => {
+        if (cacheUntil !== until || !settledNow() || stopped || background !== "none") return
+        if ((await compactNow()) === null) await write([{ kind: "note", words: IDLE_COMPACTION_NOTE, detail: null }])
+      }).catch(noted)
+    }, at - clock.now())
+  }
+
   const ungrace = (live: Live): void => {
     if (live.grace !== null) clock.clearTimeout(live.grace)
     live.grace = null
@@ -645,6 +667,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     if (live !== null) wrote(live.aborted ? STOPPED_WRITING : null)
     if (live !== null && !life.aborted) tell(tendy, { kind: "ended", of: live.of, how: (live.aborted && !cutForMove) || gone ? "stopped" : "itself", on, begun: live.begun, after: afterNow() })
     await dispatch()
+    if (live !== null) idleAfter(live)
   }
 
   const wrote = (stoppedOr: Written | null): void => {
@@ -1048,6 +1071,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       carriedOn(event)
       touched()
     }
+    if (event.kind === "cache-kept") cacheUntil = event.forMs === null ? null : clock.now() + event.forMs
     if (event.kind === "facts" && event.facts.length > 0) {
       owner.facts = event.facts
       owner.saidOn = on
@@ -1404,7 +1428,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       return pacedAt !== null && queue.length > 0 && otherHold() === null ? { kind: "waits", order: pacedAt } : NOT_PACED
     },
     background: () => background,
-    settled: () => !rested && !gone && turn === null && draining === null && !closing && !compacting && switching === null && retiring === null && writing === null && delivering === 0 && queue.length === 0,
+    settled: settledNow,
     page: (at) => owner.transcript.page(at),
     personLines: () => owner.transcript.personLines(),
     unanswered: (id) => queue.some((one) => one.id === id) || inTurn.has(id) || afterTurn.has(id),
