@@ -2197,7 +2197,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect([boardColumn()?.contains(within(main()).getByRole("region", { name: "Growing here" })), boardColumn()?.contains(head), main().querySelector("[data-conversation]")?.contains(head), main().querySelectorAll("[data-tendy-corner]").length, within(main()).queryByRole("button", { name: "Back to 100 %" }) !== null]).toEqual([true, false, false, 1, true])
   })
 
-  test("a view Home's Tendy asked with board.view moves Home's board once, and a view the person asked is never shown again from the daemon", async () => {
+  test("a view Home's Tendy asked with board.reveal moves Home's board once, and a view the person asked is never shown again from the daemon", async () => {
     const home = described(fixture(), [[JUNIPER, HOME_TEMPLATE]])
     const { scroll, client } = mounted({ stream: [home], script: NO_TRANSCRIPT })
     await wide(scroll)

@@ -10,7 +10,7 @@ const NOTHING: Found = { facts: [], cited: [], reasons: [] }
 
 const joined = (one: Found, other: Found): Found => ({ facts: [...one.facts, ...other.facts], cited: [...one.cited, ...other.cited], reasons: [...one.reasons, ...other.reasons] })
 
-const noteOf = (part: string, statement: string | null, note: string | null): string | null => (part === "Card" ? (noteOfStatement(statement) ?? note) : note)
+export const noteOf = (part: string, statement: string | null, note: string | null): string | null => (part === "Card" ? (noteOfStatement(statement) ?? note) : note)
 
 export const askOfFact = (source: string, params: string): string | null => (source === ASK_FACT ? (new URLSearchParams(params).get("ask") ?? "") : null)
 

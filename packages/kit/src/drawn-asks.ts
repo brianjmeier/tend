@@ -1,4 +1,5 @@
 import type { BoundAsk, DrawnAsk, DrawnAsks } from "../../tend/src/describe"
+import { noteOf } from "./facts"
 import { KIT_LANGUAGE } from "./kit"
 import { mergedText, placedDeepIn, placedIn, statementsIn, type Placed } from "./language"
 import { Ask } from "./parts/ask/ask"
@@ -60,3 +61,14 @@ export const askedAboutIn = (text: string): ReadonlyMap<string, readonly string[
   }
   return about
 }
+
+const notedIn = (value: unknown, note: string | null): readonly (readonly [string, string])[] => {
+  if (Array.isArray(value)) return value.flatMap((one) => notedIn(one, note))
+  const placed = placedIn(value)
+  if (placed === null) return []
+  const within = noteOf(placed.part, placed.statement, note)
+  const own = placed.part === "Decision" && typeof placed.props.ask === "string" && within !== null ? [[placed.props.ask, within] as const] : []
+  return [...own, ...Object.values(placed.props).flatMap((one) => notedIn(one, within))]
+}
+
+export const askNotesIn = (text: string): ReadonlyMap<string, string> => new Map(notedIn(KIT_LANGUAGE.parse(text).root, null))

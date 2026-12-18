@@ -419,3 +419,35 @@ test("the action comes first, with the sidebar's key hint after its name and out
   pressKey("b")
   expect(view.getByRole("button", { name: "Answer" }).querySelector("kbd")?.textContent).toBe("↵")
 })
+
+test("questions drawn in one note wait together on one card titled by the note, each with its own Clear and Show in context, which reveals that question on the board", () => {
+  const inNote = (id: string, words: string): Call => ({ ...asked(id, words, {}, CHOICE, "tendy"), context: "Queue check: two choices for you" })
+  const board = [
+    'root = Stack("stack", [Asks("own"), queueCheck])',
+    'queueCheck = Card([Title("Queue check: two choices for you"), Markdown("The check runs in the merge queue."), Decision("ask-ci", []), Decision("ask-repo", [])])',
+  ].join("\n")
+  const { view, seen } = drawnLiveAt(board, withAsks([inNote("ask-ci", "Also on PR CI?"), inNote("ask-repo", "Set up a sandbox repo?"), asked("ask-one", "One cap?", {}, CHOICE, "tendy")]), WREN)
+  const asks = within(view.container.querySelector("[data-asks]") as HTMLElement)
+  const card = view.container.querySelector("[data-asks] [data-asks-note]")!.closest<HTMLElement>("[data-card]")!
+  const inCard = within(card)
+  const shown = [
+    card.getAttribute("data-card"),
+    inCard.getAllByRole("heading", { level: 3 }).map((one) => one.textContent),
+    inCard.getAllByRole("button", { name: /^Clear/ }).length,
+    inCard.getAllByRole("button", { name: /Show in context/ }).length,
+    inCard.queryAllByText("Queue check: two choices for you").length,
+    asks.queryByText("One cap?") !== null,
+    within(view.container.querySelector("[data-drawn-ask]") as HTMLElement).queryByRole("button", { name: /Show in context/ }),
+  ]
+  fireEvent.click(inCard.getAllByRole("button", { name: /Show in context/ })[1]!)
+  expect([...shown, seen.acts.at(-1)]).toEqual([
+    "Queue check: two choices for you",
+    ["Also on PR CI?", "Set up a sandbox repo?"],
+    2,
+    2,
+    1,
+    true,
+    null,
+    { kind: "viewBoard", garden: WREN, view: { kind: "ask", ask: CallId.spelled("ask-repo") } },
+  ] as never)
+})

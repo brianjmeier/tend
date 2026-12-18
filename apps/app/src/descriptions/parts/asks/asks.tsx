@@ -16,7 +16,8 @@ import { PressButton } from "../press/press"
 import { Card, useCard } from "../../card"
 import { DrawingCard, RegionHeading } from "../../region-kinds/regions"
 import { CallCard } from "../../../asks/call-card"
-import { showAsk, useDrawnHere } from "../../asked-about"
+import { useNotesOfAsks } from "../../asked-about"
+import { CardFace, CardTitle, InOneCard } from "../card/card"
 
 type Reach = "own" | "inside"
 
@@ -76,18 +77,54 @@ function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly o
   )
 }
 
-function ShowWhereAsked({ ask }: { readonly ask: string }) {
-  if (!useDrawnHere(ask)) return null
-  return <PressButton look="plain" glyph="file" tells={{ word: "Show where it is asked", sentence: "Bring the question into view where it is drawn on the board, beside what it is about", act: () => showAsk(ask) }} />
-}
+type Grouped = { readonly note: string | null; readonly asks: readonly AskView[] }
+
+const groupedByNote = (asks: readonly AskView[], notes: ReadonlyMap<string, string>): readonly Grouped[] =>
+  asks.reduce<readonly Grouped[]>((groups, ask) => {
+    const note = notes.get(ask.ask) ?? null
+    const at = note === null ? -1 : groups.findIndex((one) => one.note === note)
+    return at === -1 ? [...groups, { note, asks: [ask] }] : groups.map((one, n) => (n === at ? { ...one, asks: [...one.asks, ask] } : one))
+  }, [])
+
+type Opens = { readonly isOpen: (asks: readonly AskView[], at: number) => boolean; readonly opening: (ask: AskView) => () => void }
 
 function Own({ ask, open, live, onOpen }: { readonly ask: AskView; readonly open: boolean; readonly live: Live; readonly onOpen: () => void }) {
   return (
     <Card tendy={TendyId.spelled(ask.who.id)} about={{ kind: "ask", ask: ask.ask }} name={ask.title} proposals={[]} erases={null} as="div" look="flex min-w-0 flex-col rounded-card" marks={{}}>
       {ask.wants.kind === "look" ? <CallCard call={ask} onAct={live.act} opens={ask.who.id !== live.here} rows={null} /> : open ? <Decided ask={ask.ask} /> : <Closed ask={ask} own={ask.who.id === live.here} onOpen={onOpen} onAct={live.act} />}
-      <ShowWhereAsked ask={ask.ask} />
     </Card>
   )
+}
+
+function OneNote({ asks, title }: { readonly asks: readonly [AskView, ...AskView[]]; readonly title: string }) {
+  const [first] = asks
+  return (
+    <Card tendy={TendyId.spelled(first.who.id)} about={{ kind: "ask", ask: first.ask }} name={title} proposals={[]} erases={null} as="div" look="flex min-w-0 flex-col rounded-card" marks={{}}>
+      <CardFace stop={false}>
+        <CardTitle words={title} byline={null} />
+        <InOneCard.Provider value={title}>
+          <div data-asks-note="" className="flex w-full min-w-0 flex-col divide-y divide-line">
+            {asks.map((ask) => (
+              <div key={ask.key} className="min-w-0 py-3 first:pt-1 last:pb-0">
+                <Decided ask={ask.ask} />
+              </div>
+            ))}
+          </div>
+        </InOneCard.Provider>
+      </CardFace>
+    </Card>
+  )
+}
+
+function OwnAsks({ asks, opens, live }: { readonly asks: readonly AskView[]; readonly opens: Opens; readonly live: Live }) {
+  const groups = groupedByNote(asks, useNotesOfAsks())
+  return groups.map(({ asks: here }, at) => {
+    const [first, ...rest] = here
+    if (first === undefined) return null
+    const open = opens.isOpen(here, at)
+    if (rest.length === 0 || !open) return here.map((ask) => <Own key={ask.key} ask={ask} open={open} live={live} onOpen={opens.opening(ask)} />)
+    return <OneNote key={first.key} asks={[first, ...rest]} title={first.why ?? first.title} />
+  })
 }
 
 function PlaceHeading({ place, asks }: { readonly place: CallPlace; readonly asks: readonly Reached[] }) {
@@ -95,12 +132,12 @@ function PlaceHeading({ place, asks }: { readonly place: CallPlace; readonly ask
   return <RegionHeading title={place.title} count={countOfCalls(tallies)} said={countedCalls(tallies).join(", ")} voice="loud" end={null} />
 }
 
-function Shared({ asks, isOpen, opening, live }: { readonly asks: readonly Reached[]; readonly isOpen: (ask: AskView, at: number) => boolean; readonly opening: (ask: AskView) => () => void; readonly live: Live }) {
+function Shared({ asks, opens, live }: { readonly asks: readonly Reached[]; readonly opens: Opens; readonly live: Live }) {
   const own = asks.flatMap(({ ask, reach }) => (reach === "own" ? [ask] : []))
   const inside = asks.flatMap(({ ask, reach }) => (reach === "inside" ? [ask] : []))
   return (
     <>
-      {own.map((ask, at) => <Own key={ask.key} ask={ask} open={isOpen(ask, at)} live={live} onOpen={opening(ask)} />)}
+      <OwnAsks asks={own} opens={opens} live={live} />
       {inside.length === 0 ? null : (
         <div className="flex min-w-0 flex-col">
           {inside.map((ask) => (
@@ -116,13 +153,12 @@ function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Li
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const { shows } = useWindowPorts()
   const requested = useSyncExternalStore(shows.watch, () => shows.wanted(live.here))
-  const target = requested?.kind === "question" ? waiting.placed.flatMap((one) => one.asks).find(({ ask, reach }) => reach === "own" && ask.ask === requested.ask)?.ask : null
+  const target = requested?.kind === "ask" ? waiting.placed.flatMap((one) => one.asks).find(({ ask, reach }) => reach === "own" && ask.ask === requested.ask)?.ask : null
   useLayoutEffect(() => {
     if (target) setOpened((was) => was.has(target.key) ? was : new Set([...was, target.key]))
   }, [target?.key])
   if (waiting.cards.length + waiting.placed.length === 0) return null
-  const isOpen = (ask: AskView, at: number) => at === 0 || opened.has(ask.key)
-  const opening = (ask: AskView) => () => setOpened(new Set([...opened, ask.key]))
+  const opens: Opens = { isOpen: (asks, at) => at === 0 || asks.some((ask) => opened.has(ask.key)), opening: (ask) => () => setOpened(new Set([...opened, ask.key])) }
   return (
     <section data-asks="" className="flex min-w-0 flex-col gap-3">
       {waiting.cards.map((card) => (
@@ -130,14 +166,12 @@ function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Li
       ))}
       {waiting.placed.map(({ place, asks }) =>
         place === SHARED_CALLS ? (
-          <Shared key={place.id} asks={asks} isOpen={isOpen} opening={opening} live={live} />
+          <Shared key={place.id} asks={asks} opens={opens} live={live} />
         ) : (
           <section key={place.id} data-calls={place.id} className="flex min-w-0 flex-col">
             <PlaceHeading place={place} asks={asks} />
             <div className="divide-y divide-line">
-              {asks.map(({ ask }, at) => (
-                <Own key={ask.key} ask={ask} open={isOpen(ask, at)} live={live} onOpen={opening(ask)} />
-              ))}
+              <OwnAsks asks={asks.map(({ ask }) => ask)} opens={opens} live={live} />
             </div>
           </section>
         ),

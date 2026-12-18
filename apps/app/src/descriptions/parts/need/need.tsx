@@ -48,7 +48,7 @@ export function NeedLine({ need, live }: { readonly need: Needed; readonly live:
   const open = () => {
     if (need.open.kind === "open" && need.open.subject.kind === "tendy") {
       const question = askIn(live, need.key)
-      if (question !== null) shows.want({ tendy: need.open.subject.tendy, view: { kind: "question", ask: question.ask } })
+      if (question !== null) shows.want({ tendy: need.open.subject.tendy, view: { kind: "ask", ask: question.ask } })
     }
     void live.act(need.open)
   }

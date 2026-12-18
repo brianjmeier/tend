@@ -24,7 +24,7 @@ import { SeatsIn, type Seats } from "./seats"
 import { Naming, type Renaming } from "./name-in-place"
 import { SayingsKept } from "./region-kinds/say"
 import { SettingsHere, type SettingsPort } from "./settings-port"
-import { askedAboutIn, askedIn } from "../../../../packages/kit/src/drawn-asks"
+import { askedAboutIn, askedIn, askNotesIn } from "../../../../packages/kit/src/drawn-asks"
 import { AskedAbout } from "./asked-about"
 
 export type { Done, Pressed, Writer } from "../../../../packages/kit/src/index"
@@ -123,7 +123,7 @@ const Drawing = memo(function Drawing({ text, writer, onDo, read }: { readonly t
 
 const Description = memo(function Description({ text, writer, onDo }: { readonly text: string; readonly writer: Writer; readonly onDo: (pressed: Pressed) => void }) {
   const reading = useMemo(() => readDescription(text, writer), [text, writer])
-  const about = useMemo(() => ({ about: askedAboutIn(text), drawn: new Set(askedIn(text)) }), [text])
+  const about = useMemo(() => ({ about: askedAboutIn(text), drawn: new Set(askedIn(text)), notes: askNotesIn(text) }), [text])
   const onDoRef = useRef(onDo)
   onDoRef.current = onDo
   const stableOnDo = useCallback((pressed: Pressed) => onDoRef.current(pressed), [])

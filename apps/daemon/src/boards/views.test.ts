@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { RegionId, TendyId, type Answer, type BoardViewing, type Hand, type PageBody, type Region } from "../../../../packages/protocol/src/index"
+import { CallId, RegionId, TendyId, type Answer, type BoardViewing, type Hand, type PageBody, type Region } from "../../../../packages/protocol/src/index"
 import type { Roster } from "../../../../packages/tend/src/ports"
 import type { BoardRead, Tend } from "../../../../packages/tend/src/tend"
 import { seqIds } from "../../../../packages/world/src/fake"
@@ -28,27 +28,27 @@ const PAGES: ReadonlyMap<RegionId, PageBody> = new Map<RegionId, PageBody>([
   [CANVAS, { kind: "markdown", markdown: "# Canvas" }],
 ])
 
-const ON = { board, notes: (garden: TendyId) => (garden === fern ? ["sowing"] : []), page: (_garden: TendyId, region: RegionId) => PAGES.get(region) ?? null, roster: () => ROSTER }
+const ON = { board, notes: (garden: TendyId) => (garden === fern ? ["sowing"] : []), asks: (garden: TendyId) => (garden === fern ? ["ask-sow"] : []), page: (_garden: TendyId, region: RegionId) => PAGES.get(region) ?? null, roster: () => ROSTER }
 
 const by = (tendy: TendyId): Tend => ({ caller: { kind: "tendy", who: { kind: "tendy", tendy }, role: "gardener", garden: tendy }, madeBy: { kind: "asked" }, roster: () => ROSTER }) as never
 
 const pressDrawnBy = (drawnBy: { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "unknown" }): Tend =>
-  ({ caller: { kind: "person", who: { kind: "person" } }, madeBy: { kind: "pressed", pressed: { label: "Show the plan", tool: "board.view", input: {}, region: PLAN, drawnBy, at: "2026-12-07T09:00:00.000Z" } }, roster: () => ROSTER }) as never
+  ({ caller: { kind: "person", who: { kind: "person" } }, madeBy: { kind: "pressed", pressed: { label: "Show the plan", tool: "board.reveal", input: {}, region: PLAN, drawnBy, at: "2026-12-07T09:00:00.000Z" } }, roster: () => ROSTER }) as never
 
 const held = (): { readonly shown: Views; readonly touches: number[]; readonly call: (tend: Tend, input: BoardViewing) => Promise<Answer> } => {
   const touches: number[] = []
   const shown = views(seqIds(), () => touches.push(touches.length), ON)
-  const tool = viewsToolkit(() => shown).tools["view"]
-  if (tool === undefined) throw new Error("no view tool")
+  const tool = viewsToolkit(() => shown).tools["reveal"]
+  if (tool === undefined) throw new Error("no reveal tool")
   return { shown, touches, call: (tend, input) => tool.call(tend, input as never) }
 }
 
 const PERSON: Hand = { kind: "person" }
 
-describe("board.view, the one tool for what the person sees of a board", () => {
-  test("is the board toolkit's view tool, derived from the boards.view procedure", () => {
+describe("board.reveal, the one tool for what the person sees of a board", () => {
+  test("is the board toolkit's reveal tool, derived from the boards.view procedure", () => {
     const toolkit = viewsToolkit(() => views(seqIds(), () => {}, ON))
-    expect([String(toolkit.id), Object.keys(toolkit.tools)]).toEqual(["board", ["view"]])
+    expect([String(toolkit.id), Object.keys(toolkit.tools)]).toEqual(["board", ["reveal"]])
   })
 
   test("a Tendy's call keeps the view it asked for its own board, by it, and the person's press keeps theirs over it, each a new view the window has not shown", async () => {
@@ -112,6 +112,20 @@ describe("board.view, the one tool for what the person sees of a board", () => {
       [],
       "done",
       [{ kind: "note", note: "sowing" }],
+    ])
+  })
+
+  test("ask brings a question its board shows, and one it does not show is refused with the questions it does, keeping nothing", async () => {
+    const { shown, call } = held()
+    const missing = await call(by(fern), { garden: fern, view: { kind: "ask", ask: CallId.spelled("ask-reap") } })
+    const none = await call(by(moss), { garden: sorrel, view: { kind: "ask", ask: CallId.spelled("ask-reap") } })
+    const kept = shown.asked()
+    const asked = await call(by(fern), { garden: fern, view: { kind: "ask", ask: CallId.spelled("ask-sow") } })
+    expect([[missing, none].map((one) => (one.kind === "refused" ? one.refusal.why : one.kind)), kept, asked.kind, shown.asked().map((one) => one.view)]).toEqual([
+      ["ask-reap is not a question on your board: its questions are ask-sow", "t-sorrel's board shows no question, so ask-reap is not brought"],
+      [],
+      "done",
+      [{ kind: "ask", ask: CallId.spelled("ask-sow") }],
     ])
   })
 
