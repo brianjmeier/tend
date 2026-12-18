@@ -6,7 +6,7 @@ import { placedIn } from "../../../../../../packages/kit/src/index"
 import { COMMENTS_ON_OLDER_BOARDS } from "../../../shipped/garden"
 import { Comments } from "../../../../../../packages/kit/src/parts/comments/comments"
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
-import { samePlaced, type BoardPoint, type CallId, type TendyId } from "../../../../../../packages/protocol/src/index"
+import { countOfCalls, samePlaced, tallyOfCall, type BoardPoint, type CallId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import type { Board } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
@@ -913,8 +913,8 @@ function Canvas({ tendy, held, panePart, bubble }: BoardParts & { readonly bubbl
       {covering ? null : <Zoom camera={camera} onView={view} pane={pane} mode={mode} compact={barred && pane.width < ZOOM_WORDED_PX} />}
       {hasCompass ? (
         <Compass
-          changed={compassOf(changed, camera, pane, measured.covered, open)}
-          asked={compassOf(measured.asks, camera, pane, measured.covered, open)}
+          changed={compassOf(changed, () => 1, camera, pane, measured.covered, open)}
+          asked={compassOf(measured.asks, (ask) => countOfCalls(live.data.asks.filter((one) => one.id === ask.region).map(tallyOfCall)), camera, pane, measured.covered, open)}
           askerOf={(ask) => askIn(live, ask)?.who.name ?? ""}
           open={open}
           pane={pane}

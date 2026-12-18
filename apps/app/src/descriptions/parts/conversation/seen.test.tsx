@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent } from "@testing-library/react"
 
-import { addRegion, CallId, lockedBoard, PageId, RegionId, type Json } from "../../../../../../packages/protocol/src/index"
+import { addRegion, CallId, lockedBoard, PageId, questionsOf, RegionId, withQuestions, type Json } from "../../../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../../../packages/world/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { CATALOGUE, FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
@@ -545,6 +545,31 @@ test("an open ask out of view gets its own arrow in the colour that waits on you
     ],
     true,
     { x: 44, y: 44, scale: 1 },
+  ])
+})
+
+const TITLES: Readonly<Record<number, string>> = { 2: "Two questions", 3: "Three questions" }
+
+const askedWith = (data: Data, counts: readonly number[]): Data => {
+  const first = fixture().asks[0]!
+  const shelf = questionsOf(first)[0]!
+  return { ...data, asks: counts.map((count, index) => ({ ...first, id: CallId.spelled(`ask-moss-${index}`), key: `shelf-${index}`, from: MOSS_GARDEN, wants: withQuestions(first.wants, Array.from({ length: count }, (_, at) => ({ ...shelf, question: `Shelf ${at}?` }))) })) }
+}
+
+const asksAbove = async (counts: readonly number[]): Promise<readonly (readonly [string, string, string])[]> => {
+  const stored = await seeded({ plan: PLAN_AT, canvas: NOTES_MARK })
+  const asks = Object.fromEntries(counts.map((count, index) => [TITLES[count]!, { x: 0, y: index * 260, width: 720, height: 250 }]))
+  const boxes: Boxes = { ...asks, plan: { x: 0, y: 600, width: 600, height: 200 }, canvas: { x: 0, y: 1300, width: 600, height: 200 }, bubble: NOTHING }
+  const { view } = drawnBoard(ASKED, stored, askedWith(withNotes(1), counts), boxes, fakeVisibility(), { ...WIDE, extent: { width: 720, height: 1600 } })
+  view.queryAllByRole("button", { name: "Open" }).forEach((open) => fireEvent.click(open))
+  fireEvent.wheel(view.container.querySelector("[data-conversation]")!, { deltaX: 0, deltaY: 1000, deltaMode: 0 })
+  return arrowsIn(view)
+}
+
+test("the arrow to asks out of view counts their questions, not their cards", async () => {
+  expect([await asksAbove([2, 3]), await asksAbove([3])]).toEqual([
+    [["up", "5 questions above wait on you: go to the nearest", "5"]],
+    [["up", "3 questions above wait on you: go to the questions", "3"]],
   ])
 })
 

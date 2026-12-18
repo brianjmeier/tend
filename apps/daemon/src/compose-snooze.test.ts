@@ -545,6 +545,18 @@ describe("the wake notice", () => {
     expect(whatOf(notice)).toBe("Back from the Backyard: no decisions made alone, 1 question waiting.")
   })
 
+  test("one blocking call with three questions inside G counts as three questions waiting when G wakes", async () => {
+    const { daemon, g } = await threeUnderM()
+    const byG = await tokenOf(daemon, g)
+    await snooze(daemon, g, TOMORROW)
+    const three = askOf("lid", BLOCKS) as { readonly questions: readonly Json[] }
+    await rpcAnswer(daemon, "tools.call", byG, { call: "messages.ask", input: { ...three, questions: [...three.questions, { question: "jar?", options: [{ label: "Yes", consequence: "it goes", lean: true }] }, { question: "lamp?", options: [{ label: "Yes", consequence: "it goes", lean: true }] }] } })
+    await snooze(daemon, g, AWAKE)
+    const [notice] = await noticed(daemon, g, 1)
+    await daemon.stop()
+    expect(whatOf(notice)).toBe("Back from the Backyard: no decisions made alone, 3 questions waiting.")
+  })
+
   test("with the garden G grew in ended, the notice says so and where it went instead", async () => {
     const { daemon, m, b, g, c } = await threeUnderM()
     const d = await startUnder(daemon, "builder", daemon.home)

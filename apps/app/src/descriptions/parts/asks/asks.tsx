@@ -1,10 +1,10 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from "react"
 
 import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks"
-import { callPlaceOf, countedCalls, SHARED_CALLS, TendyId, type CallPlace } from "../../../../../../packages/protocol/src/index"
+import { callPlaceOf, countOfCalls, countedCalls, SHARED_CALLS, TendyId, type CallPlace } from "../../../../../../packages/protocol/src/index"
 import { askerWords, tendyAsks } from "../../../../../../packages/view/src/asks"
 import { toolkitCardsOf } from "../../../../../../packages/view/src/fill"
-import type { Act, AskView, Data, DrawingView } from "../../../../../../packages/view/src/index"
+import { tallyOf, type Act, type AskView, type Data, type DrawingView } from "../../../../../../packages/view/src/index"
 import { callsReach } from "../../../../../../packages/view/src/snooze"
 import { CLEAR_GLYPH, useClearAll, useClearOne } from "../../../asks/clear-all"
 import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
@@ -90,6 +90,11 @@ function Own({ ask, open, live, onOpen }: { readonly ask: AskView; readonly open
   )
 }
 
+function PlaceHeading({ place, asks }: { readonly place: CallPlace; readonly asks: readonly Reached[] }) {
+  const tallies = asks.map(({ ask }) => tallyOf(ask))
+  return <RegionHeading title={place.title} count={countOfCalls(tallies)} said={countedCalls(tallies).join(", ")} voice="loud" end={null} />
+}
+
 function Shared({ asks, isOpen, opening, live }: { readonly asks: readonly Reached[]; readonly isOpen: (ask: AskView, at: number) => boolean; readonly opening: (ask: AskView) => () => void; readonly live: Live }) {
   const own = asks.flatMap(({ ask, reach }) => (reach === "own" ? [ask] : []))
   const inside = asks.flatMap(({ ask, reach }) => (reach === "inside" ? [ask] : []))
@@ -128,7 +133,7 @@ function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Li
           <Shared key={place.id} asks={asks} isOpen={isOpen} opening={opening} live={live} />
         ) : (
           <section key={place.id} data-calls={place.id} className="flex min-w-0 flex-col">
-            <RegionHeading title={place.title} count={asks.length} said={countedCalls(asks.map(({ ask }) => ask.wants.kind)).join(", ")} voice="loud" end={null} />
+            <PlaceHeading place={place} asks={asks} />
             <div className="divide-y divide-line">
               {asks.map(({ ask }, at) => (
                 <Own key={ask.key} ask={ask} open={isOpen(ask, at)} live={live} onOpen={opening(ask)} />

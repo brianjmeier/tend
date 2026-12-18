@@ -145,12 +145,28 @@ describe("To look at", () => {
     drawn({ calls: [CAP_ASK, LOOK, PANTRY], waiting: [], none: "Nothing waits on you." })
     expect([region().querySelector("[aria-label]")?.getAttribute("aria-label"), region().querySelectorAll("[data-ask]").length, region().querySelectorAll("[data-look]").length]).toEqual(["Needs you: 2 questions, 1 to look at", 1, 1])
   })
+
+  test("an ask holding three questions counts as three questions beside one look, and the number agrees with the words", () => {
+    const three: AskView = { ...SPLIT_ASK, questions: [...SPLIT_ASK.questions, { ...SPLIT_ASK.questions[0]!, key: "split-2", words: "When does it ship?" }] }
+    drawn({ calls: [three, LOOK], waiting: [], none: "Nothing waits on you." })
+    expect([region().querySelector("[aria-label]")?.getAttribute("aria-label"), region().querySelector("header span")!.textContent]).toEqual(["Needs you: 3 questions, 1 to look at", "4"])
+  })
+
+  test("an ask holding one question counts as one question", () => {
+    drawn({ calls: [CAP_ASK], waiting: [], none: "Nothing waits on you." })
+    expect([region().querySelector("[aria-label]")?.getAttribute("aria-label"), region().querySelector("header span")!.textContent]).toEqual(["Needs you: 1 question", "1"])
+  })
 })
 
 describe("Needs you", () => {
-  test("draws a card for each open ask with who asks, how long ago, the question and its lettered options, under a heading that counts asks and troubles together", () => {
+  test("an ask that went ahead counts its questions as went ahead, so both phrases count questions", () => {
+    drawn({ calls: [CAP_ASK, { ...SPLIT_ASK, wentAheadOn: "it ships tonight" }], waiting: [], none: "Nothing waits on you." })
+    expect([region().querySelector("[aria-label]")?.getAttribute("aria-label"), region().querySelector("header span")!.textContent]).toEqual(["Needs you: 3 questions, 2 went ahead", "3"])
+  })
+
+  test("draws a card for each open ask with who asks, how long ago, the question and its lettered options, under a heading that counts the questions of every ask and the troubles together", () => {
     drawn({ calls: [CAP_ASK, SPLIT_ASK, PANTRY], waiting: [], none: "Nothing waits on you." })
-    expect(region().querySelector("header")!.textContent).toBe("Needs you3")
+    expect(region().querySelector("header")!.textContent).toBe("Needs you4")
     expect([region().querySelector("header span")!.className.includes("text-waits-text"), region().querySelector("header span")!.className.includes("amber")]).toEqual([true, false])
     expect(region().textContent).not.toContain("Nothing waits on you.")
     const cap = within(card(CAP))

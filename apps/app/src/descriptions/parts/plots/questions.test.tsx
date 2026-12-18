@@ -75,6 +75,22 @@ describe("questions first on the phone's garden board", () => {
     expect(within(view.getByRole("radiogroup", { name: "Show" })).getAllByRole("radio").map((one) => one.textContent)).toEqual(["2 questions · 1 to look at", "Tendies 2"])
   })
 
+  test("a call holding three questions counts as three questions beside one look", () => {
+    const data = fixture()
+    const cap = data.asks.find((ask) => ask.id === ASK_CAP)!
+    const [first] = questionsOf(cap)
+    const three = { ...cap, wants: withQuestions(cap.wants, [first!, { ...first!, question: "Who reviews the cap?" }, { ...first!, question: "When does the cap ship?" }]) }
+    const look = { ...cap, id: CallId.spelled("ask-look"), key: "ask-look", wants: { kind: "look" as const, what: "The refunds page with the new copy", at: { kind: "none" as const } } }
+    const { view } = onPhone({ ...data, asks: [three, look] })
+    expect(within(view.getByRole("radiogroup", { name: "Show" })).getAllByRole("radio").map((one) => one.textContent)).toEqual(["3 questions · 1 to look at", "Tendies 2"])
+  })
+
+  test("a call holding one question counts as one question", () => {
+    const data = fixture()
+    const { view } = onPhone({ ...data, asks: data.asks.filter((ask) => ask.id === ASK_CAP) })
+    expect(within(view.getByRole("radiogroup", { name: "Show" })).getAllByRole("radio").map((one) => one.textContent)).toEqual(["1 question", "Tendies 2"])
+  })
+
   test("with only a look waiting, the count words it as a look", () => {
     const data = fixture()
     const cap = data.asks.find((ask) => ask.id === ASK_CAP)!
