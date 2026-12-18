@@ -9,9 +9,9 @@ import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../../../
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { PhoneSection, phoneCalls, type Copy, type PhoneCalls } from "./phone-section"
+import { PHONE_EVERY_MS, PhoneSection, phoneCalls, type Copy, type PhoneCalls } from "./phone-section"
 import { RELAY_IN_THE_CLEAR } from "../../../../packages/protocol/src/phone"
-import { PAIR_HELD, RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_SHOWN, relayOnlyHereOf, RELAY_UNSET } from "../../../../packages/view/src/phone"
+import { PAIR_HELD, PAIRING_CONNECTING, PAIRING_ELSEWHERE, RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_SHOWN, relayOnlyHereOf, RELAY_UNSET } from "../../../../packages/view/src/phone"
 import { WordsContext, type Words } from "../transcript/markdown"
 import { chooseIn } from "../../test-support/menus"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
@@ -29,7 +29,7 @@ const done = (said: string): Answer => ({ kind: "done", done: { [said]: true } a
 const LOCAL_RELAY = "http://127.0.0.1:8080"
 
 const keptPhone = (line: PhoneLine, devices: readonly PhoneDevice[], copy: Copy, relay = "http://127.0.0.1:8787") => {
-  let shown: PhoneShown = { on: line.kind !== "off", relay, line, devices, pairing: null, ended: null, relayHere: { kind: "off" } }
+  let shown: PhoneShown = { on: line.kind !== "off", relay, line, devices, pairing: null, ended: null, ask: null, relayHere: { kind: "off" } }
   const sent: string[] = []
   const calls: PhoneCalls = {
     state: async () => shown,
@@ -68,11 +68,11 @@ const opened: string[] = []
 
 const WORDS: Words = { open: (url) => void opened.push(url), copy: async (text) => void copied.push(text), file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
 
-const shownWith = async (calls: PhoneCalls, machine = "local", name = "this machine") =>
+const shownWith = async (calls: PhoneCalls, machine = "local", name = "this machine", clock = manualClock(NOW)) =>
   act(async () =>
     render(
       <WordsContext.Provider value={WORDS}>
-        <TimersContext.Provider value={manualClock(NOW)}>
+        <TimersContext.Provider value={clock}>
           <VisibilityContext.Provider value={fakeVisibility()}>
             <PhoneSection calls={calls} machine={machine} name={name} now={NOW} />
           </VisibilityContext.Provider>
@@ -159,7 +159,7 @@ describe("the phone under a machine in settings", () => {
   })
 
   test("the relay's switch writes to the machine the section is about", async () => {
-    const shownOn: PhoneShown = { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } }
+    const shownOn: PhoneShown = { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, ask: null, relayHere: { kind: "off" } }
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "phone.state": () => answered(shownOn), "settings.writeOn": () => answered(done("written")) } })
     const there = await shownWith(phoneCalls(client.call, "devbox", CLIPBOARD), "devbox", "devbox")
     await press(there.getByRole("switch", { name: "Run a relay on devbox" }))
@@ -244,7 +244,7 @@ describe("the phone under a machine in settings", () => {
     expect([why, freed.hasAttribute("disabled"), view.queryByText(PAIR_HELD)]).toEqual([[true, PAIR_HELD], false, null])
   })
 
-  test("pairing shows a code to scan, the code, the link, how long it works, and copies the link", async () => {
+  test("pairing shows a code to scan beside the code in two groups of four, who scans it, how long it works, and copies the link", async () => {
     const { calls, sent } = keptPhone({ kind: "up" }, [], CLIPBOARD, "https://relay.example")
     const view = await shownWith(calls)
     await press(view.getByRole("button", { name: "Pair a phone" }))
@@ -253,13 +253,62 @@ describe("the phone under a machine in settings", () => {
     expect([
       sent,
       within(pairing).getByRole("img", { name: "The pairing code, to scan with the phone" }).getAttribute("data-scan"),
+      within(pairing).getByText(PAIRING_ELSEWHERE).textContent,
       pairing.querySelector("[data-phone-code]")?.textContent,
-      pairing.querySelector("[data-phone-link] [data-code-line] code")?.textContent,
       within(pairing).getByText("The code works for 10 more minutes.").textContent,
+      within(pairing).queryByText(PAIRING_CONNECTING),
       copied.at(-1),
       within(pairing).getByText("Copied.").textContent,
       view.getByRole("button", { name: "A new pairing code" }).textContent,
-    ]).toEqual([["pair"], "8", "ABCD2345", LINK, "The code works for 10 more minutes.", LINK, "Copied.", "A new pairing code"])
+    ]).toEqual([["pair"], "8", PAIRING_ELSEWHERE, "ABCD 2345", "The code works for 10 more minutes.", null, LINK, "Copied.", "A new pairing code"])
+  })
+
+  test("the code is drawn from the press's own answer at once, with no second reading and no wait for the next tick", async () => {
+    const { calls } = keptPhone({ kind: "up" }, [], CLIPBOARD, "https://relay.example")
+    let readings = 0
+    const clock = manualClock(NOW)
+    const view = await shownWith({ ...calls, state: async () => ((readings += 1), { ...((await calls.state()) as PhoneShown), pairing: null }) }, "local", "this machine", clock)
+    const before = readings
+    await press(view.getByRole("button", { name: "Pair a phone" }))
+    expect([before, readings, view.container.querySelector("[data-phone-code]")?.textContent]).toEqual([1, 1, "ABCD 2345"])
+  })
+
+  test("a reading asked before the press that lands after it does not take the code away", async () => {
+    const { calls } = keptPhone({ kind: "up" }, [], CLIPBOARD, "https://relay.example")
+    const clock = manualClock(NOW)
+    const late: ((shown: PhoneShown) => void)[] = []
+    let readings = 0
+    const state = async (): Promise<PhoneShown> => {
+      readings += 1
+      const shown = (await calls.state()) as PhoneShown
+      if (readings === 1) return shown
+      return new Promise<PhoneShown>((answer) => void late.push(() => answer({ ...shown, pairing: null })))
+    }
+    const view = await shownWith({ ...calls, state }, "local", "this machine", clock)
+    await act(async () => clock.advance(PHONE_EVERY_MS))
+    await press(view.getByRole("button", { name: "Pair a phone" }))
+    await act(async () => late.forEach((answer) => answer({} as PhoneShown)))
+    expect([readings, view.container.querySelector("[data-phone-code]")?.textContent]).toEqual([2, "ABCD 2345"])
+  })
+
+  test("while the relay is still dialling, Pair a phone is there and its code shows at once, saying the line is still connecting", async () => {
+    const { calls, sent } = keptPhone({ kind: "dialling", attempt: 1, why: null }, [], CLIPBOARD, "https://relay.example")
+    const view = await shownWith(calls)
+    await press(view.getByRole("button", { name: "Pair a phone" }))
+    const pairing = view.container.querySelector("[data-phone-pairing]") as HTMLElement
+    expect([sent, pairing.querySelector("[data-phone-code]")?.textContent, within(pairing).getByText(PAIRING_CONNECTING).textContent, within(pairing).getByRole("img", { name: "The pairing code, to scan with the phone" }).getAttribute("data-scan")]).toEqual([
+      ["pair"],
+      "ABCD 2345",
+      PAIRING_CONNECTING,
+      "8",
+    ])
+  })
+
+  test("a press the machine refuses says why and draws no code", async () => {
+    const { calls } = keptPhone({ kind: "dialling", attempt: 1, why: null }, [], CLIPBOARD, "https://relay.example")
+    const view = await shownWith({ ...calls, pair: async () => refusal("invalid", "the phone is not dialling the relay yet") })
+    await press(view.getByRole("button", { name: "Pair a phone" }))
+    expect([view.getByRole("alert").textContent, view.container.querySelector("[data-phone-pairing]")]).toEqual(["the phone is not dialling the relay yet", null])
   })
 
   test("a code that ended says how where the code was, and the press beside it makes a new one", async () => {
@@ -281,7 +330,7 @@ describe("the phone under a machine in settings", () => {
       ["Someone tried the last code 5 times without the right letters, so it stopped working and they were not let in.", 1],
       ["pair"],
       null,
-      "ABCD2345",
+      "ABCD 2345",
     ])
   })
 

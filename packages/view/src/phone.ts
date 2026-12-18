@@ -7,7 +7,7 @@ export type PhoneReading = { readonly kind: "reading" } | { readonly kind: "read
 export type PhoneTone = "off" | "quiet" | "working" | "refused"
 
 
-export type PhonePairingView = { readonly code: string; readonly link: string; readonly ends: string }
+export type PhonePairingView = { readonly code: string; readonly link: string; readonly ends: string; readonly connecting: string | null }
 
 export type PhoneDeviceView = { readonly id: string; readonly name: string; readonly seen: string; readonly paired: string }
 
@@ -28,6 +28,10 @@ export const RELAY_UNSET = "Write the address of a relay you run elsewhere, or t
 export const relayOnlyHereOf = (machine: string): string => `No phone reaches the relay on ${machine} yet: it answers ${machine} only.`
 
 export const PAIR_HELD = "Pairing waits for the relay's https address."
+
+export const PAIRING_ELSEWHERE = "For a phone on another network: scan it in Tend"
+
+export const PAIRING_CONNECTING = "Still connecting to the relay: the code works once the line is up."
 
 export const RELAY_HTTPS = "A phone reaches a relay only over https: put Tailscale or Caddy in front of the relay, and write its https address here."
 
@@ -103,8 +107,10 @@ const relayAdvice = (shown: PhoneShown, words: string): RelayAdvice | null => {
   return shown.relayHere.kind === "off" ? { kind: "unset" } : { kind: "this-computer-only" }
 }
 
+const pairable = (line: PhoneLine): boolean => line.kind === "up" || line.kind === "dialling"
+
 const pairPressOf = (shown: PhoneShown): PairPress => {
-  if (shown.line.kind !== "up") return { kind: "none" }
+  if (!pairable(shown.line)) return { kind: "none" }
   return shown.relay === "" || shown.relay.startsWith("http:") ? { kind: "held", why: PAIR_HELD } : { kind: "open" }
 }
 
@@ -122,10 +128,10 @@ const minutesLeft = (ends: string, now: number): number => {
 
 const pairingView = (shown: PhoneShown, now: number): PhonePairingView | null => {
   const { pairing } = shown
-  if (pairing === null || shown.line.kind !== "up") return null
+  if (pairing === null || !pairable(shown.line)) return null
   const left = minutesLeft(pairing.ends, now)
   if (!(left > 0)) return null
-  return { code: pairing.code, link: pairing.link, ends: `The code works for ${left} more minute${left === 1 ? "" : "s"}.` }
+  return { code: `${pairing.code.slice(0, 4)} ${pairing.code.slice(4)}`, link: pairing.link, ends: `The code works for ${left} more minute${left === 1 ? "" : "s"}.`, connecting: shown.line.kind === "up" ? null : PAIRING_CONNECTING }
 }
 
 const endedWords = (ended: CodeEnded): string => {
@@ -148,7 +154,7 @@ export const phoneView = (reading: PhoneReading, now: number): PhoneView => {
     relayHere: relayHereView(shown.relayHere),
     pair: pairPressOf(shown),
     pairing: pairingView(shown, now),
-    ended: shown.line.kind === "up" && shown.ended !== null ? endedWords(shown.ended) : null,
+    ended: pairable(shown.line) && shown.ended !== null ? endedWords(shown.ended) : null,
     devices: shown.devices.map((device) => deviceView(device, now)),
   }
 }
