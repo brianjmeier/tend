@@ -2,6 +2,7 @@ import { decodeWith, eitherShape, empty, flag, isRecord, list, nullable, refined
 import { fileFacts, SHARED_BYTES, type FileFacts } from "../../../../packages/protocol/src/files"
 import { SHARED_FILES_LIMIT, SHARED_TEXT_LIMIT } from "../../../../packages/protocol/src/procedures"
 import { TendyId } from "../../../../packages/protocol/src/ids"
+import { DEVICE_NAME_BOUND, deviceNameRefusal, isPairingPlace } from "../../../../packages/protocol/src/phone"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Shell } from "../shell-bridge"
 
@@ -45,13 +46,18 @@ export type SurfaceAsk =
   | { readonly kind: "pin"; readonly id: TendyId; readonly name: string }
   | { readonly kind: "bubble"; readonly on: boolean }
   | { readonly kind: "push"; readonly on: boolean }
+  | { readonly kind: "stopNearby" }
   | { readonly kind: "clear" }
 
 export type Asked = { readonly kind: "done" } | { readonly kind: "refused"; readonly why: string }
 
-export type Surface = { readonly piece: (request: Piece) => Promise<string>; readonly read: () => Promise<SurfaceRead | null>; readonly ask: (ask: SurfaceAsk) => Promise<Asked> }
+export type NearbyComputer = { readonly name: string; readonly relay: string; readonly route: string; readonly seal: string; readonly code: boolean }
 
-export const NO_SURFACE: Surface = { piece: async () => { throw new Error("The share isn't available.") }, read: async () => null, ask: async () => ({ kind: "refused", why: "this phone's app has no native surfaces" }) }
+export type Nearby = { readonly kind: "searching"; readonly computers: readonly NearbyComputer[] } | { readonly kind: "denied" }
+
+export type Surface = { readonly piece: (request: Piece) => Promise<string>; readonly read: () => Promise<SurfaceRead | null>; readonly nearby: () => Promise<Nearby | null>; readonly ask: (ask: SurfaceAsk) => Promise<Asked> }
+
+export const NO_SURFACE: Surface = { piece: async () => { throw new Error("The share isn't available.") }, read: async () => null, nearby: async () => null, ask: async () => ({ kind: "refused", why: "this phone's app has no native surfaces" }) }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -84,6 +90,20 @@ const surfaceRead: Decoder<SurfaceRead> = struct<SurfaceRead>({
   share: nullable(share),
 })
 
+const nearbySaid: Decoder<Nearby> = union<Nearby>({
+  searching: { computers: list(struct<NearbyComputer>({ name: text, relay: text, route: text, seal: text, code: flag })) },
+  denied: {},
+})
+
+const isComputerName = (name: string): boolean => name.trim() !== "" && name.length <= DEVICE_NAME_BOUND && deviceNameRefusal(name) === null
+
+const samePlace = (one: NearbyComputer, other: NearbyComputer): boolean => one.seal === other.seal && one.relay === other.relay && one.route === other.route
+
+const pairable = (computers: readonly NearbyComputer[]): readonly NearbyComputer[] => {
+  const valid = computers.filter((one) => isComputerName(one.name) && isPairingPlace(one))
+  return valid.filter((one, at) => valid.findIndex((other) => samePlace(one, other)) === at)
+}
+
 const asked = (said: unknown): Asked => {
   const read = decodeWith(empty, said)
   return read.kind === "decoded" ? { kind: "done" } : { kind: "refused", why: `the phone's app answered ${read.why}` }
@@ -101,6 +121,15 @@ export const shellSurface = (shell: Shell): Surface => ({
       (said) => {
         const read = decodeWith(surfaceRead, said)
         return read.kind === "decoded" ? read.value : null
+      },
+      () => null,
+    ),
+  nearby: () =>
+    shell.invoke(PHONE_SURFACE, { request: { kind: "nearby" } }).then(
+      (said): Nearby | null => {
+        const read = decodeWith(nearbySaid, said)
+        if (read.kind !== "decoded") return null
+        return read.value.kind === "searching" ? { kind: "searching", computers: pairable(read.value.computers) } : read.value
       },
       () => null,
     ),

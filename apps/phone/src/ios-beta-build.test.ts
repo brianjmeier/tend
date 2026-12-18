@@ -62,6 +62,9 @@ const GOOD_INFO = {
   CFBundleSupportedPlatforms: ["iPhoneOS"],
   CFBundleURLTypes: [{ CFBundleURLName: "dev.tend.window", CFBundleURLSchemes: ["tend"] }],
   NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+  NSBonjourServices: ["_tend._tcp"],
+  NSCameraUsageDescription: "Tend uses the camera to scan the pairing code your computer shows.",
+  NSLocalNetworkUsageDescription: "Tend looks for your computer on this Wi-Fi.",
   UIDeviceFamily: [1, 2],
   "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
 }

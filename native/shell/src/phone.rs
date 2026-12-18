@@ -42,6 +42,8 @@ pub enum SurfaceRequest {
     Pin { id: String, name: String },
     Bubble { on: bool },
     Push { on: bool },
+    Nearby,
+    StopNearby,
     Clear,
 }
 

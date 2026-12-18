@@ -52,9 +52,17 @@ export const ANDROID_SURFACE = `${SHELL}/android`
 
 const SURFACE_GRADLE = `apply(from = "../../../android/tend.gradle")`
 
+const TARGET_API = 36
+
 const NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
 
-const ALLOWED_PERMISSIONS = ["android.permission.INTERNET", NOTIFICATIONS] as const
+const CAMERA = "android.permission.CAMERA"
+
+const ASKED_PERMISSIONS = [NOTIFICATIONS, CAMERA] as const
+
+const ALLOWED_PERMISSIONS = ["android.permission.INTERNET", ...ASKED_PERMISSIONS] as const
+
+const CAMERA_OPTIONAL = '<uses-feature android:name="android.hardware.camera" android:required="false" />'
 
 const NO_BACKUP = 'android:allowBackup="false"'
 
@@ -213,9 +221,10 @@ export const patchAndroidManifest = (xml: string, push: AndroidPush): string => 
   if (!next.includes(`android:scheme="${SCHEME}"`)) {
     next = next.replace(/(\s*<\/activity>)/, `\n${LINK_FILTER}$1`)
   }
-  if (!next.includes(`android:name="${NOTIFICATIONS}"`)) {
-    next = next.replace(/(\s*)(<application\b)/, `$1<uses-permission android:name="${NOTIFICATIONS}" />$1$2`)
+  for (const permission of ASKED_PERMISSIONS) {
+    if (!next.includes(`android:name="${permission}"`)) next = next.replace(/(\s*)(<application\b)/, `$1<uses-permission android:name="${permission}" />$1$2`)
   }
+  if (!next.includes(CAMERA_OPTIONAL)) next = next.replace(/(\s*)(<application\b)/, `$1${CAMERA_OPTIONAL}$1$2`)
   if (!next.includes("android:allowBackup=")) {
     next = next.replace(/<application\b/, `<application ${NO_BACKUP}`)
   }
@@ -225,12 +234,12 @@ export const patchAndroidManifest = (xml: string, push: AndroidPush): string => 
 
 export const patchAndroidGradle = (gradle: string, installedApi: number | null): string => {
   const withSurface = gradle.includes(SURFACE_GRADLE) ? gradle : `${gradle.trimEnd()}\n\n${SURFACE_GRADLE}\n`
-  if (installedApi === null) return withSurface
-  const compile = /compileSdk\s*=\s*(\d+)/.exec(withSurface)
-  if (compile === null || Number(compile[1]) <= installedApi) return withSurface
+  const generated = /compileSdk\s*=\s*(\d+)/.exec(withSurface)
+  if (generated === null) return withSurface
+  const compileApi = installedApi === null ? Number(generated[1]) : Math.min(Number(generated[1]), installedApi)
   return withSurface
-    .replace(/compileSdk\s*=\s*\d+/, `compileSdk = ${installedApi}`)
-    .replace(/targetSdk\s*=\s*\d+/, `targetSdk = ${installedApi}`)
+    .replace(/compileSdk\s*=\s*\d+/, `compileSdk = ${compileApi}`)
+    .replace(/targetSdk\s*=\s*\d+/, `targetSdk = ${Math.min(compileApi, TARGET_API)}`)
 }
 
 export const patchAndroidBuildTask = (kotlin: string, cli: string): string =>
@@ -273,9 +282,11 @@ export const manifestRefusals = (xml: string): readonly string[] => {
   if (!xml.includes(NO_BACKUP)) refusals.push(`it does not set ${NO_BACKUP}, so a backup could carry the pairing and shared text off the phone`)
   if (!xml.includes(SURFACE_START)) refusals.push("it does not declare the Tendy widget, bubble and share target")
   const permissions = [...xml.matchAll(/<uses-permission\b[^>]*android:name="([^"]+)"/g)].map((found) => found[1]!)
+  if (!permissions.includes(CAMERA)) refusals.push(`it does not ask for ${CAMERA}, so the phone could not scan a pairing code`)
+  if (!xml.includes(CAMERA_OPTIONAL)) refusals.push("it does not mark the camera as optional, so a tablet without one could not install it")
   for (const permission of permissions) {
     if (!ALLOWED_PERMISSIONS.some((allowed) => allowed === permission)) {
-      refusals.push(`it asks for a permission with ${permission}, and the phone app asks for none besides ${ALLOWED_PERMISSIONS.join(" and ")}: remove it`)
+      refusals.push(`it asks for a permission with ${permission}, and the phone app asks for none besides ${ALLOWED_PERMISSIONS.join(", ")}: remove it`)
     }
   }
   return refusals

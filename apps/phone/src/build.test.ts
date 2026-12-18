@@ -29,6 +29,9 @@ const GOOD_INFO = {
   CFBundleName: "Tend",
   CFBundleURLTypes: [{ CFBundleURLName: "dev.tend.window", CFBundleURLSchemes: ["tend"] }],
   NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+  NSBonjourServices: ["_tend._tcp"],
+  NSCameraUsageDescription: "Tend uses the camera to scan the pairing code your computer shows.",
+  NSLocalNetworkUsageDescription: "Tend looks for your computer on this Wi-Fi.",
   UIDeviceFamily: [1, 2],
   "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
 }
@@ -237,9 +240,9 @@ describe("the build for the iOS simulator", () => {
   })
 
   test("refuses a built app whose Info.plist lacks what the app needs or holds what it must not", async () => {
-    const { world } = await benched({ ...SETUP, plist: JSON.stringify({ ...GOOD_INFO, NSCameraUsageDescription: "Scan the code" }) })
+    const { world } = await benched({ ...SETUP, plist: JSON.stringify({ ...GOOD_INFO, NSMicrophoneUsageDescription: "Talk to Tendy" }) })
     expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(
-      `${APP}/Info.plist is not what Tend needs:\n- it asks for a permission with NSCameraUsageDescription, and the phone app asks for none (a pairing link is opened by the phone's own camera): remove it`,
+      `${APP}/Info.plist is not what Tend needs:\n- it asks for a permission with NSMicrophoneUsageDescription, and the phone app asks only for the camera and the local network: remove it`,
     )
   })
 })
@@ -257,12 +260,17 @@ describe("what the built Info.plist must say", () => {
       "its name is not Tend",
       "it does not register the tend link, so a pairing link would not open it",
       "it does not allow local networking, so the simulator could not reach a relay on this Mac",
+      "it does not say with NSCameraUsageDescription why it asks for the camera, so scanning a pairing code would stop the app",
+      "it does not say with NSLocalNetworkUsageDescription why it looks on the local network, so it could not find a computer on the Wi-Fi",
+      "it does not name _tend._tcp in NSBonjourServices, so it could not find a computer on the Wi-Fi",
       "it does not let the iPad turn to UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight",
     ])
     expect(infoRefusals({ ...GOOD_INFO, CFBundleIdentifier: "dev.michiadas.tend.mobile" }, CONF)).toEqual(["its bundle id is not dev.tend.window"])
     expect(infoRefusals({ ...GOOD_INFO, CFBundleURLTypes: [{ CFBundleURLSchemes: ["tendy"] }] }, CONF)).toEqual(["it does not register the tend link, so a pairing link would not open it"])
     expect(infoRefusals({ ...GOOD_INFO, NSAppTransportSecurity: { NSAllowsLocalNetworking: false } }, CONF)).toEqual(["it does not allow local networking, so the simulator could not reach a relay on this Mac"])
     expect(infoRefusals({ ...GOOD_INFO, UIDeviceFamily: [1] }, CONF)).toEqual(["it is not built for both the iPhone and the iPad"])
+    expect(infoRefusals({ ...GOOD_INFO, NSCameraUsageDescription: " " }, CONF)).toEqual(["it does not say with NSCameraUsageDescription why it asks for the camera, so scanning a pairing code would stop the app"])
+    expect(infoRefusals({ ...GOOD_INFO, NSBonjourServices: [] }, CONF)).toEqual(["it does not name _tend._tcp in NSBonjourServices, so it could not find a computer on the Wi-Fi"])
     expect(infoRefusals({ ...GOOD_INFO, "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait"] }, CONF)).toEqual([
       "it does not let the iPad turn to UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight",
     ])
@@ -274,9 +282,10 @@ describe("what the built Info.plist must say", () => {
     for (const key of ["NSAllowsArbitraryLoads", "NSAllowsArbitraryLoadsInWebContent", "NSAllowsArbitraryLoadsForMedia"]) expect(transport(key, true)).toEqual(besides(key))
     expect(transport("NSAllowsArbitraryLoads", false)).toEqual(besides("NSAllowsArbitraryLoads"))
     expect(transport("NSExceptionDomains", { "example.com": { NSExceptionAllowsInsecureHTTPLoads: true } })).toEqual(besides("NSExceptionDomains"))
-    for (const key of ["NSCameraUsageDescription", "NSLocalNetworkUsageDescription", "NSMicrophoneUsageDescription", "NSPhotoLibraryAddUsageDescription"]) {
-      expect(infoRefusals({ ...GOOD_INFO, [key]: "x" }, CONF)).toEqual([`it asks for a permission with ${key}, and the phone app asks for none (a pairing link is opened by the phone's own camera): remove it`])
+    for (const key of ["NSMicrophoneUsageDescription", "NSPhotoLibraryAddUsageDescription", "NSLocationWhenInUseUsageDescription", "NSContactsUsageDescription"]) {
+      expect(infoRefusals({ ...GOOD_INFO, [key]: "x" }, CONF)).toEqual([`it asks for a permission with ${key}, and the phone app asks only for the camera and the local network: remove it`])
     }
+    expect(infoRefusals({ ...GOOD_INFO, NSBonjourServices: ["_tend._tcp", "_airplay._tcp"] }, CONF)).toEqual(["it looks for _airplay._tcp with NSBonjourServices, and it may look for _tend._tcp only"])
     expect(infoRefusals({ ...GOOD_INFO, UIBackgroundModes: ["remote-notification"] }, CONF)).toEqual(["it asks to run in the background with UIBackgroundModes, and the phone app has nothing to do there: remove it"])
   })
 
