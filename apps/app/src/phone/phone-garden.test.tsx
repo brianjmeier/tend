@@ -8,7 +8,7 @@ import { answered, failed, fakeClient, type FakeClient, type Script } from "../.
 import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import { KIT_VERSION } from "../../../../packages/kit/src/index"
 import { GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE } from "../../../../toolkits/board/index"
-import { questionsOf, withQuestions, CallId, GARDENER, LadderName, ModelId, PAGE_CONTRACT, PageId, PROCEDURES, ProgramName, RegionId, TendyId, type PageBody, type PhonePage, type ProcedureName, type TendyHosting } from "../../../../packages/protocol/src/index"
+import { answersOf, questionsOf, withQuestions, CallId, GARDENER, LadderName, ModelId, PAGE_CONTRACT, PageId, PROCEDURES, ProgramName, RegionId, TendyId, type PageBody, type PhonePage, type ProcedureName, type TendyHosting } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -507,7 +507,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     }
     const paged = pagedOnMoss(templated(fixture()))
     const cap = paged.asks[0]!
-    const data: Data = { ...paged, asks: [{ ...cap, id: CallId.spelled("ask-moss-notes"), from: MOSS, argument: { kind: "page", region: RegionId.spelled("canvas") } }] }
+    const data: Data = { ...paged, asks: [{ ...cap, id: CallId.spelled("ask-moss-notes"), from: MOSS, wants: { ...answersOf(cap.wants)!, argument: { kind: "page", region: RegionId.spelled("canvas") } } }] }
     mountedAs({ ...ON_A_PHONE, data, scroll: phone, script: { ...PHONE_SCRIPT, "boards.phonePage": () => answered(notes) } })
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await opened(MOSS, "Moss")

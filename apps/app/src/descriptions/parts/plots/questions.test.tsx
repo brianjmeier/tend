@@ -3,7 +3,7 @@ import { frame, openMenu } from "../../../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within, type RenderResult } from "@testing-library/react"
 
-import { questionsOf, withQuestions, waitOf, CallId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { answersOf, questionsOf, withQuestions, CallId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { homeOf, type Data } from "../../../../../../packages/view/src/index"
 import { phoneWordsFor } from "../../../../../../packages/view/src/phone-line"
@@ -220,7 +220,7 @@ describe("questions first on the phone's garden board", () => {
   test("on a tablet a row that answers elsewhere closes the layer before routing to its owner", async () => {
     document.documentElement.setAttribute("data-tablet", "")
     try {
-      const { acts } = onPhone({ ...fixture(), asks: fixture().asks.map((ask) => (ask.id === ASK_GATE ? { ...ask, wants: { kind: "secret" as const, signIn: null, questions: questionsOf(ask), wait: waitOf(ask) } } : ask)) })
+      const { acts } = onPhone({ ...fixture(), asks: fixture().asks.map((ask) => (ask.id === ASK_GATE ? { ...ask, wants: { ...answersOf(ask.wants)!, kind: "secret" as const, signIn: null } } : ask)) })
       openAsk(/^Linden/)
       fireEvent.click(within(page().getByRole("dialog")).getByRole("button", { name: /^Maple/ }))
       expect([page().queryByRole("dialog"), answers(acts), acts.length > 0]).toEqual([null, [], true])

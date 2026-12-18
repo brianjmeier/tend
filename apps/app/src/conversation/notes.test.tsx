@@ -57,15 +57,11 @@ const BRANCH: Call = {
   from: REED,
   askedBy: "program",
   key: null,
-  holdsUp: null,
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "Claude Code asks",
-  wants: { kind: "answer", questions: [{ question: "Name the branch", options: [], several: false, ownWords: "shown", settings: null }], wait: { kind: "blocks" } },
+  wants: { kind: "answer", questions: [{ question: "Name the branch", options: [], several: false, ownWords: "shown", settings: null }], wait: { kind: "blocks" }, holdsUp: null, overdue: false, argument: { kind: "none" }, answerBy: "2026-11-11T12:58:00.000Z" },
   raisedAt: "2026-11-11T11:58:00.000Z",
-  answerBy: "2026-11-11T12:58:00.000Z",
 }
 
 const noting = (first: Data, seeded: Held) => {

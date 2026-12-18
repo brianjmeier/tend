@@ -113,11 +113,8 @@ describe("messages.ask", () => {
         from: tendyOf(talker),
         askedBy: "tendy",
         key: "refunds-schedule",
-        holdsUp: "the refunds page",
         version: 1,
         changes: [],
-        overdue: false,
-        argument: { kind: "none" },
         context: "choosing when refunds go out",
         wants: {
           kind: "answer",
@@ -134,9 +131,12 @@ describe("messages.ask", () => {
             },
           ],
           wait: { kind: "blocks" },
+          holdsUp: "the refunds page",
+          overdue: false,
+          argument: { kind: "none" },
+          answerBy: new Date(g.clock.now() + 45 * 60_000).toISOString(),
         },
         raisedAt,
-        answerBy: new Date(g.clock.now() + 45 * 60_000).toISOString(),
       },
     ])
   })
@@ -216,7 +216,7 @@ describe("where an ask's argument is", () => {
     const talker = g.wear("talker")
     await talker.call("board.page", { region: "canvas", page: "refunds-measured", markdown: "Hourly took 41 s at scale." })
     await talker.call("messages.ask", { ...ASKING, argument: { kind: "page", region: "canvas" } })
-    expect(g.record().asks).toEqual([expect.objectContaining({ argument: { kind: "page", region: "canvas" } })])
+    expect(g.record().asks).toEqual([expect.objectContaining({ wants: expect.objectContaining({ argument: { kind: "page", region: "canvas" } }) })])
   })
 
   test("an ask naming a region that holds no page of the asker's is refused naming board.page, and nothing is asked", async () => {
@@ -238,7 +238,7 @@ describe("where an ask's argument is", () => {
     await raise(talker)
     await talker.call("board.page", { region: "canvas", page: "refunds-measured", markdown: "Weekly measured." })
     await talker.call("messages.revise", { ...ASKING, argument: { kind: "page", region: "canvas" }, change: "the measurements are on a page now" })
-    expect(g.record().asks).toEqual([expect.objectContaining({ argument: { kind: "page", region: "canvas" } })])
+    expect(g.record().asks).toEqual([expect.objectContaining({ wants: expect.objectContaining({ argument: { kind: "page", region: "canvas" } }) })])
   })
 })
 
@@ -247,10 +247,10 @@ describe("the time an ask gives the person", () => {
     const g = planted()
     const talker = g.wear("talker")
     await talker.call("messages.ask", { ...ASKING, answerWithinMinutes: 90 })
-    expect(g.record().asks).toEqual([expect.objectContaining({ answerBy: new Date(g.clock.now() + 90 * 60_000).toISOString() })])
+    expect(g.record().asks).toEqual([expect.objectContaining({ wants: expect.objectContaining({ answerBy: new Date(g.clock.now() + 90 * 60_000).toISOString() }) })])
     g.clock.advance(5 * 60_000)
     await talker.call("messages.revise", { ...ASKING, answerWithinMinutes: 20, change: "the release moved up" })
-    expect(g.record().asks).toEqual([expect.objectContaining({ answerBy: new Date(g.clock.now() + 20 * 60_000).toISOString() })])
+    expect(g.record().asks).toEqual([expect.objectContaining({ wants: expect.objectContaining({ answerBy: new Date(g.clock.now() + 20 * 60_000).toISOString() }) })])
   })
 
   test(`below ${10} minutes, not whole or not given, it is refused in words that name the floor, and nothing is asked`, async () => {
@@ -275,7 +275,7 @@ describe("the time an ask gives the person", () => {
     await talker.call("messages.ask", { ...ASKING, answerWithinMinutes: 10_080 })
     const revised = await talker.call("messages.revise", { ...ASKING, answerWithinMinutes: 10_081, change: "the release moved out" })
     expect(kindOf(revised)).toBe("invalid")
-    expect(g.record().asks).toEqual([expect.objectContaining({ answerBy: new Date(g.clock.now() + 10_080 * 60_000).toISOString() })])
+    expect(g.record().asks).toEqual([expect.objectContaining({ wants: expect.objectContaining({ answerBy: new Date(g.clock.now() + 10_080 * 60_000).toISOString() }) })])
   })
 })
 
@@ -314,8 +314,7 @@ describe("messages.revise", () => {
       expect.objectContaining({
         id,
         version: 2,
-        holdsUp: "the refunds page and the payouts page",
-        wants: expect.objectContaining({ kind: "answer", questions: [expect.objectContaining({ question: NEXT.question })] }),
+        wants: expect.objectContaining({ kind: "answer", questions: [expect.objectContaining({ question: NEXT.question })], holdsUp: "the refunds page and the payouts page" }),
         changes: [{ at: new Date(g.clock.now()).toISOString(), why: "Hourly was measured too slow at scale, so weekly replaces it", options: "changed" }],
       }),
     ])

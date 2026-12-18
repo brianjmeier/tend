@@ -42,7 +42,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, type Question, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, type CardPlace, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, type Question, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type ThreadId, type View, type Erased, type CardPlace, ARGUMENT_WITHOUT_PAGE, answersOf } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { nobodyRuled, notPinnedWords, notReadWords, noWorktreeWords, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, ASSIGNED_BY_A_TOOLKIT, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, OFFERED_SETTLES_NO_QUESTION, unseenBoardWords, unseenCommentWords } from "../tend"
@@ -1920,7 +1920,7 @@ export const asks = (make: MakeBench): void => {
   describe("asks", () => {
     const WEEK: readonly Question[] = [{ question: "This week?", options: [{ label: "Yes", consequence: "plan it now", lean: false, whole: null }], several: false, ownWords: "none", settings: null }]
 
-    const askBy = (raiser: Tend, questions: readonly Question[]): Ask & Raising => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", key: ["week", ...questions.map((one) => one.question)].join(" "), holdsUp: "the week's plan", version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: "Which week?", questions, wait: { kind: "blocks" }, wants: { kind: "answer", questions, wait: { kind: "blocks" } }, raisedAt: "2026-01-05T09:00:00Z", answerBy: "2026-01-05T10:00:00Z" })
+    const askBy = (raiser: Tend, questions: readonly Question[]): Ask & Raising => ({ id: "ask-1" as AskId, from: tendyOf(raiser), askedBy: "tendy", key: ["week", ...questions.map((one) => one.question)].join(" "), holdsUp: "the week's plan", argument: { kind: "none" }, answerBy: "2026-01-05T10:00:00Z", version: 1, changes: [], context: "Which week?", questions, wait: { kind: "blocks" }, wants: { kind: "answer", questions, wait: { kind: "blocks" }, holdsUp: "the week's plan", overdue: false, argument: { kind: "none" }, answerBy: "2026-01-05T10:00:00Z" }, raisedAt: "2026-01-05T09:00:00Z" })
 
     const raisedId = (answer: Answer): AskId => {
       if (answer.kind !== "queued" || answer.condition.on.kind !== "asks") throw new Error(`the ask was not queued: ${JSON.stringify(answer)}`)
@@ -1979,7 +1979,7 @@ export const asks = (make: MakeBench): void => {
       const revision = { ...raising, key: asked.key, holdsUp: "the week's plan and the shop's rota", change: "the rota waits on it too" }
       expect([kindOf(await raiser.ask(asked)), kindOf(await (await b.wear("planner")).revise(revision))]).toEqual(["invalid", "invalid"])
       expect(await raiser.revise(revision)).toEqual(queued("the person to answer the changed question", { kind: "asks", asks: [id] }))
-      expect(b.asks().filter((one) => one.from === tendyOf(raiser)).map((one) => [one.id, one.version, one.holdsUp, one.changes.map((change) => change.why)])).toEqual([[id, 2, "the week's plan and the shop's rota", ["the rota waits on it too"]]])
+      expect(b.asks().filter((one) => one.from === tendyOf(raiser)).map((one) => [one.id, one.version, answersOf(one.wants)?.holdsUp, one.changes.map((change) => change.why)])).toEqual([[id, 2, "the week's plan and the shop's rota", ["the rota waits on it too"]]])
     })
 
     test("an ask names any page of its own board as its argument, a page of words, markdown or a scripted page that tells or not; a region holding no page, another Tendy's page and a region not there are refused", async () => {

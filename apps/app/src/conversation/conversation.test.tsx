@@ -165,15 +165,11 @@ const programAsk = (id: string, questions: readonly Question[]): Call => ({
   from: REED,
   askedBy: "program",
   key: null,
-  holdsUp: null,
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "Claude Code asks",
-  wants: { kind: "answer", questions, wait: { kind: "blocks" } },
+  wants: { kind: "answer", questions, wait: { kind: "blocks" }, holdsUp: null, overdue: false, argument: { kind: "none" }, answerBy: "2026-11-11T12:58:00.000Z" },
   raisedAt: "2026-11-11T11:58:00.000Z",
-  answerBy: "2026-11-11T12:58:00.000Z",
 })
 
 const GO_ON = programAsk("ask-go-on", [{ question: "Go on?", options: [{ label: "Yes", consequence: "", lean: true, whole: null }, { label: "No", consequence: "", lean: false, whole: null }, { label: "Later", consequence: "", lean: false, whole: null }], several: false, ownWords: "none", settings: null }])

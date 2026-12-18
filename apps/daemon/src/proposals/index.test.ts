@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { questionsOf, pickedReply, RoleId, SettingId, TendyId, type Call, type ProposedSettings, type SettingEdit } from "../../../../packages/protocol/src/index"
+import { answersOf, questionsOf, pickedReply, RoleId, SettingId, TendyId, type Call, type ProposedSettings, type SettingEdit } from "../../../../packages/protocol/src/index"
 import { done, refusal } from "../../../../packages/tend/src/answers"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
@@ -178,10 +178,10 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     await b.proposals.changed(FERN.id)
     b.clock.advance(day / 2)
     await settle()
-    const atTheOld = shown(b).map((ask) => ask.overdue)
+    const atTheOld = shown(b).map((ask) => answersOf(ask.wants)?.overdue)
     b.clock.advance(day / 2)
     await settle()
-    expect([atTheOld, shown(b).map((ask) => ask.overdue)]).toEqual([[false], [true]])
+    expect([atTheOld, shown(b).map((ask) => answersOf(ask.wants)?.overdue)]).toEqual([[false], [true]])
   })
 
   test("the person's clear drops each proposal, tells the Tendy once which, and leaves no card", async () => {

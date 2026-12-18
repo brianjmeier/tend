@@ -306,16 +306,15 @@ const askBy = (tend: Tend): Call & Raising => ({
   askedBy: "tendy",
   key: "the-shelf",
   holdsUp: "the shelf",
+  argument: { kind: "none" },
+  answerBy: "2026-01-05T10:00:00.000Z",
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "shelving",
   questions: SHELF,
   wait: { kind: "blocks" },
-  wants: { kind: "answer", questions: SHELF, wait: { kind: "blocks" } },
+  wants: { kind: "answer", questions: SHELF, wait: { kind: "blocks" }, holdsUp: "the shelf", overdue: false, argument: { kind: "none" }, answerBy: "2026-01-05T10:00:00.000Z" },
   raisedAt: "2026-01-05T09:00:00.000Z",
-  answerBy: "2026-01-05T10:00:00.000Z",
 })
 
 const handWords = (hand: Hand): string => (hand.kind === "tendy" ? hand.tendy : `the ${hand.kind}`)

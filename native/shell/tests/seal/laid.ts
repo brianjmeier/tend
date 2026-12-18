@@ -179,7 +179,7 @@ const mossAskingAlone = (): Data => {
 const SHOWING: Scene = {
   name: "Moss's garden, an ask naming its tall page, the canvas moved away",
   into: { kind: "garden", tendy: MOSS },
-  data: { ...mossWithCards(), asks: mossWithCards().asks.map((one) => (one.from === MOSS ? { ...one, argument: { kind: "page", region: RegionId.spelled("canvas") } } : one)) },
+  data: { ...mossWithCards(), asks: mossWithCards().asks.map((one) => (one.from === MOSS && one.wants.kind === "answer" ? { ...one, wants: { ...one.wants, argument: { kind: "page", region: RegionId.spelled("canvas") } } } : one)) },
   bodies: bodiesWithTallNotes(),
   seen: [MOSS],
   handled: false,

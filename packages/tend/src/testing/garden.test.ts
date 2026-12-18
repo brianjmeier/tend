@@ -135,16 +135,15 @@ const askOf = (id: string, from: TendyId): Ask & Raising => ({
   askedBy: "tendy",
   key: "the-shelf",
   holdsUp: "the shelf",
+  argument: { kind: "none" },
+  answerBy: "2026-01-05T10:00:00Z",
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "Which week?",
   questions: WEEK,
   wait: { kind: "blocks" },
-  wants: { kind: "answer", questions: WEEK, wait: { kind: "blocks" } },
+  wants: { kind: "answer", questions: WEEK, wait: { kind: "blocks" }, holdsUp: "the shelf", overdue: false, argument: { kind: "none" }, answerBy: "2026-01-05T10:00:00Z" },
   raisedAt: "2026-01-05T09:00:00Z",
-  answerBy: "2026-01-05T10:00:00Z",
 })
 
 const tendyOf = (tend: Tend): TendyId => {

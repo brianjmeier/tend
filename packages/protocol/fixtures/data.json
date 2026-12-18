@@ -990,16 +990,10 @@
         "from": "t-tidal-wren",
         "askedBy": "tendy",
         "key": "ticket-source",
-        "holdsUp": "the import of tickets",
         "version": 1,
         "changes": [],
-        "overdue": false,
-        "argument": {
-          "kind": "none"
-        },
         "context": "The rate limiter takes one cap.",
         "raisedAt": "2026-11-11T10:49:00Z",
-        "answerBy": "2026-11-11T13:00:00Z",
         "wants": {
           "kind": "answer",
           "questions": [
@@ -1026,6 +1020,12 @@
           ],
           "wait": {
             "kind": "blocks"
+          },
+          "holdsUp": "the import of tickets",
+          "answerBy": "2026-11-11T13:00:00Z",
+          "overdue": false,
+          "argument": {
+            "kind": "none"
           }
         }
       },
@@ -1034,16 +1034,10 @@
         "from": "t-calm-moth",
         "askedBy": "tendy",
         "key": "ticket-source",
-        "holdsUp": "the import of tickets",
         "version": 1,
         "changes": [],
-        "overdue": false,
-        "argument": {
-          "kind": "none"
-        },
         "context": "Maple wants to install packages in its checkout.",
         "raisedAt": "2026-11-11T10:00:00Z",
-        "answerBy": "2026-11-11T11:00:00Z",
         "wants": {
           "kind": "answer",
           "questions": [
@@ -1071,6 +1065,12 @@
           "wait": {
             "kind": "assumption",
             "assumption": "The install stays refused."
+          },
+          "holdsUp": "the import of tickets",
+          "answerBy": "2026-11-11T11:00:00Z",
+          "overdue": false,
+          "argument": {
+            "kind": "none"
           }
         }
       },
@@ -1079,16 +1079,10 @@
         "from": "t-tidal-wren",
         "askedBy": "tendy",
         "key": "refunds-demo",
-        "holdsUp": null,
         "version": 1,
         "changes": [],
-        "overdue": false,
-        "argument": {
-          "kind": "none"
-        },
         "context": "",
         "raisedAt": "2026-11-11T10:55:00Z",
-        "answerBy": "2026-11-11T10:55:00Z",
         "wants": {
           "kind": "look",
           "what": "The refunds page demo is up",
@@ -1106,16 +1100,10 @@
           "from": "t-tidal-wren",
           "askedBy": "tendy",
           "key": "ticket-source",
-          "holdsUp": "the import of tickets",
           "version": 1,
           "changes": [],
-          "overdue": false,
-          "argument": {
-            "kind": "none"
-          },
           "context": "The rate limiter takes one cap.",
           "raisedAt": "2026-11-11T10:49:00Z",
-          "answerBy": "2026-11-11T13:00:00Z",
           "wants": {
             "kind": "answer",
             "questions": [
@@ -1142,6 +1130,12 @@
             ],
             "wait": {
               "kind": "blocks"
+            },
+            "holdsUp": "the import of tickets",
+            "answerBy": "2026-11-11T13:00:00Z",
+            "overdue": false,
+            "argument": {
+              "kind": "none"
             }
           }
         },

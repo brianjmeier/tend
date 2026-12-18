@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { questionsOf, bindsSource, type WorkState } from "../../protocol/src/index"
+import { answersOf, questionsOf, bindsSource, type WorkState } from "../../protocol/src/index"
 import { dataContract } from "./contract"
 import { CATALOGUE, FIXTURE_NOW, fixture, fixtureBodies, fromDevboxFixture, LEASES, linkDownFixture, snoozedFixture, waitingFixture } from "./fake"
 import { homeOf } from "./index"
@@ -56,8 +56,9 @@ describe("the fixture", () => {
   test("holds asks from two Tendies, one leaning, one past its answer-by time", () => {
     expect(new Set(data.asks.map((each) => each.from)).size).toBe(2)
     expect(data.asks.some((each) => questionsOf(each).some((question) => question.options.some((option) => option.lean)))).toBe(true)
-    expect(data.asks.some((each) => Date.parse(each.answerBy) < FIXTURE_NOW)).toBe(true)
-    expect(data.asks.some((each) => Date.parse(each.answerBy) > FIXTURE_NOW)).toBe(true)
+    const answerBys = data.asks.flatMap((each) => answersOf(each.wants)?.answerBy ?? [])
+    expect(answerBys.some((answerBy) => Date.parse(answerBy) < FIXTURE_NOW)).toBe(true)
+    expect(answerBys.some((answerBy) => Date.parse(answerBy) > FIXTURE_NOW)).toBe(true)
   })
 
   test("holds a drawn region, a drawn page and a comment thread on it", () => {

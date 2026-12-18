@@ -427,8 +427,8 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
       raise: async (tendy, trouble) => {
         made += 1
         const id = CallId.spelled(`ask-${made}`)
-        const { questions, wait, ...raised } = trouble
-        opened.push({ ...raised, wants: { kind: "answer", questions: questions.map(raisedQuestion), wait }, argument: { kind: "none" }, id, from: tendy, askedBy: "safety", version: 1, changes: [], overdue: false, raisedAt: "2026-01-05T09:00:00.000Z" })
+        const { questions, wait, holdsUp, answerBy, ...raised } = trouble
+        opened.push({ ...raised, wants: { kind: "answer", questions: questions.map(raisedQuestion), wait, holdsUp, answerBy, argument: { kind: "none" }, overdue: false }, id, from: tendy, askedBy: "safety", version: 1, changes: [], raisedAt: "2026-01-05T09:00:00.000Z" })
         return queued("the person to answer", { kind: "asks", asks: [id] })
       },
       open: () => opened.filter((ask) => !closed.some(([id]) => id === ask.id)),

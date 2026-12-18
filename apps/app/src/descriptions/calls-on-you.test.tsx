@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
-import { withQuestions, questionsOf, waitOf, CallId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
+import { answersOf, withQuestions, questionsOf, waitOf, CallId, TendyId, type Revival } from "../../../../packages/protocol/src/index"
 import { asksCalling } from "../../../../packages/view/src/calls"
 import { callsReach } from "../../../../packages/view/src/snooze"
 import { ASK_PACE, BACKYARD, FIXTURE_NOW, backyardsFixture, fixture, pacedIn, snoozedFixture } from "../../../../packages/view/src/fake"
@@ -188,7 +188,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
     const data = snoozedFixture()
     const as = (state: Data["tendies"][number]["state"]): Data => ({
       ...data,
-      asks: data.asks.map((ask) => (ask.from === QUIET_HERON ? { ...ask, wants: { kind: "answer" as const, questions: questionsOf(ask), wait: { kind: "assumption", assumption: "a day after" } } } : ask)),
+      asks: data.asks.map((ask) => (ask.from === QUIET_HERON ? { ...ask, wants: { ...answersOf(ask.wants)!, wait: { kind: "assumption" as const, assumption: "a day after" } } } : ask)),
       tendies: data.tendies.map((one) => (one.id === QUIET_HERON ? { ...one, state } : one)),
     })
     const shown = (state: Data["tendies"][number]["state"]) => {
@@ -227,7 +227,7 @@ describe("a garden under the Backyard calls on no one until it wakes", () => {
 
   test("a sleeper's question that blocks comes before one that went ahead on the Backyard's board, even from a garden snoozed later", () => {
     const data = snoozedFixture()
-    const went = data.asks.map((ask) => (ask.id === ASK_PACE ? { ...ask, wants: { kind: "answer" as const, questions: questionsOf(ask), wait: { kind: "assumption" as const, assumption: "with the release" } } } : ask))
+    const went = data.asks.map((ask) => (ask.id === ASK_PACE ? { ...ask, wants: { ...answersOf(ask.wants)!, wait: { kind: "assumption" as const, assumption: "with the release" } } } : ask))
     const pace = data.asks.find((ask) => ask.id === ASK_PACE)!
     const reedAsk = { ...pace, id: CallId.spelled("ask-reed"), from: REED, wants: withQuestions(pace.wants, [{ ...questionsOf(pace)[0]!, question: "Keep the old shelf?" }]) }
     const reed = data.tendies.find((one) => one.id === REED)!

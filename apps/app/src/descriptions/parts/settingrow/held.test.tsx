@@ -35,11 +35,8 @@ const proposalsOf = (from: TendyId, rows: readonly ProposedRow[]): Call => ({
   from,
   askedBy: "proposal",
   key: "proposals",
-  holdsUp: null,
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "",
   wants: { kind: "answer", questions: [
     {
@@ -52,9 +49,8 @@ const proposalsOf = (from: TendyId, rows: readonly ProposedRow[]): Call => ({
       ownWords: "each option",
       settings: { garden: from, rows },
     },
-  ], wait: { kind: "nothing" } },
+  ], wait: { kind: "nothing" }, holdsUp: null, overdue: false, argument: { kind: "none" }, answerBy: "2026-11-12T10:50:00Z" },
   raisedAt: "2026-11-11T10:50:00Z",
-  answerBy: "2026-11-12T10:50:00Z",
 })
 
 const proposals = proposalsOf(MOSS, [{ kind: "setting", id: SOUND, value: true, now: "Off" }])

@@ -23,15 +23,11 @@ const asked = (id: string, words: string, change: Partial<Question>): Call => ({
   from: WREN,
   askedBy: "tendy",
   key: null,
-  holdsUp: null,
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: `Why ${words}`,
-  wants: { kind: "answer", questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }], wait: { kind: "blocks" } },
+  wants: { kind: "answer", questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }], wait: { kind: "blocks" }, holdsUp: null, overdue: false, argument: { kind: "none" }, answerBy: "2026-11-11T13:00:00Z" },
   raisedAt: "2026-11-11T10:50:00Z",
-  answerBy: "2026-11-11T13:00:00Z",
 })
 
 const answered = (ask: Call, at: string, replies: readonly KeptReply[]): AnsweredCall => ({ ask, at, replies, closed: "answered" })

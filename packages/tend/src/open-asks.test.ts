@@ -12,15 +12,11 @@ const askOf = (id: string, from: TendyId, key: string | null, askedBy: Call["ask
   from,
   askedBy,
   key,
-  holdsUp: null,
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "Which shelf?",
-  wants: { kind: "answer", questions: [], wait: { kind: "blocks" } },
+  wants: { kind: "answer", questions: [], wait: { kind: "blocks" }, holdsUp: null, overdue: false, argument: { kind: "none" }, answerBy: "2026-01-05T10:00:00.000Z" },
   raisedAt: "2026-01-05T09:00:00.000Z",
-  answerBy: "2026-01-05T10:00:00.000Z",
 })
 
 const LOOK: Call = { ...askOf("ask-6", FERN, "shed", "tendy"), wants: { kind: "look", what: "The shed is built.", at: { kind: "none" } } }

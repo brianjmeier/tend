@@ -1,4 +1,4 @@
-import { isKept, questionsOf, waitOf, asidesOf, keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredCall, type RaisedInName, type Call, type KeptCall, type CallArgument, type CallClosed, type CallReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type LookAt, type Question, type SettingEdit, type TendyId, type Wait } from "../../protocol/src/index"
+import { answersOf, isKept, questionsOf, waitOf, asidesOf, keptReplyOf, raisedInName, sameJson, shownRegions, type AnsweredCall, type RaisedInName, type Call, type KeptCall, type CallArgument, type CallClosed, type CallReply, type Json, type KeptReply, type ProposedRow, type ProposedSettings, type LookAt, type Question, type SettingEdit, type TendyId, type Wait } from "../../protocol/src/index"
 import { HOME_NAME, homeOf, roleWordsIn, isListed, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type CallWants, type AskWho, type LookShows, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
@@ -156,29 +156,32 @@ const clearOne = (tendy: Tendy, ask: Call): ClearOne => {
 
 export const clearAllsOf = (asks: readonly AskView[]): readonly ClearAll[] => asks.flatMap((ask) => (ask.clearAll === null ? [] : [ask.clearAll]))
 
-export const askViewOf = (data: Data, tendy: Tendy, ask: KeptCall, now: number): AskView => ({
-  key: ask.id,
-  ask: ask.id,
-  who: askWhoOf(data, tendy),
-  at: ageOf(ask.raisedAt, now),
-  version: ask.version,
-  holdsUp: ask.holdsUp,
-  changed: changedOf(ask, now),
-  overdue: ask.overdue ? `Past its time by ${ageOf(ask.answerBy, now)}, and still waiting` : null,
-  title: titleOf(ask),
-  line: askLineOf(ask),
-  why: whyOf(ask),
-  wants: wantsOf(data, tendy, ask),
-  questions: questionsOf(ask).map((question, index) => questionView(ask, question, index)),
-  sendsOnPick: sendsOnPick(ask),
-  raisedBy: raisedInName(ask.askedBy) === null ? "itself" : "tend",
-  clear: clearOne(tendy, ask),
-  clearAll: clearAllOf(data, tendy, ask),
-  open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
-  argument: shownPageOf(data, tendy, ask.argument),
-  waitsFor: waitsFor(data, ask),
-  wentAheadOn: wentAheadOn(waitOf(ask)),
-})
+export const askViewOf = (data: Data, tendy: Tendy, ask: KeptCall, now: number): AskView => {
+  const answers = answersOf(ask.wants)
+  return {
+    key: ask.id,
+    ask: ask.id,
+    who: askWhoOf(data, tendy),
+    at: ageOf(ask.raisedAt, now),
+    version: ask.version,
+    holdsUp: answers?.holdsUp ?? null,
+    changed: changedOf(ask, now),
+    overdue: answers?.overdue === true ? `Past its time by ${ageOf(answers.answerBy, now)}, and still waiting` : null,
+    title: titleOf(ask),
+    line: askLineOf(ask),
+    why: whyOf(ask),
+    wants: wantsOf(data, tendy, ask),
+    questions: questionsOf(ask).map((question, index) => questionView(ask, question, index)),
+    sendsOnPick: sendsOnPick(ask),
+    raisedBy: raisedInName(ask.askedBy) === null ? "itself" : "tend",
+    clear: clearOne(tendy, ask),
+    clearAll: clearAllOf(data, tendy, ask),
+    open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
+    argument: answers === null ? null : shownPageOf(data, tendy, answers.argument),
+    waitsFor: waitsFor(data, ask),
+    wentAheadOn: wentAheadOn(waitOf(ask)),
+  }
+}
 
 export const tendyAsks = (data: Data, tendy: TendyId, now: number): readonly AskView[] => {
   const found = data.tendies.find((one) => one.id === tendy)

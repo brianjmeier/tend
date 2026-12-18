@@ -58,11 +58,8 @@ export const MERGE: Call = {
   from: FERN,
   askedBy: "tendy",
   key: "merge-41",
-  holdsUp: "the release",
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "#41 has one approval and green checks.",
   wants: {
     kind: "answer",
@@ -72,9 +69,12 @@ export const MERGE: Call = {
       { question: "Tell Moss once it is in?", options: [option("Yes", "Moss rebases its branch on it.", true), option("No", "Moss carries on as it is.", false)], several: false, settings: null, ownWords: "each option" },
     ],
     wait: { kind: "blocks" },
+    holdsUp: "the release",
+    overdue: false,
+    argument: { kind: "none" },
+    answerBy: at(-90),
   },
   raisedAt: at(12),
-  answerBy: at(-90),
 }
 
 const REVIEWING: WorkState = { kind: "working", verb: "checking #41", silentFor: null }
