@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { checkDeviceInfo, requestOf } from "./ios-unsigned"
+import { checkDeviceInfo, checkExportCompliance, requestOf } from "./ios-unsigned"
 
 const request = requestOf("0.1.78", "1078", "0.1.78")
 const device = { CFBundleIdentifier: "dev.tend.window", CFBundleShortVersionString: "0.1.78", CFBundleVersion: "1078", CFBundleSupportedPlatforms: ["iPhoneOS"], UIDeviceFamily: [1, 2], CFBundleExecutable: "Tend" }
@@ -14,4 +14,9 @@ test("a simulator, wrong app, altered marketing or build version, missing iPad, 
   for (const patch of [{ CFBundleSupportedPlatforms: ["iPhoneSimulator"] }, { CFBundleVersion: "1077" }, { CFBundleShortVersionString: "0.1.77" }, { CFBundleIdentifier: "dev.other" }, { UIDeviceFamily: [1] }, { CFBundleExecutable: "../other" }]) {
     expect(() => checkDeviceInfo({ ...device, ...patch }, "dev.tend.window", request)).toThrow()
   }
+})
+
+test("the app declares that it uses only exempt encryption, so TestFlight never holds a build for compliance", () => {
+  expect(() => checkExportCompliance({ ITSAppUsesNonExemptEncryption: false })).not.toThrow()
+  for (const info of [{}, { ITSAppUsesNonExemptEncryption: true }, { ITSAppUsesNonExemptEncryption: "NO" }]) expect(() => checkExportCompliance(info)).toThrow()
 })

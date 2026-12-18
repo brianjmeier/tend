@@ -27,11 +27,17 @@ export const checkDeviceInfo = (info: Record<string, unknown>, id: string, reque
   return name
 }
 
+export const checkExportCompliance = (info: Record<string, unknown>) => {
+  if (info.ITSAppUsesNonExemptEncryption !== false) throw new Error("The app must declare ITSAppUsesNonExemptEncryption false")
+}
+
 const validateBundle = (bundle: string, id: string, request: Request) => {
   if (!lstatSync(bundle).isDirectory()) throw new Error("Missing device bundle " + id)
   const info = Bun.spawnSync(["plutil", "-convert", "json", "-o", "-", join(bundle, "Info.plist")])
   if (info.exitCode !== 0) throw new Error("Cannot read device metadata")
-  const executable = join(bundle, checkDeviceInfo(JSON.parse(info.stdout.toString()), id, request))
+  const metadata = JSON.parse(info.stdout.toString())
+  if (id === appId) checkExportCompliance(metadata)
+  const executable = join(bundle, checkDeviceInfo(metadata, id, request))
   if (!lstatSync(executable).isFile()) throw new Error("Invalid executable " + id)
   const binary = Bun.spawnSync(["xcrun", "vtool", "-show-build", executable])
   if (binary.exitCode !== 0 || !/platform\s+IOS\s/.test(binary.stdout.toString())) throw new Error("Not an iOS device binary: " + id)
