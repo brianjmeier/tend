@@ -12,13 +12,13 @@ export const live = (tend: Tend): boolean => {
 }
 
 type Checks = At & {
-  reviewer: string
-  run: Run
-  revision: number
-  sent: number
-  next: number
-  busy: number
-  sealed: boolean
+  readonly reviewer: string
+  readonly run: Run
+  readonly revision: number
+  readonly sent: number
+  readonly next: number
+  readonly busy: number
+  readonly sealed: boolean
 }
 const checks = struct<Checks>({ head: text, round: whole, reviewer: text, run, revision: whole, sent: whole, next: whole, busy: whole, sealed: flag })
 const read = (raw: unknown, at: At): Checks | null => {
@@ -73,8 +73,8 @@ export const finish = async (tend: Tend, key: string, at: At, reviewer: string):
   return saved.kind === "written" ? refusal : lost()
 }
 
-export type Snapshot = { commit: string; done: number; of: number; lines: string[]; held: boolean }
-export type Ref = { owner: string; repo: string; number: number }
+export type Snapshot = { readonly commit: string; readonly done: number; readonly of: number; readonly lines: readonly string[]; readonly held: boolean }
+export type Ref = { readonly owner: string; readonly repo: string; readonly number: number }
 
 const EDIT_MS = 30_000
 export const flush = async (tend: Tend, key: string, at: At, reviewer: string, held: boolean, send: (snapshot: Snapshot, line: string) => Promise<Answer>): Promise<Answer | null> => {

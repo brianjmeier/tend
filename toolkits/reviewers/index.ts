@@ -1,6 +1,6 @@
 import { BOARD_CALL_REGIONS, decodedOr, decodeWith, defineToolkit, own, words, doneAll, done, flag, isRecord, json, list, nullable, outcomeOf, refusal, refused, refusesNothing, REPOSITORY, resting, struct, succeeded, text, valueOf, whole, getTendy, type Answer, type Decoder, type Ending, type Got, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
-import { publishOn, postOn } from "./compatibility"
+import { publishOn, postOn, type GitHubVerdict } from "./compatibility"
 import * as checklist from "./checklist"
 import { closeDecision, decisionFor, syncDecision } from "./decision"
 import * as manual from "./manual"
@@ -56,7 +56,7 @@ export const CHECKER_ROLE = "reader"
 
 const STARTED_HERE = [REVIEWER_ROLE, CHECKER_ROLE]
 
-const GITHUB_VERDICT: Readonly<Record<Verdict, string>> = { approve: "approve", changes: "request-changes" }
+const GITHUB_VERDICT: Readonly<Record<Verdict, GitHubVerdict>> = { approve: "approve", changes: "request-changes" }
 
 const THEN = "reviewers.reviewed"
 
@@ -953,7 +953,7 @@ const reviewSent = async (tend: Tend, key: string, pull: Pull, at: At, mayPost: 
     if (review.by !== "person" && !lookout.auto) {
       if (!isAt(now.pressed, at.head, at.round)) return refused("invalid", AUTO_OFF)
     }
-    return postOn(tend, key, refOf(pull), at.head, GITHUB_VERDICT[review.verdict]!, review.words, [...review.comments], checked)
+    return postOn(tend, key, refOf(pull), at.head, GITHUB_VERDICT[review.verdict], review.words, review.comments, checked)
   })
   if (sent.kind !== "done") return sent
   return keeping(tend, key, postedAs(at, review.verdict, review.by), done("posted", review.verdict))

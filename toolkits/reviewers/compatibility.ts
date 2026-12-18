@@ -20,9 +20,11 @@ export const publishOn = async (tend: Tend, key: string, ref: Ref, snapshot: Sna
   return done("updated", true)
 }
 
-export const postOn = async (tend: Tend, key: string, ref: Ref, commit: string, verdict: string, summary: string, comments: Json[], checked: string[]) => {
+export type GitHubVerdict = "approve" | "request-changes"
+
+export const postOn = async (tend: Tend, key: string, ref: Ref, commit: string, verdict: GitHubVerdict, summary: string, comments: readonly Json[], checked: readonly string[]) => {
   const prior = await priorOf(tend, key)
-  const review = { ...ref, commit, verdict, body: summary, comments }
+  const review = { ...ref, commit, verdict, body: summary, comments: [...comments] }
   if (checked.length === 0) return tend.call("pr.review", review)
   const body = ["What we checked:", checked.join("  \n")].join("\n") + "\n\n" + summary
   const sent = await tend.call("pr.review", { ...review, body })
