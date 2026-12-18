@@ -16,9 +16,9 @@ test("a simulator, wrong app, altered marketing or build version, missing iPad, 
   }
 })
 
-test("the app declares that it uses only exempt encryption, so TestFlight never holds a build for compliance", () => {
-  expect(() => checkExportCompliance({ ITSAppUsesNonExemptEncryption: false })).not.toThrow()
-  for (const info of [{}, { ITSAppUsesNonExemptEncryption: true }, { ITSAppUsesNonExemptEncryption: "NO" }]) expect(() => checkExportCompliance(info)).toThrow()
+test("the app declares encryption beyond what iOS provides, since it seals with ML-KEM-768 and X25519 itself", () => {
+  expect(() => checkExportCompliance({ ITSAppUsesNonExemptEncryption: true })).not.toThrow()
+  for (const info of [{}, { ITSAppUsesNonExemptEncryption: false }, { ITSAppUsesNonExemptEncryption: "YES" }]) expect(() => checkExportCompliance(info)).toThrow()
 })
 
 test("every bundle carries a privacy manifest that tracks nothing and gives the reason for reading file dates", () => {
