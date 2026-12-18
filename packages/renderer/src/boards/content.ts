@@ -2,6 +2,7 @@ import { KIT_LANGUAGE } from "../../../kit/src/kit"
 import { placedIn, type Placed } from "../../../kit/src/language"
 import { diagramOf, type DiagramModel } from "../../../kit/src/parts/diagram/diagram"
 import { graphOf, type Drawn } from "../../../kit/src/parts/graph/graph"
+import { chartOf } from "../../../kit/src/parts/chart/chart"
 import { rowsOf } from "../../../kit/src/parts/table/table"
 import { pageIdsOf } from "../../../protocol/src/page-check"
 import { noteNameOf } from "../../../tend/src/describe"
@@ -64,6 +65,11 @@ const blocksOf = ({ part, props }: Placed, children: readonly Block[], nameOf: N
       return [group([], name, sets.map((set) => group([], set.name, [{
         kind: "table", columns: list(props.columns).map(words), rows: set.rows.map((row) => row.cells.map((cell) => cell.words)),
       }])))]
+    }
+    case "Chart": {
+      const read = chartOf(props.columns, props.rows)
+      if (read.kind === "wrong") return unread(name, read.reasons)
+      return [group([], name, [text(words(props.up)), { kind: "table", columns: [read.value.across, ...read.value.series.map((series) => series.name)], rows: list(props.rows).map((row) => list(row).map(String)) }])]
     }
     case "Code": return [group([], words(props.title), [{ kind: "code", text: list(props.lines).join("\n") }, ...list(props.annotations).map((one) => text(line(one)))])]
     case "CodeLine": return [{ kind: "code", text: words(props.code) }]

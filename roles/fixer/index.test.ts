@@ -95,16 +95,6 @@ const PICKS = [
   "pr.merge",
   "pr.close",
   "pr.requestReview",
-  "board.sources",
-  "board.note",
-  "board.reveal",
-  "board.description",
-  "board.erase",
-  "board.kit",
-  "board.export",
-  "board.threads",
-  "board.reply",
-  "board.resolve",
   "pr.unblock",
   "push.stand",
   "pr.keepBlocks",
@@ -124,9 +114,6 @@ const NOT_PICKED = [
   "pr.autoMerge",
   "pr.claim",
   "pr.release",
-  "board.add",
-  "board.show",
-  "board.move",
 ]
 
 const registry = async (): Promise<Registry> => {
@@ -161,8 +148,8 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect([tendyToolkit.tools.standing.says.startsWith("After each step, set where your own work stands"), messagesToolkit.tools.ask.says.includes("An open ask is not repeated in chat."), fixing().includes("`messages.revise`"), fixing().includes("`tendy.standing`")]).toEqual([true, true, false, true])
   })
 
-  test("it picks what a fix round calls and nothing else", () => {
-    expect([...fixer.tools].map(String).sort()).toEqual([...PICKS].sort())
+  test("it picks what a fix round calls and nothing else, and carries the whole board", () => {
+    expect([[...fixer.tools].map(String).sort(), fixer.carries]).toEqual([[...PICKS].sort(), ["board"]] as never)
   })
 
   test("it holds garden.leaveResult and garden.result as every Tendy does and picks neither itself; its fixing skill says to leave its result when the round is done, fixed or nothing to change, with the link, the head and what changed, and nothing of whose result to read", () => {

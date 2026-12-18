@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { all, thisOneIs, given, isToned, isWords, longWordIn, NAME_WORDS, quoted, WORD_CHARS, read, STATE_WORDS, statedOf, TONE_NAMES, wordsIn, wrong, type Read, type Tone } from "../../given"
+import { all, thisOneIs, given, isToned, isWords, longWordIn, NAME_WORDS, nameWrong, quoted, WORD_CHARS, read, STATE_WORDS, statedOf, TONE_NAMES, wordsIn, wrong, type Read, type Tone } from "../../given"
 import { lines, part, words } from "../../part"
 import { SIGNED } from "./table.signature"
 
@@ -22,11 +22,6 @@ const cellWords = (said: string, tone: Tone | null, where: string): Read<Cell> =
   if (wordsIn(said) > CELL_WORDS) return wrong(`a cell holds at most ${CELL_WORDS} words, and ${quoted(said)} in ${where} holds ${wordsIn(said)}`)
   const long = longWordIn(said, `a cell in ${where} has`)
   return long.length > 0 ? wrong(...long) : read({ words: said, tone })
-}
-
-const nameWrong = (said: string, what: string): readonly string[] => {
-  if (wordsIn(said) > NAME_WORDS) return [`${what} is at most ${NAME_WORDS} words, and ${quoted(said)} holds ${wordsIn(said)}`]
-  return longWordIn(said, `${what} has`)
 }
 
 const cellOf = (value: unknown, where: string): Read<Cell> => {

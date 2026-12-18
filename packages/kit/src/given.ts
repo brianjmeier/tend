@@ -25,6 +25,11 @@ const longestIn = (said: string): number => Math.max(0, ...said.split(/\s+/).map
 
 export const longWordIn = (said: string, subject: string): readonly string[] => (longestIn(said) > WORD_CHARS ? [`a word is at most ${WORD_CHARS} characters, and ${subject} one of ${longestIn(said)}: say it in shorter words`] : [])
 
+export const nameWrong = (said: string, what: string): readonly string[] => {
+  if (wordsIn(said) > NAME_WORDS) return [`${what} is at most ${NAME_WORDS} words, and ${quoted(said)} holds ${wordsIn(said)}`]
+  return longWordIn(said, `${what} has`)
+}
+
 export const isTone = (value: unknown): value is Tone => (TONES as readonly unknown[]).includes(value)
 
 export const TONE_NAMES = `${TONES.slice(0, -1).join(", ")} or ${TONES.at(-1)}`

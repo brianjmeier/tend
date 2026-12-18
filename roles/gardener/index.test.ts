@@ -28,7 +28,7 @@ const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role a Tendy at the head of a garden wears, Home's among them", () => {
   test("picks no supervisor, starts its board from a lead's (Home's own starts from Home's), and picks only calls that answer today, holding the garden toolkit as every role does", () => {
-    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "messages.fyi", "messages.unfyi", "messages.broadcast", "messages.ask", "messages.revise", "messages.show", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.description", "board.erase", "board.kit", "board.export", "board.move", "board.reveal", "pr.tended", "pr.leave", "pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.assignReview", "tendy.standing", "settings.read", "settings.change", "settings.withdraw", "secrets.ask", "models.askAgain", "databases.releaseFor", "databases.using", "browsers.releaseFor", "browsers.using", "servers.releaseFor", "servers.using", "tunnels.tunnel", "tunnels.closeTunnel", "tunnels.list"], false, [], []] as never)
+    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "messages.fyi", "messages.unfyi", "messages.broadcast", "messages.ask", "messages.revise", "messages.show", "messages.withdraw", "files.give", "pr.tended", "pr.leave", "pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.assignReview", "tendy.standing", "settings.read", "settings.change", "settings.withdraw", "secrets.ask", "models.askAgain", "databases.releaseFor", "databases.using", "browsers.releaseFor", "browsers.using", "servers.releaseFor", "servers.using", "tunnels.tunnel", "tunnels.closeTunnel", "tunnels.list"], false, [], []] as never)
   })
 
   test("reads the code of its garden's repository and does not change it: it works in a reading checkout, which Tend tells it of where it is placed and refuses an edit in", () => {
@@ -66,7 +66,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
   test("the role skill names only the calls the role picks", () => {
     const [role] = gardener.skills
     const named = [...role!.body.matchAll(CALLS_NAMED)].map((found) => found[1])
-    const held = [...gardener.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`), ...PROCEDURES["machines.held"].tool.calls] as readonly string[]
+    const held = [...gardener.tools, ...Object.keys(board.tools).map((tool) => `board.${tool}`), ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`), ...PROCEDURES["machines.held"].tool.calls] as readonly string[]
     expect([gardener.skills.map((skill) => skill.name), [...new Set(named)].filter((call) => !held.includes(call!))]).toEqual([["role", "mcp-servers"], []] as never)
   })
 
@@ -155,13 +155,13 @@ describe("the Gardener looks for a pull request nobody tends in its garden", () 
   const ONE = { owner: "o", repo: "r", number: 1 }
   const failing = { ...pull(1, 1), commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] } }
 
-  test("of pr it picks pr.tended, pr.leave, pr.keepBlocks, the train's tools, which may draw a wait and release one by removing an edge but merge nothing, and pr.assignReview, and carries no toolkit: it neither takes nor opens a pull request", async () => {
+  test("of pr it picks pr.tended, pr.leave, pr.keepBlocks, the train's tools, which may draw a wait and release one by removing an edge but merge nothing, and pr.assignReview, and carries only the board: it neither takes nor opens a pull request", async () => {
     const g = planted()
     const home = g.tendOf(g.home)
     const [take, open, tended] = [await home.call("pr.take", ONE), await home.call("pr.open", opening(1)), await home.call("pr.tended", {})]
     expect([gardener.tools.filter((call) => call.startsWith("pr.")), gardener.carries, take.kind === "refused" ? take.refusal.why : take.kind, open.kind === "refused" ? open.refusal.why : open.kind, tended]).toEqual([
       ["pr.tended", "pr.leave", "pr.keepBlocks", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.assignReview"],
-      [],
+      ["board"],
       "gardener does not pick pr.take",
       "gardener does not pick pr.open",
       { kind: "done", done: { tended: [], worktreeOn: null } },

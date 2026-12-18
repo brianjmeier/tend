@@ -40,7 +40,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "kit",
-    says: "Tend's composable OpenUI parts for `board.note` and `board.describe`: `Diagram` (with `Group`, `Node`, `Entity`, `TendyNode`, `Edge`, `Pin`), `Code`, `Compare`/`Side`, `Branches`/`Branch`, `Split`, `Stack`, `Tabs`, `Board`/`Column`, `Table`, `Graph`, `Explain`, `Reading`, `Meter`, `Badge`, and `Press`. Read the `visual-kit` skill or call `board.kit` for exact signatures and recipes.",
+    says: "Tend's composable OpenUI parts for `board.note` and `board.describe`: `Diagram` (with `Group`, `Node`, `Entity`, `TendyNode`, `Edge`, `Pin`), `Code`, `Compare`/`Side`, `Branches`/`Branch`, `Split`, `Stack`, `Tabs`, `Board`/`Column`, `Table`, `Chart`, `Graph`, `Explain`, `Reading`, `Meter`, `Badge`, and `Press`. Read the `visual-kit` skill or call `board.kit` for exact signatures and recipes.",
   },
   {
     word: "standing",

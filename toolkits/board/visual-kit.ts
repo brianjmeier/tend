@@ -83,8 +83,9 @@ export const VISUAL_KIT_RECIPES = {
   work: {
     title: "What is going on with the work (metrics, PR/work flow, folded tickets)",
     statements: [
-      'root = Stack("stack", [summary, train, tickets])',
+      'root = Stack("stack", [summary, open, train, tickets])',
       'summary = Stack("cards", [Reading("Open PRs", "2", "1 blocked on CI, 1 queued", []), Meter("5 of 7 tickets done", 5, 7)])',
+      'open = Chart("Open PRs this week", "line", "PRs", ["Day", "Open", "Merged"], [["Mon", 4, 1], ["Tue", 6, 2], ["Wed", 5, 3], ["Thu", 3, 2], ["Fri", 2, 1]])',
       'train = Diagram("Release train", "flow", [Node("pr412", "PR #412 · Auth seal", ["1 flaky test"], ["red check", "warn"], "same"), Node("pr415", "PR #415 · Phone relay", ["green, waiting"], ["queued", "plain"], "same"), Edge("pr412", "pr415", "unblocks", "dashed", "", "same"), Pin("pr412", "1", "Flaky timeout in seal-framing — rerunning now.", "warn")])',
       'tickets = Table("Tickets", ["Ticket", "Owner", "State"], [["Blocked", [["TND-41", "Alder", ["red check", "warn"]]]], ["Queued", [["TND-44", "Birch", "Waits on #412"]]]], true)',
     ].join("\n"),
@@ -149,7 +150,7 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
     VISUAL_KIT_RECIPES.branches.statements,
   ].join("\n"),
   work: [
-    "Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Graph(name, nodes, edges), Explain(8 fields).",
+    "Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Chart(name, \"line\" | \"bars\", up, columns, rows), Graph(name, nodes, edges), Explain(8 fields).",
     'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a source board.sources lists and keeps current with no turn of yours. params is one string of name=value pairs joined by &, giving exactly the parameters the source takes, as "change=41". To cite where one of your asks stands, name it in Fact(id, label, "garden.ask", "ask=<the ask\'s id>", "state"); to ask the person something, draw an Ask. Cited(id, [fact ids], "text") marks your words as written against those facts, and shows when they may be stale; give each Cited in a note its own id.',
     "",
     "Example:",
@@ -176,6 +177,7 @@ const SKILL_BODY = `# Composing visual boards with Tend's OpenUI Kit
 - **"Before and after" / comparing two concrete states of one system** → \`Compare("...", [Side("Before", "plain", [...]), Side("After", "good", [...])])\` or \`change\` marks (\`"added"\`, \`"removed"\`, \`"changed"\`) directly on \`Diagram\` / \`Code\`
 - **"Should we do X or Y?" / "help me think through the trade-offs" / "compare approaches" / iterating design versions (v1 → v2)** → \`Branches("...", "options" | "versions", [Branch(...), Branch(...)])\`, rather than \`Explain\` or a plain \`Table\`. Put each option's trade-off, state chip (e.g. \`["recommended", "good"]\` / \`"trade-off"\`), and when the person must choose, one \`Ask(..., [optA, optB])\` about the branches, never a question written as text.
 - **"What's going on?" / "where is the release train stuck?" / live work status** → \`Stack\` combining \`Reading\` / \`Meter\`, \`Diagram\` with \`TendyNode\` or \`Graph\`, \`Board\`/\`Column\`, or folded \`Table\`. Put a value that changes without you (a check, a state, where one of your asks stands) in a \`Fact\`, never in your own words. Use \`Explain\` only for a single change/finding brief, never for comparing competing options.
+- **"Chart / graph / plot X over time" / numbers across days, weeks or things** → \`Chart("...", "line" | "bars", "what the numbers count", ["Day", "Line one", ...], [["18 Nov", 40, ...], ...])\`: numbers on both axes, each value on hover, a key for two lines or more. Never draw a chart as an image, a page or ASCII.
 
 ## Readability rules (enforced by code)
 
