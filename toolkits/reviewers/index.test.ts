@@ -243,7 +243,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.choose(AUTO_REVIEW, true)
     g.choose(WATCH, true)
     const lead = g.wear("lead")
-    expect([g.carry(idOf(lead), "lead", "reviewers").kind, g.carry(idOf(lead), "lead", "ticking").kind, g.carry(idOf(lead), "reader", "draft-checks").kind]).toEqual(["done", "done", "done"])
+    expect([g.carry(idOf(lead), "lead", "reviewers").kind, g.carry(idOf(lead), "reader", "draft-checks").kind]).toEqual(["done", "done"])
     const { lookStarting, starts } = lookerOn(g)
     const outcomes = await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
     expect([starts(), JSON.stringify(outcomes).includes(uncarriedHereWords([{ role: "reviewer", name: "Review approval" }]))]).toEqual([[], true] as never)

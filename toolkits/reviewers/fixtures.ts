@@ -33,23 +33,10 @@ export const REPOSITORY = "https://github.com/o/r"
 
 export const ROLES = [reviewer, reader]
 
-const ticking = defineToolkit({
-  id: "ticking",
-  name: "Ticking",
-  needs: "The half-minute beat reviewers' own checked listener gave these tests before it moved to review-approval.",
-  settings: [], secrets: [], tools: {},
-  listens: [{ id: "tick", every: CHECKED_MS, when: async (tend) => {
-    await tend.store.keys()
-    return null
-  }, then: async () => ({ kind: "settled" }) }],
-  words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [],
-  ended: async () => {},
-})
-
-export const REVIEWING = [reviewers, reviewApproval, draftChecks, ticking]
+export const REVIEWING = [reviewers, reviewApproval, draftChecks]
 
 export const reviewsIn = (g: Garden, garden: TendyId, role: string): void => {
-  expect([g.carry(garden, role, "reviewers").kind, g.carry(garden, role, "ticking").kind, ...reviewersIn(g, garden)]).toEqual(["done", "done", "done", "done", "done"])
+  expect([g.carry(garden, role, "reviewers").kind, ...reviewersIn(g, garden)]).toEqual(["done", "done", "done", "done"])
 }
 
 export const reviewersIn = (g: Garden, garden: TendyId): readonly string[] => [g.carry(garden, REVIEWER_ROLE, "review-approval").kind, g.carry(garden, CHECKER_ROLE, "draft-checks").kind, g.startFrom(garden, REVIEWER_ROLE, "reviewers.review").kind]
@@ -119,6 +106,15 @@ export const failing = (names: readonly string[]): { readonly [field: string]: J
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE", contexts: { pageInfo: { hasNextPage: false }, nodes: names.map((name) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-01-01T10:00:00Z" })) } } } }] },
 })
 
+const BEAT_MS = 30_000
+
+export const passing = async (g: Garden, ms: number): Promise<void> => {
+  for (let left = ms; left > 0; left -= BEAT_MS) {
+    await g.advance(Math.min(BEAT_MS, left))
+    await g.acted()
+  }
+}
+
 export const lookerOn = (g: Garden) => {
   const looks = { count: 0 }
   const queue = (shown: readonly Shown[]) => {
@@ -137,20 +133,20 @@ export const lookerOn = (g: Garden) => {
   const detailed = (one: Shown): void => answer(g.world.http, detailOf({ ...pullAt(g, one.number, one.version), author: one.author, state: one.state, ...one.facts }, { login: TEND }))
   const look = async (shown: readonly Shown[]) => {
     queue(shown)
-    await g.advance(LOOK_MS)
+    await passing(g, LOOK_MS)
     return g.acted()
   }
   const lookStarting = async (shown: readonly Shown[], starting: readonly Shown[]) => {
     queue(shown)
     for (const one of starting) detailed(one)
-    await g.advance(LOOK_MS)
+    await passing(g, LOOK_MS)
     return g.acted()
   }
   const lookAnswering = async (shown: Shown) => {
     queue([shown])
     detailed(shown)
     g.world.http.respond("POST", COMMENTS, ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
-    await g.advance(LOOK_MS)
+    await passing(g, LOOK_MS)
     return g.acted()
   }
   const starts = () => g.record().starts.filter((one) => one.role === REVIEWER_ROLE)
