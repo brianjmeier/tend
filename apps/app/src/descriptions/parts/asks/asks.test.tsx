@@ -26,15 +26,11 @@ const asked = (id: string, words: string, change: Partial<Question>, wanted: Wan
   from: WREN,
   askedBy,
   key: null,
-  holdsUp: null,
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: `Why ${words}`,
-  wants: { ...wanted, questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }], wait: { kind: "blocks" } },
+  wants: { ...wanted, questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", settings: null, ...change }], wait: { kind: "blocks" }, holdsUp: null, answerBy: "2026-11-11T13:00:00Z", overdue: false, argument: { kind: "none" } },
   raisedAt: "2026-11-11T10:50:00Z",
-  answerBy: "2026-11-11T13:00:00Z",
 })
 
 const CHOICE: Wanted = { kind: "answer" }
@@ -207,18 +203,14 @@ test("a card a toolkit drew in the region named for it stands with the asks on a
 })
 
 test("a Tendy's ask for two secrets is titled by the garden that needs them, takes each hidden as it is typed beside its name, says the Tendy never hears the words, and sends them only in the one answer Keep gives", () => {
+  const typed = asked("ask-secrets", "Linear API key", { options: [], ownWords: "masked" }, { kind: "secret", signIn: null }, "tendy")
   const secrets: Call = {
-    ...asked("ask-secrets", "Linear API key", { options: [], ownWords: "masked" }, { kind: "secret", signIn: null }, "tendy"),
+    ...typed,
     context: "Shed needs 2 secrets",
-    wants: {
-      kind: "secret",
-      signIn: null,
-      questions: [
-        { question: "Linear API key", options: [], several: false, ownWords: "masked", settings: null },
-        { question: "GitHub token", options: [], several: false, ownWords: "masked", settings: null },
-      ],
-      wait: { kind: "blocks" },
-    },
+    wants: withQuestions(typed.wants, [
+      { question: "Linear API key", options: [], several: false, ownWords: "masked", settings: null },
+      { question: "GitHub token", options: [], several: false, ownWords: "masked", settings: null },
+    ]),
   }
   const { view, seen } = drawnLiveAt(GARDEN_TEMPLATE, withAsks([secrets]), WREN)
   const card = within(view.getByRole("region", { name: "Shed needs 2 secrets" }))

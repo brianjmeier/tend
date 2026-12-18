@@ -1,4 +1,4 @@
-import { actsFor, ambiguousTendy, closest, decodeWith, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, seenFrom, stampOf, text, union, type Answer, type Ask, type AskId, type Json, type LookAt, type Raising, type RegionId, type Tend, type TendyId } from "tend"
+import { actsFor, ambiguousTendy, closest, decodeWith, defineToolkit, doneAll, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, seenFrom, stampOf, text, union, type Answer, type AskId, type Json, type LookAt, type Raising, type RegionId, type Tend, type TendyId } from "tend"
 
 const FLOOR_MINUTES = 10
 
@@ -75,7 +75,7 @@ const TOO_SOON = `answerWithinMinutes is how many whole minutes the person has b
 const TOO_LATE = `answerWithinMinutes is at most ${CEILING_MINUTES} minutes, seven days: give that or fewer and ask again`
 const NO_ARGUMENT = "argument is kind none with no region, or kind page with the region of your board that holds the page you put up with board.page: give one of the two and ask again"
 
-const argumentOf = (argument: ArgumentInput): Ask["argument"] | null => {
+const argumentOf = (argument: ArgumentInput): Raising["argument"] | null => {
   if (argument.kind === "none") return argument.region === undefined ? { kind: "none" } : null
   return argument.region === undefined || argument.region.trim() === "" ? null : { kind: "page", region: argument.region as RegionId }
 }

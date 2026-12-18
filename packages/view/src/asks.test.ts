@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { waitOf, withQuestions, CallId, PageId, RegionId, RoleId, SettingId, TendyId, type Call, type ProposedRow, type Question, type WaitingCall } from "../../protocol/src/index"
+import { answersOf, waitOf, withQuestions, CallId, PageId, RegionId, RoleId, SettingId, TendyId, type Call, type ProposedRow, type Question, type WaitingCall } from "../../protocol/src/index"
 import { answeredBy, askLineOf, askWhoOf, boxAnswerOf, chose, editsKept, heldTo, NOTHING_CHOSEN, replyWords, repliesOf, tendyAsks, tookAside, wroteAside, wroteUnder } from "./asks"
 import type { AskQuestionView } from "./index"
 import { FIXTURE_NOW, fixture } from "./fake"
@@ -19,15 +19,11 @@ const programAsk = (id: string, title: string, questions: readonly Question[]): 
   from: WREN,
   askedBy: "program",
   key: null,
-  holdsUp: null,
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: title,
-  wants: { kind: "answer", questions, wait: { kind: "blocks" } },
+  wants: { kind: "answer", questions, wait: { kind: "blocks" }, holdsUp: null, overdue: false, argument: { kind: "none" }, answerBy: new Date(FIXTURE_NOW + 3_480_000).toISOString() },
   raisedAt: new Date(FIXTURE_NOW - 120_000).toISOString(),
-  answerBy: new Date(FIXTURE_NOW + 3_480_000).toISOString(),
 })
 
 const GROUP = programAsk("ask-group", "Claude Code asks", [question("Which checks?", ["Unit", "Browser", "Lint"], true, "shown"), question("Your npm token?", [], false, "masked")])
@@ -270,9 +266,12 @@ describe("an ask's one line, what is being asked", () => {
 
   test("an ask for secrets is titled by the garden that needs them, the first line of its context, with no why beside it", () => {
     const questions = [question("Linear API key", [], false, "masked"), question("GitHub token", [], false, "masked")]
-    const secrets: Call = { ...WORDS, context: "Shed needs two secrets", wants: { kind: "secret", signIn: null, questions, wait: waitOf(WORDS) } }
+    const answers = answersOf(WORDS.wants)
+    if (answers === null) throw new Error("the words ask waits on an answer")
+    const typing = { ...answers, kind: "answer" as const, questions }
+    const secrets: Call = { ...WORDS, context: "Shed needs two secrets", wants: { ...typing, kind: "secret", signIn: null } }
     const [shown] = viewsOf(holding([secrets]), WREN)
-    const [typed] = viewsOf(holding([{ ...secrets, wants: { kind: "answer", questions, wait: waitOf(WORDS) } }]), WREN)
+    const [typed] = viewsOf(holding([{ ...secrets, wants: typing }]), WREN)
     expect([shown?.title, shown?.why, typed?.title]).toEqual(["Shed needs two secrets", null, "Two questions"])
   })
 })
@@ -286,9 +285,9 @@ describe("an ask from a Tendy whose role is not listed, refused or gone", () => 
 
 describe("where an ask's argument is", () => {
   test("an ask whose argument is a page on its asker's board offers to show that card, naming the region's title and the page; one naming none, one whose page is gone and one whose region holds no page offer nothing", () => {
-    const own = { ...WORDS, askedBy: "tendy", key: "branch", holdsUp: "the release" } as const
+    const own: Call = { ...WORDS, askedBy: "tendy", key: "branch", wants: { ...answersOf(WORDS.wants)!, holdsUp: "the release" } }
     const canvas = RegionId.spelled("canvas")
-    const paged = { ...own, argument: { kind: "page", region: canvas } } as const
+    const paged: Call = { ...own, wants: { ...answersOf(own.wants)!, argument: { kind: "page", region: canvas } } }
     const notes = PageId.spelled("rounding-notes")
     const drawnOn = (view: Data["drawn"][number]["view"]): Data => ({ ...holding([paged]), drawn: [...data.drawn, { by: WREN, region: canvas, view, made: { kind: "tendy", tendy: WREN }, at: null }] })
     const [shown] = viewsOf(drawnOn({ kind: "page", tendy: WREN, page: notes }), WREN)

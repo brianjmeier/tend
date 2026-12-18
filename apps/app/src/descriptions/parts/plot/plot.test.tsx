@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
-import { questionsOf, waitOf, withQuestions, CallId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { answersOf, questionsOf, withQuestions, CallId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { drawnLive, drawnLiveAt, drawnLiveCalling } from "../../../../test-support/descriptions/seen-live"
@@ -75,8 +75,8 @@ const linesOf = (data: Data): readonly string[] =>
 test("a Plot's line says who asks and the question itself, whatever kind of answer it takes", () => {
   const data = fixture()
   const [cap, gate] = data.asks
-  const asking: Data = { ...data, asks: [{ ...cap!, wants: withQuestions(cap!.wants, questionsOf(cap!).map((question) => ({ ...question, options: [], ownWords: "shown" }))) }, { ...gate!, wants: { kind: "secret", signIn: null, questions: questionsOf(gate!), wait: waitOf(gate!) } }] }
-  const signing: Data = { ...data, asks: [{ ...gate!, wants: { kind: "signIn", url: "https://sign.invalid/", questions: questionsOf(gate!), wait: waitOf(gate!) } }] }
+  const asking: Data = { ...data, asks: [{ ...cap!, wants: withQuestions(cap!.wants, questionsOf(cap!).map((question) => ({ ...question, options: [], ownWords: "shown" }))) }, { ...gate!, wants: { ...answersOf(gate!.wants)!, kind: "secret", signIn: null } }] }
+  const signing: Data = { ...data, asks: [{ ...gate!, wants: { ...answersOf(gate!.wants)!, kind: "signIn", url: "https://sign.invalid/" } }] }
   expect([...linesOf(asking), ...linesOf(signing)]).toEqual(["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?", "Maple asks: Let Maple run bun install?"])
 })
 

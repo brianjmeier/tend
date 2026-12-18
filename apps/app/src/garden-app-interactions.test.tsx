@@ -7,7 +7,7 @@ import { answered, failed, waiting, type Scene, type Script } from "../../../pac
 import { lines } from "../../../packages/kit/src/part"
 import { KIT_VERSION } from "../../../packages/kit/src/version"
 import { DATABASES, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { questionsOf, withQuestions, addRegion, CallId, shippedBoard, ToolkitId, lockedBoard, PageId, RegionId, RoleId, TendyId, type Row, type TranscriptRow, type ViewAsked } from "../../../packages/protocol/src/index"
+import { answersOf, questionsOf, withQuestions, addRegion, CallId, shippedBoard, ToolkitId, lockedBoard, PageId, RegionId, RoleId, TendyId, type Row, type TranscriptRow, type ViewAsked } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { BACKYARD, CATALOGUE, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture, snoozedFixture } from "../../../packages/view/src/fake"
 import { HOME_OPENING } from "./garden-app"
@@ -1781,6 +1781,10 @@ describe("an ask Safety's refusal raised", () => {
         },
       ],
       wait: { kind: "assumption" as const, assumption: 'Safety refused "make deploy-docs" and it did not run, so make it again exactly as made only if this answer allows it' },
+      holdsUp: null,
+      answerBy: "2026-11-11T13:00:00Z",
+      overdue: false,
+      argument: { kind: "none" as const },
     },
   })
   const shown = (): Data => ({ ...fixture(), asks: [refusalAsk()] })
@@ -2385,7 +2389,7 @@ describe("an ask that names a page", () => {
   const CANVAS = RegionId.spelled("canvas")
   const namingNotes = (data: Data): Data => ({
     ...data,
-    asks: data.asks.map((one) => (one.id === CAP ? { ...one, argument: { kind: "page", region: CANVAS } } : one)),
+    asks: data.asks.map((one) => (one.id === CAP ? { ...one, wants: { ...answersOf(one.wants)!, argument: { kind: "page", region: CANVAS } } } : one)),
     drawn: [...data.drawn, { by: WREN, region: CANVAS, view: { kind: "page", tendy: WREN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: WREN }, at: null }],
   })
   const helping = (parent: TendyId) => (data: Data): Data => describedAs({ ...data, tendies: data.tendies.map((one) => (one.id === WREN ? { ...one, parent, role: RoleId.spelled("safety-reviewer"), helping: ToolkitId.spelled("safety-rules") } : one)) }, parent, OWN_ASKS)

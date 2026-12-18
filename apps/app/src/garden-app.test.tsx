@@ -2058,7 +2058,7 @@ describe("a question from a Tendy you are not looking at", () => {
     const refused = (data: Data): Data => ({
       ...data,
       waiting: [],
-      asks: [{ ...fixture().asks[0]!, id: CallId.spelled("ask-refused"), from: EMBER, wants: { kind: "answer", questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: ["Allow once", "Always allow", "Refuse"].map((label) => ({ label, consequence: label, lean: false, whole: null })), several: false, ownWords: "none", settings: null }], wait: { kind: "assumption", assumption: "it did not run" } }}],
+      asks: [{ ...fixture().asks[0]!, id: CallId.spelled("ask-refused"), from: EMBER, wants: { kind: "answer", questions: [{ question: 'Safety refused "make deploy-docs": let it run?', options: ["Allow once", "Always allow", "Refuse"].map((label) => ({ label, consequence: label, lean: false, whole: null })), several: false, ownWords: "none", settings: null }], wait: { kind: "assumption", assumption: "it did not run" }, holdsUp: null, answerBy: "2026-11-11T13:00:00Z", overdue: false, argument: { kind: "none" } }}],
     })
     const { show } = alerted(HOME_OPENING, mainAlerts)
     await waitFor(() => expect(document.querySelector("[data-app]")).not.toBeNull())

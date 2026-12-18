@@ -1,4 +1,4 @@
-import { placeWordsOf, workWords, type At, type Call, type CallId, type CallTrouble, type TendyId } from "../../protocol/src/index"
+import { answersOf, placeWordsOf, workWords, type At, type Call, type CallId, type CallTrouble, type TendyId } from "../../protocol/src/index"
 import { automationsIn } from "./automations"
 import { faceOf, homeOf, IDLE, isListed, WAITS_FOR_THE_WAKE, type Data, type Face, type Tendy } from "./index"
 import { snoozeOf } from "./snooze"
@@ -22,14 +22,10 @@ export const troubleCall = (tendy: Tendy, trouble: CallTrouble): Call => {
     from: tendy.id,
     askedBy: "tend",
     key,
-    holdsUp: null,
     version: 1,
     changes: [],
-    overdue: false,
-    argument: { kind: "none" },
     context: "",
     raisedAt: at,
-    answerBy: at,
     wants: { kind: "trouble", trouble },
   }
 }
@@ -193,7 +189,7 @@ export const stateCallWords = (tendy: Tendy, trouble: Exclude<CallTrouble, Refus
 
 export type Alert = { readonly key: string; readonly from: TendyId }
 
-const askAlert = (ask: Pick<Call, "id" | "from" | "changes" | "overdue">): Alert => ({ key: JSON.stringify([ask.from, ask.id, ask.changes.filter((one) => one.options === "changed").length, ask.overdue]), from: ask.from })
+const askAlert = (ask: Call): Alert => ({ key: JSON.stringify([ask.from, ask.id, ask.changes.filter((one) => one.options === "changed").length, answersOf(ask.wants)?.overdue ?? false]), from: ask.from })
 
 const stallAlerts = (data: Data, tendies: readonly Tendy[]): readonly Alert[] =>
   tendies.flatMap((tendy) => stateTroubles(data, tendy).flatMap((trouble) => (trouble.kind === "stalled" ? [{ key: JSON.stringify(["stalled", tendy.id, trouble.state.at]), from: tendy.id }] : [])))

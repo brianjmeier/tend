@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { CallId, TendyId } from "../../../../packages/protocol/src/index"
+import { answersOf, CallId, TendyId } from "../../../../packages/protocol/src/index"
 import { ACTIVE_FOR_MS, openTicket } from "../../../../packages/protocol/src/notifications"
 import { fixture } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
@@ -10,6 +10,13 @@ import { devices } from "./devices"
 import type { Call } from "../../../../packages/protocol/src/index"
 import { activity, notifications } from "./notifications"
 import type { Providers } from "./providers"
+
+type Changed = Pick<Call, "id" | "from" | "changes"> & { readonly overdue: boolean }
+
+const overdueAs = (ask: Call, overdue: boolean): Call => {
+  const answers = answersOf(ask.wants)
+  return answers === null ? ask : { ...ask, wants: { ...answers, overdue } }
+}
 
 const moss = { id: CallId.spelled("ask-one"), from: TendyId.spelled("t-moss"), changes: [], overdue: false }
 const wren = { ...moss, id: CallId.spelled("ask-two"), from: TendyId.spelled("t-wren") }
@@ -32,7 +39,7 @@ const scene = async () => {
   const tasks: Array<(signal: AbortSignal) => Promise<void>> = []
   const shown = (data: Data) => dispatch(() => data, (job) => tasks.push(job))
   const data = fixture()
-  const changed = (asks: Pick<Call, "id" | "from" | "changes" | "overdue">[]) => shown({ ...data, asks: asks.map((ask) => ({ ...data.asks[0]!, ...ask })) })
+  const changed = (asks: Changed[]) => shown({ ...data, asks: asks.map(({ overdue, ...ask }) => overdueAs({ ...data.asks[0]!, ...ask }, overdue)) })
   const start = () => Promise.all(tasks.splice(0).map((job) => job(new AbortController().signal)))
   const drain = async () => {
     const work = start()
@@ -104,7 +111,7 @@ test("push honours the snooze of the asking Tendy’s parent, including deadline
   s.shown({ ...data, asks: [], snoozes: sleeping })
   s.shown({ ...data, asks: [ask], snoozes: sleeping })
   await s.drain()
-  const overdue = { ...ask, overdue: true }
+  const overdue = overdueAs(ask, true)
   s.shown({ ...data, asks: [overdue], snoozes: sleeping })
   await s.drain()
   s.shown({ ...data, asks: [overdue], snoozes: [] })

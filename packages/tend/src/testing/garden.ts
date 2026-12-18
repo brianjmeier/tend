@@ -10,6 +10,7 @@ import {
   BuildId,
   askerOf,
   ARGUMENT_WITHOUT_PAGE,
+  arguedPage,
   NO_ASK_KEYED,
   questionsOf,
   questionsRefusal,
@@ -562,9 +563,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const startsOver = (tendy: TendyId): readonly KeptStart[] => [tendy, ...gardensAbove(roster.roster(), tendy)].flatMap((at) => (started.get(at) ?? []).map((pair) => ({ ...pair, at })))
   const held = holding(() => code, carriedOver)
   const ownAsks = new Set<CallId>()
-  const pageless = (tendy: TendyId, argument: Call["argument"]): Answer | null => (argument.kind === "page" && (pagesShown.get(`${tendy}\u0000${argument.region}`) ?? null) === null ? refused("invalid", ARGUMENT_WITHOUT_PAGE(argument.region)) : null)
+  const pageless = (tendy: TendyId, argument: Raising["argument"]): Answer | null => (argument.kind === "page" && (pagesShown.get(`${tendy}\u0000${argument.region}`) ?? null) === null ? refused("invalid", ARGUMENT_WITHOUT_PAGE(argument.region)) : null)
   const openKeyed = (tendy: TendyId, key: string): Call | undefined => kept.asks.find((one) => one.from === tendy && one.key === key && openAsks.has(one.id) && ownAsks.has(one.id))
-  const raisedCall = ({ questions, wait, ...raising }: Raising, id: CallId, from: TendyId, askedBy: AskedBy): Call => ({ ...raising, wants: { kind: "answer", questions: questions.map(raisedQuestion), wait }, id, from, askedBy, raisedAt: at(), version: 1, changes: [], overdue: false })
+  const raisedCall = ({ questions, wait, holdsUp, answerBy, argument, ...raising }: Raising, id: CallId, from: TendyId, askedBy: AskedBy): Call => ({ ...raising, wants: { kind: "answer", questions: questions.map(raisedQuestion), wait, holdsUp, answerBy, argument, overdue: false }, id, from, askedBy, raisedAt: at(), version: 1, changes: [] })
   const raisedId = (tendy: TendyId, raising: CodeRaising, askedBy: RaisedAs): CallId => {
     const id = `ask-${mint()}` as CallId
     openAsks.set(id, { kind: "tendy", tendy })
@@ -584,7 +585,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     }
     const id = `ask-${mint()}` as CallId
     openAsks.set(id, { kind: "tendy", tendy })
-    kept.asks.push({ id, from: tendy, askedBy, key: look.key, holdsUp: null, version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: look.context, raisedAt: at(), answerBy: at(), wants })
+    kept.asks.push({ id, from: tendy, askedBy, key: look.key, version: 1, changes: [], context: look.context, raisedAt: at(), wants })
     return done("shown", id)
   }
   type PicksRun = { readonly tendy: TendyId; readonly toolkit: ToolkitId; readonly calls: ReadonlyMap<string, OfferedCall | null> }
@@ -1913,7 +1914,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     picksRun.delete(ask)
     offeredAsks.delete(ask)
     const raised = kept.asks.find((one) => one.id === ask)
-    if (raised !== undefined) words.say(raised.from, { line: label, answered: null, at: at(), how: { kind: "answered", ask, context: raised.context, question: questionsOf(raised)[0]!.question, options: questionsOf(raised)[0]!.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: [label], words: "", page: raised.argument.kind === "page" ? { kind: "unkept", region: raised.argument.region } : { kind: "none" } } })
+    const region = raised === undefined ? null : arguedPage(raised)
+    if (raised !== undefined) words.say(raised.from, { line: label, answered: null, at: at(), how: { kind: "answered", ask, context: raised.context, question: questionsOf(raised)[0]!.question, options: questionsOf(raised)[0]!.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: [label], words: "", page: region === null ? { kind: "none" } : { kind: "unkept", region } } })
     return done("answered", ask)
   }
 

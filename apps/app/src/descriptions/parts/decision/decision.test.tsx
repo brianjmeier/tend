@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { questionsOf, waitOf, withQuestions, CallId, PageId, RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
+import { answersOf, questionsOf, withQuestions, CallId, PageId, RegionId, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import type { Call, Question } from "../../../../../../packages/protocol/src/index"
 import type { Data } from "../../../../../../packages/view/src/index"
@@ -61,12 +61,12 @@ test("a Decision says what waiting on it holds up, and what changed in it last a
 })
 
 test("a Decision past the time its asker gave says how far past, worked out from when it wanted an answer", () => {
-  const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, overdue: true, answerBy: new Date(FIXTURE_NOW - 12 * 60_000).toISOString() })))
+  const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, wants: { ...answersOf(ask.wants)!, overdue: true, answerBy: new Date(FIXTURE_NOW - 12 * 60_000).toISOString() } })))
   expect(within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" })).getByText("Past its time by 12m, and still waiting.")).toBeTruthy()
 })
 
 test("a Decision kept from before asks said what they hold up shows no holds-up line, and one never changed shows no change", () => {
-  const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, holdsUp: null, version: 1, changes: [] })))
+  const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, version: 1, changes: [], wants: { ...answersOf(ask.wants)!, holdsUp: null } })))
   const decision = within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }))
   expect([decision.queryByText(/^Holds up/), decision.queryByText(/^Changed /)]).toEqual([null, null])
 })
@@ -298,7 +298,7 @@ test("free text is written and sent, with no option to pick", () => {
 })
 
 test("a secret is typed into a masked field beside its name, and where to sign in is shown in full", () => {
-  const secret = (ask: Call): Call => ({ ...ask, wants: { kind: "secret", signIn: "https://accounts.example.test/keys/new?scope=rate-limiter", questions: [{ ...capQuestion(ask), options: [], ownWords: "masked" }], wait: waitOf(ask) } })
+  const secret = (ask: Call): Call => ({ ...ask, wants: { ...answersOf(ask.wants)!, kind: "secret", signIn: "https://accounts.example.test/keys/new?scope=rate-limiter", questions: [{ ...capQuestion(ask), options: [], ownWords: "masked" }] } })
   const { view, seen } = drawnLive(DECIDES, asking(secret))
   const field = view.getByLabelText("Cap per endpoint, or per plan?")
   expect(field.getAttribute("type")).toBe("password")
@@ -309,7 +309,7 @@ test("a secret is typed into a masked field beside its name, and where to sign i
 })
 
 test("a sign-in ask shows its address in full and offers nothing to send, since signing in there answers it", () => {
-  const signIn = (ask: Call): Call => ({ ...ask, wants: { kind: "signIn", url: "https://login.example.test/device?code=WREN-42", questions: [{ ...capQuestion(ask), options: [], ownWords: "none" }], wait: waitOf(ask) } })
+  const signIn = (ask: Call): Call => ({ ...ask, wants: { ...answersOf(ask.wants)!, kind: "signIn", url: "https://login.example.test/device?code=WREN-42", questions: [{ ...capQuestion(ask), options: [], ownWords: "none" }] } })
   const { view } = drawnLive(DECIDES, asking(signIn))
   expect([view.getByText("https://login.example.test/device?code=WREN-42") !== null, view.queryByRole("radio"), view.queryByRole("textbox"), view.queryByRole("button", { name: /Answer|Write/ })]).toEqual([true, null, null, null])
 })
@@ -387,7 +387,7 @@ test("a program's ask waiting further in names the Tendy that asks once in its N
 const CANVAS = RegionId.spelled("canvas")
 
 const showingNotes = (data: Data): Data => ({
-  ...asking((ask) => ({ ...ask, argument: { kind: "page", region: CANVAS } }), data),
+  ...asking((ask) => ({ ...ask, wants: { ...answersOf(ask.wants)!, argument: { kind: "page", region: CANVAS } } }), data),
   drawn: [...data.drawn, { by: WREN, region: CANVAS, view: { kind: "page", tendy: WREN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: WREN }, at: null }],
 })
 
@@ -405,7 +405,7 @@ test("a Decision naming a page offers Show and the page's name, in its asker's g
 })
 
 test("a Decision naming no page, or a page no longer on its asker's board, offers no Show press", () => {
-  const gone = drawnLive(DECIDES, asking((ask) => ({ ...ask, argument: { kind: "page", region: CANVAS } })))
+  const gone = drawnLive(DECIDES, asking((ask) => ({ ...ask, wants: { ...answersOf(ask.wants)!, argument: { kind: "page", region: CANVAS } } })))
   const named = gone.view.queryByRole("button", { name: /^Show / })
   cleanup()
   expect([named, drawnLive(DECIDES, fixture()).view.queryByRole("button", { name: /^Show / })]).toEqual([null, null])

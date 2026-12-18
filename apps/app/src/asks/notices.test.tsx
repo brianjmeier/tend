@@ -20,22 +20,18 @@ const NAMES: Readonly<Record<string, string>> = { [FIXER]: "Fixer", [REVIEWER]: 
 
 const WHICH_BRANCH: readonly Question[] = [{ question: "Which branch?\nThe release one or the next one.", options: [], several: false, ownWords: "shown", settings: null }]
 
-type Change = Partial<Omit<Call, "wants">> & { readonly questions?: readonly Question[]; readonly wait?: Wait }
+type Change = Partial<Omit<Call, "wants">> & { readonly questions?: readonly Question[]; readonly wait?: Wait; readonly holdsUp?: string | null; readonly overdue?: boolean }
 
-const ask = (id: string, from: TendyId, { questions = WHICH_BRANCH, wait = { kind: "blocks" }, ...change }: Change = {}): Call => ({
+const ask = (id: string, from: TendyId, { questions = WHICH_BRANCH, wait = { kind: "blocks" }, holdsUp = null, overdue = false, ...change }: Change = {}): Call => ({
   id: CallId.spelled(id),
   from,
   askedBy: "tendy",
   key: null,
-  holdsUp: null,
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "Fixing the build",
-  wants: { kind: "answer", questions, wait },
+  wants: { kind: "answer", questions, wait, holdsUp, overdue, argument: { kind: "none" }, answerBy: "2026-10-26T12:00:00Z" },
   raisedAt: "2026-10-26T09:00:00Z",
-  answerBy: "2026-10-26T12:00:00Z",
   ...change,
 })
 

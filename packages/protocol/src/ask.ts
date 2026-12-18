@@ -53,10 +53,19 @@ export type CallTrouble =
   | { readonly kind: "chooses"; readonly to: string }
   | { readonly kind: "stalled"; readonly state: Extract<WorkState, { readonly kind: "missed" }> }
 
+export type CallArgument = { readonly kind: "none" } | { readonly kind: "page"; readonly region: RegionId }
+
+export const askArgument = union<CallArgument>({ none: {}, page: { region: RegionId } })
+
+export const ARGUMENT_WITHOUT_PAGE = (region: string): string =>
+  `the argument names the region ${JSON.stringify(region)} of your board, which holds no page of yours: put the page up there with board.page first, or give the argument kind none`
+
+export type Waiting = { readonly holdsUp: string | null; readonly answerBy: At; readonly overdue: boolean; readonly argument: CallArgument }
+
 export type Wants =
-  | { readonly kind: "answer"; readonly questions: readonly Question[]; readonly wait: Wait }
-  | { readonly kind: "secret"; readonly signIn: string | null; readonly questions: readonly Question[]; readonly wait: Wait }
-  | { readonly kind: "signIn"; readonly url: string; readonly questions: readonly Question[]; readonly wait: Wait }
+  | ({ readonly kind: "answer"; readonly questions: readonly Question[]; readonly wait: Wait } & Waiting)
+  | ({ readonly kind: "secret"; readonly signIn: string | null; readonly questions: readonly Question[]; readonly wait: Wait } & Waiting)
+  | ({ readonly kind: "signIn"; readonly url: string; readonly questions: readonly Question[]; readonly wait: Wait } & Waiting)
   | { readonly kind: "look"; readonly what: string; readonly at: LookAt }
   | { readonly kind: "trouble"; readonly trouble: CallTrouble }
 
@@ -64,10 +73,12 @@ export type Answers = Extract<Wants, { readonly kind: "answer" | "secret" | "sig
 
 export type KeptWants = Exclude<Wants, { readonly kind: "trouble" }>
 
+const waiting = { holdsUp: nullable(text), answerBy: at, overdue: flag, argument: askArgument }
+
 const keptWants = union<KeptWants>({
-  answer: { questions: list(question), wait },
-  secret: { signIn: nullable(text), questions: list(question), wait },
-  signIn: { url: text, questions: list(question), wait },
+  answer: { questions: list(question), wait, ...waiting },
+  secret: { signIn: nullable(text), questions: list(question), wait, ...waiting },
+  signIn: { url: text, questions: list(question), wait, ...waiting },
   look: { what: text, at: lookAt },
 })
 
@@ -76,6 +87,11 @@ export const answersOf = (wants: Wants): Answers | null => (wants.kind === "answ
 export const questionsOf = (call: Pick<Call, "wants">): readonly Question[] => answersOf(call.wants)?.questions ?? []
 
 export const withQuestions = <W extends Wants>(wants: W, questions: readonly Question[]): W => (answersOf(wants) === null ? wants : { ...wants, questions })
+
+export const arguedPage = (call: Pick<Call, "wants">): RegionId | null => {
+  const answers = answersOf(call.wants)
+  return answers !== null && answers.argument.kind === "page" ? answers.argument.region : null
+}
 
 const NOTHING: Wait = { kind: "nothing" }
 
@@ -113,26 +129,15 @@ export type CallChange = { readonly at: At; readonly why: string; readonly optio
 
 const askChange = struct<CallChange>({ at, why: text, options: words<OptionsChanged>(["changed", "kept"]) })
 
-export type CallArgument = { readonly kind: "none" } | { readonly kind: "page"; readonly region: RegionId }
-
-export const askArgument = union<CallArgument>({ none: {}, page: { region: RegionId } })
-
-export const ARGUMENT_WITHOUT_PAGE = (region: string): string =>
-  `the argument names the region ${JSON.stringify(region)} of your board, which holds no page of yours: put the page up there with board.page first, or give the argument kind none`
-
 export type Call = {
   readonly id: CallId
   readonly from: TendyId
   readonly askedBy: AskedBy
   readonly key: string | null
-  readonly holdsUp: string | null
   readonly version: number
   readonly changes: readonly CallChange[]
-  readonly overdue: boolean
-  readonly argument: CallArgument
   readonly context: string
   readonly raisedAt: At
-  readonly answerBy: At
   readonly wants: Wants
 }
 
@@ -140,7 +145,7 @@ export type KeptCall = Omit<Call, "wants"> & { readonly wants: KeptWants }
 
 export const isKept = (call: Call): call is KeptCall => call.wants.kind !== "trouble"
 
-export const ask: Shaped<Call> = struct<Call>({ id: CallId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, argument: askArgument, context: text, raisedAt: at, answerBy: at, wants: keptWants })
+export const ask: Shaped<Call> = struct<Call>({ id: CallId, from: TendyId, askedBy: askedByCodec, key: nullable(text), version: whole, changes: list(askChange), context: text, raisedAt: at, wants: keptWants })
 
 export type StatedQuestion = Omit<Question, "ownWords">
 
@@ -150,7 +155,7 @@ export type RaisedQuestion = Omit<StatedQuestion, "settings">
 
 export const raisedQuestion = (one: RaisedQuestion): Question => statedQuestion({ ...one, settings: null })
 
-export type Raising = Pick<Call, "context" | "holdsUp" | "answerBy" | "argument"> & { readonly key: string; readonly questions: readonly RaisedQuestion[]; readonly wait: Wait }
+export type Raising = Pick<Call, "context"> & Omit<Waiting, "overdue"> & { readonly key: string; readonly questions: readonly RaisedQuestion[]; readonly wait: Wait }
 
 export type Revision = Raising & { readonly change: string }
 
@@ -218,19 +223,16 @@ export type Restating = Omit<Revision, "questions"> & { readonly questions: read
 
 export const revised = (ask: Call, revision: Revision, at: At): Call => restated(ask, { ...revision, questions: revision.questions.map(raisedQuestion) }, at)
 
-const answersRestated = (wants: Wants, questions: readonly Question[], wait: Wait): Answers => {
+const answersRestated = (wants: Wants, { questions, wait, holdsUp, answerBy, argument }: Restating): Answers => {
+  const restating = { questions, wait, holdsUp, answerBy, argument, overdue: false }
   const answers = answersOf(wants)
-  return answers === null ? { kind: "answer", questions, wait } : { ...answers, questions, wait }
+  return answers === null ? { kind: "answer", ...restating } : { ...answers, ...restating }
 }
 
 export const restated = (ask: Call, revision: Restating, at: At): Call => ({
   ...ask,
   context: revision.context,
-  wants: answersRestated(ask.wants, revision.questions, revision.wait),
-  holdsUp: revision.holdsUp,
-  answerBy: revision.answerBy,
-  argument: revision.argument,
-  overdue: false,
+  wants: answersRestated(ask.wants, revision),
   version: ask.version + 1,
   changes: [...ask.changes, { at, why: revision.change, options: labelsOf(questionsOf(ask)) === labelsOf(revision.questions) ? "kept" : "changed" }],
 })

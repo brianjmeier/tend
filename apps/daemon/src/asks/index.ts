@@ -65,6 +65,8 @@ import {
   type StatedQuestion,
   TendyId,
   ToolkitId,
+  answersOf,
+  arguedPage,
   questionsOf,
   questionsRefusal,
   waitOf,
@@ -231,7 +233,7 @@ type SecretsFor = { readonly garden: TendyId; readonly ids: readonly SettingId[]
 
 type PicksRun = { readonly toolkit: ToolkitId; readonly calls: readonly (OfferedCall | null)[] }
 
-type Opened = Pick<Call, "askedBy" | "key" | "holdsUp" | "argument" | "context" | "answerBy" | "wants">
+type Opened = Pick<Call, "askedBy" | "key" | "context" | "wants">
 
 type Part = { readonly n: number; readonly asker: string; readonly ask: Call; readonly raisedBy: RaisedBy; readonly programId: string | null; readonly secrets: SecretsFor | null; readonly runs: PicksRun | null; readonly state: State }
 
@@ -277,7 +279,7 @@ const answeredOf = (part: Part): readonly (AnsweredCall & { readonly order: numb
 
 const seenKeyOf = (id: CallId): PartKey => keptUnder(SEEN, id)
 
-const onPage = (part: Part): boolean => part.ask.argument.kind === "page"
+const onPage = (part: Part): boolean => arguedPage(part.ask) !== null
 
 const orderOf = (part: Part): number => (part.state.kind === "open" ? 0 : part.state.order)
 
@@ -546,15 +548,17 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     })
 
   const seenWhenAsked = async (ask: Call): Promise<void> => {
-    const seen = ask.argument.kind === "page" ? pageWords(ask.from, ask.argument.region) : null
+    const region = arguedPage(ask)
+    const seen = region === null ? null : pageWords(ask.from, region)
     await writer.commit(() => new Map<PartKey, Json | null>([[seenKeyOf(ask.id), seen]]))
   }
 
   const pageNow = (ask: Call): PickPage => {
-    if (ask.argument.kind === "none") return { kind: "none" }
-    const now = pageWords(ask.from, ask.argument.region)
+    const region = arguedPage(ask)
+    if (region === null) return { kind: "none" }
+    const now = pageWords(ask.from, region)
     const seen = writer.doc().part(seenKeyOf(ask.id))
-    return now !== null && JSON.stringify(now) === JSON.stringify(seen) ? { kind: "shown", words: now.words } : { kind: "unkept", region: ask.argument.region }
+    return now !== null && JSON.stringify(now) === JSON.stringify(seen) ? { kind: "shown", words: now.words } : { kind: "unkept", region }
   }
 
   const heardPicks = async (ask: Call, replies: readonly KeptReply[], at: At, page: PickPage): Promise<void> => {
@@ -619,15 +623,17 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     deadlines.delete(id)
     void serial(async () => {
       const part = openOf(id)
-      if (part !== null && !part.ask.overdue) await keep([{ ...part, ask: { ...part.ask, overdue: true } }])
+      const answers = part === null ? null : answersOf(part.ask.wants)
+      if (part !== null && answers !== null && !answers.overdue) await keep([{ ...part, ask: { ...part.ask, wants: { ...answers, overdue: true } } }])
     }).catch((error: unknown) => report(`${id} was not marked past its time`, error))
   }
 
   const timed = (part: Part): void => {
-    if (part.ask.askedBy === "program" || tellsNobody(part.ask) || isLook(part.ask) || part.state.kind !== "open" || part.ask.overdue) return
+    const answers = answersOf(part.ask.wants)
+    if (answers === null || part.ask.askedBy === "program" || tellsNobody(part.ask) || part.state.kind !== "open" || answers.overdue) return
     const was = deadlines.get(part.ask.id)
     if (was !== undefined) world.clock.clearTimeout(was)
-    deadlines.set(part.ask.id, world.clock.setTimeout(() => pastItsTime(part.ask.id), Math.max(0, Date.parse(part.ask.answerBy) - world.clock.now())))
+    deadlines.set(part.ask.id, world.clock.setTimeout(() => pastItsTime(part.ask.id), Math.max(0, Date.parse(answers.answerBy) - world.clock.now())))
   }
 
   const raiseProgram = (tendy: TendyId, asked: Asked): Promise<void> =>
@@ -640,15 +646,11 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         from: tendy,
         askedBy: "program",
         key: null,
-        holdsUp: null,
         version: 1,
         changes: [],
-        overdue: false,
-        argument: { kind: "none" },
         context: asked.title,
-        wants: { kind: "answer", questions: asked.questions.map(tendyQuestion), wait: { kind: "blocks" } },
+        wants: { kind: "answer", questions: asked.questions.map(tendyQuestion), wait: { kind: "blocks" }, holdsUp: null, answerBy: stampOf(now + (asked.deadlineMs ?? PROGRAM_ANSWER_WITHIN_MS)), overdue: false, argument: { kind: "none" } },
         raisedAt: stampOf(now),
-        answerBy: stampOf(now + (asked.deadlineMs ?? PROGRAM_ANSWER_WITHIN_MS)),
       }
       await keep([{ n, asker: lookup.get(tendy)?.name ?? tendy, ask, raisedBy: "code", programId: asked.id, secrets: null, runs: null, state: { kind: "open" } }])
       if (asked.deadlineMs !== null) deadlines.set(id, world.clock.setTimeout(() => pastDeadline(id), asked.deadlineMs))
@@ -681,7 +683,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     if (asker === null) return refused("gone", `${tendy} is not on the roster, so nothing would hear the answer`)
     const id = CallId.spelled(`ask-${world.ids.mint()}`)
     const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1
-    const ask: Call = { ...opened, id, from: tendy, version: 1, changes: [], overdue: false, raisedAt: nowAt(world.clock) }
+    const ask: Call = { ...opened, id, from: tendy, version: 1, changes: [], raisedAt: nowAt(world.clock) }
     const part: Part = { n, asker: asker.name, ask, raisedBy, programId: null, secrets, runs, state: { kind: "open" } }
     await keep([part])
     await seenWhenAsked(ask)
@@ -700,7 +702,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     const unasked = questionsRefusal(raised.questions)
     if (unasked !== null) return refused("invalid", unasked)
     const { key, holdsUp, context, questions, wait, answerBy, argument } = raised
-    return opening(tendy, { askedBy, key, holdsUp, argument, context, wants: { kind: "answer", questions, wait }, answerBy }, raisedBy, null, runs, waitsOn(waitsFor))
+    return opening(tendy, { askedBy, key, context, wants: { kind: "answer", questions, wait, holdsUp, answerBy, overdue: false, argument } }, raisedBy, null, runs, waitsOn(waitsFor))
   }
 
   const CODE_WAITS_FOR = "the person to answer"
@@ -723,7 +725,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     serial(() =>
       opening(
         tendy,
-        { askedBy: "tendy", key: null, holdsUp: null, argument: { kind: "none" }, context: asking.context, wants: { kind: "secret", signIn: null, questions: asking.secrets.map((one) => ({ question: one.label, options: [], several: false, ownWords: "masked", settings: null })), wait: { kind: "blocks" } }, answerBy: stampOf(world.clock.now() + SECRETS_ANSWER_WITHIN_MS) },
+        { askedBy: "tendy", key: null, context: asking.context, wants: { kind: "secret", signIn: null, questions: asking.secrets.map((one) => ({ question: one.label, options: [], several: false, ownWords: "masked", settings: null })), wait: { kind: "blocks" }, holdsUp: null, answerBy: stampOf(world.clock.now() + SECRETS_ANSWER_WITHIN_MS), overdue: false, argument: { kind: "none" } } },
         "code",
         { garden: asking.garden, ids: asking.secrets.map((one) => one.id) },
         null,
@@ -797,7 +799,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const showing = async (tendy: TendyId, look: Showing, raisedBy: RaisedBy, askedBy: AskedBy): Promise<Answer> => {
     const wants: Wants = { kind: "look", what: look.what, at: look.at }
     const open = openParts.find((part) => part.ask.from === tendy && part.raisedBy === raisedBy && part.ask.askedBy === askedBy && part.ask.key === look.key && isLook(part.ask))
-    if (open === undefined) return opening(tendy, { askedBy, key: look.key, holdsUp: null, argument: { kind: "none" }, context: look.context, answerBy: nowAt(world.clock), wants }, raisedBy, null, null, shown)
+    if (open === undefined) return opening(tendy, { askedBy, key: look.key, context: look.context, wants }, raisedBy, null, null, shown)
     if (open.ask.context === look.context && sameJson(open.ask.wants as unknown as Json, wants as unknown as Json)) return shown(open.ask.id)
     const at = nowAt(world.clock)
     await changedTo(open, { ...open.ask, context: look.context, wants, version: open.ask.version + 1, changes: [...open.ask.changes, { at, why: SHOWN_CHANGED, options: "changed" }] })

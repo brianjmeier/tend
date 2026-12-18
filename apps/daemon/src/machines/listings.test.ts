@@ -86,7 +86,7 @@ const liveLines = (live: readonly Json[]): Json => ({ ...liveOnly([]), live })
 
 const AT = new Date(FAKE_START).toISOString()
 
-const askOf = (id: string, from: string): Call => ({ id: CallId.spelled(id), from: TendyId.spelled(from), askedBy: "tendy", key: "the-shelf", holdsUp: "the shelf", version: 1, changes: [], overdue: false, argument: { kind: "none" }, context: "the shelf", wants: { kind: "answer", questions: [{ question: "Ship it?", options: [{ label: "Yes", consequence: "it ships", lean: true, whole: null }], several: false, ownWords: "none", settings: null }], wait: { kind: "blocks" } }, raisedAt: AT, answerBy: AT})
+const askOf = (id: string, from: string, holdsUp: string): Call => ({ id: CallId.spelled(id), from: TendyId.spelled(from), askedBy: "tendy", key: "the-shelf", version: 1, changes: [], context: "the shelf", wants: { kind: "answer", questions: [{ question: "Ship it?", options: [{ label: "Yes", consequence: "it ships", lean: true, whole: null }], several: false, ownWords: "none", settings: null }], wait: { kind: "blocks" }, holdsUp, overdue: false, argument: { kind: "none" }, answerBy: AT }, raisedAt: AT })
 
 const drawnOf = (by: string): Drawn => ({ by: TendyId.spelled(by), region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "tendy", tendy: TendyId.spelled(by) }, at: null })
 
@@ -286,7 +286,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("an ask revised on the machine is listed once under its id with its key, version, holds-up line and change", async () => {
     const b = await bench()
-    const revisedAsk: Call = { ...askOf("ask-1", "t-a"), version: 2, holdsUp: "the shelf and the cellar", changes: [{ at: AT, why: "the cellar waits on it too", options: "kept" }] }
+    const revisedAsk: Call = { ...askOf("ask-1", "t-a", "the shelf and the cellar"), version: 2, changes: [{ at: AT, why: "the cellar waits on it too", options: "kept" }] }
     b.far.listed = { ...liveOnly([tendy("t-a")]), asks: [revisedAsk] } as unknown as Json
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
@@ -296,7 +296,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a listing holding an ask from a daemon built before asks had keys is not read, and that is reported", async () => {
     const b = await bench()
-    const { key: _key, holdsUp: _holdsUp, version: _version, changes: _changes, ...older } = askOf("ask-2", "t-a")
+    const { key: _key, version: _version, changes: _changes, ...older } = askOf("ask-2", "t-a", "the shelf")
     b.far.listed = { ...liveOnly([tendy("t-a")]), asks: [older] } as unknown as Json
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
@@ -721,7 +721,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a listing carries the asks, drawn regions, pages and threads of the Tendies it lists, kept whole, and says which machine keeps an ask or a thread", async () => {
     const b = await bench()
-    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a")], answered: [], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")], descriptions: [describedOf("t-a")], ...AS_LISTED }
+    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a", "the shelf")], answered: [], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")], descriptions: [describedOf("t-a")], ...AS_LISTED }
     b.far.listed = listed
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
@@ -741,8 +741,8 @@ describe("Home keeps the last listing of each linked machine", () => {
   })
 
   const naming: Readonly<Record<keyof typeof NOTHING_KEPT, (tendy: string) => readonly unknown[]>> = {
-    asks: (tendy) => [askOf(`ask-${tendy}`, tendy)],
-    answered: (tendy) => [{ ask: askOf(`ask-${tendy}`, tendy), at: AT, replies: [{ kind: "picked", labels: ["Yes"], words: "" }], closed: "answered" }],
+    asks: (tendy) => [askOf(`ask-${tendy}`, tendy, "the shelf")],
+    answered: (tendy) => [{ ask: askOf(`ask-${tendy}`, tendy, "the shelf"), at: AT, replies: [{ kind: "picked", labels: ["Yes"], words: "" }], closed: "answered" }],
     drawn: (tendy) => [drawnOf(tendy)],
     pages: (tendy) => [pageOf(tendy)],
     threads: (tendy) => [threadOf(`th-${tendy}`, tendy)],
@@ -775,7 +775,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("asks, drawn regions, pages and threads are kept through a reopen, read from the state document alone with the link gone", async () => {
     const b = await bench()
-    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a")], answered: [], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")], descriptions: [describedOf("t-a")], ...AS_LISTED }
+    const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a", "the shelf")], answered: [], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")], descriptions: [describedOf("t-a")], ...AS_LISTED }
     b.far.listed = listed
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
@@ -875,12 +875,12 @@ describe("a linked daemon keeps the last listing of Home", () => {
   test("the root Home lists is kept whole, with its board, and its asks, drawn regions, pages and threads cross as any Tendy's do", async () => {
     const b = await upBench()
     const root = "t-home-root"
-    b.atHome.listed = { ...liveOnly([HOME_ROOT, tendy("t-lead", home)]), asks: [askOf("ask-root", root)], drawn: [drawnOf(root)], pages: [pageOf(root)], threads: [threadOf("th-root", root)], descriptions: [describedOf(root)] }
+    b.atHome.listed = { ...liveOnly([HOME_ROOT, tendy("t-lead", home)]), asks: [askOf("ask-root", root, "the shelf")], drawn: [drawnOf(root)], pages: [pageOf(root)], threads: [threadOf("th-root", root)], descriptions: [describedOf(root)] }
     b.listings.follow(home, b.up.link, b.life.signal)
     await settle()
     b.life.abort()
     expect(b.listings.tendies().find((one) => one.id === HOME_ROOT.id)).toEqual(HOME_ROOT)
-    expect(keptOn(b.listings)).toEqual({ asks: [askOf("ask-root", root)], answered: [], drawn: [drawnOf(root)], pages: [pageOf(root)], threads: [threadOf("th-root", root)], descriptions: [describedOf(root)] })
+    expect(keptOn(b.listings)).toEqual({ asks: [askOf("ask-root", root, "the shelf")], answered: [], drawn: [drawnOf(root)], pages: [pageOf(root)], threads: [threadOf("th-root", root)], descriptions: [describedOf(root)] })
     expect([b.listings.keeping("ask", "ask-root"), b.listings.keeping("thread", "th-root")]).toEqual([home, home])
   })
 

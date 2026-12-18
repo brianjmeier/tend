@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 
-import { waitOf, type Call, type TendyId } from "../../../../packages/protocol/src/index"
+import { answersOf, waitOf, type Call, type TendyId } from "../../../../packages/protocol/src/index"
 import { askLineOf } from "../../../../packages/view/src/asks"
 import { Suggestion, SUGGESTION_MS } from "../kit/suggestion"
 import type { AskNote, AskNotifier, WindowFocus } from "./alerts"
@@ -82,7 +82,7 @@ export function AskNotices({ asks, quiet, connected, nameOf, inView, notifier, f
     const rows = all.filter((row) => !now.quiet(row.ask))
     const unknown = rows.filter((row) => !known.current.has(row.key))
     all.forEach((row) => known.current.add(row.key))
-    const late = asks.filter((one) => one.overdue && !pastTime.current.has(one.id))
+    const late = asks.filter((one) => answersOf(one.wants)?.overdue === true && !pastTime.current.has(one.id))
     late.forEach((one) => pastTime.current.add(one.id))
     if (pastTimeTaken.current) late.filter((one) => !now.quiet(one)).forEach((one) => void now.notifier.notify(pastTimeNoteOf(now.nameOf(one.from), one)).catch(() => {}))
     pastTimeTaken.current = true

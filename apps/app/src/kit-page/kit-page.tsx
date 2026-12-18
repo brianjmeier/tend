@@ -171,11 +171,8 @@ const KIT_PROPOSES: Call = {
   from: KIT_HERE,
   askedBy: "proposal",
   key: "proposals",
-  holdsUp: null,
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "",
   wants: {
     kind: "answer",
@@ -197,9 +194,12 @@ const KIT_PROPOSES: Call = {
       yesOrNo("Add “Weekly” to Shed reviews's board?\nUnder “Notes”.", "Add", "“Weekly” stays on the board.", "Drop", "“Weekly” goes from the board."),
     ],
     wait: { kind: "nothing" },
+    holdsUp: null,
+    answerBy: "2026-11-12T11:30:00Z",
+    overdue: false,
+    argument: { kind: "none" },
   },
   raisedAt: "2026-11-11T11:30:00Z",
-  answerBy: "2026-11-12T11:30:00Z",
 }
 
 const KIT_MOVE: MoveWaiting = {
@@ -224,7 +224,7 @@ const KIT_LANDS: Call = {
   id: CallId.spelled("ask-kit-lands"),
   key: "lands",
   context: "#479 waits on CI red at its head; #482 is ready once it lands.",
-  wants: { kind: "answer", questions: [yesOrNo("Merge #479 without its CI?", "Merge", "It lands as it stands.", "Wait", "It waits for CI.")], wait: { kind: "nothing" } },
+  wants: { kind: "answer", questions: [yesOrNo("Merge #479 without its CI?", "Merge", "It lands as it stands.", "Wait", "It waits for CI.")], wait: { kind: "nothing" }, holdsUp: null, answerBy: "2026-11-12T11:30:00Z", overdue: false, argument: { kind: "none" } },
 }
 
 const withReference = (value: Json): Json => {

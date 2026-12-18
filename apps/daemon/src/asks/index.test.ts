@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { ARGUMENT_WITHOUT_PAGE, NO_ASK_KEYED, NO_QUESTIONS, questionsOf, PERSON, TEND_HAND, CallId, pickedReply, RegionId, RoleId, SettingId, TendyId, ToolkitId, type Answer, type AnswerPick, type CallOption, type Answering, type Call, type Hand, type Json, type KeptReply, type Question, type Raising, type Revision, type Showing, type Wait, statedQuestion } from "../../../../packages/protocol/src/index"
+import { answersOf, ARGUMENT_WITHOUT_PAGE, NO_ASK_KEYED, NO_QUESTIONS, questionsOf, PERSON, TEND_HAND, CallId, pickedReply, RegionId, RoleId, SettingId, TendyId, ToolkitId, type Answer, type AnswerPick, type CallOption, type Answering, type Call, type Hand, type Json, type KeptReply, type Question, type Raising, type Revision, type Showing, type Wait, statedQuestion } from "../../../../packages/protocol/src/index"
 import { answerRefusal } from "../../../../packages/programs/src/asking"
 import { askedId, type AskAnswer, type Asked, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, refusal, refused } from "../../../../packages/tend/src/answers"
@@ -139,19 +139,20 @@ const askOf = (from: RosterEntry, wait: Wait): Raised => ({
   askedBy: "tendy",
   key: `refunds-${(keys += 1)}`,
   holdsUp: "the refunds page",
+  argument: { kind: "none" },
+  answerBy: new Date(FAKE_START + 24 * 60 * 60_000).toISOString(),
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "choosing when refunds go out",
   questions: REFUNDS,
   wait,
-  wants: { kind: "answer", questions: REFUNDS, wait },
+  wants: { kind: "answer", questions: REFUNDS, wait, holdsUp: "the refunds page", overdue: false, argument: { kind: "none" }, answerBy: new Date(FAKE_START + 24 * 60 * 60_000).toISOString() },
   raisedAt: "2020-01-01T00:00:00.000Z",
-  answerBy: new Date(FAKE_START + 24 * 60 * 60_000).toISOString(),
 })
 
-const keptOf = ({ questions, wait, ...asked }: Raised, kept: Partial<Call>): Call => ({ ...asked, wants: { kind: "answer", questions: questions.map(statedQuestion), wait }, ...kept })
+const keptOf = ({ questions, wait, holdsUp, answerBy, argument, ...asked }: Raised, kept: Partial<Call>): Call => ({ ...asked, wants: { kind: "answer", questions: questions.map(statedQuestion), wait, holdsUp, answerBy, overdue: false, argument }, ...kept })
+
+const overdueOf = (one: Call): boolean | null => answersOf(one.wants)?.overdue ?? null
 
 const BLOCKS: Wait = { kind: "blocks" }
 
@@ -199,7 +200,7 @@ describe("raising an ask", () => {
     const id = idOf(await b.asks.raiseAs(FERN.id, notice, "reminder"))
     b.fake.clock.advance(60 * 60_000)
     await settle()
-    const overdue = b.asks.open().map((one) => one.overdue)
+    const overdue = b.asks.open().map(overdueOf)
     await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
     await settle()
     expect([overdue, b.asks.open(), mailer.sent, b.resumed]).toEqual([[false], [], [], []])
@@ -394,10 +395,10 @@ describe("an ask past the time its asker gave", () => {
     const id = idOf(await b.asks.raise(handOf(FERN), due(FERN, 30)))
     b.fake.clock.advance(30 * 60_000 - 1)
     await settle()
-    expect(b.asks.open().map((one) => one.overdue)).toEqual([false])
+    expect(b.asks.open().map(overdueOf)).toEqual([false])
     b.fake.clock.advance(1)
     await settle()
-    expect([b.asks.open().map((one) => [one.id, one.overdue]), mail.sent]).toEqual([[[id, true]], []])
+    expect([b.asks.open().map((one) => [one.id, overdueOf(one)]), mail.sent]).toEqual([[[id, true]], []])
   })
 
   test("an ask answered in time is never marked overdue", async () => {
@@ -406,7 +407,7 @@ describe("an ask past the time its asker gave", () => {
     await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly", "")] })
     b.fake.clock.advance(60 * 60_000)
     await settle()
-    expect(partOf(b.writer, id)).toMatchObject({ ask: { overdue: false }, state: { kind: "answered" } })
+    expect(partOf(b.writer, id)).toMatchObject({ ask: { wants: { overdue: false } }, state: { kind: "answered" } })
   })
 
   test("a revise gives it a new time, and it is not overdue until that time passes", async () => {
@@ -416,10 +417,10 @@ describe("an ask past the time its asker gave", () => {
     b.fake.clock.advance(30 * 60_000)
     await settle()
     await b.asks.revise(handOf(FERN), { ...revisionOf(asked, "the release moved", ["Nightly", "Hourly"]), answerBy: new Date(FAKE_START + 50 * 60_000).toISOString() })
-    expect(b.asks.open().map((one) => one.overdue)).toEqual([false])
+    expect(b.asks.open().map(overdueOf)).toEqual([false])
     b.fake.clock.advance(20 * 60_000)
     await settle()
-    expect(b.asks.open().map((one) => one.overdue)).toEqual([true])
+    expect(b.asks.open().map(overdueOf)).toEqual([true])
   })
 
   test("after a restart an ask still open is marked once its time passes, and one marked before stays marked", async () => {
@@ -436,7 +437,7 @@ describe("an ask past the time its asker gave", () => {
     const touchedAfterOpen = second.touches()
     fake.clock.advance(30 * 60_000)
     await settle()
-    expect(second.asks.open().map((one) => [one.id, one.overdue])).toEqual([[marked, true], [later, true]])
+    expect(second.asks.open().map((one) => [one.id, overdueOf(one)])).toEqual([[marked, true], [later, true]])
     expect(second.touches() - touchedAfterOpen).toBe(1)
   })
 
@@ -445,7 +446,7 @@ describe("an ask past the time its asker gave", () => {
     await fromProgram(b, FERN, programAsked("toolu_9", null))
     b.fake.clock.advance(2 * 60 * 60_000)
     await settle()
-    expect(b.asks.open().map((one) => one.overdue)).toEqual([false])
+    expect(b.asks.open().map(overdueOf)).toEqual([false])
   })
 })
 
@@ -456,7 +457,7 @@ describe("revising an ask", () => {
     const id = idOf(await b.asks.raise(handOf(FERN), asked))
     b.fake.clock.advance(10 * 60_000)
     expect(await b.asks.revise(handOf(FERN), revisionOf(asked, "Hourly was measured too slow at scale, so weekly replaces it", ["Weekly", "Nightly"]))).toEqual({ kind: "queued", condition: { waitsFor: "the person to answer the changed question", on: { kind: "asks", asks: [id] } } })
-    expect(b.asks.open().map((one) => [one.id, one.version, one.holdsUp, one.raisedAt, one.changes])).toEqual([
+    expect(b.asks.open().map((one) => [one.id, one.version, answersOf(one.wants)?.holdsUp, one.raisedAt, one.changes])).toEqual([
       [id, 2, "the refunds page and the payouts page", NOW, [{ at: new Date(FAKE_START + 10 * 60_000).toISOString(), why: "Hourly was measured too slow at scale, so weekly replaces it", options: "changed" }]],
     ])
   })
@@ -527,7 +528,7 @@ describe("revising an ask", () => {
     expect([kindOf(elsewhere), elsewhere.kind === "refused" && elsewhere.refusal.why.includes("board.page")]).toEqual(["invalid", true])
     const id = idOf(await b.asks.raise(handOf(FERN), { ...asked, argument: { kind: "page", region: RegionId.spelled("notes") } }))
     expect(kindOf(await b.asks.revise(handOf(FERN), { ...revisionOf(asked, "the notes moved", ["Nightly", "Hourly"]), argument: { kind: "page", region: RegionId.spelled("plans") } }))).toBe("invalid")
-    expect(b.asks.open().map((one) => [one.id, one.argument])).toEqual([[id, { kind: "page", region: RegionId.spelled("notes") }]])
+    expect(b.asks.open().map((one) => [one.id, answersOf(one.wants)?.argument])).toEqual([[id, { kind: "page", region: RegionId.spelled("notes") }]])
   })
 
   test("asks kept in a shape this build does not read are cleared once on load and reported once, and every ask in today's shape stays", async () => {
@@ -877,7 +878,7 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
   const NIGHTLY: OfferedCall = { tool: "shelf.nightly", input: { at: "midnight" } }
 
   const troubleOf = (from: RosterEntry): Trouble => {
-    const { id: _id, from: _from, askedBy: _askedBy, version: _version, changes: _changes, overdue: _overdue, argument: _argument, raisedAt: _raisedAt, wants: _wants, questions, ...rest } = askOf(from, BLOCKS)
+    const { id: _id, from: _from, askedBy: _askedBy, version: _version, changes: _changes, argument: _argument, raisedAt: _raisedAt, wants: _wants, questions, ...rest } = askOf(from, BLOCKS)
     return { ...rest, questions: questions.map(({ ownWords: _ownWords, settings: _settings, ...one }) => ({ ...one, options: one.options.map((option, at) => ({ ...option, call: at === 0 ? NIGHTLY : null })) })) }
   }
 
@@ -1047,11 +1048,8 @@ describe("a question a Tendy's program asks", () => {
       from: FERN.id,
       askedBy: "program",
       key: null,
-      holdsUp: null,
       version: 1,
       changes: [],
-      overdue: false,
-      argument: { kind: "none" },
       context: "Claude Code asks",
       wants: {
         kind: "answer",
@@ -1061,9 +1059,12 @@ describe("a question a Tendy's program asks", () => {
           { question: "Your npm token?", options: [], several: false, ownWords: "masked", settings: null },
         ],
         wait: { kind: "blocks" },
+        holdsUp: null,
+        overdue: false,
+        argument: { kind: "none" },
+        answerBy: new Date(FAKE_START + 1_000 + 3_600_000).toISOString(),
       },
       raisedAt,
-      answerBy: new Date(FAKE_START + 1_000 + 3_600_000).toISOString(),
     })
     expect([own === id, b.asks.waiting(FERN.id)]).toEqual([false, { ask: id, since: raisedAt, program: true }])
   })
@@ -1168,7 +1169,7 @@ describe("a question a Tendy's program asks", () => {
   test("a deadline from the program dismisses it to the program on the injected clock, and the ask is due at that deadline", async () => {
     const b = await bench(recording().send)
     const id = await fromProgram(b, FERN, programAsked("toolu_6", 30_000))
-    expect(b.asks.open()[0]?.answerBy).toBe(new Date(FAKE_START + 30_000).toISOString())
+    expect(answersOf(b.asks.open()[0]!.wants)?.answerBy).toBe(new Date(FAKE_START + 30_000).toISOString())
     b.fake.clock.advance(29_999)
     await settle()
     const before = b.programs.handed.length
@@ -1215,11 +1216,8 @@ describe("an answer that holds hidden words", () => {
     from: FERN.id,
     askedBy: "program",
     key: null,
-    holdsUp: null,
     version: 1,
     changes: [],
-    overdue: false,
-    argument: { kind: "none" },
     context: "Pi asks",
     wants: {
       kind: "answer",
@@ -1228,9 +1226,12 @@ describe("an answer that holds hidden words", () => {
         { question: "Your npm token?", options: [], several: false, ownWords: "masked", settings: null },
       ],
       wait: { kind: "blocks" },
+      holdsUp: null,
+      overdue: false,
+      argument: { kind: "none" },
+      answerBy: at,
     },
     raisedAt: at,
-    answerBy: at,
   }
 
   test("is one with words for a masked question; picks, words for a shown question and an ask not listed are not", () => {

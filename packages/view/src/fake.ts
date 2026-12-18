@@ -254,15 +254,11 @@ const settledAsk = (id: string, from: TendyId, context: string, question: Questi
   from,
   askedBy: "tendy",
   key: id,
-  holdsUp: null,
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context,
   raisedAt,
-  answerBy: "2026-11-11T13:00:00Z",
-  wants: question.ownWords === "masked" ? { kind: "secret", signIn: null, questions: [question], wait: { kind: "blocks" } } : { kind: "answer", questions: [question], wait: { kind: "blocks" } },
+  wants: question.ownWords === "masked" ? { kind: "secret", signIn: null, questions: [question], wait: { kind: "blocks" }, holdsUp: null, overdue: false, argument: { kind: "none" }, answerBy: "2026-11-11T13:00:00Z" } : { kind: "answer", questions: [question], wait: { kind: "blocks" }, holdsUp: null, overdue: false, argument: { kind: "none" }, answerBy: "2026-11-11T13:00:00Z" },
 })
 
 const answeredAsks = (): readonly AnsweredCall[] => [
@@ -307,11 +303,8 @@ const asks = (): readonly Call[] => [
     from: TIDAL_WREN,
     askedBy: "tendy",
     key: "rate-limit-cap",
-    holdsUp: "the rate limiter and the plans page",
     version: 2,
     changes: [{ at: "2026-11-11T11:20:00Z", why: "A cap per user was measured too costly at scale, so a cap per plan replaces it", options: "changed" }],
-    overdue: false,
-    argument: { kind: "none" },
     context: "The rate limiter takes one cap.",
     wants: {
       kind: "answer",
@@ -328,20 +321,20 @@ const asks = (): readonly Call[] => [
         },
       ],
       wait: { kind: "blocks" },
+      holdsUp: "the rate limiter and the plans page",
+      overdue: false,
+      argument: { kind: "none" },
+      answerBy: "2026-11-11T13:00:00Z",
     },
     raisedAt: "2026-11-11T10:49:00Z",
-    answerBy: "2026-11-11T13:00:00Z",
   },
   {
     id: ASK_GATE,
     from: CALM_MOTH,
     askedBy: "tendy",
     key: "install-packages",
-    holdsUp: "Maple's checkout, which has no packages yet",
     version: 1,
     changes: [],
-    overdue: false,
-    argument: { kind: "none" },
     context: "Maple wants to install packages in its checkout.",
     wants: {
       kind: "answer",
@@ -358,9 +351,12 @@ const asks = (): readonly Call[] => [
         },
       ],
       wait: { kind: "assumption", assumption: "The install stays refused." },
+      holdsUp: "Maple's checkout, which has no packages yet",
+      overdue: false,
+      argument: { kind: "none" },
+      answerBy: "2026-11-11T11:00:00Z",
     },
     raisedAt: "2026-11-11T10:00:00Z",
-    answerBy: "2026-11-11T11:00:00Z",
   },
 ]
 
@@ -551,11 +547,8 @@ const paceAsk = (): Call => ({
   from: QUIET_HERON,
   askedBy: "tendy",
   key: "release-day",
-  holdsUp: "the release notes",
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "The release notes go out with Friday's release.",
   wants: {
     kind: "answer",
@@ -572,9 +565,12 @@ const paceAsk = (): Call => ({
       },
     ],
     wait: { kind: "blocks" },
+    holdsUp: "the release notes",
+    overdue: false,
+    argument: { kind: "none" },
+    answerBy: "2026-11-11T11:00:00Z",
   },
   raisedAt: "2026-11-11T10:30:00Z",
-  answerBy: "2026-11-11T11:00:00Z",
 })
 
 export const snoozedIn = (data: Data): Data => {
@@ -592,15 +588,11 @@ const wokeAsk = (): Call => ({
   from: QUIET_HERON,
   askedBy: "reminder",
   key: wokeKey("s-rowan"),
-  holdsUp: null,
   version: 1,
   changes: [],
-  overdue: false,
-  argument: { kind: "none" },
   context: "It is back in Moss, after Linden.",
   wants: { kind: "look", what: wokeQuestion({ alone: 2, waiting: 1 }), at: { kind: "none" } },
   raisedAt: "2026-11-11T10:45:00Z",
-  answerBy: "2026-11-11T10:45:00Z",
 })
 
 export const wokenIn = (asleep: Data): Data => ({
