@@ -38,7 +38,7 @@ const CAP_ASK: AskView = {
   questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: lettered(["Per endpoint", "Per plan"]), several: false, ownWords: "none", asides: "none", settings: null }],
   sendsOnPick: true,
   raisedBy: "itself",
-  clear: { act: { kind: "dismiss", ask: CAP }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
+  clear: { act: { kind: "dismiss", ask: CAP }, word: "Clear", says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
   clearAll: null,
   open: opened(TIDAL_WREN),
   argument: null,
@@ -65,7 +65,7 @@ const SPLIT_ASK: AskView = {
   ],
   sendsOnPick: false,
   raisedBy: "itself",
-  clear: { act: { kind: "dismiss", ask: SPLIT }, says: "Clear without answering: Maple is told you cleared it", asks: { title: "Clear Maple's question?", body: "It closes without an answer, and Maple is told you cleared it." } },
+  clear: { act: { kind: "dismiss", ask: SPLIT }, word: "Clear", says: "Clear without answering: Maple is told you cleared it", asks: { title: "Clear Maple's question?", body: "It closes without an answer, and Maple is told you cleared it." } },
   clearAll: null,
   open: opened(CALM_MOTH),
   argument: null,
@@ -86,7 +86,7 @@ const LOOK: AskView = {
   wants: { kind: "look", shows: { kind: "link", url: "https://example.com/refunds-demo" } },
   questions: [],
   sendsOnPick: false,
-  clear: { act: { kind: "dismiss", ask: DEMO }, says: "Seen: it clears, and Linden is not told", asks: null },
+  clear: { act: { kind: "dismiss", ask: DEMO }, word: "Seen", says: "Seen: it clears, and Linden is not told", asks: null },
 }
 
 const LOOKS_NONE = "Nothing to look at."

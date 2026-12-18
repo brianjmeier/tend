@@ -39,7 +39,9 @@ const sendsOnPick = (ask: Call): boolean => {
 
 const wentAheadOn = (waited: Wait): string | null => (waited.kind === "assumption" ? waited.assumption : null)
 
-export const askerWords = (name: string): string => `${name} asks`
+const CALLED: { readonly [K in CallWants["kind"]]: string } = { answer: "asks", secret: "asks", signIn: "asks", look: "shows" }
+
+export const askerWords = (name: string, kind: CallWants["kind"]): string => `${name} ${CALLED[kind]}`
 
 const titleOf = (ask: Call): string => {
   if (ask.wants.kind === "look") return firstLine(ask.wants.what)
@@ -146,10 +148,10 @@ const clearAllOf = (data: Data, tendy: Tendy, ask: Call): ClearAll | null => {
 const seenWords = (name: string): string => `Seen: it clears, and ${name} is not told`
 
 const clearOne = (tendy: Tendy, ask: Call): ClearOne => {
-  if (ask.wants.kind === "look") return { act: clearing(ask), says: seenWords(tendy.name), asks: null }
+  if (ask.wants.kind === "look") return { act: clearing(ask), word: "Seen", says: seenWords(tendy.name), asks: null }
   const kind = raisedInName(ask.askedBy)
-  if (kind !== null) return { act: clearing(ask), says: IN_NAME[kind].alone(tendy.name), asks: null }
-  return { act: clearing(ask), says: `Clear without answering: ${tendy.name} is told you cleared it`, asks: { title: `Clear ${tendy.name}'s question?`, body: `It closes without an answer, and ${tendy.name} is told you cleared it.` } }
+  if (kind !== null) return { act: clearing(ask), word: "Clear", says: IN_NAME[kind].alone(tendy.name), asks: null }
+  return { act: clearing(ask), word: "Clear", says: `Clear without answering: ${tendy.name} is told you cleared it`, asks: { title: `Clear ${tendy.name}'s question?`, body: `It closes without an answer, and ${tendy.name} is told you cleared it.` } }
 }
 
 export const clearAllsOf = (asks: readonly AskView[]): readonly ClearAll[] => asks.flatMap((ask) => (ask.clearAll === null ? [] : [ask.clearAll]))

@@ -92,7 +92,7 @@ const ASK: AskView = {
   questions: [],
   sendsOnPick: false,
   raisedBy: "itself",
-  clear: { act: { kind: "dismiss", ask: CallId.spelled("ask-cap") }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
+  clear: { act: { kind: "dismiss", ask: CallId.spelled("ask-cap") }, word: "Clear", says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
   clearAll: null,
   open: opened(TIDAL_WREN),
   argument: null,

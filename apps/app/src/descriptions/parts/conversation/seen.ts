@@ -127,7 +127,7 @@ export const compassOf = (cards: readonly Card[], camera: Camera, pane: Size, co
 
 export const compassWords = (pointer: Pointer): string => (pointer.count === 1 ? `A changed drawing ${WHERE[pointer.edge]}: go to it` : `${pointer.count} changed drawings ${WHERE[pointer.edge]}: go to the nearest`)
 
-export const askWords = (pointer: Pointer, asker: string): string => (pointer.count === 1 ? `${askerWords(asker)}: go to the question` : `${pointer.count} questions ${WHERE[pointer.edge]} wait on you: go to the nearest`)
+export const askWords = (pointer: Pointer, asker: string): string => (pointer.count === 1 ? `${askerWords(asker, "answer")}: go to the question` : `${pointer.count} questions ${WHERE[pointer.edge]} wait on you: go to the nearest`)
 
 const sameCards = (before: readonly Card[], after: readonly Card[]): boolean => before.length === after.length && after.every((card) => before.some((one) => one.region === card.region))
 

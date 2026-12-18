@@ -74,7 +74,7 @@ describe("a program's question, seen as an ask", () => {
       ],
       sendsOnPick: false,
       raisedBy: "itself",
-      clear: { act: { kind: "dismiss", ask: CallId.spelled("ask-group") }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
+      clear: { act: { kind: "dismiss", ask: CallId.spelled("ask-group") }, word: "Clear", says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
       clearAll: null,
       open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
       argument: null,

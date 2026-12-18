@@ -6,7 +6,7 @@ import { askerWords, tendyAsks } from "../../../../../../packages/view/src/asks"
 import { toolkitCardsOf } from "../../../../../../packages/view/src/fill"
 import type { Act, AskView, Data, DrawingView } from "../../../../../../packages/view/src/index"
 import { callsReach } from "../../../../../../packages/view/src/snooze"
-import { useClearAll, useClearOne } from "../../../asks/clear-all"
+import { CLEAR_GLYPH, useClearAll, useClearOne } from "../../../asks/clear-all"
 import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
 import { Decided } from "../decision/decision"
 import { useWindowPorts } from "../../window"
@@ -20,18 +20,22 @@ import { showAsk, useDrawnHere } from "../../asked-about"
 
 type Reach = "own" | "inside"
 
-type Placed = { readonly place: CallPlace; readonly asks: readonly AskView[] }
+type Reached = { readonly ask: AskView; readonly reach: Reach }
 
-type Waiting = { readonly cards: readonly DrawingView[]; readonly own: readonly Placed[]; readonly inside: readonly AskView[] }
+type Placed = { readonly place: CallPlace; readonly asks: readonly Reached[] }
 
-const placed = (asks: readonly AskView[]): readonly Placed[] => {
-  const byPlace = new Map<CallPlace, readonly AskView[]>([[SHARED_CALLS, []]])
-  for (const ask of asks) {
-    const place = callPlaceOf([ask.wants.kind])
-    byPlace.set(place, [...(byPlace.get(place) ?? []), ask])
+type Waiting = { readonly cards: readonly DrawingView[]; readonly placed: readonly Placed[] }
+
+const placed = (asks: readonly Reached[]): readonly Placed[] => {
+  const byPlace = new Map<CallPlace, readonly Reached[]>([[SHARED_CALLS, []]])
+  for (const reached of asks) {
+    const place = callPlaceOf([reached.ask.wants.kind])
+    byPlace.set(place, [...(byPlace.get(place) ?? []), reached])
   }
   return [...byPlace].flatMap(([place, here]) => (here.length === 0 ? [] : [{ place, asks: here }]))
 }
+
+const reachedAs = (reach: Reach) => (ask: AskView): Reached => ({ ask, reach })
 
 const NOT_HERE = { words: "The garden in view is not here." }
 
@@ -44,7 +48,8 @@ const waitingIn = (live: Live, reach: Reach): Waiting | null => {
   const own = [tendy.id, ...helpersOf(live.data, tendy.id)]
   const asksOf = (ids: readonly TendyId[]) => ids.flatMap((id) => tendyAsks(live.data, id, live.now))
   const inside = reach === "inside" ? asksOf(insideOf(live.data, tendy.id, new Set(own)).filter((id) => callsReach(live.data, live.here, id))) : []
-  return { cards: toolkitCardsOf(live.data, tendy.id, live.now), own: placed(asksOf(own)), inside: [...inside.filter((ask) => ask.wentAheadOn === null), ...inside.filter((ask) => ask.wentAheadOn !== null)] }
+  const insideFirst = [...inside.filter((ask) => ask.wentAheadOn === null), ...inside.filter((ask) => ask.wentAheadOn !== null)]
+  return { cards: toolkitCardsOf(live.data, tendy.id, live.now), placed: placed([...asksOf(own).map(reachedAs("own")), ...insideFirst.map(reachedAs("inside"))]) }
 }
 
 function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly own: boolean; readonly onOpen: () => void; readonly onAct: (act: Act) => Promise<void> | void }) {
@@ -60,9 +65,9 @@ function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly o
       <AlertMark size={15} />
       <span className="flex min-w-0 flex-1 basis-[16rem] flex-col">
         <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">{ask.title}</span>
-        {own ? null : <span className="text-meta text-muted">{askerWords(ask.who.name)}</span>}
+        {own ? null : <span className="text-meta text-muted">{askerWords(ask.who.name, ask.wants.kind)}</span>}
       </span>
-      <PressButton look="plain" glyph="x" word="Clear" title={ask.clear.says} aria-label={ask.clear.says} onPress={clearingOne.press} />
+      <PressButton look="plain" glyph={CLEAR_GLYPH[ask.clear.word]} word={ask.clear.word} title={ask.clear.says} aria-label={ask.clear.says} onPress={clearingOne.press} />
       {ask.clearAll === null ? null : <PressButton look="plain" glyph="close_all" word={ask.clearAll.press} onPress={clearing.ask} />}
       <PressButton look="plain" glyph="chevron_d" word="Open" data-stop="" data-need="" onPress={open} />
       {clearing.confirm}
@@ -85,15 +90,32 @@ function Own({ ask, open, live, onOpen }: { readonly ask: AskView; readonly open
   )
 }
 
+function Shared({ asks, isOpen, opening, live }: { readonly asks: readonly Reached[]; readonly isOpen: (ask: AskView, at: number) => boolean; readonly opening: (ask: AskView) => () => void; readonly live: Live }) {
+  const own = asks.flatMap(({ ask, reach }) => (reach === "own" ? [ask] : []))
+  const inside = asks.flatMap(({ ask, reach }) => (reach === "inside" ? [ask] : []))
+  return (
+    <>
+      {own.map((ask, at) => <Own key={ask.key} ask={ask} open={isOpen(ask, at)} live={live} onOpen={opening(ask)} />)}
+      {inside.length === 0 ? null : (
+        <div className="flex min-w-0 flex-col">
+          {inside.map((ask) => (
+            <NeedLine key={ask.key} need={neededOfAsk(ask)} live={live} />
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
 function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Live }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const { shows } = useWindowPorts()
   const requested = useSyncExternalStore(shows.watch, () => shows.wanted(live.here))
-  const target = requested?.kind === "question" ? waiting.own.flatMap((one) => one.asks).find((one) => one.ask === requested.ask) : null
+  const target = requested?.kind === "question" ? waiting.placed.flatMap((one) => one.asks).find(({ ask, reach }) => reach === "own" && ask.ask === requested.ask)?.ask : null
   useLayoutEffect(() => {
     if (target) setOpened((was) => was.has(target.key) ? was : new Set([...was, target.key]))
   }, [target?.key])
-  if (waiting.cards.length + waiting.own.length + waiting.inside.length === 0) return null
+  if (waiting.cards.length + waiting.placed.length === 0) return null
   const isOpen = (ask: AskView, at: number) => at === 0 || opened.has(ask.key)
   const opening = (ask: AskView) => () => setOpened(new Set([...opened, ask.key]))
   return (
@@ -101,26 +123,19 @@ function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Li
       {waiting.cards.map((card) => (
         <DrawingCard key={card.drawing.kind === "view" ? card.drawing.on.region : card.maker ?? ""} title={null} view={card} />
       ))}
-      {waiting.own.map(({ place, asks }) =>
+      {waiting.placed.map(({ place, asks }) =>
         place === SHARED_CALLS ? (
-          asks.map((ask, at) => <Own key={ask.key} ask={ask} open={isOpen(ask, at)} live={live} onOpen={opening(ask)} />)
+          <Shared key={place.id} asks={asks} isOpen={isOpen} opening={opening} live={live} />
         ) : (
           <section key={place.id} data-calls={place.id} className="flex min-w-0 flex-col">
             <RegionHeading title={place.title} count={asks.length} said={`${asks.length} ${place.counted}`} voice="loud" end={null} />
             <div className="divide-y divide-line">
-              {asks.map((ask, at) => (
+              {asks.map(({ ask }, at) => (
                 <Own key={ask.key} ask={ask} open={isOpen(ask, at)} live={live} onOpen={opening(ask)} />
               ))}
             </div>
           </section>
         ),
-      )}
-      {waiting.inside.length === 0 ? null : (
-        <div className="flex min-w-0 flex-col">
-          {waiting.inside.map((ask) => (
-            <NeedLine key={ask.key} need={neededOfAsk(ask)} live={live} />
-          ))}
-        </div>
       )}
     </section>
   )

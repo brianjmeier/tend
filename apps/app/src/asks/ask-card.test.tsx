@@ -32,7 +32,7 @@ const CARD: AskView = {
   questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: [{ key: "A", label: "Per endpoint", consequence: "", lean: false }, { key: "B", label: "Per plan", consequence: "", lean: true }], several: false, ownWords: "none", asides: "none", settings: null }],
   sendsOnPick: true,
   raisedBy: "itself",
-  clear: { act: { kind: "dismiss", ask: CAP }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
+  clear: { act: { kind: "dismiss", ask: CAP }, word: "Clear", says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
   clearAll: null,
   open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
   argument: null,

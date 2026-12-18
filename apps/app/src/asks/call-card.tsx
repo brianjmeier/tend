@@ -4,6 +4,7 @@ import { askerWords } from "../../../../packages/view/src/asks"
 import type { Act, CallKind, CallOf, CallView, LookShows } from "../../../../packages/view/src/index"
 import type { HeldDrawing } from "./answering"
 import { AskCard, ShowPress } from "./ask-card"
+import { ClearPress } from "./clear-all"
 import { TroubleCard } from "./trouble-card"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
@@ -50,7 +51,7 @@ export function LookCard({ call: ask, onAct, opens }: CardProps<"look">) {
   const { shows } = ask.wants
   const who = ask.who
   return (
-    <article data-look={ask.key} tabIndex={0} aria-label={`${askerWords(who.name)} you to look: ${ask.title}`} className={cx("grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1 touch:grid-cols-[minmax(0,1fr)] touch:[&>[data-sprite]]:hidden", FOCUS_RING)}>
+    <article data-look={ask.key} tabIndex={0} aria-label={`${askerWords(who.name, "look")}: ${ask.title}`} className={cx("grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1 touch:grid-cols-[minmax(0,1fr)] touch:[&>[data-sprite]]:hidden", FOCUS_RING)}>
       <Sprite palette={who.palette} size="mini" pose="attentive" ahead={null} />
       <div className="min-w-0">
         <div className="flex min-h-[18px] min-w-0 flex-wrap items-center gap-x-2 text-meta text-muted">
@@ -70,10 +71,7 @@ export function LookCard({ call: ask, onAct, opens }: CardProps<"look">) {
         <FileLine shows={shows} />
         <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-line pt-2">
           <Shows shows={shows} asker={who.name} onAct={onAct} />
-          <button type="button" title={ask.clear.says} aria-label={ask.clear.says} className={pressClass("ghost")} onClick={() => void onAct(ask.clear.act)}>
-            <Icon name="check" size={14} />
-            Seen
-          </button>
+          <ClearPress clear={ask.clear} run={() => void onAct(ask.clear.act)} disabled={false} />
           {opens ? (
             <button type="button" aria-label={`Open ${who.name}`} className={cx(pressClass("ghost"), "ml-auto")} onClick={() => void onAct(ask.open)}>
               <Icon name="external" size={14} />

@@ -276,7 +276,7 @@ export type AskRaisedBy = "itself" | "tend"
 
 export type ClearAsked = { readonly title: string; readonly body: string }
 
-export type ClearOne = { readonly act: Act; readonly says: string; readonly asks: ClearAsked | null }
+export type ClearOne = { readonly act: Act; readonly word: "Clear" | "Seen"; readonly says: string; readonly asks: ClearAsked | null }
 
 export type ClearAll = { readonly press: string; readonly named: string; readonly title: string; readonly body: string; readonly acts: readonly Act[] }
 

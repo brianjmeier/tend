@@ -112,7 +112,7 @@ describe("the board filled for Home", () => {
           ],
           sendsOnPick: true,
           raisedBy: "itself",
-          clear: { act: { kind: "dismiss", ask: CallId.spelled("ask-cap") }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
+          clear: { act: { kind: "dismiss", ask: CallId.spelled("ask-cap") }, word: "Clear", says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
           clearAll: null,
           open: { kind: "open", subject: opened(TIDAL_WREN) },
           argument: null,
@@ -799,7 +799,7 @@ describe("calls on a board, by kind", () => {
       "It is back in Moss, after Linden.",
       [],
       { kind: "look", shows: { kind: "none" } },
-      { act: { kind: "dismiss", ask: CallId.spelled("ask-woke") }, says: "Seen: it clears, and Rowan is not told", asks: null },
+      { act: { kind: "dismiss", ask: CallId.spelled("ask-woke") }, word: "Seen", says: "Seen: it clears, and Rowan is not told", asks: null },
     ])
   })
 

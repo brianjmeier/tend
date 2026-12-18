@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { questionsOf, withQuestions, CallId, RegionId, TendyId, type Call, type CallReply, type Question } from "../../../../../../packages/protocol/src/index"
-import { fixture } from "../../../../../../packages/view/src/fake"
+import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
 import { drawnLiveAt, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
@@ -147,6 +147,37 @@ test("with inside, a question asked further in is a line that steps into the gar
   expect(lines.map((line) => line.textContent)).toEqual(["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?"])
   fireEvent.click(lines[0]!)
   expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: WREN } }])
+})
+
+const LOOK_IN: Call = { ...asked("ask-demo", "unused", {}, CHOICE, "tendy"), context: "So you see the copy before the release.", wants: { kind: "look", what: "The refunds page with the new copy", at: { kind: "link", url: "https://example.com/refunds-demo" } } }
+
+const looksIn = (container: HTMLElement) => within(container.querySelector('[data-calls="looks"]') as HTMLElement)
+
+test("with inside, a look alone further in stands under To look at with what it shows, a press to open it, Seen and a press into its Tendy, and no line says it asks", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', { ...fixture(), asks: [LOOK_IN] }, MOSS)
+  const looks = looksIn(view.container)
+  expect([
+    looks.getByRole("heading").getAttribute("aria-label"),
+    looks.getByText("The refunds page with the new copy") !== null,
+    looks.getAllByRole("button").map((one) => one.textContent),
+    looks.getByRole("link").getAttribute("href"),
+    view.container.querySelectorAll("[data-need]").length,
+    view.container.textContent?.includes("asks"),
+  ]).toEqual(["To look at: 1 to look at", true, ["Seen", "Open"], "https://example.com/refunds-demo", 0, false])
+})
+
+test("with inside, a look beside questions further in is counted apart from them, the questions as lines and the look under To look at", () => {
+  const data = fixture()
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', { ...data, asks: [...data.asks, LOOK_IN] }, MOSS)
+  expect([[...view.container.querySelectorAll("[data-need]")].map((line) => line.textContent), looksIn(view.container).getByRole("heading").getAttribute("aria-label"), looksIn(view.container).queryAllByText(/Cap per endpoint/).length]).toEqual([["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?"], "To look at: 1 to look at", 0])
+})
+
+test("with inside, Seen on a look further in dismisses it, and once it is gone To look at goes and the questions stay", () => {
+  const data = fixture()
+  const { view, seen, movedTo } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', { ...data, asks: [...data.asks, LOOK_IN] }, MOSS)
+  fireEvent.click(looksIn(view.container).getByRole("button", { name: "Seen: it clears, and Linden is not told" }))
+  movedTo(data, FIXTURE_NOW)
+  expect([seen.acts, view.container.querySelector("[data-calls]"), view.container.querySelectorAll("[data-need]").length]).toEqual([[{ kind: "dismiss", ask: CallId.spelled("ask-demo") }], null, 2])
 })
 
 test("with own, nothing asked further in is drawn, and a garden with no question of its own draws nothing", () => {
