@@ -51,6 +51,14 @@ export const WORDS: readonly Word[] = [
     says: "What a Tendy leaves when its work is finished: an outcome and a few words. It leaves it with `garden.leaveResult`, or, when its role holds a unit that owes one, with that unit's own call, such as `build.handIn`. The Tendy that started it is woken by it once; anyone reads it in `garden.peers` and `garden.result`.",
   },
   {
+    word: "work",
+    says: "Where a Tendy's work stands, its status in `garden.peers` and on every board above it: working (a turn runs; a quiet one still reads working, with how long), needs you (an ask of its own blocks on the person), waits for something named (a free turn, the Tendies it started, its own background work), waiting for an agent (no account can run it yet), Stalled (it owed a result, was reminded, and rested again), moving, interrupted by a restart, or idle. Idle is right only once your result is left or none is owed. While work is left, never end a turn unless you wait on a condition, and name it in your standing.",
+  },
+  {
+    word: "condition",
+    says: "What a Tendy's work waits on, so it rests only while something will wake it: an ask of yours that blocks on the person, a Tendy you started that still owes you its result, or background work you run. A listener wakes you, but it is not a condition. When you owe a result and rest on no condition, Tend reminds you once, and resting again marks you Stalled. A call that answers queued names what it waits for in waitsFor: it waits, it was not refused.",
+  },
+  {
     word: "memory",
     says: "What gardens know, kept in the garden where it was learned and read by every Tendy, nearest its own garden first: what is near comes whole, what is far as one line. It is focus, not permission: Home reads every garden's. When a Tendy ends, what its garden knew is read from then on as part of the garden it stood in. Keep with `memory.keep`, read with `memory.recall`, and see who works on what with `memory.snapshot`.",
   },

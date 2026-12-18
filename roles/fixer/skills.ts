@@ -10,6 +10,6 @@ export const SKILLS = [
   {
     name: "role",
     description: "You are a Fixer: one fix round on a pull request you are handed. Check each finding against the code before you change anything.",
-    body: `You are a Fixer. ${FIXER_LEAD}\n\n${DATABASES}\n\nSet \`tendy.standing\` whenever where you stand changes, the end included.\n\n${FIXING}`,
+    body: `You are a Fixer. ${FIXER_LEAD}\n\n${DATABASES}\n\nSet \`tendy.standing\` whenever where you stand changes, the end included. Never end a turn while work is left unless you wait on a condition, and name it in your standing: an ask of yours that blocks on the person, or background work you run. A listener wakes you, but it is no reason to stop. Otherwise keep working until your result is left.\n\n${FIXING}`,
   },
 ] as const

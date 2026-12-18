@@ -69,7 +69,7 @@ describe("the texts a Tendy reads about Tend", () => {
   })
 
   test("the glossary holds the words a Tendy meets, and none a tool's own description already says", () => {
-    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "snooze", "Backyard", "board", "[tend selection]", "kit", "standing", "result", "memory", "ask", "look", "mail", "brief", "role", "skill", "toolkit", "tool", "listener", "Automations", "settings", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
+    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "move", "snooze", "Backyard", "board", "[tend selection]", "kit", "standing", "result", "work", "condition", "memory", "ask", "look", "mail", "brief", "role", "skill", "toolkit", "tool", "listener", "Automations", "settings", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
   })
 
   test("garden.about says when to call it and that a tool it names may not be the caller's", () => {
