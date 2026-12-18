@@ -8,7 +8,8 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Script } from "../../../../packages/client/src/fake"
 import { questionsOf, PageId, TendyId, ThreadId, type Letter, type LiveLine, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
+import { FIXTURE_NOW, fixture, fixtureBodies, GARDEN_DESCRIPTION } from "../../../../packages/view/src/fake"
+import { Look } from "../../../../packages/kit/src/parts/look/look"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { DESK_SCREENS } from "../../test-support/screens"
@@ -133,6 +134,22 @@ const sentThread = (id: string, resolved: Thread["resolved"], replies: Thread["r
 })
 
 describe("comments on a Tendy's page, on the fake's data", () => {
+  test("a box of a diagram on the board takes a comment of its own, sent about that box", async () => {
+    const map = Look.sample.text.split("\n").filter((line) => !line.startsWith("root ="))
+    const text = [...GARDEN_DESCRIPTION.replace("[asks, waiting, page,", "[asks, waiting, map, page,").split("\n"), ...map].join("\n")
+    const data = fixture()
+    const { sent } = mountedWith([], { ...data, descriptions: data.descriptions.map((one) => (one.tendy === OTTER ? { ...one, text } : one)) })
+    await openOtter()
+    const roster = await waitFor(() => canvas().querySelector<HTMLElement>('[data-diagram-node="roster"]')!)
+    act(() => roster.focus({ preventScroll: true }))
+    fireEvent.keyDown(document.activeElement!, { key: "m" })
+    keyed("Why once per change?", "Comment")
+    fireEvent.keyDown(document.activeElement!, { key: "Enter", metaKey: true })
+    await waitFor(() => expect(sent("comments.send").length).toBe(1))
+    const letters = sent("comments.send") as readonly { readonly letter: Letter }[]
+    expect(letters.flatMap(({ letter }) => letter.comments.map((one) => [one.about, one.body]))).toEqual([[{ kind: "part", name: "Roster (roster) in Roster change", on: { kind: "page" } }, "Why once per change?"]])
+  })
+
   test("by keyboard alone: comment on two blocks and the page, send them as one letter, then answer, resolve and reopen the thread", async () => {
     const { client, sent } = mounted()
     await openOtter()

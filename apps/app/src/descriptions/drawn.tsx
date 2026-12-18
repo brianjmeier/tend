@@ -82,7 +82,7 @@ import { DrawnMarkdown } from "./parts/markdown/markdown"
 import { DrawnTable } from "./parts/table/table"
 import { DrawnGraph } from "./parts/graph/graph"
 import { DrawnExplain } from "./parts/explain/explain"
-import { DrawnDiagram, DrawnEdge, DrawnEntity, DrawnGroup, DrawnNode, DrawnPin, DrawnTendyNode } from "./parts/diagram/diagram"
+import { DrawnDiagram, DrawnEdge, DrawnEntity, DrawnGroup, DrawnLook, DrawnNode, DrawnPin, DrawnTendyNode } from "./parts/diagram/diagram"
 import { DrawnCode } from "./parts/code/code"
 import { DrawnCompare, DrawnSide } from "./parts/compare/compare"
 import { DrawnBranch, DrawnBranches } from "./parts/branches/branches"
@@ -200,6 +200,7 @@ const DRAWINGS = {
   Group: DrawnGroup,
   Edge: DrawnEdge,
   Pin: DrawnPin,
+  Look: DrawnLook,
   Diagram: DrawnDiagram,
   Code: DrawnCode,
   Side: DrawnSide,
