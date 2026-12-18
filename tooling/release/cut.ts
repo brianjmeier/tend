@@ -3,7 +3,7 @@ import { z } from "zod"
 import { PINS, pinnedIn, releaseTag, repinned } from "../../apps/channel/src/pins"
 import { realClock } from "../../packages/world/src/real-clock"
 import { sleep } from "../../packages/world/src/index"
-import { mobileCode, nextVersion } from "./upgrade"
+import { RELEASE_TOOLING, mobileCode, nextVersion } from "./upgrade"
 
 export type Ran = { readonly code: number; readonly stdout: string; readonly stderr: string }
 export type Run = (argv: readonly string[]) => Promise<Ran>
@@ -178,17 +178,26 @@ const landed = async (io: Io, setup: Setup, cut: Cut): Promise<Landed> => {
   if (checked.kind === "failed") return { kind: "failed", why: `CI failed on ${cut.pr}: ${checked.url}\n\n${jobLines(checked.jobs)}\n\n${unmerged}` }
   const merge = await io.run(["gh", "pr", "merge", cut.pr, "--rebase", "--match-head-commit", cut.head])
   if (merge.code !== 0) return { kind: "failed", why: `Merging ${cut.pr} failed: ${merge.stderr.trim()}\n\n${unmerged}` }
+  const untagged = `Nothing was tagged or released; main pins ${cut.version} untagged, so ${RECUT}.`
+  return rehearsedAndTagged(io, setup, cut, ends, untagged).catch((error: unknown): Failed => ({ kind: "failed", why: `${error instanceof Error ? error.message : String(error)}\n\n${untagged}` }))
+}
+
+const rehearsedAndTagged = async (io: Io, setup: Setup, cut: Cut, ends: number, untagged: string): Promise<Landed> => {
   const sha = await must(io, ["gh", "pr", "view", cut.pr, "--json", "mergeCommit", "--jq", ".mergeCommit.oid"])
-  const untagged = `Nothing was tagged or released; main pins ${cut.version} untagged at ${sha}, so ${RECUT}.`
   const rehearsal = rehearsalOf(cut.version)
+  const kept = `The branch ${rehearsal} stays for inspection. ${untagged}`
   await must(io, ["git", "fetch", "origin", "main"])
   await must(io, ["git", "push", "origin", `${sha}:refs/heads/${rehearsal}`])
   await must(io, ["gh", "workflow", "run", UPDATE, "--ref", rehearsal])
   const run = await found(io, ends, UPDATE, ["--branch", rehearsal, "--commit", sha, "--event", "workflow_dispatch"])
-  if (run === null) return late("land", `waiting for the ${UPDATE} rehearsal to start on ${rehearsal}`, untagged)
+  if (run === null) return late("land", `waiting for the ${UPDATE} rehearsal to start on ${rehearsal}`, kept)
   const gate = await gated(io, ends, run.id)
-  if (gate.kind === "late") return late("land", `the rehearsal of ${sha} was still running`, untagged)
-  if (gate.kind === "failed") return { kind: "failed", why: `The rehearsal of ${sha} failed: ${gate.url}\n\n${jobLines(gate.jobs)}\n\n${untagged}` }
+  if (gate.kind === "late") return late("land", `the rehearsal of ${sha} was still running`, kept)
+  if (gate.kind === "failed") return { kind: "failed", why: `The rehearsal of ${sha} failed: ${gate.url}\n\n${jobLines(gate.jobs)}\n\n${kept}` }
+  await must(io, ["git", "fetch", "origin", "main"])
+  const tooling = await io.run(["git", "diff", "--quiet", sha, "refs/remotes/origin/main", "--", ...RELEASE_TOOLING])
+  if (tooling.code === 1) return { kind: "failed", why: `${RELEASE_TOOLING.join(", ")} changed on main after ${sha} landed, so main's release workflow would refuse to build it. ${kept}` }
+  if (tooling.code !== 0) throw new Error(`git diff of the release tooling failed: ${tooling.stderr.trim()}`)
   await io.run(["git", "push", "origin", "--delete", rehearsal])
   const tag = releaseTag(cut.version)
   await must(io, ["git", ...as(setup.author), "tag", "-a", tag, sha, "-m", `Tend ${cut.version}`])

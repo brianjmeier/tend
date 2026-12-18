@@ -5,10 +5,10 @@ const sha = "a".repeat(40)
 const source = "team/tend"
 const request = { head_repository: { full_name: source }, event: "push", path: ".github/workflows/request-release.yml", head_sha: sha, conclusion: "success", display_title: "v0.1.78" }
 
-test("a tag only requests delivery of the commit it was pushed at", () => {
-  expect(requestedVersion(request, source, sha)).toBe("v0.1.78")
-  for (const change of [{ head_repository: { full_name: "fork/tend" } }, { head_sha: "b".repeat(40) }, { event: "pull_request" }, { path: "other.yml" }, { conclusion: "skipped" }, { display_title: "v0.1.78-alpha" }]) {
-    expect(() => requestedVersion({ ...request, ...change }, source, sha)).toThrow()
+test("only this repository's successful tag push requests delivery", () => {
+  expect(requestedVersion(request, source)).toBe("v0.1.78")
+  for (const change of [{ head_repository: { full_name: "fork/tend" } }, { event: "pull_request" }, { path: "other.yml" }, { conclusion: "skipped" }, { display_title: "v0.1.78-alpha" }]) {
+    expect(() => requestedVersion({ ...request, ...change }, source)).toThrow()
   }
 })
 
