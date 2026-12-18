@@ -451,3 +451,29 @@ test("questions drawn in one note wait together on one card titled by the note, 
     { kind: "viewBoard", garden: WREN, view: { kind: "ask", ask: CallId.spelled("ask-repo") } },
   ] as never)
 })
+
+test("a secret drawn in a note and a closed question drawn in another each keep Show in context in the asks region, and a look drawn in a note keeps its own card", () => {
+  const look: Call = { ...asked("ask-look", "unused", {}, CHOICE, "tendy"), context: "", wants: { kind: "look", what: "The cap is in", at: { kind: "page", region: RegionId.spelled("nowhere") } } }
+  const otherLook: Call = { ...look, id: CallId.spelled("ask-look-two"), wants: { ...look.wants, what: "The plan is in" } as Call["wants"] }
+  const board = [
+    'root = Stack("stack", [Asks("own"), keys, caps])',
+    'keys = Card([Title("Keys"), Decision("ask-secret", []), Decision("ask-look", []), Decision("ask-look-two", [])])',
+    'caps = Card([Title("Caps"), Decision("ask-one", [])])',
+  ].join("\n")
+  const secret = asked("ask-secret", "The rate limiter's key?", { options: [], ownWords: "masked" }, { kind: "secret", signIn: null }, "tendy")
+  const { view, seen } = drawnLiveAt(board, withAsks([secret, asked("ask-one", "One cap?", {}, CHOICE, "tendy"), look, otherLook]), WREN)
+  const asks = view.container.querySelector("[data-asks]") as HTMLElement
+  const keysCard = within(within(asks).getByRole("region", { name: "Why The rate limiter's key?" }))
+  const closed = within(asks.querySelector('[data-asks-line="One cap?"]') as HTMLElement)
+  fireEvent.click(keysCard.getByRole("button", { name: /Show in context/ }))
+  fireEvent.click(closed.getByRole("button", { name: /Show in context/ }))
+  const looks = asks.querySelector('[data-calls="looks"]') as HTMLElement
+  expect([within(looks).getAllByText(/^The (cap|plan) is in$/).length, looks.querySelector("[data-asks-note]") === null, seen.acts.slice(-2)]).toEqual([
+    2,
+    true,
+    [
+      { kind: "viewBoard", garden: WREN, view: { kind: "ask", ask: CallId.spelled("ask-secret") } },
+      { kind: "viewBoard", garden: WREN, view: { kind: "ask", ask: CallId.spelled("ask-one") } },
+    ],
+  ] as never)
+})
