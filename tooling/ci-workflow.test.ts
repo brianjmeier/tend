@@ -84,6 +84,12 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     expect(runs[window]).toContain("--example door")
   })
 
+  test("the shell compiles for the phone after its page is built, so desktop-only modules stay gated", () => {
+    const phone = runs.findIndex((command) => command.includes("cargo check --locked --lib --target aarch64-apple-ios-sim"))
+    expect(phone).toBeGreaterThan(runs.indexOf("bun run test:shell"))
+    expect(runs[phone]).toContain("rustup target add aarch64-apple-ios-sim")
+  })
+
   test("Cargo dependencies are cached per OS, architecture, Rust version and Cargo.lock", () => {
     const named = /^rust = \{ version = "([^"]+)"/m.exec(MISE)?.[1]
     expect(named).toBeDefined()

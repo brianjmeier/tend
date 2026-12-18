@@ -154,6 +154,11 @@ jobs:
           bun build --compile --target=bun-linux-x64 --outfile "$scratch/x64" "$scratch/probe.ts"
           bun build --compile --target=bun-linux-arm64 --outfile "$scratch/arm64" "$scratch/probe.ts"
       - run: bun run test:shell
+      - name: Compile the shell for the phone
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          rustup target add aarch64-apple-ios-sim
+          cargo check --locked --lib --target aarch64-apple-ios-sim --manifest-path native/shell/Cargo.toml --target-dir .cache/cargo
       - name: Verify the Mac helper with synthetic pixels and unposted input
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun run test:computer

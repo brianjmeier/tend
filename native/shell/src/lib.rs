@@ -26,6 +26,7 @@ pub mod platform;
 pub mod update_checks;
 #[cfg(desktop)]
 pub mod update_hold;
+#[cfg(desktop)]
 pub mod update_port;
 #[cfg(desktop)]
 pub mod update_stager;
