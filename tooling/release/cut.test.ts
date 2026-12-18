@@ -359,7 +359,7 @@ test("the cut workflow runs daily or by hand on main, one at a time, with the re
 
 test("a last job lets main move again however the cut ended, unless the cut found main already held", () => {
   const job = flow.jobs.unlock!
-  expect(job.if).toBe("always() && github.ref == 'refs/heads/main' && needs.bump.outputs.lock != 'held'")
+  expect(job.if).toBe("always() && github.ref == 'refs/heads/main' && needs.bump.outputs.lock == 'taken'")
   expect(job.steps.at(-1)).toEqual({ env: { GH_TOKEN: "${{ secrets.RELEASE_TOKEN }}" }, run: "bun tooling/release/cut.ts unlock" })
   expect(flow.jobs.bump!.outputs!.lock).toBe("${{ steps.bump.outputs.lock }}")
   expect(flow.jobs.bump!.steps[0]!.run).toContain("Administration")
@@ -434,4 +434,36 @@ test("unlocking a main that is already free sets the lock off again and nothing 
   const held = fake([holds("disabled"), enforced("disabled")], "0.0.11")
   await unlock(held.io)
   expect(held.calls).toEqual(held.expected)
+})
+
+test("the cut marks the lock taken before turning it on, so a failed turn-on is still let go by the last job", async () => {
+  const held = fake([holds("disabled"), [enforced("active")[0], refused("HTTP 502")]], "0.0.11")
+  await expect(bump(held.io, setup, "first")).rejects.toThrow("HTTP 502")
+  expect(held.outputs).toEqual({ lock: "taken" })
+})
+
+test("a hold already on is reported held, so the last job leaves it alone", async () => {
+  const held = fake([holds("active")], "0.0.11")
+  expect((await bump(held.io, setup, "first")).kind).toBe("failed")
+  expect(held.outputs).toEqual({ lock: "held", state: "failed" })
+})
+
+test("letting main move again retries a failed call twice before giving up", async () => {
+  const failing: Step = [enforced("disabled")[0], refused("HTTP 502")]
+  const recovers = fake([holds("active"), failing, holds("active"), failing, ...unlocks], "0.0.11")
+  await unlock(recovers.io)
+  expect(recovers.calls).toEqual(recovers.expected)
+  expect(recovers.elapsed()).toBe(40_000)
+  const stuck = fake([holds("active"), failing, holds("active"), failing, holds("active"), failing], "0.0.11")
+  await expect(unlock(stuck.io)).rejects.toThrow("HTTP 502")
+  expect(stuck.calls).toEqual(stuck.expected)
+})
+
+test("when the cut errors and main cannot be let go, both reasons are reported", async () => {
+  const failing: Step = [enforced("disabled")[0], refused("HTTP 502")]
+  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, ...ciPassed, mainAt(MAIN), ...merging(refused("GraphQL: not mergeable")), mainAt(MAIN), holds("active"), failing, holds("active"), failing, holds("active"), failing], "0.0.11")
+  const error = await land(held.io, setup, cut).then(() => null, (thrown: unknown) => thrown as Error)
+  expect(error!.message).toContain("not mergeable")
+  expect(error!.message).toContain("Main is still held")
+  expect(error!.message).toContain("HTTP 502")
 })

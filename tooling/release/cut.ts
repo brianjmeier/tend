@@ -40,6 +40,8 @@ const RECUT = "run Cut a release by hand with retry to re-cut on top of main"
 export const HOLD = "Release cut holds main"
 export const TIP_CHECKED = "Verify source and sign eligible phones / protections"
 const RULESETS = "repos/{owner}/{repo}/rulesets"
+const UNLOCK_TRIES = 3
+const UNLOCK_PAUSE = 20_000
 
 const subject = (version: string): string => `Release Tend ${version} and record what its Tendies read`
 const branchOf = (version: string): string => `codex/public/release-${version}`
@@ -123,13 +125,30 @@ const enforce = async (io: Io, id: number, enforcement: Enforcement): Promise<vo
   await administered(io, ["gh", "api", "-X", "PUT", `${RULESETS}/${id}`, "-f", `enforcement=${enforcement}`])
 }
 
-export const unlock = async (io: Io): Promise<void> => enforce(io, (await holdOf(io)).id, "disabled")
+export const unlock = async (io: Io): Promise<void> => {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await enforce(io, (await holdOf(io)).id, "disabled")
+    } catch (error) {
+      if (attempt >= UNLOCK_TRIES) throw error
+      await io.clock.pause(UNLOCK_PAUSE)
+    }
+  }
+}
+
+const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+const unlockedAfter = async (io: Io, error: unknown): Promise<never> => {
+  try {
+    await unlock(io)
+  } catch (failed) {
+    throw new Error(`${reason(error)}\n\nMain is still held: letting it move again failed too: ${reason(failed)}`)
+  }
+  throw error
+}
 
 const unlockedUnless = async <R extends { readonly kind: string }>(io: Io, keeps: R["kind"], work: () => Promise<R>): Promise<R> => {
-  const result = await work().catch(async (error: unknown) => {
-    await unlock(io)
-    throw error
-  })
+  const result = await work().catch((error: unknown) => unlockedAfter(io, error))
   if (result.kind !== keeps) await unlock(io)
   return result
 }
@@ -201,8 +220,8 @@ const locked = async (io: Io, setup: Setup, attempt: Attempt): Promise<Bumped> =
     io.report.output("lock", "held")
     return { kind: "failed", why: `The ruleset "${HOLD}" already holds main, and no other cut runs now, so a cut that died left it on or a person holds main on purpose. Once no cut is running and main may move, clear it with \`gh api -X PUT ${RULESETS}/${hold.id} -f enforcement=disabled\`, then run Cut a release again.` }
   }
-  await enforce(io, hold.id, "active")
   io.report.output("lock", "taken")
+  await enforce(io, hold.id, "active")
   return unlockedUnless(io, "gating", () => decided(io, setup, attempt))
 }
 
@@ -292,7 +311,12 @@ export const watch = async (io: Io, setup: Setup, tagged: Tagged): Promise<Watch
     holding = false
     await unlock(io)
   }
-  const result = await watched(io, setup, tagged, free).finally(free)
+  const result = await watched(io, setup, tagged, free).catch(async (error: unknown) => {
+    if (!holding) throw error
+    holding = false
+    return unlockedAfter(io, error)
+  })
+  await free()
   io.report.summary(result.kind === "released" ? `## Released Tend ${tagged.version}\n\n${result.url}` : `## Release of Tend ${tagged.version} failed\n\n${result.why}`)
   return result
 }

@@ -286,9 +286,10 @@ would not hold them back. Instead the cut turns on the ruleset
 - The watch turns it off once the trusted run's
   `Verify source and sign eligible phones / protections` job has passed,
   and keeps watching.
-- Every stop, failure or timeout turns it off, and a last job, *Let main
-  move again*, turns it off however the run ended, even when a job was
-  killed.
+- Every stop, failure or timeout turns it off, trying three times. A last
+  job, *Let main move again*, turns it off however the run ended, even when
+  a job was killed, but only when this run turned it on: a hold a person
+  set is left alone.
 
 While it is on, another session's `gh pr merge` or push to main is refused
 with a repository rule violation.

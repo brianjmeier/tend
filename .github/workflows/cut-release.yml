@@ -107,7 +107,7 @@ jobs:
   unlock:
     name: Let main move again
     needs: [bump, land, watch]
-    if: always() && github.ref == 'refs/heads/main' && needs.bump.outputs.lock != 'held'
+    if: always() && github.ref == 'refs/heads/main' && needs.bump.outputs.lock == 'taken'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
