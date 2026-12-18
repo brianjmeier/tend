@@ -2,12 +2,12 @@
 set -euo pipefail
 : "${RUNNER_TEMP:?}" "${BASELINE:?}" "${CURRENT:?}" "${VERSION:?}" "${REPIN:?}"
 [[ "${GITHUB_ACTIONS:-}" == true && "$BASELINE" =~ ^[a-f0-9]{40}$ ]] || exit 1
-[[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || exit 1
+[[ "$(git rev-parse HEAD)" == "$SOURCE" ]] || exit 1
 if [[ "${PUBLISHED:?}" == false ]]; then
   [[ "$CURRENT" == 0.0.0 && "$BASELINE" == "$(cat tooling/release/bootstrap.commit)" ]] || exit 1
 else
   [[ "$PUBLISHED" == true && "$CURRENT" != 0.0.0 && "$(git rev-parse --verify "refs/tags/v$CURRENT^{commit}")" == "$BASELINE" ]] || exit 1
-  git merge-base --is-ancestor "$BASELINE" "$GITHUB_SHA"
+  git merge-base --is-ancestor "$BASELINE" "$SOURCE"
 fi
 bash tooling/release/old-source.sh
 bun install --frozen-lockfile

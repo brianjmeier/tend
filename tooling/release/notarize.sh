@@ -13,7 +13,7 @@ umask 077
 [[ "$APPLE_SIGNING_IDENTITY" == "Developer ID Application: "* ]] || exit 1
 [[ "$APPLE_API_KEY_ID" =~ ^[A-Z0-9]+$ ]] || exit 1
 
-build=$(jq -er --arg sha "$GITHUB_SHA" --arg version "$VERSION" --arg repo "$DISTRIBUTION" \
+build=$(jq -er --arg sha "$SOURCE" --arg version "$VERSION" --arg repo "$DISTRIBUTION" \
   'select(.commit == $sha and .version == $version and .repository == $repo) | .build' .cache/tend/release/built.json)
 [[ "$build" =~ ^"${VERSION}"\+[0-9a-f]{12}$ ]] || exit 1
 app="$PWD/.cache/tend/build/$build/Tend.app"

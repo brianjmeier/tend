@@ -13,17 +13,16 @@ export type Report = { readonly summary: (markdown: string) => void; readonly ou
 export type Io = { readonly run: Run; readonly files: Files; readonly clock: Clock; readonly report: Report }
 export type Setup = { readonly distribution: string; readonly author: { readonly name: string; readonly email: string } }
 export type Attempt = "first" | "retry"
-export type Phase = "bump" | "land" | "watch"
-export type Cut = { readonly version: string; readonly branch: string; readonly main: string; readonly head: string; readonly run: string }
+export type Phase = "land" | "watch"
+export type Cut = { readonly version: string; readonly branch: string; readonly main: string; readonly head: string; readonly pr: string }
 export type Tagged = { readonly version: string; readonly sha: string }
 type Stopped = { readonly kind: "stopped"; readonly why: string }
 type Failed = { readonly kind: "failed"; readonly why: string }
 export type Bumped = Stopped | Failed | ({ readonly kind: "gating"; readonly overrode: readonly string[] } & Cut)
 export type Landed = Stopped | Failed | ({ readonly kind: "tagged" } & Tagged)
 export type Watched = { readonly kind: "released"; readonly url: string } | Failed
-type Enforcement = "active" | "disabled"
 
-export const BUDGET_MINUTES: { readonly [P in Phase]: number } = { bump: 40, land: 330, watch: 330 }
+export const BUDGET_MINUTES: { readonly [P in Phase]: number } = { land: 330, watch: 330 }
 
 const UPDATE = "update.yml"
 const CI = "ci.yml"
@@ -35,16 +34,11 @@ const MINUTE = 60_000
 const POLL = MINUTE
 const RUN_APPEARS = 30 * MINUTE
 const STABLE_TAG = /^v\d+\.\d+\.\d+$/
-const MOVED = "main moved during the cut; the next run cuts again"
 const RECUT = "run Cut a release by hand with retry to re-cut on top of main"
-export const HOLD = "Release cut holds main"
-export const TIP_CHECKED = "Verify source and sign eligible phones / protections"
-const RULESETS = "repos/{owner}/{repo}/rulesets"
-const UNLOCK_TRIES = 3
-const UNLOCK_PAUSE = 20_000
 
 const subject = (version: string): string => `Release Tend ${version} and record what its Tendies read`
 const branchOf = (version: string): string => `codex/public/release-${version}`
+const rehearsalOf = (version: string): string => `codex/public/rehearse-${version}`
 const later = (one: string, other: string): string => (mobileCode(one) >= mobileCode(other) ? one : other)
 
 const succeeded = async (io: Io, argv: readonly string[]): Promise<string> => {
@@ -72,6 +66,7 @@ const late = (phase: Phase, pending: string, after: string): Failed =>
 const as = (git: Setup["author"]): string[] => ["-c", `user.name=${git.name}`, "-c", `user.email=${git.email}`]
 
 const listed = z.array(z.object({ databaseId: z.number(), url: z.string() }))
+const titled = z.array(z.object({ databaseId: z.number(), url: z.string(), displayTitle: z.string() }))
 const states = z.array(z.object({ status: z.string(), url: z.string() }))
 const job = z.object({ name: z.string(), conclusion: z.string(), url: z.string() })
 const viewed = z.object({ attempt: z.number(), status: z.string(), conclusion: z.string(), url: z.string(), jobs: z.array(job) })
@@ -89,13 +84,10 @@ const failedJobs = (jobs: readonly Job[]): Job[] => jobs.filter((one) => !["succ
 const flakyOnly = (failed: readonly Job[]): boolean =>
   failed.some((one) => FLAKY.includes(one.name)) && failed.every((one) => FLAKY.includes(one.name) || FOLLOWS_FLAKY.includes(one.name))
 
-const unwatched = async (): Promise<void> => {}
-
-const gated = async (io: Io, ends: number, id: string, watching: (jobs: readonly Job[]) => Promise<void>): Promise<Gate> => {
+const gated = async (io: Io, ends: number, id: string): Promise<Gate> => {
   for (let attempt = 1; ; attempt += 1) {
     const seen = await until(io.clock, ends, async () => {
       const one = viewed.parse(JSON.parse(await must(io, ["gh", "run", "view", id, "--json", "attempt,status,conclusion,url,jobs"])))
-      await watching(one.jobs)
       return one.attempt >= attempt && one.status === "completed" ? one : null
     })
     if (seen === null) return { kind: "late" }
@@ -106,57 +98,8 @@ const gated = async (io: Io, ends: number, id: string, watching: (jobs: readonly
   }
 }
 
-const rulesets = z.array(z.object({ id: z.number(), name: z.string(), enforcement: z.string() }))
-
-const administered = async (io: Io, argv: readonly string[]): Promise<string> => {
-  const ran = await io.run(argv)
-  if (ran.code === 0) return ran.stdout
-  if (ran.stderr.includes("HTTP 403")) throw new Error(`${argv.join(" ")} was refused with HTTP 403: give RELEASE_TOKEN the fine-grained permission Administration: Read and write on this repository, so the cut can hold main.`)
-  throw new Error(`${argv.join(" ")} failed: ${ran.stderr.trim()}`)
-}
-
-const holdOf = async (io: Io): Promise<{ readonly id: number; readonly enforcement: string }> => {
-  const hold = rulesets.parse(JSON.parse(await administered(io, ["gh", "api", `${RULESETS}?per_page=100`]))).find((one) => one.name === HOLD)
-  if (hold === undefined) throw new Error(`No ruleset named "${HOLD}", so the cut cannot hold main. Create it once as docs/releasing.md shows under Configure GitHub once.`)
-  return hold
-}
-
-const enforce = async (io: Io, id: number, enforcement: Enforcement): Promise<void> => {
-  await administered(io, ["gh", "api", "-X", "PUT", `${RULESETS}/${id}`, "-f", `enforcement=${enforcement}`])
-}
-
-export const unlock = async (io: Io): Promise<void> => {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await enforce(io, (await holdOf(io)).id, "disabled")
-    } catch (error) {
-      if (attempt >= UNLOCK_TRIES) throw error
-      await io.clock.pause(UNLOCK_PAUSE)
-    }
-  }
-}
-
-const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
-const unlockedAfter = async (io: Io, error: unknown): Promise<never> => {
-  try {
-    await unlock(io)
-  } catch (failed) {
-    throw new Error(`${reason(error)}\n\nMain is still held: letting it move again failed too: ${reason(failed)}`)
-  }
-  throw error
-}
-
-const unlockedUnless = async <R extends { readonly kind: string }>(io: Io, keeps: R["kind"], work: () => Promise<R>): Promise<R> => {
-  const result = await work().catch((error: unknown) => unlockedAfter(io, error))
-  if (result.kind !== keeps) await unlock(io)
-  return result
-}
-
 const jobLines = (jobs: readonly Job[]): string =>
   jobs.length === 0 ? "No job failed by name; open the run." : jobs.map((one) => `- [${one.name}](${one.url})`).join("\n")
-
-const mainNow = async (io: Io): Promise<string> => (await must(io, ["git", "ls-remote", "origin", "refs/heads/main"])).split("\t")[0]!
 
 const pinnedOnMain = (io: Io): string => {
   const pins = PINS.map((pin) => pinnedIn(pin, io.files.read(pin.path)))
@@ -166,7 +109,6 @@ const pinnedOnMain = (io: Io): string => {
 }
 
 const decided = async (io: Io, setup: Setup, attempt: Attempt): Promise<Bumped> => {
-  const ends = deadline(io, "bump")
   await must(io, ["git", "fetch", "--tags", "origin", "main"])
   const main = await must(io, ["git", "rev-parse", "refs/remotes/origin/main"])
   const published = await must(io, ["gh", "release", "view", "--repo", setup.distribution, "--json", "tagName", "--jq", ".tagName"])
@@ -206,117 +148,89 @@ const decided = async (io: Io, setup: Setup, attempt: Attempt): Promise<Bumped> 
   await must(io, ["git", ...as(setup.author), "commit", "--quiet", "-m", subject(version)])
   const head = await must(io, ["git", "rev-parse", "HEAD"])
   await must(io, ["git", "push", "origin", `HEAD:refs/heads/${branch}`])
-  await must(io, ["gh", "workflow", "run", UPDATE, "--ref", branch])
-  const run = await found(io, ends, UPDATE, ["--branch", branch, "--commit", head, "--event", "workflow_dispatch"])
-  if (run === null) return late("bump", `waiting for the ${UPDATE} rehearsal to start on ${branch}`, `The branch stays; ${RECUT}.`)
-  return { kind: "gating", overrode, version, branch, main, head, run: run.id }
+  const pr = await must(io, ["gh", "pr", "create", "--base", "main", "--head", branch, "--title", subject(version), "--body", `The cut release workflow pinned Tend ${version} on main ${main}. Once CI passes it lands like any pull request, then the cut rehearses the commit it lands as and tags that commit.`])
+  return { kind: "gating", overrode, version, branch, main, head, pr }
 }
 
-const titled = (result: Stopped | Failed): string => `## ${result.kind === "stopped" ? "No release cut" : "Release cut failed"}\n\n${result.why}`
-
-const locked = async (io: Io, setup: Setup, attempt: Attempt): Promise<Bumped> => {
-  const hold = await holdOf(io)
-  if (hold.enforcement === "active") {
-    io.report.output("lock", "held")
-    return { kind: "failed", why: `The ruleset "${HOLD}" already holds main, and no other cut runs now, so a cut that died left it on or a person holds main on purpose. Once no cut is running and main may move, clear it with \`gh api -X PUT ${RULESETS}/${hold.id} -f enforcement=disabled\`, then run Cut a release again.` }
-  }
-  io.report.output("lock", "taken")
-  await enforce(io, hold.id, "active")
-  return unlockedUnless(io, "gating", () => decided(io, setup, attempt))
-}
+const headed = (result: Stopped | Failed): string => `## ${result.kind === "stopped" ? "No release cut" : "Release cut failed"}\n\n${result.why}`
 
 export const bump = async (io: Io, setup: Setup, attempt: Attempt): Promise<Bumped> => {
-  const result = await locked(io, setup, attempt)
+  const result = await decided(io, setup, attempt)
   io.report.output("state", result.kind)
   if (result.kind !== "gating") {
-    io.report.summary(titled(result))
+    io.report.summary(headed(result))
     return result
   }
   const { kind, overrode, ...cut } = result
   for (const [key, value] of Object.entries(cut)) io.report.output(key, value)
   const overrides = attempt === "first" ? "" : `\n\nThis retry overrode${overrode.length === 0 ? " nothing." : `:\n\n${overrode.map((one) => `- ${one}`).join("\n")}`}`
-  io.report.summary(`## Cutting Tend ${cut.version}\n\nRehearsing ${cut.branch} (${cut.head}) on main ${cut.main}.${overrides}`)
+  io.report.summary(`## Cutting Tend ${cut.version}\n\nLanding ${cut.pr} (${cut.head}), pinned on main ${cut.main}.${overrides}`)
   return result
 }
 
 const landed = async (io: Io, setup: Setup, cut: Cut): Promise<Landed> => {
   const ends = deadline(io, "land")
-  const kept = `Nothing was released. The branch stays for inspection; run Cut a release by hand with retry to cut again on the same main.`
-  const gate = await gated(io, ends, cut.run, unwatched)
-  if (gate.kind === "late") return late("land", `the rehearsal of ${cut.branch} was still running`, kept)
-  if (gate.kind === "failed") return { kind: "failed", why: `The rehearsal of ${cut.branch} failed: ${gate.url}\n\n${jobLines(gate.jobs)}\n\n${kept}` }
-  if ((await mainNow(io)) !== cut.main) return { kind: "stopped", why: MOVED }
-  const url = await must(io, ["gh", "pr", "create", "--base", "main", "--head", cut.branch, "--title", subject(cut.version), "--body", `The cut release workflow pinned Tend ${cut.version} on main ${cut.main}, and its rehearsal passed: ${gate.url}`])
-  const pr = url.split("/").at(-1)!
-  const unmerged = `Nothing was merged or released; the pull request ${url} stays open, and ${RECUT}.`
+  const unmerged = `Nothing was merged or released; the pull request ${cut.pr} stays open, and ${RECUT}.`
   const ci = await found(io, ends, CI, ["--commit", cut.head, "--event", "pull_request"])
-  if (ci === null) return late("land", `waiting for CI to start on ${url}`, unmerged)
-  const checked = await gated(io, ends, ci.id, unwatched)
-  if (checked.kind === "late") return late("land", `CI was still running on ${url}`, unmerged)
-  if (checked.kind === "failed") return { kind: "failed", why: `CI failed on ${url}: ${checked.url}\n\n${jobLines(checked.jobs)}\n\n${unmerged}` }
-  if ((await mainNow(io)) !== cut.main) return { kind: "stopped", why: MOVED }
-  const hold = await holdOf(io)
-  await enforce(io, hold.id, "disabled")
-  const merge = await io.run(["gh", "pr", "merge", pr, "--rebase", "--match-head-commit", cut.head])
-  await enforce(io, hold.id, "active")
-  if (merge.code !== 0) {
-    if ((await mainNow(io)) !== cut.main) return { kind: "stopped", why: `main moved while ${url} merged, so the merge was refused and nothing landed; the next run re-cuts` }
-    throw new Error(`gh pr merge ${pr} failed: ${merge.stderr.trim()}`)
-  }
+  if (ci === null) return late("land", `waiting for CI to start on ${cut.pr}`, unmerged)
+  const checked = await gated(io, ends, ci.id)
+  if (checked.kind === "late") return late("land", `CI was still running on ${cut.pr}`, unmerged)
+  if (checked.kind === "failed") return { kind: "failed", why: `CI failed on ${cut.pr}: ${checked.url}\n\n${jobLines(checked.jobs)}\n\n${unmerged}` }
+  const merge = await io.run(["gh", "pr", "merge", cut.pr, "--rebase", "--match-head-commit", cut.head])
+  if (merge.code !== 0) return { kind: "failed", why: `Merging ${cut.pr} failed: ${merge.stderr.trim()}\n\n${unmerged}` }
+  const sha = await must(io, ["gh", "pr", "view", cut.pr, "--json", "mergeCommit", "--jq", ".mergeCommit.oid"])
+  const untagged = `Nothing was tagged or released; main pins ${cut.version} untagged at ${sha}, so ${RECUT}.`
+  const rehearsal = rehearsalOf(cut.version)
   await must(io, ["git", "fetch", "origin", "main"])
-  const sha = await must(io, ["gh", "pr", "view", pr, "--json", "mergeCommit", "--jq", ".mergeCommit.oid"])
-  const untagged = `Nothing was tagged or released; main now pins ${cut.version} untagged, so ${RECUT}.`
-  const [mergedTree, headTree] = (await must(io, ["git", "rev-parse", `${sha}^{tree}`, `${cut.head}^{tree}`])).split("\n")
-  if (mergedTree !== headTree) return { kind: "failed", why: `${url} merged as ${sha}, which does not hold the tree tested at ${cut.head}, as main moved during the merge. ${untagged}` }
-  const tip = await mainNow(io)
-  if (tip !== sha) return { kind: "failed", why: `${url} merged as ${sha}, but main moved on to ${tip} before the tag, and the trusted release requires its tag on main's tip. No tag was pushed. ${untagged}` }
+  await must(io, ["git", "push", "origin", `${sha}:refs/heads/${rehearsal}`])
+  await must(io, ["gh", "workflow", "run", UPDATE, "--ref", rehearsal])
+  const run = await found(io, ends, UPDATE, ["--branch", rehearsal, "--commit", sha, "--event", "workflow_dispatch"])
+  if (run === null) return late("land", `waiting for the ${UPDATE} rehearsal to start on ${rehearsal}`, untagged)
+  const gate = await gated(io, ends, run.id)
+  if (gate.kind === "late") return late("land", `the rehearsal of ${sha} was still running`, untagged)
+  if (gate.kind === "failed") return { kind: "failed", why: `The rehearsal of ${sha} failed: ${gate.url}\n\n${jobLines(gate.jobs)}\n\n${untagged}` }
+  await io.run(["git", "push", "origin", "--delete", rehearsal])
   const tag = releaseTag(cut.version)
   await must(io, ["git", ...as(setup.author), "tag", "-a", tag, sha, "-m", `Tend ${cut.version}`])
   const pushed = await io.run(["git", "push", "origin", `refs/tags/${tag}`])
-  if (pushed.code !== 0) return { kind: "failed", why: `${url} merged as ${sha}, but pushing ${tag} failed: ${pushed.stderr.trim()}. ${untagged}` }
+  if (pushed.code !== 0) return { kind: "failed", why: `Pushing ${tag} failed: ${pushed.stderr.trim()}. ${untagged}` }
   return { kind: "tagged", version: cut.version, sha }
 }
 
 export const land = async (io: Io, setup: Setup, cut: Cut): Promise<Landed> => {
-  const result = await unlockedUnless(io, "tagged", () => landed(io, setup, cut))
+  const result = await landed(io, setup, cut)
   io.report.output("state", result.kind)
   if (result.kind !== "tagged") {
-    io.report.summary(titled(result))
+    io.report.summary(headed(result))
     return result
   }
   io.report.output("version", result.version)
   io.report.output("sha", result.sha)
-  io.report.summary(`## Tagged ${releaseTag(result.version)}\n\n${result.sha} on main holds the tested tree; the trusted release run starts from the tag.`)
+  io.report.summary(`## Tagged ${releaseTag(result.version)}\n\n${result.sha} on main passed its rehearsal; the trusted release run builds the tag.`)
   return result
 }
 
-const watched = async (io: Io, setup: Setup, tagged: Tagged, free: () => Promise<void>): Promise<Watched> => {
+const publishing = async (io: Io, ends: number, tag: string): Promise<Found | null> =>
+  until(io.clock, Math.min(ends, io.clock.now() + RUN_APPEARS), async () => {
+    const runs = titled.parse(JSON.parse(await must(io, ["gh", "run", "list", "--workflow", UPDATE, "--event", "workflow_run", "--json", "databaseId,url,displayTitle", "--limit", "20"])))
+    const run = runs.find((one) => one.displayTitle === tag)
+    return run === undefined ? null : { id: String(run.databaseId), url: run.url }
+  })
+
+const watched = async (io: Io, setup: Setup, tagged: Tagged): Promise<Watched> => {
   const ends = deadline(io, "watch")
   const tag = releaseTag(tagged.version)
   const spent = `The tag ${tag} is spent and is never reused. The next cut stops until a person looks at the run, any draft release and any TestFlight build, then runs Cut a release by hand with retry.`
-  const run = await found(io, ends, UPDATE, ["--event", "workflow_run", "--commit", tagged.sha])
+  const run = await publishing(io, ends, tag)
   if (run === null) return { kind: "failed", why: `No trusted ${UPDATE} run started for ${tag} at ${tagged.sha}. ${spent}` }
-  const gate = await gated(io, ends, run.id, async (jobs) => {
-    if (jobs.some((one) => one.name === TIP_CHECKED && one.conclusion === "success")) await free()
-  })
+  const gate = await gated(io, ends, run.id)
   if (gate.kind === "late") return late("watch", `the trusted release run ${run.url} was still running`, `It may still publish; follow it there. If it fails, ${spent}`)
   if (gate.kind === "failed") return { kind: "failed", why: `The trusted release run for ${tag} failed: ${gate.url}\n\n${jobLines(gate.jobs)}\n\n${spent}` }
   return { kind: "released", url: await must(io, ["gh", "release", "view", tag, "--repo", setup.distribution, "--json", "url", "--jq", ".url"]) }
 }
 
 export const watch = async (io: Io, setup: Setup, tagged: Tagged): Promise<Watched> => {
-  let holding = true
-  const free = async (): Promise<void> => {
-    if (!holding) return
-    holding = false
-    await unlock(io)
-  }
-  const result = await watched(io, setup, tagged, free).catch(async (error: unknown) => {
-    if (!holding) throw error
-    holding = false
-    return unlockedAfter(io, error)
-  })
-  await free()
+  const result = await watched(io, setup, tagged)
   io.report.summary(result.kind === "released" ? `## Released Tend ${tagged.version}\n\n${result.url}` : `## Release of Tend ${tagged.version} failed\n\n${result.why}`)
   return result
 }
@@ -357,17 +271,13 @@ const attemptOf = (retry: string): Attempt => {
 
 const verbs = {
   bump: async (io: Io) => (await bump(io, setupOf(), attemptOf(needed("RETRY")))).kind !== "failed",
-  land: async (io: Io) => (await land(io, setupOf(), { version: needed("VERSION"), branch: needed("BRANCH"), main: needed("MAIN"), head: needed("HEAD_SHA"), run: needed("RUN") })).kind !== "failed",
+  land: async (io: Io) => (await land(io, setupOf(), { version: needed("VERSION"), branch: needed("BRANCH"), main: needed("MAIN"), head: needed("HEAD_SHA"), pr: needed("PR") })).kind !== "failed",
   watch: async (io: Io) => (await watch(io, setupOf(), { version: needed("VERSION"), sha: needed("SHA") })).kind === "released",
-  unlock: async (io: Io) => {
-    await unlock(io)
-    return true
-  },
 }
 
 if (import.meta.main) {
   const verb = process.argv[2]
-  if (verb !== "bump" && verb !== "land" && verb !== "watch" && verb !== "unlock") throw new Error("Expected bump, land, watch or unlock")
+  if (verb !== "bump" && verb !== "land" && verb !== "watch") throw new Error("Expected bump, land or watch")
   const io = real()
   const passed = await verbs[verb](io).catch((error: unknown) => {
     const why = error instanceof Error ? error.message : String(error)

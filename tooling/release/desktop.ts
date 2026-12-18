@@ -28,7 +28,7 @@ const linux = async (publicKey: string) => {
   const world = realWorld()
   const platform = hostTarget(process.platform, process.arch)
   if (!platform || platform.folder === "macos-arm64") throw new Error("Build on the target Linux architecture")
-  const commit = env("GITHUB_SHA")
+  const commit = env("SOURCE")
   const version = env("VERSION")
   const args = releaseAskedOf(["build", env("DISTRIBUTION"), commit, version])
   if (args.kind === "refused") throw new Error(args.why)
@@ -70,7 +70,7 @@ export const assemble = (
 const writeManifest = (folder: string, key: string) => {
   const version = env("VERSION")
   const pinned = desktopPins(version, path => readFileSync(path, "utf8"))
-  const request = plan({ tag: env("RELEASE_TAG"), current: env("CURRENT"), sha: env("GITHUB_SHA"), baseline: env("BASELINE"), onMain: true, pinned })
+  const request = plan({ tag: env("RELEASE_TAG"), current: env("CURRENT"), sha: env("SOURCE"), baseline: env("BASELINE"), onMain: true, pinned })
   const file = join(folder, "latest.json")
   const mac = JSON.parse(readFileSync(file, "utf8"))
   const manifest = assemble(request, mac, env("DISTRIBUTION"), key, name => readFileSync(join(folder, name)), name => {
