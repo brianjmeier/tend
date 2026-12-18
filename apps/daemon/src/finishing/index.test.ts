@@ -47,7 +47,7 @@ const BY_TEND: Begun = { kind: "tend" }
 
 const IDLE = ended(BY_TEND, "nothing")
 
-const startedBy = (begun: Begun): TurnEvent => ({ kind: "started", begun })
+const startedBy = (begun: Begun): TurnEvent => ({ kind: "started", of: "work", begun })
 
 const entry = (id: Tendy, parent: Tendy | null, result: TendyResult | null, state: RosterEntry["state"]): RosterEntry => ({ id, name: NAMES[id]!, role: parent === null ? GARDENER : RoleId.spelled("builder"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state, helping: null, turns: 1, result, runsOn: null, snooze: { kind: "awake" }, owing: "nothing", generation: 0, stall: null })
 

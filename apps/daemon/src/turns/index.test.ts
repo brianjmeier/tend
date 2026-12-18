@@ -2316,8 +2316,7 @@ describe("a conversation left idle compacts before its prompt cache expires (fro
     expect(await after(1)).toBe(1)
     const rows = (await b.rows()).length
     expect(conversation.state()).toEqual({ kind: "working", verb: "compacting before the cache expires", silentFor: null })
-    fed.feed({ kind: "compacting" })
-    fed.feed({ kind: "context-reset", summary: null })
+    for (const event of [{ kind: "turn-started" }, { kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "turn-ended" }] as const) fed.feed(event)
     await until(() => conversation.state().kind === "idle")
     expect(await conversation.compact()).toBeNull()
     expect([conversation.state(), (await b.rows()).slice(rows).map((row) => row.kind)]).toEqual([{ kind: "working", verb: "compacting", silentFor: null }, ["compacted"]])
@@ -2344,6 +2343,13 @@ describe("a conversation left idle compacts before its prompt cache expires (fro
     await settle()
     expect(await after(30 * 60_000)).toBe(0)
     expect(await after(28 * 60_000)).toBe(1)
+  })
+
+  test("a conversation the person stopped, or whose background work still runs, is not compacted", async () => {
+    const stopped = await afterIdleTurn(LARGE_HOUR())
+    await stopped.conversation.stop(PERSON)
+    const working = await afterIdleTurn([...LARGE_HOUR(), { kind: "background", work: "running" }])
+    expect([await stopped.after(HOUR), await working.after(HOUR)]).toEqual([0, 0])
   })
 
   test("a conversation that is still busy when the time comes is not compacted", async () => {

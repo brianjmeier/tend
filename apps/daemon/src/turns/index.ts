@@ -603,7 +603,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     idle = clock.setTimeout(() => {
       idle = null
       void job(async () => {
-        if (cacheUntil !== until || !settledNow() || stopped || background !== "none") return
+        if (cacheUntil !== until || !settledNow() || stopped || background !== "none" || holding.forking(tendy) || holding.signedOut(on)) return
         compactingIdle = (await compactNow()) === null
         if (compactingIdle) touched()
       }).catch(noted)
@@ -929,7 +929,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     turn = live
     unidle()
     if (!isPersonsWords(delivery)) pacedAt = null
-    tell(tendy, { kind: "started", begun: live.begun })
+    tell(tendy, { kind: "started", of: live.of, begun: live.begun })
     listen()
     showQueue()
     await write([OPENED, ...tendSaid.map((words) => ({ kind: "mail", from: TEND_HAND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), ...(again || askedAgain.has(delivery) ? [] : [said(delivery)])])
@@ -1053,11 +1053,12 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
 
   const started = async (): Promise<void> => {
     if (turn === null) {
-      turn = { stops, of: compactionAsked ? "compaction" : "work", begun: BY_THE_PROGRAM, aborted: false, interrupted: false, cut: false, seen: false, unanswered: null, grace: null, given: null }
+      const of = compactionAsked ? "compaction" : "work"
+      turn = { stops, of, begun: BY_THE_PROGRAM, aborted: false, interrupted: false, cut: false, seen: false, unanswered: null, grace: null, given: null }
       unidle()
       compactionAsked = false
       await write([OPENED])
-      tell(tendy, { kind: "started", begun: BY_THE_PROGRAM })
+      tell(tendy, { kind: "started", of, begun: BY_THE_PROGRAM })
     }
     if (turn === null || turn.seen) return
     turn.seen = true
@@ -1305,6 +1306,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   void listening().catch(noted)
   life.addEventListener("abort", () => {
     quiet()
+    unidle()
     if (turn !== null) ungrace(turn)
     if (draining?.kind === "waiting") clock.clearTimeout(draining.grace)
   }, { once: true })

@@ -547,7 +547,7 @@ describe("the fake turn events", () => {
   test("a switch asked mid-turn answers only once it lands, after that turn ends", async () => {
     const turns = fakeTurnEvents()
     const heard = hear(turns.subscribe(new AbortController().signal), 3)
-    turns.send(TENDY, { kind: "started", begun: { kind: "tend" } })
+    turns.send(TENDY, { kind: "started", of: "work", begun: { kind: "tend" } })
 
     const switched = turns.switch(TENDY, route("provider-b:small"), CONVERSATION_HANDED, "afterToolCall")
     expect(await settled(switched)).toBe(false)
@@ -560,11 +560,11 @@ describe("the fake turn events", () => {
   test("a stop is heard as stopped by the hand that asked, and answers without waiting for the turn to end", async () => {
     const turns = fakeTurnEvents()
     const heard = hear(turns.subscribe(new AbortController().signal), 2)
-    turns.send(TENDY, { kind: "started", begun: { kind: "tend" } })
+    turns.send(TENDY, { kind: "started", of: "work", begun: { kind: "tend" } })
 
     expect(await turns.stop(TENDY, { kind: "person" })).toBeNull()
 
-    expect((await heard).map((one) => one.event)).toEqual([{ kind: "started", begun: { kind: "tend" } }, { kind: "stopped", by: { kind: "person" } }])
+    expect((await heard).map((one) => one.event)).toEqual([{ kind: "started", of: "work", begun: { kind: "tend" } }, { kind: "stopped", by: { kind: "person" } }])
   })
 
   test("a subscriber hears only what is sent after it subscribed, in order, until its signal is aborted", async () => {
