@@ -1,5 +1,5 @@
 {
-  "release": "0.0.14",
+  "release": "0.0.15",
   "pieces": {
     "tool board.add": "ac6c57d5bd28843c",
     "tool board.comment": "cc5f3d85f10bde0a",
@@ -125,7 +125,7 @@
     "tool slack.send_message": "d724fd879912dced",
     "tool slack.unwatch": "46e0b02b8ec1c66e",
     "tool slack.watch": "5219f356d934832e",
-    "tool slack.whats_new": "f0d4a654aa3bbf1c",
+    "tool slack.whats_new": "619537ace0583d73",
     "tool tendy.compact": "5aef0124a7e7a27a",
     "tool tendy.listen": "681638590dda24ce",
     "tool tendy.listeners": "290bbc1f09c7c9bb",
