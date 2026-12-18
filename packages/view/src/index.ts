@@ -1,11 +1,13 @@
 import type { Drawn as GraphDrawn } from "../../kit/src/parts/graph/graph"
 import {
   A_FREE_TURN,
+  callTally,
   NEEDS_YOU,
   workWords,
   roleNameOf,
   type ArchivedLine,
   type WantsKind,
+  type CallTally,
   type RowAsks,
   type RowGroup,
   type RowProgress,
@@ -291,6 +293,8 @@ export type TroubleView = { readonly key: string; readonly wants: { readonly kin
 export type CallView = AskView | TroubleView
 
 export const isTroubleView = (call: CallView): call is TroubleView => call.wants.kind === "trouble"
+
+export const tallyOf = (call: CallView): CallTally => callTally(call.wants.kind, isTroubleView(call) ? 0 : call.questions.length)
 
 export const waitingLinesOf = (view: AsksView): readonly WaitingLine[] => [...view.waiting, ...view.calls.flatMap((call) => (isTroubleView(call) && call.wants.shown.kind === "refused" ? [call.wants.shown.line] : []))]
 

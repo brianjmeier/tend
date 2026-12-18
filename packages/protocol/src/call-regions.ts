@@ -1,5 +1,5 @@
 import { closest } from "./answer"
-import type { Wants } from "./ask"
+import { questionsOf, type Answers, type Call, type Wants } from "./ask"
 import type { SourceBinding } from "./garden-template"
 
 export type WantsKind = Wants["kind"]
@@ -48,8 +48,18 @@ const CALL_PLACES: readonly CallPlace[] = [SHARED_CALLS, ...CALL_KINDS.flatMap((
   return region.kind === "own" ? [region] : []
 })]
 
-export const countedCalls = (kinds: readonly WantsKind[]): readonly string[] =>
+export type CallTally = { readonly kind: Answers["kind"]; readonly questions: number } | { readonly kind: "look" } | { readonly kind: "trouble" }
+
+export const callTally = (kind: WantsKind, questions: number): CallTally => (kind === "look" || kind === "trouble" ? { kind } : { kind, questions })
+
+export const tallyOfCall = (call: Pick<Call, "wants">): CallTally => callTally(call.wants.kind, questionsOf(call).length)
+
+const countOfCall = (call: CallTally): number => (call.kind === "look" || call.kind === "trouble" ? 1 : Math.max(1, call.questions))
+
+export const countOfCalls = (calls: readonly CallTally[]): number => calls.reduce((sum, call) => sum + countOfCall(call), 0)
+
+export const countedCalls = (calls: readonly CallTally[]): readonly string[] =>
   CALL_PLACES.flatMap((place) => {
-    const count = kinds.filter((kind) => callPlaceOf([kind]) === place).length
+    const count = countOfCalls(calls.filter((call) => callPlaceOf([call.kind]) === place))
     return count === 0 ? [] : [`${count} ${count === 1 ? place.counted.one : place.counted.many}`]
   })

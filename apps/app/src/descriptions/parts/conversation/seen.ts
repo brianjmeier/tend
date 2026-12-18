@@ -16,7 +16,7 @@ export type Edge = "up" | "right" | "down" | "left"
 
 export type Card = { readonly region: string; readonly box: Box }
 
-export type Pointer = { readonly edge: Edge; readonly count: number; readonly nearest: Card }
+export type Pointer = { readonly edge: Edge; readonly count: number; readonly cards: number; readonly nearest: Card }
 
 type Kept = Readonly<Record<string, string>>
 
@@ -111,7 +111,7 @@ const beyondOf = (card: Box, open: Box): { readonly edge: Edge; readonly by: num
   return far.by > 0 ? far : null
 }
 
-export const compassOf = (cards: readonly Card[], camera: Camera, pane: Size, covered: Box, open: Box): readonly Pointer[] => {
+export const compassOf = (cards: readonly Card[], countOf: (card: Card) => number, camera: Camera, pane: Size, covered: Box, open: Box): readonly Pointer[] => {
   const out = cards.flatMap((card) => {
     const shown = onScreen(card.box, camera)
     const beyond = halfShown(shown, pane, covered) ? null : beyondOf(shown, open)
@@ -121,13 +121,13 @@ export const compassOf = (cards: readonly Card[], camera: Camera, pane: Size, co
     const there = out.filter((one) => one.edge === edge)
     if (there.length === 0) return []
     const nearest = there.reduce((best, one) => (one.by < best.by ? one : best))
-    return [{ edge, count: there.length, nearest: nearest.card }]
+    return [{ edge, count: there.reduce((sum, one) => sum + countOf(one.card), 0), cards: there.length, nearest: nearest.card }]
   })
 }
 
 export const compassWords = (pointer: Pointer): string => (pointer.count === 1 ? `A changed drawing ${WHERE[pointer.edge]}: go to it` : `${pointer.count} changed drawings ${WHERE[pointer.edge]}: go to the nearest`)
 
-export const askWords = (pointer: Pointer, asker: string): string => (pointer.count === 1 ? `${askerWords(asker, "answer")}: go to the question` : `${pointer.count} questions ${WHERE[pointer.edge]} wait on you: go to the nearest`)
+export const askWords = (pointer: Pointer, asker: string): string => (pointer.count === 1 ? `${askerWords(asker, "answer")}: go to the question` : `${pointer.count} questions ${WHERE[pointer.edge]} wait on you: go to the ${pointer.cards === 1 ? "questions" : "nearest"}`)
 
 const sameCards = (before: readonly Card[], after: readonly Card[]): boolean => before.length === after.length && after.every((card) => before.some((one) => one.region === card.region))
 

@@ -1,9 +1,9 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react"
 
-import { isKept, TendyId, type KeptCall, type Subject, type WantsKind } from "../../../../packages/protocol/src/index"
+import { isKept, TendyId, type KeptCall, type Subject, type CallTally } from "../../../../packages/protocol/src/index"
 import { askerWords, askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
 import { fillBoard, gardenFactsOf, gardenLineOf, holdsWaits, listWaits, type GardenLine } from "../../../../packages/view/src/fill"
-import { homeOf, isListed, listedAt, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type DetailsView, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
+import { homeOf, isListed, listedAt, tallyOf, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type DetailsView, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
 import { boardOffered, type Offered } from "../../../../packages/view/src/offered"
 import { isWaiting, nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import { callsOf, stateCallWords, troubleOf } from "../../../../packages/view/src/calls"
@@ -128,9 +128,9 @@ const underTendies = (cache: LiveDataCache, id: TendyId, out: Tendy[]): void => 
   }
 }
 
-export type Needed = { readonly key: string; readonly asker: string; readonly line: string; readonly alone: string; readonly open: Act } & ({ readonly on: "you"; readonly wants: WantsKind } | { readonly on: "link" })
+export type Needed = { readonly key: string; readonly asker: string; readonly line: string; readonly alone: string; readonly open: Act } & ({ readonly on: "you"; readonly wants: CallTally } | { readonly on: "link" })
 
-export const neededOfAsk = (ask: AskView): Needed => ({ key: ask.key, asker: ask.who.id, line: `${askerWords(ask.who.name, ask.wants.kind)}: ${ask.line}`, alone: ask.line, on: "you", wants: ask.wants.kind, open: ask.open })
+export const neededOfAsk = (ask: AskView): Needed => ({ key: ask.key, asker: ask.who.id, line: `${askerWords(ask.who.name, ask.wants.kind)}: ${ask.line}`, alone: ask.line, on: "you", wants: tallyOf(ask), open: ask.open })
 
 const stepIn = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "tendy", tendy } })
 
@@ -152,10 +152,10 @@ const needsSeenFrom = (live: Live, id: TendyId, from: TendyId): readonly Needed[
     if (trouble === null) return []
     if (trouble.kind === "refused") {
       const words = `${waitingWords(data, trouble.call)} was refused on ${trouble.call.machine}: ${trouble.why}`
-      return [{ key: trouble.call.id, asker: tendy.id, line: words, alone: words, on: "you", wants: "trouble", open: stepIn(tendy.id) }]
+      return [{ key: trouble.call.id, asker: tendy.id, line: words, alone: words, on: "you", wants: { kind: "trouble" }, open: stepIn(tendy.id) }]
     }
     const words = stateCallWords(tendy, trouble)
-    return [{ key: `${trouble.kind}-${tendy.id}`, asker: tendy.id, line: `${nameIn(data, tendy.id)}: ${words}`, alone: words, on: "you", wants: "trouble", open: stepIn(tendy.id) }]
+    return [{ key: `${trouble.kind}-${tendy.id}`, asker: tendy.id, line: `${nameIn(data, tendy.id)}: ${words}`, alone: words, on: "you", wants: { kind: "trouble" }, open: stepIn(tendy.id) }]
   })
   const held = new Set<string>(inside.map((tendy) => tendy.id))
   const links = data.waiting.length === 0 ? [] : data.waiting.flatMap((call): readonly Needed[] => {

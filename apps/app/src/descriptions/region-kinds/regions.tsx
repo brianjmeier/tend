@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useHolds } from "../canvas-holds"
 
-import { countedCalls, type CardAbout, type COMPONENTS, type ComponentName, type Erased, type TendyId } from "../../../../../packages/protocol/src/index"
+import { countOfCalls, countedCalls, type CardAbout, type COMPONENTS, type ComponentName, type Erased, type TendyId } from "../../../../../packages/protocol/src/index"
 import type {
   Act,
   AsksView,
@@ -25,7 +25,7 @@ import type {
   TendyHeaderView,
   TendyRowView,
 } from "../../../../../packages/view/src/index"
-import { isTroubleView } from "../../../../../packages/view/src/index"
+import { isTroubleView, tallyOf } from "../../../../../packages/view/src/index"
 import { Sprite } from "../../face/sprite"
 import { AskCard } from "../../asks/ask-card"
 import { CallCard } from "../../asks/call-card"
@@ -138,7 +138,7 @@ function WentAhead({ assumption, asks }: { readonly assumption: string; readonly
 const isAsk = (call: CallView): call is AskView => !isTroubleView(call)
 
 const countedWords = (view: AsksView): readonly string[] => {
-  const said = countedCalls(view.calls.map((call) => call.wants.kind))
+  const said = countedCalls(view.calls.map(tallyOf))
   return said.length === 0 ? [view.none] : said
 }
 
@@ -146,8 +146,8 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
   const act = usePresses().send
   const asks = view.calls.filter(isAsk)
   const blocking = view.calls.filter((call) => isTroubleView(call) || call.wentAheadOn === null)
-  const wentAhead = view.calls.length - blocking.length
-  const waiting = view.calls.length
+  const wentAhead = countOfCalls(view.calls.filter((call) => !blocking.includes(call)).map(tallyOf))
+  const waiting = countOfCalls(view.calls.map(tallyOf))
   return (
     <>
       <RegionHeading

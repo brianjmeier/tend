@@ -3,7 +3,7 @@ import { createPortal } from "react-dom"
 
 import { askPage, countedCalls, SHARED_CALLS } from "../../../../../../packages/protocol/src/index"
 import { NOTHING_CHOSEN, wordsUnder, type Chosen } from "../../../../../../packages/view/src/asks"
-import type { Act, AskOptionView, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
+import { tallyOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type ShownPage } from "../../../../../../packages/view/src/index"
 import { glyphOf, useDraftAnswering, type Answering, type Draft } from "../../../asks/answering"
 import { CallCard } from "../../../asks/call-card"
 import { useClearOne } from "../../../asks/clear-all"
@@ -326,7 +326,7 @@ export function QuestionsFirst({ live, grown, roster }: { readonly live: Live; r
   const beside = shows === "questions" && wide && answer !== null
   return (
     <div ref={board} data-questions-first={shows} className="flex min-w-0 flex-col gap-3">
-      {asks.length > 0 ? <Segmented label={WORDS.show} value={shows} options={[{ value: "questions", label: countedCalls(asks.map((view) => view.wants.kind)).join(" · ") }, { value: "tendies", label: `${WORDS.tendies} ${grown.length}` }]} onChange={setShows} /> : null}
+      {asks.length > 0 ? <Segmented label={WORDS.show} value={shows} options={[{ value: "questions", label: countedCalls(asks.map(tallyOf)).join(" · ") }, { value: "tendies", label: `${WORDS.tendies} ${grown.length}` }]} onChange={setShows} /> : null}
       {shows === "tendies" ? roster : null}
       {shows === "questions" && !beside ? listed : null}
       {beside ? <Beside list={listed} onClose={close}>{answer}</Beside> : null}
