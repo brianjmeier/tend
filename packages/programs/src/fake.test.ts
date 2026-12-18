@@ -588,3 +588,70 @@ describe("the fake turn events", () => {
     expect((await events.next()).done).toBe(true)
   })
 })
+
+describe("a pause the fake program plays, and the carry-on that ends it", () => {
+  const PAUSED: readonly Parameters<FakeProgram["play"]>[0][number][] = [{ kind: "say", text: "before" }, { kind: "pause" }, { kind: "say", text: "after" }]
+
+  const pulledUntil = async ({ events }: Opened, kind: ProgramEvent["kind"]): Promise<readonly ProgramEvent[]> => {
+    const seen = [await pull(events)]
+    while (seen.at(-1)!.kind !== kind) seen.push(await pull(events))
+    return seen
+  }
+
+  const said = (events: readonly ProgramEvent[]): readonly string[] => events.flatMap((event) => (event.kind === "text-delta" ? [event.text] : []))
+
+  test("a carry-on once the turn has reached its pause lets the turn end", async () => {
+    const program = fake(fakeWorld(FAKE_START), NONE)
+    const opened = await launched(program, plan(null))
+    program.play(PAUSED)
+    await opened.running.deliver(prompt("Take your time."))
+    const before = await pulledUntil(opened, "item-closed")
+    const waiting = opened.events.next()
+    const heldAtPause = !(await settled(waiting))
+    program.carryOn()
+    const first = await waiting
+    const rest = await pulledUntil(opened, "turn-ended")
+
+    expect([said(before), heldAtPause, said([first.value!, ...rest])]).toEqual([["before"], true, ["after"]])
+  })
+
+  test("a carry-on in a turn that has not reached its pause yet is kept for that pause", async () => {
+    const program = fake(fakeWorld(FAKE_START), NONE)
+    const opened = await launched(program, plan(null))
+    program.play(PAUSED)
+    await opened.running.deliver(prompt("Take your time."))
+    await pulledUntil(opened, "turn-started")
+    program.carryOn()
+
+    expect(said(await pulledUntil(opened, "turn-ended"))).toEqual(["before", "after"])
+  })
+
+  test("a carry-on while a second conversation is idle leaves that conversation's later pause holding", async () => {
+    const program = fake(fakeWorld(FAKE_START), NONE)
+    const busy = await launched(program, plan(null))
+    const idle = await launched(program, plan(null))
+    await pulledUntil(idle, "resumable")
+    program.play(PAUSED)
+    await busy.running.deliver(prompt("Take your time."))
+    await pulledUntil(busy, "turn-started")
+    program.carryOn()
+    const carried = said(await pulledUntil(busy, "turn-ended"))
+    program.play(PAUSED)
+    await idle.running.deliver(prompt("Take yours too."))
+    const before = await pulledUntil(idle, "item-closed")
+    const heldAtPause = !(await settled(idle.events.next()))
+
+    expect([carried, said(before), heldAtPause]).toEqual([["before", "after"], ["before"], true])
+  })
+
+  test("a carry-on before a compaction reaches its pause is not kept for it", async () => {
+    const program = fake(fakeWorld(FAKE_START), { ...NONE, compact: true })
+    const opened = await launched(program, plan(null))
+    await pulledUntil(opened, "resumable")
+    await opened.running.compact(null)
+    program.carryOn()
+    await pulledUntil(opened, "compacting")
+
+    expect(await settled(opened.events.next())).toBe(false)
+  })
+})

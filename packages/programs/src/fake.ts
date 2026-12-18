@@ -87,7 +87,7 @@ export type FakeProgram = Program & {
 
 type Pending =
   | { readonly kind: "event"; readonly event: ProgramEvent }
-  | { readonly kind: "pause" }
+  | { readonly kind: "pause"; readonly of: "turn" | "compaction" }
   | { readonly kind: "run"; readonly item: ItemRef; readonly line: string; readonly ran: ItemOutcome }
   | { readonly kind: "call"; readonly item: ItemRef; readonly tool: string }
   | { readonly kind: "ask"; readonly asked: Asked }
@@ -154,6 +154,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
   let stopping = false
   let ended = false
   let paused = false
+  let carried = false
 
   const poke = (): void => {
     for (const wake of waiters.splice(0)) wake()
@@ -181,10 +182,15 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
     poke()
   })
 
+  const turnPauseAhead = (): boolean => {
+    const pause = pending.findIndex((one) => one.kind === "pause" && one.of === "turn")
+    const end = pending.findIndex((one) => one.kind === "event" && one.event.kind === "turn-ended")
+    return pause >= 0 && (end < 0 || pause < end)
+  }
+
   shared.carriers.push(() => {
-    const queued = pending.findIndex((one) => one.kind === "pause")
-    if (!paused && queued >= 0) pending.splice(queued, 1)
-    paused = false
+    if (paused) paused = false
+    else if (busy && turnPauseAhead()) carried = true
     poke()
   })
 
@@ -212,7 +218,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
     if (step.kind === "say") return spoken("message", [step.text])
     if (step.kind === "write") return spoken("message", step.pieces)
     if (step.kind === "think") return spoken("thinking", step.pieces)
-    if (step.kind === "pause") return [{ kind: "pause" }]
+    if (step.kind === "pause") return [{ kind: "pause", of: "turn" }]
     if (step.kind === "use") {
       const at = item()
       const outputs = step.output.map((output) => event({ kind: "tool-output", item: at, output }))
@@ -284,8 +290,9 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
 
   const next = async (): Promise<ProgramEvent | null> => {
     while (pending[0]?.kind === "pause" && !ended) {
-      pending.shift()
-      paused = true
+      const pause = pending.shift()
+      if (carried && pause?.kind === "pause" && pause.of === "turn") carried = false
+      else paused = true
     }
     while ((pending.length === 0 || paused) && !ended) {
       const agent = reports.shift()
@@ -306,6 +313,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
     if (read.kind === "item-opened" && read.what.kind === "agent") agents.push({ item: read.item, name: read.what.name })
     ended = ended || read.kind === "exited"
     busy = busy && !ended && read.kind !== "turn-ended"
+    carried = carried && busy
     stopping = stopping && busy
     return read
   }
@@ -338,6 +346,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
       stopping = true
       pending.splice(0, pending.length, ...takenBack("stopped"), event({ kind: "turn-ended" }))
       paused = false
+      carried = false
       poke()
       return { kind: "accepted" }
     },
@@ -347,7 +356,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
       if (busy) return { kind: "busy" }
       shared.compactions += 1
       shared.traffic.push({ kind: "sent", message: JSON.stringify({ compact: true, keep }) })
-      pending.push(event({ kind: "compacting" }), { kind: "pause" }, event({ kind: "context-reset", summary: null }))
+      pending.push(event({ kind: "compacting" }), { kind: "pause", of: "compaction" }, event({ kind: "context-reset", summary: null }))
       poke()
       return { kind: "taken" }
     },
