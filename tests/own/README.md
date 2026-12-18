@@ -1,9 +1,17 @@
 # What each example is for
 
-This folder is laid out as your folder: toolkits in `tests/own/toolkits`, roles in `tests/own/roles`.
-The tree's tests load it through the real loader beside the shipped folder (`tests/own/index.test.ts`), so each example runs as a toolkit of yours would.
-Each entry says what goes wrong when agents do it by prose, what code decides, what an agent still does, and how to put it on a role of a garden.
-Paths are from the root of the repository. To use an example, you copy it into your folder; Tend never loads `tests/own` itself.
+This folder holds demos of the SDK, laid out as your folder: toolkits in `tests/own/toolkits`, roles in `tests/own/roles`.
+The tree's tests load it through the real loader beside the shipped folder (`tests/own/index.test.ts`), so each demo runs as a toolkit of yours would, and a change to the SDK that breaks one fails here.
+Each entry says what goes wrong when agents do it by prose, what code decides, what an agent still does, and how to build the same in your folder.
+Paths are from the root of the repository. Tend never loads `tests/own` itself, and a demo is never copied: write your own toolkit the way one is written.
+
+What Tend ships loads by name, and your folder keeps only your settings and skills for it. A toolkit or role in your folder that holds a copy of a file Tend ships is refused.
+
+- A review that keeps finding more: `toolkits/step-back`, with the role `roles/agent`.
+- Pull requests other people opened: `toolkits/reviewers`, with `toolkits/review-approval` and `toolkits/draft-checks`.
+- Slack read and sent through Tend: `toolkits/slack`.
+- What a merged pull request left to do: `toolkits/follow-ups`.
+- A flow for your own backlog is yours: it lives in your folder, built from these demos.
 
 ## What each part of what worked becomes
 
@@ -29,11 +37,11 @@ Code decides what code can decide; only what needs reading and judgement stays w
 
 **What an agent still does.** The Greeter decides whom to greet, and mails the greeting on.
 
-**How to put it on a role of a garden.**
-1. Copy the folder `tests/own/toolkits/greeting` into the `toolkits` folder of your folder, and `tests/own/roles/greeter.ts` into its `roles` folder.
+**How to build the same in your folder.**
+1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/greeting` is written, and a role in its `roles` folder the way `tests/own/roles/greeter.ts` is.
 2. Point Tend at your folder: Settings, This machine, "Your folder of toolkits/ and roles/".
-3. Start a Tendy with the role greeter in a garden. Its board shows "Needs you", the conversation and "Held here".
-4. To give another role that board, choose `greeting.desk` for it in the garden's settings, under "The board each role starts from here".
+3. Start a Tendy with your role in a garden. Its board shows "Needs you", the conversation and "Held here".
+4. To give another role that board, choose your component, as `greeting.desk` here, for it in the garden's settings, under "The board each role starts from here".
 
 ## Notes: a source and a component that take parameters
 
@@ -46,8 +54,8 @@ Code decides what code can decide; only what needs reading and judgement stays w
 
 **What an agent still does.** Nothing. Code reads the rows.
 
-**How to put it on a role of a garden.**
-1. Copy `tests/own/toolkits/notes` into the `toolkits` folder of your folder.
+**How to build the same in your folder.**
+1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/notes` is written.
 2. Point Tend at your folder, as for Greeting.
 3. In the garden's settings, under "The board each role starts from here", choose `notes.desk` for a role. A Gardener or a Builder can also show `notes.kind` on its board with `board.show`, giving it a kind.
 4. The board shows "To do" and "Done", each listing its own row for that garden.
@@ -66,8 +74,8 @@ Code decides what code can decide; only what needs reading and judgement stays w
 
 **What an agent still does.** It decides when to put the kept card or page up, and in which region.
 
-**How to put it on a role of a garden.**
-1. Copy `tests/own/toolkits/presses` into the `toolkits` folder of your folder.
+**How to build the same in your folder.**
+1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/presses` is written.
 2. Point Tend at your folder.
 3. In the garden's settings, under "Each role's toolkits here", add "Presses" to a role. Its Tendies there are listed every tool of the toolkit, and its listener runs as them.
 4. The card "Pull request #42 is ready" shows in a `canvas` region. Ask one of those Tendies to call `presses.card` with a region of its board: the card "Pull request #42 is ready to merge" shows with the press "Merge #42", and your press runs `presses.merge` as you.
@@ -85,8 +93,8 @@ Code decides what code can decide; only what needs reading and judgement stays w
 
 **What an agent still does.** A Tendy makes the value with `values.make`: its name, a toggle, and that you alone set it. The Tendy that merges decides what to merge. Nothing it calls lifts the hold.
 
-**How to put it on a role of a garden.**
-1. Copy `tests/own/toolkits/holds` into the `toolkits` folder of your folder. Its merge is made up: put your own merge in place of `holds.merge`.
+**How to build the same in your folder.**
+1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/holds` is written. Its merge is made up: yours does your own merge where it has `holds.merge`.
 2. Point Tend at your folder.
 3. In the garden's settings, under "Each role's toolkits here", add "Holds" to the role that merges.
 4. Ask the Tendy that heads the garden, or a garden above it, to make the value `merge-hold` with `values.make`: a toggle, set by the person, in a region of its board.
@@ -105,8 +113,8 @@ Code decides what code can decide; only what needs reading and judgement stays w
 
 **What an agent still does.** It writes what is to be approved, puts it up with `approval.ask`, and waits to be told.
 
-**How to put it on a role of a garden.**
-1. Copy `tests/own/toolkits/approval` into the `toolkits` folder of your folder.
+**How to build the same in your folder.**
+1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/approval` is written.
 2. Point Tend at your folder.
 3. Let a role ask: list `approval.ask` in the `tools` of a role in your folder, or add "Approval" to the role under "Each role's toolkits here" in the garden's settings.
 4. The asker's board shows "Waiting for your approval" with "Approve". Your press runs `approval.approve`, and the asker is mailed what you approved.
@@ -125,10 +133,10 @@ Code decides what code can decide; only what needs reading and judgement stays w
 
 **What an agent still does.** Nothing for the list. Tendies still review and fix the pull requests on it.
 
-**How to put it on a role of a garden.**
-1. Copy `tests/own/toolkits/pulls` into the `toolkits` folder of your folder, and `tests/own/roles/pull-reviewer.ts` and `tests/own/roles/pull-fixer.ts` into its `roles` folder.
+**How to build the same in your folder.**
+1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/pulls` is written, and two roles in its `roles` folder the way `tests/own/roles/pull-reviewer.ts` and `tests/own/roles/pull-fixer.ts` are.
 2. Point Tend at your folder.
-3. Start a Tendy with the role pull-reviewer and one with pull-fixer. For a role of your own, choose `pulls.reviews` or `pulls.fixes` for it under "The board each role starts from here".
+3. Start a Tendy with each of your two roles. For any other role, choose your component, as `pulls.reviews` or `pulls.fixes` here, for it under "The board each role starts from here".
 4. The first board shows "Waiting on a review" with #12 and #14, the second "Owe a fix" with #9. Your press on a row runs `pulls.open` as you, with no agent step.
 
 **Know before you rely on it.** The rows are made up, and `pulls.open` opens nothing. A read that failed keeps its last rows, says why, and holds no press. Every machine you link must run the same build of Tend.
@@ -213,8 +221,8 @@ Reviewers ships in Tend, in `toolkits/reviewers`, beside `toolkits/review-approv
 
 **What an agent still does.** It reads `board.sources` to see which sources there are and what each takes, and adds the region once with `board.add`. After you keep it, the rows follow the tracker with no turn and no call of the agent's.
 
-**How to put it on a role of a garden.**
-1. Copy `tests/own/toolkits/shed` into the `toolkits` folder of your folder.
+**How to build the same in your folder.**
+1. Write a toolkit in the `toolkits` folder of your folder the way `tests/own/toolkits/shed` is written.
 2. Point Tend at your folder, as for Greeting.
 3. Ask the garden's Gardener for the team's tickets as columns. It proposes the region; keep it.
 
@@ -240,7 +248,7 @@ This one ships with Tend, in `toolkits/pr`, `toolkits/reading` and `roles/reader
 **What an agent still does.** The reader judges each finding as needs-change, needs-answer or nothing, with why in one sentence. The Fixer acts on what it owes.
 
 **How to put it on a role of a garden.**
-1. Nothing to copy: the stock Fixer already looks for it.
+1. Nothing to write: the stock Fixer already looks for it.
 2. In the garden's settings, turn on "Comments and threads wait for a reader's verdict before the Fixer is told of them". The reader's program and model are the garden's, chosen for the role reader like any other role's.
 3. When a Fixer's pull request has something unread, a reader shows inside the Fixer's garden, and ends after its last verdict.
 

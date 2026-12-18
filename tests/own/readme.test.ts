@@ -90,12 +90,22 @@ const faultsOf = async (page: string): Promise<readonly string[]> => {
   return [...found.flat(), ...unnamed]
 }
 
+const copySteps = (page: string): readonly string[] => page.split("\n").filter((line) => /\bcopy\b[^\n]*`tests\/own\//i.test(line)).map((line) => line.trim())
+
 const pageNow = async (): Promise<string> => new TextDecoder().decode(await files.read(join(ROOT, PAGE)))
 
 describe("tests/own/README.md, the page of what each example is for, stays true to the tree", () => {
   test("every path it writes as code is in the tree, each toolkit and role it names is one the loader holds, and every example in tests/own is named", async () => {
     expect(await faultsOf(await pageNow())).toEqual([])
   }, 60_000)
+
+  test("it never tells anyone to copy an example into their folder", async () => {
+    expect(copySteps(await pageNow())).toEqual([])
+  })
+
+  test("a step that says to copy an example is told", () => {
+    expect(copySteps("Intro.\n1. Copy `tests/own/toolkits/notes` into the `toolkits` folder of your folder.\nAn agent draws a copy of the list.")).toEqual(["1. Copy `tests/own/toolkits/notes` into the `toolkits` folder of your folder."])
+  })
 
   test("it names the reader, which ships, beside the examples", async () => {
     const paths = pathsIn(await pageNow())
