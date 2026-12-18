@@ -13,7 +13,6 @@ import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-
 import { readHeld, writeHeld } from "./held"
 import { BACK_CUT, BACK_NOT_YOURS, CARRY_ON_AFTER_MOVE, BACK_UNSETTLED, BACK_WORDS_WAIT, HANDED_BEFORE_RESTART, NEVER_READ, NO_LONGER_QUEUED, SAYS_KEPT, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
-import { IDLE_COMPACTION_NOTE } from "./idle-compaction"
 import { followed } from "./live"
 import { KEPT_BYTES } from "./caps"
 import { rowLine, type WholeRead } from "./transcript"
@@ -2310,11 +2309,17 @@ describe("a conversation left idle compacts before its prompt cache expires (fro
     return { b, fed, conversation, after }
   }
 
-  test("a large conversation compacts two minutes before its hour-long cache expires, not sooner, and says why", async () => {
-    const { b, conversation, after } = await idleAfter([{ kind: "cache-kept", forMs: HOUR }, contextOf(250_000)])
+  test("a large conversation compacts two minutes before its hour-long cache expires, not sooner, shows why while it compacts, and writes no row of its own", async () => {
+    const { b, fed, conversation, after } = await idleAfter([{ kind: "cache-kept", forMs: HOUR }, contextOf(250_000)])
     expect(await after(HOUR - 2 * 60_000 - 1)).toBe(0)
     expect(await after(1)).toBe(1)
-    expect([conversation.state(), (await b.rows()).at(-1)]).toEqual([{ kind: "working", verb: "compacting", silentFor: null }, { kind: "note", words: IDLE_COMPACTION_NOTE, detail: null }])
+    const rows = (await b.rows()).length
+    expect(conversation.state()).toEqual({ kind: "working", verb: "compacting before the cache expires", silentFor: null })
+    fed.feed({ kind: "compacting" })
+    fed.feed({ kind: "context-reset", summary: null })
+    await until(() => conversation.state().kind === "idle")
+    expect(await conversation.compact()).toBeNull()
+    expect([conversation.state(), (await b.rows()).slice(rows).map((row) => row.kind)]).toEqual([{ kind: "working", verb: "compacting", silentFor: null }, ["compacted"]])
   })
 
   test("a five-minute cache compacts at three minutes", async () => {

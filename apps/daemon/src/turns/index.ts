@@ -1,4 +1,4 @@
-import { TEND_HAND, ABOUT_NOTHING, COMPACTING, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type SwitchWhy, type AnswerPick, type CallId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, COMPACTING, COMPACTING_IDLE, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type SwitchWhy, type AnswerPick, type CallId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type After,
   type AskAnswer,
@@ -37,7 +37,7 @@ import { serially, type Serial } from "../scope/serial"
 import { heldText, NOTHING_HELD, readHeld, writeHeld, type Held, type PutBack } from "./held"
 import { liveHub, type LiveNext } from "./live"
 import { keptWidget } from "./widgets"
-import { IDLE_COMPACTION_NOTE, idleCompactionAt } from "./idle-compaction"
+import { idleCompactionAt } from "./idle-compaction"
 import { lastEdge, STOPPED_NOTE, TAIL_BYTES, transcript, type Cursor, type Edge, type Kept, type PersonLine, type Transcript, type TranscriptPage, type TurnRow, type WholeRead, WHOLES_BYTES } from "./transcript"
 
 export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow, WholeRead } from "./transcript"
@@ -460,6 +460,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
   let stalled = false
   let closing = false
   let compacting = false
+  let compactingIdle = false
   let compactionAsked = false
   let armed: string | null = null
   let carrying: string | null = null
@@ -599,7 +600,8 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       idle = null
       void job(async () => {
         if (cacheUntil !== until || !settledNow() || stopped || background !== "none") return
-        if ((await compactNow()) === null) await write([{ kind: "note", words: IDLE_COMPACTION_NOTE, detail: null }])
+        compactingIdle = (await compactNow()) === null
+        if (compactingIdle) touched()
       }).catch(noted)
     }, at - clock.now())
   }
@@ -703,6 +705,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     draining = was
     if (!compacting) return
     compacting = false
+    compactingIdle = false
     touched()
   }
 
@@ -1068,6 +1071,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     }
     if (over) {
       compacting = false
+      compactingIdle = false
       carriedOn(event)
       touched()
     }
@@ -1419,7 +1423,7 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     compactWhenSettled: (keep) => job(() => compactWhenSettled(keep)),
     offers: () => ({ can: { steer: can.steer, compact: can.compact }, commands }),
     state: () => {
-      if (compacting) return { kind: "working", verb: COMPACTING, silentFor: null }
+      if (compacting) return { kind: "working", verb: compactingIdle ? COMPACTING_IDLE : COMPACTING, silentFor: null }
       if (turn === null && !closing) return { kind: "idle" }
       return { kind: "working", verb: "working", silentFor: stalled ? clock.now() - heard : null }
     },
