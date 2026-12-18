@@ -14,7 +14,7 @@ const UNSIGNED: Surfaces = { kind: "on", push: "development", signing: { kind: "
 const SIGNED: Surfaces = { kind: "on", push: "production", signing: { kind: "profiles", team: "ABCDE12345", widget: "Tend Widget Store", share: "Tend Share Store" }, version: VERSION }
 
 type Target = {
-  readonly sources: readonly { readonly path: string }[]
+  readonly sources: readonly { readonly path: string; readonly buildPhase?: string }[]
   readonly settings: { readonly base: Record<string, string> }
   readonly info: { readonly properties: Record<string, unknown> }
   readonly entitlements: { readonly properties: Record<string, unknown> }
@@ -30,18 +30,35 @@ describe("the spec that joins Tend's iOS surfaces to the generated project", () 
     expect(paths.map((path) => path.slice(REPO.length + 1))).toEqual([
       "native/shell/ios/App",
       "native/shell/ios/Shared",
+      "native/shell/ios/Privacy/PrivacyInfo.xcprivacy",
       "native/shell/ios/Widget",
       "native/shell/ios/Shared",
+      "native/shell/ios/Privacy/PrivacyInfo.xcprivacy",
       "apps/app/src/face/assets/tendy-blue.png",
       "apps/app/src/face/assets/tendy-sage.png",
       "native/shell/ios/Share",
       "native/shell/ios/Shared",
+      "native/shell/ios/Privacy/PrivacyInfo.xcprivacy",
     ])
     for (const path of paths) expect(existsSync(path)).toBe(true)
   })
 
   test("off, the app still gets the surface code, so tend_surface links, and no capability, extension or flag", () => {
-    expect(surfacesSpec(APP, ID, { kind: "off" })).toEqual({ targets: { [APP]: { sources: [{ path: "../../ios/App" }, { path: "../../ios/Shared" }], settings: { base: { SWIFT_VERSION: "5.0" } } } } })
+    expect(surfacesSpec(APP, ID, { kind: "off" })).toEqual({ targets: { [APP]: { sources: [{ path: "../../ios/App" }, { path: "../../ios/Shared" }, { path: "../../ios/Privacy/PrivacyInfo.xcprivacy", buildPhase: "resources" }], settings: { base: { SWIFT_VERSION: "5.0" } } } } })
+  })
+
+  test("every target that compiles the shared Swift copies the privacy manifest, which gives the reason for reading file dates", () => {
+    for (const surfaces of [UNSIGNED, { kind: "off" } as const]) {
+      for (const target of Object.values(targetsOf(surfaces))) {
+        const paths = target.sources.map((source) => source.path)
+        expect(paths).toContain("../../ios/Shared")
+        expect(target.sources).toContainEqual({ path: "../../ios/Privacy/PrivacyInfo.xcprivacy", buildPhase: "resources" })
+      }
+    }
+    expect(swift("Shared/TendShared.swift")).toContain(".contentModificationDateKey")
+    const manifest = swift("Privacy/PrivacyInfo.xcprivacy")
+    expect(manifest).toContain("<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>")
+    expect(manifest).toContain("<string>C617.1</string>")
   })
 
   test("tend_surface and its boot are always compiled, whatever the flag says", () => {

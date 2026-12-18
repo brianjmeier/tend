@@ -1,7 +1,7 @@
 import { join } from "node:path"
 import { existsSync, lstatSync, rmSync } from "node:fs"
 import { GENERATED, preparedProject, regenerated } from "../../apps/phone/src/build"
-import { EXTENSIONS, extensionIdOf, surfaceIds } from "../../apps/phone/src/ios-surfaces"
+import { EXTENSIONS, PRIVACY_MANIFEST, extensionIdOf, surfaceIds } from "../../apps/phone/src/ios-surfaces"
 import { VERSION_PIN } from "../../packages/world/src/install"
 import { realWorld } from "../../packages/world/src/real"
 import { outputWords, succeeded } from "../../packages/world/src/index"
@@ -31,12 +31,24 @@ export const checkExportCompliance = (info: Record<string, unknown>) => {
   if (info.ITSAppUsesNonExemptEncryption !== false) throw new Error("The app must declare ITSAppUsesNonExemptEncryption false")
 }
 
+export const checkPrivacyManifest = (manifest: Record<string, unknown>) => {
+  if (manifest.NSPrivacyTracking !== false) throw new Error("The privacy manifest must declare no tracking")
+  const types = manifest.NSPrivacyAccessedAPITypes
+  const fileDates = Array.isArray(types) ? types.find((entry) => entry?.NSPrivacyAccessedAPIType === "NSPrivacyAccessedAPICategoryFileTimestamp") : undefined
+  if (!Array.isArray(fileDates?.NSPrivacyAccessedAPITypeReasons) || !fileDates.NSPrivacyAccessedAPITypeReasons.includes("C617.1")) throw new Error("The privacy manifest must give C617.1 for reading file dates")
+}
+
+const plistJson = (path: string, what: string): Record<string, unknown> => {
+  const read = Bun.spawnSync(["plutil", "-convert", "json", "-o", "-", path])
+  if (read.exitCode !== 0) throw new Error("Cannot read " + what)
+  return JSON.parse(read.stdout.toString())
+}
+
 const validateBundle = (bundle: string, id: string, request: Request) => {
   if (!lstatSync(bundle).isDirectory()) throw new Error("Missing device bundle " + id)
-  const info = Bun.spawnSync(["plutil", "-convert", "json", "-o", "-", join(bundle, "Info.plist")])
-  if (info.exitCode !== 0) throw new Error("Cannot read device metadata")
-  const metadata = JSON.parse(info.stdout.toString())
+  const metadata = plistJson(join(bundle, "Info.plist"), "device metadata")
   if (id === appId) checkExportCompliance(metadata)
+  checkPrivacyManifest(plistJson(join(bundle, PRIVACY_MANIFEST), "the privacy manifest of " + id))
   const executable = join(bundle, checkDeviceInfo(metadata, id, request))
   if (!lstatSync(executable).isFile()) throw new Error("Invalid executable " + id)
   const binary = Bun.spawnSync(["xcrun", "vtool", "-show-build", executable])
