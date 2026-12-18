@@ -45,6 +45,22 @@ test("only lines added to shipped roles and toolkits outside their tests and fix
   ])
 })
 
+test("an added line that starts like a file header is read as a line, and so is every line after it", () => {
+  const diff = `diff --git a/toolkits/news/index.ts b/toolkits/news/index.ts
+--- a/toolkits/news/index.ts
++++ b/toolkits/news/index.ts
+@@ -1,0 +2,3 @@
++++ b/apps/app/src/page.ts
++Ask Dana Whitfield first.
++-- done
+`
+  expect(addedIn(diff)).toEqual([
+    { file: "toolkits/news/index.ts", line: 2, text: "++ b/apps/app/src/page.ts" },
+    { file: "toolkits/news/index.ts", line: 3, text: "Ask Dana Whitfield first." },
+    { file: "toolkits/news/index.ts", line: 4, text: "-- done" },
+  ])
+})
+
 test("a planted person and employer fails the check, naming the file, the line and the words", async () => {
   const { asked, judge } = judged({ kind: "answered", text: `Here it is:\n${NAMED}` })
   expect([await checkWords(DIFF, judge), asked.length, asked[0]!.includes("toolkits/news/index.ts:4: export const owner")]).toEqual([
