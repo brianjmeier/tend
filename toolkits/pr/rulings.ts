@@ -1,4 +1,4 @@
-import { flag, refusesNothing, text, type Control, type Critical, type Decoder, type SettingDeclaration, type SettingRead, type Tend } from "tend"
+import { flag, refusesNothing, text, whole, type Control, type Critical, type Decoder, type SettingDeclaration, type SettingRead, type Tend } from "tend"
 
 export type Rulings = {
   readonly followUpsOnceApproved: boolean
@@ -9,6 +9,8 @@ export type Rulings = {
   readonly reviewBotOutvotes: boolean
   readonly protectedReviewers: readonly string[]
   readonly dismissalListsFindings: boolean
+  readonly holdMarker: string
+  readonly holdHours: number
   readonly reviewBot: string | null
 }
 
@@ -21,12 +23,14 @@ export const DEFAULT_RULINGS: Rulings = {
   reviewBotOutvotes: true,
   protectedReviewers: [],
   dismissalListsFindings: false,
+  holdMarker: "",
+  holdHours: 24,
   reviewBot: null,
 }
 
 type Declared = Exclude<keyof Rulings, "reviewBot">
 
-const DECLARED: readonly Declared[] = ["followUpsOnceApproved", "landNeedsApproval", "stackedStayDrafts", "adrLabel", "readFirst", "reviewBotOutvotes", "protectedReviewers", "dismissalListsFindings"]
+const DECLARED: readonly Declared[] = ["followUpsOnceApproved", "landNeedsApproval", "stackedStayDrafts", "adrLabel", "readFirst", "reviewBotOutvotes", "protectedReviewers", "dismissalListsFindings", "holdMarker", "holdHours"]
 
 const LABELS: { readonly [K in Declared]: string } = {
   followUpsOnceApproved: "Once someone other than the author approves, what people left on it becomes follow-ups: words in an approval, review comments, comments and threads",
@@ -37,6 +41,8 @@ const LABELS: { readonly [K in Declared]: string } = {
   reviewBotOutvotes: "The review bot's approval counts toward the two approvals of the head that outvote a change request made on an older head",
   protectedReviewers: "Reviewers whose change requests Tend never dismisses, as GitHub logins separated by commas: each stays until that reviewer clears it",
   dismissalListsFindings: "When Tend dismisses an outvoted change request, its message lists that reviewer's findings, each with what Tend's reply on it says fixed it, and the commits pushed since, and Tend asks the reviewer to review again before it lands",
+  holdMarker: "The marker a reviewer writes in a pull request comment, as <!-- marker head=commit -->, to make Tend wait for their review before it lands that commit. Empty turns holds off",
+  holdHours: "The most hours Tend waits on a reviewer's hold, counted from when its comment was last written",
 }
 
 const LANDING = "it decides which pull requests may land without you"
@@ -52,13 +58,20 @@ const CRITICAL: { readonly [K in Declared]: Critical } = {
   reviewBotOutvotes: { why: DISMISSING },
   protectedReviewers: { why: DISMISSING },
   dismissalListsFindings: { why: DISMISSING },
+  holdMarker: { why: LANDING },
+  holdHours: { why: LANDING },
 }
 
 const idOf = (field: Declared): string => `pr.${field}`
 
-const written = (value: boolean | string | readonly string[]): boolean | string => (typeof value === "boolean" || typeof value === "string" ? value : value.join(", "))
+const written = (value: boolean | string | number | readonly string[]): boolean | string | number => (typeof value === "object" ? value.join(", ") : value)
 
-const controlOf = (value: boolean | string): Control => (typeof value === "boolean" ? { kind: "toggle" } : { kind: "text", trims: true })
+const HOLD_HOURS_MOST = 168
+
+const controlOf = (value: boolean | string | number): Control => {
+  if (typeof value === "boolean") return { kind: "toggle" }
+  return typeof value === "number" ? { kind: "count", least: 1, most: HOLD_HOURS_MOST } : { kind: "text", trims: true }
+}
 
 export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map((field) => ({
   id: idOf(field),
@@ -99,6 +112,8 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   const reviewBotOutvotes = read("reviewBotOutvotes", flag)
   const protectedReviewers = tend.setting(idOf("protectedReviewers"), text)
   const dismissalListsFindings = read("dismissalListsFindings", flag)
+  const holdMarker = read("holdMarker", text)
+  const holdHours = read("holdHours", whole)
   if (followUpsOnceApproved.kind === "refused") return followUpsOnceApproved
   if (landNeedsApproval.kind === "refused") return landNeedsApproval
   if (stackedStayDrafts.kind === "refused") return stackedStayDrafts
@@ -107,6 +122,8 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   if (reviewBotOutvotes.kind === "refused") return reviewBotOutvotes
   if (protectedReviewers.kind === "refused") return protectedReviewers
   if (dismissalListsFindings.kind === "refused") return dismissalListsFindings
+  if (holdMarker.kind === "refused") return holdMarker
+  if (holdHours.kind === "refused") return holdHours
   return {
     kind: "rulings",
     rulings: {
@@ -118,6 +135,8 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
       reviewBotOutvotes: reviewBotOutvotes.value,
       protectedReviewers: loginsIn(protectedReviewers.value),
       dismissalListsFindings: dismissalListsFindings.value,
+      holdMarker: holdMarker.value.trim(),
+      holdHours: holdHours.value,
       reviewBot: reviewBotOf(tend),
     },
   }

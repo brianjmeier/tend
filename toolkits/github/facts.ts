@@ -52,7 +52,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
-      ${discussion ? `comments(last: 100) { nodes { id author { __typename login } authorAssociation body createdAt } }
+      ${discussion ? `comments(last: 100) { nodes { id author { __typename login } authorAssociation body createdAt lastEditedAt } }
       reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { totalCount nodes { author { __typename login } authorAssociation body pullRequestReview { state } } } latest: comments(last: 30) { nodes { author { __typename login } body } } } }` : ""}
     }
   }
@@ -120,7 +120,7 @@ export type Review = { readonly id: string; readonly by: Author | null; readonly
 
 export type Dismissal = { readonly review: string; readonly by: Author | null; readonly was: ReviewState }
 
-export type Comment = { readonly id: string; readonly by: Author; readonly association: Association; readonly body: string; readonly at: string | null }
+export type Comment = { readonly id: string; readonly by: Author; readonly association: Association; readonly body: string; readonly at: string | null; readonly edited: string | null }
 
 export type Severity = "P1" | "P2" | "P3"
 
@@ -412,8 +412,8 @@ export type RawPull = {
 
 const comment: Decoder<Comment> = {
   decode: (value, where, refuse) => {
-    const raw = shape<{ readonly id: string; readonly author: Author; readonly authorAssociation: Association; readonly body: string; readonly createdAt: string | null }>({ id: text, author, authorAssociation: association, body: text, createdAt: absentOr(text, null) }).decode(value, where, refuse)
-    return { id: raw.id, by: raw.author, association: raw.authorAssociation, body: raw.body, at: raw.createdAt }
+    const raw = shape<{ readonly id: string; readonly author: Author; readonly authorAssociation: Association; readonly body: string; readonly createdAt: string | null; readonly lastEditedAt: string | null }>({ id: text, author, authorAssociation: association, body: text, createdAt: absentOr(text, null), lastEditedAt: absentOr(text, null) }).decode(value, where, refuse)
+    return { id: raw.id, by: raw.author, association: raw.authorAssociation, body: raw.body, at: raw.createdAt, edited: raw.lastEditedAt }
   },
 }
 
@@ -771,9 +771,9 @@ const keptThreadWhole = struct<Thread>({ id: text, resolved: flag, openedBy: kep
 
 const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "wordsCut" | "replies" | "path" | "line" | "association" | "tendSaid"> = { words: "", wordsCut: false, replies: 0, path: null, line: null, association: "OTHER", tendSaid: null }
 
-const COMMENT_ADDED_SINCE_FIRST: Pick<Comment, "association"> = { association: "OTHER" }
+const COMMENT_ADDED_SINCE_FIRST: Pick<Comment, "association" | "edited"> = { association: "OTHER", edited: null }
 
-const keptComment = filledSince(COMMENT_ADDED_SINCE_FIRST, struct<Comment>({ id: text, by: keptAuthor, association: keptAssociation, body: text, at: nullable(text) }))
+const keptComment = filledSince(COMMENT_ADDED_SINCE_FIRST, struct<Comment>({ id: text, by: keptAuthor, association: keptAssociation, body: text, at: nullable(text), edited: nullable(text) }))
 
 const keptThread: Decoder<Thread> = {
   decode: (value, where, refuse) => keptThreadWhole.decode(isRecord(value) ? { ...THREAD_ADDED_SINCE_FIRST, ...value } : value, where, refuse),

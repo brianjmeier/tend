@@ -25,6 +25,7 @@ export type Evidence = {
   readonly rulings: Rulings
   readonly tender: boolean
   readonly asked: Asked
+  readonly now: number
 }
 
 export type WaitOn = "train" | "blocks" | "gates" | "method" | "asks"
@@ -81,7 +82,7 @@ export const plan = (evidence: Evidence): Plan => {
   if (pending.length === 0 && facts.decision === "CHANGES_REQUESTED") return NONE
   if (evidence.riding !== "free") return wait("train", ridingWords(facts.number, evidence.riding))
   if (openAt(evidence.record.blocked, facts.head).length > 0) return wait("blocks", `#${facts.number} waits for something at this head, and pr.view says what`)
-  const shut = gates(facts, rulings).gates.filter((one) => !one.passes && one.gate !== "changesAnswered")
+  const shut = gates(facts, rulings, evidence.now).gates.filter((one) => !one.passes && one.gate !== "changesAnswered")
   if (shut.length > 0) return wait("gates", shut.map((one) => one.why).join("; "))
   const method = methodOf(facts)
   if (method.kind === "unknown") return wait("method", method.why)
@@ -149,7 +150,7 @@ export const stepExpected = (local: Local, shown: Plan, head: string): boolean =
 }
 
 export const evidenceAt = (tend: Tend, local: Local, facts: PrFacts, rulings: Rulings): Evidence =>
-  ({ facts, record: local.record, riding: local.riding, attempts: attemptsIn(local.kept(attemptKey(local.pull))), rulings, tender: forTender(tend, local.record), asked: askedOf(local.kept(askedKey(local.pull))) })
+  ({ facts, record: local.record, riding: local.riding, attempts: attemptsIn(local.kept(attemptKey(local.pull))), rulings, tender: forTender(tend, local.record), asked: askedOf(local.kept(askedKey(local.pull))), now: tend.world.clock.now() })
 
 export const leftWords = (ref: PrRef): string => `the watch's Tendy no longer tends ${named(ref)}`
 

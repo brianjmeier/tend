@@ -121,7 +121,7 @@ export const pullWord = async (tend: Tend, said: string): Promise<LiveWord | nul
 
 type Actions = WordDetail["actions"]
 
-const offered = (ref: PrRef, facts: PrFacts, record: PrRecord, rules: Rulings): Actions => {
+const offered = (ref: PrRef, facts: PrFacts, record: PrRecord, rules: Rulings, now: number): Actions => {
   if (facts.state !== "open") return []
   const actions: Actions[number][] = []
   const commit = facts.head
@@ -138,7 +138,7 @@ const offered = (ref: PrRef, facts: PrFacts, record: PrRecord, rules: Rulings): 
   if (!facts.draft && facts.whole && viewer !== null && !sameLogin(viewer, facts.author.login) && !facts.reviews.some((review) => review.head === commit && review.state === "APPROVED" && review.by !== null && sameLogin(review.by.login, viewer))) {
     actions.push({ label: "Approve", confirm: `Approve ${at} on GitHub?`, prompt: null, call: { tool: "pr.review", input: { ...ref, commit, verdict: "approve", comments: [], body: "" } } })
   }
-  if (facts.queuePosition === null && !blocked && landBlocks(facts, rules, true).length === 0) {
+  if (facts.queuePosition === null && !blocked && landBlocks(facts, rules, true, now).length === 0) {
     const label = facts.mergeQueue ? "Join merge queue" : "Squash and merge"
     const confirm = facts.mergeQueue ? `Add ${at} to the merge queue for ${facts.baseRef}?` : `Squash and merge ${at} into ${facts.baseRef}?`
     actions.push({ label, confirm, prompt: null, call: { tool: "pr.merge", input: { ...ref, head: commit, how: "squash" } } })
@@ -192,6 +192,6 @@ export const pullDetail = async (tend: Tend, said: string): Promise<WordDetail |
     provider: "GitHub", reference: nameOf(ref), title: facts.title, url,
     status, ...detailsOf(facts, waits),
     revision: JSON.stringify([nameOf(ref), facts.id, facts.head, facts.baseRef, facts.baseHead, facts.state, facts.draft, facts.queuePosition, facts.tend]),
-    actions: offered(ref, facts, kept.record, ruled.rulings),
+    actions: offered(ref, facts, kept.record, ruled.rulings, tend.world.clock.now()),
   }
 }

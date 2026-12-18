@@ -41,14 +41,14 @@ export const markStand = async (tend: Tend, ref: PrRef, stand: Stand | null): Pr
   await (stand === null ? tend.store.remove(standKey(ref)) : tend.store.put(standKey(ref), stand))
 }
 
-const stageOf = (facts: PrFacts, rulings: Rulings, waits: readonly Wait[]): Stage => {
+const stageOf = (facts: PrFacts, rulings: Rulings, waits: readonly Wait[], at: number): Stage => {
   if (facts.draft) return "draft"
   if (facts.queuePosition !== null || waits.includes(READY)) return "queue"
-  return gates(facts, rulings).gates.some((one) => !one.passes && CHECKING.has(one.gate)) ? "checks" : "reviews"
+  return gates(facts, rulings, at).gates.some((one) => !one.passes && CHECKING.has(one.gate)) ? "checks" : "reviews"
 }
 
 export const standOf = (by: string, at: number, facts: PrFacts, rulings: Rulings, waits: readonly Wait[]): Stand | null => {
   const first = waits[0]
   if (facts.state !== "open" || first === undefined) return null
-  return { by, head: facts.head, branch: facts.headRef, title: facts.title, at, stage: stageOf(facts, rulings, waits), short: first.short, tone: first.tone, waits, yours: waits.some((one) => one.who === "you" || one.who === "person") }
+  return { by, head: facts.head, branch: facts.headRef, title: facts.title, at, stage: stageOf(facts, rulings, waits, at), short: first.short, tone: first.tone, waits, yours: waits.some((one) => one.who === "you" || one.who === "person") }
 }

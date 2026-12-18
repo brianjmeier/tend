@@ -68,16 +68,17 @@ const GATE_WAIT: { readonly [G in Exclude<GateName, "ready">]: (facts: PrFacts, 
   noConflict: (facts, why) => (facts.mergeable === "CONFLICTING" ? wait("tend", "warn", `conflicts with ${facts.baseRef}`, why, "Its tender owes a rebase.") : wait("tend", "plain", "checking conflicts", why, null)),
   unstacked: (_facts, why) => wait("tend", "plain", "stacked", why, null),
   notAdr: (_facts, why) => wait("person", "waits", "ADR: the person's", why, "The person merges it, or picks Merge it on its review-loop ask and Tend merges it."),
+  notHeld: (_facts, why) => wait("reviewer", "waits", "held by a reviewer", why, "Tend lands it once the hold ends or its hours pass; the person may merge it before."),
 }
 
-const gateWaits = (facts: PrFacts, rulings: Rulings, people: boolean): readonly Wait[] =>
-  gates(facts, rulings).gates.flatMap((one) => (one.passes || one.gate === "ready" || (people && one.gate === "approved") ? [] : [GATE_WAIT[one.gate](facts, one.why)]))
+const gateWaits = (facts: PrFacts, rulings: Rulings, people: boolean, now: number): readonly Wait[] =>
+  gates(facts, rulings, now).gates.flatMap((one) => (one.passes || one.gate === "ready" || (people && one.gate === "approved") ? [] : [GATE_WAIT[one.gate](facts, one.why)]))
 
 export const CHECKING: ReadonlySet<GateName> = new Set(["ciGreen", "noConflict"])
 
-const draftWaits = (facts: PrFacts, rulings: Rulings): readonly Wait[] => [
+const draftWaits = (facts: PrFacts, rulings: Rulings, now: number): readonly Wait[] => [
   wait("draft", "plain", "draft", "It is a draft.", "Nothing is asked of anyone until it is marked ready."),
-  ...gates(facts, rulings).gates.flatMap((one) => (!one.passes && one.gate !== "ready" && CHECKING.has(one.gate) ? [GATE_WAIT[one.gate](facts, one.why)] : [])),
+  ...gates(facts, rulings, now).gates.flatMap((one) => (!one.passes && one.gate !== "ready" && CHECKING.has(one.gate) ? [GATE_WAIT[one.gate](facts, one.why)] : [])),
 ]
 
 export const READY: Wait = wait("you", "waits", "ready to merge", "Nothing it waits on is left.", "Merge it.")
@@ -91,11 +92,11 @@ const blockWait = (set: SetBlock, names: Names): Wait => {
 export const waitsOf = (facts: PrFacts, record: PrRecord, rulings: Rulings, looks: Looks, now: number, afterMs: number | null, names: Names): readonly Wait[] => {
   if (facts.state !== "open") return []
   const blocked = openAt(record.blocked, facts.head).map((set) => blockWait(set, names))
-  if (facts.draft) return [...blocked, ...draftWaits(facts, rulings)]
+  if (facts.draft) return [...blocked, ...draftWaits(facts, rulings, now)]
   if (facts.queuePosition !== null) return [...blocked, wait("queue", "ok", `${ordinal(facts.queuePosition)} in queue`, `It is ${ordinal(facts.queuePosition)} in the merge queue.`, "It merges by itself.")]
   const bot = looks.bot === null ? [] : botWait(facts, looks.bot, record.nudged)
   const people = personWaits(facts, looks.asked, now, afterMs)
-  const gated = gateWaits(facts, rulings, people.length > 0)
+  const gated = gateWaits(facts, rulings, people.length > 0, now)
   const broken = (one: Wait): boolean => one.tone === "warn" && one.who !== "reviewer"
   const waits = [...blocked, ...gated.filter(broken), ...bot, ...people, ...gated.filter((one) => !broken(one))]
   return waits.length === 0 ? [READY] : waits

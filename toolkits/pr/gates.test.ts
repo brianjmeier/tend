@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test"
 
 import { bot, handFacts, HEAD, OLD_HEAD, person, reviewed, TEND } from "../github/fixtures"
-import type { Author, Dismissal, PrFacts } from "../github/facts"
+import type { Author, Comment, Dismissal, PrFacts } from "../github/facts"
 import { draftBlocks, gates, landBlocks, landingOf, type GateName } from "./gates"
 import pr from "./index"
 import { DEFAULT_RULINGS } from "./rulings"
 
-const shut = (facts: PrFacts): readonly GateName[] => gates(facts, DEFAULT_RULINGS).gates.filter((one) => !one.passes).map((one) => one.gate)
+const NOW = Date.parse("2026-01-05T10:00:00Z")
 
-const whyOf = (facts: PrFacts, name: GateName): string => gates(facts, DEFAULT_RULINGS).gates.find((one) => one.gate === name)?.why ?? "no such gate"
+const shut = (facts: PrFacts): readonly GateName[] => gates(facts, DEFAULT_RULINGS, NOW).gates.filter((one) => !one.passes).map((one) => one.gate)
+
+const whyOf = (facts: PrFacts, name: GateName): string => gates(facts, DEFAULT_RULINGS, NOW).gates.find((one) => one.gate === name)?.why ?? "no such gate"
 
 const dismissed = (review: string, by: Author | null): Dismissal => ({ review, by, was: "CHANGES_REQUESTED" })
 
@@ -18,9 +20,9 @@ const ana = person("ana")
 
 describe("whether a pull request may land", () => {
   test("an approved, green, clean, ready pull request on the default branch lands, every gate saying why", () => {
-    const report = gates(handFacts({}), DEFAULT_RULINGS)
+    const report = gates(handFacts({}), DEFAULT_RULINGS, NOW)
     expect(report.lands).toBe(true)
-    expect(report.gates.map((one) => one.gate)).toEqual(["readWhole", "approved", "changesAnswered", "ciGreen", "noConflict", "ready", "unstacked", "notAdr"])
+    expect(report.gates.map((one) => one.gate)).toEqual(["readWhole", "approved", "changesAnswered", "ciGreen", "noConflict", "ready", "unstacked", "notAdr", "notHeld"])
     expect(report.gates.every((one) => one.why !== "")).toBe(true)
   })
 
@@ -127,7 +129,7 @@ describe("whether a pull request may land", () => {
 
   test("capitalization cannot bypass consent for the configured ADR label, and an empty setting turns it off", () => {
     const facts = handFacts({ labels: ["ADR", "Decision"] })
-    const lands = (adrLabel: string) => gates(facts, { ...DEFAULT_RULINGS, adrLabel }).lands
+    const lands = (adrLabel: string) => gates(facts, { ...DEFAULT_RULINGS, adrLabel }, NOW).lands
     expect([lands("adr"), lands("dEcIsIoN"), lands("decide"), lands("")]).toEqual([false, false, true, true])
   })
 })
@@ -147,14 +149,14 @@ describe("pr.merge says which holds no one's word lifts", () => {
 describe("holds GitHub shows that no reading of the reviews may lift", () => {
   const lenient = { ...DEFAULT_RULINGS, landNeedsApproval: false }
 
-  const shutUnder = (facts: PrFacts, rulings: typeof DEFAULT_RULINGS): readonly GateName[] => gates(facts, rulings).gates.filter((one) => !one.passes).map((one) => one.gate)
+  const shutUnder = (facts: PrFacts, rulings: typeof DEFAULT_RULINGS): readonly GateName[] => gates(facts, rulings, NOW).gates.filter((one) => !one.passes).map((one) => one.gate)
 
   test("GitHub's changes-requested decision holds the land even when no review Tend can read explains it, and an approval does not lift it", () => {
     const facts = handFacts({ decision: "CHANGES_REQUESTED" })
     expect(shut(facts)).toEqual(["changesAnswered"])
     expect(whyOf(facts, "changesAnswered")).toBe("GitHub still says changes are requested, though no change request Tend can read explains it: it stands until the reviewer who asked approves on GitHub or a person dismisses that review")
     expect(shutUnder(facts, lenient)).toEqual(["changesAnswered"])
-    expect(landingOf(facts, DEFAULT_RULINGS)).toEqual({ kind: "decision", why: whyOf(facts, "changesAnswered") })
+    expect(landingOf(facts, DEFAULT_RULINGS, NOW)).toEqual({ kind: "decision", why: whyOf(facts, "changesAnswered") })
   })
 
   test("a change request Tend can read keeps its own words when GitHub's decision agrees", () => {
@@ -167,7 +169,7 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
     expect(shut(facts)).toEqual(["approved"])
     expect(whyOf(facts, "approved")).toBe("a review is still asked of @kim: it waits until @kim reviews the head or a person withdraws the request")
     expect(shutUnder(facts, lenient)).toEqual(["approved"])
-    expect(landingOf(facts, DEFAULT_RULINGS)).toBeNull()
+    expect(landingOf(facts, DEFAULT_RULINGS, NOW)).toBeNull()
   })
 
   test("an asked review and a missing approval are both said, naming who acts", () => {
@@ -177,9 +179,9 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
 
   test("names who holds it by login beside the words: each change request that stands and each person a review is still asked of", () => {
     const facts = handFacts({ decision: "CHANGES_REQUESTED", reviews: [reviewed("R1", ana, "APPROVED", HEAD), reviewed("R2", kim, "CHANGES_REQUESTED", OLD_HEAD), reviewed("R3", kim, "CHANGES_REQUESTED", HEAD)], requestedReviewers: ["lee", "merge-bot[bot]", TEND] })
-    expect(gates(facts, DEFAULT_RULINGS).reviewers).toEqual({ changes: ["kim"], waiting: ["lee"] })
-    expect(gates(handFacts({}), DEFAULT_RULINGS).reviewers).toEqual({ changes: [], waiting: [] })
-    expect(gates(handFacts({ decision: "CHANGES_REQUESTED" }), DEFAULT_RULINGS).reviewers).toEqual({ changes: [], waiting: [] })
+    expect(gates(facts, DEFAULT_RULINGS, NOW).reviewers).toEqual({ changes: ["kim"], waiting: ["lee"] })
+    expect(gates(handFacts({}), DEFAULT_RULINGS, NOW).reviewers).toEqual({ changes: [], waiting: [] })
+    expect(gates(handFacts({ decision: "CHANGES_REQUESTED" }), DEFAULT_RULINGS, NOW).reviewers).toEqual({ changes: [], waiting: [] })
   })
 
   test("a review asked of a bot, of Tend's own login or of the author holds nothing here", () => {
@@ -188,9 +190,9 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
 
   test("the person's press waives only the ADR gate: GitHub's decision and an asked review still hold", () => {
     const facts = handFacts({ labels: ["adr"], decision: "CHANGES_REQUESTED", requestedReviewers: ["kim"] })
-    expect(landBlocks(facts, DEFAULT_RULINGS, true).map((one) => one.gate)).toEqual(["approved", "changesAnswered"])
-    expect(landBlocks(facts, DEFAULT_RULINGS, false).map((one) => one.gate)).toEqual(["approved", "changesAnswered", "notAdr"])
-    expect(landBlocks(handFacts({ labels: ["adr"] }), DEFAULT_RULINGS, true)).toEqual([])
+    expect(landBlocks(facts, DEFAULT_RULINGS, true, NOW).map((one) => one.gate)).toEqual(["approved", "changesAnswered"])
+    expect(landBlocks(facts, DEFAULT_RULINGS, false, NOW).map((one) => one.gate)).toEqual(["approved", "changesAnswered", "notAdr"])
+    expect(landBlocks(handFacts({ labels: ["adr"] }), DEFAULT_RULINGS, true, NOW)).toEqual([])
     expect(draftBlocks(handFacts({ labels: ["adr"], draft: true }), DEFAULT_RULINGS, true)).toEqual([])
     expect(draftBlocks(handFacts({ labels: ["adr"], draft: true }), DEFAULT_RULINGS, false).map((one) => one.gate)).toEqual(["notAdr"])
   })
@@ -202,13 +204,13 @@ describe("a change request on an older head that two approvals of the head outvo
   const stale = reviewed("R0", kim, "CHANGES_REQUESTED", OLD_HEAD)
   const staleDismissed = reviewed("R2", kim, "DISMISSED", OLD_HEAD)
   const byTend = [dismissed("R2", person(TEND))]
-  const shutWith = (facts: PrFacts, rulings: typeof DEFAULT_RULINGS): readonly GateName[] => gates(facts, rulings).gates.filter((one) => !one.passes).map((one) => one.gate)
-  const why = (facts: PrFacts, rulings: typeof DEFAULT_RULINGS): string => gates(facts, rulings).gates.find((one) => one.gate === "changesAnswered")?.why ?? "no such gate"
+  const shutWith = (facts: PrFacts, rulings: typeof DEFAULT_RULINGS): readonly GateName[] => gates(facts, rulings, NOW).gates.filter((one) => !one.passes).map((one) => one.gate)
+  const why = (facts: PrFacts, rulings: typeof DEFAULT_RULINGS): string => gates(facts, rulings, NOW).gates.find((one) => one.gate === "changesAnswered")?.why ?? "no such gate"
   const TEND_WORDS = `@kim's change request was dismissed as @${TEND}, the login Tend works as here, so Tend cannot tell that dismissal from its own and never counts it: Tend may not clear a change request for itself. A dismissed review cannot be dismissed again, so it stands until @kim approves`
 
   test("it still stands, and the gate only adds that pr's watch may dismiss it by itself", () => {
     const shown = handFacts({ decision: "CHANGES_REQUESTED", reviews: [stale, reviewed("R1", ana, "APPROVED", HEAD), reviewed("R3", lee, "APPROVED", HEAD)] })
-    expect([shutWith(shown, DEFAULT_RULINGS), gates(shown, DEFAULT_RULINGS).reviewers.changes]).toEqual([["changesAnswered"], ["kim"]])
+    expect([shutWith(shown, DEFAULT_RULINGS), gates(shown, DEFAULT_RULINGS, NOW).reviewers.changes]).toEqual([["changesAnswered"], ["kim"]])
     expect(why(shown, DEFAULT_RULINGS)).toBe(`@kim requested changes: it stands until they approve or a person dismisses it; @kim asked on an older head, and 2 approvals stand on ${HEAD.slice(0, 7)}, by @ana, @lee: pr's watch may dismiss that change request and land the pull request by itself while nothing else holds it`)
   })
 
@@ -234,11 +236,47 @@ describe("a change request on an older head that two approvals of the head outvo
 
   test("Tend's own dismissal of it never opens the ordinary gate, whoever calls pr.merge", () => {
     const after = handFacts({ reviews: [staleDismissed, reviewed("R1", ana, "APPROVED", HEAD), reviewed("R3", lee, "APPROVED", HEAD)], dismissals: byTend })
-    expect([shutWith(after, DEFAULT_RULINGS), why(after, DEFAULT_RULINGS), landBlocks(after, DEFAULT_RULINGS, true).map((one) => one.gate)]).toEqual([["changesAnswered"], TEND_WORDS, ["changesAnswered"]])
+    expect([shutWith(after, DEFAULT_RULINGS), why(after, DEFAULT_RULINGS), landBlocks(after, DEFAULT_RULINGS, true, NOW).map((one) => one.gate)]).toEqual([["changesAnswered"], TEND_WORDS, ["changesAnswered"]])
   })
 
   test("a person's dismissal of it opens the gate", () => {
     const facts = handFacts({ reviews: [staleDismissed, reviewed("R1", ana, "APPROVED", HEAD), reviewed("R3", lee, "APPROVED", HEAD)], dismissals: [dismissed("R2", person("bob"))] })
-    expect(gates(facts, DEFAULT_RULINGS).lands).toBe(true)
+    expect(gates(facts, DEFAULT_RULINGS, NOW).lands).toBe(true)
+  })
+})
+
+describe("a reviewer's hold on the head", () => {
+  const HOLDING = { ...DEFAULT_RULINGS, holdMarker: "review:held", holdHours: 24 }
+  const HOUR = 3_600_000
+  const hoursAgo = (hours: number): string => new Date(NOW - hours * HOUR).toISOString()
+  const note = (body: string, changes: Partial<Comment>): Comment => ({ id: "C1", by: kim, association: "MEMBER", body, at: hoursAgo(1), edited: null, ...changes })
+  const held = (head: string, changes: Partial<Comment>): Comment => note(`<!-- review:held head=${head} -->\nHolding for my own look.`, changes)
+  const shutBy = (comments: readonly Comment[], rulings = HOLDING): readonly GateName[] => gates(handFacts({ comments }), rulings, NOW).gates.filter((one) => !one.passes).map((one) => one.gate)
+
+  test("a member's hold at the head shuts the gate, named in its why, and lets it land once the hold's hours have passed", () => {
+    const facts = handFacts({ comments: [held(HEAD, {})] })
+    expect(gates(facts, HOLDING, NOW).gates.find((one) => one.gate === "notHeld")).toEqual({ gate: "notHeld", passes: false, why: `@kim holds the head for a review of their own: it waits until the hold ends or ${new Date(NOW + 23 * HOUR).toISOString()}, 24 hours after the hold was last written` })
+    expect([shutBy([held(HEAD, { at: hoursAgo(25) })]), shutBy([held(HEAD.slice(0, 7), {})])]).toEqual([[], ["notHeld"]])
+  })
+
+  test("the hold counts from its last edit, so a hold written again on the same comment starts its hours again", () => {
+    expect(shutBy([held(HEAD, { at: hoursAgo(30), edited: hoursAgo(2) })])).toEqual(["notHeld"])
+  })
+
+  test("nothing holds it when the rulings name no marker, the hold is done, it holds an older head, or it is written by the author, a bot or someone outside the repository", () => {
+    const shown = [
+      shutBy([held(HEAD, {})], DEFAULT_RULINGS),
+      shutBy([note(`<!-- review:held-done head=${HEAD} -->`, {})]),
+      shutBy([held(OLD_HEAD, {})]),
+      shutBy([held(HEAD, { by: person("robin") })]),
+      shutBy([held(HEAD, { by: bot("review-bot") })]),
+      shutBy([held(HEAD, { association: "OTHER" })]),
+    ]
+    expect(shown).toEqual([[], [], [], [], [], []])
+  })
+
+  test("the person's own merge waives the hold; Tend's own does not", () => {
+    const facts = handFacts({ comments: [held(HEAD, {})] })
+    expect([landBlocks(facts, HOLDING, true, NOW), landBlocks(facts, HOLDING, false, NOW).map((one) => one.gate)]).toEqual([[], ["notHeld"]])
   })
 })

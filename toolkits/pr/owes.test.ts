@@ -20,7 +20,7 @@ const unapproved: Partial<PrFacts> = { reviews: [] }
 
 const feedback: Partial<PrFacts> = {
   reviews: [{ ...reviewed("R2", person("kim"), "COMMENTED", HEAD), body: "Why not reuse the timer?" }],
-  comments: [{ id: "C1", by: person("kim"), association: "MEMBER", body: "and the docs?", at: SINCE_HEAD }],
+  comments: [{ id: "C1", by: person("kim"), association: "MEMBER", body: "and the docs?", at: SINCE_HEAD, edited: null }],
   threads: [threadOf("T1", person("kim"), {})],
 }
 
@@ -61,7 +61,7 @@ describe("what a pull request owes", () => {
   })
 
   test("while approved, a review comment at an older head and a comment from before the head are still follow-ups, and the same left on an unapproved pull request owe nothing", () => {
-    const left: Partial<PrFacts> = { reviews: [{ ...reviewed("R2", person("kim"), "COMMENTED", OLD_HEAD), body: "And a second ticket for the docs." }], comments: [{ id: "C1", by: person("kim"), association: "MEMBER", body: "and the docs?", at: BEFORE_HEAD }] }
+    const left: Partial<PrFacts> = { reviews: [{ ...reviewed("R2", person("kim"), "COMMENTED", OLD_HEAD), body: "And a second ticket for the docs." }], comments: [{ id: "C1", by: person("kim"), association: "MEMBER", body: "and the docs?", at: BEFORE_HEAD, edited: null }] }
     const approved = owes(handFacts({ ...left, reviews: [reviewed("R1", person("ana"), "APPROVED", OLD_HEAD), ...(left.reviews ?? [])] }), DEFAULT_RULINGS, [], [])
     const unapprovedOwed = owes(handFacts(left), DEFAULT_RULINGS, [], [])
     expect([followUps(approved), unapprovedOwed]).toEqual([["comment-review:R2", "comment:C1"], { kind: "nothing", why: "the Tendy that tends it owes nothing; what it waits on is in waits", followUps: [] }])
@@ -77,7 +77,7 @@ describe("what a pull request owes", () => {
         { ...reviewed("R6", bot("review-bot"), "COMMENTED", OLD_HEAD), body: badge },
         { ...reviewed("R7", bot("review-bot"), "COMMENTED", HEAD), body: badge },
       ],
-      comments: [{ id: "C1", by: stranger, association: "OTHER", body: "and a ticket for me?", at: SINCE_HEAD }],
+      comments: [{ id: "C1", by: stranger, association: "OTHER", body: "and a ticket for me?", at: SINCE_HEAD, edited: null }],
       threads: [threadOf("T1", stranger, { association: "OTHER" })],
     }
     const approved = owes(handFacts({ ...left, reviews: [reviewed("R1", person("ana"), "APPROVED", HEAD), ...(left.reviews ?? [])] }), DEFAULT_RULINGS, [], [])
@@ -101,7 +101,7 @@ describe("what a pull request owes", () => {
   })
 
   test("an approved pull request with CI running, one bot comment and one open thread owes nothing", () => {
-    const owed = owes(handFacts({ ci: "running", comments: [{ id: "C1", by: bot("review-bot"), association: "MEMBER", body: "walkthrough", at: SINCE_HEAD }], threads: [threadOf("T1", person("kim"), {})] }), DEFAULT_RULINGS, [], [])
+    const owed = owes(handFacts({ ci: "running", comments: [{ id: "C1", by: bot("review-bot"), association: "MEMBER", body: "walkthrough", at: SINCE_HEAD, edited: null }], threads: [threadOf("T1", person("kim"), {})] }), DEFAULT_RULINGS, [], [])
     expect(owed.kind).toBe("nothing")
   })
 
@@ -126,7 +126,7 @@ describe("what a pull request owes", () => {
     const owed = owes(
       handFacts({
         ...unapproved,
-        comments: [{ id: "C1", by: fromBot, association: "OTHER", body: "Review failed: rate limited", at: SINCE_HEAD }],
+        comments: [{ id: "C1", by: fromBot, association: "OTHER", body: "Review failed: rate limited", at: SINCE_HEAD, edited: null }],
         reviews: [reviewed("R2", fromBot, "CHANGES_REQUESTED", HEAD), { ...reviewed("R3", fromBot, "COMMENTED", HEAD), body: "![P1 Badge] the lock leaks" }],
         threads: [threadOf("T1", fromBot, { openedIn: "CHANGES_REQUESTED" })],
       }),
@@ -147,10 +147,10 @@ describe("what a pull request owes", () => {
 
   test("a comment made before the head, by the author or by Tend owes nothing, and a comment whose time is unknown is not counted", () => {
     const comments: readonly Comment[] = [
-      { id: "C1", by: person("kim"), association: "MEMBER", body: "old", at: BEFORE_HEAD },
-      { id: "C2", by: person("robin"), association: "MEMBER", body: "mine", at: SINCE_HEAD },
-      { id: "C3", by: person(TEND), association: "MEMBER", body: "progress", at: SINCE_HEAD },
-      { id: "C4", by: person("kim"), association: "MEMBER", body: "when?", at: null },
+      { id: "C1", by: person("kim"), association: "MEMBER", body: "old", at: BEFORE_HEAD, edited: null },
+      { id: "C2", by: person("robin"), association: "MEMBER", body: "mine", at: SINCE_HEAD, edited: null },
+      { id: "C3", by: person(TEND), association: "MEMBER", body: "progress", at: SINCE_HEAD, edited: null },
+      { id: "C4", by: person("kim"), association: "MEMBER", body: "when?", at: null, edited: null },
     ]
     expect(ids(owes(factsOf({ ...unapproved, comments }), DEFAULT_RULINGS, [], []))).toEqual([])
   })
@@ -233,7 +233,7 @@ describe("what a pull request owes when its findings are read first", () => {
   test("a verdict counts while the words it read are unchanged: a push keeps it, and an edit or a new reply makes its finding unread again", () => {
     const verdicts = [judged("thread:T1", "needs-change"), judged("comment:C1", "nothing")]
     const pushed = handFacts({ ...feedback, reviews: [], head: "e".repeat(40) })
-    const edited = handFacts({ ...feedback, reviews: [], comments: [{ id: "C1", by: person("kim"), association: "MEMBER", body: "and the docs? also rename it", at: SINCE_HEAD }] })
+    const edited = handFacts({ ...feedback, reviews: [], comments: [{ id: "C1", by: person("kim"), association: "MEMBER", body: "and the docs? also rename it", at: SINCE_HEAD, edited: null }] })
     const replied = handFacts({ ...feedback, reviews: [], threads: [threadOf("T1", person("kim"), { words: "why a loop here?\n\n@moss replied:\n> it should not loop" })] })
     expect([owing(owes(pushed, READING, verdicts, [])), unreadIds(pushed, verdicts)]).toEqual([[["fix", "thread:T1"]], []])
     expect([unreadIds(edited, verdicts), unreadIds(replied, verdicts)]).toEqual([["comment:C1"], ["thread:T1"]])
@@ -241,7 +241,7 @@ describe("what a pull request owes when its findings are read first", () => {
 
   test("the words read are keyed by a short hash that differs when the words differ and is null for a finding no longer there", () => {
     const facts = handFacts(feedback)
-    const other = handFacts({ ...feedback, comments: [{ id: "C1", by: person("kim"), association: "MEMBER", body: "and the docs?!", at: SINCE_HEAD }] })
+    const other = handFacts({ ...feedback, comments: [{ id: "C1", by: person("kim"), association: "MEMBER", body: "and the docs?!", at: SINCE_HEAD, edited: null }] })
     expect([readKey(facts, "comment:C1")?.length, readKey(facts, "comment:C1") === readKey(other, "comment:C1"), readKey(facts, "comment:C9"), readKey(facts, "ci:abc")]).toEqual([16, false, null, null])
   })
 
@@ -258,7 +258,7 @@ describe("what a pull request owes when its findings are read first", () => {
   test("a comment, review or thread whose words are only hidden markers owes nothing and waits for no reading, read first or not", () => {
     const marked: Partial<PrFacts> = {
       reviews: [{ ...reviewed("R2", person("kim"), "COMMENTED", HEAD), body: "<!-- tend:claim -->" }],
-      comments: [{ id: "C1", by: person("kim"), association: "MEMBER", body: " <!-- held by o/shed -->\n<!--\nkept\n-->  ", at: SINCE_HEAD }, { id: "C2", by: person("kim"), association: "MEMBER", body: "<!-- note --> and the docs?", at: SINCE_HEAD }],
+      comments: [{ id: "C1", by: person("kim"), association: "MEMBER", body: " <!-- held by o/shed -->\n<!--\nkept\n-->  ", at: SINCE_HEAD, edited: null }, { id: "C2", by: person("kim"), association: "MEMBER", body: "<!-- note --> and the docs?", at: SINCE_HEAD, edited: null }],
       threads: [threadOf("T1", person("kim"), { words: "<!-- marker -->" })],
     }
     expect([ids(owes(handFacts(marked), DEFAULT_RULINGS, [], [])), unreadIds(handFacts(marked), [])]).toEqual([["comment:C2"], ["comment:C2"]])
@@ -266,7 +266,7 @@ describe("what a pull request owes when its findings are read first", () => {
 
   test("words a browser would show beside a marker are not only markers: an empty comment that closes at once, words between two markers, and a comment closed by --!> still owe", () => {
     const shown = ["<!-->rename the lock-->", "<!-- a --> rename the lock <!-- b -->", "<!-- a --!> rename the lock -->", "<!--->rename the lock-->"]
-    const facts = handFacts({ reviews: [], threads: [], comments: shown.map((body, at) => ({ id: `C${at}`, by: person("kim"), association: "MEMBER" as const, body, at: SINCE_HEAD })) })
+    const facts = handFacts({ reviews: [], threads: [], comments: shown.map((body, at) => ({ id: `C${at}`, by: person("kim"), association: "MEMBER" as const, body, at: SINCE_HEAD, edited: null })) })
     expect(ids(owes(facts, DEFAULT_RULINGS, [], []))).toEqual(["comment:C0", "comment:C1", "comment:C2", "comment:C3"])
   })
 
