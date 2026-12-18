@@ -424,10 +424,10 @@ describe("a snoozed garden's held turns as Tend starts again", () => {
     await stateReaches(daemon, g, "waits")
     await daemon.stop()
     const again = await daemon.restart()
-    again.program.play([{ kind: "say", text: "the jars are sorted" }])
-    const rows = await until(() => rowsOf(again, g), (seen) => seen.some((row) => row.kind === "agent" && row.words === "the jars are sorted"))
+    const started = await until(async () => again.program.deliveries().filter((one) => one.text.endsWith("sort the jars")).length, (count) => count > 0)
+    const rows = await rowsOf(again, g)
     await again.stop()
-    expect(rows.filter((row) => row.kind === "mail" && row.words === "sort the jars").length).toBe(1)
+    expect([started, rows.filter((row) => row.kind === "mail" && row.words === "sort the jars").length]).toEqual([1, 1])
   })
 })
 
