@@ -1,5 +1,6 @@
 import { command, succeeded, type Processes } from "../packages/world/src/index"
 import { realWorld } from "../packages/world/src/real"
+import { isShipped } from "./check-tree"
 
 export type Added = { readonly file: string; readonly line: number; readonly text: string }
 
@@ -11,27 +12,28 @@ export type Judge = (prompt: string) => Promise<JudgeAnswer>
 
 export type WordsCheck = { readonly kind: "clean"; readonly lines: number } | { readonly kind: "named"; readonly found: readonly Named[] } | { readonly kind: "unchecked"; readonly why: string }
 
-const SHIPPED = ["roles/", "toolkits/"]
-const MADE_UP = /(\.test\.[a-z]+$)|(^|\/)[a-z-]*fixtures\.ts$/
 const FILE = /^\+\+\+ b\/(.+)$/
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/
-
-const isShipped = (file: string): boolean => SHIPPED.some((folder) => file.startsWith(folder)) && !MADE_UP.test(file)
 
 export const addedIn = (diff: string): readonly Added[] => {
   const added: Added[] = []
   let file: string | null = null
+  let inHunk = false
   let line = 0
   for (const text of diff.split("\n")) {
-    if (text.startsWith("+++ ")) {
+    if (text.startsWith("diff --git ")) {
+      file = null
+      inHunk = false
+    } else if (!inHunk && text.startsWith("+++ ")) {
       const named = FILE.exec(text)
       file = named === null ? null : named[1]!
     } else if (text.startsWith("@@")) {
+      inHunk = true
       line = Number(HUNK.exec(text)?.[1] ?? 0)
-    } else if (text.startsWith("+") && file !== null) {
+    } else if (inHunk && text.startsWith("+") && file !== null) {
       if (isShipped(file)) added.push({ file, line, text: text.slice(1) })
       line += 1
-    } else if (text.startsWith(" ")) {
+    } else if (inHunk && text.startsWith(" ")) {
       line += 1
     }
   }
@@ -75,13 +77,14 @@ export const checkWords = async (diff: string, judge: Judge): Promise<WordsCheck
 }
 
 const BASE = "origin/main"
+const JUDGE_MS = 180_000
 
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 
 export const claudeJudge =
-  (processes: Processes, cwd: string, env: readonly (readonly [string, string])[]): Judge =>
+  (processes: Processes, cwd: string, env: readonly (readonly [string, string])[], deadline: () => AbortSignal): Judge =>
   async (prompt) => {
-    const asked = await processes.run({ ...command("claude", ["-p", "--model", "haiku"], cwd), env, stdin: new TextEncoder().encode(prompt) }, null)
+    const asked = await processes.run({ ...command("claude", ["-p", "--model", "haiku", "--tools", "", "--strict-mcp-config"], cwd), env, stdin: new TextEncoder().encode(prompt) }, deadline())
     return succeeded(asked) ? { kind: "answered", text: decoded(asked.stdout) } : { kind: "unreachable", why: `claude -p did not answer: ${[decoded(asked.stdout), decoded(asked.stderr)].map((said) => said.trim()).filter((said) => said !== "").join("; ") || JSON.stringify(asked.exit)}` }
   }
 
@@ -96,7 +99,7 @@ if (import.meta.main) {
   const root = new URL("..", import.meta.url).pathname
   const env = Object.entries(world.env.vars())
   const diffed = await world.processes.run({ ...command("git", ["diff", "--unified=0", "--no-color", `${BASE}...HEAD`, "--", "roles", "toolkits"], root), env }, null)
-  const check = succeeded(diffed) ? await checkWords(decoded(diffed.stdout), claudeJudge(world.processes, root, env)) : ({ kind: "unchecked", why: `git diff did not answer: ${decoded(diffed.stderr).trim()}` } as const)
+  const check = succeeded(diffed) ? await checkWords(decoded(diffed.stdout), claudeJudge(world.processes, root, env, () => AbortSignal.timeout(JUDGE_MS))) : ({ kind: "unchecked", why: `git diff did not answer: ${decoded(diffed.stderr).trim()}` } as const)
   const said = wordsWords(check)
   if (check.kind === "clean") console.log(said)
   else {

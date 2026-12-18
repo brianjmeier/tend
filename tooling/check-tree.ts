@@ -47,8 +47,9 @@ const HTML_SINK = /\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInner
 const TESTING = /(\.test\.[a-z]+$)|(^|\/)test-support\//
 const SHIPPED = ["roles", "toolkits"]
 const MADE_UP = /(\.test\.[a-z]+$)|(^|\/)[a-z-]*fixtures\.ts$/
-const SLACK_ID = /\b[CDGTUW](?=[A-Z0-9]*\d)[A-Z0-9]{8,11}\b/g
+const SLACK_ID = /\b[ABCDEGTUW](?=[A-Z0-9]*\d)[A-Z0-9]{8,11}\b/g
 const LINEAR_WORKSPACE = /(?<![\w.])linear\.app\/[\w-]+/g
+export const isShipped = (name: string): boolean => SHIPPED.some((folder) => name.startsWith(`${folder}/`)) && !MADE_UP.test(name)
 const NO_WORKSPACE = "shipped roles and toolkits name no person's workspace"
 
 const sinksOf = (name: string, text: string): readonly string[] => {
@@ -60,7 +61,7 @@ const sinksOf = (name: string, text: string): readonly string[] => {
 }
 
 const workspaceWords = (name: string, text: string): readonly string[] => {
-  if (!SHIPPED.some((folder) => name.startsWith(`${folder}/`)) || MADE_UP.test(name)) return []
+  if (!isShipped(name)) return []
   return text.split("\n").flatMap((line, index) => [
     ...[...line.matchAll(SLACK_ID)].map((found) => `${name}:${index + 1}: names "${found[0]}", which reads as a Slack id: ${NO_WORKSPACE}`),
     ...[...line.matchAll(LINEAR_WORKSPACE)].map((found) => `${name}:${index + 1}: names "${found[0]}", a Linear workspace: ${NO_WORKSPACE}`),
