@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 60
     outputs:
       state: ${{ steps.bump.outputs.state }}
+      lock: ${{ steps.bump.outputs.lock }}
       version: ${{ steps.bump.outputs.version }}
       branch: ${{ steps.bump.outputs.branch }}
       main: ${{ steps.bump.outputs.main }}
@@ -43,7 +44,7 @@ jobs:
           TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           if [[ -z "$TOKEN" ]]; then
-            message="Add the repository secret RELEASE_TOKEN: a fine-grained personal access token for this repository, acting as the maintainer who may create v* tags, with Contents, Pull requests and Actions read and write."
+            message="Add the repository secret RELEASE_TOKEN: a fine-grained personal access token for this repository, acting as the maintainer who may create v* tags, with Contents, Pull requests, Actions and Administration read and write. A 403 on a ruleset call means the token lacks Administration read and write, which the cut needs to hold main."
             echo "::error::$message"
             echo "$message" >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -102,3 +103,19 @@ jobs:
           VERSION: ${{ needs.land.outputs.version }}
           SHA: ${{ needs.land.outputs.sha }}
         run: bun tooling/release/cut.ts watch
+
+  unlock:
+    name: Let main move again
+    needs: [bump, land, watch]
+    if: always() && github.ref == 'refs/heads/main' && needs.bump.outputs.lock != 'held'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: bun tooling/release/cut.ts unlock
