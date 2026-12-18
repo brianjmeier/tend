@@ -1,8 +1,7 @@
 import { handedOn, parseCommitId, succeeded, type Tend } from "tend"
 import { commented, progressOf } from "../garden/voice"
+import type { Ref, Snapshot } from "./checklist"
 
-type Ref = { readonly owner: string; readonly repo: string; readonly number: number }
-type Snapshot = { readonly commit: string; readonly done: number; readonly of: number; readonly lines: readonly string[]; readonly held: boolean }
 type Change = { readonly method: "POST" | "PATCH"; readonly body: string } | { readonly method: "DELETE" }
 
 const isId = (value: number): boolean => Number.isSafeInteger(value) && value > 0
