@@ -433,6 +433,8 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "phone.devices": machine("mac"),
   "phone.revoke": machine("mac"),
   "phone.rekey": machine("mac"),
+  "phone.approve": machine("mac"),
+  "phone.decline": machine("mac"),
   "phone.push": DAEMON,
   "person.activity": DAEMON,
   "shares.receive": ROOT,

@@ -4853,6 +4853,28 @@
         }
       }
     },
+    "phone.approve": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "ask": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "phone.decline": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "ask": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
     "phone.devices": {
       "input": {
         "struct": {
@@ -4993,6 +5015,16 @@
                   "tries": "whole"
                 },
                 "expired": {}
+              }
+            }
+          },
+          "ask": {
+            "nullable": {
+              "struct": {
+                "id": "text",
+                "name": "text",
+                "number": "text",
+                "ends": "at"
               }
             }
           },

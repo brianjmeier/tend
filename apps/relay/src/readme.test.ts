@@ -72,7 +72,7 @@ test("the settings' words the README quotes are the ones Tend shows", async () =
   const text = await readme()
   const shown = (line: PhoneLine, paired: number): string => {
     const devices = Array.from({ length: paired }, (_, at) => ({ id: `d-${at}`, name: "a phone", paired: "2026-11-24T09:00:00.000Z", seen: "2026-11-24T09:00:00.000Z" }))
-    return phoneView({ kind: "read", shown: { on: true, relay: "https://relay.example.com", line, devices, pairing: null, ended: null, relayHere: { kind: "off" } } }, Date.parse("2026-11-24T09:00:00.000Z")).words
+    return phoneView({ kind: "read", shown: { on: true, relay: "https://relay.example.com", line, devices, pairing: null, ended: null, ask: null, relayHere: { kind: "off" } } }, Date.parse("2026-11-24T09:00:00.000Z")).words
   }
   const words = [
     shown({ kind: "up" }, 0),

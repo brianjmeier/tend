@@ -33,7 +33,7 @@ The screens are in `phone-pairing.html`. This file records every choice the buil
 
 ## The phone
 
-12. **Permissions.** The phone app has asked for no permission so far, and its build refuses any. It now asks for two: the camera (scan) and the local network (finding computers), with `NSBonjourServices` = `_tend._tcp`. Android adds `CAMERA` (and multicast for NSD). Every other permission stays refused.
+12. **Permissions.** The phone app has asked for no permission so far, and its build refuses any. It now asks for two: the camera (scan) and the local network (finding computers), with `NSBonjourServices` = `_tend._tcp`. Android adds `CAMERA` only; the system's NSD service does the multicast, so no multicast permission is needed. The Android build keeps targetSdk at 36, because from API 37 Android blocks NsdManager unless the app asks for `ACCESS_LOCAL_NETWORK` at runtime. Raising it means asking for that permission and saying so on the screen when it is refused. Every other permission stays refused.
 13. **Finding computers** goes through the existing `phone_surface` bridge as new kinds (no new command): iOS `NWBrowser`, Android `NsdManager`. The page reads the list every 500 ms while the pairing screen shows, because the Swift bridge cannot push to the page.
 14. **The scanner runs in the page**: `getUserMedia` into a `<video>` inside the card, decoded by `jsqr` (a new dependency, Apache-2.0, no transitive dependencies). It is the only way the camera sits inside the card. If WebKit does not treat the app's origin as secure on a device, the fallback is the native scanner plugin.
 15. **iOS shows its local network prompt when the app opens**, because the search starts then.

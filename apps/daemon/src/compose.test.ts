@@ -209,15 +209,17 @@ describe("the composed daemon, over its socket", () => {
     const asked = await Promise.all([
       ...["phone.state", "phone.pair", "phone.devices", "phone.rekey"].map((name) => rpc(daemon, name, token, { machine: "local" })),
       rpc(daemon, "phone.revoke", token, { machine: "local", device: "a-device" }),
+      rpc(daemon, "phone.approve", token, { machine: "local", ask: "x" }),
+      rpc(daemon, "phone.decline", token, { machine: "local", ask: "x" }),
       rpc(daemon, "phone.unpair", token, {}),
     ])
     const shown = await rpc(daemon, "phone.state", daemon.app, { machine: "local" })
     const unpaired = await rpc(daemon, "phone.unpair", daemon.app, {})
     await daemon.stop()
     expect([asked.map((answer) => answer.status), shown.status, shown.body, unpaired.body]).toEqual([
-      [401, 401, 401, 401, 401, 401],
+      [401, 401, 401, 401, 401, 401, 401, 401],
       200,
-      { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, relayHere: { kind: "off" } },
+      { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, ask: null, relayHere: { kind: "off" } },
       { kind: "refused", refusal: { kind: { kind: "invalid" }, why: UNPAIRS_ITSELF } },
     ])
   })

@@ -1,5 +1,5 @@
 import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys"
-import { lineControl, linePieces, pairingLinkOf, pairMessage, PHONE_NOT_PAIRED, PHONE_UNPAIRED, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../protocol/src/phone"
+import { cpaceGenerator, cpaceTagsOf, lineControl, linePieces, pairingLinkOf, pairMessage, PHONE_NOT_PAIRED, PHONE_UNPAIRED, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../protocol/src/phone"
 import { daemonSeal, readSealed, sealFingerprint, type Seal, type Welcomed } from "../../protocol/src/seal"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import type { FakeWorld, FarEnd } from "../../world/src/fake"
@@ -14,6 +14,7 @@ export const ROUTE = "abcdefghijklmnopqrstuvwxyz"
 export const BUILD = "0.1.1+scene"
 export const CODE = "ABCD2345"
 export const SPENT = "this pairing code no longer works"
+export const GUESSED = "AAAAAAAA"
 
 export type Asked = { readonly method: string; readonly path: string; readonly body: string }
 
@@ -65,6 +66,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
     let welcomed: Welcomed | null = null
     let seal: Seal | null = null
     let challenge = ""
+    let paced: { readonly secret: Uint8Array; readonly mine: string; readonly theirs: string } | null = null
     let sending: Promise<void> = Promise.resolve()
     let reading: Promise<void> = Promise.resolve()
     const filling = new Map<number, Filling>()
@@ -106,12 +108,23 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
         if (!signed || spent || said.code !== CODE) return tell({ kind: "denied", why: SPENT })
         spent = true
         known.add(said.key)
-        return tell({ kind: "admitted", device: "d-2", name: said.name })
+        return tell({ kind: "admitted", device: "d-2", name: said.name, confirm: null })
+      }
+      if (said?.kind === "ask") return tell({ kind: "admitted", device: "d-3", name: said.name, confirm: null })
+      if (said?.kind === "cpace") {
+        const share = await crypto.cpaceShare(cpaceGenerator(GUESSED, fingerprint, seal!.session))
+        paced = { secret: share.secret, mine: base64UrlOf(share.public), theirs: said.share }
+        return tell({ kind: "cpace", share: paced.mine })
+      }
+      if (said?.kind === "confirm" && paced !== null) {
+        const met = await crypto.cpaceMeet(paced.secret, fromBase64Url(paced.theirs)!)
+        const tags = await cpaceTagsOf(crypto, met!, fingerprint, seal!.session, paced.theirs, paced.mine)
+        return tell({ kind: "admitted", device: "d-3", name: said.name, confirm: tags.daemon })
       }
       if (said?.kind !== "prove") return
       const signature = fromBase64Url(said.signature)
       const signed = signature !== null && (await crypto.verify(fromBase64Url(said.key)!, proveMessage(fingerprint, seal!.session, challenge), signature))
-      tell(signed && known.has(said.key) ? { kind: "admitted", device: "d-1", name: "iPhone" } : { kind: "denied", why: PHONE_NOT_PAIRED })
+      tell(signed && known.has(said.key) ? { kind: "admitted", device: "d-1", name: "iPhone", confirm: null } : { kind: "denied", why: PHONE_NOT_PAIRED })
     }
     const heard = async (bytes: Uint8Array): Promise<void> => {
       if (welcomed === null) {

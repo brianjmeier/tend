@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test"
 
 import { base64UrlOf } from "../../../../packages/protocol/src/keys"
-import { DEVICE_NAME_WORDS, type DeviceKey } from "../../../../packages/protocol/src/phone"
+import { ASK_MS, DEVICE_NAME_WORDS, type DeviceKey } from "../../../../packages/protocol/src/phone"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Files, World } from "../../../../packages/world/src/index"
-import { devices, PAIRING_MS, PAIRING_TRIES, SEEN_EVERY_MS } from "./devices"
+import { ANSWERING_ANOTHER, ASK_WINDOW_MS, ASKS_PER_WINDOW, devices, NOT_ASKING, PAIRING_MS, PAIRING_TRIES, QUIET_MS, QUIETED, SEEN_EVERY_MS, TOO_MANY_ASKS, TURNED_AWAY } from "./devices"
 import { turn } from "./test-support/waits"
 
 const FOLDER = "/daemon/phone"
@@ -113,4 +113,107 @@ test("the endpoint follows the pairing, survives restart and is removed on rotat
   await next.subscribe(id, push)
   await pairedAs(next, first, "same")
   expect((await devices(fake.world, FOLDER)).list().map((d) => d.push)).toEqual([{ kind: "off" }])
+})
+
+const held = async (store: Awaited<ReturnType<typeof devices>>, key: DeviceKey, name: string) => {
+  const asking = await store.ask(key, name)
+  if (asking.kind === "refused") throw new Error(asking.why)
+  return asking
+}
+
+test("an ask is shown with its number until its two minutes end, and Pair lists the phone without spending a code", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const store = await devices(fake.world, FOLDER)
+  const { code } = store.start()
+  const asking = await held(store, await keyOf(fake), "Rowan's iPhone")
+  const unshown = store.asking()
+  const early = await store.approve(asking.id)
+  asking.show("042917")
+  const shown = store.asking()
+  const approved = await store.approve(asking.id)
+  const verdict = await asking.verdict
+  expect([unshown, early, shown, approved.kind, verdict.kind === "approved" ? verdict.device.name : verdict.why, store.list().map((one) => one.name), store.live()?.code, store.asking()]).toEqual([
+    null,
+    { kind: "refused", why: NOT_ASKING },
+    { id: asking.id, name: "Rowan's iPhone", number: "042917", ends: new Date(FAKE_START + ASK_MS).toISOString() },
+    "paired",
+    "Rowan's iPhone",
+    ["Rowan's iPhone"],
+    code,
+    null,
+  ])
+})
+
+test("one ask waits at a time, a phone turned away is quiet for ten minutes, and more than five asks in ten minutes are refused until the window passes", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const store = await devices(fake.world, FOLDER)
+  const turnedAway = await keyOf(fake)
+  const first = await held(store, turnedAway, "iPhone")
+  const second = await store.ask(await keyOf(fake), "iPad")
+  first.show("111111")
+  const declined = store.decline(first.id)
+  const verdict = await first.verdict
+  const quieted = await store.ask(turnedAway, "iPhone")
+  const asked: string[] = []
+  for (let at = 1; at < ASKS_PER_WINDOW; at += 1) {
+    const one = await held(store, await keyOf(fake), `phone ${at}`)
+    one.withdraw()
+    asked.push(one.kind)
+  }
+  const beyond = await store.ask(await keyOf(fake), "one too many")
+  fake.clock.advance(QUIET_MS)
+  const again = await store.ask(turnedAway, "iPhone")
+  expect([second, declined, verdict, quieted, asked, beyond, again.kind, store.decline("an ask nobody made")]).toEqual([
+    { kind: "refused", why: ANSWERING_ANOTHER },
+    true,
+    { kind: "declined", why: TURNED_AWAY },
+    { kind: "refused", why: QUIETED },
+    ["held", "held", "held", "held"],
+    { kind: "refused", why: TOO_MANY_ASKS },
+    "held",
+    false,
+  ])
+  expect(ASK_WINDOW_MS).toBe(QUIET_MS)
+})
+
+test("an ask withdrawn or past its two minutes is no longer shown nor answered", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const store = await devices(fake.world, FOLDER)
+  const gone = await held(store, await keyOf(fake), "iPhone")
+  gone.show("123456")
+  gone.withdraw()
+  const afterWithdrawn = [store.asking(), store.decline(gone.id)]
+  const late = await held(store, await keyOf(fake), "iPad")
+  late.show("654321")
+  fake.clock.advance(ASK_MS)
+  expect([afterWithdrawn, store.asking(), await store.approve(late.id), store.list()]).toEqual([[null, false], null, { kind: "refused", why: NOT_ASKING }, []])
+})
+
+test("a typed code spends a try when it is drawn, the fifth draw spends the code, and only a draw of the live code may pair once", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const store = await devices(fake.world, FOLDER)
+  const none = store.draw()
+  const { code } = store.start()
+  const draws = Array.from({ length: PAIRING_TRIES }, () => store.draw())
+  const sixth = store.draw()
+  const last = draws[PAIRING_TRIES - 1]!
+  if (last.kind !== "drawn") throw new Error("the fifth draw was refused")
+  const spentBefore = store.ended()
+  const won = await last.won(await keyOf(fake), "iPhone")
+  const first = draws[0]!
+  const again = first.kind === "drawn" ? await first.won(await keyOf(fake), "iPad") : first
+  store.start()
+  const replaced = store.draw()
+  store.start()
+  const stale = replaced.kind === "drawn" ? await replaced.won(await keyOf(fake), "iPad") : replaced
+  expect([none, draws.map((one) => (one.kind === "drawn" ? one.code : one.why)), sixth, spentBefore, won.kind, store.list().map((one) => one.name), again, stale]).toEqual([
+    { kind: "refused", why: "there is no pairing code now" },
+    Array.from({ length: PAIRING_TRIES }, () => code),
+    { kind: "refused", why: "this pairing code no longer works" },
+    { kind: "spent", tries: PAIRING_TRIES },
+    "paired",
+    ["iPhone"],
+    { kind: "refused", why: "this pairing code no longer works" },
+    { kind: "refused", why: "this pairing code no longer works" },
+  ])
 })

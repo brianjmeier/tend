@@ -40,7 +40,7 @@ import { download, downloadOf, givenAfter, givenListing, givenPiece, givenRead }
 import { terminalLease, terminalOpened, terminalOpening, terminalRead, terminalWriting } from "./terminals"
 import { committing, portingBuild } from "./update"
 import { pushChoice } from "./notifications"
-import { deviceOn, pairing, phoneDevice, phoneOn, phoneShown } from "./phone"
+import { askOn, deviceOn, pairing, phoneDevice, phoneOn, phoneShown } from "./phone"
 import { storedChange, storedFact, storedNext, storedOf, storedWrite } from "./stored"
 
 export type NoInput = {}
@@ -471,6 +471,8 @@ export const PROCEDURES = {
   "phone.devices": procedure(phoneOn, list(phoneDevice), itsMachine, unkept),
   "phone.revoke": procedure(deviceOn, answer, itsMachine, unkept),
   "phone.rekey": procedure(phoneOn, answer, itsMachine, unkept),
+  "phone.approve": procedure(askOn, answer, itsMachine, unkept),
+  "phone.decline": procedure(askOn, answer, itsMachine, unkept),
   "phone.push": procedure(pushChoice, answer, daemon, unkept),
   "person.activity": procedure(struct({ kind: words<"phone" | "window" | "check">(["phone", "window", "check"]) }), struct({ active: flag }), daemon, unkept),
   "shares.receive": procedure(struct({ id: SayId, text: refined(text, (value) => value.trim() !== "" && value.length <= 32768 ? null : "share between 1 and 32768 characters") }), answer, theRoot, unkept),

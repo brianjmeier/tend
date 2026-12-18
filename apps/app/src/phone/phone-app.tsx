@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import type { Client } from "../../../../packages/client/src/index"
 import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, unpairFrom, type Keep, type LinkRefused, type Pairing, type Unpaired } from "../../../../packages/client/src/pairing"
 import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
+import type { Handed } from "../../../../packages/client/src/sealed"
 import type { WireOurs } from "../../../../packages/protocol/src/wire"
 import { openTicket, pushKey } from "../../../../packages/protocol/src/notifications"
 import { HOME_NAME } from "../../../../packages/view/src/index"
@@ -364,6 +365,7 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
   useEffect(() => every(SURFACE_EVERY_MS, () => void readNative()), [every, readNative])
 
   const flight = useRef<AbortController | null>(null)
+  const handed = useRef<{ readonly pairing: Pairing; readonly line: Handed } | null>(null)
 
   const pairWith = useCallback(
     (link: string, show: (progress: PairingProgress | null) => void, replacing: Replacing): void => {
@@ -378,27 +380,33 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
       }
       shownIfMine({ kind: "working", step: "dialling", relay })
       void pairFrom(link, name, reach, ours, (step) => shownIfMine({ kind: "working", step, relay }), mine.signal).then(async (outcome) => {
-        if (flight.current !== mine) return
+        const dropped = (): void => {
+          if (outcome.kind === "paired") outcome.line.close()
+        }
+        if (flight.current !== mine) return dropped()
         if (outcome.kind !== "paired") {
           flight.current = null
           return show({ kind: "ended", ended: outcome })
         }
         const kept = keptPairing(keep)
         if (kept.kind === "kept" && replacing.kind === "first") {
+          dropped()
           flight.current = null
           show(null)
           return setPairing(kept.pairing)
         }
         const cleared = await clearNative()
-        if (flight.current !== mine || mine.signal.aborted) return
+        if (flight.current !== mine || mine.signal.aborted) return dropped()
         const written = cleared.kind === "refused" ? cleared : keepPairing(keep, outcome.pairing)
         if (written.kind === "refused") {
+          dropped()
           flight.current = null
           return show({ kind: "ended", ended: { kind: "unkept", why: written.why } })
         }
         const left = replacing.kind === "instead" ? await leftBefore(replacing.old, clock) : "confirmed"
-        if (flight.current !== mine || mine.signal.aborted) return
+        if (flight.current !== mine || mine.signal.aborted) return dropped()
         flight.current = null
+        handed.current = { pairing: outcome.pairing, line: outcome.line }
         show(left === "confirmed" ? null : { kind: "unconfirmed" })
         setPairing(outcome.pairing)
       })
@@ -420,7 +428,10 @@ export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden
 
   useEffect(() => {
     if (pairing === null) return
-    const made = relayClient(pairing, reach, ours, words.tooBig)
+    const held = handed.current
+    handed.current = null
+    if (held !== null && held.pairing !== pairing) held.line.close()
+    const made = relayClient(pairing, reach, ours, words.tooBig, held !== null && held.pairing === pairing ? held.line : null)
     setClient(made)
     return () => {
       made.stop()

@@ -260,7 +260,7 @@ describe("the phone with no pairing", () => {
     expect([offer()?.getByRole("heading").textContent, fake.lines.dialed().length, keep.text()]).toEqual(["A pairing link arrived", 1, null])
     act(() => daemon.quiet(null))
     await waitFor(() => expect(gardenShown()).toBe(true))
-    expect([keptOf(keep)?.device, fake.lines.dialed().length]).toEqual(["d-2", 2])
+    expect([keptOf(keep)?.device, fake.lines.dialed().length]).toEqual(["d-2", 1])
   })
 
   test("pressing “Pair with this instead” while a pairing is on its way gives that pairing up and pairs with the new link alone", async () => {

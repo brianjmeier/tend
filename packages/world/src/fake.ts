@@ -214,6 +214,9 @@ export const resting = (clock: Clock, move: (ms: number) => void, stepMs: number
     digest: (bytes) => count("crypto.digest", () => crypto.digest(bytes)),
     derive: (secret, salt, info, length) => count("crypto.derive", () => crypto.derive(secret, salt, info, length)),
     sealer: (key) => count("crypto.sealer", () => crypto.sealer(key)),
+    nonce: (length) => count("crypto.nonce", () => crypto.nonce(length)),
+    cpaceShare: (generator) => count("crypto.cpaceShare", () => crypto.cpaceShare(generator)),
+    cpaceMeet: (secret, theirs) => count("crypto.cpaceMeet", () => crypto.cpaceMeet(secret, theirs)),
   })
   const socketsOf = (sockets: Sockets): Sockets => ({
     listen: (socket, serve) => count(`sockets.listen ${socket}`, () => sockets.listen(socket, serve)),

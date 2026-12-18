@@ -79,7 +79,7 @@ const sizesOf = (frames: readonly Uint8Array[], opening: number): Sizes => ({
   frames: frames.length - opening,
 })
 
-test("the relay the real phone talks through learns nothing: it is dialled only at the route's two doors, every control the phone sends holds the value it must, every sealed frame is one of the seal's sizes, and a phone that unpairs itself shows only as a line ending", async () => {
+test("the relay the real phone talks through learns nothing: it is dialled only at the route's two doors and the phone goes on with the line it paired on, every control the phone sends holds the value it must, every sealed frame is one of the seal's sizes, and a phone that unpairs itself shows only as a line ending", async () => {
   const fake = fakeWorld(FAKE_START)
   const { crypto } = fake.world
   const relay = relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto })
@@ -127,7 +127,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
 
   const paired = await pairFrom(started.answer.link, NAME, reach, OURS, () => {}, new AbortController().signal)
   if (paired.kind !== "paired") throw new Error(`the phone did not pair: ${JSON.stringify(paired)}`)
-  const client = relayClient(paired.pairing, reach, OURS, "too big")
+  const client = relayClient(paired.pairing, reach, OURS, "too big", paired.line)
   await until(() => client.state().kind === "up")
   const answer = await client.call(CALLED, { tendy: TendyId.spelled(ASKED) })
   const seen: Data[] = []
@@ -179,17 +179,17 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
   expect(markersCarried(carried, markers)).toEqual([])
   expect(toldRelay(carried)).toEqual([[DONE_CODE, TOLD.lineDone]])
 
-  expect(dialsCarried(carried)).toEqual([`wss://relay.test/r/${route}/endpoint`, `wss://relay.test/r/${route}/pipe`, `wss://relay.test/r/${route}/pipe`])
+  expect(dialsCarried(carried)).toEqual([`wss://relay.test/r/${route}/endpoint`, `wss://relay.test/r/${route}/pipe`])
   expect(controlsCarried(carried).filter((one) => one.startsWith("pipe "))).toEqual(["pipe heard ack"])
 
   const lines = pipeLines(carried)
   const acks = lines.map((line) => phoneAcks(carried, line))
   expect(acks).toEqual(lines.map((line) => batched(pipeBytes(carried, line, "sent").map((frame) => frame.length))))
-  expect(acks.map((one) => one.length > 0)).toEqual([false, true])
+  expect(acks.map((one) => one.length > 0)).toEqual([true])
 
   const sizes = lines.map((line) => ({ fromPhone: sizesOf(pipeBytes(carried, line, "heard"), 2), toPhone: sizesOf(pipeBytes(carried, line, "sent"), 1) }))
   expect(sizes.map((one) => ({ fromPhone: one.fromPhone.opening, toPhone: one.toPhone.opening, unsized: [...one.fromPhone.unsized, ...one.toPhone.unsized] }))).toEqual(
     lines.map(() => ({ fromPhone: [SEAL_HELLO_BYTES, SEAL_FINISH_BYTES], toPhone: [SEAL_WELCOME_BYTES], unsized: [] })),
   )
-  expect(sizes.map((one) => one.fromPhone.frames > 0 && one.toPhone.frames > 0)).toEqual([true, true])
+  expect(sizes.map((one) => one.fromPhone.frames > 0 && one.toPhone.frames > 0)).toEqual([true])
 })

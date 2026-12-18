@@ -2,7 +2,7 @@ import { decodeWith } from "../../../../packages/protocol/src/decode"
 import { pushChoice } from "../../../../packages/protocol/src/notifications"
 import { HEALTH_PATH } from "../../../../packages/protocol/src/health"
 import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
-import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
+import { ASK_MS, ASK_NONCE_BYTES, askMessage, askNumberOf, commitmentOf, confirmMessage, cpaceGenerator, cpaceTagsOf, DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED, proveMessage, PROVE_MS, readLineAsk, sameTag, type CpaceTags, type DeviceKey, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay"
 import { daemonSeal, readSealed, type Seal, type Welcomed } from "../../../../packages/protocol/src/seal"
 import { isWireHealthPath } from "../../../../packages/protocol/src/wire"
@@ -11,7 +11,7 @@ import type { Cryptography, KeyPair, Random, Serve, Served, Timers } from "../..
 import type { Report } from "../scope/task"
 import { PHONE_CALLS, PHONE_STREAMS } from "../serve/index"
 import { serially } from "../scope/serial"
-import type { Device, Devices } from "./devices"
+import { NOT_THE_CODE, type AskVerdict, type Asking, type Device, type Devices, type Drawn } from "./devices"
 import type { PipeCarrier, PipeDoor } from "./link"
 import { TOLD, type ToldCode, type ToldRelay } from "./told"
 
@@ -26,12 +26,23 @@ export const BUSY_CODE = 1013
 type Request = Extract<LineAsk, { readonly kind: "request" }>
 type Pair = Extract<LineAsk, { readonly kind: "pair" }>
 type Prove = Extract<LineAsk, { readonly kind: "prove" }>
+type Ask = Extract<LineAsk, { readonly kind: "ask" }>
+type Reveal = Extract<LineAsk, { readonly kind: "reveal" }>
+type Cpace = Extract<LineAsk, { readonly kind: "cpace" }>
+type Confirm = Extract<LineAsk, { readonly kind: "confirm" }>
+type Held = Extract<Asking, { readonly kind: "held" }>
+
+type Joining =
+  | { readonly kind: "none" }
+  | { readonly kind: "asked"; readonly key: DeviceKey; readonly commitment: string; readonly nonce: Uint8Array; readonly held: Held }
+  | { readonly kind: "shown"; readonly held: Held }
+  | { readonly kind: "paced"; readonly drawn: Extract<Drawn, { readonly kind: "drawn" }>; readonly tags: CpaceTags }
 
 type Filling = { readonly asked: Request; readonly pieces: Uint8Array[]; have: number }
 
 type Who = { readonly kind: "stranger" } | { readonly kind: "device"; readonly device: Device }
 
-export type DoorDevices = Pick<Devices, "pair" | "known" | "holds" | "seen" | "subscribe"> & {
+export type DoorDevices = Pick<Devices, "pair" | "draw" | "ask" | "known" | "holds" | "seen" | "subscribe"> & {
   opened(id: string, end: () => void): () => void
   unpair(id: string): Promise<boolean>
 }
@@ -55,6 +66,11 @@ const refusalServed = (status: number, kind: string, why: string): Served => ({ 
 
 const NOT_SIGNED = "the pairing was not signed for the computer"
 const PROVED_ALREADY = "this line has proved its phone already"
+export const ASKED_ALREADY = "this line has asked to pair already"
+export const NOTHING_ASKED = "this line has not asked to pair"
+export const NOT_PROMISED = "the phone's number is not the one it promised"
+export const NOT_A_SHARE = "the phone's share is not one"
+export const UNANSWERED = "nobody pressed Pair on the computer in time"
 export const NOT_REMOVED = "the computer could not remove this phone from its list, so it may still list it"
 const RPC = "/v1/rpc/"
 const CALLS: ReadonlySet<string> = PHONE_CALLS
@@ -103,12 +119,19 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   let held = 0
   let proving: unknown = null
   let removal: Promise<boolean> | null = null
+  let joining: Joining = { kind: "none" }
+
+  const withdrawn = (): void => {
+    if (joining.kind === "asked" || joining.kind === "shown") joining.held.withdraw()
+    joining = { kind: "none" }
+  }
 
   const end = (): void => {
     if (gone) return
     gone = true
     clock.clearTimeout(opening)
     if (proving !== null) clock.clearTimeout(proving)
+    withdrawn()
     letGo()
     for (const flight of flights.values()) flight.abort()
     flights.clear()
@@ -274,42 +297,119 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     return publicKey !== null && bytes !== null && options.crypto.verify(publicKey, message, bytes)
   }
 
-  const admit = async (device: Device): Promise<void> => {
+  const admit = async (device: Device, confirm: string | null): Promise<void> => {
     if (gone || who.kind === "device") return
     who = { kind: "device", device }
+    withdrawn()
     if (proving !== null) clock.clearTimeout(proving)
     proving = null
     letGo = devices.opened(device.id, () => finish(REFUSED_CODE, TOLD.revoked))
     carrier.admit()
-    await tell({ kind: "admitted", device: device.id, name: device.name })
+    await tell({ kind: "admitted", device: device.id, name: device.name, confirm })
   }
 
+  const deny = async (why: string): Promise<void> => {
+    await tell({ kind: "denied", why })
+  }
+
+  const signed = async (key: DeviceKey, message: (challenge: string) => Uint8Array, signature: string): Promise<boolean> => challenge !== null && (await signedBy(key, message(challenge), signature))
+
+  const stranger = (): string | null => (who.kind === "device" ? PROVED_ALREADY : null)
+
   const pair = async (asked: Pair): Promise<void> => {
-    if (who.kind === "device") {
-      await tell({ kind: "denied", why: PROVED_ALREADY })
-      return
-    }
-    if (challenge === null || !(await signedBy(asked.key, pairMessage(options.fingerprint, sessionOf(), asked.code, challenge), asked.signature))) {
-      await tell({ kind: "denied", why: NOT_SIGNED })
-      return
-    }
+    const refusal = stranger()
+    if (refusal !== null) return deny(refusal)
+    if (!(await signed(asked.key, (nonce) => pairMessage(options.fingerprint, sessionOf(), asked.code, nonce), asked.signature))) return deny(NOT_SIGNED)
     const paired = await devices.pair(asked.code, asked.key, asked.name)
-    if (paired.kind === "refused") await tell({ kind: "denied", why: paired.why })
-    else await admit(paired.device)
+    if (paired.kind === "refused") await deny(paired.why)
+    else await admit(paired.device, null)
   }
 
   const prove = async (asked: Prove): Promise<void> => {
-    if (who.kind === "device") {
-      await tell({ kind: "denied", why: PROVED_ALREADY })
-      return
-    }
-    if (challenge === null || !(await signedBy(asked.key, proveMessage(options.fingerprint, sessionOf(), challenge), asked.signature))) {
-      await tell({ kind: "denied", why: NOT_SIGNED })
-      return
-    }
+    const refusal = stranger()
+    if (refusal !== null) return deny(refusal)
+    if (!(await signed(asked.key, (nonce) => proveMessage(options.fingerprint, sessionOf(), nonce), asked.signature))) return deny(NOT_SIGNED)
     const known = await devices.known(asked.key)
-    if (known === null) await tell({ kind: "denied", why: PHONE_NOT_PAIRED })
-    else await admit(known)
+    if (known === null) await deny(PHONE_NOT_PAIRED)
+    else await admit(known, null)
+  }
+
+  const fresh = (): string | null => stranger() ?? (joining.kind === "none" ? null : ASKED_ALREADY)
+
+  const ask = async (asked: Ask): Promise<void> => {
+    const refusal = fresh()
+    if (refusal !== null) return deny(refusal)
+    if (!(await signed(asked.key, (nonce) => askMessage(options.fingerprint, sessionOf(), nonce, asked.commitment), asked.signature))) return deny(NOT_SIGNED)
+    const asking = await devices.ask(asked.key, asked.name)
+    if (asking.kind === "refused") return deny(asking.why)
+    if (gone) return asking.withdraw()
+    const nonce = new Uint8Array(ASK_NONCE_BYTES)
+    options.random.fill(nonce)
+    joining = { kind: "asked", key: asked.key, commitment: asked.commitment, nonce, held: asking }
+    await tell({ kind: "drawn", nonce: base64UrlOf(nonce) })
+  }
+
+  const unanswered = async (held: Held): Promise<void> => {
+    if (joining.kind !== "shown" || joining.held !== held) return
+    withdrawn()
+    await deny(UNANSWERED)
+    finish(SILENT_CODE, TOLD.proveLate)
+  }
+
+  const answered = async (held: Held, verdict: AskVerdict): Promise<void> => {
+    if (gone || joining.kind !== "shown" || joining.held !== held) return
+    joining = { kind: "none" }
+    if (verdict.kind === "approved") return admit(verdict.device, null)
+    await deny(verdict.why)
+    finish(DONE_CODE, TOLD.lineDone)
+  }
+
+  const reveal = async (asked: Reveal): Promise<void> => {
+    if (joining.kind !== "asked") return deny(NOTHING_ASKED)
+    const { key, commitment, held } = joining
+    const theirs = fromBase64Url(asked.nonce)
+    if (theirs === null || (await commitmentOf(options.crypto, theirs)) !== commitment) {
+      withdrawn()
+      return deny(NOT_PROMISED)
+    }
+    const number = await askNumberOf(options.crypto, options.fingerprint, sessionOf(), key, theirs, joining.nonce)
+    if (gone) return
+    joining = { kind: "shown", held }
+    if (proving !== null) clock.clearTimeout(proving)
+    proving = clock.setTimeout(() => {
+      proving = null
+      unanswered(held).catch((error: unknown) => report("closing a pairing nobody answered", error))
+    }, ASK_MS)
+    held.show(number)
+    void held.verdict.then((verdict) => answered(held, verdict)).catch((error: unknown) => report("answering a phone that asked to pair", error))
+  }
+
+  const cpace = async (asked: Cpace): Promise<void> => {
+    const refusal = fresh()
+    if (refusal !== null) return deny(refusal)
+    const drawn = devices.draw()
+    if (drawn.kind === "refused") return deny(drawn.why)
+    const session = sessionOf()
+    const share = await options.crypto.cpaceShare(cpaceGenerator(drawn.code, options.fingerprint, session))
+    const theirs = fromBase64Url(asked.share)
+    const met = theirs === null ? null : await options.crypto.cpaceMeet(share.secret, theirs)
+    if (met === null) return deny(NOT_A_SHARE)
+    const mine = base64UrlOf(share.public)
+    joining = { kind: "paced", drawn, tags: await cpaceTagsOf(options.crypto, met, options.fingerprint, session, asked.share, mine) }
+    await tell({ kind: "cpace", share: mine })
+  }
+
+  const confirm = async (asked: Confirm): Promise<void> => {
+    const refusal = stranger()
+    if (refusal !== null) return deny(refusal)
+    if (joining.kind !== "paced") return deny(NOTHING_ASKED)
+    const { drawn, tags } = joining
+    joining = { kind: "none" }
+    if (!(await signed(asked.key, (nonce) => confirmMessage(options.fingerprint, sessionOf(), nonce, asked.confirm), asked.signature))) return deny(NOT_SIGNED)
+    if (!sameTag(asked.confirm, tags.phone)) return deny(NOT_THE_CODE)
+    const paired = await drawn.won(asked.key, asked.name)
+    if (paired.kind === "refused") await deny(paired.why)
+    else await admit(paired.device, tags.daemon)
   }
 
   const control = async (text: string): Promise<void> => {
@@ -318,6 +418,10 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     else if (asked.kind === "request") request(asked)
     else if (asked.kind === "pair") await pair(asked)
     else if (asked.kind === "prove") await prove(asked)
+    else if (asked.kind === "ask") await ask(asked)
+    else if (asked.kind === "reveal") await reveal(asked)
+    else if (asked.kind === "cpace") await cpace(asked)
+    else if (asked.kind === "confirm") await confirm(asked)
     else {
       flights.get(asked.id)?.abort()
       held -= filling.get(asked.id)?.have ?? 0
