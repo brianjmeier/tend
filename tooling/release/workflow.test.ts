@@ -341,13 +341,15 @@ test("Mac notarization signs only from its isolated temporary keychain on a disp
   expect(failure).not.toMatch(/(echo|printf)[^\n]*\$\{?(identities|APPLE_|password)/)
 })
 
-test("delivery builds the tagged commit, while the jobs that decide whether to trust it run main's own commit", async () => {
+test("delivery builds the tagged commit, while every job that checks whether to trust it runs main's own commit", async () => {
   const TAGGED = "${{ github.event.workflow_run.head_sha }}"
+  const MAIN = "main's own commit"
   for (const file of ["update.yml", "phone-beta.yml", "ci.yml"]) {
     const parsed = z.looseObject({ env: z.record(z.string(), z.string()).optional(), jobs: z.record(z.string(), z.looseObject({ steps: z.array(step).optional() })) }).parse(Bun.YAML.parse(await Bun.file(`${root}/.github/workflows/${file}`).text()))
-    const refs = Object.entries(parsed.jobs).flatMap(([name, one]) => (one.steps ?? []).filter((each) => each.uses?.startsWith("actions/checkout@")).map((each) => `${name}: ${String(each.with?.ref ?? "main's own commit")}`))
+    const checks = (steps: readonly { run?: string }[]): boolean => steps.some((each) => /tooling\/release\/(upgrade\.ts plan|protection\.ts)/.test(each.run ?? ""))
+    const refs = Object.values(parsed.jobs).flatMap((one) => (one.steps ?? []).filter((each) => each.uses?.startsWith("actions/checkout@")).map((each) => [String(each.with?.ref ?? MAIN), checks(one.steps ?? []) ? MAIN : TAGGED]))
     expect(refs.length).toBeGreaterThan(0)
-    expect(refs).toEqual(refs.map((each) => each.split(": ")[0]!).map((name) => `${name}: ${(file === "update.yml" && name === "plan") || (file === "phone-beta.yml" && name === "protections") ? "main's own commit" : TAGGED}`))
+    expect(refs.map(([ref]) => ref)).toEqual(refs.map(([, wanted]) => wanted))
     if (file !== "ci.yml") expect(parsed.env?.SOURCE).toBe("${{ github.event.workflow_run.head_sha || github.sha }}")
   }
   const scripts = new Bun.Glob("tooling/release/*.{ts,sh}").scanSync(root)
