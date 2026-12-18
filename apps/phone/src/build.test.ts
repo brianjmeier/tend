@@ -124,7 +124,7 @@ describe("the build for the iOS simulator", () => {
     expect(generated[0]!.project).toBe(`include:\n  - surfaces.yml\n${PROJECT}`)
     const spec = JSON.parse(generated[0]!.surfaces)
     const app = spec.targets.tend_iOS
-    expect(app.sources).toEqual([{ path: "../../ios/App" }, { path: "../../ios/Shared" }])
+    expect(app.sources).toEqual([{ path: "../../ios/App" }, { path: "../../ios/Shared" }, { path: "../../ios/Privacy/PrivacyInfo.xcprivacy", buildPhase: "resources" }])
     expect(app.settings.base.SWIFT_ACTIVE_COMPILATION_CONDITIONS).toBe("$(inherited) TEND_SURFACES")
     expect(app.entitlements.properties).toEqual({ "aps-environment": "development", "com.apple.security.application-groups": ["group.dev.tend.window"] })
     expect(app.info.properties).toEqual({ TendAppGroup: "group.dev.tend.window" })
