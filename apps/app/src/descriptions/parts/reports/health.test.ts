@@ -130,7 +130,7 @@ test("a link starting and recovered file reads stay in history, while new or unr
   const up = event("downloads", "reached", "greenhouse", -1000)
   const again = event("downloads", "unreachable", "greenhouse", 0)
   const offline = event("downloads", "unreachable", "shelf", -2000)
-  const blocked = event("blocked", "the main thread", "the roster", -2500)
+  const blocked = event("blocked", "over a second", "the main thread", -2500)
   const shown = (...events: ReportedGroup[]) => healthView([HERE], [], new Map([["local", read(report(events))]]), named, NOW, BERLIN)[0]!
   const restored = shown(down, started, looked, up)
   expect(restored.standing).toEqual({ tone: "fine", words: "Healthy" })
