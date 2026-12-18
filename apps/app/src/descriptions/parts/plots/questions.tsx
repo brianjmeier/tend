@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-import { askPage, SHARED_CALLS } from "../../../../../../packages/protocol/src/index"
+import { askPage, countedCalls, SHARED_CALLS } from "../../../../../../packages/protocol/src/index"
 import { NOTHING_CHOSEN, wordsUnder, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskOptionView, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { glyphOf, useDraftAnswering, type Answering, type Draft } from "../../../asks/answering"
@@ -19,7 +19,7 @@ import { Segmented } from "../../../kit/segmented"
 import { useCover } from "../../../kit/use-overlay-focus"
 import { useSheetBack } from "../../../screen/back"
 import { askIn, type Live } from "../../live"
-import { calledWords, type Grown } from "../plot/plot"
+import type { Grown } from "../plot/plot"
 
 type Shows = "questions" | "tendies"
 
@@ -302,6 +302,11 @@ export function QuestionsFirst({ live, grown, roster }: { readonly live: Live; r
     setOpen(null)
     void live.act(view.open)
   }
+  const lookOf = (view: AskView) => (act: Act) => {
+    last.current = view.key
+    setOpen(null)
+    return live.act(act)
+  }
   const keep = (key: string) => (draft: Draft | null) => {
     if (draft === null) drafts.current.delete(key)
     else drafts.current.set(key, draft)
@@ -311,7 +316,7 @@ export function QuestionsFirst({ live, grown, roster }: { readonly live: Live; r
     <ul aria-label={SHARED_CALLS.title} className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
       {asks.map((view) => view.wants.kind === "look" ? (
         <li key={draftKey(view)} className="min-w-0 rounded-card border border-line bg-card px-3 py-2">
-          <CallCard call={view} onAct={live.act} opens={view.who.id !== live.here} rows={null} />
+          <CallCard call={view} onAct={lookOf(view)} opens={view.who.id !== live.here} rows={null} />
         </li>
       ) : (
         <Asked key={draftKey(view)} view={view} under={grown.some((one) => one.tendy.id === view.who.id) ? null : view.who.garden} draft={drafted(drafts.current.get(draftKey(view)))} current={draftKey(view) === open} locked={locked && answer !== null} onOpen={openOf(view)} />
@@ -321,7 +326,7 @@ export function QuestionsFirst({ live, grown, roster }: { readonly live: Live; r
   const beside = shows === "questions" && wide && answer !== null
   return (
     <div ref={board} data-questions-first={shows} className="flex min-w-0 flex-col gap-3">
-      {asks.length > 0 ? <Segmented label={WORDS.show} value={shows} options={[{ value: "questions", label: calledWords(asks.map((view) => view.wants.kind)).join(" · ") }, { value: "tendies", label: `${WORDS.tendies} ${grown.length}` }]} onChange={setShows} /> : null}
+      {asks.length > 0 ? <Segmented label={WORDS.show} value={shows} options={[{ value: "questions", label: countedCalls(asks.map((view) => view.wants.kind)).join(" · ") }, { value: "tendies", label: `${WORDS.tendies} ${grown.length}` }]} onChange={setShows} /> : null}
       {shows === "tendies" ? roster : null}
       {shows === "questions" && !beside ? listed : null}
       {beside ? <Beside list={listed} onClose={close}>{answer}</Beside> : null}

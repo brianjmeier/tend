@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from "react"
 
 import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks"
-import { callPlaceOf, SHARED_CALLS, TendyId, type CallPlace } from "../../../../../../packages/protocol/src/index"
+import { callPlaceOf, countedCalls, SHARED_CALLS, TendyId, type CallPlace } from "../../../../../../packages/protocol/src/index"
 import { askerWords, tendyAsks } from "../../../../../../packages/view/src/asks"
 import { toolkitCardsOf } from "../../../../../../packages/view/src/fill"
 import type { Act, AskView, Data, DrawingView } from "../../../../../../packages/view/src/index"
@@ -128,7 +128,7 @@ function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Li
           <Shared key={place.id} asks={asks} isOpen={isOpen} opening={opening} live={live} />
         ) : (
           <section key={place.id} data-calls={place.id} className="flex min-w-0 flex-col">
-            <RegionHeading title={place.title} count={asks.length} said={`${asks.length} ${place.counted}`} voice="loud" end={null} />
+            <RegionHeading title={place.title} count={asks.length} said={countedCalls(asks.map(({ ask }) => ask.wants.kind)).join(", ")} voice="loud" end={null} />
             <div className="divide-y divide-line">
               {asks.map(({ ask }, at) => (
                 <Own key={ask.key} ask={ask} open={isOpen(ask, at)} live={live} onOpen={opening(ask)} />

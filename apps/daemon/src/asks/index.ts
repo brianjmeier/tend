@@ -111,10 +111,6 @@ const asleepWaitsFor = (wake: Wake, what: string, safeChoice: "offered" | "none"
 
 const safeChoiceOf = (wait: Wait): "offered" | "none" => (wait.kind === "blocks" ? "offered" : "none")
 
-const ASKED_IN_WORDS = "it asked for words alone, and every question now offers options the person picks and writes under: ask again with options"
-
-const TEND_NAME = "Tend"
-
 export const STATED_EMPTY = "Nothing it held waits any more."
 
 export const STATED_CHANGED = "what it holds changed"
@@ -202,7 +198,7 @@ export type Asks = {
   standing(ask: string): AskHeld | null
   waiting(tendy: TendyId): Waiting | null
   keysOf(tendy: TendyId): readonly PartKey[]
-  took(tendy: TendyId): void
+  took(tendy: TendyId): Promise<void>
   gave(tendy: TendyId): void
   resume(): Promise<void>
   stop(): Promise<void>
@@ -285,7 +281,7 @@ const orderOf = (part: Part): number => (part.state.kind === "open" ? 0 : part.s
 
 const asJson = (part: Part): Json => part as unknown as Json
 
-type Unread = { readonly key: PartKey; readonly why: string }
+type Unread = { readonly key: PartKey; readonly id: CallId; readonly why: string }
 
 type PartsRead = { readonly parts: readonly Part[]; readonly unread: readonly Unread[] }
 
@@ -296,11 +292,9 @@ const partsOf = (doc: Doc): PartsRead => {
     .map((key) => ({ key, read: decodeWith(partCodec, doc.part(key)) }))
   return {
     parts: read.flatMap(({ read: one }) => (one.kind === "decoded" ? [one.value] : [])),
-    unread: read.flatMap(({ key, read: one }) => (one.kind === "refused" ? [{ key, why: one.why }] : [])),
+    unread: read.flatMap(({ key, read: one }) => (one.kind === "refused" ? [{ key, id: key.slice(PREFIX.length) as CallId, why: one.why }] : [])),
   }
 }
-
-const seenOf = (key: PartKey): PartKey => parsePartKey(`${SEEN}${key.slice(PREFIX.length)}`) as PartKey
 
 export const UNREAD_CLEARED = "asks kept in a shape this build does not read were cleared"
 
@@ -511,12 +505,14 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       if (first === undefined || (program && !first.program)) waiting.set(ask.from, { ask: ask.id, since: ask.raisedAt, program })
     })
   }
-  const loaded = partsOf(writer.doc())
-  updateParts(loaded.parts, [])
-  if (loaded.unread.length > 0) {
-    report(UNREAD_CLEARED, new Error(loaded.unread.map((one) => `${one.key}: ${one.why}`).join("\n")))
-    await writer.commit(() => new Map<PartKey, Json | null>(loaded.unread.flatMap(({ key }) => [[key, null] as const, [seenOf(key), null] as const]))).catch((error: unknown) => report("the asks kept in a shape this build does not read were not cleared", error))
+  const readParts = async (): Promise<readonly Part[]> => {
+    const { parts: read, unread } = partsOf(writer.doc())
+    if (unread.length === 0) return read
+    report(UNREAD_CLEARED, new Error(unread.map((one) => `${one.key}: ${one.why}`).join("\n")))
+    await writer.commit(() => new Map<PartKey, Json | null>(unread.flatMap(({ key, id }) => [[key, null] as const, [seenKeyOf(id), null] as const]))).catch((error: unknown) => report("the asks kept in a shape this build does not read were not cleared", error))
+    return read
   }
+  updateParts(await readParts(), [])
   const sending = new Set<Promise<void>>()
   const { pending: answering, run: answerOnce } = singleFlight<CallId, AnswerRead>()
   const deadlines = new Map<CallId, unknown>()
@@ -750,6 +746,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     serial(async () => {
       const part = openParts.find((one) => one.ask.from === tendy && one.ask.askedBy === by && one.ask.key === key)
       const questions = raised === null ? [] : raised.questions.map(statedQuestion)
+      const unasked = raised === null ? null : questionsRefusal(raised.questions)
+      if (unasked !== null) throw new Error(unasked)
       if (part === undefined) {
         if (raised !== null) await raisedByCode(tendy, { ...raised, questions }, by, null)
         return STATED
@@ -1056,11 +1054,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
 
   const stale = openParts.filter((part) => part.ask.askedBy === "program")
   if (stale.length > 0) await settleAll(stale, (_part, at, order) => ({ kind: "settled", at, why: STARTED_AGAIN, order }))
-  const optionless = openParts.filter((part) => part.ask.askedBy !== "program" && part.secrets === null && questionsOf(part.ask).some((one) => one.options.length === 0))
-  if (optionless.length > 0) {
-    const letter = (part: Part): Letter => ({ from: TEND_HAND, key: `ask-closed-${part.ask.id}`, body: closeBody(part.ask, TEND_NAME, ASKED_IN_WORDS, null), about: ABOUT_NOTHING, handed: false })
-    await settleAll(optionless, (part, at, order) => ({ kind: "closed", at, why: ASKED_IN_WORDS, closer: TEND_NAME, order, letter: letter(part) }))
-  }
   openParts.forEach(timed)
   void following().catch((error: unknown) => report("the questions of programs were not followed", error))
   const disarm = (): void => {
@@ -1102,8 +1095,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     },
     waiting: (tendy) => waiting.get(tendy) ?? null,
     keysOf: (tendy) => [...parts.values()].filter((part) => part.ask.from === tendy).map((part) => keyOf(part.ask.id)),
-    took: (tendy) => {
-      const taken = partsOf(writer.doc()).parts.filter((part) => part.ask.from === tendy)
+    took: async (tendy) => {
+      const taken = (await readParts()).filter((part) => part.ask.from === tendy)
       updateParts(taken, [])
       taken.forEach(timed)
       touched()

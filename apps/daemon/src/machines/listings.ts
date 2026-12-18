@@ -224,15 +224,20 @@ export const listings = (options: ListingsOptions): Listings => {
     if (was.heard === "down") links.set(machine, { link: was.link, heard: "unread" })
   }
 
+  const refusedWith = new Map<MachineId, string>()
+
   const doc = writer.doc()
-  doc.keys().filter((key) => key.startsWith(PREFIX)).forEach((key) => {
+  const unread = doc.keys().filter((key) => key.startsWith(PREFIX)).flatMap((key) => {
     const read = decodeWith(keptCodec, doc.part(key))
-    if (read.kind === "decoded") {
-      const { machine, ...listing } = read.value
-      held.set(machine as MachineId, listing)
+    if (read.kind === "refused") {
+      report(`the last listing kept at ${key} does not read, so it is cleared`, new Error(read.why))
+      return [key]
     }
-    else report(`the last listing kept at ${key} does not read, so it is not shown`, new Error(read.why))
+    const { machine, ...listing } = read.value
+    held.set(machine as MachineId, listing)
+    return []
   })
+  if (unread.length > 0) void writer.commit(() => new Map<PartKey, Json | null>(unread.map((key) => [key, null]))).catch((error: unknown) => report("the listings kept in a shape this daemon does not read were not cleared", error))
 
   const heardUpTo = (): void => {
     for (const heard of [...listenedFor]) heard()
@@ -328,9 +333,11 @@ export const listings = (options: ListingsOptions): Listings => {
     if (forwarded === null || forwarded.kind === "fault" || signal.aborted) return signal.aborted
     const read = decodeWith(farListing, forwarded.value)
     if (read.kind === "refused") {
-      report(`${machine} listed its Tendies in a shape this daemon does not read`, new Error(read.why))
+      if (refusedWith.get(machine) !== read.why) report(`${machine} listed its Tendies in a shape this daemon does not read`, new Error(read.why))
+      refusedWith.set(machine, read.why)
       return false
     }
+    refusedWith.delete(machine)
     const listed = listedBy(machine, read.value)
     const others = linesOf(listed).filter((one) => one.parent === null && holdsRoot(one.id))
     const rooted = others.length > 0
