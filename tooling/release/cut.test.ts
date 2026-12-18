@@ -117,7 +117,8 @@ const rehearsalDeleted: Step = [["git", "push", "origin", "--delete", REHEARSAL]
 const tagCreated: Step = [["git", ...AUTHOR, "tag", "-a", "v0.0.12", LANDED, "-m", "Tend 0.0.12"], ok("")]
 const tagPush: readonly string[] = ["git", "push", "origin", "refs/tags/v0.0.12"]
 const throughRehearsal: Step[] = [[ciList, ok("[]")], ciFound, view(CI, CI_URL, 1, "in_progress", "", []), passed(CI, CI_URL, 1), ...merged, ...rehearsing]
-const tagging: Step[] = [rehearsalDeleted, tagCreated, [tagPush, ok("")]]
+const toolingDiff: readonly string[] = ["git", "diff", "--quiet", LANDED, "refs/remotes/origin/main", "--", ".github/workflows/update.yml", ".github/workflows/ci.yml", ".github/workflows/phone-beta.yml", "tooling/release"]
+const tagging: Step[] = [[["git", "fetch", "origin", "main"], ok("")], [toolingDiff, ok("")], rehearsalDeleted, tagCreated, [tagPush, ok("")]]
 const landing: Step[] = [...throughRehearsal, passed(RUN, RUN_URL, 1), ...tagging]
 const publishList: readonly string[] = ["gh", "run", "list", "--workflow", "update.yml", "--event", "workflow_run", "--json", "databaseId,url,displayTitle", "--limit", "20"]
 const publishRun: Step = [publishList, ok(JSON.stringify([{ databaseId: 999, url: "https://github.com/owner/tend/actions/runs/999", displayTitle: "v0.0.11" }, { databaseId: 222, url: TRUSTED_URL, displayTitle: "v0.0.12" }]))]
@@ -233,7 +234,7 @@ test("a rehearsal failure outside the flaky phone jobs tags nothing, names the j
   const held = fake([...ciPassed, ...merged, ...rehearsing, view(RUN, RUN_URL, 1, "in_progress", "", []), view(RUN, RUN_URL, 1, "completed", "failure", [{ name: "Desktop · fedora-43 · linux-x64", conclusion: "failure" }, { name: "iPad · in-place upgrade", conclusion: "failure" }, { name: "Upgrade gate", conclusion: "failure" }])], "0.0.11")
   expect((await land(held.io, setup, cut)).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
-  for (const part of ["Desktop · fedora-43 · linux-x64", "iPad · in-place upgrade", RUN_URL, `main pins 0.0.12 untagged at ${LANDED}`, "retry"]) expect(held.summary()).toContain(part)
+  for (const part of ["Desktop · fedora-43 · linux-x64", "iPad · in-place upgrade", RUN_URL, `${REHEARSAL} stays for inspection`, "main pins 0.0.12 untagged", "retry"]) expect(held.summary()).toContain(part)
   expect(held.outputs).toEqual({ state: "failed" })
 })
 
@@ -255,6 +256,21 @@ test("a tag push refused after the rehearsal fails the run, saying main pins the
   expect((await land(held.io, setup, cut)).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   for (const part of ["Pushing v0.0.12 failed: remote rejected", "main pins 0.0.12 untagged", "retry"]) expect(held.summary()).toContain(part)
+})
+
+test("release tooling that changed on main since the landed commit stops before the tag, so no tag is spent on a run main's workflow would refuse", async () => {
+  const held = fake([...ciPassed, ...merged, ...rehearsing, passed(RUN, RUN_URL, 1), [["git", "fetch", "origin", "main"], ok("")], [toolingDiff, { code: 1, stdout: "", stderr: "" }]], "0.0.11")
+  expect((await land(held.io, setup, cut)).kind).toBe("failed")
+  expect(held.calls).toEqual(held.expected)
+  for (const part of [`changed on main after ${LANDED} landed`, "main pins 0.0.12 untagged", "retry"]) expect(held.summary()).toContain(part)
+  expect(held.calls.some((one) => one.includes("tag"))).toBe(false)
+})
+
+test("any error after the merge still says main pins the version untagged", async () => {
+  const held = fake([...ciPassed, [mergeArgs, ok("")], [["gh", "pr", "view", PR_URL, "--json", "mergeCommit", "--jq", ".mergeCommit.oid"], refused("HTTP 502")]], "0.0.11")
+  expect((await land(held.io, setup, cut)).kind).toBe("failed")
+  expect(held.calls).toEqual(held.expected)
+  for (const part of ["HTTP 502", "main pins 0.0.12 untagged", "retry"]) expect(held.summary()).toContain(part)
 })
 
 test("the happy path pins, lands, rehearses, tags and watches the publish run in the order of calls, never holding main", async () => {

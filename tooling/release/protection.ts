@@ -9,10 +9,10 @@ type Trigger = {
   display_title: string
 }
 
-export const requestedVersion = (run: Trigger, repository: string, source: string) => {
+export const requestedVersion = (run: Trigger, repository: string) => {
   if (run.event !== "push" || run.conclusion !== "success" || run.path !== ".github/workflows/request-release.yml" ||
-      run.head_repository.full_name !== repository || run.head_sha !== source || !/^v\d+\.\d+\.\d+$/.test(run.display_title)) {
-    throw new Error("Only a successful version tag request for the source commit can release")
+      run.head_repository.full_name !== repository || !/^v\d+\.\d+\.\d+$/.test(run.display_title)) {
+    throw new Error("Only a successful version tag request from this repository can release")
   }
   return run.display_title
 }
@@ -20,7 +20,11 @@ export const requestedVersion = (run: Trigger, repository: string, source: strin
 type SigningRequest = { kind: "tag"; version: string } | { kind: "manual" }
 
 export const signingRequest = (purpose: string, event: string, repository: string, commit: string, readRun: () => Trigger): SigningRequest => {
-  if (event === "workflow_run") return { kind: "tag", version: requestedVersion(readRun(), repository, commit) }
+  if (event === "workflow_run") {
+    const run = readRun()
+    if (run.head_sha !== commit) throw new Error("Signing builds only the commit the tag request names")
+    return { kind: "tag", version: requestedVersion(run, repository) }
+  }
   if (event === "workflow_dispatch" && purpose === "phones") return { kind: "manual" }
   throw new Error("Signing requires a successful version tag request or a manual phone beta")
 }
@@ -102,6 +106,11 @@ if (import.meta.main) {
   const main = await get("branches/main")
   const compared: { status: string } = await get(`compare/${sha}...${main.commit.sha}`)
   if (compared.status !== "identical" && compared.status !== "ahead") throw new Error("The source commit is not on main")
+  if (request.kind === "tag") {
+    const ref: { object: { type: string; sha: string } } = await get(`git/ref/tags/${request.version}`)
+    const tagged = ref.object.type === "tag" ? (await get(`git/tags/${ref.object.sha}`) as { object: { sha: string } }).object.sha : ref.object.sha
+    if (tagged !== sha) throw new Error(`${request.version} does not name the source commit`)
+  }
   const sets: { id: number; target: string; enforcement: string }[] = await get("rulesets?per_page=100")
   const rules = await Promise.all(sets.filter(set => set.target === "tag" && set.enforcement === "active").map(set => get("rulesets/" + set.id)))
   for (const name of targets) {

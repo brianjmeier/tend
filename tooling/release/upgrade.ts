@@ -67,11 +67,11 @@ export const plan = ({ tag, current, pinned, sha, onMain, baseline }: Input) => 
 
 export type Refs = { readonly commitOf: (ref: string) => string; readonly contains: (ancestor: string, ref: string) => boolean; readonly same: (one: string, other: string, paths: readonly string[]) => boolean }
 
-export const RELEASE_TOOLING = [".github", "tooling/release"] as const
+export const RELEASE_TOOLING = [".github/workflows/update.yml", ".github/workflows/ci.yml", ".github/workflows/phone-beta.yml", "tooling/release"] as const
 
 export const tagOnMain = (refs: Refs, tag: string, sha: string, workflow: string): void => {
   if (refs.commitOf(`refs/tags/${tag}^{commit}`) !== sha || !refs.contains(sha, "origin/main")) throw new Error("Release requires a pushed tag at this commit, and the commit on main")
-  if (!refs.same(sha, workflow, RELEASE_TOOLING)) throw new Error(`${RELEASE_TOOLING.join(" and ")} changed on main after ${tag}, so main's release workflow cannot build it: cut a new release`)
+  if (!refs.same(sha, workflow, RELEASE_TOOLING)) throw new Error(`${RELEASE_TOOLING.join(", ")} changed on main after ${tag}, so main's release workflow cannot build it: cut a new release`)
 }
 
 type Release = { readonly prerelease: boolean; readonly draft: boolean; readonly tag_name: string }
@@ -113,7 +113,7 @@ const git = (...args: string[]): string => {
   return output.stdout.toString().trim()
 }
 
-const pinTexts = () => PINS.map((pin) => pinnedIn(pin, readFileSync(pin.path, "utf8")) ?? "")
+const pinTexts = (read: (path: string) => string) => PINS.map((pin) => pinnedIn(pin, read(pin.path)) ?? "")
 const needed = (name: string) => {
   const value = process.env[name]
   if (!value) throw new Error("Missing " + name)
@@ -142,18 +142,24 @@ const workflowPlan = async () => {
   if (process.env.GITHUB_REF_TYPE === "tag") throw new Error("Tagged code cannot run delivery")
   const trusted = process.env.GITHUB_EVENT_NAME === "workflow_run"
   if (trusted && needed("GITHUB_REF") !== "refs/heads/main") throw new Error("Release requires the trusted default branch")
-  const tag = trusted ? requestedVersion(JSON.parse(readFileSync(needed("GITHUB_EVENT_PATH"), "utf8")).workflow_run, needed("GITHUB_REPOSITORY"), needed("SOURCE")) : null
-  const sha = git("rev-parse", "HEAD")
-  if (sha !== needed("SOURCE")) throw new Error("Checkout differs from the requested commit")
-  const quietly = (argv: string[]): boolean => Bun.spawnSync(argv, { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exitCode === 0
-  if (tag) tagOnMain({ commitOf: (ref) => git("rev-parse", "--verify", ref), contains: (ancestor, ref) => quietly(["git", "merge-base", "--is-ancestor", ancestor, ref]), same: (one, other, paths) => quietly(["git", "diff", "--quiet", one, other, "--", ...paths]) }, tag, sha, needed("GITHUB_SHA"))
+  const tag = trusted ? requestedVersion(JSON.parse(readFileSync(needed("GITHUB_EVENT_PATH"), "utf8")).workflow_run, needed("GITHUB_REPOSITORY")) : null
+  const workflow = git("rev-parse", "HEAD")
+  if (workflow !== needed("GITHUB_SHA")) throw new Error("The plan must run the workflow's own commit, never the commit it releases")
+  const sha = needed("SOURCE")
+  if (!COMMIT.test(sha)) throw new Error("Expected a resolved source commit id")
+  const answered = (argv: string[]): boolean => {
+    const code = Bun.spawnSync(argv, { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exitCode
+    if (code !== 0 && code !== 1) throw new Error("Could not verify " + argv.join(" "))
+    return code === 0
+  }
+  if (tag) tagOnMain({ commitOf: (ref) => git("rev-parse", "--verify", ref), contains: (ancestor, ref) => answered(["git", "merge-base", "--is-ancestor", ancestor, ref]), same: (one, other, paths) => answered(["git", "diff", "--quiet", one, other, "--", ...paths]) }, tag, sha, workflow)
   const distribution = tag ? needed("DISTRIBUTION") : process.env.DISTRIBUTION ?? ""
   const { current, published } = await fromChannel(distribution)
   const ref = baselineRef(current, published)
   const baseline = git("rev-parse", "--verify", `${ref}^{commit}`)
   if (!published && baseline !== ref) throw new Error("The bootstrap must be a commit")
   if (published) git("merge-base", "--is-ancestor", baseline, sha)
-  const request = plan({ tag, current: current.slice(1), pinned: pinTexts(), sha, baseline, onMain: tag !== null })
+  const request = plan({ tag, current: current.slice(1), pinned: pinTexts((path) => git("show", `${sha}:${path}`)), sha, baseline, onMain: tag !== null })
   if (tag && process.env.EXPECT_CURRENT && process.env.EXPECT_CURRENT !== current) throw new Error("Release channel advanced during checks")
   const fields = { ...request, published, tag: tag ?? "" }
   console.log(fields)
@@ -162,7 +168,7 @@ const workflowPlan = async () => {
 
 const rehearse = (version: string) => {
   if (process.env.GITHUB_REF_TYPE === "tag" || process.env.GITHUB_EVENT_NAME === "workflow_run" || process.env.GITHUB_ACTIONS !== "true") throw new Error("Only disposable branch CI can adjust the test version")
-  const pins = pinTexts()
+  const pins = pinTexts((path) => readFileSync(path, "utf8"))
   if (followingPatch(pins, pins[0]!) !== version) throw new Error("The test version must advance one patch")
   setTestPins(version)
 }
@@ -183,7 +189,7 @@ const nextInClone = (current: string) => {
       git("rev-parse", "HEAD") !== git("-C", parent, "rev-parse", "HEAD")) {
     throw new Error("Only the disposable copy of the candidate may change")
   }
-  const version = followingPatch(pinTexts(), current)
+  const version = followingPatch(pinTexts((path) => readFileSync(path, "utf8")), current)
   setTestPins(version)
   console.log(version)
 }

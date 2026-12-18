@@ -13,14 +13,16 @@ The [tag request](../.github/workflows/request-release.yml) has no token
 permissions, checkout, signing environment or artifacts. Its successful
 completion starts the [default branch workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
 That workflow verifies the request came from this repository, the workflow
-path, the event and the tag. The workflow's own definition comes from main's
-tip, but every job checks out and builds the tagged commit (`SOURCE`), so main
-keeps moving while a release is cut. When it plans, the trusted run requires
-the tag to resolve to that commit, the commit to be on main, and `.github` and
-`tooling/release` to be unchanged between it and main's tip, so main's
-workflow never drives older release scripts. When it signs the phones it
-checks again that the commit is on main. A request that fails these checks
-spends its tag. Every build and artifact transfer takes place in the trusted run.
+path and the event. The workflow and the jobs that decide whether to trust a
+request, *plan* and the phones' *protections*, run main's own commit. Every
+later job checks out and builds the tagged commit (`SOURCE`), so main keeps
+moving while a release is cut. From main's code, plan requires the tag to
+resolve to that commit, the commit to be on main, and the three delivery
+workflows and `tooling/release` to be unchanged between it and main's tip, so
+main's workflow never drives older release scripts. Protections checks again,
+through the API, that the tag names that commit and that it is on main. A
+request that fails these checks spends its tag. Every build and artifact
+transfer takes place in the trusted run.
 
 ## Using a desktop update
 
