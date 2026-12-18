@@ -12,7 +12,7 @@ import { linesOf, pathOf, splitReview, VERDICTS, wordsWith, type Patch, type Spl
 import { claimOf, eligibleOf, guard, guardianOf, hereOf, isSameRepository, refusedOf, repositoryIn, seen, takenOf, waitedOn, type At, type Guard, type Head, type Known, type Pick, type Repository, type Seen, type Waiting } from "./guardians"
 import { CLEARED, draftCard, heldCard, hold, isHeld, REASONS, reviewBoard, type HeldDraft, type HeldStanding, type Hold, type Settled } from "./hold"
 import { asksOf, byTend, facts, intakeOf, isBot, isOurs, roundAt, shape, type Facts, type Intake } from "./intake"
-import { choicesOf, setUpOf, tearDownOf, watchSetting } from "./setup"
+import { choicesOf, REVIEW_CARRIES, setUpOf, tearDownOf, watchSetting } from "./setup"
 import { HELD_FOR_THE_PERSON, uncarriedHereWords, type Uncarried, lostWords, refusedStartWords, reviewedAbout, unlistedWords, unseenWords, LOOKOUT_ENDS, ADR_WHY, ALREADY_POSTED, BEING_POSTED, RECORD_GONE, APPROVAL_KEPT, APPROVAL_ALREADY_KEPT, HELD_AGAIN, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, UNKNOWN_WHY, waitLetter, waitsWords, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, unmovedWords, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, TAKEN_OFF_BY_THE_PERSON, UNKEPT, allDroppedLetter, BEING_CHECKED, CHECKED_BEFORE, CHECKED_FIRST, CHECKING_OVER, CHECKER_FIRST, checkerBrief, NOTHING_DRAFTED, NOTHING_TO_CHECK, notPostedLetter, notShownWords, ONE_SENTENCE, ONLY_THE_PERSON_POSTS, unchangedLineWords, unchangedPathWords, unstartedWhy } from "./words"
 
 export { ALREADY_POSTED, BEING_POSTED, ADR_WHY, NOTHING_HELD, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, APPROVAL_KEPT, APPROVAL_ALREADY_KEPT, ASK_INSTEAD, POST_ASKS, AUTO_OFF, NOT_WANTED, briefOf, CLEAR_LETTER, waitLetter, waitsWords, CLOSER_LOOK, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
@@ -359,14 +359,9 @@ const reviewerAt = (tendy: string, at: At, assigned: number, asks: readonly stri
 
 const nextAssigned = (was: Kept): number => (was.review?.assigned ?? 0) + 1
 
-const CARRIED_HERE: readonly (Uncarried & { readonly toolkit: string })[] = [
-  { role: REVIEWER_ROLE, name: "Review approval", toolkit: "review-approval" },
-  { role: CHECKER_ROLE, name: "Draft findings", toolkit: "draft-checks" },
-]
-
 const uncarriedOf = (tend: Tend): readonly Uncarried[] => {
   const startable = tend.startable()
-  return CARRIED_HERE.filter((one) => !(startable.find((role) => role.role === one.role)?.holds ?? []).some((call) => call.startsWith(`${one.toolkit}.`))).map(({ role, name }) => ({ role, name }))
+  return REVIEW_CARRIES.filter((one) => !(startable.find((role) => role.role === one.role)?.holds ?? []).some((call) => call.startsWith(`${one.toolkit}.`))).map(({ role, name }) => ({ role, name }))
 }
 
 const assignReviewer = async (tend: Tend, more: string, record: Pull, reviewer: string | null, assigned: number, expectedHead: string): Promise<Answer> => {
