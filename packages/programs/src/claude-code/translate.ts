@@ -224,7 +224,7 @@ const LOCAL_ECHO = /^\s*<(command-name|local-command-stdout|local-command-stderr
 
 const contextOf = (usage: Fields): number => (countOf(usage.input_tokens) ?? 0) + (countOf(usage.cache_creation_input_tokens) ?? 0) + (countOf(usage.cache_read_input_tokens) ?? 0)
 
-const CACHE_KEPT_MS: readonly (readonly [string, number])[] = [["ephemeral_1h_input_tokens", 60 * 60_000], ["ephemeral_5m_input_tokens", 5 * 60_000]]
+const CACHE_KEPT_MS: readonly (readonly [string, number])[] = [["ephemeral_5m_input_tokens", 5 * 60_000], ["ephemeral_1h_input_tokens", 60 * 60_000]]
 
 const cacheKept = (usage: Fields): readonly ProgramEvent[] => {
   if (usage.cache_creation === undefined) return []

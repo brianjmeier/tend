@@ -26,7 +26,9 @@ export type Releasing = {
   forget(tendy: TendyId): void
 }
 
-const STIRS: readonly TurnEvent["kind"][] = ["started", "person-said", "working", "compacting", "asked", "model-refused"]
+const STIRS: readonly TurnEvent["kind"][] = ["started", "person-said", "working", "asked", "model-refused"]
+
+const compaction = (event: TurnEvent): boolean => (event.kind === "started" || event.kind === "ended") && event.of === "compaction"
 
 export const releasing = ({ world, turns, minutesOf, release, report }: ReleasingOptions): Releasing => {
   const { clock } = world
@@ -34,12 +36,12 @@ export const releasing = ({ world, turns, minutesOf, release, report }: Releasin
   const open = new Set<TendyId>()
 
   const settles = (tendy: TendyId, event: TurnEvent): boolean => {
-    if (event.kind === "ended") return event.after === "nothing"
+    if (event.kind === "ended") return event.after === "nothing" && event.of === "work"
     if (event.kind === "background") return event.work === "none" && !open.has(tendy)
     return event.kind === "switched"
   }
 
-  const stirs = (event: TurnEvent): boolean => STIRS.includes(event.kind) || (event.kind === "background" && event.work === "running")
+  const stirs = (event: TurnEvent): boolean => (STIRS.includes(event.kind) && !compaction(event)) || (event.kind === "background" && event.work === "running")
 
   const clear = (tendy: TendyId): void => {
     const timer = armed.get(tendy)

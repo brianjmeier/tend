@@ -537,7 +537,7 @@ export type After = "nothing" | "queued" | "background"
 export type BackgroundWork = "none" | "running"
 
 export type TurnEvent =
-  | { readonly kind: "started"; readonly begun: Begun }
+  | { readonly kind: "started"; readonly of: TurnOf; readonly begun: Begun }
   | { readonly kind: "ended"; readonly of: TurnOf; readonly how: TurnEnding; readonly on: Route; readonly begun: Begun; readonly after: After }
   | { readonly kind: "background"; readonly work: BackgroundWork }
   | { readonly kind: "person-said"; readonly how: "typed" | "pressed" }

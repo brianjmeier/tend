@@ -758,7 +758,7 @@ describe("a refusal routing cannot act on", () => {
     turns.send(TENDY, { kind: "model-refused", refusal: spent, said: null, on: ONE })
     await settle()
     role = BUILDER
-    turns.send(TENDY, { kind: "started", begun: { kind: "tend" } })
+    turns.send(TENDY, { kind: "started", of: "work", begun: { kind: "tend" } })
     turns.send(TENDY, { kind: "model-refused", refusal: spent, said: null, on: ONE })
     await settle()
     turns.send(TENDY, { kind: "model-refused", refusal: spent, said: null, on: ONE })
@@ -811,7 +811,7 @@ describe("a refusal is charged to the account that gave it", () => {
     const life = new AbortController()
     const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: { live: () => live }, conversations: b.talks, roleOf: () => BUILDER, touched: () => {}, report: () => {}, names: () => routeNamesOf((program) => program, () => null) })
     const following = routed.follow(life.signal)
-    turns.send(TENDY, { kind: "started", begun: { kind: "tend" } })
+    turns.send(TENDY, { kind: "started", of: "work", begun: { kind: "tend" } })
     turns.send(TENDY, { kind: "model-refused", refusal: individual, said: null, on: ONE })
     await settle()
     live = { ...first, plan: { ...first.plan, route: TWO } }
@@ -833,7 +833,7 @@ describe("a refusal is charged to the account that gave it", () => {
     const following = routed.follow(life.signal)
     await b.choices.mark(accountOf(ONE), individual)
     await b.choices.mark(accountOf(TWO), individual)
-    turns.send(TENDY, { kind: "started", begun: { kind: "tend" } })
+    turns.send(TENDY, { kind: "started", of: "work", begun: { kind: "tend" } })
     turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ONE, begun: { kind: "person" }, after: "nothing" })
     await settle()
     expect(marked(b)).toEqual([0, 1, 0, 0])
@@ -851,7 +851,7 @@ describe("a refusal is charged to the account that gave it", () => {
     const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: { live: () => first }, conversations: b.talks, roleOf: () => BUILDER, touched: () => {}, report: () => {}, names: () => routeNamesOf((program) => program, () => null) })
     const following = routed.follow(life.signal)
     for (const tendy of ahead) {
-      turns.send(tendy, { kind: "started", begun: { kind: "tend" } })
+      turns.send(tendy, { kind: "started", of: "work", begun: { kind: "tend" } })
       turns.send(tendy, { kind: "model-refused", refusal: individual, said: null, on: ONE })
     }
     await settle()
@@ -1072,7 +1072,7 @@ describe("a Tendy standing on an account marked signed out", () => {
     const life = new AbortController()
     const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: { live: () => live }, conversations: b.talks, roleOf: () => BUILDER, touched: () => {}, report: () => {}, names: () => routeNamesOf((program) => program, () => null) })
     const following = routed.follow(life.signal)
-    turns.send(TENDY, { kind: "started", begun: { kind: "tend" } })
+    turns.send(TENDY, { kind: "started", of: "work", begun: { kind: "tend" } })
     turns.send(TENDY, { kind: "model-refused", refusal: SIGNED_OUT, said: null, on: ONE })
     await settle()
     expect([ONE, TWO].map((route) => b.choices.marksOf(accountOf(route)).map((mark) => String(mark.window)))).toEqual([["signed_out"], []])
@@ -1172,7 +1172,7 @@ describe("a turn that answers disproves the account-wide limits on its account",
     const life = new AbortController()
     const routed = routing({ world: b.fake.world, models: b.choices, turns, runs: b.ran, conversations: b.talks, roleOf: () => BUILDER, touched: () => {}, report: () => {}, names: () => routeNamesOf((program) => program, () => null) })
     const following = routed.follow(life.signal)
-    turns.send(TENDY, { kind: "started", begun: { kind: "tend" } })
+    turns.send(TENDY, { kind: "started", of: "work", begun: { kind: "tend" } })
     turns.send(TENDY, { kind: "ended", of: "work", how: "itself", on: ONE, begun: { kind: "person" }, after: "nothing" })
     await settle()
     life.abort()
