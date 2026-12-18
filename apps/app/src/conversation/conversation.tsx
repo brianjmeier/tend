@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import { accountNamed, COMPACTING, isImage, OWN_SIGN_IN, ranModelOf, untilWords, heldLimitWords, isLongMessage, longMessageFile, pointedLine, SayId, type Pointed, type Answer, type CallId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { accountNamed, COMPACTING, isCompacting, isImage, OWN_SIGN_IN, ranModelOf, untilWords, heldLimitWords, isLongMessage, longMessageFile, pointedLine, SayId, type Pointed, type Answer, type CallId, type KeptFile, type KeptProgram, type ModelOffer, type PickEntry, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { MoveGarden } from "../spawn/move"
@@ -691,14 +691,14 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   }
 
   const compact = async (): Promise<void> => {
-    if (tendy.state.kind === "working" && tendy.state.verb !== COMPACTING) return refused(COMPACT_AFTER_RUN)
+    if (tendy.state.kind === "working" && !isCompacting(tendy.state)) return refused(COMPACT_AFTER_RUN)
     const why = noticeOf(await client.call("tendies.compact", { tendy: tendy.id }))
     if (why !== null) refused(why)
   }
 
   const reload = (): void => {
     if (!(lastRead(hosting)?.commands ?? []).some((command) => command.name === "reload")) return refused(NO_RELOAD)
-    if (tendy.state.kind === "working" && tendy.state.verb === COMPACTING) return refused(reloadWaits(COMPACTING))
+    if (isCompacting(tendy.state)) return refused(reloadWaits(COMPACTING))
     if (tendy.state.kind === "working") return refused(RELOAD_AFTER_RUN)
     go("/reload", "after", [])
   }
@@ -805,7 +805,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   }
 
   const working = tendy.state.kind === "working"
-  const compacting = tendy.state.kind === "working" && tendy.state.verb === COMPACTING
+  const compacting = isCompacting(tendy.state)
   const turnLive = turnOpen(data, tendy.id)
   const stopper = useStop(
     stops,
@@ -960,7 +960,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
             {unheld.length > 0 ? <SaysWaiting count={unheld.length} machine={unheld[0]!.machine} /> : null}
             {compacting || (!working && queued.length > 0) ? (
               <div className="pt-2 @container">
-                <TailLoader word={compacting ? COMPACTING : "working"} still={compacting} leaves={leaves} />
+                <TailLoader word={compacting && tendy.state.kind === "working" ? tendy.state.verb : "working"} still={compacting} leaves={leaves} />
               </div>
             ) : null}
             {pending(going) ? (

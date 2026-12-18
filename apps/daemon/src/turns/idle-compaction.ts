@@ -2,8 +2,6 @@ export const IDLE_COMPACTION_MIN_TOKENS = 200_000
 
 export const IDLE_COMPACTION_LEAD_MS = 2 * 60_000
 
-export const IDLE_COMPACTION_NOTE = "Compacting while idle, before the prompt cache expires."
-
 export type CacheKept = { readonly until: number; readonly context: number }
 
 export const idleCompactionAt = (kept: CacheKept | null, now: number): number | null => {

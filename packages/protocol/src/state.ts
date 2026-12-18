@@ -4,6 +4,10 @@ import { until, type Until } from "./landing"
 
 export const COMPACTING = "compacting"
 
+export const COMPACTING_IDLE = "compacting before the cache expires"
+
+export const isCompacting = (state: WorkState): boolean => state.kind === "working" && (state.verb === COMPACTING || state.verb === COMPACTING_IDLE)
+
 export type Revival = { readonly kind: "untried" } | { readonly kind: "refused"; readonly why: string }
 
 export const revival = union<Revival>({ untried: {}, refused: { why: text } })
