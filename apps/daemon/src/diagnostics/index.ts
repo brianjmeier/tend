@@ -3,7 +3,6 @@ import type { Report } from "../scope/task"
 
 const BEAT_MS = 250
 const BLOCKED_MS = 1_000
-const SUBJECT_SHARE = 0.1
 const WINDOW_MS = 60_000
 const BUSY_SHARE = 0.5
 const NAMED = 5
@@ -11,6 +10,7 @@ const GROUPS_KEPT = 200
 const REWRITE_MS = 60_000
 const UNREADABLE_WARN_MS = 3_600_000
 const MB = 1_000_000
+const MAIN_THREAD = "the main thread"
 
 export type Entry = {
   readonly kind: string
@@ -75,11 +75,6 @@ const longest = (spans: ReadonlyMap<string, number>): readonly (readonly [string
     .slice(0, NAMED)
 
 const spansLine = (spans: readonly (readonly [string, number])[]): string => spans.map(([name, ms]) => `${name} (${ms} ms)`).join(", ")
-
-const blamed = (spans: ReturnType<typeof longest>, blockedMs: number): string | undefined => {
-  const top = spans[0]
-  return top !== undefined && top[1] / blockedMs >= SUBJECT_SHARE ? top[0] : undefined
-}
 
 const blockedLine = (blockedMs: number, holders: ReturnType<typeof longest>, phases: ReturnType<typeof longest>, freedMb: number | null): string => {
   const who = holders.length === 0 ? "no named call" : spansLine(holders)
@@ -208,7 +203,7 @@ export const diagnostics = ({ clock, gauges, write: sink }: DiagnosticsWorld): D
       const cpu = read("cpu", gauges.cpuMs)
       const windowMs = now - windowAt
       if (cpu !== null && windowCpu !== null && (cpu - windowCpu) / windowMs > BUSY_SHARE) {
-        log({ kind: "busy", reason: "over half a core", subject: "the main thread", words: busyLine((cpu - windowCpu) / windowMs, windowMs, heldInWindow) })
+        log({ kind: "busy", reason: "over half a core", subject: MAIN_THREAD, words: busyLine((cpu - windowCpu) / windowMs, windowMs, heldInWindow) })
       }
       heldInWindow = new Map()
       windowAt = now
@@ -223,8 +218,7 @@ export const diagnostics = ({ clock, gauges, write: sink }: DiagnosticsWorld): D
         const freedMb = heap === null || heapBefore === null ? null : Math.max(0, Math.round((heapBefore - heap) / MB))
         const holders = longest(heldSinceBeat)
         const during = phasesWithin(armedAt, now, blockedMs)
-        const subject = blamed(holders, blockedMs) ?? blamed(during, blockedMs) ?? "nothing named"
-        log({ kind: "blocked", reason: "the main thread", subject, words: blockedLine(blockedMs, holders, during, freedMb) })
+        log({ kind: "blocked", reason: "over a second", subject: MAIN_THREAD, words: blockedLine(blockedMs, holders, during, freedMb) })
       }
       writeDue(clock.now())
       heapBefore = heap ?? heapBefore

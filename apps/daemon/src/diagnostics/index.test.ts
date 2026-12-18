@@ -151,14 +151,18 @@ describe("the beat", () => {
     expect(lines).toEqual(["the main thread was blocked for 1250 ms while no named call ran; garbage collection freed 0 MB meanwhile"])
   })
 
-  test("a tiny named call during a long block is still listed in the words, but the group is about nothing named", () => {
+  test("every block is one group about the main thread, however its holders differ, counted, with the latest holders in its words", () => {
     const { fake, watch } = watched()
     watch.watch(new AbortController().signal)
+    for (let garden = 0; garden < 30; garden += 1) {
+      watch.held(`the listener pr.orphans looking as garden ${garden}`, () => { fake.clock.hold(1_500) })
+      fake.clock.advance(0)
+    }
     watch.held("machines.signIn.underWay", () => { fake.clock.hold(1) })
     fake.clock.hold(1_500)
     fake.clock.advance(0)
-    expect(watch.groups().map((group) => [group.subject, group.words])).toEqual([
-      ["nothing named", "the main thread was blocked for 1251 ms while machines.signIn.underWay (1 ms) ran; garbage collection freed 0 MB meanwhile"],
+    expect(watch.groups().map((group) => [group.kind, group.subject, group.count, group.words])).toEqual([
+      ["blocked", "the main thread", 31, "the main thread was blocked for 1251 ms while machines.signIn.underWay (1 ms) ran; garbage collection freed 0 MB meanwhile"],
     ])
   })
 
