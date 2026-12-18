@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 
 import { loadRegistry, type Registry } from "../apps/daemon/src/registry/index"
 import { forInspection } from "../apps/daemon/src/registry/provided"
+import { roleHeld } from "../packages/tend/src/holding"
 import { CallName } from "../packages/tend/src/ids"
 import { realWorld } from "../packages/world/src/real"
 
@@ -30,21 +31,24 @@ test("tools and skills name only tools in the shipped registry", async () => {
   expect(unknown).toEqual([])
 })
 
-test("every role a person talks to can compose and export its board. Safety's reviewer holds no board tools", async () => {
-  const roles = await Promise.all(["agent", "builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer"].map(async (id) => (await import(`./${id}/index`)).default as { readonly id: string; readonly tools: readonly string[] }))
-  expect(roles.map((role) => [role.id, ["board.note", "board.erase", "board.kit", "board.export"].filter((call) => role.tools.includes(call))])).toEqual([
-    ["agent", ["board.note", "board.erase", "board.kit", "board.export"]],
-    ["builder", ["board.note", "board.erase", "board.kit", "board.export"]],
-    ["fixer", ["board.note", "board.erase", "board.kit", "board.export"]],
-    ["gardener", ["board.note", "board.erase", "board.kit", "board.export"]],
-    ["reader", ["board.note", "board.erase", "board.kit", "board.export"]],
-    ["reviewer", ["board.note", "board.erase", "board.kit", "board.export"]],
+test("every role a person talks to holds every board tool, so anything the person can do on a board it can do too. Safety's reviewer holds none", async () => {
+  const code = await registry()
+  const board = code.toolkits().find((toolkit) => toolkit.id === "board")!
+  const every = Object.keys(board.tools).map((tool) => `board.${tool}`).sort()
+  const boardHeld = (id: string): readonly string[] => [...new Set(roleHeld(code, id as never).tools.map((one) => String(one.call)).filter((call) => call.startsWith("board.")))].sort()
+  expect([every.includes("board.page"), every.includes("board.reveal")]).toEqual([true, true])
+  expect(["agent", "builder", "fixer", "gardener", "reader", "reviewer", "safety-reviewer"].map((id) => [id, boardHeld(id)])).toEqual([
+    ["agent", every],
+    ["builder", every],
+    ["fixer", every],
+    ["gardener", every],
+    ["reader", every],
+    ["reviewer", every],
     ["safety-reviewer", []],
   ])
 })
 
 test("every shipped role that holds board.note receives the visual-kit skill via holding", async () => {
-  const { roleHeld } = await import("../packages/tend/src/holding")
   const code = await registry()
   const checked = code.roles().map((info) => {
     const held = roleHeld(code, info.id)
@@ -59,8 +63,8 @@ test("every shipped role that holds board.note receives the visual-kit skill via
 test("every shipped role that holds files.give also holds board.note, so files.give's word to draw on the board instead is a thing that role can do", async () => {
   const code = await registry()
   const giving = code.roles().flatMap((info) => {
-    const role = code.role(info.id)
-    return role !== null && role.tools.some((tool) => tool === "files.give") ? [[info.id, role.tools.some((tool) => tool === "board.note")] as const] : []
+    const calls = roleHeld(code, info.id).tools.map((one) => String(one.call))
+    return calls.includes("files.give") ? [[info.id, calls.includes("board.note")] as const] : []
   })
   expect([giving.length > 0, giving.filter(([, notes]) => !notes).map(([id]) => id)]).toEqual([true, []])
 })
@@ -69,8 +73,8 @@ test("every shipped role that holds a board tool whose words say to read board.s
   const code = await registry()
   const pointing = code.toolkits().flatMap((toolkit) => Object.entries(toolkit.tools).flatMap(([name, tool]) => (tool.says.includes("board.sources") && name !== "sources" ? [`${toolkit.id}.${name}`] : [])))
   const told = code.roles().flatMap((info) => {
-    const role = code.role(info.id)
-    return role !== null && role.tools.some((tool) => pointing.includes(tool)) ? [[info.id, role.tools.some((tool) => tool === "board.sources")] as const] : []
+    const calls = roleHeld(code, info.id).tools.map((one) => String(one.call))
+    return calls.some((call) => pointing.includes(call)) ? [[info.id, calls.includes("board.sources")] as const] : []
   })
   expect([pointing.length > 0, told.length > 0, told.filter(([, reads]) => !reads).map(([id]) => id)]).toEqual([true, true, []])
 })

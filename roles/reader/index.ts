@@ -4,14 +4,14 @@ import { SKILLS } from "./skills"
 
 export default defineRole({
   id: "reader",
-  tools: ["reading.next", "reading.answer", "board.sources", "board.note", "board.reveal", "board.description", "board.erase", "board.kit", "board.export"],
+  tools: ["reading.next", "reading.answer"],
   listens: [],
   skills: SKILLS,
   settings: [],
   secrets: [],
   board: "board.garden",
   helpers: [],
-  carries: [],
+  carries: ["board"],
   worksIn: { kind: "folder" },
   programTools: "none",
   palette: "role-3",

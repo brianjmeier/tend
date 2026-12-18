@@ -10,6 +10,7 @@ import { PROCEDURES, RoleId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
 import databasesToolkit from "../../toolkits/databases/index"
+import board from "../../toolkits/board/index"
 import buildToolkit from "../../toolkits/build/index"
 import githubToolkit from "../../toolkits/github/index"
 import messagesToolkit from "../../toolkits/messages/index"
@@ -154,13 +155,13 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(builder.listens).toEqual([])
   })
 
-  test("it pages its board, answers the person's comments on its pages, comments on another Tendy's cards, proposes changes with board.add and board.show, shows a one-off with board.note, erases it with board.erase and places a card with board.move, reveals things to the person with board.reveal, reads a board as a component's text, and picks no lock, discard or drop", () => {
+  test("it carries the whole board, so it may do anything there the person can, picks no board tool of its own, and picks no lock, discard or drop", () => {
     const picked: readonly string[] = builder.tools
-    expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /\.(lock|discard|drop)/.test(call))]).toEqual([["board.page", "board.scripted", "board.threads", "board.comment", "board.reply", "board.resolve", "board.reopen", "board.add", "board.sources", "board.show", "board.note", "board.description", "board.erase", "board.kit", "board.export", "board.move", "board.reveal", "board.component"], []])
+    expect([builder.carries, picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /\.(lock|discard|drop)/.test(call))]).toEqual([["board"], [], []] as never)
   })
 
   test("it has five skills, and each names only calls the role picks or holds from the garden toolkit", () => {
-    const picked: readonly string[] = [...builder.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)]
+    const picked: readonly string[] = [...builder.tools, ...Object.keys(board.tools).map((tool) => `board.${tool}`), ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)]
     const unpicked = builder.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
     expect(unpicked).toEqual([["role", []], ["pull-requests", []], ["fixing", []], ["saving", []], ["relay-on-cloudflare", []]])
   })

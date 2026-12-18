@@ -80,6 +80,7 @@ import { DrawnProgramMark } from "./parts/programmark/programmark"
 import { DrawnRouteField } from "./parts/routefield/routefield"
 import { DrawnMarkdown } from "./parts/markdown/markdown"
 import { DrawnTable } from "./parts/table/table"
+import { DrawnChart } from "./parts/chart/chart"
 import { DrawnGraph } from "./parts/graph/graph"
 import { DrawnExplain } from "./parts/explain/explain"
 import { DrawnDiagram, DrawnEdge, DrawnEntity, DrawnGroup, DrawnLook, DrawnNode, DrawnPin, DrawnTendyNode } from "./parts/diagram/diagram"
@@ -192,6 +193,7 @@ const DRAWINGS = {
   RouteField: DrawnRouteField,
   Markdown: DrawnMarkdown,
   Table: DrawnTable,
+  Chart: DrawnChart,
   Graph: DrawnGraph,
   Explain: DrawnExplain,
   Node: DrawnNode,

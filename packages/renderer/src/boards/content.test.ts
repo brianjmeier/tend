@@ -92,3 +92,8 @@ test("a selection keeps pins and edges on the groups it retains", () => {
   if (one.kind !== "selected") throw new Error(one.why)
   expect(flowchart(one.blocks)).not.toContain("ships")
 })
+
+test("a Chart exports as what its numbers count, then its numbers under its headings, a row for each place along the bottom", () => {
+  const blocks = descriptionBlocks('root = Stack("stack", [open])\nopen = Chart("Open PRs", "line", "PRs", ["Day", "Open", "Merged"], [["18 Nov", 40, 14], ["19 Nov", 37.5, 5]])', nameOf)
+  expect(blocks).toEqual([{ kind: "group", names: ["open"], title: "Open PRs", children: [{ kind: "text", text: "PRs" }, { kind: "table", columns: ["Day", "Open", "Merged"], rows: [["18 Nov", "40", "14"], ["19 Nov", "37.5", "5"]] }], columns: false }] as never)
+})
