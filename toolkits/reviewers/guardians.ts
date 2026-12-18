@@ -1,7 +1,7 @@
 import { flag, list, text, union, whole, type Decoder } from "tend"
 
 import { shape } from "./intake"
-import { awayWords, endedFirstWords, keptWords, NO_SHARED_PATHS, notTakingWords, noWorktreeWords, sharedFilesWords, sharedFoldersWords, staleWords, untakenWords } from "./words"
+import { awayWords, endedFirstWords, keptWords, NO_SHARED_PATHS, notTakingWords, noWorktreeWords, sharedFilesWords, sharedFoldersWords, staleWords, uncarriedWords, untakenWords, type Uncarried } from "./words"
 
 export type Work = { readonly kind: "worktree"; readonly remote: string; readonly branch: string; readonly paths: readonly string[]; readonly cut: boolean } | { readonly kind: "none" } | { readonly kind: "unread"; readonly why: string }
 
@@ -24,6 +24,7 @@ export type Pull = {
 export type Known = {
   readonly seen: readonly Seen[]
   readonly taking: readonly string[]
+  readonly uncarried: Readonly<Record<string, readonly Uncarried[]>>
   readonly kept: Readonly<Record<string, number>>
 }
 
@@ -96,9 +97,11 @@ const reasonOf = (best: Ranked): string => {
   return best.kept > 0 ? `${basis}; ${keptWords(best.kept)}` : basis
 }
 
-const leftOutWhy = (pull: Pull, left: Ranked | null): string => {
+const leftOutWhy = (pull: Pull, left: Ranked | null, uncarried: Known["uncarried"]): string => {
   if (left === null) return NO_SHARED_PATHS
-  return left.one.machine === pull.machine ? notTakingWords(left.one.name) : awayWords(left.one.name, left.one.machine)
+  if (left.one.machine !== pull.machine) return awayWords(left.one.name, left.one.machine)
+  const missing = uncarried[left.one.tendy] ?? []
+  return missing.length > 0 ? uncarriedWords(left.one.name, missing) : notTakingWords(left.one.name)
 }
 
 export const guardianOf = (pull: Pull, known: Known): Pick => {
@@ -109,7 +112,7 @@ export const guardianOf = (pull: Pull, known: Known): Pick => {
   const rank = rankedOf(pull, candidates, known.kept)
   const best = bestOf(candidates.map(rank))
   if (best !== null) return { kind: "guardian", tendy: best.one.tendy, name: best.one.name, reason: reasonOf(best) }
-  return { kind: "none", why: leftOutWhy(pull, bestOf(eligible.filter((one) => !isCandidate(one)).map(rank))) }
+  return { kind: "none", why: leftOutWhy(pull, bestOf(eligible.filter((one) => !isCandidate(one)).map(rank)), known.uncarried) }
 }
 
 export type At = { readonly head: string; readonly round: number }
@@ -132,7 +135,7 @@ export const guard: Decoder<Guard> = union<Guard>({ would: PICKED, asked: { ...P
 
 export type Waiting = Extract<Guard, { readonly kind: "asked" | "taking" }>
 
-export type Guardian = { readonly alive: boolean; readonly taking: boolean }
+export type Guardian = { readonly alive: boolean; readonly taking: boolean; readonly uncarried: readonly Uncarried[] }
 
 export type Waited = { readonly kind: "wait" } | { readonly kind: "back"; readonly why: string }
 
@@ -144,7 +147,7 @@ const UNTAKEN_MS = UNTAKEN_MINUTES * 60_000
 export const waitedOn = (waiting: Waiting, guardian: Guardian, now: number): Waited => {
   if (!guardian.alive) return { kind: "back", why: endedFirstWords(waiting.name) }
   if (now - waiting.since >= UNTAKEN_MS) return { kind: "back", why: untakenWords(waiting.name, UNTAKEN_MINUTES) }
-  if (waiting.kind === "asked" && !guardian.taking) return { kind: "back", why: staleWords(waiting.name) }
+  if (waiting.kind === "asked" && !guardian.taking) return { kind: "back", why: guardian.uncarried.length > 0 ? uncarriedWords(waiting.name, guardian.uncarried) : staleWords(waiting.name) }
   return { kind: "wait" }
 }
 

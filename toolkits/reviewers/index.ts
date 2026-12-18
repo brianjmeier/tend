@@ -13,7 +13,7 @@ import { claimOf, eligibleOf, guard, guardianOf, hereOf, isSameRepository, refus
 import { CLEARED, draftCard, heldCard, hold, isHeld, REASONS, reviewBoard, type HeldDraft, type HeldStanding, type Hold, type Settled } from "./hold"
 import { asksOf, byTend, facts, intakeOf, isBot, isOurs, roundAt, shape, type Facts, type Intake } from "./intake"
 import { choicesOf, setUpOf, tearDownOf, watchSetting } from "./setup"
-import { HELD_FOR_THE_PERSON, lostWords, refusedStartWords, reviewedAbout, unlistedWords, unseenWords, LOOKOUT_ENDS, ADR_WHY, ALREADY_POSTED, BEING_POSTED, RECORD_GONE, APPROVAL_KEPT, APPROVAL_ALREADY_KEPT, HELD_AGAIN, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, UNKNOWN_WHY, waitLetter, waitsWords, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, unmovedWords, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, TAKEN_OFF_BY_THE_PERSON, UNKEPT, allDroppedLetter, BEING_CHECKED, CHECKED_BEFORE, CHECKED_FIRST, CHECKING_OVER, CHECKER_FIRST, checkerBrief, NOTHING_DRAFTED, NOTHING_TO_CHECK, notPostedLetter, notShownWords, ONE_SENTENCE, ONLY_THE_PERSON_POSTS, unchangedLineWords, unchangedPathWords, unstartedWhy } from "./words"
+import { HELD_FOR_THE_PERSON, uncarriedHereWords, type Uncarried, lostWords, refusedStartWords, reviewedAbout, unlistedWords, unseenWords, LOOKOUT_ENDS, ADR_WHY, ALREADY_POSTED, BEING_POSTED, RECORD_GONE, APPROVAL_KEPT, APPROVAL_ALREADY_KEPT, HELD_AGAIN, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, UNKNOWN_WHY, waitLetter, waitsWords, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, unmovedWords, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, TAKEN_OFF_BY_THE_PERSON, UNKEPT, allDroppedLetter, BEING_CHECKED, CHECKED_BEFORE, CHECKED_FIRST, CHECKING_OVER, CHECKER_FIRST, checkerBrief, NOTHING_DRAFTED, NOTHING_TO_CHECK, notPostedLetter, notShownWords, ONE_SENTENCE, ONLY_THE_PERSON_POSTS, unchangedLineWords, unchangedPathWords, unstartedWhy } from "./words"
 
 export { ALREADY_POSTED, BEING_POSTED, ADR_WHY, NOTHING_HELD, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, APPROVAL_KEPT, APPROVAL_ALREADY_KEPT, ASK_INSTEAD, POST_ASKS, AUTO_OFF, NOT_WANTED, briefOf, CLEAR_LETTER, waitLetter, waitsWords, CLOSER_LOOK, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
@@ -359,8 +359,21 @@ const reviewerAt = (tendy: string, at: At, assigned: number, asks: readonly stri
 
 const nextAssigned = (was: Kept): number => (was.review?.assigned ?? 0) + 1
 
-const assignReviewer = (tend: Tend, more: string, record: Pull, reviewer: string | null, assigned: number, expectedHead: string): Promise<Answer> =>
-  tend.call("pr.assignReview", { ...refOf(record), role: REVIEWER_ROLE, round: assigned, reviewer, more, expectedHead, then: THEN })
+const CARRIED_HERE: readonly (Uncarried & { readonly toolkit: string })[] = [
+  { role: REVIEWER_ROLE, name: "Review approval", toolkit: "review-approval" },
+  { role: CHECKER_ROLE, name: "Draft findings", toolkit: "draft-checks" },
+]
+
+const uncarriedOf = (tend: Tend): readonly Uncarried[] => {
+  const startable = tend.startable()
+  return CARRIED_HERE.filter((one) => !(startable.find((role) => role.role === one.role)?.picks ?? []).some((call) => call.startsWith(`${one.toolkit}.`))).map(({ role, name }) => ({ role, name }))
+}
+
+const assignReviewer = async (tend: Tend, more: string, record: Pull, reviewer: string | null, assigned: number, expectedHead: string): Promise<Answer> => {
+  const uncarried = reviewer === null ? uncarriedOf(tend) : []
+  if (uncarried.length > 0) return refused("invalid", uncarriedHereWords(uncarried))
+  return tend.call("pr.assignReview", { ...refOf(record), role: REVIEWER_ROLE, round: assigned, reviewer, more, expectedHead, then: THEN })
+}
 
 type UnitRound = { readonly round: number; readonly review: Json }
 
@@ -391,7 +404,7 @@ const whyNot = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 
 type Seeing = { readonly kind: "seen"; readonly seen: readonly Seen[] } | { readonly kind: "unseen"; readonly why: string }
 
-type Look = { readonly me: TendyId; readonly repository: Repository; readonly guarding: Guarding; readonly authors: Authors; readonly seeing: () => Promise<Seeing>; readonly taking: () => Promise<readonly string[]> }
+type Look = { readonly me: TendyId; readonly repository: Repository; readonly guarding: Guarding; readonly authors: Authors; readonly seeing: () => Promise<Seeing>; readonly marks: () => Promise<Marks> }
 
 const readSeeing = async (tend: Tend): Promise<Seeing> => {
   const read = valueOf(await tend.call("memory.snapshot", {}), "tendies", list(seen))
@@ -422,11 +435,18 @@ const pathsOf = async (tend: Tend, pull: Pull): Promise<Got<readonly string[]>> 
   return paths === null ? { kind: "refused", refusal: refusal("invalid", "pr.diff answered no files") } : { kind: "value", value: paths }
 }
 
-const takingNow = async (tend: Tend): Promise<readonly string[]> => {
+type Mark = { readonly at: number; readonly uncarried: readonly Uncarried[] }
+
+const markShape = shape<Mark>({ at: whole, uncarried: list(shape<Uncarried>({ role: text, name: text })) })
+
+type Marks = { readonly taking: Known["taking"]; readonly uncarried: Known["uncarried"] }
+
+const marksNow = async (tend: Tend): Promise<Marks> => {
   const since = tend.world.clock.now() - FRESH_MS
-  const marks = (await tend.store.keys()).filter((key) => key.startsWith(GUARDS))
-  const read = await Promise.all(marks.map(async (key) => ({ tendy: key.slice(GUARDS.length), at: decodedOr<number | null>(whole, await tend.store.get(key), null) })))
-  return read.flatMap((one) => (one.at !== null && one.at >= since ? [one.tendy] : []))
+  const keys = (await tend.store.keys()).filter((key) => key.startsWith(GUARDS))
+  const read = await Promise.all(keys.map(async (key) => ({ tendy: key.slice(GUARDS.length), mark: decodedOr<Mark | null>(markShape, await tend.store.get(key), null) })))
+  const fresh = read.flatMap((one) => (one.mark !== null && one.mark.at >= since ? [{ tendy: one.tendy, uncarried: one.mark.uncarried }] : []))
+  return { taking: fresh.filter((one) => one.uncarried.length === 0).map((one) => one.tendy), uncarried: Object.fromEntries(fresh.filter((one) => one.uncarried.length > 0).map((one) => [one.tendy, one.uncarried])) }
 }
 
 const counted = shape<{ readonly garden: string; readonly count: number }>({ garden: text, count: whole })
@@ -444,11 +464,11 @@ const pickOf = async (tend: Tend, look: Look, was: Kept, at: Round): Promise<Pic
   const seeing = await look.seeing()
   if (seeing.kind === "unseen") return { kind: "none", why: unseenWords(seeing.why) }
   const pull = { lookout: look.me, machine: String(tend.machine), repository: look.repository, head: at.from, paths: [] }
-  if (eligibleOf(pull, seeing.seen).length === 0) return guardianOf(pull, { seen: seeing.seen, taking: [], kept: {} })
+  if (eligibleOf(pull, seeing.seen).length === 0) return guardianOf(pull, { seen: seeing.seen, taking: [], uncarried: {}, kept: {} })
   const listed = await pathsOf(tend, was)
   if (listed.kind !== "value") return { kind: "none", why: unlistedWords(whyNot(listed)) }
-  const [taking, kept] = await Promise.all([look.taking(), keptAbout(tend, listed.value)])
-  return guardianOf({ ...pull, paths: listed.value }, { seen: seeing.seen, taking, kept })
+  const [marks, kept] = await Promise.all([look.marks(), keptAbout(tend, listed.value)])
+  return guardianOf({ ...pull, paths: listed.value }, { seen: seeing.seen, ...marks, kept })
 }
 
 const guardOf = async (tend: Tend, key: string): Promise<Guard | null> => decodedOr<Guard | null>(guard, await tend.store.get(partKey("guard", key)), null)
@@ -487,7 +507,8 @@ const movedHere = async (tend: Tend, key: string, was: Kept, at: Round, read: Gu
 type Taken = Extract<Guard, { readonly kind: "taken" }>
 
 const awaited = async (tend: Tend, look: Look, key: string, was: Kept, at: Round, waiting: Waiting): Promise<Answer> => {
-  const waited = waitedOn(waiting, { alive: alive(tend, waiting.tendy), taking: (await look.taking()).includes(waiting.tendy) }, tend.world.clock.now())
+  const marks = await look.marks()
+  const waited = waitedOn(waiting, { alive: alive(tend, waiting.tendy), taking: marks.taking.includes(waiting.tendy), uncarried: marks.uncarried[waiting.tendy] ?? [] }, tend.world.clock.now())
   return waited.kind === "back" ? movedHere(tend, key, was, at, waiting, waited.why) : done("asked", waiting.tendy)
 }
 
@@ -727,7 +748,7 @@ const lookThen = async (tend: Tend, { me, watch }: DueLook): Promise<Outcome> =>
   if (noted.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
   const auto = automatic && current.automatic
   if (auto && (await tend.store.put(key, { ...repository, until })).kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
-  const look: Look = { me, repository, guarding: current.guarding, authors: seenAuthors.now, seeing: readOnce(() => readSeeing(tend)), taking: readOnce(() => takingNow(tend)) }
+  const look: Look = { me, repository, guarding: current.guarding, authors: seenAuthors.now, seeing: readOnce(() => readSeeing(tend)), marks: readOnce(() => marksNow(tend)) }
   const reviewing = await inOrder(shown, (one) => taken(tend, look, one, auto))
   const keys = await tend.store.keys()
   const records = `${me}/`.toLowerCase()
@@ -796,22 +817,26 @@ const guardedOver = async (tend: Tend, me: TendyId, key: string): Promise<Answer
   return ended
 }
 
-const isFreshMark = (now: number, was: Json | null): was is number => typeof was === "number" && now - was < MARK_MS
+const isFreshMark = (now: number, uncarried: readonly Uncarried[], was: Json | null): boolean => {
+  const mark = decodedOr<Mark | null>(markShape, was, null)
+  return mark !== null && now - mark.at < MARK_MS && JSON.stringify(mark.uncarried) === JSON.stringify(uncarried)
+}
 
-const markedNow = (now: number) => (was: Json | null): Json => (isFreshMark(now, was) ? was : now)
+const markedNow = (now: number, uncarried: readonly Uncarried[]) => (was: Json | null): Json => (isFreshMark(now, uncarried, was) ? was : { at: now, uncarried: [...uncarried] })
 
-const marking = async (tend: Tend, me: TendyId): Promise<"kept" | "unkept"> => {
+const marking = async (tend: Tend, me: TendyId, uncarried: readonly Uncarried[]): Promise<"kept" | "unkept"> => {
   const now = tend.world.clock.now()
-  if (isFreshMark(now, await tend.store.get(guardsKey(me)))) return "kept"
-  const marked = await tend.store.update(guardsKey(me), markedNow(now))
+  if (isFreshMark(now, uncarried, await tend.store.get(guardsKey(me)))) return "kept"
+  const marked = await tend.store.update(guardsKey(me), markedNow(now, uncarried))
   return marked.kind === "written" ? "kept" : "unkept"
 }
 
-// The mark says this garden takes what it is handed: it is written only after a round whose takes all started, so a guardian that cannot start a Reviewer stops being picked once its mark is stale.
+// The mark says whether this garden takes what it is handed, or which carries it lacks to start a Reviewer: a taking mark is written only after a round whose takes all started, so a guardian that cannot start one stops being picked once its mark is stale.
 const takeThen = async (tend: Tend, me: TendyId): Promise<Outcome> => {
   const keys = await tend.store.keys()
   const requested = await inOrder(keys.filter((key) => key.startsWith(manual.prefix(me))), (key) => runRequest(tend, me, key))
-  const took = await inOrder(
+  const uncarried = uncarriedOf(tend)
+  const took = uncarried.length > 0 ? [] : await inOrder(
     keys.filter((key) => key.startsWith(askPrefix(me))),
     (key) => tookUp(tend, me, key),
   )
@@ -820,7 +845,7 @@ const takeThen = async (tend: Tend, me: TendyId): Promise<Outcome> => {
     (key) => guardedOver(tend, me, key),
   )
   if (took.some((one) => one.kind === "refused")) return firstRefused(took)
-  if ((await marking(tend, me)) === "unkept") return outcomeOf(refused("unreachable", UNKEPT))
+  if ((await marking(tend, me, uncarried)) === "unkept") return outcomeOf(refused("unreachable", UNKEPT))
   return firstRefused([...requested, ...took, ...over])
 }
 
@@ -1458,7 +1483,7 @@ const dispatchManual = async (tend: Tend, me: TendyId, asked: manual.Request): P
   const blocked = claimRefusal(was, asked)
   if (blocked !== null) return blocked
   const authors = await authorsOf(tend, me)
-  const look: Look = { me, repository, guarding: watch.guarding, authors, seeing: readOnce(() => readSeeing(tend)), taking: readOnce(() => takingNow(tend)) }
+  const look: Look = { me, repository, guarding: watch.guarding, authors, seeing: readOnce(() => readSeeing(tend)), marks: readOnce(() => marksNow(tend)) }
   const saved = await tend.store.update(boardKey(me), (raw) => {
     const before = decodedOr<Snapshot | null>(snapshot, raw, null)
     const others = before !== null && isSameRepository(repositoryOf(before), repository) ? before.pulls.filter((pull) => pull.number !== one.number) : []

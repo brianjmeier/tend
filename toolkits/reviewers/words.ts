@@ -148,6 +148,18 @@ export const endedFirstWords = (name: string): string => `${name} ended before i
 
 export const lostWords = (name: string): string => `${name}'s Reviewer ended with no review posted`
 
+export type Uncarried = { readonly role: string; readonly name: string }
+
+const ROLES_CARRY = "Each role's toolkits here"
+
+const uncarriedList = (missing: readonly Uncarried[]): string => missing.map((one) => `${one.role} role carries no ${one.name}`).join(" and its ")
+
+const addWords = (missing: readonly Uncarried[], whose: string): string => `add ${missing.length === 1 ? "it" : "them"} in ${whose} garden's settings, under ${ROLES_CARRY}`
+
+export const uncarriedWords = (name: string, missing: readonly Uncarried[]): string => `${name} takes no reviews: its ${uncarriedList(missing)}; ${addWords(missing, "its")}`
+
+export const uncarriedHereWords = (missing: readonly Uncarried[]): string => `no Reviewer can start here: this garden's ${uncarriedList(missing)}; ${addWords(missing, "this")}`
+
 export const staleWords = (name: string): string => `${name} no longer takes reviews: its role carries no Reviewers here, or its garden's Automations are off`
 
 export const refusedStartWords = (name: string, why: string): string => `${name} could not start a Reviewer: ${why}`

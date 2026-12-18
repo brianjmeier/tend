@@ -12,6 +12,7 @@ import { otherReviewWords } from "../review/index"
 import { commented } from "../garden/voice"
 import reviewers, { ALREADY_POSTED, AUTO_REVIEW, briefOf, CLOSED_ENDS, conflictLine, failingLine, headMovedWords, LOOK_MS, NOT_OPEN, REVIEWER_ROLE, UNKEPT, WATCH } from "./index"
 import { reviewsIn, REVIEWING, localSettings, plantedWith, settingsFor, asksForChanges, BOT, leadOn, leave, lettersTo, lookerOn, roundLetter, failing, headOf, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, refusal, REPOSITORY, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, ROLES, shownAt, shownWith, SIGNED_IN } from "./fixtures"
+import { uncarriedHereWords } from "./words"
 
 const briefAt = (g: Garden, brief: string, version: number, posted: string | null): boolean => [LINK, headOf(g, 7, version), briefOf(posted, false), "review.post"].every((part) => brief.includes(part))
 
@@ -233,6 +234,19 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     oursAt(g, 1)
     const retried = await leave(g, as, 1, "approve", "Fine.")
     expect([refusal(first), refusal(retried), reviewsSent(g).length]).toEqual([`unreachable: ${UNKEPT}`, `invalid: ${ALREADY_POSTED}`, 1] as never)
+  })
+
+  test("a Lookout whose own garden's Reviewer carries no Review approval starts no Reviewer, and says which carry to add and where", async () => {
+    const g: Garden = garden({ toolkits: [...REVIEWING, github, pr, review, memory, localSettings], roles: [leadOn("board.garden"), ...ROLES] })
+    signedIn(g.world.processes, "t0ken")
+    g.choose("repository", REPOSITORY)
+    g.choose(AUTO_REVIEW, true)
+    g.choose(WATCH, true)
+    const lead = g.wear("lead")
+    expect([g.carry(idOf(lead), "lead", "reviewers").kind, g.carry(idOf(lead), "lead", "ticking").kind, g.carry(idOf(lead), "reader", "draft-checks").kind]).toEqual(["done", "done", "done"])
+    const { lookStarting, starts } = lookerOn(g)
+    const outcomes = await lookStarting([opened(7, 1, KIM)], [opened(7, 1, KIM)])
+    expect([starts(), JSON.stringify(outcomes).includes(uncarriedHereWords([{ role: "reviewer", name: "Review approval" }]))]).toEqual([[], true] as never)
   })
 
   test("a Lookout whose Reviewer of a pull request another assigner also holds has ended counts its next round from its own reviews, not the other's", async () => {

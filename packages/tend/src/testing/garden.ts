@@ -653,6 +653,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, build: BUILT, builtFrom: daemonBuilt.from, world: fake.world, folders: `/machines/${machine}/toolkits`, store, toolkit })
   const toolkitOpening = (garden: TendyId, toolkit: ToolkitId, machine: MachineId): Opening => opening(toolkitCaller(garden), { kind: "toolkit", toolkit }, toolkitStore(toolkit, machine), toolkit, machine)
   const startable = (): readonly Startable[] => [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0).sort((a, b) => (a.id < b.id ? -1 : 1)).map(startableOf)
+  const startableIn = (garden: TendyId): readonly Startable[] => startable().map((one) => ({ ...one, picks: held.starting(one.role, getTendy(roster.roster(), garden)).tools.map((tool) => tool.call) }))
 
   const owesAt = (role: RoleId, under: RosterEntry | null): Pick<RosterEntry, "owing" | "generation"> => (resultsHeld(code, held.starting(role, under)).length > 0 ? { owing: "open", generation: 1 } : { owing: "nothing", generation: 0 })
 
@@ -1548,7 +1549,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return [...items(kept.items, { kind: "chosen", at: HOME }), ...items(fallen, { kind: "default" })]
     },
     roster: (tend) => seenBy(waitingIn(roster.roster()), tend.caller.who),
-    startable: () => startable(),
+    startable: (tend) => startableIn(actsFor(tend.caller)),
     opensRole: (tend) => {
       const own = tend.caller.kind === "tendy" ? roles.get(tend.caller.role) : undefined
       return own !== undefined && own.programTools !== "none" && own.skills.some(isOpening)
