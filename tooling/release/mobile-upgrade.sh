@@ -36,6 +36,14 @@ scratch=""
 make_scratch() {
   scratch=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/tend-mobile-upgrade.XXXXXXXX")
 }
+explain_failure() {
+  [[ -n "$scratch" && -f "$scratch/ui-test.log" ]] || return 0
+  printf "mobile-upgrade evidence: the UI runner's actions and the app's refusal\n" >&2
+  grep -E '^ +t = +[0-9.]+s |TEND_PAIR_REASON ' "$scratch/ui-test.log" | grep -Fv '://' | cut -c1-300 | tail -n 60 >&2
+  [[ -s "$scratch/peer.log" ]] || return 0
+  printf "mobile-upgrade evidence: the pairing fixture's reports\n" >&2
+  grep -E '^[0-9TZ:.-]+ (relay|phone): ' "$scratch/peer.log" | grep -Fv '://' | cut -c1-300 | tail -n 30 >&2
+}
 drop_scratch() {
   if [[ -n "$scratch" && -d "$scratch" && "$(basename "$scratch")" == tend-mobile-upgrade.* ]]; then rm -rf -- "$scratch"; fi
 }
@@ -193,6 +201,7 @@ adb_server=""
 android_cleanup() {
   local status=$?
   set +e
+  if [[ "$status" != 0 ]]; then explain_failure; fi
   stop_peer
   if [[ -n "$avd" ]]; then
     [[ -n "$emulator_pid" ]] && kill -TERM "$emulator_pid" >/dev/null 2>&1
@@ -480,6 +489,7 @@ runner_bundle=dev.tend.gate.PairingTests.xctrunner
 ios_cleanup() {
   local status=$?
   set +e
+  if [[ "$status" != 0 ]]; then explain_failure; fi
   stop_peer
   if [[ -n "$booting" ]]; then wait "$booting" || true; fi
   local owned

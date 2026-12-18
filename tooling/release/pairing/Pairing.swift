@@ -146,6 +146,7 @@ final class PairingTests: XCTestCase {
     case .refused:
       stage("pair-refused")
       let reason = page.staticTexts.allElementsBoundByAccessibilityElement.map { $0.label }.joined()
+      print("TEND_PAIR_REASON \(reason)")
       if reason.contains("cannot reach the relay") { stage("dial-failed") }
       else if reason.contains("not seal") || reason.contains("closed before") { stage("seal-failed") }
       else if reason.contains("not on it") { stage("route-away") }

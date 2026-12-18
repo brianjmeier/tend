@@ -707,3 +707,25 @@ test("the simulator must reach its relay before the authenticated stream and boa
     expect(result.log).toContain(missing === "pid" ? "old app restarted" : "did not confirm " + missing)
   }
 })
+
+test("a failed pairing prints the runner's actions, the app's refusal and the fixture's reports, never the pairing link", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "mobile-upgrade-explain-"))
+  writeFileSync(join(scratch, "ui-test.log"), [
+    "    t =    12.40s Tap \"Pair with the computer\" Button",
+    "    t =     3.10s Open tend://pair?relay=https://127.0.0.1:4433&secret=abc",
+    "TEND_PAIR_STAGE confirmed at 1766000000",
+    "TEND_PAIR_REASON Tend did not seal the line in time",
+    "PairingTests environment TEND_TEST_LINK=tend://pair?secret=abc",
+  ].join("\n"))
+  writeFileSync(join(scratch, "peer.log"), "2026-12-18T12:00:00.000Z phone: sealing a frame for the phone: closed\nlistening on https://127.0.0.1:4433\n")
+  const fn = readFileSync(script, "utf8").match(/^explain_failure\(\) \{[\s\S]*?^\}$/m)![0]
+  const done = Bun.spawnSync(["bash", "-c", `${fn}\nscratch=${scratch}\nexplain_failure`], { stdout: "pipe", stderr: "pipe" })
+  const said = done.stderr.toString()
+  rmSync(scratch, { recursive: true, force: true })
+  expect(said).toContain('t =    12.40s Tap "Pair with the computer" Button')
+  expect(said).toContain("TEND_PAIR_REASON Tend did not seal the line in time")
+  expect(said).toContain("phone: sealing a frame for the phone: closed")
+  expect(said).not.toContain("://")
+  expect(said).not.toContain("secret")
+  expect(said).not.toContain("TEND_PAIR_STAGE")
+})

@@ -31,13 +31,14 @@ if (import.meta.main) {
   const [folder, step, tls] = process.argv.slice(2)
   if (!folder || (step !== "old" && step !== "new")) throw new Error("Expected fixture folder and old or new")
   const world = realWorld()
+  const said = (who: string, line: string) => console.error(`${new Date(world.clock.now()).toISOString()} ${who}: ${line}`)
   const read = (name: string) => readFile(join(folder, name), "utf8")
   const put = (name: string, text: string) => writeFile(join(folder, name), text, { mode: 0o600, flag: "wx" })
   if (step === "old") await mkdir(folder, { mode: 0o700 })
   const expected = step === "old" ? null : await read("old.connected")
   const relay = startRelay({
     hostname: "127.0.0.1", port: step === "old" || tls ? 0 : Number(await read("port")), publicUrl: null,
-    clock: world.clock, crypto: world.crypto, random: world.random, report: () => {},
+    clock: world.clock, crypto: world.crypto, random: world.random, report: line => said("relay", line),
   })
   let origin = relay.url
   let port = relay.port
@@ -73,7 +74,7 @@ if (import.meta.main) {
   let registered = false
   const owner = phone({
     world, folder: join(folder, "peer"), app, relayHere: relayHereIn(world.processes),
-    changed: () => {}, report: () => {},
+    changed: () => {}, report: (doing, error) => said("phone", `${doing}: ${error instanceof Error ? error.message : String(error)}`),
     serve: async request => {
       const reply = await front(request)
       if (request.path === "/v1/health" && reply.status === 200) {
