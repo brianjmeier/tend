@@ -161,15 +161,15 @@ test("with inside, a look alone further in stands under To look at with what it 
     looks.getByText("The refunds page with the new copy") !== null,
     looks.getAllByRole("button").map((one) => one.textContent),
     looks.getByRole("link").getAttribute("href"),
-    view.container.querySelectorAll("[data-need]").length,
+    [...view.container.querySelectorAll("[data-need]")].map((stop) => stop.getAttribute("data-look")),
     view.container.textContent?.includes("asks"),
-  ]).toEqual(["To look at: 1 to look at", true, ["Seen", "Open"], "https://example.com/refunds-demo", 0, false])
+  ]).toEqual(["To look at: 1 to look at", true, ["Seen", "Open"], "https://example.com/refunds-demo", ["ask-demo"], false])
 })
 
 test("with inside, a look beside questions further in is counted apart from them, the questions as lines and the look under To look at", () => {
   const data = fixture()
   const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', { ...data, asks: [...data.asks, LOOK_IN] }, MOSS)
-  expect([[...view.container.querySelectorAll("[data-need]")].map((line) => line.textContent), looksIn(view.container).getByRole("heading").getAttribute("aria-label"), looksIn(view.container).queryAllByText(/Cap per endpoint/).length]).toEqual([["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?"], "To look at: 1 to look at", 0])
+  expect([[...view.container.querySelectorAll("[data-need]:not([data-look])")].map((line) => line.textContent), looksIn(view.container).getByRole("heading").getAttribute("aria-label"), looksIn(view.container).queryAllByText(/Cap per endpoint/).length]).toEqual([["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?"], "To look at: 1 to look at", 0])
 })
 
 test("with inside, Seen on a look further in dismisses it, and once it is gone To look at goes and the questions stay", () => {

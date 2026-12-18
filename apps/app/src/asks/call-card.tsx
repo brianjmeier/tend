@@ -51,7 +51,7 @@ export function LookCard({ call: ask, onAct, opens }: CardProps<"look">) {
   const { shows } = ask.wants
   const who = ask.who
   return (
-    <article data-look={ask.key} tabIndex={0} aria-label={`${askerWords(who.name, "look")}: ${ask.title}`} className={cx("grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1 touch:grid-cols-[minmax(0,1fr)] touch:[&>[data-sprite]]:hidden", FOCUS_RING)}>
+    <article data-look={ask.key} data-stop="" data-need="" tabIndex={0} aria-label={`${askerWords(who.name, "look")}: ${ask.title}`} className={cx("grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1 touch:grid-cols-[minmax(0,1fr)] touch:[&>[data-sprite]]:hidden", FOCUS_RING)}>
       <Sprite palette={who.palette} size="mini" pose="attentive" ahead={null} />
       <div className="min-w-0">
         <div className="flex min-h-[18px] min-w-0 flex-wrap items-center gap-x-2 text-meta text-muted">
