@@ -9,7 +9,7 @@ Project: stores
 **Why**: CD already signs and notarizes the Mac app, and uploads each iPhone build to TestFlight and waits for it to be processed. Everything after that was done by hand in the two consoles on 17 Dec: the encryption answer, the TestFlight group, the Play app record and its signing key. No workflow sends the signed Android bundle (`tend-play-<build>`) anywhere, and nothing prepares or submits an App Store version. The listing text, screenshots and review notes live only in the consoles, so they cannot be reviewed or versioned like code.
 
 **Done by hand once (not repeated by CD)**:
-- App Store Connect: app record `Tend – Agent Gardens` (6847770979). Internal group `Tend team` with automatic distribution. Build 2008 declared exempt. The declaration now ships in `Info.ios.plist`, so later builds skip the question.
+- App Store Connect: app record `Tend – Agent Gardens` (6847770979). Internal group `Tend team` with automatic distribution. Builds 2008 to 2013 wrongly declared only exempt encryption. On 18 Dec `Info.ios.plist` changed to `ITSAppUsesNonExemptEncryption` true, because the app seals with ML-KEM-768 and X25519 itself: standard algorithms that iOS does not provide. France is left out of App Store availability, so no French declaration is needed, and no CCATS either. App Store Connect now asks about encryption for each build.
 - Play Console: app `dev.tend.window` (4973547782624761638), English (US), free. On 17 Dec its app signing key was replaced with ours (`75:79:EA:76…`), using the manual `play-signing-key.yml` workflow and an upload in Play's "Change key". Play registered the same key as the upload key, so the bundle CD already signs is the one Play accepts.
 - Still by hand, since neither store offers an API for it: Apple's App Privacy answers and EU trader status, and Play's app content forms (privacy policy, data safety, content rating, target audience, ads).
 
@@ -19,6 +19,7 @@ Project: stores
 - **`app-store` job** in `update.yml`, after `testflight`, in a new `deliver-app-store` environment. It uses a separate key with the App Manager role, because a Developer key cannot submit for review. Steps:
   - find or create the App Store version named after the tag (the 1.0 placeholder is renamed on the first run)
   - set the localizations, and replace screenshots only when their checksums change
+  - answer each build's encryption question (standard algorithms beyond iOS, no France) so it leaves "Missing Compliance"; until this step exists, someone answers it in App Store Connect for every release
   - set review details and attach the build TestFlight just processed
   - submit for review only when the decision below allows
   - stop and report if a submission is already in review, never stacking a second one
