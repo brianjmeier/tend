@@ -610,6 +610,7 @@ const homeKnot = () => home().knot
 function put(at, forward) { turn += 1; stow(); stow(low); Object.assign(now, at, { tilt: 0, cut: null }); front(forward); draw() }
 const rest = () => { put({ ...home().down, flip: false }, false); peek.classList.remove("away"); peek.classList.add("grip") }
 function snap() {
+  if (lowered !== null) { place(lowered.shown); return }
   const to = active === null ? null : aim(HOWS[active])
   if (!to) { rest(); return }
   put(to, true)
@@ -700,7 +701,7 @@ async function climbHome() {
 async function run() {
   if (moving) return
   moving = true
-  while (waiting || errand !== null) {
+  while ((waiting || errand !== null) && lowered === null) {
     if (errand !== null) {
       const item = errand
       errand = null
@@ -749,12 +750,69 @@ function show(name) {
   step.then?.(hero.api, (ms, change) => pending.push(setTimeout(() => { change(); head() }, REDUCED ? 0 : ms)))
   head()
 }
+const askCard = document.querySelector(".ask-end .card"), siteHead = document.querySelector("header.site")
+let lowered = null, easing = false
+const toDownload = () => { const r = askCard.getBoundingClientRect(), k = clamp((innerHeight * 1.15 - r.top) / (innerHeight * 0.15 + r.height + 48), 0, 1); return REDUCED ? Math.floor(k) : k }
+function landing() {
+  const b = board.getBoundingClientRect(), r = askCard.getBoundingClientRect(), s = GUIDE
+  const top = r.top - b.top, right = r.right - b.left
+  const to = innerWidth - r.right >= 130 ? { x: right + 4, y: top + r.height / 2 - 64 * s, s, flip: false } : { x: right - 132 * s, y: top - 121 * s, s, flip: false }
+  const H1 = handOf(to), c = cardBox(), ledgeY = H1.x > c.left + 16 && H1.x < c.right - 16 ? c.bottom : -Infinity
+  return { to, H1, K: { x: H1.x, y: Math.min(H1.y - 60, Math.max(ledgeY, siteHead.offsetHeight - b.top)) } }
+}
+function place(k) {
+  const { to, H1, K } = landing()
+  if (k >= 1) {
+    Object.assign(now, to, { tilt: 0, cut: null }); draw()
+    if (lowered.landed) return
+    lowered.landed = true
+    if (REDUCED) { stow(low); return }
+    squash(); reelIn(() => K, { on: low })
+    return
+  }
+  if (lowered.landed) { lowered.landed = false; turn += 1 }
+  const top = K.y - 66 * to.s
+  Object.assign(now, { s: to.s, flip: to.flip, cut: K.y, tilt: HANG * Math.min(1, (1 - k) * 6) })
+  holdAt({ x: K.x, y: top + (H1.y - top) * k })
+  draw()
+  lowRope(K, { leaf: Math.min(1, k * 4) })
+}
+function ease() {
+  if (lowered === null || !lowered.ready) { easing = false; return }
+  const goal = toDownload(), gap = goal - lowered.shown
+  lowered.shown = REDUCED || Math.abs(gap) < 0.002 ? goal : lowered.shown + gap * 0.14
+  if (lowered.shown === 0) { rise(); return }
+  place(lowered.shown)
+  easing = lowered.shown !== goal
+  if (easing) requestAnimationFrame(ease)
+}
+async function descend() {
+  if (lowered !== null) { if (!easing) { easing = true; ease() } return }
+  lowered = { shown: 0, landed: false, ready: false }
+  turn += 1
+  stow(); stow(low)
+  board.querySelector(".lit")?.classList.remove("lit")
+  peek.classList.remove("grip"); peek.classList.add("away")
+  const { to, K } = landing()
+  if (!REDUCED) {
+    front(false); now.cut = null
+    if (!(await slide({ x: K.x - HAND.x * to.s, y: K.y - 66 * to.s - HAND.y * to.s, s: to.s }, 360, swingCurve)) || lowered === null) return
+  }
+  front(true)
+  lowered.ready = true
+  easing = true; ease()
+}
+function rise() { lowered = null; easing = false; rest(); going = null; follow(); head() }
+
 function follow() {
-  if (!wide.matches) { show(null); return }
-  const tops = asks.map((el) => el.getBoundingClientRect().top)
-  const scrolledIn = scrollY > 120 && tops[0] < innerHeight - 80
-  const reached = tops.findLastIndex((top) => top <= innerHeight * 0.6)
-  show(!scrolledIn ? null : hows[Math.max(0, reached)].dataset.how)
+  if (!wide.matches) show(null)
+  else {
+    const tops = asks.map((el) => el.getBoundingClientRect().top)
+    const scrolledIn = scrollY > 120 && tops[0] < innerHeight - 80
+    const reached = tops.findLastIndex((top) => top <= innerHeight * 0.6)
+    show(!scrolledIn ? null : hows[Math.max(0, reached)].dataset.how)
+  }
+  if (lowered !== null || toDownload() > 0) descend()
 }
 let queued = false
 const onMove = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; follow() }) }
@@ -769,7 +827,7 @@ document.querySelector("header.site").addEventListener("click", (event) => {
   if (item === null) return
   if (item.dataset.go) { delete item.dataset.go; return }
   const b = board.getBoundingClientRect()
-  if (REDUCED || event.detail === 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || b.bottom < 160 || b.top > innerHeight) return
+  if (REDUCED || lowered !== null || event.detail === 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || b.bottom < 160 || b.top > innerHeight) return
   event.preventDefault()
   event.stopPropagation()
   errand = item
