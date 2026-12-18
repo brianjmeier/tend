@@ -40,7 +40,11 @@ func pick(_ listing: String, _ family: String) {
     let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
     let runtimes = root["runtimes"] as? [[String: Any]]
   else { stop("\(listing) is not simctl's list of runtimes") }
-  let ios = runtimes.filter { ($0["platform"] as? String) == "iOS" && ($0["isAvailable"] as? Bool) == true }
+  let ios = runtimes.filter { runtime in
+    let version = (runtime["version"] as? String ?? "").replacingOccurrences(of: ".", with: "-")
+    return (runtime["platform"] as? String) == "iOS" && (runtime["isAvailable"] as? Bool) == true
+      && (runtime["identifier"] as? String) == "com.apple.CoreSimulator.SimRuntime.iOS-\(version)"
+  }
   let newest = ios.sorted { isNewer($0["version"] as? String ?? "", than: $1["version"] as? String ?? "") }
   for runtime in newest {
     let types = (runtime["supportedDeviceTypes"] as? [[String: Any]] ?? []).filter { ($0["productFamily"] as? String) == family }
