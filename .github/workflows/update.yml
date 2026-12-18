@@ -740,6 +740,7 @@ jobs:
       notes: ${{ steps.stage.outputs.notes }}
       release_id: ${{ steps.stage.outputs.id }}
       digest: ${{ steps.stage.outputs.digest }}
+      assets: ${{ steps.stage.outputs.assets }}
     env:
       BUILD_NUMBER: ${{ needs.plan.outputs.number }}
     steps:
@@ -784,6 +785,7 @@ jobs:
           compare=$(mktemp -d)
           gh release download "$RELEASE_TAG" --repo "$DISTRIBUTION" --dir "$compare"
           for name in *; do cmp "$name" "$compare/$name"; done
+          echo "assets=$(printf '%s\n' * | jq -R . | jq -sc 'sort')" >> "$GITHUB_OUTPUT"
           echo "digest=$(shasum -a 256 ./* | shasum -a 256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           id=$(gh release view "$RELEASE_TAG" --repo "$DISTRIBUTION" --json databaseId --jq '.databaseId')
           [[ "$id" =~ ^[0-9]+$ ]] || exit 1
@@ -869,10 +871,11 @@ jobs:
           ID: ${{ needs.draft.outputs.release_id }}
           NOTES: ${{ needs.draft.outputs.notes }}
           DIGEST: ${{ needs.draft.outputs.digest }}
+          ASSETS: ${{ needs.draft.outputs.assets }}
         run: |
           [[ "$ID" =~ ^[0-9]+$ ]] || exit 1
-          gh api "repos/$DISTRIBUTION/releases/$ID" | jq -e --arg tag "$RELEASE_TAG" --arg notes "$NOTES" \
-            '.tag_name == $tag and .draft and .body == $notes and (.assets | length == 10)'
+          gh api "repos/$DISTRIBUTION/releases/$ID" | jq -e --arg tag "$RELEASE_TAG" --arg notes "$NOTES" --argjson assets "$ASSETS" \
+            '.tag_name == $tag and .draft and .body == $notes and ([.assets[].name] | sort) == $assets'
           compare=$(mktemp -d)
           gh release download "$RELEASE_TAG" --repo "$DISTRIBUTION" --dir "$compare"
           [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
