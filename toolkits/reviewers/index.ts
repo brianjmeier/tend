@@ -1133,13 +1133,23 @@ const checkerKey = (draft: Draft): string => `checker of ${draft.link} at ${draf
 
 type Started = { readonly kind: "reading"; readonly reader: string } | { readonly kind: "held"; readonly why: string } | { readonly kind: "unkept" }
 
+const checkerStart = (tend: Tend, me: TendyId, draft: Draft): Promise<Answer> =>
+  tend.start({ role: CHECKER_ROLE, parent: me, name: null, brief: checkerBrief(draft.link), machine: null, route: null, works: { kind: "garden" }, once: checkerKey(draft), reads: { kind: "tip" }, tells: "nobody" })
+
 const readerFor = async (tend: Tend, me: TendyId, draft: Draft): Promise<Started> => {
-  const start = await tend.start({ role: CHECKER_ROLE, parent: me, name: null, brief: checkerBrief(draft.link), machine: null, route: null, works: { kind: "garden" }, once: checkerKey(draft), reads: { kind: "tip" }, tells: "nobody" })
-  if (start.kind === "done" && "ended" in start.done) return { kind: "held", why: CHECKED_BEFORE }
+  const starting = await tend.store.put(checkerClaim(me, checkerKey(draft)), true)
+  if (starting.kind !== "written") return { kind: "unkept" }
+  const start = await checkerStart(tend, me, draft)
+  const ended = start.kind === "done" && "ended" in start.done
   const reader = valueOf(start, "started", text)
-  if (reader.kind !== "value") return { kind: "held", why: unstartedWhy(whyNot(start)) }
+  if (ended || reader.kind !== "value") {
+    await tend.store.remove(checkerClaim(me, checkerKey(draft)))
+    return { kind: "held", why: ended ? CHECKED_BEFORE : unstartedWhy(whyNot(start)) }
+  }
   const claim = await tend.store.put(checkerClaim(me, reader.value), true)
-  return claim.kind === "written" ? { kind: "reading", reader: reader.value } : { kind: "unkept" }
+  if (claim.kind !== "written") return { kind: "unkept" }
+  await tend.store.remove(checkerClaim(me, checkerKey(draft)))
+  return { kind: "reading", reader: reader.value }
 }
 
 const readerOf = (draft: Draft): string | null => (draft.checking.kind === "reading" ? draft.checking.reader : null)
@@ -1217,11 +1227,13 @@ const checkerOver = (tend: Tend, me: TendyId, drafts: readonly Drafted[], keys: 
 
 const heldStarting = async (tend: Tend, found: Mine, key: string, draft: Draft, why: string): Promise<Answer> => {
   const held = await heldDraft(tend, found, key, why)
-  if (held.kind === "refused" || draft.checking.kind !== "starting") return held
-  const keys = await tend.store.keys()
-  const drafts = await draftsAt(tend, keys)
-  const stray = tend.roster().entries.find((entry) => entry.parent === found.me && entry.role === CHECKER_ROLE && !keys.includes(checkerClaim(found.me, entry.id)) && !drafts.some((one) => readerOf(one.draft) === entry.id))
-  return stray === undefined ? held : tend.end(stray.id, CHECKING_OVER)
+  const starting = checkerClaim(found.me, checkerKey(draft))
+  if (held.kind === "refused" || (await tend.store.get(starting)) === null) return held
+  const again = await checkerStart(tend, found.me, draft)
+  const reader = again.kind === "done" && !("ended" in again.done) ? valueOf(again, "started", text) : null
+  const ended = reader !== null && reader.kind === "value" ? await tend.end(reader.value as TendyId, CHECKING_OVER) : null
+  if (ended === null || ended.kind !== "refused") await tend.store.remove(starting)
+  return held
 }
 
 const dutyOf = async (tend: Tend): Promise<Duty | null> => {

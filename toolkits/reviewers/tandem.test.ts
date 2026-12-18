@@ -103,7 +103,7 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     filesAt(g)
     const asked = await leave(g, as, 1, "changes", `Fix it.\n${FINDING}`)
     expect(asked.kind).toBe("done")
-    g.breakOnce({ keep: "reviewers" }, 0)
+    g.breakOnce({ keep: "reviewers" }, 1)
     await g.advance(CHECKED_MS)
     await g.acted()
     expect(readerStarts(g)).toHaveLength(1)
@@ -315,12 +315,14 @@ describe("a reader that fails holds the draft for the person, never posting it u
     expect([before, reviewsSent(g), cardOf(g, reviewer).includes(notJudgedWithin(15))]).toEqual([0, [], true] as never)
   })
 
-  test("a checker kept after its claim could not be saved is ended once the draft it was started for is held", async () => {
-    const { g, as, head } = await ready()
+  test("a checker kept after its claim could not be saved is ended once the draft it was started for is held, and a reader the Reviewer started itself is left alone", async () => {
+    const { g, as, head, reviewer } = await ready()
+    const own = await as.start({ role: CHECKER_ROLE, parent: reviewer, name: "Moss", brief: "Read the kettle notes.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })
+    const mine = own.kind === "done" ? String(own.done["started"]) : "none"
     shownAt(g, 1, "OPEN")
     filesAt(g)
     expect((await leave(g, as, 1, "changes", `Fix it.\n${FINDING}`)).kind).toBe("done")
-    g.breakOnce({ keep: "reviewers" }, 0)
+    g.breakOnce({ keep: "reviewers" }, 1)
     await g.advance(CHECKED_MS)
     await g.acted()
     const reader = lastReader(g)
@@ -332,7 +334,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
     await g.acted()
     await g.advance(CHECKED_MS)
     await g.acted()
-    expect([readerStarts(g).length, g.record().ends.filter((one) => one.tendy === reader).map((one) => one.why)]).toEqual([1, [CHECKING_OVER]] as never)
+    expect([readerStarts(g).length, g.record().ends.filter((one) => one.tendy === reader).map((one) => one.why), g.record().ends.filter((one) => one.tendy === mine)]).toEqual([2, [CHECKING_OVER], []] as never)
   })
 
   test("a draft held for the person refuses the Reviewer's next post at that head", async () => {
