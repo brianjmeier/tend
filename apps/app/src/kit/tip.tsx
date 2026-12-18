@@ -2,6 +2,7 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { Tooltip } from "@base-ui/react/tooltip"
 import { useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactElement } from "react"
 
+import { cx } from "./icons"
 import { Kbd } from "./primitives"
 import { useTimers } from "./timers"
 
@@ -13,7 +14,7 @@ export const HOVER = "trigger-hover"
 
 export type TipSide = "top" | "right"
 
-export const TIP_CARD = "max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-menu bg-card px-2.5 py-1.5 text-meta text-ink shadow-pop [overflow-wrap:anywhere]"
+export const TIP_CARD = "max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-menu bg-card text-ink shadow-pop [overflow-wrap:anywhere]"
 
 type Given = Omit<HTMLAttributes<HTMLElement>, "children">
 
@@ -78,7 +79,7 @@ export function TipAt({ text, detail, keys, side, children, ...given }: Said & {
       {open || closing ? (
         <Tooltip.Portal>
           <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className="z-[var(--z-menu)]">
-            <Tooltip.Popup role="tooltip" className={TIP_CARD}>
+            <Tooltip.Popup role="tooltip" className={cx(TIP_CARD, "px-2 py-1 text-fact")}>
               {detail === null ? text : (
                 <>
                   <span className="block">{text}</span>
