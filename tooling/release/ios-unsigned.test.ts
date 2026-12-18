@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { checkDeviceInfo, checkExportCompliance, requestOf } from "./ios-unsigned"
+import { checkDeviceInfo, checkExportCompliance, checkPrivacyManifest, requestOf } from "./ios-unsigned"
 
 const request = requestOf("0.1.78", "1078", "0.1.78")
 const device = { CFBundleIdentifier: "dev.tend.window", CFBundleShortVersionString: "0.1.78", CFBundleVersion: "1078", CFBundleSupportedPlatforms: ["iPhoneOS"], UIDeviceFamily: [1, 2], CFBundleExecutable: "Tend" }
@@ -19,4 +19,10 @@ test("a simulator, wrong app, altered marketing or build version, missing iPad, 
 test("the app declares that it uses only exempt encryption, so TestFlight never holds a build for compliance", () => {
   expect(() => checkExportCompliance({ ITSAppUsesNonExemptEncryption: false })).not.toThrow()
   for (const info of [{}, { ITSAppUsesNonExemptEncryption: true }, { ITSAppUsesNonExemptEncryption: "NO" }]) expect(() => checkExportCompliance(info)).toThrow()
+})
+
+test("every bundle carries a privacy manifest that tracks nothing and gives the reason for reading file dates", () => {
+  const fileDates = { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp", NSPrivacyAccessedAPITypeReasons: ["C617.1"] }
+  expect(() => checkPrivacyManifest({ NSPrivacyTracking: false, NSPrivacyAccessedAPITypes: [fileDates] })).not.toThrow()
+  for (const manifest of [{}, { NSPrivacyTracking: true, NSPrivacyAccessedAPITypes: [fileDates] }, { NSPrivacyTracking: false }, { NSPrivacyTracking: false, NSPrivacyAccessedAPITypes: [{ ...fileDates, NSPrivacyAccessedAPITypeReasons: ["DDA9.1"] }] }]) expect(() => checkPrivacyManifest(manifest)).toThrow()
 })

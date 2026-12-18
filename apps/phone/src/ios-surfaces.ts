@@ -42,6 +42,10 @@ export const extensionIdOf = (ids: SurfaceIds, extension: Extension): string => 
 
 const sources = (...folders: readonly string[]) => folders.map((folder) => ({ path: `${NATIVE}/${folder}` }))
 
+export const PRIVACY_MANIFEST = "PrivacyInfo.xcprivacy"
+
+const privacy = { path: `${NATIVE}/Privacy/${PRIVACY_MANIFEST}`, buildPhase: "resources" }
+
 const signingSettings = (signing: SurfaceSigning, profile: (profiles: SurfaceProfiles) => string): Record<string, string> =>
   signing.kind === "unsigned"
     ? {}
@@ -57,8 +61,8 @@ const extensionTarget = (name: Extension, id: string, group: string, version: Su
   platform: "iOS",
   deploymentTarget: DEPLOYMENT,
   sources: name === "TendWidget"
-    ? [...sources("Widget", "Shared"), ...["blue", "sage"].map((color) => ({ path: `../../../../apps/app/src/face/assets/tendy-${color}.png`, buildPhase: "resources" }))]
-    : sources("Share", "Shared"),
+    ? [...sources("Widget", "Shared"), privacy, ...["blue", "sage"].map((color) => ({ path: `../../../../apps/app/src/face/assets/tendy-${color}.png`, buildPhase: "resources" }))]
+    : [...sources("Share", "Shared"), privacy],
   info: {
     path: `${name}/Info.plist`,
     properties: { CFBundleDisplayName: "Tend", CFBundleShortVersionString: version.short, CFBundleVersion: version.build, TendAppGroup: group, NSExtension: extension },
@@ -69,7 +73,7 @@ const extensionTarget = (name: Extension, id: string, group: string, version: Su
 })
 
 export const surfacesSpec = (app: string, identifier: string, surfaces: Surfaces): object => {
-  const base = { sources: sources("App", "Shared"), settings: { base: { SWIFT_VERSION } } }
+  const base = { sources: [...sources("App", "Shared"), privacy], settings: { base: { SWIFT_VERSION } } }
   if (surfaces.kind === "off") return { targets: { [app]: base } }
   const ids = surfaceIds(identifier)
   const { group } = ids
