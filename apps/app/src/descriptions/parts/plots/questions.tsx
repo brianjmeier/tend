@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-import { askPage } from "../../../../../../packages/protocol/src/index"
+import { askPage, SHARED_CALLS } from "../../../../../../packages/protocol/src/index"
 import { NOTHING_CHOSEN, wordsUnder, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskOptionView, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { glyphOf, useDraftAnswering, type Answering, type Draft } from "../../../asks/answering"
+import { CallCard } from "../../../asks/call-card"
 import { useClearOne } from "../../../asks/clear-all"
 import { useShowWords } from "../../../asks/shown-page"
 import { Sprite } from "../../../face/sprite"
@@ -18,7 +19,7 @@ import { Segmented } from "../../../kit/segmented"
 import { useCover } from "../../../kit/use-overlay-focus"
 import { useSheetBack } from "../../../screen/back"
 import { askIn, type Live } from "../../live"
-import type { Grown } from "../plot/plot"
+import { calledWords, type Grown } from "../plot/plot"
 
 type Shows = "questions" | "tendies"
 
@@ -26,7 +27,6 @@ type Drafts = Map<string, Draft>
 
 const WORDS = {
   show: "Show",
-  questions: "Questions",
   tendies: "Tendies",
   draft: "Draft",
   own: "My own answer",
@@ -255,7 +255,7 @@ function Beside({ list, children, onClose }: { readonly list: ReactNode; readonl
       ref={cover.ref}
       role="dialog"
       aria-modal="true"
-      aria-label={WORDS.questions}
+      aria-label={SHARED_CALLS.title}
       data-question-layer=""
       onKeyDown={cover.onKeyDown}
       className="fixed inset-x-0 top-0 z-[var(--z-dialog)] grid h-[var(--screen-height,100dvh)] grid-cols-[minmax(0,2fr)_minmax(0,3fr)] bg-surface pt-[var(--safe-area-inset-top,0px)] pr-[var(--safe-area-inset-right,0px)] pl-[var(--safe-area-inset-left,0px)] text-ink"
@@ -308,8 +308,12 @@ export function QuestionsFirst({ live, grown, roster }: { readonly live: Live; r
   }
   const answer = opened === null ? null : <Answer key={draftKey(opened)} view={opened} live={live} start={drafts.current.get(draftKey(opened)) ?? null} keep={keep(draftKey(opened))} onHeld={setLocked} onClose={close} />
   const listed = (
-    <ul aria-label={WORDS.questions} className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
-      {asks.map((view) => (
+    <ul aria-label={SHARED_CALLS.title} className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
+      {asks.map((view) => view.wants.kind === "look" ? (
+        <li key={draftKey(view)} className="min-w-0 rounded-card border border-line bg-card px-3 py-2">
+          <CallCard call={view} onAct={live.act} opens={view.who.id !== live.here} rows={null} />
+        </li>
+      ) : (
         <Asked key={draftKey(view)} view={view} under={grown.some((one) => one.tendy.id === view.who.id) ? null : view.who.garden} draft={drafted(drafts.current.get(draftKey(view)))} current={draftKey(view) === open} locked={locked && answer !== null} onOpen={openOf(view)} />
       ))}
     </ul>
@@ -317,7 +321,7 @@ export function QuestionsFirst({ live, grown, roster }: { readonly live: Live; r
   const beside = shows === "questions" && wide && answer !== null
   return (
     <div ref={board} data-questions-first={shows} className="flex min-w-0 flex-col gap-3">
-      {asks.length > 0 ? <Segmented label={WORDS.show} value={shows} options={[{ value: "questions", label: `${WORDS.questions} ${asks.length}` }, { value: "tendies", label: `${WORDS.tendies} ${grown.length}` }]} onChange={setShows} /> : null}
+      {asks.length > 0 ? <Segmented label={WORDS.show} value={shows} options={[{ value: "questions", label: calledWords(asks.map((view) => view.wants.kind)).join(" · ") }, { value: "tendies", label: `${WORDS.tendies} ${grown.length}` }]} onChange={setShows} /> : null}
       {shows === "tendies" ? roster : null}
       {shows === "questions" && !beside ? listed : null}
       {beside ? <Beside list={listed} onClose={close}>{answer}</Beside> : null}

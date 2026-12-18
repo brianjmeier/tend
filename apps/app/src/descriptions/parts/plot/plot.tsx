@@ -2,7 +2,7 @@ import { memo, type ReactNode } from "react"
 
 import { Plot } from "../../../../../../packages/kit/src/parts/plot/plot"
 import { standingOf, stateWordsOf } from "../../../../../../packages/view/src/fill"
-import { callPlaceOf, SHARED_CALLS, type At, type CallPlace } from "../../../../../../packages/protocol/src/index"
+import { callPlaceOf, SHARED_CALLS, type At, type CallPlace, type WantsKind } from "../../../../../../packages/protocol/src/index"
 import { type AskWho, type Pose, type Tendy } from "../../../../../../packages/view/src/index"
 import { faceIn } from "../../../../../../packages/view/src/calls"
 import { heardWords } from "../../../../../../packages/view/src/machines"
@@ -29,11 +29,10 @@ export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose
 
 const questionsWords = (count: number): string => (count === 1 ? "1 question" : `${count} questions`)
 
-const calledWords = (needs: readonly Needed[]): readonly string[] => {
+export const calledWords = (kinds: readonly WantsKind[]): readonly string[] => {
   const byPlace = new Map<CallPlace, number>()
-  for (const need of needs) {
-    if (need.on !== "you") continue
-    const place = callPlaceOf([need.wants])
+  for (const kind of kinds) {
+    const place = callPlaceOf([kind])
     byPlace.set(place, (byPlace.get(place) ?? 0) + 1)
   }
   return [...byPlace].map(([place, count]) => (place === SHARED_CALLS ? questionsWords(count) : `${count} ${place.counted}`))
@@ -62,7 +61,7 @@ function Status({ grown, column, live, as }: { readonly grown: Grown; readonly c
   const mobile = usePhoneApp()
   const clock = useSnoozeClock()
   const asleep = grown.sleep.kind === "asleep"
-  const questions = mobile && !asleep ? [] : calledWords(grown.needs)
+  const questions = mobile && !asleep ? [] : calledWords(grown.needs.flatMap((need) => (need.on === "you" ? [need.wants] : [])))
   const wakes = grown.sleep.kind === "asleep" ? [`wakes ${wakeWhen(grown.sleep.until, clock)}`] : []
   const lead = [...(grown.word === column ? [] : [grown.word]), ...questions, ...wakes, ...grown.since]
   const hidden = runsWhereItGrows(live, grown.tendy)
