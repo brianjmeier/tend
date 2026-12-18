@@ -7,9 +7,8 @@ import type { Call, Refused, Waits } from "../../../../packages/client/src/index
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, type Pairing, type PhoneShown } from "../../../../packages/protocol/src/phone"
 import { PHONE_RELAY_HERE_SETTING } from "../../../../packages/protocol/src/relay-here"
-import { phoneReachesOf, phoneView, RELAY_HTTPS, relayHereOf, relayInstructions, relayOnlyHereOf, RELAY_UNSET, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PairPress, type PhoneView, type RelayAdvice, type RelayHereView } from "../../../../packages/view/src/phone"
+import { PAIRING_ELSEWHERE, phoneReachesOf, phoneView, RELAY_HTTPS, relayHereOf, relayInstructions, relayOnlyHereOf, RELAY_UNSET, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PairPress, type PhoneView, type RelayAdvice, type RelayHereView } from "../../../../packages/view/src/phone"
 import { QrCode } from "../kit/qr-code"
-import { CodeLine } from "../kit/code-line"
 import { cx, Icon } from "../kit/icons"
 import { Press, pressClass, TYPED } from "../kit/primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
@@ -58,29 +57,73 @@ const readingOf = (called: PhoneShown | Refused | Waits): PhoneReading => {
   return outcome.kind === "answer" ? { kind: "read", shown: outcome.answer } : { kind: "refused", why: outcome.why }
 }
 
-const usePhone = (read: () => Promise<PhoneShown | Refused | Waits>, box: HTMLElement | null): { readonly reading: PhoneReading; readonly reread: () => Promise<void> } => {
+type Asked = { readonly at: number; readonly called: PhoneShown | Refused | Waits }
+
+type Phone = { readonly reading: PhoneReading; readonly reread: () => Promise<void>; readonly heard: (pairing: Pairing) => void }
+
+const usePhone = (read: () => Promise<PhoneShown | Refused | Waits>, box: HTMLElement | null): Phone => {
   const [reading, setReading] = useState<PhoneReading>({ kind: "reading" })
+  const told = useRef(0)
+  const asked = useCallback(async (): Promise<Asked> => {
+    const at = told.current
+    return { at, called: await read() }
+  }, [read])
   const reread = useCallback(async (): Promise<void> => {
     setReading(readingOf(await read()))
   }, [read])
-  useAskedWhileSeen(box, PHONE_EVERY_MS, read, (called) => {
-    setReading(readingOf(called))
+  const heard = useCallback((pairing: Pairing): void => {
+    told.current += 1
+    setReading((was) => (was.kind === "read" ? { kind: "read", shown: { ...was.shown, pairing, ended: null } } : was))
+  }, [])
+  useAskedWhileSeen(box, PHONE_EVERY_MS, asked, (answer) => {
+    if (answer.at === told.current) setReading(readingOf(answer.called))
     return "again"
   }, null)
-  return { reading, reread }
+  return { reading, reread, heard }
 }
 
 const INPUT = cx(WIDE_FIELD, "font-mono placeholder:text-faint")
 
+type Copied = "not yet" | "copied" | "refused"
+
+function CopyLink({ link, copy }: { readonly link: string; readonly copy: Copy }) {
+  const [copied, setCopied] = useState<Copied>("not yet")
+  const press = (): void => {
+    copy(link).then(
+      () => setCopied("copied"),
+      () => setCopied("refused"),
+    )
+  }
+  return (
+    <div data-phone-link="" className="flex flex-wrap items-center gap-2">
+      <Press kind="quiet" icon="copy" onClick={press}>
+        Copy the link
+      </Press>
+      {copied === "copied" ? (
+        <span role="status" className="text-meta text-muted">
+          Copied.
+        </span>
+      ) : null}
+      {copied === "refused" ? (
+        <span role="alert" className="text-meta text-red">
+          The clipboard refused.
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
 function PairingShown({ pairing, copy }: { readonly pairing: PhonePairingView; readonly copy: Copy }) {
   return (
-    <div data-phone-pairing="" className="flex flex-col gap-2 py-2 row-inset">
+    <div data-phone-pairing="" className="flex flex-wrap items-center gap-x-6 gap-y-3 py-3 row-inset">
       <QrCode text={pairing.link} label="The pairing code, to scan with the phone" />
-      <PairingCode code={pairing.code} />
-      <div data-phone-link="">
-        <CodeLine code={pairing.link} word="Copy the link" copy={copy} />
+      <div className="flex min-w-0 flex-1 basis-[220px] flex-col items-start gap-2">
+        <span className="break-words text-meta text-muted">{PAIRING_ELSEWHERE}</span>
+        <PairingCode code={pairing.code} />
+        <span className="break-words text-meta text-muted">{pairing.ends}</span>
+        <Note notice={pairing.connecting === null ? null : { words: pairing.connecting, tone: "info" }} />
+        <CopyLink link={pairing.link} copy={copy} />
       </div>
-      <span className="text-meta text-muted">{pairing.ends}</span>
     </div>
   )
 }
@@ -297,7 +340,7 @@ export const reachWords = (name: string): string => `Reach ${name} from a phone`
 
 export function PhoneSection({ calls, machine, name, now }: { readonly calls: PhoneCalls; readonly machine: string; readonly name: string; readonly now: number }) {
   const [box, setBox] = useState<HTMLElement | null>(null)
-  const { reading, reread } = usePhone(calls.state, box)
+  const { reading, reread, heard } = usePhone(calls.state, box)
   const [why, setWhy] = useState<string | null>(null)
   const view = phoneView(reading, now)
   const act = async (call: () => Promise<Answer | Refused | Waits>): Promise<void> => {
@@ -306,7 +349,12 @@ export function PhoneSection({ calls, machine, name, now }: { readonly calls: Ph
   }
   const pair = async (): Promise<void> => {
     const outcome = outcomeOf(await calls.pair())
-    setWhy(outcome.kind === "answer" ? null : outcome.why)
+    if (outcome.kind === "answer") {
+      setWhy(null)
+      heard(outcome.answer)
+      return
+    }
+    setWhy(outcome.why)
     await reread()
   }
   const saveRelay = async (relay: string): Promise<string | null> => {

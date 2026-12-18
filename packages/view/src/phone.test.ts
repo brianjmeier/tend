@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
 import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
-import { PAIR_HELD, phoneReachesOf, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, RELAY_SHOWN, relayInstructions, relayOnlyHereOf, RELAY_UNSET } from "./phone"
+import { PAIR_HELD, PAIRING_CONNECTING, phoneReachesOf, phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, relayHereOf, RELAY_SHOWN, relayInstructions, relayOnlyHereOf, RELAY_UNSET } from "./phone"
 
 const NOW = Date.parse("2026-11-23T10:00:00.000Z")
 const RELAY = "http://127.0.0.1:8787"
 const LINK = "tend://pair?relay=http%3A%2F%2F127.0.0.1%3A8787&route=abcdefghijklmnopqrstuvwxyz&code=ABCD2345&seal=abcdefghijklmnopqrstuvwxyz234567"
 
-const shown = (line: PhoneLine, devices: readonly PhoneDevice[] = [], on = true): PhoneShown => ({ on, relay: RELAY, line, devices, pairing: null, ended: null, relayHere: { kind: "off" } })
+const shown = (line: PhoneLine, devices: readonly PhoneDevice[] = [], on = true): PhoneShown => ({ on, relay: RELAY, line, devices, pairing: null, ended: null, ask: null, relayHere: { kind: "off" } })
 
 const DEVICE: PhoneDevice = { id: "devicefingerprintabcdefghijklmno", name: "Rowan's phone", paired: "2026-11-21T10:00:00.000Z", seen: "2026-11-23T09:57:00.000Z" }
 
@@ -87,13 +87,15 @@ describe("the phone, as a machine's settings say it", () => {
     ])
   })
 
-  test("the switch and the address are the setting as written, and pairing is offered only while the line is up, held with why while the relay dialled is one only this computer reaches", () => {
+  test("the switch and the address are the setting as written, and pairing is offered while the line is up or still dialling, held with why while the relay dialled is one only this computer reaches", () => {
     const off = phoneView({ kind: "read", shown: { ...shown({ kind: "off" }, [], false), relay: "https://relay.example/path" } }, NOW)
-    const dialling = phoneView({ kind: "read", shown: shown({ kind: "dialling", attempt: 1, why: null }) }, NOW)
+    const dialling = phoneView({ kind: "read", shown: { ...shown({ kind: "dialling", attempt: 1, why: null }), relay: "https://relay.example" } }, NOW)
+    const failed = phoneView({ kind: "read", shown: shown({ kind: "failed", why: "the disk is full" }) }, NOW)
     const up = (relay: string) => phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), relay, relayHere: { kind: "listening", url: "http://127.0.0.1:8080" } } }, NOW).pair
-    expect([off.setting, off.pair, dialling.pair, up("https://relay.example"), up(""), up("http://127.0.0.1:8080")]).toEqual([
+    expect([off.setting, off.pair, dialling.pair, failed.pair, up("https://relay.example"), up(""), up("http://127.0.0.1:8080")]).toEqual([
       { on: false, relay: "https://relay.example/path" },
       { kind: "none" },
+      { kind: "open" },
       { kind: "none" },
       { kind: "open" },
       { kind: "held", why: PAIR_HELD },
@@ -109,17 +111,23 @@ describe("the phone, as a machine's settings say it", () => {
     ])
   })
 
-  test("a live pairing code comes as a code to scan, the link and how long it works; an ended one, or one with the line down, is not shown", () => {
+  test("a live pairing code comes as a code to scan, the link and how long it works, and while the line still dials it says so beside it; an ended one, or one with the line down, is not shown", () => {
     const pairing = { code: "ABCD2345", link: LINK, ends: "2026-11-23T10:10:40.000Z" }
     const live = phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), pairing } }, NOW).pairing
     const ended = phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), pairing: { ...pairing, ends: "2026-11-23T09:59:59.000Z" } } }, NOW).pairing
-    const down = phoneView({ kind: "read", shown: { ...shown({ kind: "dialling", attempt: 2, why: "dropped" }), pairing } }, NOW).pairing
-    expect([live?.code, live?.link, live?.ends, ended, down]).toEqual(["ABCD2345", LINK, "The code works for 10 more minutes.", null, null])
+    const dialling = phoneView({ kind: "read", shown: { ...shown({ kind: "dialling", attempt: 2, why: "dropped" }), pairing } }, NOW).pairing
+    const down = phoneView({ kind: "read", shown: { ...shown({ kind: "taken" }), pairing } }, NOW).pairing
+    expect([live, ended, dialling, down]).toEqual([
+      { code: "ABCD 2345", link: LINK, ends: "The code works for 10 more minutes.", connecting: null },
+      null,
+      { code: "ABCD 2345", link: LINK, ends: "The code works for 10 more minutes.", connecting: PAIRING_CONNECTING },
+      null,
+    ])
   })
 
   test("a code that ended says how where the code was: used by a named phone, tried five times and not let in, or out of time; with the line down it says nothing", () => {
     const endedAs = (ended: CodeEnded, line: PhoneLine = { kind: "up" }): string | null => phoneView({ kind: "read", shown: { ...shown(line), ended } }, NOW).ended
-    expect([endedAs({ kind: "used", device: "iPhone 2" }), endedAs({ kind: "spent", tries: 5 }), endedAs({ kind: "expired" }), endedAs({ kind: "expired" }, { kind: "dialling", attempt: 2, why: "dropped" })]).toEqual([
+    expect([endedAs({ kind: "used", device: "iPhone 2" }), endedAs({ kind: "spent", tries: 5 }), endedAs({ kind: "expired" }), endedAs({ kind: "expired" }, { kind: "failed", why: "the disk is full" })]).toEqual([
       "The last code paired iPhone 2.",
       "Someone tried the last code 5 times without the right letters, so it stopped working and they were not let in.",
       "The last code ran out of time before a phone used it.",
