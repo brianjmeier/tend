@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useHolds } from "../canvas-holds"
 
-import { callPlaceOf, type CardAbout, type COMPONENTS, type ComponentName, type Erased, type TendyId } from "../../../../../packages/protocol/src/index"
+import { countedCalls, type CardAbout, type COMPONENTS, type ComponentName, type Erased, type TendyId } from "../../../../../packages/protocol/src/index"
 import type {
   Act,
   AsksView,
@@ -138,12 +138,7 @@ function WentAhead({ assumption, asks }: { readonly assumption: string; readonly
 const isAsk = (call: CallView): call is AskView => !isTroubleView(call)
 
 const countedWords = (view: AsksView): readonly string[] => {
-  const counts = new Map<string, number>()
-  for (const call of view.calls) {
-    const { counted } = callPlaceOf([call.wants.kind])
-    counts.set(counted, (counts.get(counted) ?? 0) + 1)
-  }
-  const said = [...counts].map(([words, count]) => `${count} ${words}`)
+  const said = countedCalls(view.calls.map((call) => call.wants.kind))
   return said.length === 0 ? [view.none] : said
 }
 

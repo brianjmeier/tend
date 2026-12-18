@@ -551,25 +551,18 @@ describe("revising an ask", () => {
     expect([...seen, third.asks.open().map((one) => one.id), reported.splice(0)]).toEqual([[kept], null, null, [UNREAD_CLEARED], [kept], []])
   })
 
-  test("an open ask kept from before every question had options, one asked in words alone, is closed when Tend starts, and its asker is told to ask again with options", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const roster = fakeRoster([FERN, MOSS])
-    const mail = recording()
-    const first = await opened(fake, roster, mail.send)
-    const id = await raised(first, FERN, BLOCKS)
-    const kept = await raised(first, MOSS, BLOCKS)
-    await first.asks.stop()
-    const part = partOf(first.writer, id) as { readonly ask: Record<string, Json> }
-    const older = { ...part.ask, wants: { ...(part.ask.wants as Record<string, Json>), questions: [{ question: "What else?", options: [], several: false, ownWords: "shown", settings: null }] } }
-    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, { ...part, ask: older } as unknown as Json]]))
-    await first.writer.close()
-    const second = await opened(fake, roster, mail.send)
-    await second.asks.resume()
-    expect([second.asks.open().map((one) => one.id), partOf(second.writer, id), mail.sent.map((one) => [one.to, one.body.includes("ask again")])]).toEqual([
-      [kept],
-      expect.objectContaining({ state: expect.objectContaining({ kind: "closed", closer: "Tend" }) }),
-      [[FERN.id, true]],
-    ])
+  test("an ask in a shape this build does not read, taken in with a moved Tendy, is cleared and reported once, and the rest it brought are held", async () => {
+    const b = await bench(recording().send)
+    const old = await raised(b, FERN, BLOCKS)
+    const kept = await raised(b, FERN, BLOCKS)
+    b.asks.gave(FERN.id)
+    const part = partOf(b.writer, old) as { readonly ask: Record<string, Json> }
+    const { wants: _wants, ...rest } = part.ask
+    await b.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${old}`) as PartKey, { ...part, ask: { ...rest, questions: REFUNDS as unknown as Json, wait: BLOCKS } } as unknown as Json]]))
+    await b.asks.took(FERN.id)
+    const first = [b.asks.open().map((one) => one.id), partOf(b.writer, old), reported.splice(0)]
+    await b.asks.took(FERN.id)
+    expect([...first, reported.splice(0)]).toEqual([[kept], null, [UNREAD_CLEARED], []])
   })
 })
 
@@ -1029,7 +1022,7 @@ describe("a question a Tendy's program asks", () => {
     expect(b.asks.waiting(FERN.id)?.ask).toBe(program)
     b.asks.gave(FERN.id)
     expect([b.asks.waiting(FERN.id), b.asks.waiting(MOSS.id)?.ask]).toEqual([null, other])
-    b.asks.took(FERN.id)
+    await b.asks.took(FERN.id)
     expect(b.asks.waiting(FERN.id)?.ask).toBe(program)
     await b.asks.answer({ ask: program, version: 1, replies: repliesOf(FITS) })
     expect(b.asks.waiting(FERN.id)?.ask).toBe(own)

@@ -143,7 +143,7 @@ describe("To look at", () => {
 
   test("beside asks and troubles, the heading counts what waits on you and what is to look at apart", () => {
     drawn({ calls: [CAP_ASK, LOOK, PANTRY], waiting: [], none: "Nothing waits on you." })
-    expect([region().querySelector("[aria-label]")?.getAttribute("aria-label"), region().querySelectorAll("[data-ask]").length, region().querySelectorAll("[data-look]").length]).toEqual(["Needs you: 2 waiting on you, 1 to look at", 1, 1])
+    expect([region().querySelector("[aria-label]")?.getAttribute("aria-label"), region().querySelectorAll("[data-ask]").length, region().querySelectorAll("[data-look]").length]).toEqual(["Needs you: 2 questions, 1 to look at", 1, 1])
   })
 })
 

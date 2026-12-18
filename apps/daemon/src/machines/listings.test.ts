@@ -416,7 +416,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     expect(ids(b.listings)).toEqual(["t-a"])
   })
 
-  test("a listing that names a root apart from its live Tendies is not read, and the last one read is kept", async () => {
+  test("a listing that names a root apart from its live Tendies is not read, the last one read is kept, and the same refusal is reported once until the machine lists in a shape that reads", async () => {
     const b = await bench()
     b.far.listed = liveOnly([tendy("t-a")])
     b.listings.follow(devbox, b.link, b.life.signal)
@@ -425,21 +425,34 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.far.listed = { ...liveOnly([tendy("t-b")]), root: apart }
     b.far.moved.touch()
     await settle()
+    b.far.moved.touch()
+    await settle()
+    const refused = reported.splice(0).map((line) => line.split(":")[0])
+    b.far.listed = liveOnly([tendy("t-c")])
+    b.far.moved.touch()
+    await settle()
+    b.far.listed = { ...liveOnly([tendy("t-b")]), root: apart }
+    b.far.moved.touch()
+    await settle()
     b.life.abort()
-    expect([ids(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["t-a"], ["devbox listed its Tendies in a shape this daemon does not read"]])
+    expect([ids(b.listings), refused, reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["t-c"], ["devbox listed its Tendies in a shape this daemon does not read"], ["devbox listed its Tendies in a shape this daemon does not read"]])
   })
 
-  test("a listing kept when a root was listed apart from the live Tendies is reported and not shown after a reopen, until the machine lists again", async () => {
+  test("a listing kept when a root was listed apart from the live Tendies is reported and cleared on a reopen, so the next reopen reports nothing, and the machine shows again once it lists", async () => {
     const b = await bench()
     const { board: _board, ...apart } = FAR_ROOT
-    await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([[partKey(["machines", "listed", devbox]), { machine: devbox, live: [tendy("t-a")], archived: [], settings: [], ...NOTHING_KEPT, root: apart }]]))
-    const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => true })
+    const key = partKey(["machines", "listed", devbox])
+    await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([[key, { machine: devbox, live: [tendy("t-a")], archived: [], settings: [], ...NOTHING_KEPT, root: apart }]]))
+    const reopen = () => listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => true })
+    const again = reopen()
     const reopened = [ids(again), reported.splice(0).map((line) => line.split(":")[0])]
+    await settle()
+    const cleared = [b.writer.doc().part(key), ids(reopen()), reported.splice(0)]
     b.far.listed = liveOnly([tendy("t-a")])
     again.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
-    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"]])
+    expect([reopened, cleared, ids(again)]).toEqual([[[], [`the last listing kept at ${key} does not read, so it is cleared`]], [null, [], []], ["t-a"]])
   })
 
   test("a machine has said whether it holds Home once a listing is read over the link it is connected by, and while it is not connected, by the last listing kept; never before its first listing, nor while connected and unread", async () => {
@@ -666,13 +679,18 @@ describe("Home keeps the last listing of each linked machine", () => {
       { live: [], archived: [], settings: [{ garden: "t-a", values: [{ id: "gate.safety", value: "yolo", from: { kind: "chosen" } }] }] },
       { live: [], archived: [] },
     ]
+    const kept: string[][] = []
     for (const listed of carried) {
       b.far.listed = listed
       b.far.moved.touch()
       await settle()
+      kept.push([...ids(b.listings)])
+      b.far.listed = liveOnly([tendy("t-a")])
+      b.far.moved.touch()
+      await settle()
     }
     b.life.abort()
-    expect([ids(b.listings), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([["t-a"], carried.map(() => "devbox listed its Tendies in a shape this daemon does not read")])
+    expect([kept, reported.splice(0).map((line) => line.split(":")[0])]).toEqual([carried.map(() => ["t-a"]), carried.map(() => "devbox listed its Tendies in a shape this daemon does not read")])
   })
 
   test("a listing in the old shape, a bare list of live Tendies, is not read", async () => {
@@ -698,7 +716,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     const b = await bench()
     await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([[partKey(["machines", "listed", devbox]), { machine: devbox, tendies: [tendy("t-a")] }]]))
     const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => true })
-    expect([ids(again), archivedIds(again), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([[], [], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]])
+    expect([ids(again), archivedIds(again), reported.splice(0).map((line) => line.split(":")[0])]).toEqual([[], [], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is cleared`]])
     b.life.abort()
   })
 
@@ -711,7 +729,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     again.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
-    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"]])
+    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is cleared`]], ["t-a"]])
   })
 
   test("a listing from a daemon built before answered asks were listed reads with none answered", () => {
@@ -794,7 +812,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     again.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
-    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"]])
+    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is cleared`]], ["t-a"]])
   })
 
   test("archived lines are newest ended first", async () => {
@@ -973,7 +991,7 @@ describe("the root another machine runs, relayed by the machine you sit at", () 
     again.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
-    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"]])
+    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is cleared`]], ["t-a"]])
   })
 })
 
@@ -1175,7 +1193,7 @@ describe("a call waits until the listing its sender had made is read", () => {
     again.follow(devbox, b.link, b.life.signal)
     await settle()
     b.life.abort()
-    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"]])
+    expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is cleared`]], ["t-a"]])
   })
 
   test("a listing whose lister did not say how much it had listed is not read, and the last one read is kept", async () => {

@@ -67,6 +67,14 @@ describe("questions first on the phone's garden board", () => {
     expect([page().queryByRole("dialog"), acts.at(-1)]).toEqual([null, { kind: "open", subject: { kind: "tendy", tendy: cap.from } }])
   })
 
+  test("the count words the questions before the looks whichever came first", () => {
+    const data = fixture()
+    const cap = data.asks.find((ask) => ask.id === ASK_CAP)!
+    const look = { ...cap, id: CallId.spelled("ask-look"), key: "ask-look", raisedAt: "2020-01-01T00:00:00Z", wants: { kind: "look" as const, what: "The refunds page with the new copy", at: { kind: "none" as const } } }
+    const { view } = onPhone({ ...data, asks: [look, ...data.asks] })
+    expect(within(view.getByRole("radiogroup", { name: "Show" })).getAllByRole("radio").map((one) => one.textContent)).toEqual(["2 questions · 1 to look at", "Tendies 2"])
+  })
+
   test("with only a look waiting, the count words it as a look", () => {
     const data = fixture()
     const cap = data.asks.find((ask) => ask.id === ASK_CAP)!
@@ -224,6 +232,23 @@ describe("questions first on the phone's garden board", () => {
       openAsk(/^Linden/)
       fireEvent.click(within(page().getByRole("dialog")).getByRole("button", { name: /^Maple/ }))
       expect([page().queryByRole("dialog"), answers(acts), acts.length > 0]).toEqual([null, [], true])
+    } finally {
+      await act(async () => document.documentElement.removeAttribute("data-tablet"))
+    }
+    await act(async () => frame())
+  })
+
+  test("on a tablet opening a look from the layer closes the layer before routing to its Tendy", async () => {
+    document.documentElement.setAttribute("data-tablet", "")
+    try {
+      const data = fixture()
+      const cap = data.asks.find((ask) => ask.id === ASK_CAP)!
+      const look = { ...cap, id: CallId.spelled("ask-look"), key: "ask-look", wants: { kind: "look" as const, what: "The refunds page with the new copy", at: { kind: "none" as const } } }
+      const { acts } = onPhone({ ...data, asks: [...data.asks, look] })
+      openAsk(/^Linden/)
+      const shown = within(page().getByRole("dialog")).getByRole("article", { name: "Linden shows: The refunds page with the new copy" })
+      fireEvent.click(within(shown).getByRole("button", { name: "Open Linden" }))
+      expect([page().queryByRole("dialog"), acts.at(-1)]).toEqual([null, { kind: "open", subject: { kind: "tendy", tendy: cap.from } }])
     } finally {
       await act(async () => document.documentElement.removeAttribute("data-tablet"))
     }

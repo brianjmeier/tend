@@ -366,7 +366,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (result.kind === "refused") return { kind: "refused", about: result.reply ?? nothing, why: result.why }
     const about = result.stepped.reply ?? nothing
     if (result.stepped.effect !== "took") return { kind: "refused", about, why: "behind" }
-    options.asks()?.took(tendy)
+    await options.asks()?.took(tendy)
     const given = new Set<string>(options.secrets().map((one) => one.id))
     return { kind: "taken", about, missing: sent.secrets.filter((one) => !given.has(one.id)).map((one) => one.label) }
   }

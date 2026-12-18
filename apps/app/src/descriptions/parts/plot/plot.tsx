@@ -2,7 +2,7 @@ import { memo, type ReactNode } from "react"
 
 import { Plot } from "../../../../../../packages/kit/src/parts/plot/plot"
 import { standingOf, stateWordsOf } from "../../../../../../packages/view/src/fill"
-import { callPlaceOf, SHARED_CALLS, type At, type CallPlace, type WantsKind } from "../../../../../../packages/protocol/src/index"
+import { countedCalls, type At } from "../../../../../../packages/protocol/src/index"
 import { type AskWho, type Pose, type Tendy } from "../../../../../../packages/view/src/index"
 import { faceIn } from "../../../../../../packages/view/src/calls"
 import { heardWords } from "../../../../../../packages/view/src/machines"
@@ -27,17 +27,6 @@ export type Sleep = { readonly kind: "awake" } | { readonly kind: "asleep"; read
 
 export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly standing: string; readonly word: string; readonly since: readonly string[]; readonly needs: readonly Needed[]; readonly sleep: Sleep }
 
-const questionsWords = (count: number): string => (count === 1 ? "1 question" : `${count} questions`)
-
-export const calledWords = (kinds: readonly WantsKind[]): readonly string[] => {
-  const byPlace = new Map<CallPlace, number>()
-  for (const kind of kinds) {
-    const place = callPlaceOf([kind])
-    byPlace.set(place, (byPlace.get(place) ?? 0) + 1)
-  }
-  return [...byPlace].map(([place, count]) => (place === SHARED_CALLS ? questionsWords(count) : `${count} ${place.counted}`))
-}
-
 export const grownOf = (live: Live, id: string): Grown | null => {
   const tendy = tendyIn(live.data, id)
   const who = whoIn(live.data, id)
@@ -61,7 +50,7 @@ function Status({ grown, column, live, as }: { readonly grown: Grown; readonly c
   const mobile = usePhoneApp()
   const clock = useSnoozeClock()
   const asleep = grown.sleep.kind === "asleep"
-  const questions = mobile && !asleep ? [] : calledWords(grown.needs.flatMap((need) => (need.on === "you" ? [need.wants] : [])))
+  const questions = mobile && !asleep ? [] : countedCalls(grown.needs.flatMap((need) => (need.on === "you" ? [need.wants] : [])))
   const wakes = grown.sleep.kind === "asleep" ? [`wakes ${wakeWhen(grown.sleep.until, clock)}`] : []
   const lead = [...(grown.word === column ? [] : [grown.word]), ...questions, ...wakes, ...grown.since]
   const hidden = runsWhereItGrows(live, grown.tendy)

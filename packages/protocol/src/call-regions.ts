@@ -4,17 +4,19 @@ import type { SourceBinding } from "./garden-template"
 
 export type WantsKind = Wants["kind"]
 
-export type CallPlace = { readonly id: string; readonly title: string; readonly none: string; readonly counted: string }
+export type Counted = { readonly one: string; readonly many: string }
+
+export type CallPlace = { readonly id: string; readonly title: string; readonly none: string; readonly counted: Counted }
 
 export type CallRegion = ({ readonly kind: "own" } & CallPlace) | { readonly kind: "shared" }
 
-export const SHARED_CALLS: CallPlace = { id: "asks", title: "Needs you", none: "Nothing waits on you.", counted: "waiting on you" }
+export const SHARED_CALLS: CallPlace = { id: "asks", title: "Needs you", none: "Nothing waits on you.", counted: { one: "question", many: "questions" } }
 
 export const CALL_REGIONS: { readonly [K in WantsKind]: CallRegion } = {
   answer: { kind: "shared" },
   secret: { kind: "shared" },
   signIn: { kind: "shared" },
-  look: { kind: "own", id: "looks", title: "To look at", none: "Nothing to look at.", counted: "to look at" },
+  look: { kind: "own", id: "looks", title: "To look at", none: "Nothing to look at.", counted: { one: "to look at", many: "to look at" } },
   trouble: { kind: "shared" },
 }
 
@@ -40,3 +42,14 @@ export const callPlaceOf = (kinds: readonly WantsKind[]): CallPlace => {
   const region = only === undefined || kinds.length > 1 ? null : CALL_REGIONS[only]
   return region?.kind === "own" ? region : SHARED_CALLS
 }
+
+const CALL_PLACES: readonly CallPlace[] = [SHARED_CALLS, ...CALL_KINDS.flatMap((kind) => {
+  const region = CALL_REGIONS[kind]
+  return region.kind === "own" ? [region] : []
+})]
+
+export const countedCalls = (kinds: readonly WantsKind[]): readonly string[] =>
+  CALL_PLACES.flatMap((place) => {
+    const count = kinds.filter((kind) => callPlaceOf([kind]) === place).length
+    return count === 0 ? [] : [`${count} ${count === 1 ? place.counted.one : place.counted.many}`]
+  })

@@ -115,12 +115,12 @@ describe("Region of a garden's Needs you, an ask a Tendy went ahead on", () => {
     const header = view.container.querySelector("header")!
     const spokenCounts = [...header.querySelectorAll("span")].filter((one) => one.textContent !== "" && one.closest("[aria-hidden]") === null)
     const went = view.getByRole("region", { name: "Went ahead on: The install stays refused." })
-    expect([within(header).getByRole("heading").getAttribute("aria-label"), spokenCounts.map((one) => one.textContent), went.getAttribute("aria-label")]).toEqual(["Needs you: 2 waiting on you, 1 went ahead", [], null])
+    expect([within(header).getByRole("heading").getAttribute("aria-label"), spokenCounts.map((one) => one.textContent), went.getAttribute("aria-label")]).toEqual(["Needs you: 2 questions, 1 went ahead", [], null])
   })
 
   test("with only asks that block, its heading says only what waits on you", () => {
     const { view } = drawnIn({ ...fixture(), asks: fixture().asks.filter((one) => waitOf(one).kind === "blocks") }, MOSS)
-    expect(view.getByRole("heading", { name: "Needs you: 1 waiting on you" })).toBeDefined()
+    expect(view.getByRole("heading", { name: "Needs you: 1 question" })).toBeDefined()
   })
 
   test("with only asks that block, no went-ahead count and no assumption heading", () => {

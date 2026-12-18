@@ -118,7 +118,7 @@ describe("one meaning of calls on you: the row's state, its leaf and the T key a
     const went = fixture().asks.find((ask) => waitOf(ask).kind === "assumption")!
     const data: Data = { ...quiet(), asks: [{ ...went, from: DUSK_OTTER }] }
     const { view } = drawnLiveAt('root = Stack("stack", [Region("asks")])', data, DUSK_OTTER)
-    expect(view.getByRole("heading").getAttribute("aria-label")).toBe("Needs you: 1 waiting on you, 1 went ahead")
+    expect(view.getByRole("heading").getAttribute("aria-label")).toBe("Needs you: 1 question, 1 went ahead")
   })
 
   test("an ask from a Tendy the page does not know yet is still noticed, so no question goes unheard while its Tendy is on its way", () => {
