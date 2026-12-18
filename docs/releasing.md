@@ -15,8 +15,10 @@ completion starts the [default branch workflow](https://docs.github.com/en/actio
 That workflow verifies the request came from this repository, the workflow
 path, the event and the tag. The tag must resolve to the commit being
 checked out, which must be main's tip when the request completes. A request
-for an older or unrelated commit fails, and spends its tag. Once the trusted
-run has started, its later checks require only that the commit stays on main. Every build and artifact transfer takes place in the trusted run.
+for an older or unrelated commit fails, and spends its tag. The trusted run
+checks that main's tip is still that commit twice: when it plans, and again
+when it signs the phones (`Verify source and sign eligible phones / protections`).
+After that it requires only that the commit stays on main. Every build and artifact transfer takes place in the trusted run.
 
 ## Using a desktop update
 
@@ -187,8 +189,21 @@ before moving to signed builds.
 5. Add the repository secret `RELEASE_TOKEN` for [Cut a release](../.github/workflows/cut-release.yml):
    a fine-grained personal access token for this repository only, owned by
    the maintainer the tag ruleset lets create `v*` tags, with Contents,
-   Pull requests and Actions read and write. Its pushes start workflows,
-   which the job token's pushes do not. Without it the cut fails at once.
+   Pull requests, Actions and Administration read and write. Its pushes
+   start workflows, which the job token's pushes do not. Administration lets
+   the cut turn the lock ruleset on and off; without it each ruleset call
+   returns 403 and the cut says so. Without the secret the cut fails at once.
+
+   Create the ruleset the cut holds main with, once. It blocks every update
+   to main, has no bypass and starts off:
+
+   ```sh
+   gh api -X POST 'repos/{owner}/{repo}/rulesets' --input - <<'EOF'
+   {"name":"Release cut holds main","target":"branch","enforcement":"disabled","bypass_actors":[],"conditions":{"ref_name":{"include":["refs/heads/main"],"exclude":[]}},"rules":[{"type":"update"}]}
+   EOF
+   ```
+
+   Without it the cut fails before reading main and names this step.
 6. Restrict `upgrade-macos-arm64`, `upgrade-linux-x64` and
    `upgrade-linux-arm64` to main. These environments require no secrets.
    Each signed upgrade uses a new hosted runner of the target architecture.
@@ -235,14 +250,6 @@ job summary. Until the tag is pushed nothing is released and nothing is spent.
 Each job has one time budget shared by all its waits, inside its timeout; when
 it runs out, the summary says what was still pending.
 
-Landing on main while a cut runs is safe, except from the cut's merge until
-the trusted release run has started (Request Tend release has finished),
-because the trusted path requires the tag to be main's tip at that point.
-Before the merge, a moved main stops the cut and the next run cuts again.
-Between the merge and the tag push, the cut pushes no tag and asks for a
-re-cut with `retry`. Between the tag push and the trusted run's start, a
-landing makes the release request fail and spends the tag.
-
 `retry` overrides three refusals: it deletes a release branch already tried
 on this main, cuts past a spent tag and re-pins over main's untagged pin.
 A retry's summary lists, by name, each one that run overrode.
@@ -259,8 +266,46 @@ When the cut stops, its summary says why. Rows marked failed turn the run red:
 | Failed: the merge does not hold the tested tree, main moved on past it before the tag, or the tag push failed | Nothing was tagged, and main now pins the version untagged. Run Cut a release by hand with `retry`: it pins the next patch on top of main and rehearses it. Never tag the untested tree by hand. |
 | Failed: main pins X.Y.Z without its tag | As above: run by hand with `retry`. |
 | Failed: vX.Y.Z is above the latest published release | That tag is spent: its trusted run failed. Each daily run fails the same way until a person looks at the run, any draft release and any TestFlight build, then runs by hand with `retry` to cut the next patch. |
+| Failed: the ruleset Release cut holds main already holds main | Check that no cut is running, then clear it with the command in the summary and run again. |
 | Failed: the trusted release run failed | The tag is spent. Inspect any draft or TestFlight build, then run by hand with `retry`. |
 | Failed: out of time | The summary names what was still pending. A trusted run may still publish; follow its link. |
+
+### Main is locked while a cut runs
+
+A release needs main to stay still from the bump until the trusted run's
+last check of main's tip. Every session lands as the same owner, so a bypass
+would not hold them back. Instead the cut turns on the ruleset
+`Release cut holds main`, which blocks every update to main with no bypass:
+
+- The bump turns it on before it reads main, and off again if there is
+  nothing to cut or it stops.
+- It stays on through the rehearsal and CI. The cut turns it off only for
+  its own merge call, then on again at once, before checking the merge
+  holds the tested tree at main's tip and pushing the tag. Anything that
+  lands in that window still stops the tag.
+- The watch turns it off once the trusted run's
+  `Verify source and sign eligible phones / protections` job has passed,
+  and keeps watching.
+- Every stop, failure or timeout turns it off, and a last job, *Let main
+  move again*, turns it off however the run ended, even when a job was
+  killed.
+
+While it is on, another session's `gh pr merge` or push to main is refused
+with a repository rule violation.
+Nothing is wrong: wait for the cut and land again. The running cut is listed
+under Actions, Cut a release.
+
+If the bump finds the lock already on, no other cut can be running (runs
+queue one at a time), so a cut that died left it on, or a person holds main
+on purpose. The cut fails without touching it, and *Let main move again* is
+skipped. Once no cut is running and main may move, clear it with the
+command the summary prints:
+
+```sh
+gh api -X PUT 'repos/{owner}/{repo}/rulesets/<id>' -f enforcement=disabled
+```
+
+The ruleset's id is in `gh api 'repos/{owner}/{repo}/rulesets'`.
 
 ### Tagging by hand
 

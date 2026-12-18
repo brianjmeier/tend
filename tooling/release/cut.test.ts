@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { resolve } from "node:path"
-import { BUDGET_MINUTES, bump, land, watch, type Cut, type Io, type Ran, type Setup } from "./cut"
+import { BUDGET_MINUTES, HOLD, TIP_CHECKED, bump, land, unlock, watch, type Cut, type Io, type Ran, type Setup } from "./cut"
 
 type Step = readonly [readonly string[], Ran]
 
@@ -64,6 +64,14 @@ const fake = (steps: readonly Step[], pinned: string) => {
   return { io, calls, files, summaries, outputs, expected: steps.map(([argv]) => [...argv]), elapsed: () => now, summary: () => summaries.join("\n") }
 }
 
+const HOLD_ID = 77
+const holds = (enforcement: string): Step => [["gh", "api", "repos/{owner}/{repo}/rulesets?per_page=100"], ok(JSON.stringify([{ id: 5, name: "Keep main on reviewed history", enforcement: "active" }, { id: HOLD_ID, name: HOLD, enforcement }]))]
+const enforced = (enforcement: string): Step => [["gh", "api", "-X", "PUT", `repos/{owner}/{repo}/rulesets/${HOLD_ID}`, "-f", `enforcement=${enforcement}`], ok("{}")]
+const locks: Step[] = [holds("disabled"), enforced("active")]
+const unlocks: Step[] = [holds("active"), enforced("disabled")]
+const isUnlock = (argv: readonly string[]): boolean => argv.join(" ") === enforced("disabled")[0].join(" ")
+const isLock = (argv: readonly string[]): boolean => argv.join(" ") === enforced("active")[0].join(" ")
+
 const decide = (tags: string): Step[] => [
   [["git", "fetch", "--tags", "origin", "main"], ok("")],
   [["git", "rev-parse", "refs/remotes/origin/main"], ok(`${MAIN}\n`)],
@@ -107,8 +115,9 @@ const ciList: readonly string[] = ["gh", "run", "list", "--workflow", "ci.yml", 
 const ciFound: Step = [ciList, ok(JSON.stringify([{ databaseId: 333, url: CI_URL }]))]
 const ciPassed: Step[] = [ciFound, passed(CI, CI_URL, 1)]
 const mergeArgs = ["gh", "pr", "merge", "42", "--rebase", "--match-head-commit", HEAD]
+const merging = (merge: Ran): Step[] => [holds("active"), enforced("disabled"), [mergeArgs, merge], enforced("active")]
 const merged = (as: string): Step[] => [
-  [mergeArgs, ok("")],
+  ...merging(ok("")),
   [["git", "fetch", "origin", "main"], ok("")],
   [["gh", "pr", "view", "42", "--json", "mergeCommit", "--jq", ".mergeCommit.oid"], ok(`${as}\n`)],
 ]
@@ -122,29 +131,29 @@ const trustedRun: Step = [trustedList, ok(JSON.stringify([{ databaseId: 222, url
 const looks = (minutes: number, step: Step): Step[] => Array.from({ length: minutes + 1 }, () => step)
 
 test("a main with no commits since the published release stops green before touching any branch", async () => {
-  const held = fake(decide(TAGS).slice(0, 3).concat([[["git", "rev-list", "--count", `refs/tags/v0.0.11..${MAIN}`], ok("0\n")]]), "0.0.11")
+  const held = fake([...locks, ...decide(TAGS).slice(0, 3), [["git", "rev-list", "--count", `refs/tags/v0.0.11..${MAIN}`], ok("0\n")], ...unlocks], "0.0.11")
   expect(await bump(held.io, setup, "first")).toEqual({ kind: "stopped", why: "nothing new since v0.0.11" })
   expect(held.calls).toEqual(held.expected)
-  expect(held.outputs).toEqual({ state: "stopped" })
+  expect(held.outputs).toEqual({ lock: "taken", state: "stopped" })
 })
 
 test("a release whose trusted run has not ended stops the cut green", async () => {
-  const held = fake([...decide(TAGS).slice(0, 4), releases("in_progress")], "0.0.11")
+  const held = fake([...locks, ...decide(TAGS).slice(0, 4), releases("in_progress"), ...unlocks], "0.0.11")
   expect(await bump(held.io, setup, "first")).toEqual({ kind: "stopped", why: `a release is still running at ${TRUSTED_URL}; the next run cuts once it ends` })
   expect(held.calls).toEqual(held.expected)
 })
 
 test("a tag above the published release fails the run, naming the spent tag, so a trusted-only fault never spends a tag a day", async () => {
-  const held = fake(decide(`${TAGS}v0.0.12\n`), "0.0.12")
+  const held = fake([...locks, ...decide(`${TAGS}v0.0.12\n`), ...unlocks], "0.0.12")
   const result = await bump(held.io, setup, "first")
   expect(result.kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
-  expect(held.outputs).toEqual({ state: "failed" })
+  expect(held.outputs).toEqual({ lock: "taken", state: "failed" })
   for (const part of ["v0.0.12 is above the latest published release v0.0.11", "spent", "A person must look", "retry"]) expect(held.summary()).toContain(part)
 })
 
 test("a retry past a spent tag cuts the patch after it", async () => {
-  const held = fake([...decide(`${TAGS}v0.0.12\n`), noBranch("0.0.13"), ...commit("0.0.13")], "0.0.12")
+  const held = fake([...locks, ...decide(`${TAGS}v0.0.12\n`), noBranch("0.0.13"), ...commit("0.0.13")], "0.0.12")
   expect(await bump(held.io, setup, "retry")).toEqual({ kind: "gating", overrode: ["the spent tag v0.0.12, above the latest published release v0.0.11"], ...cut, version: "0.0.13", branch: branchOf("0.0.13") })
   expect(held.calls).toEqual(held.expected)
   for (const [path, text] of Object.entries(PIN_FILES)) expect(held.files.get(path)).toBe(text("0.0.13"))
@@ -152,7 +161,7 @@ test("a retry past a spent tag cuts the patch after it", async () => {
 })
 
 test("main pinned past every tag fails the run and asks for a re-cut with retry, not a hand tag", async () => {
-  const held = fake(decide(TAGS), "0.0.12")
+  const held = fake([...locks, ...decide(TAGS), ...unlocks], "0.0.12")
   expect((await bump(held.io, setup, "first")).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   expect(held.summary()).toContain("main pins 0.0.12 with no v0.0.12 tag")
@@ -161,7 +170,7 @@ test("main pinned past every tag fails the run and asks for a re-cut with retry,
 })
 
 test("a retry over main's untagged pin re-pins on top of main and rehearses, never pinning backwards", async () => {
-  const held = fake([...decide(TAGS), noBranch("0.0.13"), ...commit("0.0.13")], "0.0.12")
+  const held = fake([...locks, ...decide(TAGS), noBranch("0.0.13"), ...commit("0.0.13")], "0.0.12")
   expect((await bump(held.io, setup, "retry")).kind).toBe("gating")
   expect(held.calls).toEqual(held.expected)
   expect(held.summary()).toContain("This retry overrode:\n\n- main's untagged pin 0.0.12")
@@ -169,34 +178,35 @@ test("a retry over main's untagged pin re-pins on top of main and rehearses, nev
 })
 
 test("a scheduled run finds this main's release branch already tried and fails without deleting it", async () => {
-  const held = fake([...decide(TAGS), ...triedBranch(MAIN)], "0.0.11")
+  const held = fake([...locks, ...decide(TAGS), ...triedBranch(MAIN), ...unlocks], "0.0.11")
   const result = await bump(held.io, setup, "first")
   expect(result.kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
-  expect(held.outputs).toEqual({ state: "failed" })
+  expect(held.outputs).toEqual({ lock: "taken", state: "failed" })
   expect(held.summary()).toContain(`${BRANCH} was already tried on main ${MAIN}`)
   expect(held.files.get("packages/world/src/install.ts")).toBe(PIN_FILES["packages/world/src/install.ts"]("0.0.11"))
 })
 
 test("a retry deletes the tried branch, pins the next patch, records what its Tendies read and starts the rehearsal", async () => {
-  const held = fake([...decide(TAGS), ...triedBranch(MAIN), deleted("0.0.12"), ...commit("0.0.12")], "0.0.11")
+  const held = fake([...locks, ...decide(TAGS), ...triedBranch(MAIN), deleted("0.0.12"), ...commit("0.0.12")], "0.0.11")
   expect(await bump(held.io, setup, "retry")).toEqual({ kind: "gating", overrode: [`the release branch ${BRANCH} already tried on main ${MAIN}, now deleted`], ...cut })
   expect(held.calls).toEqual(held.expected)
   for (const [path, text] of Object.entries(PIN_FILES)) expect(held.files.get(path)).toBe(text("0.0.12"))
   expect(held.summary()).toContain(`This retry overrode:\n\n- the release branch ${BRANCH} already tried on main ${MAIN}, now deleted`)
   expect(held.files.get(RELEASED)).toBe(`{ "release": "0.0.12" }\n`)
-  expect(held.outputs).toEqual({ state: "gating", version: "0.0.12", branch: BRANCH, main: MAIN, head: HEAD, run: RUN })
+  expect(held.outputs).toEqual({ lock: "taken", state: "gating", version: "0.0.12", branch: BRANCH, main: MAIN, head: HEAD, run: RUN })
+  expect(held.calls.filter(isUnlock)).toEqual([])
 })
 
 test("a release branch left from an older main is replaced even by a scheduled run", async () => {
-  const held = fake([...decide(TAGS), ...triedBranch(MOVED), deleted("0.0.12"), ...commit("0.0.12")], "0.0.11")
+  const held = fake([...locks, ...decide(TAGS), ...triedBranch(MOVED), deleted("0.0.12"), ...commit("0.0.12")], "0.0.11")
   expect(await bump(held.io, setup, "first")).toEqual({ kind: "gating", overrode: [], ...cut })
   expect(held.summary()).not.toContain("overrode")
   expect(held.calls).toEqual(held.expected)
 })
 
 test("a rehearsal failure outside the flaky phone jobs stops with no PR and no tag, naming the jobs and the run", async () => {
-  const held = fake([view(RUN, RUN_URL, 1, "in_progress", "", []), view(RUN, RUN_URL, 1, "completed", "failure", [{ name: "Desktop · fedora-43 · linux-x64", conclusion: "failure" }, { name: "iPad · in-place upgrade", conclusion: "failure" }, { name: "Upgrade gate", conclusion: "failure" }])], "0.0.11")
+  const held = fake([view(RUN, RUN_URL, 1, "in_progress", "", []), view(RUN, RUN_URL, 1, "completed", "failure", [{ name: "Desktop · fedora-43 · linux-x64", conclusion: "failure" }, { name: "iPad · in-place upgrade", conclusion: "failure" }, { name: "Upgrade gate", conclusion: "failure" }]), ...unlocks], "0.0.11")
   expect((await land(held.io, setup, cut)).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   for (const part of ["Desktop · fedora-43 · linux-x64", "iPad · in-place upgrade", RUN_URL, BRANCH, "Nothing was released"]) expect(held.summary()).toContain(part)
@@ -211,7 +221,7 @@ test("flaky phone upgrades are rerun until they pass, then the cut waits for CI 
 })
 
 test("flaky phone upgrades that still fail after two reruns fail the cut", async () => {
-  const held = fake([flaked(RUN, RUN_URL, 1), rerun(RUN), flaked(RUN, RUN_URL, 2), rerun(RUN), flaked(RUN, RUN_URL, 3)], "0.0.11")
+  const held = fake([flaked(RUN, RUN_URL, 1), rerun(RUN), flaked(RUN, RUN_URL, 2), rerun(RUN), flaked(RUN, RUN_URL, 3), ...unlocks], "0.0.11")
   expect((await land(held.io, setup, cut)).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   expect(held.summary()).toContain("iPhone · in-place upgrade")
@@ -225,14 +235,14 @@ test("the rehearsal's own checks on the PR head never stand in for CI: the merge
 })
 
 test("a failing CI run on the PR stops before the merge and names its jobs", async () => {
-  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, ciFound, view(CI, CI_URL, 1, "completed", "failure", [{ name: "Suite", conclusion: "failure" }, { name: "Types and boundaries", conclusion: "success" }])], "0.0.11")
+  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, ciFound, view(CI, CI_URL, 1, "completed", "failure", [{ name: "Suite", conclusion: "failure" }, { name: "Types and boundaries", conclusion: "success" }]), ...unlocks], "0.0.11")
   expect((await land(held.io, setup, cut)).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   for (const part of ["Suite", CI_URL, PR_URL, "Nothing was merged"]) expect(held.summary()).toContain(part)
 })
 
 test("CI that outlasts the land job's budget fails before the merge and says what was pending", async () => {
-  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, ciFound, ...looks(BUDGET_MINUTES.land, view(CI, CI_URL, 1, "in_progress", "", []))], "0.0.11")
+  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, ciFound, ...looks(BUDGET_MINUTES.land, view(CI, CI_URL, 1, "in_progress", "", [])), ...unlocks], "0.0.11")
   expect((await land(held.io, setup, cut)).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   expect(held.elapsed()).toBe(BUDGET_MINUTES.land * MINUTE)
@@ -240,20 +250,20 @@ test("CI that outlasts the land job's budget fails before the merge and says wha
 })
 
 test("main moving during the rehearsal stops before a PR, since the gate tested this exact tree", async () => {
-  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MOVED)], "0.0.11")
+  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MOVED), ...unlocks], "0.0.11")
   expect(await land(held.io, setup, cut)).toEqual({ kind: "stopped", why: "main moved during the cut; the next run cuts again" })
   expect(held.calls).toEqual(held.expected)
   expect(held.outputs).toEqual({ state: "stopped" })
 })
 
 test("main moving while CI ran stops before the merge", async () => {
-  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, ...ciPassed, mainAt(MOVED)], "0.0.11")
+  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, ...ciPassed, mainAt(MOVED), ...unlocks], "0.0.11")
   expect(await land(held.io, setup, cut)).toEqual({ kind: "stopped", why: "main moved during the cut; the next run cuts again" })
   expect(held.calls).toEqual(held.expected)
 })
 
 test("a merge refused because main moved says the next run re-cuts", async () => {
-  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, ...ciPassed, mainAt(MAIN), [mergeArgs, refused("Base branch was modified")], mainAt(MOVED)], "0.0.11")
+  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, ...ciPassed, mainAt(MAIN), ...merging(refused("Base branch was modified")), mainAt(MOVED), ...unlocks], "0.0.11")
   const result = await land(held.io, setup, cut)
   expect(result.kind).toBe("stopped")
   expect(held.calls).toEqual(held.expected)
@@ -261,7 +271,7 @@ test("a merge refused because main moved says the next run re-cuts", async () =>
 })
 
 test("main moving past the merge commit before the tag pushes no tag, since the trusted release needs its tag on main's tip", async () => {
-  const held = fake([passed(RUN, RUN_URL, 1), ...throughMerge, trees("aaaa", "aaaa"), mainAt(MOVED)], "0.0.11")
+  const held = fake([passed(RUN, RUN_URL, 1), ...throughMerge, trees("aaaa", "aaaa"), mainAt(MOVED), ...unlocks], "0.0.11")
   expect((await land(held.io, setup, cut)).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   for (const part of [`main moved on to ${MOVED} before the tag`, "No tag was pushed", "main now pins 0.0.12 untagged", "retry to re-cut on top of main"]) expect(held.summary()).toContain(part)
@@ -275,14 +285,14 @@ test("an unmoved main tags the pull request's own merge commit at its tip", asyn
 })
 
 test("a merge commit whose tree differs from the tested head fails before the tag and asks for a re-cut", async () => {
-  const held = fake([passed(RUN, RUN_URL, 1), ...throughMerge, trees("aaaa", "bbbb")], "0.0.11")
+  const held = fake([passed(RUN, RUN_URL, 1), ...throughMerge, trees("aaaa", "bbbb"), ...unlocks], "0.0.11")
   expect((await land(held.io, setup, cut)).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   for (const part of [`does not hold the tree tested at ${HEAD}`, "main now pins 0.0.12 untagged", "retry to re-cut on top of main"]) expect(held.summary()).toContain(part)
 })
 
 test("a tag push refused after the merge fails the run, saying main is pinned untagged and needs a re-cut", async () => {
-  const held = fake([passed(RUN, RUN_URL, 1), ...throughMerge, trees("aaaa", "aaaa"), mainAt(LANDED), tagCreated, [tagPush, refused("remote rejected")]], "0.0.11")
+  const held = fake([passed(RUN, RUN_URL, 1), ...throughMerge, trees("aaaa", "aaaa"), mainAt(LANDED), tagCreated, [tagPush, refused("remote rejected")], ...unlocks], "0.0.11")
   expect((await land(held.io, setup, cut)).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   for (const part of ["pushing v0.0.12 failed: remote rejected", "main now pins 0.0.12 untagged", "retry"]) expect(held.summary()).toContain(part)
@@ -290,37 +300,40 @@ test("a tag push refused after the merge fails the run, saying main is pinned un
 })
 
 test("the happy path bumps, gates, lands, tags and watches the trusted release in the order of calls", async () => {
-  const held = fake([...decide(TAGS), noBranch("0.0.12"), ...commit("0.0.12"), passed(RUN, RUN_URL, 1), ...landing, trustedRun, view(TRUSTED, TRUSTED_URL, 1, "in_progress", "", []), passed(TRUSTED, TRUSTED_URL, 1), [["gh", "release", "view", "v0.0.12", "--repo", DIST, "--json", "url", "--jq", ".url"], ok("https://github.com/owner/tend/releases/tag/v0.0.12\n")]], "0.0.11")
+  const held = fake([...locks, ...decide(TAGS), noBranch("0.0.12"), ...commit("0.0.12"), passed(RUN, RUN_URL, 1), ...landing, trustedRun, view(TRUSTED, TRUSTED_URL, 1, "in_progress", "", []), view(TRUSTED, TRUSTED_URL, 1, "in_progress", "", [{ name: TIP_CHECKED, conclusion: "success" }]), ...unlocks, passed(TRUSTED, TRUSTED_URL, 1), [["gh", "release", "view", "v0.0.12", "--repo", DIST, "--json", "url", "--jq", ".url"], ok("https://github.com/owner/tend/releases/tag/v0.0.12\n")]], "0.0.11")
   expect(await bump(held.io, setup, "first")).toEqual({ kind: "gating", overrode: [], ...cut })
   expect(await land(held.io, setup, cut)).toEqual({ kind: "tagged", version: "0.0.12", sha: LANDED })
   expect(await watch(held.io, setup, { version: "0.0.12", sha: LANDED })).toEqual({ kind: "released", url: "https://github.com/owner/tend/releases/tag/v0.0.12" })
   expect(held.calls).toEqual(held.expected)
   expect(held.summaries.at(-1)).toContain("https://github.com/owner/tend/releases/tag/v0.0.12")
+  expect(held.calls.map((argv) => (isLock(argv) ? "lock" : isUnlock(argv) ? "unlock" : null)).filter((one) => one !== null)).toEqual(["lock", "unlock", "lock", "unlock"])
 })
 
 test("the trusted run reruns flaky phone jobs, and a failure that remains names the spent tag and the person who must look", async () => {
-  const held = fake([trustedRun, flaked(TRUSTED, TRUSTED_URL, 1), rerun(TRUSTED), view(TRUSTED, TRUSTED_URL, 2, "completed", "failure", [{ name: "Sign desktop", conclusion: "failure" }])], "0.0.11")
+  const held = fake([trustedRun, flaked(TRUSTED, TRUSTED_URL, 1), rerun(TRUSTED), view(TRUSTED, TRUSTED_URL, 2, "completed", "failure", [{ name: "Sign desktop", conclusion: "failure" }]), ...unlocks], "0.0.11")
   expect((await watch(held.io, setup, { version: "0.0.12", sha: LANDED })).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   for (const part of ["Sign desktop", TRUSTED_URL, "v0.0.12 is spent", "stops until a person looks"]) expect(held.summary()).toContain(part)
 })
 
 test("a tag whose trusted run never starts fails after waiting half an hour", async () => {
-  const held = fake(looks(30, [trustedList, ok("[]")]), "0.0.11")
+  const held = fake([...looks(30, [trustedList, ok("[]")]), ...unlocks], "0.0.11")
   expect((await watch(held.io, setup, { version: "0.0.12", sha: LANDED })).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   expect(held.elapsed()).toBe(30 * MINUTE)
 })
 
 test("a trusted run that outlasts the watch job's budget fails with a summary saying it may still publish", async () => {
-  const held = fake([trustedRun, ...looks(BUDGET_MINUTES.watch, view(TRUSTED, TRUSTED_URL, 1, "in_progress", "", []))], "0.0.11")
+  const held = fake([trustedRun, ...looks(BUDGET_MINUTES.watch, view(TRUSTED, TRUSTED_URL, 1, "in_progress", "", [])), ...unlocks], "0.0.11")
   expect((await watch(held.io, setup, { version: "0.0.12", sha: LANDED })).kind).toBe("failed")
   expect(held.calls).toEqual(held.expected)
   expect(held.summary()).toContain(`while the trusted release run ${TRUSTED_URL} was still running`)
   expect(held.summary()).toContain("may still publish")
 })
 
-const flow = Bun.YAML.parse(await Bun.file(resolve(import.meta.dir, "../../.github/workflows/cut-release.yml")).text()) as { on: { workflow_dispatch: { inputs: { retry: Record<string, unknown> } } } & Record<string, unknown>; permissions: unknown; concurrency: { "cancel-in-progress": boolean }; jobs: Record<string, { if: string; needs?: string[]; "timeout-minutes": number; steps: { run?: string }[] }> }
+type Workflow = { jobs: Record<string, { name?: string; uses?: string; if: string; needs?: string[]; outputs?: Record<string, string>; "timeout-minutes": number; steps: { run?: string; env?: Record<string, string> }[] }> }
+const workflow = async (file: string): Promise<Workflow> => Bun.YAML.parse(await Bun.file(resolve(import.meta.dir, "../../.github/workflows", file)).text()) as Workflow
+const flow = (await workflow("cut-release.yml")) as Workflow & { on: { workflow_dispatch: { inputs: { retry: Record<string, unknown> } } } & Record<string, unknown>; permissions: unknown; concurrency: { "cancel-in-progress": boolean } }
 
 test("each job's budget, shared by all its waits, ends well inside its timeout", () => {
   for (const phase of ["bump", "land", "watch"] as const) expect(BUDGET_MINUTES[phase] + 15).toBeLessThanOrEqual(flow.jobs[phase]!["timeout-minutes"])
@@ -338,7 +351,87 @@ test("the cut workflow runs daily or by hand on main, one at a time, with the re
     ["bump", [], "bun tooling/release/cut.ts bump"],
     ["land", ["bump"], "bun tooling/release/cut.ts land"],
     ["watch", ["land"], "bun tooling/release/cut.ts watch"],
+    ["unlock", ["bump", "land", "watch"], "bun tooling/release/cut.ts unlock"],
   ])
   for (const [, uses] of text.matchAll(/uses: (\S+)/g)) expect(uses).toMatch(/@[a-f0-9]{40}$/)
   expect(text).not.toMatch(/github\.token|GITHUB_TOKEN|pull_request_target|default:/)
+})
+
+test("a last job lets main move again however the cut ended, unless the cut found main already held", () => {
+  const job = flow.jobs.unlock!
+  expect(job.if).toBe("always() && github.ref == 'refs/heads/main' && needs.bump.outputs.lock != 'held'")
+  expect(job.steps.at(-1)).toEqual({ env: { GH_TOKEN: "${{ secrets.RELEASE_TOKEN }}" }, run: "bun tooling/release/cut.ts unlock" })
+  expect(flow.jobs.bump!.outputs!.lock).toBe("${{ steps.bump.outputs.lock }}")
+  expect(flow.jobs.bump!.steps[0]!.run).toContain("Administration")
+  expect(flow.jobs.bump!.steps[0]!.run).toContain("403")
+})
+
+test("the job the watch waits for is the trusted run's last check that main's tip is the tag", async () => {
+  const [caller, callee] = TIP_CHECKED.split(" / ")
+  const mobile = Object.values((await workflow("update.yml")).jobs).find((one) => one.name === caller)!
+  expect(mobile.uses).toBe("./.github/workflows/phone-beta.yml")
+  expect((await workflow("phone-beta.yml")).jobs[callee!]!.steps.at(-1)!.run).toContain("tooling/release/protection.ts phones")
+})
+
+test("a lock already on at the start fails the cut, leaves the lock alone and says how to clear it", async () => {
+  const held = fake([holds("active")], "0.0.11")
+  expect((await bump(held.io, setup, "first")).kind).toBe("failed")
+  expect(held.calls).toEqual(held.expected)
+  expect(held.outputs).toEqual({ lock: "held", state: "failed" })
+  for (const part of [`"${HOLD}" already holds main`, `gh api -X PUT repos/{owner}/{repo}/rulesets/${HOLD_ID} -f enforcement=disabled`]) expect(held.summary()).toContain(part)
+})
+
+test("the cut takes the lock before it reads main", async () => {
+  const held = fake([...locks, [["git", "fetch", "--tags", "origin", "main"], refused("offline")], ...unlocks], "0.0.11")
+  await expect(bump(held.io, setup, "first")).rejects.toThrow("offline")
+  expect(held.calls).toEqual(held.expected)
+})
+
+test("a missing lock ruleset fails before anything else and points at the one-time setup", async () => {
+  const held = fake([[["gh", "api", "repos/{owner}/{repo}/rulesets?per_page=100"], ok("[]")]], "0.0.11")
+  await expect(bump(held.io, setup, "first")).rejects.toThrow(new RegExp(`No ruleset named "${HOLD}".*docs/releasing\\.md`))
+  expect(held.calls).toEqual(held.expected)
+})
+
+test("a token without Administration read and write is named when the ruleset call returns 403", async () => {
+  const held = fake([[["gh", "api", "repos/{owner}/{repo}/rulesets?per_page=100"], refused("gh: Resource not accessible by personal access token (HTTP 403)")]], "0.0.11")
+  await expect(bump(held.io, setup, "first")).rejects.toThrow("Administration: Read and write")
+})
+
+test("main is unlocked only for the merge call and locked again before the tree and tip checks", async () => {
+  const held = fake([passed(RUN, RUN_URL, 1), ...landing], "0.0.11")
+  expect((await land(held.io, setup, cut)).kind).toBe("tagged")
+  expect(held.calls).toEqual(held.expected)
+  const at = (argv: readonly string[]): number => held.calls.findIndex((one) => one.join(" ") === argv.join(" "))
+  const opened = held.calls.findIndex(isUnlock)
+  expect(held.calls.filter(isUnlock)).toHaveLength(1)
+  expect([opened + 1, opened + 2]).toEqual([at(mergeArgs), held.calls.findIndex(isLock)])
+  expect(held.calls.findIndex(isLock)).toBeLessThan(at(trees("aaaa", "aaaa")[0]))
+})
+
+test("a merge that fails for any reason but a moved main locks again, then unlocks as the cut errors", async () => {
+  const held = fake([passed(RUN, RUN_URL, 1), mainAt(MAIN), opened, ...ciPassed, mainAt(MAIN), ...merging(refused("GraphQL: not mergeable")), mainAt(MAIN), ...unlocks], "0.0.11")
+  await expect(land(held.io, setup, cut)).rejects.toThrow("not mergeable")
+  expect(held.calls).toEqual(held.expected)
+})
+
+test("the watch keeps main locked until the trusted run's tip check passes, then unlocks once and keeps watching", async () => {
+  const checking = view(TRUSTED, TRUSTED_URL, 1, "in_progress", "", [{ name: TIP_CHECKED, conclusion: "" }])
+  const checked = view(TRUSTED, TRUSTED_URL, 1, "in_progress", "", [{ name: TIP_CHECKED, conclusion: "success" }])
+  const done = view(TRUSTED, TRUSTED_URL, 1, "completed", "success", [{ name: TIP_CHECKED, conclusion: "success" }])
+  const held = fake([trustedRun, checking, checked, ...unlocks, checked, done, [["gh", "release", "view", "v0.0.12", "--repo", DIST, "--json", "url", "--jq", ".url"], ok("https://github.com/owner/tend/releases/tag/v0.0.12\n")]], "0.0.11")
+  expect((await watch(held.io, setup, { version: "0.0.12", sha: LANDED })).kind).toBe("released")
+  expect(held.calls).toEqual(held.expected)
+})
+
+test("the trusted run's tip check passing before a failure still unlocks only once", async () => {
+  const held = fake([trustedRun, view(TRUSTED, TRUSTED_URL, 1, "completed", "failure", [{ name: TIP_CHECKED, conclusion: "success" }, { name: "Sign desktop", conclusion: "failure" }]), ...unlocks], "0.0.11")
+  expect((await watch(held.io, setup, { version: "0.0.12", sha: LANDED })).kind).toBe("failed")
+  expect(held.calls).toEqual(held.expected)
+})
+
+test("unlocking a main that is already free sets the lock off again and nothing else", async () => {
+  const held = fake([holds("disabled"), enforced("disabled")], "0.0.11")
+  await unlock(held.io)
+  expect(held.calls).toEqual(held.expected)
 })
