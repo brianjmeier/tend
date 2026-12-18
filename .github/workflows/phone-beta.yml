@@ -264,9 +264,9 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock') }}
           restore-keys: |
-            cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-
+            cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
       - name: Set up build tools
         run: |
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || exit 1

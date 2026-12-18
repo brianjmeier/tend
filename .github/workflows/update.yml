@@ -395,10 +395,10 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-ios-sim-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-ios-sim-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock') }}
           restore-keys: |
-            cargo-ios-sim-new-${{ runner.os }}-${{ runner.arch }}-1.99.1-
-            cargo-ios-sim-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-
+            cargo-ios-sim-new-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
+            cargo-ios-sim-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
       - run: |
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
@@ -440,9 +440,9 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-${{ hashFiles('native/shell/Cargo.lock') }}
+          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock') }}
           restore-keys: |
-            cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-
+            cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
       - run: |
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
