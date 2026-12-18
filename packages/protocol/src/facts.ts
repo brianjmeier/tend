@@ -24,14 +24,15 @@ export const tokensOf = (count: number): string => {
   return thousands < 1000 ? `${thousands}k` : `${scaled(count / 1_000_000)}M`
 }
 
-export type LimitShown =
-  | { readonly kind: "spent"; readonly account: string; readonly limit: string; readonly frees: At | null; readonly reason: string | null; readonly then: LimitThen }
-  | { readonly kind: "warning"; readonly window: string; readonly utilization: number; readonly resets: At | null }
+export type LimitShown = { readonly kind: "spent"; readonly account: string; readonly limit: string; readonly frees: At | null; readonly reason: string | null; readonly then: LimitThen }
 
 export const limitShown = union<LimitShown>({
   spent: { account: text, limit: text, frees: nullable(at), reason: nullable(text), then: limitThen },
-  warning: { window: text, utilization: real, resets: nullable(at) },
 })
+
+export type UsageReading = { readonly window: string; readonly utilization: number; readonly resets: At | null }
+
+export const usageReading = struct<UsageReading>({ window: text, utilization: real, resets: nullable(at) })
 
 const KINDS: readonly (readonly [RegExp, string])[] = [
   [/\bindividual spend limit\b/i, "individual spend limit"],
@@ -47,8 +48,6 @@ const windowWords = (window: string): string => window.replaceAll("_", "-")
 
 export const limitKindWords = (window: string, reason: string | null): string => kindIn(reason ?? "") ?? kindIn(window) ?? `${windowWords(window)} limit`
 
-export type SpentLimit = Extract<LimitShown, { readonly kind: "spent" }>
-
 const thenWords = (then: LimitThen, now: At, zone: string): string => {
   if (then.kind === "moved") return `, and the Tendy moved to ${then.to}`
   if (then.until.kind === "at") return ` and is ${untilWords(then.until, now, zone)}`
@@ -56,4 +55,4 @@ const thenWords = (then: LimitThen, now: At, zone: string): string => {
   return `, with ${untilWords(then.until, now, zone)}`
 }
 
-export const heldLimitWords = (limit: SpentLimit, now: At, zone: string): string => `${limit.account} reached its ${LIMIT_WORDS[limitOf(limit.limit)]}${thenWords(limit.then, now, zone)}.`
+export const heldLimitWords = (limit: LimitShown, now: At, zone: string): string => `${limit.account} reached its ${LIMIT_WORDS[limitOf(limit.limit)]}${thenWords(limit.then, now, zone)}.`

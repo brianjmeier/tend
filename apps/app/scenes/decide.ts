@@ -145,6 +145,7 @@ const hostingOf = (planting: Planting): TendyHosting => ({
   worktree: planting.role !== GARDENER,
   facts: [],
   limit: null,
+  usage: [],
   runsOn: { program: CLAUDE_CODE, credential: null, model: null, modelShown: null, effort: null },
   programs: [{ name: CLAUDE_CODE, kind: "claude-code", shown: "Claude Code" }],
   can: { steer: false, compact: true },

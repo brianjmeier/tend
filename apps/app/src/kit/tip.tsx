@@ -9,9 +9,11 @@ export { TimersContext } from "./timers"
 
 export const TIP_DELAY_MS = 400
 
-const HOVER = "trigger-hover"
+export const HOVER = "trigger-hover"
 
 export type TipSide = "top" | "right"
+
+export const TIP_CARD = "max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-menu bg-card px-2.5 py-1.5 text-meta text-ink shadow-pop [overflow-wrap:anywhere]"
 
 type Given = Omit<HTMLAttributes<HTMLElement>, "children">
 
@@ -25,23 +27,38 @@ export function Tip({ text, detail, keys, children, ...given }: Said & { readonl
   )
 }
 
-export function TipAt({ text, detail, keys, side, children, ...given }: Said & { readonly side: TipSide; readonly children: ReactElement } & Given) {
+export type HoverDelay = { readonly arm: () => void; readonly disarm: () => void; readonly onMouseMove: (event: MouseEvent) => void }
+
+export function useHoverDelay(elapsed: () => void): HoverDelay {
   const timers = useTimers()
-  const [open, setOpen] = useState(false)
-  const [closing, setClosing] = useState(false)
   const armed = useRef<unknown>(null)
+  const then = useRef(elapsed)
+  then.current = elapsed
   const disarm = () => {
     if (armed.current === null) return
     timers.clearTimeout(armed.current)
     armed.current = null
   }
   const arm = () => {
+    disarm()
     armed.current = timers.setTimeout(() => {
       armed.current = null
-      setOpen(true)
+      then.current()
     }, TIP_DELAY_MS)
   }
   useEffect(() => disarm, [timers])
+  const onMouseMove = (event: MouseEvent) => {
+    if (armed.current === null) return
+    if (event.movementX ** 2 + event.movementY ** 2 < 2) return
+    arm()
+  }
+  return { arm, disarm, onMouseMove }
+}
+
+export function TipAt({ text, detail, keys, side, children, ...given }: Said & { readonly side: TipSide; readonly children: ReactElement } & Given) {
+  const [open, setOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const { arm, disarm, onMouseMove } = useHoverDelay(() => setOpen(true))
   const onOpenChange = (next: boolean, details: Tooltip.Root.ChangeEventDetails) => {
     disarm()
     if (!next) {
@@ -55,23 +72,17 @@ export function TipAt({ text, detail, keys, side, children, ...given }: Said & {
     }
     arm()
   }
-  const onMouseMove = (event: MouseEvent) => {
-    if (armed.current === null) return
-    if (event.movementX ** 2 + event.movementY ** 2 < 2) return
-    disarm()
-    arm()
-  }
   return (
     <Tooltip.Root open={open} onOpenChange={onOpenChange} onOpenChangeComplete={() => setClosing(false)}>
       <Tooltip.Trigger render={children} delay={0} {...mergeProps<"button">(given, { onMouseMove, onPointerDown: disarm, onClick: disarm })} />
       {open || closing ? (
         <Tooltip.Portal>
           <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className="z-[var(--z-menu)]">
-            <Tooltip.Popup role="tooltip" className="max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-chip bg-ink px-2 py-1 text-fact text-paper shadow-pop [overflow-wrap:anywhere]">
+            <Tooltip.Popup role="tooltip" className={TIP_CARD}>
               {detail === null ? text : (
                 <>
                   <span className="block">{text}</span>
-                  <span data-tip-detail="" className="mt-[2px] block font-mono opacity-65">{detail}</span>
+                  <span data-tip-detail="" className="mt-[2px] block text-muted">{detail}</span>
                 </>
               )}
               {keys === null ? null : (

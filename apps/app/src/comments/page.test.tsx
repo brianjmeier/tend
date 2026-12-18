@@ -1,6 +1,6 @@
 import "../../test-support/dom"
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, failed, fakeClient, waiting, type Script } from "../../../../packages/client/src/fake"
@@ -10,6 +10,7 @@ import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { drawnWith } from "../../test-support/boards"
 import { CommentsGiven } from "../../test-support/comments"
+import { focusAskedWhile, noneScrolled } from "../../test-support/focus"
 import { answersBodies, namedBy } from "../../test-support/pages"
 import { RENDERS } from "../descriptions/region-kinds/regions"
 import { WordsContext, type Words } from "../transcript/markdown"
@@ -24,19 +25,7 @@ const markdown: PageBody = { kind: "markdown", markdown: MARKDOWN }
 
 const html: PageBody = { kind: "html", html: "<h1>Invoice 1042</h1>" }
 
-const focusAsked: unknown[] = []
-const focusOf = HTMLElement.prototype.focus
-
-beforeEach(() => {
-  focusAsked.length = 0
-  HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
-    focusAsked.push(options)
-    focusOf.call(this, options)
-  }
-})
-
 afterEach(() => {
-  HTMLElement.prototype.focus = focusOf
   document.getSelection()?.removeAllRanges()
   cleanup()
 })
@@ -784,17 +773,18 @@ describe("answering a thread", () => {
 
 describe("focus", () => {
   test("opening, committing and closing ask every focus not to scroll", async () => {
-    const { region } = await mounted(markdown, [], DONE)
-    fireEvent.click(cardOf(region()))
-    opened(region(), "p:nth-of-type(1)")
-    expect(document.activeElement).toBe(composer(region()))
-    type(composer(region())!, "words")
-    commit(composer(region())!)
-    expect(document.activeElement).toBe(target(region(), "p:nth-of-type(1)"))
-    opened(region(), "ul:nth-of-type(1)")
-    fireEvent.keyDown(composer(region())!, { key: "Escape" })
-    expect(document.activeElement).toBe(target(region(), "ul:nth-of-type(1)"))
-    expect(focusAsked.length).toBeGreaterThanOrEqual(4)
-    expect(focusAsked.every((asked) => JSON.stringify(asked) === JSON.stringify({ preventScroll: true }))).toBe(true)
+    const asked = await focusAskedWhile(async () => {
+      const { region } = await mounted(markdown, [], DONE)
+      fireEvent.click(cardOf(region()))
+      opened(region(), "p:nth-of-type(1)")
+      expect(document.activeElement).toBe(composer(region()))
+      type(composer(region())!, "words")
+      commit(composer(region())!)
+      expect(document.activeElement).toBe(target(region(), "p:nth-of-type(1)"))
+      opened(region(), "ul:nth-of-type(1)")
+      fireEvent.keyDown(composer(region())!, { key: "Escape" })
+      expect(document.activeElement).toBe(target(region(), "ul:nth-of-type(1)"))
+    })
+    expect([asked.length >= 4, noneScrolled(asked)]).toEqual([true, true])
   })
 })

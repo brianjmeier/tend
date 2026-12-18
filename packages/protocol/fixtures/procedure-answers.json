@@ -903,6 +903,13 @@
         }
       }
     },
+    "usage": [
+      {
+        "window": "seven_day",
+        "utilization": 0.82,
+        "resets": "2026-11-02T09:00:00.000Z"
+      }
+    ],
     "can": {
       "steer": true,
       "compact": true

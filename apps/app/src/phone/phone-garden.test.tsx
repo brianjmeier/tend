@@ -48,7 +48,7 @@ const crossedOf = (body: PageBody, revision: number): PhonePage => (body.kind ==
 
 const PROGRAM = ProgramName.spelled("claude-code")
 const HOSTING: TendyHosting = {
-  displayName: "Moss", alive: true, role: GARDENER, worktree: false, pinned: null, ladders: [], steps: [], facts: [], limit: null,
+  displayName: "Moss", alive: true, role: GARDENER, worktree: false, pinned: null, ladders: [], steps: [], facts: [], limit: null, usage: [],
   runsOn: null, programs: [{ name: PROGRAM, kind: "claude-code", shown: "Claude Code" }],
   can: { steer: true, compact: false }, commands: [], widgets: [], continues: false,
 }

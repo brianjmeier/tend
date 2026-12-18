@@ -7,7 +7,7 @@ import { cx, Icon, type IconName } from "./icons"
 import { kindIn, ProgramMark, shownIn } from "./program-mark"
 import { SheetHandle } from "./modal-layer"
 import { Dropdown, type DropdownFrom } from "./dropdown"
-import { useOverlayFocus } from "./use-overlay-focus"
+import { focusKept, useOverlayFocus } from "./use-overlay-focus"
 import { labelledPress, NAV_GLYPH, UNDERLINE_FOCUS_RING, Press, type PressKind } from "./primitives"
 import { GlyphPress, glyphPressClass } from "./glyph-press"
 import { Tip } from "./tip"
@@ -694,7 +694,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, ladder, o
   useEffect(() => {
     const element = root.current
     if (!onAny || element === null || document.activeElement !== element) return
-    element.querySelector<HTMLElement>(SEARCH_FIRST)?.focus()
+    focusKept(element.querySelector<HTMLElement>(SEARCH_FIRST))
   }, [onAny])
   const choose = (choice: RouteChoice): void => {
     const model = recorded(choice)
@@ -831,7 +831,7 @@ function Picker({ title, titleRow, picks: given, chosen, now, ladders, ladder, o
       event.stopPropagation()
       return enter()
     }
-    if (event.key.length === 1 && !typing && !event.metaKey && !event.ctrlKey) search.current?.focus()
+    if (event.key.length === 1 && !typing && !event.metaKey && !event.ctrlKey) focusKept(search.current)
   }
   const held = heldOf(now)
   const listName = following ? FALLBACKS : listNameOf(searching, entry)

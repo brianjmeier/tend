@@ -1,7 +1,7 @@
-import type { At, LadderStep, LimitShown, ProgramName, Row } from "../../../../packages/protocol/src/index"
+import { standsOnWords, type At, type LadderStep, type LimitShown, type ProgramName, type Row } from "../../../../packages/protocol/src/index"
 import { atWords, type ViewerClock } from "../transcript/turn-time"
 
-export type Waiting = { readonly kind: string | null; readonly program: string; readonly back: string | null }
+export type Waiting = { readonly program: string; readonly account: string; readonly back: string | null }
 
 export type Stuck = { readonly program: string | null; readonly back: string | null; readonly fallbacks: boolean }
 
@@ -15,13 +15,13 @@ export type Shown = { readonly name: (program: ProgramName) => string; readonly 
 const waitingOf = (steps: readonly LadderStep[], now: number, clock: ViewerClock, shown: Shown): Waiting | null => {
   const here = steps.findIndex((step) => step.state === "now")
   const spent = here <= 0 ? null : (steps.slice(0, here).find((step) => step.state === "spent") ?? null)
-  return spent === null ? null : { kind: shown.kind(spent.program), program: shown.name(spent.program), back: spent.frees === null ? null : atWords(spent.frees, now, clock) }
+  return spent === null ? null : { program: shown.name(spent.program), account: standsOnWords(spent.credential), back: spent.frees === null ? null : atWords(spent.frees, now, clock) }
 }
 
 type Frees = { readonly program: ProgramName; readonly at: At }
 
 const stuckOf = (steps: readonly LadderStep[], limit: LimitShown | null, now: number, clock: ViewerClock, shown: Shown): Stuck | null => {
-  if (limit === null || limit.kind !== "spent" || limit.then.kind !== "held") return null
+  if (limit === null || limit.then.kind !== "held") return null
   const runs = steps.find((step) => step.state === "now") ?? null
   const frees: readonly Frees[] = [
     ...(runs === null || limit.frees === null ? [] : [{ program: runs.program, at: limit.frees }]),

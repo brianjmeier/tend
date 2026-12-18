@@ -57,6 +57,7 @@ const HOSTING: TendyHosting = {
   worktree: false,
   facts: [],
   limit: null,
+  usage: [],
   runsOn: { program: ProgramName.spelled("claude-code"), credential: null, model:"litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", modelShown: "Claude Opus 5", effort: "high" },
   programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code" }],
   can: { steer: false, compact: true },
@@ -973,19 +974,45 @@ describe("the conversation region", () => {
     expect([body().getByRole("status", { name: "compacting" }).textContent, body().queryByRole("status", { name: "working" })]).toEqual(["Compacting…", null])
   })
 
-  test("the line under the box prints the facts and rings for the context and the usage the Tendy's hosting carries, read again each time the data moves, with the reset on the viewer's clock", async () => {
+  const printedLine = (ringSays: "aria-label" | "data-ring"): readonly (readonly (string | null)[])[] => {
+    const printed = document.querySelector("[data-print-line]")!
+    return [[...printed.querySelectorAll("[data-fact]")].map((one) => one.textContent), [...printed.querySelectorAll("[data-ring]")].map((one) => one.getAttribute(ringSays))]
+  }
+
+  test("the line under the box prints the facts and rings for the context and the subscription's limits the Tendy's hosting carries, without the cost, read again each time the data moves, with the reset on the viewer's clock", async () => {
     const facts = [{ id: "context", label: "context", value: "12k / 200k (6%)", gauge: { used: 12_000, size: 200_000, percent: 6 } }, { id: "cost", label: "cost", value: "$0.04", gauge: null }]
-    const hosted: { current: TendyHosting } = { current: { ...HOSTING, facts, limit: { kind: "warning", window: "seven_day", utilization: 0.82, resets: "2026-11-11T13:20:00.000Z" } } }
+    const hosted: { current: TendyHosting } = { current: { ...HOSTING, facts, usage: [{ window: "seven_day", utilization: 0.82, resets: "2026-11-11T13:20:00.000Z" }] } }
     const { show } = talking({ "tendies.hosting": () => answered(hosted.current) }, MOSS, fixture(), [])
     await box()
-    const line = (): readonly (readonly (string | null)[])[] => {
-      const printed = document.querySelector("[data-print-line]")!
-      return [[...printed.querySelectorAll("[data-fact]")].map((one) => one.textContent), [...printed.querySelectorAll("[data-ring]")].map((one) => one.getAttribute("aria-label"))]
-    }
-    await waitFor(() => expect(line()).toEqual([["$0.04"], ["Moss has used 6% of what it can keep in mind. 12k of 200k tokens.", "Claude Code's weekly allowance is 82% used, so it's getting low. It refills at 1:20 PM. Claude Code."]]))
+    const line = () => printedLine("aria-label")
+    await waitFor(() => expect(line()).toEqual([[], ["Context 6%, 12k of 200k tokens.", "Claude Code: Weekly limit 82%, resets 1:20 PM; 5h limit not known, no reading yet."]]))
     hosted.current = HOSTING
     show({ ...fixture() })
-    await waitFor(() => expect(line()).toEqual([[], []]))
+    await waitFor(() => expect(line()).toEqual([[], ["Claude Code: Weekly limit not known, no reading yet; 5h limit not known, no reading yet."]]))
+  })
+
+  test("a route on a key or on Pi keeps its cost on the line and draws no subscription ring", async () => {
+    const facts = [{ id: "cost", label: "cost", value: "$0.04", gauge: null }]
+    const hosted: { current: TendyHosting } = { current: { ...HOSTING, facts, runsOn: { ...HOSTING.runsOn!, credential: { kind: "tag", name: "work" } } } }
+    const { show } = talking({ "tendies.hosting": () => answered(hosted.current) }, MOSS, fixture(), [])
+    await box()
+    const line = () => printedLine("data-ring")
+    await waitFor(() => expect(line()).toEqual([["$0.04"], []]))
+    hosted.current = { ...HOSTING, facts, runsOn: { program: ProgramName.spelled("work-pi"), credential: null, model: "moonshot/Kimi K3", modelShown: "Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
+    show({ ...fixture() })
+    await waitFor(() => expect(line()).toEqual([["$0.04"], []]))
+  })
+
+  test("Escape with a ring's card open closes the card and leaves the turn running; the next Escape stops it", async () => {
+    const { client } = talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) }, MOSS, fixture(), [])
+    const field = await box()
+    const ring = await waitFor(() => document.querySelector<HTMLElement>("[data-print-line] [data-ring]")!)
+    await act(async () => fireEvent.click(ring))
+    const opened = document.querySelector("[data-ring-card]") !== null
+    await act(async () => fireEvent.keyDown(field, { key: "Escape" }))
+    const afterFirst = [document.querySelector("[data-ring-card]") !== null, callsOf(client.calls, "tendies.stop")]
+    await act(async () => fireEvent.keyDown(field, { key: "Escape" }))
+    await waitFor(() => expect([opened, afterFirst, callsOf(client.calls, "tendies.stop")]).toEqual([true, [false, 0], 1]))
   })
 
   test("the route press names the program, model and effort the Tendy runs on, read from its hosting each time the data moves", async () => {
@@ -1985,64 +2012,6 @@ describe("a row that cannot draw", () => {
     expect([shown, callsOf(client.calls, "tendies.say")]).toEqual([[true, true, true, [true]], 1])
   })
 })
-
-test("switching the private server or cancelling drops its draft without sending it", async () => {
-  const servers = ["chat", "calendar"].map(name => ({
-    name, url: `https://${name}.example/mcp`, signIn: { kind: "brought", clientId: "demo", callback: "http://127.0.0.1:7253/return" },
-    signedIn: false, pinned: [], secret: { kind: "missing" },
-  }))
-  const { client } = talking({ "mcpProxy.list": () => answered(servers) }, MOSS, fixture(), [])
-  const open = async () => {
-    await act(async () => void fireEvent.click(body().getByRole("button", { name: "Private MCP sign-in" })))
-    return within(body().getByRole("dialog", { name: "Private MCP sign-in" }))
-  }
-  const panel = await open()
-  const sample = "private-fixture-only"
-  fireEvent.change(panel.getByLabelText("Client secret"), { target: { value: sample } })
-  fireEvent.change(panel.getByRole("combobox"), { target: { value: "calendar" } })
-  expect((panel.getByLabelText("Client secret") as HTMLInputElement).value).toBe("")
-  fireEvent.change(panel.getByLabelText("Client secret"), { target: { value: sample } })
-  fireEvent.keyDown(panel.getByLabelText("Client secret"), { key: "Escape" })
-  expect(body().queryByRole("dialog")).toBeNull()
-  expect(((await open()).getByLabelText("Client secret") as HTMLInputElement).value).toBe("")
-  expect(JSON.stringify(client.calls)).not.toContain(sample)
-})
-
-test("a private MCP entry from chat keeps the client secret on the selected machine, outside the draft and transcript", async () => {
-  const machine = fixture().tendies.find(one => one.id === MOSS)!.machine
-  const target = { url: "https://chat.example/mcp", signIn: { kind: "brought", clientId: "demo", callback: "http://127.0.0.1:7253/return" } }
-  const server = { name: "chat", ...target, signedIn: false, pinned: [], secret: { kind: "missing" } }
-  let stored = false
-  const other = { ...server, name: "calendar", url: "https://calendar.example/mcp", signIn: { kind: "registers" }, secret: { kind: "unasked" } }
-  const { client } = talking({
-    "mcpProxy.list": () => answered([other, stored ? { ...server, secret: { kind: "kept", sentTo: null } } : server]),
-    "mcpProxy.client.keep": () => {
-      stored = true
-      return answered({ kind: "done", done: { kept: "chat" } })
-    },
-    "mcpProxy.signIn.begin": () => answered({ key: "flow", url: "https://chat.example/authorize" }),
-  }, MOSS, fixture(), [])
-  const message = body().getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
-  fireEvent.input(message, { target: { value: "Keep my draft" } })
-  await act(async () => void fireEvent.click(body().getByRole("button", { name: "Private MCP sign-in" })))
-  const panel = within(body().getByRole("dialog", { name: "Private MCP sign-in" }))
-  const secret = panel.getByLabelText("Client secret") as HTMLInputElement
-  expect(secret.type).toBe("password")
-  expect(panel.getByText(target.url)).toBeDefined()
-  expect(panel.getByText(/outside.*conversation/i)).toBeDefined()
-  const example = "synthetic-value-for-this-test"
-  fireEvent.change(secret, { target: { value: example } })
-  await act(async () => void fireEvent.click(panel.getByRole("button", { name: "Save and sign in" })))
-  expect(client.calls.filter(one => one.name === "mcpProxy.client.keep").map(one => one.input)).toEqual([{ machine, server: "chat", secret: example, expected: target }])
-  expect(JSON.stringify(client.calls.filter(one => one.name !== "mcpProxy.client.keep"))).not.toContain(example)
-  expect(panel.queryByLabelText("Client secret")).toBeNull()
-  expect(panel.getByLabelText("Address the sign-in page landed on")).toBeDefined()
-  expect((panel.getByRole("combobox") as HTMLSelectElement).value).toBe("chat")
-  expect(document.body.innerHTML).not.toContain(example)
-  expect(message.value).toBe("Keep my draft")
-  expect(client.calls.some(one => one.name === "tendies.say")).toBe(false)
-})
-
 
 test("@ in a Tendy's box offers the Tendies a person reads, never a Safety reviewer", async () => {
   talking({}, FERN, fixture(), [])

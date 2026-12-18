@@ -92,7 +92,6 @@ import {
   type TendyStart,
   type Revival,
   type WorkState,
-  type LimitShown,
   type AwayTo,
   type HomeAway,
   type NewHome,
@@ -153,7 +152,7 @@ export type TendiesOptions = {
   readonly models: Pick<Models, "resolveSpawn" | "startSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "steps" | "startedAnew" | "signedOut">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "launching" | "over" | "all" | "forks" | "accepting">
-  readonly conversations: Pick<Conversations, "of" | "resume" | "said" | "events" | "pages" | "edge" | "readEdges" | "marked" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
+  readonly conversations: Pick<Conversations, "of" | "resume" | "said" | "events" | "pages" | "edge" | "readEdges" | "marked" | "wordsWaiting" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "usage">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly backyardsElsewhere: () => readonly TendyId[]
@@ -2528,7 +2527,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         runsOn: runsOnOf(on, names),
         programs,
         facts: conversations.facts(entry.id, on),
-        limit: limitOf(entry.id, on),
+        limit: on === null ? null : models.limit(entry.id, on),
+        usage: on === null ? [] : conversations.usage(on),
         can: offers.can,
         commands: offers.commands,
         widgets: conversations.widgets(entry.id),
@@ -2542,13 +2542,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       .steps(entry.id, entry.role, on)
       .filter(({ route }) => programs.some((one) => one.name === route.program))
       .map(({ route, state, frees }) => ({ program: route.program, credential: route.credential, model: route.model, modelShown: route.model === null ? null : names.model(route.program, route.model), effort: route.effort, state, frees }))
-
-  const limitOf = (tendy: TendyId, on: Route | null): LimitShown | null => {
-    const spent = on === null ? null : models.limit(tendy, on)
-    if (spent !== null) return spent
-    const warned = conversations.warning(tendy)
-    return warned === null ? null : { kind: "warning", window: warned.window, utilization: warned.utilization, resets: warned.resets }
-  }
 
   const withRun = async <A>(tendy: TendyId, noRun: (entry: Live) => A, work: (entry: Live, conversation: Conversation) => Promise<A>): Promise<A | Refused> => {
     const entry = live(tendy)

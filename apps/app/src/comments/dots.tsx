@@ -9,9 +9,10 @@ import { useCanvasCamera, useCanvasScale, useCanvasSeat } from "../descriptions/
 import { readKept, writeKept } from "../composer/stash"
 import type { Place } from "../shell/tabs"
 import { useScroll, useSizeOf, type Box, type Scroll } from "../transcript/scroll"
+import { focusKept } from "../kit/use-overlay-focus"
 import type { Draft } from "./book"
 import { NumbersContext } from "./numbered"
-import { BoardCommentsContext, BoxedContext, focusKept, TitledContext, type BoardKept, type Commented } from "./context"
+import { BoardCommentsContext, BoxedContext, TitledContext, type BoardKept, type Commented } from "./context"
 import { onLine } from "./thread"
 import { glyphPressClass } from "../kit/glyph-press"
 

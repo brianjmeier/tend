@@ -1,4 +1,4 @@
-import { TEND_HAND, ABOUT_NOTHING, COMPACTING, COMPACTING_IDLE, CONTEXT_FACT, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type SwitchWhy, type AnswerPick, type CallId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { TEND_HAND, ABOUT_NOTHING, COMPACTING, COMPACTING_IDLE, CONTEXT_FACT, factsOf, isImage, MODEL_FACT, sameHand, shownModel, TYPED, type Fact, type At, type HowSaid, type SwitchWhy, type AnswerPick, type CallId, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, PERSON, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type TurnEdge, type UsageReading, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type After,
   type AskAnswer,
@@ -28,6 +28,7 @@ import { FYI_NOT_WAITING } from "../../../../packages/tend/src/ports"
 import type { World } from "../../../../packages/world/src/index"
 import type { Prepared } from "../attached/index"
 import type { Report } from "../scope/task"
+import { accountOf } from "../models/ledger"
 import { assembler, type CallOf, type Moved } from "./assembler"
 import { kept as keptOf } from "./caps"
 import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft"
@@ -154,12 +155,11 @@ type HandedWhy = Extract<HandOffWhy, { readonly kind: "moved" | "written" | "unn
 
 const isHanded = (why: HandOffWhy): why is HandedWhy => why.kind === "moved" || why.kind === "written" || why.kind === "unnamed"
 
-export type Warning = { readonly window: string; readonly utilization: number; readonly resets: At | null }
-
 export type Conversations = {
   facts(tendy: TendyId, on: Route | null): readonly Fact[]
   widgets(tendy: TendyId): readonly ProgramWidget[]
-  warning(tendy: TendyId): Warning | null
+  warning(tendy: TendyId): UsageReading | null
+  usage(on: Route): readonly UsageReading[]
   open(tendy: TendyId, running: Running, can: Capabilities, limits: TurnLimits, on: Route): Conversation
   of(tendy: TendyId): Conversation | null
   resume(tendy: TendyId, by: Hand): Promise<void>
@@ -340,7 +340,7 @@ type Owner = {
   facts: readonly Fact[]
   saidOn: Route | null
   widgets: readonly ProgramWidget[]
-  warning: (Warning & { readonly fresh: boolean }) | null
+  warning: (UsageReading & { readonly fresh: boolean }) | null
   moving: boolean
   handed: HandedWhy | null
 }
@@ -389,6 +389,7 @@ type Parts = {
   readonly names: () => RouteNames
   readonly timed: Diagnostics["held"]
   readonly heldNext: () => number
+  readonly measured: (reading: UsageReading) => void
 }
 
 const STEERING: SayWaits = { kind: "steering" }
@@ -435,7 +436,7 @@ export const routeWords = (route: Route, names: RouteNames): string => {
   return `${names.program(route.program)} on ${credentialWords(route.credential)}${tuned.length === 0 ? "" : ` (${tuned.join(" · ")})`}`
 }
 
-const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names, timed, heldNext }: Parts): Owned => {
+const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names, timed, heldNext, measured }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf, clock)
   let loaded = false
@@ -627,7 +628,6 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
     const warned = owner.warning
     if (warned === null) return
     owner.warning = warned.fresh ? { ...warned, fresh: false } : null
-    if (owner.warning === null) touched()
   }
 
   const edgeAfter = (live: Live): readonly TurnRow[] => {
@@ -1090,7 +1090,9 @@ const owned = ({ world, tendy, running, on, can, limits, prepare, ready, holding
       touched()
     }
     if (event.kind === "limit-warning") {
-      owner.warning = { window: event.window, utilization: event.utilization, resets: event.resets, fresh: true }
+      const reading = { window: event.window, utilization: event.utilization, resets: event.resets }
+      owner.warning = { ...reading, fresh: true }
+      measured(reading)
       touched()
     }
     if (event.kind === "resumable") tell(tendy, { kind: "resumable", token: event.token })
@@ -1574,6 +1576,13 @@ export const conversations = (
   const spoken = new Map<TendyId, string>()
   let heldLast = 0
   const heldNext = (): number => (heldLast += 1)
+  const readings = new Map<string, ReadonlyMap<string, UsageReading>>()
+  const accountKey = (on: Route): string => JSON.stringify(accountOf(on))
+  const measuredOn = (on: Route) => (reading: UsageReading): void => {
+    if (reading.resets === null) return
+    const key = accountKey(on)
+    readings.set(key, new Map(readings.get(key)).set(reading.window, reading))
+  }
 
   const tell = (tendy: TendyId, event: TurnEvent): void => {
     for (const listener of listeners) listener({ tendy, event })
@@ -1689,12 +1698,13 @@ export const conversations = (
       const warned = owners.get(tendy)?.warning ?? null
       return warned === null ? null : { window: warned.window, utilization: warned.utilization, resets: warned.resets }
     },
+    usage: (on) => [...(readings.get(accountKey(on))?.values() ?? [])],
     answer: (tendy, id, answer) => of(tendy)?.answer(id, answer) ?? Promise.resolve(noLongerAsked(tendy, id)),
     open: (tendy, running, can, limits, on) => {
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: heldAt(tendy), tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy), timed, heldNext })
+      const made = owned({ world, tendy, running, on, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: heldAt(tendy), tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy), timed, heldNext, measured: measuredOn(on) })
       owner.current = made
       return made.conversation
     },
