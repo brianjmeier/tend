@@ -1,5 +1,5 @@
 {
-  "release": "0.0.13",
+  "release": "0.0.14",
   "pieces": {
     "tool board.add": "ac6c57d5bd28843c",
     "tool board.comment": "cc5f3d85f10bde0a",
@@ -7,18 +7,18 @@
     "tool board.description": "6e3706e4cd74b796",
     "tool board.erase": "fba96dc84907d84b",
     "tool board.export": "1ac797631501adaf",
-    "tool board.kit": "cbe5ce4418d5ca2d",
+    "tool board.kit": "fd702cf696c5754c",
     "tool board.move": "5ea2f9b623b9df23",
     "tool board.note": "c578dadf68116a32",
     "tool board.page": "d02aff205199512a",
     "tool board.reopen": "f32b365b0c3bb3a9",
     "tool board.reply": "7a9f54700730d19c",
     "tool board.resolve": "fbea59d7bdda46ed",
+    "tool board.reveal": "087f8cbc0f0d2c15",
     "tool board.scripted": "5dbcdb4a86b2bd80",
     "tool board.show": "d9d47a7821c8799d",
     "tool board.sources": "3b1f684c60d39ef1",
     "tool board.threads": "381dd3c31f400f86",
-    "tool board.view": "94c5ec0ffdf7a7e6",
     "tool browsers.held": "81c8bded9f39ee8e",
     "tool browsers.keep": "0a739297c90ddd29",
     "tool browsers.lease": "1d17b8a2901a8daa",
@@ -184,6 +184,7 @@
         "tool board.note",
         "tool board.reply",
         "tool board.resolve",
+        "tool board.reveal",
         "tool board.show",
         "tool board.sources",
         "tool board.threads",
@@ -265,7 +266,7 @@
         "skill advising": "2606f928dddc3104",
         "skill role": "ddb49ea1083e5d61",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "10464bb162cf31e7"
+        "skill visual-kit": "f69e5f1521d7aeb9"
       }
     },
     "builder": {
@@ -283,11 +284,11 @@
         "tool board.reopen",
         "tool board.reply",
         "tool board.resolve",
+        "tool board.reveal",
         "tool board.scripted",
         "tool board.show",
         "tool board.sources",
         "tool board.threads",
-        "tool board.view",
         "tool browsers.held",
         "tool browsers.keep",
         "tool browsers.lease",
@@ -429,7 +430,7 @@
         "skill role": "90ef997ad754b0e3",
         "skill saving": "0d893ce7cb835067",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "10464bb162cf31e7"
+        "skill visual-kit": "f69e5f1521d7aeb9"
       }
     },
     "fixer": {
@@ -441,6 +442,7 @@
         "tool board.note",
         "tool board.reply",
         "tool board.resolve",
+        "tool board.reveal",
         "tool board.sources",
         "tool board.threads",
         "tool browsers.held",
@@ -582,7 +584,7 @@
         "skill advising": "2606f928dddc3104",
         "skill role": "2aeaaa09b9b7da35",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "10464bb162cf31e7"
+        "skill visual-kit": "f69e5f1521d7aeb9"
       }
     },
     "gardener": {
@@ -599,11 +601,11 @@
         "tool board.reopen",
         "tool board.reply",
         "tool board.resolve",
+        "tool board.reveal",
         "tool board.scripted",
         "tool board.show",
         "tool board.sources",
         "tool board.threads",
-        "tool board.view",
         "tool browsers.releaseFor",
         "tool browsers.using",
         "tool databases.releaseFor",
@@ -712,7 +714,7 @@
         "skill mcp-servers": "91cd2e508de65162",
         "skill role": "5c815cd59aa3bd55",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "10464bb162cf31e7"
+        "skill visual-kit": "f69e5f1521d7aeb9"
       }
     },
     "reader": {
@@ -722,6 +724,7 @@
         "tool board.export",
         "tool board.kit",
         "tool board.note",
+        "tool board.reveal",
         "tool board.sources",
         "tool garden.about",
         "tool garden.answerMove",
@@ -786,7 +789,7 @@
         "word toolkit"
       ],
       "own": {
-        "launch": "2cdae3c8c5055343"
+        "launch": "e27d6079259ecf41"
       }
     },
     "reviewer": {
@@ -796,6 +799,7 @@
         "tool board.export",
         "tool board.kit",
         "tool board.note",
+        "tool board.reveal",
         "tool board.sources",
         "tool browsers.held",
         "tool browsers.lease",
@@ -891,7 +895,7 @@
         "skill advising": "2606f928dddc3104",
         "skill role": "4d9f3711bce8b9be",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill visual-kit": "10464bb162cf31e7"
+        "skill visual-kit": "f69e5f1521d7aeb9"
       }
     },
     "safety-reviewer": {
