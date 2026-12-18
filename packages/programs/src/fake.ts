@@ -182,6 +182,8 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
   })
 
   shared.carriers.push(() => {
+    const queued = pending.findIndex((one) => one.kind === "pause")
+    if (!paused && queued >= 0) pending.splice(queued, 1)
     paused = false
     poke()
   })
